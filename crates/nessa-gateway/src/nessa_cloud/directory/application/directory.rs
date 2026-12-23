@@ -1,44 +1,37 @@
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
-use async_trait::async_trait;
+use nessa_account_key::application::Holding;
 use nessa_auth::application::ports::Clock;
+use nessa_cloud_client::{is_reach_of, CallError, CallProblem};
+use nessa_cloud_contract::{Device, Refusal};
+use nessa_cloud_sealing::{from_text_32, to_text};
 use nessa_device_pairing::application::MachineName;
-use nessa_protocol::nessa_cloud::devices::validate_name;
 use tokio::sync::{Mutex, Notify};
 
-use super::ports::{DevicesControlClient, DevicesError, DirectoryStore, NativeRecordSigner};
+use super::ports::{cause, AccountDevices, NewDescription};
 use crate::nessa_cloud::application::{
     CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller, CloudConnectionWatcher,
-    CloudDeparture, HeldConnection, HeldConnections,
+    HeldConnections,
 };
 use crate::nessa_cloud::directory::domain::{
-    needs_put, next_seq, retry_due, DirectoryRecord, DirectoryState, ListingContent,
-    NotListedReason,
+    is_due, next_sequence, Description, DirectoryState, NotListedReason, Reached, Told,
 };
-use crate::nessa_cloud::domain::VerifiedCloudConnection;
+use crate::nessa_cloud::domain::listed_name;
 
-pub const REMOVE_ATTEMPTS: usize = 3;
-pub const REMOVE_DEADLINE: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_secs(60);
-const FALLBACK_NAME: &str = "Nessa";
+const TRIES: usize = 2;
 
-pub fn listed_name(machine: Option<String>) -> String {
-    machine
-        .filter(|name| validate_name(name).is_ok())
-        .unwrap_or_else(|| FALLBACK_NAME.to_owned())
+enum Change {
+    Nothing,
+    Described,
 }
 
 pub struct DirectoryInputs {
     pub connections: HeldConnections,
-    pub store: Arc<dyn DirectoryStore>,
-    pub client: Arc<dyn DevicesControlClient>,
-    pub signer: Option<Arc<dyn NativeRecordSigner>>,
-    pub linking: bool,
-    pub relay: Option<String>,
+    pub devices: Arc<dyn AccountDevices>,
+    pub reach: Result<Reached, NotListedReason>,
     pub machine: Arc<dyn MachineName>,
-    pub platform: &'static str,
-    pub devices_url: String,
     pub audit: Arc<dyn CloudAudit>,
     pub clock: Arc<dyn Clock>,
 }
@@ -46,8 +39,7 @@ pub struct DirectoryInputs {
 pub struct NessaCloudDirectory {
     inputs: DirectoryInputs,
     state: StdMutex<DirectoryState>,
-    failed_at_ms: StdMutex<Option<u64>>,
-    serial: Mutex<()>,
+    told: Mutex<Option<Told>>,
     changed: Notify,
 }
 
@@ -56,19 +48,8 @@ impl NessaCloudDirectory {
         Self {
             inputs,
             state: StdMutex::new(DirectoryState::NotListed(NotListedReason::Pending)),
-            failed_at_ms: StdMutex::new(None),
-            serial: Mutex::new(()),
+            told: Mutex::default(),
             changed: Notify::new(),
-        }
-    }
-
-    pub fn platform() -> &'static str {
-        if cfg!(target_os = "macos") {
-            "macos"
-        } else if cfg!(target_os = "windows") {
-            "windows"
-        } else {
-            "linux"
         }
     }
 
@@ -87,214 +68,120 @@ impl NessaCloudDirectory {
     }
 
     pub async fn reconcile(&self) {
-        let _serial = self.serial.lock().await;
-        let Ok(Some(held)) = self.inputs.connections.holds().await else {
+        let mut told = self.told.lock().await;
+        let Ok(Some(holding)) = self.inputs.connections.holds().await else {
+            self.set(DirectoryState::NotListed(NotListedReason::Pending));
             return;
         };
-        let generation = held.holding.generation();
+        let sign_in = holding.pass().number();
+        let wanted = Description {
+            name: listed_name(self.inputs.machine.machine_name()),
+            reach: self.inputs.reach.clone(),
+        };
         let now_ms = self.inputs.clock.unix_milliseconds();
-        let last = match self.inputs.store.load(generation).await {
-            Ok(last) => last,
-            Err(_) => {
-                self.failed(now_ms);
-                return;
-            }
-        };
-        let content = match self.content(&held.connection) {
-            Ok(content) => content,
-            Err(reason) => {
-                if last.is_some() {
-                    self.withdraw(&held).await;
-                }
-                self.set(DirectoryState::NotListed(reason));
-                return;
-            }
-        };
-        let Ok(digest) = content.digest() else {
-            self.failed(now_ms);
-            return;
-        };
-        if !needs_put(last.as_ref(), &digest, now_ms) {
-            if let Some(last) = last {
-                self.set(DirectoryState::Listed {
-                    seq: last.seq,
-                    at_ms: last.listed_at_ms,
-                });
-            }
+        if !is_due(told.as_ref(), sign_in, &wanted, now_ms) {
             return;
         }
-        if self.state() == DirectoryState::NotListed(NotListedReason::Failed)
-            && !retry_due(*lock(&self.failed_at_ms), now_ms)
-        {
-            return;
-        }
-        self.list(&held, &content, digest, last.as_ref(), now_ms)
-            .await;
-    }
-
-    pub async fn remove(
-        &self,
-        generation: u64,
-        connection: &VerifiedCloudConnection,
-        caller: &CloudCaller,
-    ) {
-        let _serial = self.serial.lock().await;
-        let deleted = nessa_timer::clock::timeout(REMOVE_DEADLINE, async {
-            let mut last = DevicesError::Offline;
-            for _ in 0..REMOVE_ATTEMPTS {
-                match self.delete(connection).await {
-                    Ok(()) => return Ok(()),
-                    Err(error) => last = error,
-                }
-            }
-            Err(last)
-        })
-        .await
-        .unwrap_or(Err(DevicesError::Offline));
-        let event = match deleted {
-            Ok(()) => CloudAuditEvent::DirectoryRemoved,
-            Err(error) => CloudAuditEvent::DirectoryRemoveFailed {
-                cause: error.cause(),
-            },
-        };
-        self.audit(caller.clone(), "directory-remove", event).await;
-        let _ = self.inputs.store.delete(generation).await;
-        self.set(DirectoryState::NotListed(NotListedReason::Pending));
-    }
-
-    fn content(
-        &self,
-        connection: &VerifiedCloudConnection,
-    ) -> Result<ListingContent, NotListedReason> {
-        let signer = match (&self.inputs.signer, self.inputs.linking) {
-            (Some(signer), true) => signer,
-            _ => return Err(NotListedReason::LinkingOff),
-        };
-        let relay = self.inputs.relay.clone().ok_or(NotListedReason::NoRelay)?;
-        let name = listed_name(self.inputs.machine.machine_name());
-        Ok(ListingContent {
-            user_id: connection.account().user_id().to_owned(),
-            account_key: *connection.gateway_key().as_bytes(),
-            native_key: signer.native_key(),
-            name,
-            platform: self.inputs.platform.to_owned(),
-            relay,
-        })
-    }
-
-    async fn list(
-        &self,
-        held: &HeldConnection,
-        content: &ListingContent,
-        digest: [u8; 32],
-        last: Option<&DirectoryRecord>,
-        now_ms: u64,
-    ) {
-        let mut seq = next_seq(now_ms, last);
-        let mut result = self.put(held, content, seq, now_ms).await;
-        if let Err(DevicesError::StaleSeq { current }) = result {
-            seq = current + 1;
-            if held.holding.may_go_on().is_ok() {
-                result = self.put(held, content, seq, now_ms).await;
-            }
-        }
-        let event = match result {
-            Ok(listed) => {
-                seq = listed;
-                CloudAuditEvent::DirectoryListed { seq }
-            }
-            Err(error) => CloudAuditEvent::DirectoryListFailed {
-                cause: error.cause(),
-            },
-        };
-        let listed = matches!(event, CloudAuditEvent::DirectoryListed { .. });
-        if !self.audit(system_caller(), "directory-list", event).await || !listed {
-            self.failed(now_ms);
-            return;
-        }
-        let record = DirectoryRecord {
-            seq,
-            digest,
-            listed_at_ms: now_ms,
-        };
-        let generation = held.holding.generation();
-        if self.inputs.store.save(generation, &record).await.is_err() {
-            self.failed(now_ms);
-            return;
-        }
-        *lock(&self.failed_at_ms) = None;
-        self.set(DirectoryState::Listed { seq, at_ms: now_ms });
-    }
-
-    async fn put(
-        &self,
-        held: &HeldConnection,
-        content: &ListingContent,
-        seq: u64,
-        now_ms: u64,
-    ) -> Result<u64, DevicesError> {
-        let record = content.record(seq, now_ms);
-        let digest = record
-            .digest()
-            .map_err(|_| DevicesError::Refused("invalid_request"))?;
-        let signature = self
-            .inputs
-            .signer
+        let is_unrecorded = told
             .as_ref()
-            .and_then(|signer| signer.sign_record(&digest))
-            .ok_or(DevicesError::Refused("native_signature_unavailable"))?;
-        let putting = self.inputs.client.put_record(
-            &self.inputs.devices_url,
-            held.connection.admission_token(),
-            &record,
-            &signature,
-        );
-        let put = held.holding.while_it_lasts(putting).await;
-        put.unwrap_or(Err(DevicesError::Offline))
+            .is_some_and(|told| told.sign_in == sign_in && !told.worked);
+        let worked = self.tells(&holding, &wanted, now_ms, is_unrecorded).await;
+        self.set(if worked {
+            wanted.state(now_ms)
+        } else {
+            DirectoryState::NotListed(NotListedReason::Failed)
+        });
+        *told = Some(Told {
+            sign_in,
+            description: wanted,
+            at_ms: now_ms,
+            worked,
+        });
     }
 
-    async fn delete(&self, connection: &VerifiedCloudConnection) -> Result<(), DevicesError> {
-        self.inputs
-            .client
-            .delete_record(&self.inputs.devices_url, connection.admission_token())
-            .await
-    }
-
-    async fn withdraw(&self, held: &HeldConnection) {
-        let deleting = held.holding.while_it_lasts(self.delete(&held.connection));
-        let event = match deleting.await.unwrap_or(Err(DevicesError::Offline)) {
-            Ok(()) => {
-                let _ = self.inputs.store.delete(held.holding.generation()).await;
-                CloudAuditEvent::DirectoryRemoved
-            }
-            Err(error) => CloudAuditEvent::DirectoryRemoveFailed {
-                cause: error.cause(),
+    async fn tells(
+        &self,
+        holding: &Arc<Holding>,
+        wanted: &Description,
+        now_ms: u64,
+        is_unrecorded: bool,
+    ) -> bool {
+        let event = match self.agrees(holding, wanted, now_ms).await {
+            Ok((_, Change::Nothing)) if !is_unrecorded => return true,
+            Ok((device, _)) => CloudAuditEvent::DirectoryListed {
+                revision: device.revision,
+            },
+            Err(_) if holding.may_go_on().is_err() => return false,
+            Err(error) => CloudAuditEvent::DirectoryListFailed {
+                cause: cause(&error),
             },
         };
-        self.audit(system_caller(), "directory-remove", event).await;
+        let worked = matches!(event, CloudAuditEvent::DirectoryListed { .. });
+        self.audit(event).await && worked
     }
 
-    async fn audit(&self, caller: CloudCaller, operation: &str, event: CloudAuditEvent) -> bool {
-        let operation_id = operation_id(operation, self.inputs.clock.unix_milliseconds());
+    async fn agrees(
+        &self,
+        holding: &Arc<Holding>,
+        wanted: &Description,
+        now_ms: u64,
+    ) -> Result<(Device, Change), CallError> {
+        let session = holding.pass().session();
+        let mut tries = TRIES;
+        loop {
+            tries -= 1;
+            let listed = self.inputs.devices.list(holding).await?;
+            let own = listed.devices.iter();
+            let own = own.clone().find(|one| one.device == session.device);
+            let own = own.ok_or_else(|| {
+                CallError::new(
+                    CallProblem::AnswerNotUnderstood,
+                    nessa_cloud_client::Applied::No,
+                )
+            })?;
+            let native_key = wanted
+                .reach
+                .as_ref()
+                .map(|reach| to_text(&reach.native_key));
+            let is_signed = match (&own.reach, from_text_32(&own.signing)) {
+                (Some(reach), Ok(signing)) => {
+                    is_reach_of(&session.account, &session.device, &signing, reach)
+                }
+                _ => false,
+            };
+            if wanted.is_said_by(own, is_signed, &native_key.unwrap_or_default()) {
+                return Ok((own.clone(), Change::Nothing));
+            }
+            let reach = wanted.reach.as_ref().ok();
+            let description = NewDescription {
+                revision: own.revision,
+                name: &wanted.name,
+                reach: reach.map(|reach| (reach, next_sequence(now_ms, own))),
+            };
+            match self.inputs.devices.describe(holding, description).await {
+                Err(error)
+                    if tries > 0 && matches!(error.refusal(), Some(Refusal::Changed { .. })) => {}
+                answer => return answer.map(|device| (device, Change::Described)),
+            }
+        }
+    }
+
+    async fn audit(&self, event: CloudAuditEvent) -> bool {
+        let now_ms = self.inputs.clock.unix_milliseconds();
         let recorded = self
             .inputs
             .audit
             .record(&CloudAuditRecord {
-                operation_id,
-                caller,
+                operation_id: operation_id("directory-list", now_ms),
+                caller: system_caller(),
                 event,
             })
             .await
             .is_ok();
         if !recorded {
-            tracing::warn!(operation, "nessa cloud directory audit unavailable");
+            tracing::warn!("nessa cloud directory audit unavailable");
         }
         recorded
-    }
-
-    fn failed(&self, now_ms: u64) {
-        *lock(&self.failed_at_ms) = Some(now_ms);
-        self.set(DirectoryState::NotListed(NotListedReason::Failed));
     }
 
     fn set(&self, state: DirectoryState) {
@@ -305,18 +192,6 @@ impl NessaCloudDirectory {
 impl CloudConnectionWatcher for NessaCloudDirectory {
     fn connection_changed(&self) {
         self.changed.notify_one();
-    }
-}
-
-#[async_trait]
-impl CloudDeparture for NessaCloudDirectory {
-    async fn departing(
-        &self,
-        generation: u64,
-        connection: &VerifiedCloudConnection,
-        caller: &CloudCaller,
-    ) {
-        self.remove(generation, connection, caller).await;
     }
 }
 

@@ -3697,6 +3697,7 @@ mod artifacts {
             recorded_at: 1_700_000_000_000 + index as u64,
             execution_id: Some("execution".into()),
             name: format!("file-{index}.txt"),
+            title: None,
             digest: format!("sha256:{}", "01".repeat(32)),
             mime_type: "text/plain".into(),
             size: 1,

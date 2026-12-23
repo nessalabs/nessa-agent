@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_account_key::infrastructure::cloud::CloudCalls;
 use nessa_cloud_client::{
     CallError, CallProblem, CloudRequest, Method, SignedInClient, SignedSocket, SocketClosed,
     Target,
@@ -11,9 +12,10 @@ use nessa_cloud_contract::{
 };
 use nessa_cloud_sealing::{from_text, open_webhook, SealingSecret, WebhookLock};
 
+use crate::nessa_cloud::application::{CloudError, HeldConnections};
 use crate::nessa_cloud::webhooks::application::{
-    BellSilent, CloudInbox, InboxBell, InboxProblem, MadeHook, NotOpened, Waiting, WaitingWebhook,
-    WebhookRequest,
+    BellSilent, CloudInbox, HeldInbox, HeldInboxes, InboxBell, InboxProblem, MadeHook, NotOpened,
+    Waiting, WaitingWebhook, WebhookRequest,
 };
 use crate::nessa_cloud::webhooks::domain::{HookId, InboxOwner, UnfinishedHook};
 
@@ -35,6 +37,32 @@ impl ServiceInbox {
             owner,
             sealing,
         }
+    }
+}
+
+pub struct SignedInInboxes {
+    pub connections: HeldConnections,
+    pub calls: CloudCalls,
+}
+
+#[async_trait]
+impl HeldInboxes for SignedInInboxes {
+    async fn holds(&self) -> Result<Option<HeldInbox>, CloudError> {
+        let Some(holding) = self.connections.holds().await? else {
+            return Ok(None);
+        };
+        let session = holding.pass().session();
+        let owner = InboxOwner {
+            account: session.account.clone(),
+            device: session.device.clone(),
+        };
+        let sealing = Arc::new(holding.keys().sealing.clone());
+        let inbox = ServiceInbox::new(self.calls.of(&holding), owner.clone(), sealing);
+        Ok(Some(HeldInbox {
+            holding,
+            owner,
+            inbox: Arc::new(inbox),
+        }))
     }
 }
 

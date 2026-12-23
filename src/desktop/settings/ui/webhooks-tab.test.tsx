@@ -47,12 +47,11 @@ afterEach(async () => {
 const cloudDisconnected: NessaCloudGateway = {
   pollMs: 2000,
   read: async () => ({ state: "disconnected" }),
-  signIn: async (provider) => ({
+  signIn: async () => ({
     state: "disconnected",
     signIn: {
       state: "waiting",
-      url: `https://cloud.nessalabs.ai/desktop/enroll?state=test&provider=${provider ?? "google"}`,
-      ...(provider ? { provider } : {}),
+      url: "https://cloud.nessalabs.ai/device?state=test",
     },
   }),
   cancelSignIn: async () => ({ state: "disconnected" }),
@@ -364,7 +363,7 @@ describe("WebhooksTab", () => {
     await act(async () =>
       connect({
         state: "connected",
-        account: { userId: "u1", tier: "free", expiresAt: 1_800_000_000 },
+        account: { account: "u1" },
       }),
     )
     expect(list).toHaveBeenCalledTimes(2)

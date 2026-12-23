@@ -1,11 +1,3 @@
-//! Nessa Cloud account enrollment and encrypted connection ownership.
-//!
-//! ```text
-//! composition -> config / gateway Ed25519 key / vault store / loopback callback / durable audit
-//! product::nessa_cloud -> application::NessaCloudConnections -> domain value objects
-//! ```
-//! Arrows represent construction or inward calls. Domain types hold no I/O,
-//! clock, or transport dependencies.
 pub mod account_key;
 pub mod application;
 pub mod builders;
@@ -19,16 +11,16 @@ pub mod usage;
 pub mod webhooks;
 
 #[cfg(test)]
-#[path = "../../tests/nessa_cloud/enrollment.rs"]
-mod enrollment_tests;
+#[path = "../../tests/nessa_cloud/sign_in.rs"]
+mod sign_in_tests;
 
 #[cfg(test)]
 #[path = "../../tests/nessa_cloud/webhooks/mod.rs"]
 mod webhooks_tests;
 
 #[cfg(test)]
-#[path = "../../tests/nessa_cloud/directory_support.rs"]
-pub(crate) mod directory_support;
+#[path = "../../tests/nessa_cloud/seat.rs"]
+pub(crate) mod seat;
 
 #[cfg(test)]
 #[path = "../../tests/nessa_cloud/directory.rs"]

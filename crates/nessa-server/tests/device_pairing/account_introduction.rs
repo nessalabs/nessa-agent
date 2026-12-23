@@ -3,7 +3,10 @@ use super::owner_routes::{blocking, serve};
 use super::product_client::ProductClient;
 use super::support::{sockets, Fixture, NOW_MS, WAIT};
 use async_trait::async_trait;
-use nessa_account_key::application::SignedIn;
+use nessa_account_key::{
+    application::{Holding, SignedIn},
+    infrastructure::stand_in::{sign_in_of, StandInSignIns},
+};
 use nessa_auth::{
     adapters::pairing::OsEntropy,
     application::{
@@ -18,18 +21,17 @@ use nessa_auth::{
     },
     domain::pairing::{AttemptId, PairingPhase},
 };
-use nessa_cloud_client::contract::DeviceList;
+use nessa_cloud_client::{
+    contract::{Device, DeviceList},
+    Applied, CallError, CallProblem,
+};
 use nessa_device_pairing::infrastructure::{IntroductionWiring, NativeEnrollmentConnections};
 use nessa_gateway::nessa_cloud::{
-    application::{
-        AccountDevices, CloudAccess, CloudCallbackListener, CloudConnectionStore, CloudSignIns,
-        DevicesUnread, NessaCloudConnections, PendingCloudCallback, StoreError,
-    },
-    domain::{AccountToken, AdmissionToken, CloudAccount, CloudTier, VerifiedCloudConnection},
+    directory::application::{AccountDevices, NewDescription},
+    domain::IssuerPublicKey,
     infrastructure::{
         CloudGatewayIdentity, CloudIntroductionAudit, CloudIntroductionVerifier,
-        ConfiguredCloudEndpoint, DurableNessaCloudAudit, Ed25519CloudTokenVerifier,
-        NessaCloudConfig,
+        DurableNessaCloudAudit,
     },
 };
 use nessa_protocol::nessa_cloud::{
@@ -40,51 +42,19 @@ use nessa_protocol::nessa_cloud::{
 use nessa_protocol::pairing::wire::{AccountIntroduction, NativePairingReply, NativePairingStatus};
 use nessa_server::app::dependencies::RuntimeDependencies;
 use serde_json::{json, Value};
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex},
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 
 const USER: &str = "user_owner";
-
-struct Unlocked;
-impl CloudAccess for Unlocked {
-    fn generation(&self) -> Option<u64> {
-        Some(1)
-    }
-}
-
-#[derive(Default)]
-struct Stored(Mutex<HashMap<u64, VerifiedCloudConnection>>);
-#[async_trait]
-impl CloudConnectionStore for Stored {
-    async fn load(&self, generation: u64) -> Result<Option<VerifiedCloudConnection>, StoreError> {
-        Ok(self.0.lock().unwrap().get(&generation).cloned())
-    }
-    async fn save(&self, generation: u64, c: &VerifiedCloudConnection) -> Result<(), StoreError> {
-        self.0.lock().unwrap().insert(generation, c.clone());
-        Ok(())
-    }
-    async fn delete(&self, generation: u64) -> Result<(), StoreError> {
-        self.0.lock().unwrap().remove(&generation);
-        Ok(())
-    }
-}
-
-struct NoCallbacks;
-#[async_trait]
-impl CloudCallbackListener for NoCallbacks {
-    async fn open(&self) -> std::io::Result<Box<dyn PendingCloudCallback>> {
-        Err(std::io::ErrorKind::Unsupported.into())
-    }
-}
 
 struct NoDevices;
 #[async_trait]
 impl AccountDevices for NoDevices {
-    async fn read_now(&self) -> Result<DeviceList, DevicesUnread> {
-        Err(DevicesUnread::SignedOut)
+    async fn list(&self, _: &Arc<Holding>) -> Result<DeviceList, CallError> {
+        Err(CallError::new(CallProblem::Unavailable, Applied::No))
+    }
+
+    async fn describe(&self, _: &Arc<Holding>, _: NewDescription<'_>) -> Result<Device, CallError> {
+        Err(CallError::new(CallProblem::Unavailable, Applied::No))
     }
 }
 
@@ -97,59 +67,20 @@ fn account_phone() -> CloudGatewayIdentity {
 }
 
 fn sign_in(fixture: &Fixture) {
-    bind(fixture, Arc::new(NoDevices));
+    bind(fixture, USER, Arc::new(NoDevices));
 }
 
-pub fn bind(fixture: &Fixture, devices: Arc<dyn AccountDevices>) {
-    let config = NessaCloudConfig::parse(
-        json!({
-            "webUrl": "https://cloud.nessalabs.ai",
-            "hooksUrl": "https://eu1.hooks.nessalabs.ai",
-            "devicesUrl": "https://devices.nessa.page",
-            "pagesUrl": "https://nessa.page",
-            "issuerPublicKey": issuer().public_key().to_hex(),
-        })
-        .to_string()
-        .as_bytes(),
-    )
-    .unwrap();
-    let mac = CloudGatewayIdentity::from_seed(&[0x24; 32]).unwrap();
-    let stored = Arc::new(Stored::default());
-    stored.0.lock().unwrap().insert(
-        1,
-        VerifiedCloudConnection::new(
-            CloudAccount::new(USER.into(), None, None, CloudTier::Free, 4_000_000_000).unwrap(),
-            mac.public_key(),
-            "https://eu1.hooks.nessalabs.ai".into(),
-            AdmissionToken::new("admission.token".into()).unwrap(),
-        )
-        .unwrap()
-        .with_account_token(Some(AccountToken::new("account.token".into()).unwrap())),
-    );
+pub fn bind(fixture: &Fixture, account: &str, devices: Arc<dyn AccountDevices>) {
     let audit = Arc::new(DurableNessaCloudAudit::new(
         fixture.directory.path().join("nessa-cloud-audit"),
         fixture.time.clone(),
     ));
-    let access = Arc::new(Unlocked);
-    let connections = Arc::new(NessaCloudConnections::new(
-        access.clone(),
-        stored,
-        Arc::new(ConfiguredCloudEndpoint::new(
-            config.clone(),
-            mac.public_key(),
-        )),
-        Arc::new(Ed25519CloudTokenVerifier::from_config(&config)),
-        Arc::new(NoCallbacks),
-        audit.clone(),
-        fixture.time.clone(),
-    ));
+    let signed_in = StandInSignIns::of(Some(sign_in_of(account, "device")));
+    let issuer = *issuer().public_key().as_bytes();
     fixture.gateway.bind_introductions(IntroductionWiring {
         verifier: Arc::new(CloudIntroductionVerifier::new(
-            config.issuer_public_key,
-            Arc::new(SignedIn::new(Arc::new(CloudSignIns {
-                access,
-                connections,
-            }))),
+            IssuerPublicKey::from_bytes(issuer),
+            Arc::new(SignedIn::new(Arc::new(signed_in))),
             devices,
         )),
         audit: Arc::new(CloudIntroductionAudit::new(audit)),

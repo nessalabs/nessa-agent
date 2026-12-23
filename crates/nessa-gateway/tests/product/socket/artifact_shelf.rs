@@ -24,11 +24,11 @@ use crate::conversation::infrastructure::{LocalChannelFolders, LocalChannelStore
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
 use crate::conversation_test_support::{bind_artifact_store, fixture as chats};
 use crate::nessa_cloud::builders::{ArtifactShelf, BuildersGate};
-use crate::nessa_cloud::publish::{PublishingAccounts, SignedInAccounts};
-use nessa_builders::infrastructure::{
-    stand_in::{StandInKeys, StandInService, StandInWire},
-    PagesWire, WireRequest,
-};
+use crate::nessa_cloud::publish::PublishingAccounts;
+use crate::nessa_cloud::seat::{knows_accounts, Seat};
+use futures_util::FutureExt;
+use nessa_builders::infrastructure::stand_in::{StandInKeys, StandInService, StandInWire};
+use nessa_cloud_client::{stand_in::ACCOUNT_HEADER, CloudRequest, SignedCalls, Target};
 use crate::product::{PageBuilding, SignedInBuilding};
 
 struct Here {
@@ -91,7 +91,6 @@ impl Here {
             shared: Arc::new(AppsStay),
             ledger: ledger.clone(),
             audit: publishing.audit.clone(),
-            pauses: Arc::new(NoWait),
             entropy: Arc::new(Fixed),
         }));
         let (conversations, ..) = chats(ConversationLimits::default());
@@ -298,6 +297,7 @@ async fn spec_pagebuild_022_a_stop_before_the_page_is_linked() {
         account: Account {
             id: "user_1".into(),
             username: Some("saurav".into()),
+            needs_username: false,
             badge: true,
         },
         pages: here.publishing.cloud.clone(),
@@ -656,6 +656,7 @@ async fn spec_pagebuild_024_a_page_is_filed_for_the_person_who_asked() {
         account: Account {
             id: "user_2".into(),
             username: None,
+            needs_username: false,
             badge: true,
         },
         pages: here.publishing.cloud.clone(),
@@ -673,14 +674,12 @@ async fn spec_pagebuild_024_a_page_is_filed_for_the_person_who_asked() {
     assert_eq!(here.linked().await, None);
 }
 
-type OnAnswer = Arc<dyn Fn() -> futures_util::future::BoxFuture<'static, ()> + Send + Sync>;
+type OnAnswer = Arc<dyn Fn() + Send + Sync>;
 
 #[derive(Clone)]
 struct Served {
     service: Arc<StandInService>,
-    who: &'static str,
-    asked: Arc<std::sync::Mutex<Vec<String>>>,
-    on_answer: OnAnswer,
+    on_answer: Arc<std::sync::Mutex<Option<OnAnswer>>>,
 }
 
 async fn cloud_answers(
@@ -688,36 +687,30 @@ async fn cloud_answers(
     asked: axum::extract::Request,
 ) -> axum::response::Response {
     use axum::response::IntoResponse;
-    let method = match asked.method().as_str() {
-        "POST" => "POST",
-        _ => "GET",
-    };
+    let is_change = asked.method() == "POST";
     let path = asked.uri().path().to_owned();
     let after = asked.uri().query();
     let after = after.and_then(|query| query.strip_prefix("after="));
-    let after = after.map(str::to_owned);
-    let bearer = asked.headers()["authorization"].to_str().unwrap().to_owned();
-    let line = format!("{method} {path} {bearer}");
-    served.asked.lock().unwrap().push(line);
+    let query: Vec<_> = after.map(|after| ("after", after)).into_iter().collect();
+    let parts: Vec<_> = path.strip_prefix("/_api/v1/").unwrap().split('/').collect();
+    let target = Target::with_query(&parts, &query).unwrap();
+    let who = asked.headers()[ACCOUNT_HEADER].to_str().unwrap().to_owned();
     let body = axum::body::to_bytes(asked.into_body(), 1 << 20).await.unwrap();
-    let wire = StandInWire::new(served.service.as_account(served.who));
-    let answer = wire
-        .send(WireRequest {
-            method,
-            path: path.clone(),
-            query: after.map(|after| ("after", after)).into_iter().collect(),
-            json: (!body.is_empty()).then(|| body.to_vec()),
-            most_bytes: 1 << 20,
-        })
-        .await;
+    let request = if is_change {
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        CloudRequest::post(target, &body).unwrap()
+    } else {
+        CloudRequest::get(target)
+    };
+    let wire = StandInWire::new(served.service.as_account(&who));
+    let answer = wire.send(&request).await;
     if path.contains("/files/") || path.ends_with("/remove") {
-        (served.on_answer)().await;
+        if let Some(on_answer) = served.on_answer.lock().unwrap().take() {
+            on_answer();
+        }
     }
     match answer {
-        Ok(answer) => {
-            let status = axum::http::StatusCode::from_u16(answer.status).unwrap();
-            (status, answer.body).into_response()
-        }
+        Ok(body) => body.into_response(),
         Err(_) => axum::http::StatusCode::NOT_FOUND.into_response(),
     }
 }
@@ -728,15 +721,12 @@ struct Together {
     served: Served,
     keys: Arc<StandInKeys>,
     page: String,
+    seat: Arc<Seat>,
     _gateway: super::super::page_builders_tests::Gateway,
 }
 
 impl Together {
-    async fn new(
-        cloud: &crate::nessa_cloud::directory_support::Cloud,
-        who: &'static str,
-        on_answer: OnAnswer,
-    ) -> Self {
+    async fn new(who: &str) -> Self {
         let here = Here::new().await;
         let service = StandInService::new();
         let kind = nessa_cloud_contract::PageKind::App;
@@ -750,25 +740,19 @@ impl Together {
         service.switch(&page, "user_dana", 1, &release).unwrap();
         let served = Served {
             service: service.clone(),
-            who,
-            asked: Arc::default(),
-            on_answer,
+            on_answer: Arc::default(),
         };
-        let routes = axum::Router::new()
-            .fallback(cloud_answers)
-            .with_state(served.clone());
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-        let base = format!("http://{}", listener.local_addr().unwrap());
-        tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        let accounts = SignedInAccounts::new(cloud.held(), base.parse().unwrap()).unwrap();
+        let pages = axum::Router::new().fallback(cloud_answers);
+        let seat = Seat::at(knows_accounts().merge(pages.with_state(served.clone())));
+        seat.signs_in(who).await;
+        let accounts = seat.accounts();
         let grants = ["credential.manage"];
         let gateway =
             super::super::page_builders_tests::Gateway::of(&service, "user_1", &grants).await;
         let keys = StandInKeys::new(nessa_builders::application::Handed::NoKeyNeeded);
         let building = SignedInBuilding {
             accounts: Arc::new(PublishingAccounts::new(
-                Arc::new(accounts),
+                accounts,
                 Arc::new(BuildersGate::default()),
             )),
             pages: here.pages.clone(),
@@ -783,6 +767,7 @@ impl Together {
             served,
             keys,
             page,
+            seat: Arc::new(seat),
             _gateway: gateway,
         }
     }
@@ -791,36 +776,29 @@ impl Together {
         let record = self.here.ledger.page(account, &self.page).await.unwrap();
         record.map(|record| record.artifact)
     }
-}
 
-type CloudHere = Arc<crate::nessa_cloud::directory_support::Cloud>;
-
-fn to_ravi(cloud: &CloudHere) -> (OnAnswer, tokio::sync::watch::Receiver<bool>) {
-    let (switched, has_switched) = tokio::sync::watch::channel(false);
-    let (switched, next) = (Arc::new(switched), cloud.clone());
-    let switches: OnAnswer = Arc::new(move || {
-        let (switched, next) = (switched.clone(), next.clone());
-        Box::pin(async move {
-            let ending = next.clone();
-            tokio::spawn(async move {
-                ending.signed_in.ends().await;
-                ending.keeps("user_ravi", "ravi.token");
+    fn ravi_signs_in_at_the_answer(&self) -> tokio::sync::watch::Receiver<bool> {
+        let (switched, has_switched) = tokio::sync::watch::channel(false);
+        let (switched, seat) = (Arc::new(switched), self.seat.clone());
+        let switches: OnAnswer = Arc::new(move || {
+            let (switched, next) = (switched.clone(), seat.clone());
+            let mut switching = Box::pin(async move {
+                next.signed_in.ends().await;
+                next.signs_in("user_ravi").await;
                 switched.send_replace(true);
             });
-            while !next.signed_in.is_ending() {
-                tokio::task::yield_now().await;
-            }
-        })
-    });
-    (switches, has_switched)
+            assert!(switching.as_mut().now_or_never().is_none());
+            assert!(seat.signed_in.is_ending());
+            tokio::spawn(switching);
+        });
+        *self.served.on_answer.lock().unwrap() = Some(switches);
+        has_switched
+    }
 }
 
 #[tokio::test]
 async fn spec_pagebuild_024_every_part_uses_the_sign_in_that_was_opened() {
-    let cloud = crate::nessa_cloud::directory_support::cloud(None);
-    cloud.keeps("user_maya", "maya.token");
-    let nothing: OnAnswer = Arc::new(|| Box::pin(async {}));
-    let together = Together::new(&cloud, "user_maya", nothing).await;
+    let together = Together::new("user_maya").await;
     let (ana, page) = (person("ana"), &together.page);
 
     let request = together.building.for_one_sign_in().await;
@@ -857,10 +835,8 @@ async fn spec_pagebuild_024_every_part_uses_the_sign_in_that_was_opened() {
 
 #[tokio::test]
 async fn spec_pagebuild_024_someone_else_signs_in_during_the_download() {
-    let cloud = Arc::new(crate::nessa_cloud::directory_support::cloud(None));
-    cloud.keeps("user_maya", "maya.token");
-    let (switches, has_switched) = to_ravi(&cloud);
-    let together = Together::new(&cloud, "user_maya", switches).await;
+    let together = Together::new("user_maya").await;
+    let has_switched = together.ravi_signs_in_at_the_answer();
     let (ana, page) = (person("ana"), &together.page);
     let request = together.building.for_one_sign_in().await;
     let taken = request
@@ -874,28 +850,24 @@ async fn spec_pagebuild_024_someone_else_signs_in_during_the_download() {
         .builders
         .take_in(&ana, "take-1", page, Mode::Public, None)
         .await;
-    assert_eq!(again.err(), lost);
+    assert_eq!(again.err(), Some(PagesProblem::NotConnected.into()));
     assert_eq!(together.filed_for("user_ravi").await, None);
     assert_eq!(together.filed_for("user_maya").await, None);
-    let asked = together.served.asked.lock().unwrap().clone();
-    assert!(asked.iter().all(|line| !line.contains("ravi")), "{asked:?}");
+    let sent = together.seat.service.sent();
+    let of_pages = |asked: &&nessa_cloud_client::stand_in::Asked| asked.target.contains("/pages/");
+    assert!(sent.iter().filter(of_pages).all(|asked| asked.account == "user_maya"));
 }
 
 #[tokio::test]
 async fn spec_pagebuild_024_someone_else_signs_in_during_a_removal() {
-    let cloud = Arc::new(crate::nessa_cloud::directory_support::cloud(None));
-    cloud.keeps("user_dana", "dana.token");
-    let (switches, has_switched) = to_ravi(&cloud);
-    let together = Together::new(&cloud, "user_dana", switches).await;
+    let together = Together::new("user_dana").await;
+    let has_switched = together.ravi_signs_in_at_the_answer();
     let (ana, page) = (person("ana"), &together.page);
     let service = &together.served.service;
     let kai = service.join(page, "user_kai", "Kai", PageRole::Build);
     let request = together.building.for_one_sign_in().await;
-    request
-        .builders
-        .remove_person(&ana, "remove-1", page, &kai, 1)
-        .await
-        .unwrap();
+    let removed = request.builders.remove_person(&ana, "remove-1", page, &kai, 1);
+    removed.await.unwrap();
     has_switched.clone().wait_for(|done| *done).await.unwrap();
     assert!(together.keys.taken_back().is_empty());
 }

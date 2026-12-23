@@ -7,13 +7,12 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_account_key::{
-    application::{Session, SignIn, SignedIn, StoreProblem},
-    infrastructure::stand_in::StandInSignIns,
+    application::{SignIn, SignedIn, StoreProblem},
+    infrastructure::stand_in::{sign_in_of, StandInSignIns},
 };
 use nessa_auth::application::ports::Clock;
 use ring::hmac;
 use tokio::sync::watch;
-use zeroize::Zeroizing;
 
 use crate::nessa_cloud::{
     application::{
@@ -484,14 +483,7 @@ pub struct Life {
 }
 
 pub fn person(account: &str) -> SignIn {
-    SignIn {
-        session: Session {
-            account: account.to_owned(),
-            device: "device_1".to_owned(),
-        },
-        person: "person_1".to_owned(),
-        token: Zeroizing::new("token".to_owned()),
-    }
+    sign_in_of(account, "device_1")
 }
 
 pub fn caller() -> CloudCaller {

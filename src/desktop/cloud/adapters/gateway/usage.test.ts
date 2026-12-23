@@ -10,12 +10,13 @@ import { windowReturns } from "./follow"
 import { gatewayUsage } from "./usage"
 
 const answered: NessaCloudUsage = {
+  needsUsername: false,
   account: "user_sam",
   tier: "pro",
   publishing: "allowed",
   pages: { used: 7, limit: 10 },
   liveSeconds: { used: 60, limit: 3600 },
-  copiedBytes: { used: 5 },
+  storedBytes: { used: 5 },
   publishesToday: { used: 1, limit: 50 },
   liveBytes: 10,
   pageBytes: 20,
@@ -49,7 +50,7 @@ describe("usage read through the gateway", () => {
       publishing: "on",
       publishedPages: { used: 7, most: 10 },
       liveSeconds: { used: 60, most: 3600 },
-      copiedBytes: { used: 5, most: null },
+      storedBytes: { used: 5, most: null },
       readAt: 30,
     })
     const paused = source(async () => ({ ...answered, publishing: "paused" }))

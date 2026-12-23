@@ -87,7 +87,7 @@ it("signs in with one click, opens Boat, follows the browser, then disconnects",
   expect(row()).toContain("Not connected")
   await act(async () => button("Sign in with Boat")?.click())
   expect(calls).toEqual(["read", "signIn", `open ${URL_}`])
-  expect(row()).toContain("Finish signing in in your browser")
+  expect(row()).toContain("Finish in your browser")
   // Open Boat again reopens the same page.
   await act(async () => button("Open Boat")?.click())
   expect(calls.at(-1)).toBe(`open ${URL_}`)
@@ -116,7 +116,7 @@ it("cancels a sign-in still waiting for the browser", async () => {
       </BoatProvider>,
     ),
   )
-  expect(row()).toContain("Finish signing in")
+  expect(row()).toContain("Finish in your browser")
   await act(async () => button("Cancel")?.click())
   expect(calls).toContain("cancel")
   expect(button("Sign in with Boat")).toBeDefined()

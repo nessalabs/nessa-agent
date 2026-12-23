@@ -6,7 +6,8 @@ use super::{
     RequestScope, UnlinkBy, WriteRequest, Written,
 };
 use crate::domain::{
-    BlobName, CommentId, CommentRefusal, FoldedName, FolderId, ProjectId, Refusal, RoomLeft,
+    BlobName, CommentId, CommentRefusal, FoldedName, FolderId, Heading, ProjectId, Refusal,
+    RoomLeft,
 };
 use async_trait::async_trait;
 use nessa_auth::domain::Owner;
@@ -21,11 +22,12 @@ use std::{
     fmt,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoredFile {
     pub blob: BlobName,
     pub digest: Sha256Digest,
     pub size: u64,
+    pub heading: Option<Heading>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

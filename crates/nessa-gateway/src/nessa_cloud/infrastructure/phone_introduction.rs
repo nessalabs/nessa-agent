@@ -1,10 +1,10 @@
 use sha2::{Digest, Sha256};
 use std::{sync::Arc, time::Duration};
 
-use nessa_account_key::application::SignedIn;
+use nessa_account_key::application::{Holding, SignedIn};
 use nessa_auth::application::{pairing::VerifiedIntroduction, ports::PortFuture};
 use nessa_auth::domain::pairing::{DeviceKey, IntroductionRefusal};
-use nessa_cloud_contract::DeviceKind as ListedKind;
+use nessa_cloud_contract::{DeviceKind as ListedKind, DeviceList};
 use nessa_cloud_sealing::{from_text_32, introduction_statement, signed_by, IntroductionStatement};
 use nessa_device_pairing::application::{
     Introducing, IntroductionAudit, IntroductionAuditOutcome, IntroductionAuditRecord,
@@ -18,20 +18,22 @@ use nessa_protocol::nessa_cloud::{
     tokens::verify_phone_token,
 };
 use nessa_protocol::pairing::wire::{AccountIntroduction, PhoneOnListIntroduction};
-use nessa_timer::clock::timeout;
+use nessa_timer::clock::{sleep, timeout};
+use tokio::sync::Mutex;
 
-use crate::nessa_cloud::application::{
-    AccountDevices, CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller, DevicesUnread,
-};
+use crate::nessa_cloud::application::{CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller};
+use crate::nessa_cloud::directory::application::AccountDevices;
 use crate::nessa_cloud::domain::IssuerPublicKey;
 
 pub const INTRODUCTION_CLOCK_SKEW_MS: u64 = 300_000;
 const LIST_IS_READ_WITHIN: Duration = Duration::from_secs(12);
+const LIST_RESTS_FOR: Duration = Duration::from_secs(2);
 
 pub struct CloudIntroductionVerifier {
     issuer: IssuerPublicKey,
     signed_in: Arc<SignedIn>,
     devices: Arc<dyn AccountDevices>,
+    one_read: Arc<Mutex<()>>,
 }
 
 impl CloudIntroductionVerifier {
@@ -44,7 +46,30 @@ impl CloudIntroductionVerifier {
             issuer,
             signed_in,
             devices,
+            one_read: Arc::default(),
         }
+    }
+
+    async fn holds_for(&self, account: &str) -> Result<Arc<Holding>, IntroductionRefusal> {
+        match self.signed_in.pass().await {
+            Ok(Some(pass)) if pass.session().account == account => {
+                pass.holds().map_err(|_| IntroductionRefusal::Unavailable)
+            }
+            Ok(None) if self.signed_in.is_ending() => Err(IntroductionRefusal::Unavailable),
+            Ok(_) => Err(IntroductionRefusal::NotThisAccount),
+            Err(_) => Err(IntroductionRefusal::Unavailable),
+        }
+    }
+
+    async fn list_now(&self, account: &str) -> Result<DeviceList, IntroductionRefusal> {
+        let one_read = self.one_read.clone().lock_owned().await;
+        let holding = self.holds_for(account).await?;
+        let read = self.devices.list(&holding).await;
+        tokio::spawn(async move {
+            sleep(LIST_RESTS_FOR).await;
+            drop(one_read);
+        });
+        read.map_err(|_| IntroductionRefusal::Unavailable)
     }
 
     async fn check_token(
@@ -75,12 +100,7 @@ impl CloudIntroductionVerifier {
             return Err(IntroductionRefusal::Invalid);
         }
         says_a_phone_now(&wire.device_name, &wire.platform, wire.issued_at_ms, now_ms)?;
-        match self.signed_in.pass().await {
-            Ok(Some(pass)) if pass.session().account == claims.user_id => {}
-            Ok(None) if self.signed_in.is_ending() => return Err(IntroductionRefusal::Unavailable),
-            Ok(_) => return Err(IntroductionRefusal::NotThisAccount),
-            Err(_) => return Err(IntroductionRefusal::Unavailable),
-        }
+        self.holds_for(&claims.user_id).await?;
         Ok(VerifiedIntroduction::new(
             wire.phone_key,
             wire.device_name.clone(),
@@ -98,13 +118,10 @@ impl CloudIntroductionVerifier {
         now_ms: u64,
     ) -> Result<VerifiedIntroduction, IntroductionRefusal> {
         says_a_phone_now(&wire.device_name, &wire.platform, wire.issued_at_ms, now_ms)?;
-        let list = timeout(LIST_IS_READ_WITHIN, self.devices.read_now())
+        self.holds_for(&wire.account).await?;
+        let list = timeout(LIST_IS_READ_WITHIN, self.list_now(&wire.account))
             .await
-            .unwrap_or(Err(DevicesUnread::Unavailable))
-            .map_err(|unread| match unread {
-                DevicesUnread::SignedOut => IntroductionRefusal::NotThisAccount,
-                DevicesUnread::Unavailable => IntroductionRefusal::Unavailable,
-            })?;
+            .unwrap_or(Err(IntroductionRefusal::Unavailable))?;
         if list.account != wire.account {
             return Err(IntroductionRefusal::NotThisAccount);
         }

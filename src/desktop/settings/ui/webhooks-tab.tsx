@@ -539,7 +539,7 @@ export function WebhooksTab() {
             onOpenChange={(open) => {
               if (!open) cloud.closeDialog()
             }}
-            onChooseProvider={cloud.signIn}
+            onContinue={cloud.signIn}
             onReopenBrowser={cloud.reopen}
             onCancelSignIn={cloud.cancelSignIn}
           />

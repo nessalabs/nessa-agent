@@ -55,7 +55,7 @@ const usage: CloudUsage = {
   publishing: "on",
   publishedPages: { used: 7, most: 10 },
   liveSeconds: { used: 43_200, most: 72_000 },
-  copiedBytes: { used: 146_800_640, most: 262_144_000 },
+  storedBytes: { used: 146_800_640, most: 262_144_000 },
   readAt: 0,
 }
 const standing = (state: CopiesStanding["state"]): CopiesStanding => ({
@@ -134,9 +134,9 @@ function cloud() {
   }
 }
 
-const connected = (userId: string): NessaCloudStatus => ({
+const connected = (account: string): NessaCloudStatus => ({
   state: "connected",
-  account: { userId, username: userId, tier: "max", expiresAt: 1_900_000_000 },
+  account: { account, name: account },
 })
 const gatewayOf = (status: NessaCloudStatus): NessaCloudGateway => ({
   read: async () => status,
@@ -200,7 +200,7 @@ describe("plan and usage in Accounts", () => {
     expect(figure("published")).toBeNull()
     await part.reads[0]?.answer(usage)
     await press(figure("published"))
-    await press(figure("synced"))
+    await press(figure("stored"))
     expect(seen).toEqual(["left", { where: "published" }, "left", { where: "synced" }])
     expect(figure("live")).toBeNull()
     window.removeEventListener(openLibraryEventName, opened)
@@ -321,19 +321,15 @@ describe("plan and usage in Accounts", () => {
     await part.tell()
     await part.reads[1]?.refuse({ kind: "signed_out" })
     expect(dialog()).not.toBeNull()
-    await press(
-      document.querySelector<HTMLElement>('[data-nessa-cloud-provider="google"]'),
-    )
+    await press(document.querySelector<HTMLElement>('[data-nessa-cloud="continue"]'))
     expect(gateway.open).toHaveBeenCalledWith("https://nessa.example/sign-in")
     expect(document.querySelector('[data-nessa-cloud="waiting"]')).not.toBeNull()
-    await press(button("Choose another method")[0])
+    await press(button("Cancel")[0])
     expect(dialog()).not.toBeNull()
-    await press(
-      document.querySelector<HTMLElement>('[data-nessa-cloud-provider="google"]'),
-    )
+    await press(document.querySelector<HTMLElement>('[data-nessa-cloud="continue"]'))
     status = {
       state: "connected",
-      account: { userId: "sam", username: "sam", tier: "max", expiresAt: 1_900_000_001 },
+      account: { account: "sam", name: "sam" },
     }
     await act(async () => window.dispatchEvent(new Event("focus")))
     expect(dialog()).toBeNull()
@@ -675,12 +671,14 @@ describe("turning syncing on without a key", () => {
 
 describe("who can unlock things in Accounts", () => {
   it("[ACCOUNTKEY-003|test|sign-in-renewed] keeps a change whose answer was lost when the sign-in is renewed", async () => {
-    let expiresAt = 1_900_000_000
+    let again = false
     const gateway: NessaCloudGateway = {
       ...gatewayOf(connected("sam")),
       read: async () => ({
-        state: "connected",
-        account: { userId: "sam", username: "sam", tier: "max", expiresAt },
+        ...connected("sam"),
+        ...(again
+          ? { signIn: { state: "waiting", url: "https://nessa.example/sign-in" } }
+          : {}),
       }),
     }
     const part = cloud()
@@ -711,9 +709,11 @@ describe("who can unlock things in Accounts", () => {
     )
     const lost = row("who-can-unlock")
     expect(lost).not.toBe(before)
-    expiresAt += 1
+    again = true
     const reads = part.reads.length
     await part.reads[0]?.refuse({ kind: "signed_out" })
+    again = false
+    await act(async () => window.dispatchEvent(new Event("focus")))
     expect(part.reads.length).toBeGreaterThan(reads)
     expect(row("who-can-unlock")).toBe(lost)
     expect(sent).toHaveLength(1)

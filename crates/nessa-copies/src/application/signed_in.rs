@@ -1,6 +1,6 @@
-use std::fmt;
-use url::Url;
-use zeroize::Zeroizing;
+use std::{fmt, sync::Arc};
+
+use nessa_cloud_client::SignedCalls;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Span {
@@ -12,8 +12,7 @@ pub struct Span {
 pub struct SignedIn {
     pub account: String,
     pub gateway: String,
-    pub base: Url,
-    pub token: Zeroizing<String>,
+    pub calls: Arc<dyn SignedCalls>,
     pub span: Span,
 }
 

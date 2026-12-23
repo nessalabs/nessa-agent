@@ -1,10 +1,9 @@
 use async_trait::async_trait;
-use nessa_cloud_contract::DeviceList;
+use nessa_account_key::domain::DeviceKeys;
+use nessa_cloud_client::SignedInClient;
 use tokio::sync::oneshot;
 
-use crate::nessa_cloud::domain::{
-    CloudAccount, ConnectEnd, GatewayPublicKey, SignInProvider, VerifiedCloudConnection,
-};
+use crate::nessa_cloud::domain::{CloudAccount, ConnectEnd, KeptSignIns};
 use crate::nessa_cloud::webhooks::domain::{DeadLetterReason, HookProvider};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,71 +15,32 @@ pub enum StoreError {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AuditUnavailable;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DevicesUnread {
-    SignedOut,
-    Unavailable,
-}
-
-#[async_trait]
-pub trait AccountDevices: Send + Sync {
-    async fn read_now(&self) -> Result<DeviceList, DevicesUnread>;
-}
-
 pub trait CloudAccess: Send + Sync {
     fn generation(&self) -> Option<u64>;
 }
 
 #[async_trait]
-pub trait CloudConnectionStore: Send + Sync {
-    async fn load(&self, generation: u64) -> Result<Option<VerifiedCloudConnection>, StoreError>;
+pub trait CloudSignInStore: Send + Sync {
+    async fn load(&self, generation: u64) -> Result<KeptSignIns, StoreError>;
 
-    async fn save(
-        &self,
-        generation: u64,
-        connection: &VerifiedCloudConnection,
-    ) -> Result<(), StoreError>;
-
-    async fn delete(&self, generation: u64) -> Result<(), StoreError>;
+    async fn save(&self, generation: u64, kept: &KeptSignIns) -> Result<(), StoreError>;
 }
 
-pub trait CloudEndpoint: Send + Sync {
-    fn gateway_public_key(&self) -> GatewayPublicKey;
-
-    fn enroll_url(
-        &self,
-        redirect_uri: &str,
-        state: &str,
-        sealing: &str,
-        provider: Option<SignInProvider>,
-    ) -> String;
+#[derive(Clone, Debug)]
+pub struct DeviceIdentity {
+    pub device: String,
+    pub keys: DeviceKeys,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BundleProblem {
-    Encoding,
-    MalformedJson,
-    Signature,
-    GatewayMismatch,
-    ClaimMismatch,
-    EndpointMismatch,
-    Expired,
-    Domain,
-}
-
-pub trait CloudTokenVerifier: Send + Sync {
-    fn verify_callback_bundle(
-        &self,
-        answer: &[u8],
-        expected_gateway: GatewayPublicKey,
-        now_seconds: u64,
-    ) -> Result<VerifiedCloudConnection, BundleProblem>;
+#[async_trait]
+pub trait DeviceIdentities: Send + Sync {
+    async fn own(&self, generation: u64) -> Result<DeviceIdentity, StoreError>;
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CloudCallbackQuery {
     pub state: Option<String>,
-    pub bundle: Option<String>,
+    pub answer: Option<String>,
     pub error: Option<String>,
 }
 
@@ -97,7 +57,7 @@ pub trait CloudCallbackListener: Send + Sync {
 
 #[async_trait]
 pub trait PendingCloudCallback: Send {
-    fn redirect_uri(&self) -> String;
+    fn return_to(&self) -> url::Url;
 
     async fn arrived(&mut self)
         -> Option<(CloudCallbackQuery, oneshot::Sender<CloudCallbackPage>)>;
@@ -115,18 +75,17 @@ pub enum CloudEndCause {
     BrowserAnswered,
     DeadlinePassed,
     CallbackOpenFailed,
+    CloudRefused,
+    CloudUnreachable,
     StoreFailed,
     VaultLocked,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CloudAuditEvent {
-    ConnectRequested {
-        provider: Option<SignInProvider>,
-    },
+    ConnectRequested,
     Connected {
         account: CloudAccount,
-        provider: Option<SignInProvider>,
     },
     ConnectEnded {
         end: ConnectEnd,
@@ -140,6 +99,9 @@ pub enum CloudAuditEvent {
     },
     Disconnected,
     DisconnectFailed,
+    SignedOutByCloud {
+        account: CloudAccount,
+    },
     HookCreateRequested {
         provider: HookProvider,
         conversation_id: String,
@@ -203,13 +165,9 @@ pub enum CloudAuditEvent {
         cause: &'static str,
     },
     DirectoryListed {
-        seq: u64,
+        revision: u64,
     },
     DirectoryListFailed {
-        cause: &'static str,
-    },
-    DirectoryRemoved,
-    DirectoryRemoveFailed {
         cause: &'static str,
     },
 }
@@ -226,14 +184,18 @@ pub trait CloudAudit: Send + Sync {
     async fn record(&self, record: &CloudAuditRecord) -> Result<(), AuditUnavailable>;
 }
 
+#[derive(Clone)]
+pub struct Departing {
+    pub generation: u64,
+    pub account: String,
+    pub device: String,
+    pub calls: SignedInClient,
+    pub caller: CloudCaller,
+}
+
 #[async_trait]
 pub trait CloudDeparture: Send + Sync {
-    async fn departing(
-        &self,
-        generation: u64,
-        connection: &VerifiedCloudConnection,
-        caller: &CloudCaller,
-    );
+    async fn departing(&self, departing: &Departing);
 }
 
 #[async_trait]

@@ -3333,6 +3333,13 @@
           "x-utf8MaxBytes": 255,
           "description": "The file name its newest version was published under."
         },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "The title its newest version's first heading gives it, as plain text. Absent when its title is its name: nobody wrote a heading, or someone gave it the name."
+        },
         "mimeType": {
           "type": "string",
           "minLength": 3,
@@ -6296,6 +6303,13 @@
           "maxLength": 255,
           "x-utf8MaxBytes": 255,
           "description": "The file name it was published under, for people only: it names no place on any machine. Which names are valid is the SDK's rule (ArtifactName: no `/` and no control character); only its byte bound is repeated here."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "The title its newest version's first heading gives it, as plain text. Absent when its title is its name: nobody wrote a heading, or someone gave it the name."
         },
         "digest": {
           "type": "string",
@@ -27087,27 +27101,10 @@
         }
       }
     },
-    "NessaCloudProvider": {
-      "type": "string",
-      "enum": ["google", "apple", "github", "email"],
-      "description": "The authentication provider hint chosen in the Nessa sign-in modal."
-    },
     "NessaCloudTier": {
       "type": "string",
       "enum": ["free", "pro", "max", "custom"],
-      "description": "The Nessa Cloud account plan tier carried in the signed admission token."
-    },
-    "NessaCloudSignInParams": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [],
-      "properties": {
-        "provider": {
-          "$ref": "#/$defs/NessaCloudProvider",
-          "description": "Optional provider hint passed to cloud.nessalabs.ai/desktop/enroll."
-        }
-      },
-      "description": "Start a Nessa Cloud sign-in attempt on a local loopback callback."
+      "description": "The plan of a Nessa Cloud account."
     },
     "NessaCloudErrorCode": {
       "type": "string",
@@ -27124,41 +27121,31 @@
     "NessaCloudAccount": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["userId", "tier", "expiresAt"],
+      "required": ["account"],
       "properties": {
-        "userId": {
+        "account": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
           "x-utf8MaxBytes": 128,
-          "description": "Stable Nessa Cloud user identifier from the signed admission token."
+          "description": "The account's id at Nessa Cloud."
         },
-        "username": {
+        "name": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 64,
-          "x-utf8MaxBytes": 64,
-          "description": "Optional Nessa Cloud handle."
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The person's name, when they gave one."
         },
         "email": {
           "type": "string",
           "minLength": 1,
           "maxLength": 320,
           "x-utf8MaxBytes": 320,
-          "description": "Optional primary email address shown in Settings."
-        },
-        "tier": {
-          "$ref": "#/$defs/NessaCloudTier",
-          "description": "Plan tier from the signed admission token."
-        },
-        "expiresAt": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991,
-          "description": "Unix timestamp in seconds when the saved admission token expires."
+          "description": "The person's email address, when Nessa Cloud knows it."
         }
       },
-      "description": "Secret-free Nessa Cloud account summary."
+      "description": "Whose Nessa Cloud account this gateway is signed in to. Holds no secret."
     },
     "NessaCloudSignInCause": {
       "type": "string",
@@ -27167,10 +27154,12 @@
         "expired",
         "rejected",
         "vault_locked",
+        "nessa_cloud_unreachable",
+        "signed_out_by_nessa_cloud",
         "nessa_cloud_storage_unavailable",
         "nessa_cloud_audit_unavailable"
       ],
-      "description": "Why the last Nessa Cloud sign-in attempt ended without saving a connection."
+      "description": "Why the last Nessa Cloud sign-in attempt ended without saving a connection, or signed_out_by_nessa_cloud when the account removed this gateway."
     },
     "NessaCloudSignInState": {
       "type": "object",
@@ -27187,11 +27176,7 @@
           "minLength": 1,
           "maxLength": 4096,
           "x-utf8MaxBytes": 4096,
-          "description": "While waiting, and only for the person who started it: the Nessa Cloud enrollment URL to open in the external browser."
-        },
-        "provider": {
-          "$ref": "#/$defs/NessaCloudProvider",
-          "description": "While waiting: the provider chosen in the Nessa sign-in modal, when one was selected."
+          "description": "While waiting, and only for the person who started it: the Nessa Cloud sign-in page to open in the external browser."
         },
         "cause": {
           "$ref": "#/$defs/NessaCloudSignInCause",
@@ -30559,6 +30544,10 @@
           "$ref": "#/$defs/ListCursor",
           "description": "Present when later rows may remain: pass it as cursor for the next page.",
           "x-continues": "approvals"
+        },
+        "numberPending": {
+          "type": "boolean",
+          "description": "Present and true while a device asks and its number can't be shown yet. Ask again soon: the request is listed once the number is known."
         }
       },
       "required": ["approvals"],
@@ -30881,6 +30870,17 @@
           "x-utf8MaxBytes": 128,
           "description": "The Nessa Cloud account these numbers belong to, as nessaCloud.status names it."
         },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The name in the account's public addresses. Absent when it has none, or when it could not be read; needsUsername says which."
+        },
+        "needsUsername": {
+          "type": "boolean",
+          "description": "true only when the account surely has no username, which a public page needs."
+        },
         "tier": {
           "$ref": "#/$defs/NessaCloudTier",
           "description": "The account's plan."
@@ -30898,9 +30898,9 @@
           "$ref": "#/$defs/CloudUsageAmount",
           "description": "Seconds people used the account's apps together this month."
         },
-        "copiedBytes": {
+        "storedBytes": {
           "$ref": "#/$defs/CloudUsageAmount",
-          "description": "Bytes of copies kept."
+          "description": "Bytes kept, in pages and copies together."
         },
         "publishesToday": {
           "$ref": "#/$defs/CloudUsageAmount",
@@ -30927,11 +30927,12 @@
       },
       "required": [
         "account",
+        "needsUsername",
         "tier",
         "publishing",
         "pages",
         "liveSeconds",
-        "copiedBytes",
+        "storedBytes",
         "publishesToday",
         "liveBytes",
         "pageBytes",

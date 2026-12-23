@@ -1,103 +1,59 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use async_trait::async_trait;
+use nessa_cloud_client::{CallError, CallProblem, CloudRequest, SignedInClient, Target};
 use nessa_cloud_contract::{
     AccountKey, AccountPublicKey, AnswerApprovalRequest, Approval, ApprovalPage, ArtifactKey,
     AskForApprovalRequest, ChangeArtifactKeyRequest, CloseApprovalRequest, KeyRef,
-    LockForServersRequest, MakeArtifactKeyRequest, OwnedKeyPage, Refusal, Refused,
-    RemoveArtifactKeyRequest, SaveAccountKeyRequest, ServerLock, ShowApprovalRequest,
+    LockForServersRequest, MakeArtifactKeyRequest, OwnedKeyPage, Refusal, RemoveArtifactKeyRequest,
+    SaveAccountKeyRequest, ServerLock, ShowApprovalRequest,
 };
-use nessa_telemetry::{send_to, ServiceAnswer};
-use reqwest::{Method, StatusCode};
 use serde::{de::DeserializeOwned, Serialize};
-use url::Url;
 use zeroize::Zeroizing;
 
+use super::cloud::CloudCalls;
 use crate::application::{Holding, KeyDirectory, KeyServices};
 use crate::domain::KeyServiceProblem;
 
-const SERVICE: &str = "nessa-pages";
 const MOST_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 const MOST_APPROVAL_PAGES: usize = 10;
 
-pub struct HttpKeyServices {
-    http: reqwest::Client,
-    base: Url,
+struct CloudKeyDirectory {
+    cloud: SignedInClient,
 }
 
-struct HttpKeyDirectory {
-    http: reqwest::Client,
-    base: Url,
-    holding: Arc<Holding>,
-}
-
-impl KeyServices for HttpKeyServices {
+impl KeyServices for CloudCalls {
     fn of(&self, holding: &Arc<Holding>) -> Arc<dyn KeyDirectory> {
-        Arc::new(HttpKeyDirectory {
-            http: self.http.clone(),
-            base: self.base.clone(),
-            holding: holding.clone(),
+        Arc::new(CloudKeyDirectory {
+            cloud: Self::of(self, holding),
         })
     }
 }
 
-impl HttpKeyServices {
-    pub fn new(base: Url) -> Result<Self, KeyServiceProblem> {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        let http = reqwest::Client::builder()
-            .user_agent("Nessa-Account-Key")
-            .timeout(Duration::from_secs(15))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|_| KeyServiceProblem::Unavailable)?;
-        Ok(Self { http, base })
-    }
+fn target(path: &[&str], query: &[(&str, String)]) -> Result<Target, KeyServiceProblem> {
+    let path = [&["keys"], path].concat();
+    let query: Vec<_> = query
+        .iter()
+        .map(|(name, value)| (*name, value.as_str()))
+        .collect();
+    Target::with_query(&path, &query).map_err(|_| KeyServiceProblem::Refused)
 }
 
-impl HttpKeyDirectory {
-    async fn send<Body: Serialize + Sync>(
+impl CloudKeyDirectory {
+    async fn answer(&self, request: CloudRequest) -> Result<Zeroizing<Vec<u8>>, KeyServiceProblem> {
+        let request = request.answered_by_at_most(MOST_RESPONSE_BYTES);
+        let answered = self.cloud.send(&request).await;
+        answered.map(Zeroizing::new).map_err(problem)
+    }
+
+    async fn sends<Body: Serialize + Sync>(
         &self,
-        method: Method,
         path: &[&str],
-        query: &[(&str, String)],
-        body: Option<&Body>,
+        body: &Body,
     ) -> Result<Zeroizing<Vec<u8>>, KeyServiceProblem> {
-        let mut url = self.base.clone();
-        url.path_segments_mut()
-            .map_err(|()| KeyServiceProblem::Refused)?
-            .pop_if_empty()
-            .extend(["_api", "v1", "keys"]);
-        for segment in path {
-            if segment.is_empty() || segment.bytes().all(|byte| byte == b'.') {
-                return Err(KeyServiceProblem::Refused);
-            }
-            url.path_segments_mut()
-                .map_err(|()| KeyServiceProblem::Refused)?
-                .push(segment);
-        }
-        for (name, value) in query {
-            url.query_pairs_mut().append_pair(name, value);
-        }
-        let mut request = self
-            .http
-            .request(method, url)
-            .bearer_auth(self.holding.token().as_str());
-        if let Some(body) = body {
-            let bytes = serde_json::to_vec(body).map_err(|_| KeyServiceProblem::Refused)?;
-            request = request
-                .header("content-type", "application/json")
-                .body(bytes);
-        }
-        let response = send_to(SERVICE, request)
+        let request = CloudRequest::post(target(path, &[])?, body);
+        self.answer(request.map_err(|_| KeyServiceProblem::Refused)?)
             .await
-            .map_err(|_| KeyServiceProblem::Unavailable)?;
-        let status = response.status();
-        let bytes = bounded(response).await?;
-        if status.is_success() {
-            return Ok(bytes);
-        }
-        Err(refusal(status, &bytes))
     }
 
     async fn get<Answer: DeserializeOwned>(
@@ -105,7 +61,7 @@ impl HttpKeyDirectory {
         path: &[&str],
         query: &[(&str, String)],
     ) -> Result<Answer, KeyServiceProblem> {
-        read(&self.send::<()>(Method::GET, path, query, None).await?)
+        read(&self.answer(CloudRequest::get(target(path, query)?)).await?)
     }
 
     async fn find<Answer: DeserializeOwned>(
@@ -125,7 +81,7 @@ impl HttpKeyDirectory {
         path: &[&str],
         body: &Body,
     ) -> Result<Answer, KeyServiceProblem> {
-        read(&self.send(Method::POST, path, &[], Some(body)).await?)
+        read(&self.sends(path, body).await?)
     }
 }
 
@@ -133,30 +89,25 @@ fn read<Answer: DeserializeOwned>(bytes: &[u8]) -> Result<Answer, KeyServiceProb
     serde_json::from_slice(bytes).map_err(|_| KeyServiceProblem::Malformed)
 }
 
-async fn bounded(mut response: ServiceAnswer) -> Result<Zeroizing<Vec<u8>>, KeyServiceProblem> {
-    let mut bytes = Zeroizing::new(Vec::new());
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|_| KeyServiceProblem::Unavailable)?
-    {
-        if chunk.len() > MOST_RESPONSE_BYTES - bytes.len() {
-            return Err(KeyServiceProblem::Malformed);
+fn problem(error: CallError) -> KeyServiceProblem {
+    match error.into_problem() {
+        CallProblem::Refused(refusal) => refused(*refusal),
+        CallProblem::SignInRequired | CallProblem::SignInEnded => KeyServiceProblem::SignInRequired,
+        CallProblem::SlowDown { retry_after } => KeyServiceProblem::SlowDown {
+            seconds: u32::try_from(retry_after.as_secs()).unwrap_or(u32::MAX),
+        },
+        CallProblem::AnswerTooLarge | CallProblem::AnswerNotUnderstood => {
+            KeyServiceProblem::Malformed
         }
-        bytes.extend_from_slice(&chunk);
+        CallProblem::RefusedWithUnknownCode(_) | CallProblem::CannotBeSent => {
+            KeyServiceProblem::Refused
+        }
+        _ => KeyServiceProblem::Unavailable,
     }
-    Ok(bytes)
 }
 
-fn refusal(status: StatusCode, bytes: &[u8]) -> KeyServiceProblem {
-    let Ok(Refused { error }) = serde_json::from_slice::<Refused>(bytes) else {
-        return if status.is_server_error() {
-            KeyServiceProblem::Unavailable
-        } else {
-            KeyServiceProblem::Malformed
-        };
-    };
-    match error {
+fn refused(refusal: Refusal) -> KeyServiceProblem {
+    match refusal {
         Refusal::AccountKeyReplaced { newest, .. } => {
             KeyServiceProblem::AccountKeyReplaced { newest }
         }
@@ -166,35 +117,22 @@ fn refusal(status: StatusCode, bytes: &[u8]) -> KeyServiceProblem {
         Refusal::NotFound { .. } => KeyServiceProblem::NotFound,
         Refusal::ProofRefused { .. } => KeyServiceProblem::ProofRefused,
         Refusal::RequestReused { .. } => KeyServiceProblem::RequestReused,
-        Refusal::SignInRequired { .. } => KeyServiceProblem::SignInRequired,
-        Refusal::SlowDown {
-            retry_after_seconds,
-            ..
-        } => KeyServiceProblem::SlowDown {
-            seconds: retry_after_seconds,
-        },
-        Refusal::TemporarilyUnavailable { .. } => KeyServiceProblem::Unavailable,
-        _ if status.is_server_error() => KeyServiceProblem::Unavailable,
         _ => KeyServiceProblem::Refused,
     }
 }
 
 fn version_query(version: Option<u32>) -> Vec<(&'static str, String)> {
-    version
-        .map(|version| ("version", version.to_string()))
-        .into_iter()
-        .collect()
+    let version = version.map(|version| ("version", version.to_string()));
+    version.into_iter().collect()
 }
 
 fn page_query(after: Option<&str>) -> Vec<(&'static str, String)> {
-    after
-        .map(|after| ("after", after.to_owned()))
-        .into_iter()
-        .collect()
+    let after = after.map(|after| ("after", after.to_owned()));
+    after.into_iter().collect()
 }
 
 #[async_trait]
-impl KeyDirectory for HttpKeyDirectory {
+impl KeyDirectory for CloudKeyDirectory {
     async fn account_key(&self) -> Result<Option<AccountKey>, KeyServiceProblem> {
         self.find(&["account"], &[]).await
     }
@@ -267,14 +205,9 @@ impl KeyDirectory for HttpKeyDirectory {
         approval: &str,
         request: &CloseApprovalRequest,
     ) -> Result<(), KeyServiceProblem> {
-        self.send(
-            Method::POST,
-            &["approvals", approval, "close"],
-            &[],
-            Some(request),
-        )
-        .await
-        .map(|_| ())
+        self.sends(&["approvals", approval, "close"], request)
+            .await
+            .map(drop)
     }
 
     async fn artifact_keys(&self, after: Option<&str>) -> Result<OwnedKeyPage, KeyServiceProblem> {
@@ -311,14 +244,10 @@ impl KeyDirectory for HttpKeyDirectory {
         key: &KeyRef,
         request: &RemoveArtifactKeyRequest,
     ) -> Result<(), KeyServiceProblem> {
-        self.send(
-            Method::POST,
-            &["artifacts", &key.key, &key.version.to_string(), "remove"],
-            &[],
-            Some(request),
-        )
-        .await
-        .map(|_| ())
+        let version = key.version.to_string();
+        self.sends(&["artifacts", &key.key, &version, "remove"], request)
+            .await
+            .map(drop)
     }
 
     async fn lock_for_servers(

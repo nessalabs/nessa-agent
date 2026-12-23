@@ -38,7 +38,7 @@ pub(super) fn start(inputs: Inputs, ledger: Arc<dyn Ledger>) -> Option<Arc<Pages
         artifacts,
     };
     let documents = SharedDocuments::start(SharedDocParts {
-        base: account.base,
+        calls: account.calls,
         account_keys: account.keys,
         signed_in: account.signed_in,
         docs,
@@ -47,16 +47,6 @@ pub(super) fn start(inputs: Inputs, ledger: Arc<dyn Ledger>) -> Option<Arc<Pages
         entropy: account.entropy,
         program,
     });
-    let documents = match documents {
-        Ok(documents) => documents,
-        Err(problem) => {
-            tracing::error!(
-                ?problem,
-                "shared documents are off this run: their client could not be built"
-            );
-            return None;
-        }
-    };
     let readers: Arc<dyn KeyReaders> = documents.key_readers.clone();
     account.readers.bind(&readers);
     Some(Arc::new(PagesContent { documents, pages }))

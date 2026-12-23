@@ -117,6 +117,7 @@ models link back to the source that owns those decisions.
 - [When the gateway works on the account key](account-key-upkeep.md) (proposed)
 - [Sign out of Nessa Cloud while work is under way](sign-in-door.md) (proposed)
 - [One call to Nessa Cloud](cloud-call.md) (implemented)
+- [Sign in to Nessa Cloud, and out of it](cloud-sign-in.md) (implemented)
 - [A phone's sign-in to Nessa Cloud](phone-cloud-account.md) (implemented)
 - [Taking webhooks from Nessa Cloud](webhook-hand-over.md) (proposed)
 - [Starting a webhook's turn](webhook-turn.md) (proposed)

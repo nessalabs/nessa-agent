@@ -93,7 +93,6 @@ mod model_offer_audit;
 mod native_linking;
 mod native_pairing;
 mod nessa_cloud;
-mod own_devices;
 mod pages;
 mod peer_discovery;
 mod record_tools;

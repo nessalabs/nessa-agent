@@ -1019,7 +1019,6 @@ export {
   NessaCloudHookProvider,
   NessaCloudHooksErrorCode,
   NessaCloudHooksStreamState,
-  NessaCloudProvider,
   NessaCloudSignInCause,
   NessaCloudTier,
   type CloudUsage as NessaCloudUsage,
@@ -1034,7 +1033,6 @@ export {
   type NessaCloudHookSetSigningSecretParams,
   type NessaCloudHookSummary,
   type NessaCloudHooksListResult,
-  type NessaCloudSignInParams,
   type NessaCloudSignInState,
   type NessaCloudStatus,
 } from "./generated/product.js"

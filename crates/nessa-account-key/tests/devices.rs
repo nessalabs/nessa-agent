@@ -1,7 +1,10 @@
 mod support;
 
 use nessa_account_key::application::{Action, Outcome, Status};
-use nessa_account_key::domain::{device_lock, with_device, AccountKeyProblem, DeviceCard, Draft};
+use nessa_account_key::domain::{
+    device_lock, with_device, AccountKeyProblem, DeviceCard, Draft, Introducer,
+};
+use nessa_account_key::infrastructure::stand_in::keys_of;
 use nessa_cloud_contract::{AccountKey, AccountKeyHolder, AccountKeyLock, DeviceIntroduction};
 use nessa_cloud_sealing::{from_text_32, signing_half, to_text, AccountKeys as KeyPairs};
 use support::{
@@ -46,12 +49,18 @@ fn introducers(record: &mut AccountKey, name: &str) -> Vec<[u8; 32]> {
 }
 
 fn signs_as(one: &Device) -> [u8; 32] {
-    signing_half(&one.vault.kept(&one.account).signing)
+    signing_half(&keys_of(&one.name).signing)
 }
 
 fn introduced_by(one: &Device, card: &DeviceCard) -> DeviceIntroduction {
     let kept = one.vault.kept(&one.account);
-    kept.introducer(&one.account, &one.name).introduces(card)
+    Introducer {
+        account: &one.account,
+        device: &one.name,
+        signing: &keys_of(&one.name).signing,
+        compared: &kept.compared,
+    }
+    .introduces(card)
 }
 
 fn writes(cloud: &Cloud, thief: &Device, draft: Draft) {
@@ -186,7 +195,7 @@ async fn spec_acctkey_025_a_comparison_ends_when_the_device_is_removed_anywhere(
     let desktop = cloud.next_device(&laptop, 2).await;
     let lost = cloud.next_device(&laptop, 3).await;
     let thief = cloud.next_device(&laptop, 4).await;
-    let card = lost.vault.kept(&lost.account).card(&lost.name).unwrap();
+    let card = keys_of(&lost.name).card(&lost.name).unwrap();
     let before = introduced_by(&laptop, &card);
     removes(&desktop, &lost.name).await;
     laptop.keys().keep_up().await.unwrap();

@@ -1,7 +1,7 @@
 use super::{refused, State};
 use crate::application::{
-    FacetsBound, LibraryFacet, LibraryOrder, LibraryPlace, LibraryWalk, ListedArtifact, Marked,
-    OpenedMark, RecordsError,
+    named_with, FacetsBound, LibraryFacet, LibraryOrder, LibraryPlace, LibraryWalk, ListedArtifact,
+    Marked, OpenedMark, RecordsError,
 };
 use crate::domain::{FoldedName, Refusal};
 use nessa_protocol::conversation::domain::ConversationId;
@@ -24,6 +24,7 @@ impl State {
             id: *id,
             owner: kept.owner.clone(),
             name: kept.name.clone(),
+            title: kept.title().cloned(),
             made_in: kept.made_in.clone(),
             chats: links
                 .into_iter()
@@ -89,7 +90,7 @@ impl State {
         let mut met = HashSet::new();
         let mut facets: Vec<LibraryFacet> = Vec::new();
         for (id, kept) in self.artifacts.values() {
-            if name_holds.is_some_and(|holds| !FoldedName::of(kept.name.as_str()).holds(holds)) {
+            if name_holds.is_some_and(|holds| !named_with(&kept.name, kept.title(), holds)) {
                 continue;
             }
             let newest = kept.newest();

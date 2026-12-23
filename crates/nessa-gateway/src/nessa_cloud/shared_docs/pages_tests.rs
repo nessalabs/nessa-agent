@@ -1,7 +1,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use nessa_account_key::application::{Session, SignIn, SignIns, SignedIn, StoreProblem};
+use nessa_account_key::application::{SignIn, SignIns, SignedIn, StoreProblem};
+use nessa_account_key::infrastructure::stand_in::sign_in_of;
 use nessa_artifacts::application::{
     ArtifactOwner, ArtifactStore, ArtifactWrite, VersionAsk, VersionDraft, WriteTarget,
 };
@@ -9,6 +10,7 @@ use nessa_artifacts::infrastructure::{
     Faults, FaultyRecords, MemoryBytes, MemoryRecords, RecordsFault,
 };
 use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_cloud_client::DeviceToken;
 use nessa_cloud_contract::{Mode, PageKind, PageRole};
 use nessa_docs::application::{AccessAsk, DocPorts, LiveDocs};
 use nessa_docs::domain::{Author, DocId, PersonId};
@@ -42,22 +44,14 @@ impl SignIns for Vault {
 
     async fn read(&self) -> Result<Option<(u64, SignIn)>, StoreProblem> {
         let account = (*self.0.lock().unwrap())?;
-        Ok(account.map(|account| {
-            let session = Session {
-                account: account.into(),
-                device: "device".into(),
-            };
-            let token = String::from("token").into();
-            (
-                1,
-                SignIn {
-                    session,
-                    person: "ana".into(),
-                    token,
-                },
-            )
-        }))
+        Ok(account.map(|account| (1, sign_in_of(account, "device"))))
     }
+
+    async fn keeps(&self, _: u64, _: &DeviceToken) -> Result<(), StoreProblem> {
+        Ok(())
+    }
+
+    fn refused(&self, _: u64, _: &DeviceToken) {}
 }
 
 struct Nobody;

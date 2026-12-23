@@ -1,6 +1,6 @@
 use super::*;
 use nessa_artifacts::application::{ArtifactOwner, LibraryPlace, ListedArtifact};
-use nessa_artifacts::domain::{FolderId, Place};
+use nessa_artifacts::domain::{FolderId, Heading, Opening, Place};
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::{
@@ -21,6 +21,7 @@ fn row(seq: u64, name: &str) -> LibraryRow {
                 app: AppNamespace::DEFAULT,
             },
             name: ArtifactName::new(name).unwrap(),
+            title: None,
             made_in: None,
             chats: Vec::new(),
             change: 1,
@@ -285,6 +286,7 @@ fn spec_plugin_010_a_worst_case_first_page_fits_one_frame() {
             LibraryRow {
                 artifact: ListedArtifact {
                     file: file(&format!("a/{}", "b".repeat(125)), 67_108_864),
+                    title: Heading::new(&"\"".repeat(Heading::MAX_BYTES)),
                     version: u32::MAX,
                     recorded_at_ms: u64::MAX,
                     source: ArtifactSource::App { app: app(0) },
@@ -336,6 +338,19 @@ fn spec_library_005_a_row_whose_chat_is_gone_names_no_chat() {
     assert!(wire.get("conversationId").is_none());
     assert!(wire.get("chatTitle").is_none());
     assert_eq!(wire["name"], "Plan.md");
+}
+
+#[test]
+fn spec_library_029_a_row_says_its_heading() {
+    let opening = Opening::of(b"# The <b>plan</b>\n");
+    let mut titled = row(9, "Plan.md");
+    titled.artifact.title = Heading::of("text/markdown", &opening);
+    let rows = vec![titled, row(8, "Notes.md")];
+    let answer = fitted(LibrarySort::Newest, page(rows, None)).unwrap();
+    let wire = serde_json::to_value(&answer.rows).unwrap();
+    assert_eq!(wire[0]["title"], "The plan");
+    assert_eq!(wire[0]["name"], "Plan.md");
+    assert!(wire[1].get("title").is_none());
 }
 
 #[test]

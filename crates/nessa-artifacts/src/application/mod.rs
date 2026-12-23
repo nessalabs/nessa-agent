@@ -20,6 +20,7 @@ pub use comments::{CommentWrite, CommentWritten, CommentsRead, RepliesRead};
 pub use folders::{
     Arrange, ArrangeAsk, Arranged, Folder, FolderAction, FolderAuditEntry, FolderWalk, ListedFolder,
 };
+pub(crate) use library::named_with;
 pub use library::{
     FacetsBound, LibraryFacet, LibraryOrder, LibraryPage, LibraryPlace, LibraryWalk,
     ListedArtifact, Marked, OpenedMark,

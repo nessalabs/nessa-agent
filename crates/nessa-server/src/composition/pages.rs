@@ -3,16 +3,15 @@ use std::{path::Path, sync::Arc};
 use nessa_auth::application::ports::Clock;
 use nessa_builders::{
     application::{BuildersParts, PageBuilders, PageKeys},
-    domain::PageHosts,
+    domain::{PageHosts, PagesProblem},
     infrastructure::{DurableBuildersAudit, SqlReleaseRecords, UnixMilliseconds, WirePages},
 };
 use nessa_conversation::application::ConversationService;
 use nessa_gateway::nessa_cloud::{
-    application::HeldConnections,
-    builders::{ArtifactShelf, BuildersGate, OneSignIn, PageKeysNotReady, PublishedReleases},
+    builders::{ArtifactShelf, BuildersGate, PageKeysNotReady, PublishedReleases},
     publish::{
         AccountPageKeys, Approvers, ConversationArtifacts, DurablePagesAudit, PagesForAgents,
-        PublishingAccounts, SignedInAccounts, SystemRandomness, TimerPauses,
+        PublishingAccounts, SignedInAccounts, SystemRandomness,
     },
 };
 use nessa_gateway::product::{AccountKeyRoutes, PageBuilding, SignedInBuilding};
@@ -38,7 +37,7 @@ pub(super) struct Composed {
 
 pub(super) struct Inputs<'a> {
     pub(super) directory: &'a Path,
-    pub(super) connections: HeldConnections,
+    pub(super) accounts: Arc<SignedInAccounts>,
     pub(super) account_key: Option<&'a AccountKeyRoutes>,
     pub(super) pages_url: Url,
     pub(super) conversations: Arc<ConversationService>,
@@ -52,7 +51,7 @@ pub(super) fn compose(
 ) -> Option<Composed> {
     let Inputs {
         directory,
-        connections,
+        accounts,
         account_key,
         pages_url,
         conversations,
@@ -74,15 +73,8 @@ pub(super) fn compose(
             return None;
         }
     };
-    let accounts = match SignedInAccounts::new(connections, pages_url.clone()) {
-        Ok(accounts) => accounts,
-        Err(_) => {
-            tracing::error!("publishing is off this run: its HTTP client could not be built");
-            return None;
-        }
-    };
     let gate = Arc::new(BuildersGate::default());
-    let accounts = Arc::new(PublishingAccounts::new(Arc::new(accounts), gate.clone()));
+    let accounts = Arc::new(PublishingAccounts::new(accounts, gate.clone()));
     let shared = shared(ledger.clone());
     let pages = Arc::new(Pages::new(World {
         accounts: accounts.clone(),
@@ -96,7 +88,6 @@ pub(super) fn compose(
             directory.join("audit").join("pages"),
             Arc::new(SystemClock),
         )),
-        pauses: Arc::new(TimerPauses),
         entropy: Arc::new(SystemRandomness),
     }));
     conversations.bind_agent_pages(Arc::new(PagesForAgents::new(
@@ -109,7 +100,7 @@ pub(super) fn compose(
         let now: UnixMilliseconds = Arc::new(|| SystemClock.unix_milliseconds());
         let nobodys = Arc::new(pages.signed_in_as(Err(AccountProblem::NotConnected)));
         let builders = Arc::new(PageBuilders::new(BuildersParts {
-            pages: Arc::new(WirePages::new(Arc::new(OneSignIn::nobody()))),
+            pages: Arc::new(WirePages::of(Err(PagesProblem::NotConnected))),
             shelf: Arc::new(ArtifactShelf::new(
                 conversations.clone(),
                 nobodys.clone(),

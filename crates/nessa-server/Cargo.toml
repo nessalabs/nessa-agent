@@ -133,6 +133,7 @@ shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf
 
 [dev-dependencies]
 hex = "0.4"
+nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
 nessa-cloud-client = { path = "../nessa-cloud-client", features = ["http", "stand-in"] }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-docs-core = { path = "../nessa-docs-core" }
