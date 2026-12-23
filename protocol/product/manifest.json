@@ -1165,23 +1165,12 @@
       "lane": "requests",
       "result": "RemoteCredentialResult"
     },
-    "grants.subscribe": {
-      "params": "GrantsSubscribeParams",
+    "grants.follow": {
+      "params": "GrantsFollowParams",
       "grant": "sharing.read",
       "lane": "requests",
-      "result": "GrantsSubscribeResult"
-    },
-    "grants.page": {
-      "params": "GrantsPageParams",
-      "grant": "sharing.read",
-      "lane": "requests",
-      "result": null
-    },
-    "grants.unsubscribe": {
-      "params": "GrantsUnsubscribeParams",
-      "grant": "sharing.read",
-      "lane": "requests",
-      "result": "ConversationSubscribeResult"
+      "result": "EmptyResult",
+      "change": "GrantFollowed"
     },
     "conversation.subscribe": {
       "guest": true,
@@ -2915,8 +2904,6 @@
     "follows.changed": "FollowsChanged",
     "follows.ended": "FollowsEnded",
     "conversation.subscriptionEnded": "ConversationSubscriptionEnded",
-    "grants.changed": "GrantsChanged",
-    "grants.subscriptionEnded": "ConversationSubscriptionEnded",
     "permission.reviewWaiting": "PermissionReviewWaiting",
     "pairing.waiting": "PairingWaiting",
     "workspace.command": "WorkspaceCommand",

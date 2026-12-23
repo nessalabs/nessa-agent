@@ -89,7 +89,7 @@ fn spec_contract_001_every_method_once() {
     declared::<methods::ConversationDelete>();
     let changing = [
         methods::GroupRename::CHANGES,
-        methods::GrantsPage::CHANGES,
+        methods::GrantsFollow::CHANGES,
         methods::GroupList::CHANGES,
     ];
     assert_eq!(changing, [true, false, false]);
