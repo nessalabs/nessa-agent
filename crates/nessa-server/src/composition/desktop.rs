@@ -11,8 +11,8 @@ use crate::mcp_servers::domain::{
     ConfiguredMcpServer, StdioServer, StoredMcpServer, MANAGED_SERVER_NAME,
 };
 use crate::{core::RunError, desktop_runtime::domain::RunningRuntime};
-use nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot;
-use nessa_sdk::infrastructure::acp::vendors::{BUNDLED_CONTEXT_TOKENS, BUNDLED_OUTPUT_TOKENS};
+use nessa_sdk::acp::vendors::{BUNDLED_CONTEXT_TOKENS, BUNDLED_OUTPUT_TOKENS};
+use nessa_sdk::providers::ExecutableUseSnapshot;
 use nessa_types::agents::AgentId;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;

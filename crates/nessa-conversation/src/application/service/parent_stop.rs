@@ -194,7 +194,12 @@ impl ConversationService {
                 }
             }
             if let Some(error) = failure {
-                return Err(error);
+                return Err(match error {
+                    MutationFailure::Target(error) => {
+                        MutationFailure::Target(error.after_it_began())
+                    }
+                    error => error,
+                });
             }
             root_result.ok_or_else(unavailable)
         })

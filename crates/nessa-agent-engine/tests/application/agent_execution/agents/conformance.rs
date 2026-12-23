@@ -697,3 +697,5 @@ mod resumption;
 
 #[path = "conformance/close_reports.rs"]
 mod close_reports;
+#[path = "conformance/close_when_idle.rs"]
+mod close_when_idle;

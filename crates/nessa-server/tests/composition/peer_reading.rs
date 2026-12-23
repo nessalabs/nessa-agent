@@ -52,8 +52,8 @@ use nessa_peer_gateways::infrastructure::{
     PeerEntry, PeerError, PeerPhase, PeerPoller, PeerRecord, PeerSync, PollInputs, PollPolicy,
     SyncState, TcpPeerConnector, AUDIT_DEADLINE, READS_AT_ONCE,
 };
-use nessa_sdk::application::agent_execution::sessions::SessionStorage;
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_sdk::session_storage::RecordStorage;
+use nessa_sdk::sessions::SessionStorage;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_sync::replication::domain::Id;
@@ -337,8 +337,7 @@ impl Peer {
             ))
             .await
             .unwrap();
-        let session =
-            nessa_sdk::domain::agent_execution::sessions::SessionId::new(id.to_string()).unwrap();
+        let session = nessa_sdk::sessions::SessionId::new(id.to_string()).unwrap();
         drop(self.storage.open(session).await.unwrap());
         id
     }
@@ -2554,11 +2553,9 @@ fn grant_rows(directory: &Path) -> Vec<String> {
 /// More than one retained-driver slice (16 pages of 16 records). A single
 /// explicit open must resume its transient checkpoint rather than start over.
 async fn long_follow_transcript(peer: &Peer, conversation: &ConversationId) {
-    use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
-    use nessa_sdk::application::agent_execution::sessions::{SessionChange, SessionSaveUnit};
-    use nessa_sdk::domain::agent_execution::sessions::{
-        ExecutionSessionId, ProviderContext, SessionId,
-    };
+    use nessa_sdk::providers::ProviderIdentity;
+    use nessa_sdk::sessions::{ExecutionSessionId, ProviderContext, SessionId};
+    use nessa_sdk::sessions::{SessionChange, SessionSaveUnit};
     let id = SessionId::new(conversation.to_string()).unwrap();
     let lease = peer.storage.open(id.clone()).await.unwrap();
     let mut units = vec![SessionSaveUnit::new(vec![SessionChange::Opened {
