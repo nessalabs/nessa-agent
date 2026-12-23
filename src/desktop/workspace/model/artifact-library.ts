@@ -34,6 +34,7 @@ export interface LibraryWireRow {
   readonly version: number
   readonly digest: string
   readonly recordedAt: number
+  readonly change: number
   readonly publisher: "person" | "agent"
   readonly app?: string
   readonly reach: LibraryReach

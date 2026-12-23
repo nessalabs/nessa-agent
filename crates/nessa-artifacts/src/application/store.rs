@@ -1,11 +1,12 @@
 use super::{
-    Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts,
-    ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound, LibraryFacet, LibraryPage,
-    LibraryWalk, Linked, LinkedArtifact, Marked, OpenedMark, Released, RemovedArtifact,
-    RepliesRead, RequestScope, UnlinkBy, WriteRequest, Written,
+    ArrangeAsk, Arranged, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry,
+    Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound,
+    Folder, FolderAuditEntry, FolderWalk, LibraryFacet, LibraryPage, LibraryWalk, Linked,
+    LinkedArtifact, ListedFolder, Marked, OpenedMark, Released, RemovedArtifact, RepliesRead,
+    RequestScope, UnlinkBy, WriteRequest, Written,
 };
 use super::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
-use crate::domain::{BlobName, CommentId, FoldedName, RoomLeft};
+use crate::domain::{BlobName, CommentId, FoldedName, FolderId, ProjectId, RoomLeft};
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{
@@ -376,6 +377,42 @@ impl ArtifactStore {
                 .await?)
         })
         .await
+    }
+
+    pub async fn arrange(&self, ask: ArrangeAsk) -> Result<Arranged, ArtifactStoreError> {
+        self.change(move |store| async move { Ok(store.records.arrange(ask).await?) })
+            .await
+    }
+
+    pub async fn arranged(&self, ask: ArrangeAsk) -> Result<Option<Arranged>, ArtifactStoreError> {
+        Ok(self.records.arranged(ask).await?)
+    }
+
+    pub async fn leave_project(
+        &self,
+        project: ProjectId,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<(), ArtifactStoreError> {
+        self.change(move |store| async move {
+            Ok(store.records.leave_project(project, by, at_ms).await?)
+        })
+        .await
+    }
+
+    pub async fn folder(&self, id: FolderId) -> Result<Option<Folder>, ArtifactStoreError> {
+        Ok(self.records.folder(id).await?)
+    }
+
+    pub async fn folders(&self, walk: FolderWalk) -> Result<Vec<ListedFolder>, ArtifactStoreError> {
+        Ok(self.records.folders(walk).await?)
+    }
+
+    pub async fn folder_audit(
+        &self,
+        id: FolderId,
+    ) -> Result<Vec<FolderAuditEntry>, ArtifactStoreError> {
+        Ok(self.records.folder_audit(id).await?)
     }
 
     pub async fn owned(

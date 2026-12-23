@@ -360,6 +360,7 @@ export function pageGateway(
       change(params, {
         kind: "make_live",
         releaseId: own(params.release),
+        ...(params.fromDraft ? { fromDraft: true } : {}),
         ...onPage(params),
       }),
     "page.setAccess": (params) =>
@@ -458,6 +459,7 @@ export function pageGateway(
       recordedAt: (isPage ? found.page.ready?.at : undefined) ?? now,
       publisher: "agent",
       reach: "own",
+      change: 1,
     }
   }
   const request = async (method: string, params: unknown) => {

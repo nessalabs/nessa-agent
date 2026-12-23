@@ -13,9 +13,9 @@ use nessa_sdk::domain::agent_execution::leases::LeaseRefusal;
 
 pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
     match error {
-        ConversationError::InvalidInput | ConversationError::CatalogueInvalidRequest => {
-            ConversationErrorCode::InvalidRequest
-        }
+        ConversationError::InvalidInput
+        | ConversationError::CatalogueInvalidRequest
+        | ConversationError::Library(_) => ConversationErrorCode::InvalidRequest,
         ConversationError::ImagesUnsupported => ConversationErrorCode::ImageInputUnsupported,
         ConversationError::AttachmentNotFound => ConversationErrorCode::AttachmentNotFound,
         ConversationError::ArtifactNotFound => ConversationErrorCode::ArtifactNotFound,

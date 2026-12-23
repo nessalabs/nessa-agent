@@ -1,3 +1,4 @@
+use crate::domain::Place;
 use nessa_auth::domain::{AppNamespace, Owner};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{
@@ -38,6 +39,7 @@ pub struct Artifact {
     pub id: ArtifactId,
     pub owner: ArtifactOwner,
     pub name: ArtifactName,
+    pub place: Place,
     pub made_in: Option<ConversationId>,
     pub created_at_ms: u64,
     pub change: u64,

@@ -1546,6 +1546,7 @@ pub struct SwitchPageRequest {
     pub request_id: RequestId,
     pub revision: Revision,
     pub release: ReleaseId,
+    pub from_draft: bool,
 }
 
 pub type TabValue = String;

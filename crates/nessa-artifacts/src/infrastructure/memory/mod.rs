@@ -1,20 +1,26 @@
 mod comments;
+mod folders;
 mod library;
 
 use crate::application::{
-    owner_text, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditAction, AuditEntry,
-    Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound,
-    LibraryFacet, LibraryWalk, Linked, LinkedArtifact, ListedArtifact, Marked, OpenedMark,
-    Released, RemovedArtifact, RepliesRead, RequestScope, UnlinkBy, VersionAsk, VersionDraft,
-    WriteRequest, WriteTarget, WritingChat, Written,
+    owner_text, ArrangeAsk, Arranged, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite,
+    AuditAction, AuditEntry, Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten,
+    CommentsRead, FacetsBound, Folder, FolderAuditEntry, FolderWalk, LibraryFacet, LibraryWalk,
+    Linked, LinkedArtifact, ListedArtifact, ListedFolder, Marked, OpenedMark, Released,
+    RemovedArtifact, RepliesRead, RequestScope, UnlinkBy, VersionAsk, VersionDraft, WriteRequest,
+    WriteTarget, WritingChat, Written,
 };
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
-use crate::domain::{BlobName, CommentId, FoldedName, Refusal, MAX_RECEIPTS};
+use crate::domain::{
+    BlobName, CommentId, FoldedName, FolderId, Place, ProjectId, Refusal, MAX_RECEIPTS,
+};
 use async_trait::async_trait;
 use comments::Comments;
+use folders::Folders;
 use nessa_artifacts_core::{
-    decide_link, decide_release, decide_write, room_left, Held, LinkDecision, LinkFacts, Receipt,
-    Release, ReleaseFacts, Room, RoomLeft, Standing, Target, WriteDecision,
+    decide_link, decide_place, decide_release, decide_write, room_left, Arrangement, Held,
+    LinkDecision, LinkFacts, PlaceFacts, Receipt, Release, ReleaseFacts, Room, RoomLeft, Standing,
+    Target, WriteDecision,
 };
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -38,6 +44,7 @@ struct Answer {
 struct Kept {
     owner: ArtifactOwner,
     name: ArtifactName,
+    place: Place,
     made_in: Option<ConversationId>,
     created_at_ms: u64,
     change: u64,
@@ -80,6 +87,7 @@ struct State {
     audit: Vec<AuditEntry>,
     opened: HashMap<(String, ArtifactId), u64>,
     comment_writes: Vec<(String, u64)>,
+    folders: Folders,
 }
 
 #[derive(Default)]
@@ -192,7 +200,22 @@ impl State {
         })
     }
 
+    fn made_with(&self, principal: &str, request: &str) -> bool {
+        self.receipts
+            .get(&RequestScope::Maker(principal.to_owned()))
+            .is_some_and(|answers| {
+                answers
+                    .iter()
+                    .any(|answer| answer.principal == principal && answer.request.id() == request)
+            })
+    }
+
     fn write(&mut self, write: ArtifactWrite, file: StoredFile) -> Result<Written, RecordsError> {
+        if let (WriteTarget::Unlinked { .. }, Some(request)) = (&write.target, &write.request) {
+            if self.arranged_with(write.version.author.principal_id(), request.id()) {
+                return refused(Refusal::RequestConflict);
+            }
+        }
         if let Some((conversation, owner)) = write.target.chat() {
             let event = Event {
                 conversation: Some(conversation),
@@ -202,7 +225,9 @@ impl State {
             };
             self.move_owner(conversation, owner, &event)?;
         }
-        let scope = write.target.request_scope();
+        let scope = write
+            .target
+            .request_scope(write.version.author.principal_id());
         let (conversation, found) = match &write.target {
             WriteTarget::Named {
                 conversation,
@@ -352,13 +377,29 @@ impl State {
         file: StoredFile,
         event: &Event<'_>,
     ) -> Result<Written, RecordsError> {
-        let (WriteTarget::Named {
-            owner, name, fresh, ..
-        }
-        | WriteTarget::Unlinked { owner, name, fresh }) = write.target
-        else {
-            return refused(Refusal::NotFound);
+        let (owner, name, fresh, place) = match write.target {
+            WriteTarget::Named {
+                owner,
+                name,
+                fresh,
+                project,
+                ..
+            } => (owner, name, fresh, Place::top_of(project)),
+            WriteTarget::Unlinked {
+                owner,
+                name,
+                fresh,
+                place,
+            } => (owner, name, fresh, place),
+            WriteTarget::Artifact { .. } => return refused(Refusal::NotFound),
         };
+        if let Arrangement::Refused(refusal) = decide_place(PlaceFacts {
+            there: true,
+            same_place: false,
+            folder: self.folders.seen(&owner.owner, &place),
+        }) {
+            return refused(refusal);
+        }
         if self.get(&fresh).is_some() {
             return Err(RecordsError::Corrupt("an artifact id used twice".into()));
         }
@@ -375,6 +416,7 @@ impl State {
                 Kept {
                     owner,
                     name: name.clone(),
+                    place,
                     made_in: event.conversation.cloned(),
                     created_at_ms: at_ms,
                     change: 1,
@@ -667,6 +709,18 @@ impl State {
             return Ok(Vec::new());
         }
         let mut made = Vec::new();
+        let mut left_behind = Vec::new();
+        for (id, kept) in self.artifacts.values() {
+            if kept.made_in.as_ref() == Some(conversation)
+                && &kept.owner.owner != to
+                && kept.place.folder().is_some()
+            {
+                left_behind.push((*id, Place::top_of(self.folders.project_of(&kept.place))));
+            }
+        }
+        for (id, place) in left_behind {
+            self.place_artifact(id, &place, event)?;
+        }
         for (id, kept) in self.artifacts.values_mut() {
             if kept.made_in.as_ref() == Some(conversation) && &kept.owner.owner != to {
                 made.push((*id, kept.owner.owner.clone()));
@@ -693,6 +747,7 @@ impl State {
             id,
             owner: kept.owner.clone(),
             name: kept.name.clone(),
+            place: kept.place.clone(),
             made_in: kept.made_in.clone(),
             created_at_ms: kept.created_at_ms,
             change: kept.change,
@@ -873,6 +928,41 @@ impl ArtifactRecords for MemoryRecords {
             at_ms,
         };
         self.state().move_owner(&conversation, &to, &event)
+    }
+
+    async fn arrange(&self, ask: ArrangeAsk) -> Result<Arranged, RecordsError> {
+        self.state().arrange(&ask)
+    }
+
+    async fn arranged(&self, ask: ArrangeAsk) -> Result<Option<Arranged>, RecordsError> {
+        self.state().arranged_before(&ask)
+    }
+
+    async fn leave_project(
+        &self,
+        project: ProjectId,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<(), RecordsError> {
+        let event = Event {
+            conversation: None,
+            chat_deleted: false,
+            by: &by,
+            at_ms,
+        };
+        self.state().leave_project(&project, &event)
+    }
+
+    async fn folder(&self, id: FolderId) -> Result<Option<Folder>, RecordsError> {
+        Ok(self.state().folders.get(id).cloned())
+    }
+
+    async fn folders(&self, walk: FolderWalk) -> Result<Vec<ListedFolder>, RecordsError> {
+        Ok(self.state().folders.walk(&walk))
+    }
+
+    async fn folder_audit(&self, id: FolderId) -> Result<Vec<FolderAuditEntry>, RecordsError> {
+        Ok(self.state().folders.audit(id))
     }
 
     async fn owned(

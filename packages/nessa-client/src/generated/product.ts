@@ -1281,7 +1281,7 @@ export interface ArtifactGetParams {
 export interface ArtifactGetResult {
   /** Its newest version. */
   artifact: ConversationArtifact
-  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
+  /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
   change: number
 }
 /** What kind of file an artifact is, as the Library groups them, derived by the gateway from its media type (publish_file.rs artifact_kind) and never stored. document is Markdown, page is HTML and dashboard is a Nessa dashboard (application/vnd.nessa.dashboard+json, a .dashboard.json file), as the chat's artifact chip means them; a type the table does not name is other. */
@@ -1327,8 +1327,10 @@ export interface ArtifactLibraryParams {
   cursor?: ArtifactLibraryCursor
   /** The most rows this page holds; 50 when absent. A page also stops before its rows pass 48 KiB. */
   limit?: number
-  /** Only artifacts of chats in this project's channel; default is the default channel. */
+  /** Only artifacts in this project, in a folder or not; default is outside any project. An artifact another person shared counts where its chat is. */
   channelId?: string
+  /** Only artifacts directly in this folder. */
+  folderId?: ArtifactFolderId
   /** Only artifacts of chats the caller reaches this way. */
   reach?: ArtifactReach
   /** Only artifacts of this kind. */
@@ -1364,8 +1366,12 @@ export interface ArtifactLibraryRow {
   app?: string
   /** How the caller reaches its chat. */
   reach: ArtifactReach
-  /** The project channel its chat is in. Absent for a chat in the default channel. */
+  /** The project it is in, or, for one another person shared, the project its chat is in. Absent outside any project. */
   channelId?: string
+  /** Where it is. Absent for one another person shared, which the caller can't move. */
+  place?: ArtifactPlace
+  /** The artifact's change number. An answer with a lower one is older. */
+  change: number
   /** Its chat's title. Absent when none is on record. */
   chatTitle?: string
   /** When the caller last opened it, as artifact.opened recorded it on the gateway's clock, in milliseconds since the Unix epoch. Absent when the caller has not opened it. */
@@ -1411,7 +1417,7 @@ export interface ArtifactVersionsResult {
   artifactId: ArtifactId
   /** Its versions, oldest first; versions are dense (1, 2, 3...). */
   versions: ConversationArtifact[]
-  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
+  /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
   change: number
 }
 /** Bytes already sent through attachment.begin and attachment.write, held for this request until it is decided and let go of when it is refused. */
@@ -1444,7 +1450,7 @@ export interface ArtifactWriteResult {
   artifactId: ArtifactId
   /** Its newest version after the write. */
   version: ArtifactVersion
-  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
+  /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
   change: number
 }
 /** Save a small text file as a new artifact, from an installed app's own session only: the gateway starts a chat in the app's own project for it, owned by the person who set the app up and made for the app, and records the file there as version 1, written by the app for that person. Admitted by the app_call.artifacts policy when the person left artifacts on, and only for the app's own project (app_call.shape). A person's session is refused forbidden. */
@@ -1539,7 +1545,7 @@ export interface ArtifactCommentsResult {
   comments: ArtifactComment[]
   /** Present when later threads remain: pass it as cursor for the next page. */
   next?: ArtifactCommentCursor
-  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. Later pages of one listing carry the same number and extend the view; pages whose numbers differ mean the threads changed between them, and the reader starts again from the first page. */
+  /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. Later pages of one listing carry the same number and extend the view; pages whose numbers differ mean the threads changed between them, and the reader starts again from the first page. */
   change: number
 }
 /** List a comment thread's replies older than a cursor, a page at a time, each page filled up to 48 KiB. */
@@ -1563,7 +1569,7 @@ export interface ArtifactRepliesResult {
   replies: ArtifactCommentReply[]
   /** Present when older replies remain: pass it as before for the next page. */
   earlier?: ArtifactCommentCursor
-  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A replies page at the number the view shows, or higher, adds its replies to the thread it names; a higher number also means the reader lists the threads again. */
+  /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A replies page at the number the view shows, or higher, adds its replies to the thread it names; a higher number also means the reader lists the threads again. */
   change: number
 }
 /** Start a comment thread on one version of an artifact. At most 20 comment writes per author per 60 seconds (rate_limited) and 500 threads per artifact (quota). */
@@ -1613,7 +1619,7 @@ export interface ArtifactCommentResult {
   requestId: string
   /** The thread after the write. */
   comment: ArtifactComment
-  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer acknowledges the write, the retry of one included; it is not merged into a view. A reader whose shown number is lower lists the threads again. */
+  /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer acknowledges the write, the retry of one included; it is not merged into a view. A reader whose shown number is lower lists the threads again. */
   change: number
 }
 /** version: a new version was recorded. comments: a comment thread changed. unpublished: this chat no longer shows the artifact. It was deleted, or only taken out of this chat; read the artifact to know which. */
@@ -1634,7 +1640,7 @@ export interface ArtifactChanged {
   kind: ArtifactChangeKind
   /** The newest version after the change; absent for unpublished. */
   version?: ArtifactVersion
-  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
+  /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
   change: number
 }
 /** An artifact a message asks the agent about (Ask agent): stored with the turn and given to the agent each time the turn's prompt is built, never copied into the message's text. */
@@ -10781,7 +10787,7 @@ export interface DirectoryTeamsResult {
 export type ListCursor = string
 /** One folder of artifacts: 128 random bits as 32 lowercase hexadecimal digits. Never reused. */
 export type ArtifactFolderId = string
-/** Why the gateway refused to change or list artifacts and folders. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found, folder_not_found, project_not_found and conversation_not_found also answer for one the caller may not reach. stale_change: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. library_limit_reached: there are as many folders, or folders inside each other, as the gateway keeps. links_full: the chat links as many artifacts as it may. subscription_capacity, subscription_duplicate and unknown_subscription mean what they mean for conversation.subscribe. attachment_not_found: the upload named is not held here, or no longer. attachment_cleanup_unavailable: the artifact is gone, and its bytes are still to be erased; the same request again finishes it. request_conflict: the request id was already used for something else. library_storage_unavailable: nothing was changed. library_audit_unavailable: the change's record could not be written, so it was not made. */
+/** Why the gateway refused to change or list artifacts and folders. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found, folder_not_found, project_not_found and conversation_not_found also answer for one the caller may not reach. stale_change: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. different_owner: a folder holds only what its own owner, a person or a team, has. type_changed: a new name keeps the artifact's type, which its extension says. library_limit_reached: the owner has as many folders, or folders inside each other, as the gateway keeps. artifact_storage_full: the artifacts hold as many bytes as the gateway keeps. links_full: the chat links as many artifacts as it may. subscription_capacity, subscription_duplicate and unknown_subscription mean what they mean for conversation.subscribe. attachment_cleanup_unavailable: the artifact is gone, and its bytes are still to be erased; the same request again finishes it. request_conflict: the request id was already used for something else. library_storage_unavailable: nothing was changed. library_audit_unavailable: the change's record could not be written, so it was not made. */
 export const LibraryErrorCode = {
   NotAvailableYet: "not_available_yet",
   InvalidRequest: "invalid_request",
@@ -10791,13 +10797,15 @@ export const LibraryErrorCode = {
   ConversationNotFound: "conversation_not_found",
   StaleChange: "stale_change",
   FolderCycle: "folder_cycle",
+  DifferentOwner: "different_owner",
+  TypeChanged: "type_changed",
   LibraryLimitReached: "library_limit_reached",
+  ArtifactStorageFull: "artifact_storage_full",
   LinksFull: "links_full",
   SubscriptionCapacity: "subscription_capacity",
   SubscriptionDuplicate: "subscription_duplicate",
   UnknownSubscription: "unknown_subscription",
   RequestConflict: "request_conflict",
-  AttachmentNotFound: "attachment_not_found",
   AttachmentCleanupUnavailable: "attachment_cleanup_unavailable",
   LibraryStorageUnavailable: "library_storage_unavailable",
   LibraryAuditUnavailable: "library_audit_unavailable",
@@ -10823,7 +10831,7 @@ export interface ArtifactPlacement {
   /** The artifact's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown. */
   change: number
 }
-/** Make an artifact without a chat. The name's extension decides its type, as for a file an agent publishes. Without upload it starts as a document that holds one empty line, and only a Markdown name is allowed. */
+/** Make an artifact without a chat. It is a document that holds one empty line, so only a Markdown name is allowed (invalid_request otherwise). It belongs to the owner of the folder or project it is made in, and to the caller elsewhere. The same request again answers the same artifact, as it is then. */
 export interface ArtifactCreateParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -10831,8 +10839,6 @@ export interface ArtifactCreateParams {
   name: string
   /** Where to put it. */
   place: ArtifactPlace
-  /** Its first version's bytes. */
-  upload?: ArtifactUpload
 }
 /** Rename an artifact. Its id, versions, comments and links stay. */
 export interface ArtifactRenameParams {
@@ -10840,8 +10846,8 @@ export interface ArtifactRenameParams {
   requestId: string
   /** The artifact. */
   artifactId: ArtifactId
-  /** The artifact's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
-  expectedChange: number
+  /** The artifact's name when the caller began to type the new one. Another name since then refuses the call stale_change and changes nothing. */
+  expectedName: string
   /** The new name. */
   name: string
 }
@@ -10931,12 +10937,27 @@ export interface ArtifactFolder {
   name: string
   /** Where it is. */
   place: ArtifactPlace
+  /** The project it is in, however deep inside other folders. Absent outside every project. */
+  channelId?: string
+  /** Whose it is: own, or group for one a team of the caller has. It holds only what the same owner has. */
+  reach: ArtifactReach
   /** The folder's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown. */
   change: number
 }
-/** List every folder in the Library outside projects, or in one project, at any depth. Each names the folder it is in. */
+/** A folder's name and place after a change. */
+export interface FolderPlacement {
+  /** The folder. */
+  folderId: ArtifactFolderId
+  /** Its name. */
+  name: string
+  /** Where it is. */
+  place: ArtifactPlace
+  /** The folder's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown. */
+  change: number
+}
+/** List the folders the caller may read, at any depth, everywhere or in one project. Each names where it is. A page can hold fewer folders while next is present: page on next, never on the count. */
 export interface FolderListParams {
-  /** The project. Absent for the Library outside projects. */
+  /** Only folders in this project. */
   channelId?: string
   /** The previous page's next; absent for the first page. */
   cursor?: ListCursor
@@ -10963,8 +10984,8 @@ export interface FolderRenameParams {
   requestId: string
   /** The folder. */
   folderId: ArtifactFolderId
-  /** The folder's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
-  expectedChange: number
+  /** The folder's name when the caller began to type the new one. Another name since then refuses the call stale_change and changes nothing. */
+  expectedName: string
   /** The new name. */
   name: string
 }
@@ -10989,7 +11010,7 @@ export interface FolderChangeResult {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The folder. */
-  folder: ArtifactFolder
+  folder: FolderPlacement
 }
 /** One doc joined on one connection. It ends with doc.leave, with doc.ended, or when the connection closes. */
 export type DocLiveId = string
@@ -11029,6 +11050,11 @@ export interface DocJoinResult {
   head: number
   /** How many parts the state has. */
   parts: number
+}
+/** The key that locks what the caller's computers keep of live docs. It is the same every time for one person, and nobody else gets it. It says nothing about which artifacts exist or may be opened. */
+export interface DocPersonKeyResult {
+  /** 32 bytes, standard base64 with padding. */
+  key: string
 }
 /** Read one part of the state doc.join answered, as it was at head. */
 export interface DocPartParams {
@@ -11419,6 +11445,8 @@ export interface PageRestoreParams {
   expectedChange: number
   /** The release to show. */
   release: CloudReleaseId
+  /** The release goes live because it is the page's draft. When someone closed or replaced that draft, the call is refused stale_change and changes nothing. */
+  fromDraft?: boolean
 }
 /** Make a page public or private and publish its live release again for the new access. Its list of people stays and earlier releases go. Its address changes: a private page gets a new random one, and a public one the name given. Private closes it at once for everyone who is not on the list. Remove anyone who should not keep it before calling this. Until it is up again only the owner can open it. */
 export interface PageSetAccessParams {
@@ -12280,7 +12308,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 442,
+  maxReadyMethods: 443,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -12350,6 +12378,7 @@ export const bounds = {
   maxOpenQuestions: 8,
   maxIssueTitleBytes: 256,
   maxIssueTextBytes: 16384,
+  maxArtifactNameBytes: 255,
   maxArtifactQuoteBytes: 2048,
   artifactCommentTextPattern: "^[^\\u0000]*[^\\s\\u0000][^\\u0000]*$",
   maxArtifactCommentTextBytes: 4096,
@@ -12911,6 +12940,7 @@ export const ProductMethod = {
   FolderMove: "folder.move",
   FolderDelete: "folder.delete",
   DocJoin: "doc.join",
+  DocPersonKey: "doc.personKey",
   DocPart: "doc.part",
   DocChange: "doc.change",
   DocPresence: "doc.presence",
@@ -13382,6 +13412,7 @@ export const productReadyMethods = [
   "folder.move",
   "folder.delete",
   "doc.join",
+  "doc.personKey",
   "doc.part",
   "doc.change",
   "doc.presence",
@@ -13828,6 +13859,7 @@ export const productMethodGrants = {
   "folder.move": "conversation.write",
   "folder.delete": "conversation.write",
   "doc.join": "conversation.read",
+  "doc.personKey": "conversation.read",
   "doc.part": "conversation.read",
   "doc.change": "conversation.write",
   "doc.presence": "conversation.read",

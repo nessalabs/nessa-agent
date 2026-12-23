@@ -35,7 +35,9 @@ impl State {
             source: newest.source.clone(),
             recorded_at_ms: newest.recorded_at_ms,
             opened_at_ms,
-            place: self.place(id, person)?,
+            at: self.place(id, person)?,
+            project: self.folders.project_of(&kept.place),
+            place: kept.place.clone(),
         })
     }
 
@@ -98,6 +100,8 @@ impl State {
                     conversation,
                     media_type: newest.file.media_type().as_str().to_owned(),
                     app: newest.source.app().cloned(),
+                    folder: kept.place.folder(),
+                    project: self.folders.project_of(&kept.place),
                 };
                 if met.insert(facet.clone()) {
                     facets.push(facet);

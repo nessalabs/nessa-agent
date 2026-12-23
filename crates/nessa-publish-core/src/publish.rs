@@ -10,6 +10,7 @@ pub struct Switch<Page, Release> {
     pub page: Page,
     pub revision: u64,
     pub release: Release,
+    pub from_draft: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

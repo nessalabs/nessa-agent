@@ -217,34 +217,49 @@ async function takeLiveIn(context: CheckContext): Promise<void> {
 
 const takeIn: Action = { name: "take-in", run: takeLiveIn }
 
+async function putDraftLive(
+  client: PersonClient,
+  { cloud, page: pageId }: Building,
+  random: { next(): number },
+): Promise<void> {
+  const { page } = await client.pages.read({ pageId })
+  assert.ok(page.draft, "the page has a draft")
+  const params = {
+    requestId: randomUUID(),
+    pageId,
+    expectedChange: page.summary.change,
+    release: page.draft.release,
+    fromDraft: true,
+  }
+  const closed = random.next() < 0.4
+  if (closed) cloud.closeDraftBeforeNextSwitch()
+  else if (random.next() < 0.3) cloud.loseNextSwitchAnswer()
+  const before = cloud.wentLive(pageId).length
+  const live = await asked(() => client.pages.restore(params), ["stale_change"])
+  assert.equal(live !== undefined, !closed, "a closed draft does not go live")
+  const now = cloud.wentLive(pageId).length
+  assert.equal(now, before + (closed ? 0 : 1), "a draft goes live once, or not at all")
+}
+
 const tryOut: Action = {
   name: "try-out",
-  async run(context) {
+  async run(context, random) {
     const { client, here } = await building(context)
     const { newest, hasLive } = await client.pages.standing({ pageId: here.page })
     const { page } = await client.pages.read({ pageId: here.page })
     assert.ok(newest, "the page is built from the artifact here")
     const { draft } = page
-    const { requestId, pageId } = { requestId: randomUUID(), pageId: here.page }
-    if (draft?.hasLive === true) {
-      const params = {
-        requestId,
-        pageId,
-        expectedChange: page.summary.change,
-        release: draft.release,
-      }
-      await asked(() => client.pages.restore(params), [])
-      return
-    }
+    if (draft?.hasLive === true) return putDraftLive(client, here, random)
     const params = {
-      requestId,
-      pageId,
+      requestId: randomUUID(),
+      pageId: here.page,
       artifactId: here.artifactId,
       version: newest,
       ...(draft === undefined ? {} : { replaces: draft.release }),
     }
     const tried = await asked(() => client.pages.publishDraft(params), [])
     assert.equal(tried?.page.draft?.hasLive, hasLive, "a draft says what its version has")
+    if (hasLive && random.next() < 0.5) await putDraftLive(client, here, random)
   },
 }
 

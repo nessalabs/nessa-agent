@@ -7,6 +7,7 @@ import {
   type Frame,
 } from "../protocol/index.js"
 import { buildRequestFrame } from "../protocol/encode.js"
+import { newRunId } from "../protocol/run-id.js"
 import { NessaRequestTooLargeError } from "../application/request-too-large-error.js"
 import { NessaRpcError } from "../application/rpc-error.js"
 import { NessaConnectionClosedError } from "../application/connection-closed-error.js"
@@ -66,14 +67,15 @@ export class WireSession {
   /** The latest payload of each `REPLACING_EVENTS` push on this socket. */
   private readonly latest = new Map<string, unknown>()
   private closedError: NessaConnectionClosedError | undefined
-  private requestSeq = 0
   private readonly requestTimeoutMs: number
+  private readonly newRunId: () => string
 
   constructor(
     private readonly socket: WebSocket,
-    options?: { requestTimeoutMs?: number },
+    options?: { requestTimeoutMs?: number; newRunId?: () => string },
   ) {
     this.requestTimeoutMs = options?.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
+    this.newRunId = options?.newRunId ?? newRunId
     // Node's ws adapter emits an error when a CONNECTING socket is closed.
     // Keep an error listener through teardown, after the open waiter is removed.
     // Close events or bounded request timers settle outstanding work.
@@ -104,7 +106,7 @@ export class WireSession {
       return Promise.reject(new RetryableConnectError("WebSocket is not open"))
     }
 
-    const id = String(++this.requestSeq)
+    const id = this.newRunId()
     const text = encodeWireMessage(buildRequestFrame(id, method, params))
     // The gateway closes the socket on a message past its limit rather than
     // answering it: such a request is refused here, before anything is sent.
@@ -202,6 +204,7 @@ export class WireSession {
         error?.code ?? "request_failed",
         error?.message ?? "request failed",
         error?.details,
+        frame.id,
       ),
     )
   }

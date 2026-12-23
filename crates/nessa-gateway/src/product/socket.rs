@@ -4,6 +4,7 @@ use super::event_sequence::EventSequence;
 use super::passive_read::deadlines::{PASSIVE_READ_TIMEOUT, RECORD_SEND_TIMEOUT};
 use super::read_access::ReviewNoticeVisibility;
 use super::record_read::refusal_code;
+use super::request_runs::refused;
 use super::session_journal::SocketJournal;
 use super::state::{note_limit, ProductRouteState};
 use super::subscription::{ConnectionSubscriptions, SubscriptionDeliveries, SubscriptionFrame};
@@ -1725,7 +1726,8 @@ async fn serve_authenticated<S>(
                     // closing the socket while the writer is inside a control
                     // frame (`a_mount_cap_refusal_waits_and_keeps_the_socket`).
                     note_limit("socket.app_mount");
-                    app_refusal = Some(failure(&request.frame().id, "temporarily_unavailable"));
+                    refused(&state.runs, request.frame(), FULL);
+                    app_refusal = Some(failure(&request.frame().id, FULL));
                     continue;
                 }
             }
@@ -1751,7 +1753,8 @@ async fn serve_authenticated<S>(
                 ResponseClass::App => "socket.app_calls",
                 ResponseClass::Ordinary => "socket.ordinary_slots",
             });
-            let response = failure(&request.frame().id, "temporarily_unavailable");
+            refused(&state.runs, request.frame(), FULL);
+            let response = failure(&request.frame().id, FULL);
             if app {
                 app_refusal = Some(response);
                 continue;
@@ -2342,6 +2345,7 @@ enum ReviewNoticePublicationFailure {
     Unstable(SpentSelectionPasses),
 }
 
+const FULL: &str = "temporarily_unavailable";
 /// Most selection passes one publication may throw away before it closes the
 /// socket. Each pass writes audit records, so the bound keeps a socket whose
 /// access never settles from writing them without end.
@@ -2752,7 +2756,9 @@ async fn dispatch_on(
 ) -> OutgoingMessage {
     let method = admitted.request().frame().method.clone();
     let journal = places.journal;
-    let response = answer_request(state, session, admitted, places).await;
+    let run = super::request_runs::begin(&state.runs, admitted.request().frame());
+    let answering = answer_request(state, session, admitted, places);
+    let response = super::request_runs::answered(&run, &method, answering).await;
     super::conversation::trace_refused_command(&method, &response);
     if let Some(journal) = journal.filter(|_| refused_with(&response, "forbidden")) {
         journal.denied(session, &method);
@@ -3821,7 +3827,8 @@ fn dispatch_authorized<'a>(
         | ProductMethod::DocChange
         | ProductMethod::DocPresence
         | ProductMethod::DocDone
-        | ProductMethod::DocLeave => {
+        | ProductMethod::DocLeave
+        | ProductMethod::DocPersonKey => {
             Box::pin(async move { super::docs::dispatch(state, session, frame, places.docs).await })
         }
         ProductMethod::PageList
@@ -10628,6 +10635,38 @@ mod tests {
             assert_eq!(value["id"], "busy");
             assert_eq!(value["error"]["code"], "temporarily_unavailable");
             named(&captured, limit);
+            task.abort();
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_library_028_lists_answer_while_every_file_read_is_taken() {
+        for method in [
+            "folder.list",
+            "artifact.library",
+            "artifact.get",
+            "artifact.versions",
+            "artifact.comments",
+            "artifact.replies",
+            "artifact.chats",
+        ] {
+            let (mut state, _) = fixture(MembershipRole::Member);
+            state
+                .admission
+                .replace(ProductLane::ArtifactReads, Arc::new(Semaphore::new(0)));
+            let session = authenticate(&state).await;
+            let (socket, mut peer) = test_socket(None);
+            let task = tokio::spawn(run_authenticated(socket, state, session));
+            admit(&peer, method, "list").await;
+            let Message::Text(text) = peer.message().await else {
+                panic!("an answer expected for {method}")
+            };
+            let value: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(value["id"], "list");
+            assert_ne!(
+                value["error"]["code"], "temporarily_unavailable",
+                "{method}"
+            );
             task.abort();
         }
     }

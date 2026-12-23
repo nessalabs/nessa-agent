@@ -1,4 +1,6 @@
-use super::{DocDesk, DocHub, DocOwner, DocSignals, MAX_JOINED, MAX_UNREAD_BYTES, PIECE_BYTES};
+use super::{
+    DocDesk, DocHub, DocOwner, DocSignals, PersonKeys, MAX_JOINED, MAX_UNREAD_BYTES, PIECE_BYTES,
+};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
 use nessa_auth::application::ports::PortFuture;
@@ -430,4 +432,32 @@ async fn spec_livedoc_014_a_new_name_on_the_next_join() {
         let here = signals.recv().await.unwrap().payload;
         assert_eq!(here["by"]["name"], name);
     }
+}
+
+#[tokio::test]
+async fn spec_livedoc_021_one_key_for_one_person() {
+    let world = world("plan");
+    let hub =
+        |root: &[u8]| DocHub::new(world.docs.clone(), None).with_person_keys(PersonKeys::new(root));
+    let ask = |hub: DocHub, organization: &str, person: &str| {
+        let owner = DocOwner {
+            organization: OrganizationId::new(organization).unwrap(),
+            principal: PrincipalId::new(person).unwrap(),
+            app: AppNamespace::DEFAULT,
+            surface: "window".into(),
+        };
+        hub.connect(owner).0.person_key().unwrap()
+    };
+    let key = ask(hub(b"root"), "org", "ana");
+    assert_eq!(ask(hub(b"root"), "org", "ana"), key);
+    for other in [
+        ask(hub(b"root"), "org", "ben"),
+        ask(hub(b"root"), "other", "ana"),
+        ask(hub(b"root"), "orga", "na"),
+        ask(hub(b"another"), "org", "ana"),
+    ] {
+        assert_ne!(other, key);
+    }
+    let (desk, _signals) = world.connect("ana");
+    assert_eq!(desk.person_key(), None);
 }

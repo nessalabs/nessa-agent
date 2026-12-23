@@ -1,6 +1,6 @@
 use super::*;
 
-fn library_and_docs() -> Vec<(&'static str, Value)> {
+fn arranging() -> Vec<(&'static str, Value)> {
     vec![
         (
             "artifact.create",
@@ -8,19 +8,11 @@ fn library_and_docs() -> Vec<(&'static str, Value)> {
         ),
         (
             "artifact.rename",
-            json!({"requestId": "request-1", "artifactId": "00000000000000000000000000000001", "expectedChange": 1, "name": "notes.md"}),
+            json!({"requestId": "request-1", "artifactId": "00000000000000000000000000000001", "expectedName": "seen", "name": "notes.md"}),
         ),
         (
             "artifact.move",
             json!({"requestId": "request-1", "artifactId": "00000000000000000000000000000001", "place": {}}),
-        ),
-        (
-            "artifact.subscribe",
-            json!({"artifactId": "00000000000000000000000000000001"}),
-        ),
-        (
-            "artifact.unsubscribe",
-            json!({"subscriptionId": "sample-1"}),
         ),
         ("folder.list", json!({})),
         (
@@ -29,7 +21,7 @@ fn library_and_docs() -> Vec<(&'static str, Value)> {
         ),
         (
             "folder.rename",
-            json!({"requestId": "request-1", "folderId": "00000000000000000000000000000001", "expectedChange": 1, "name": "notes.md"}),
+            json!({"requestId": "request-1", "folderId": "00000000000000000000000000000001", "expectedName": "seen", "name": "notes.md"}),
         ),
         (
             "folder.move",
@@ -38,6 +30,19 @@ fn library_and_docs() -> Vec<(&'static str, Value)> {
         (
             "folder.delete",
             json!({"requestId": "request-1", "folderId": "00000000000000000000000000000001"}),
+        ),
+    ]
+}
+
+fn library_and_docs() -> Vec<(&'static str, Value)> {
+    vec![
+        (
+            "artifact.subscribe",
+            json!({"artifactId": "00000000000000000000000000000001"}),
+        ),
+        (
+            "artifact.unsubscribe",
+            json!({"subscriptionId": "sample-1"}),
         ),
         (
             "doc.join",
@@ -214,7 +219,7 @@ async fn an_unbuilt_method_is_refused_without_its_grant_before_its_params_are_re
             "{method}"
         );
     }
-    for (method, _) in library_and_docs() {
+    for (method, _) in library_and_docs().into_iter().chain(arranging()) {
         assert_eq!(
             answers(&ungranted, &ungranted_session, method, json!("params")).await,
             "forbidden",
@@ -232,7 +237,7 @@ async fn a_paired_device_cannot_reach_the_library_or_live_docs() {
         Arc::new(GrantedConversation(String::new())),
         conversation_support::access_policy(),
     );
-    for (method, params) in library_and_docs() {
+    for (method, params) in library_and_docs().into_iter().chain(arranging()) {
         assert_eq!(
             answers(&state, &session, method, params).await,
             "forbidden",

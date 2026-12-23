@@ -1,5 +1,6 @@
 export {
   reachedGateways,
+  lastingGatewayId,
   reachedGatewayId,
   type ReachedGateways,
 } from "./application/reached-gateways"

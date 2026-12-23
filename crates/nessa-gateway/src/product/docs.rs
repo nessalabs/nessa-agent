@@ -11,8 +11,8 @@ use nessa_docs::application::Piece;
 use nessa_docs::domain::DocRefusal;
 use nessa_protocol::product::generated::{
     product_method, DocChangeParams, DocChangeResult, DocDoneParams, DocDoneResult, DocErrorCode,
-    DocJoinParams, DocJoinResult, DocLeaveParams, DocPartParams, DocPartResult, DocPresenceParams,
-    EmptyResult,
+    DocJoinParams, DocJoinResult, DocLeaveParams, DocPartParams, DocPartResult, DocPersonKeyResult,
+    DocPresenceParams, EmptyResult,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::{de::DeserializeOwned, Serialize};
@@ -79,6 +79,7 @@ pub(super) async fn dispatch(
     } = frame;
     let answer = match method.as_str() {
         product_method::DOC_JOIN => answered(&id, join(desk, params).await),
+        product_method::DOC_PERSON_KEY => answered(&id, person_key(desk)),
         product_method::DOC_PART => answered(&id, part(desk, params)),
         product_method::DOC_CHANGE => answered(&id, change(desk, params).await),
         product_method::DOC_PRESENCE => answered(&id, presence(desk, params).await),
@@ -107,6 +108,13 @@ async fn join(desk: &DocDesk, asked: Value) -> Result<DocJoinResult, DocErrorCod
         can_write: joined.can_write,
         head: joined.head,
         parts: joined.parts as u64,
+    })
+}
+
+fn person_key(desk: &DocDesk) -> Result<DocPersonKeyResult, DocErrorCode> {
+    let key = desk.person_key().ok_or(DocErrorCode::NotAvailableYet)?;
+    Ok(DocPersonKeyResult {
+        key: STANDARD.encode(key),
     })
 }
 

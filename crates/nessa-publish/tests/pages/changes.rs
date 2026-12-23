@@ -12,13 +12,6 @@ use nessa_publish::{
     infrastructure::stand_in::{Fault, Operation, Stage},
 };
 
-fn live(view: &PageView) -> String {
-    match &view.page.standing {
-        PageStanding::Live { release, .. } => release.clone(),
-        other => panic!("not live: {other:?}"),
-    }
-}
-
 const LOSSES: [Fault; 3] = [Fault::AnswerLost, Fault::LostOnTheWay, Fault::NeverSent];
 
 #[tokio::test]
@@ -36,7 +29,10 @@ async fn spec_pagepub_008_an_earlier_release_goes_live_once() {
                 fixture.cloud.next(Operation::Switch, fault.clone());
             }
             let back = ask("request_back", &two);
-            let mut answer = fixture.pages.restore(&caller(), &back, &live(&one)).await;
+            let mut answer = fixture
+                .pages
+                .restore(&caller(), &back, &earlier(&live(&one)))
+                .await;
             if times == 3 {
                 assert_eq!(
                     answer.unwrap_err(),
@@ -47,7 +43,10 @@ async fn spec_pagepub_008_an_earlier_release_goes_live_once() {
                 );
                 fixture.restart();
                 fixture.cloud.forget_answers();
-                answer = fixture.pages.restore(&caller(), &back, &live(&one)).await;
+                answer = fixture
+                    .pages
+                    .restore(&caller(), &back, &earlier(&live(&one)))
+                    .await;
             }
             let view = answer.unwrap();
             assert_eq!(live(&view), live(&one));
@@ -64,7 +63,11 @@ async fn spec_pagepub_008_a_release_nobody_saw_cannot_be_restored() {
     assert_eq!(
         fixture
             .pages
-            .restore(&caller(), &ask("request_back", &view), "release_none")
+            .restore(
+                &caller(),
+                &ask("request_back", &view),
+                &earlier("release_none")
+            )
             .await,
         Err(PageProblem::ReleaseNotFound)
     );
@@ -579,7 +582,7 @@ async fn the_real_client_does_what_the_stand_in_does() {
         .release;
     let view = fixture
         .pages
-        .restore(&caller(), &back, release)
+        .restore(&caller(), &back, &earlier(release))
         .await
         .unwrap();
     fixture
@@ -928,7 +931,9 @@ async fn spec_pagepub_006_a_used_request_id_changes_nothing_else() {
     };
     assert_eq!(pages.set_live(&caller(), &used, settings).await, conflict);
     assert_eq!(
-        pages.restore(&caller(), &used, &live(&view)).await,
+        pages
+            .restore(&caller(), &used, &earlier(&live(&view)))
+            .await,
         conflict
     );
     let set = SetAccess {
@@ -1074,7 +1079,7 @@ async fn spec_pagepub_008_somebody_elses_restore_is_not_this_one() {
         .restore_before_next_switch(&live(&one), &live(&two));
     let told = fixture
         .pages
-        .restore(&caller(), &ask("request_back", &two), &live(&one))
+        .restore(&caller(), &ask("request_back", &two), &earlier(&live(&one)))
         .await;
     assert_eq!(told.unwrap_err().cause(), "stale_change");
 }
@@ -1483,7 +1488,7 @@ async fn spec_pagepub_008_going_back_to_what_is_live_uses_up_its_request() {
     let release = live(&view);
     fixture
         .pages
-        .restore(&caller(), &back, &release)
+        .restore(&caller(), &back, &earlier(&release))
         .await
         .unwrap();
     assert_eq!(
@@ -1494,7 +1499,7 @@ async fn spec_pagepub_008_going_back_to_what_is_live_uses_up_its_request() {
     let updated = fixture.pages.publish(&caller(), &update).await.unwrap();
     let repeated = fixture
         .pages
-        .restore(&caller(), &back, &release)
+        .restore(&caller(), &back, &earlier(&release))
         .await
         .unwrap();
     assert_eq!(repeated.page.standing, updated.page.standing);
@@ -1510,7 +1515,7 @@ async fn spec_pagepub_007_a_record_says_what_was_there_before_and_after() {
     let back = ask("request_back", &new);
     fixture
         .pages
-        .restore(&caller(), &back, &live(&old))
+        .restore(&caller(), &back, &earlier(&live(&old)))
         .await
         .unwrap();
     let kept = fixture.audit.kept.lock().unwrap().clone();

@@ -150,7 +150,11 @@ export function draftStep({ draft, pageId, change: over }: PublishedPage): Draft
   if (!draft) return { kind: "none" }
   if (!draft.hasLive) return { kind: "old", draft }
   const { releaseId } = draft
-  return { kind: "open", draft, publish: { kind: "make_live", pageId, releaseId, over } }
+  return {
+    kind: "open",
+    draft,
+    publish: { kind: "make_live", pageId, releaseId, over, fromDraft: true },
+  }
 }
 
 export function nextDraft({

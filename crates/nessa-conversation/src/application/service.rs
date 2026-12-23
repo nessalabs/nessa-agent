@@ -9781,6 +9781,7 @@ mod raised_access;
 pub(crate) mod transcript;
 use parking::ParkWhen;
 mod artifact_changes;
+mod library_places;
 mod resumption;
 mod sandboxes;
 pub use activity::{Drain, GatewayActivity};
@@ -9789,6 +9790,7 @@ pub use event_read::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
     ThreadEvent,
 };
+pub use library_places::{FoldersPage, LibraryChange};
 pub use resumption::{FailureBackoff, FailureRetry};
 
 mod app_calls;

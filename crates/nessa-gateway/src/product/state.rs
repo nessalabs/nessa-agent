@@ -41,6 +41,7 @@ use nessa_peer_gateways::infrastructure::PeerCommands;
 use nessa_protocol::clock::Clock as UptimeClock;
 use nessa_protocol::conversation::fence_capture::FenceCapture;
 use nessa_protocol::product::generated::AgentsListResult;
+use nessa_telemetry::Runs;
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
 use tokio::sync::watch;
@@ -83,6 +84,7 @@ pub struct ProductRouteState {
     /// Admission counts and the cold-read budget. `admission` is built from
     /// it; a socket reads its slot sizes from it too.
     pub limits: OperationalLimits,
+    pub(crate) runs: Runs,
     pub gateway: Resource,
     pub audience: AudienceId,
     pub verifier: Arc<dyn CredentialVerifier>,
@@ -475,6 +477,7 @@ impl ProductRouteState {
         Self {
             settings: SessionSettings::default(),
             limits,
+            runs: Runs::default(),
             admission: Admission::new(limits),
             closing: Arc::new(tokio::sync::watch::Sender::new(false)),
             drains: Arc::new(tokio::sync::Mutex::new(())),
@@ -611,6 +614,11 @@ impl ProductRouteState {
 
     pub fn with_settings(mut self, settings: SessionSettings) -> Self {
         self.settings = settings;
+        self
+    }
+
+    pub fn with_runs(mut self, runs: Runs) -> Self {
+        self.runs = runs;
         self
     }
 

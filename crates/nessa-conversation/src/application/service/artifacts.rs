@@ -6,7 +6,7 @@ use super::publish_file::{fresh_id, unix_ms, PublishFileError, MAX_DOCUMENT_BYTE
 use super::{load_conversation, supervised, ConversationService};
 use crate::application::{
     AccessAction, AgentToolSource, AttachmentRelease, AttachmentReleaseCause, ConversationCaller,
-    ConversationError, HeldRange, HeldRangeError, RequestedConversation,
+    ConversationError, HeldRange, HeldRangeError, LibraryRefusal, RequestedConversation,
 };
 use crate::domain::{Conversation, ConversationDeletion};
 use nessa_artifacts::{
@@ -146,6 +146,11 @@ pub(in crate::application) fn store_error(error: ArtifactStoreError) -> Conversa
             Refusal::VersionCap => ConversationError::VersionCap,
             Refusal::Quota | Refusal::OwnerFull => ConversationError::Quota,
             Refusal::LinksFull => ConversationError::OutputsFull,
+            Refusal::FolderGone => ConversationError::Library(LibraryRefusal::FolderNotFound),
+            Refusal::FolderLoop => ConversationError::Library(LibraryRefusal::FolderLoop),
+            Refusal::FoldersFull => ConversationError::Library(LibraryRefusal::Full),
+            Refusal::OtherOwner => ConversationError::Library(LibraryRefusal::OtherOwner),
+            Refusal::KindChanged => ConversationError::Library(LibraryRefusal::KindChanged),
         },
         ArtifactStoreError::Records(RecordsError::CommentRefused(refusal)) => match refusal {
             CommentRefusal::ThreadsFull | CommentRefusal::RepliesFull => {
@@ -783,6 +788,7 @@ impl ConversationService {
             ]),
         )?;
         let live = self.resolve(&id, &caller).await?;
+        let project = self.project_of_chat(&id).await?;
         let placed = self
             .artifacts()?
             .place(save.content)
@@ -797,6 +803,7 @@ impl ConversationService {
                     owner: owned_as(&admitted.record),
                     name: name.clone(),
                     fresh: fresh_id().ok_or(ConversationError::Unavailable)?,
+                    project,
                 },
                 ask: VersionAsk::Publish,
                 request: Some(request),

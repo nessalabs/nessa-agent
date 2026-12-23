@@ -130,6 +130,7 @@ use nessa_sdk::infrastructure::clock::RuntimeClock;
 #[cfg(unix)]
 use nessa_sdk::infrastructure::session_storage::{InMemoryStorage, SqliteOwnershipStore};
 use nessa_sync::replication::domain::Id as RecordId;
+use nessa_telemetry::Runs;
 use nessa_webhooks::infrastructure::{HttpsWebhook, SystemResolver};
 #[cfg(unix)]
 use std::collections::HashSet;
@@ -573,7 +574,7 @@ pub(super) async fn product_state(
     // and its use depends on the order.
     let packaged_agents = bundle.is_some();
     let limits = settings.limits()?;
-    let telemetry = super::telemetry::start(&settings.telemetry)?;
+    let telemetry = super::telemetry::start(&settings.telemetry, &namespace.join("logs"))?;
     // Who may locate, act on, read and share a conversation, decided once
     // for every command, passive read and share change (ADR 803 step 3).
     // Work a group owns is reached through the registry's closure, read for
@@ -966,6 +967,7 @@ pub(super) async fn product_state(
     .with_fence_capture(inventory)
     .with_settings(settings.session()?)
     .with_limits(limits)
+    .with_runs(Runs::new(telemetry.clone()))
     .with_browser_sessions(Arc::new({
         let journal = leader
             .sql(&super::leader::BROWSER_SESSIONS)
@@ -1442,7 +1444,10 @@ pub(super) async fn product_state(
             (shared_service.artifact_store(), shared_service.live_docs())
         {
             let people = product.accounts.people.clone();
-            let hub = nessa_gateway::live_docs::DocHub::new(docs.clone(), people);
+            let mut hub = nessa_gateway::live_docs::DocHub::new(docs.clone(), people);
+            if let Some(secrets) = &deployment_secrets {
+                hub = hub.with_person_keys(secrets.doc_person_keys().await?);
+            }
             shared_docs = shared_account.map(|account| super::shared_docs::Inputs {
                 account,
                 docs: docs.clone(),
@@ -2256,6 +2261,7 @@ async fn conversations(
                 }),
                 packaged_agents,
                 built_in,
+                Runs::new(telemetry.clone()),
             )
             .await?
         }

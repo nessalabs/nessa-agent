@@ -85,7 +85,7 @@ import {
   overNote,
   useLiveDoc,
   type DocSession,
-  type NotSaved,
+  type Lost,
 } from "../../../live-docs"
 import { useRaiseFailure, useResolveFailure } from "../../../toasts"
 import { ArtifactGlyph } from "./artifact-glyph"
@@ -232,9 +232,9 @@ export function ArtifactDocument({
   )
   const raise = useRaiseFailure()
   const tellNotSaved = useCallback(
-    (reason: NotSaved) =>
-      raise({ key: `live-doc:${artifactId}`, ...notSavedNote(title, reason) }),
-    [artifactId, raise, title],
+    (lost: Lost) =>
+      new Promise<void>((seen) => raise({ ...notSavedNote(title, lost), seen })),
+    [raise, title],
   )
   const liveDoc = useLiveDoc(
     liveDocs,

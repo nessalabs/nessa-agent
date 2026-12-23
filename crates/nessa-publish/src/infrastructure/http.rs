@@ -6,6 +6,7 @@ use nessa_cloud_contract::{
     LivePage, LiveSettingsRequest, Page, PagePage, PageVisits, Refused, Release,
     ReleaseSummaryPage, StartReleaseRequest, SwitchPageRequest, TakeDownPageRequest,
 };
+use nessa_telemetry::send_to;
 use reqwest::{header::CONTENT_TYPE, Client, Method, RequestBuilder};
 use serde::{de::DeserializeOwned, Serialize};
 use url::Url;
@@ -14,6 +15,7 @@ use zeroize::Zeroizing;
 use crate::application::PagesService;
 use crate::domain::ServiceProblem;
 
+const SERVICE: &str = "nessa-pages";
 const MOST_ANSWER_BYTES: usize = 4 * 1024 * 1024;
 const ANSWERS_WITHIN: Duration = Duration::from_secs(20);
 const SLOWEST_BYTES_A_SECOND: usize = 32 * 1024;
@@ -59,18 +61,16 @@ impl HttpPages {
         sending: usize,
         most_bytes: usize,
     ) -> Result<Answer, ServiceProblem> {
-        let mut response = request
+        let request = request
             .timeout(within(sending.max(most_bytes)))
-            .bearer_auth(self.token.as_str())
-            .send()
-            .await
-            .map_err(|problem| {
-                if problem.is_connect() || problem.is_builder() {
-                    ServiceProblem::NotSent
-                } else {
-                    ServiceProblem::Lost
-                }
-            })?;
+            .bearer_auth(self.token.as_str());
+        let mut response = send_to(SERVICE, request).await.map_err(|problem| {
+            if problem.is_connect() || problem.is_builder() {
+                ServiceProblem::NotSent
+            } else {
+                ServiceProblem::Lost
+            }
+        })?;
         let status = response.status().as_u16();
         let most_bytes = if response.status().is_success() {
             most_bytes

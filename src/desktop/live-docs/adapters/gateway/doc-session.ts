@@ -6,9 +6,11 @@ import {
   type DocPerson as WirePerson,
   type DocsApi,
 } from "@nessa/client"
-import type { DocSession, DocSessionListener } from "../../application/ports"
+import type { Aside, Batch, Lock, Outbox } from "@nessalabs/nessa-sync-web"
+import type { DocSession, DocSessionListener, Lost } from "../../application/ports"
 import {
   deliveryStep,
+  newCourier,
   newDelivery,
   type DeliveryEffect,
   type DeliveryEvent,
@@ -16,7 +18,7 @@ import {
   type Said,
   type SaveFailure,
 } from "../../model/delivery"
-import type { DocPerson, NotSaved } from "../../model/doc"
+import { notSavedReasons, type DocPerson, type NotSaved } from "../../model/doc"
 import type { DocLink } from "./doc-link"
 
 export interface GatewayDocOptions {
@@ -24,13 +26,24 @@ export interface GatewayDocOptions {
   readonly link: DocLink
   readonly after: (ms: number, run: () => void) => () => void
   readonly merge: (updates: Uint8Array[]) => Uint8Array | Promise<Uint8Array>
-  readonly notSaved: (reason: NotSaved) => void
+  readonly outbox: () => Promise<Outbox>
+  readonly lockOf: (secret: Uint8Array) => Promise<Lock>
+  readonly words: (updates: Uint8Array[]) => string | Promise<string>
+  readonly notSaved: (lost: Lost) => Promise<void>
   readonly notLive?: () => void
 }
+
+export const SAVE_BYTES = 1024 * 1024
 
 export function gatewayDocSession(options: GatewayDocOptions): DocSession {
   const first = firstJoin(options)
   return { open: (listener) => connect(options, first, listener) }
+}
+
+export function sendWhatIsLeft(options: GatewayDocOptions): Promise<void> {
+  return new Promise((done) => {
+    connect(options, firstJoin(options), undefined, done)
+  })
 }
 
 function firstJoin({ after, notLive }: GatewayDocOptions) {
@@ -72,13 +85,22 @@ function firstJoin({ after, notLive }: GatewayDocOptions) {
 function connect(
   options: GatewayDocOptions,
   first: ReturnType<typeof firstJoin>,
-  listener: DocSessionListener,
+  listener: DocSessionListener | undefined,
+  done?: () => void,
 ) {
   const { artifactId, link, after, merge } = options
-  let state = newDelivery
+  let state = listener === undefined ? newCourier : newDelivery
   let docs: DocsApi | undefined
   let unfollow: (() => void) | undefined
-  let quiet = false
+  let quiet = listener === undefined
+  let ended = false
+  let isGone = false
+  let box: Outbox | undefined
+  let out: Batch | undefined
+  let lock: Lock | undefined
+  let typist: string | undefined
+  let opening: Promise<void> | undefined
+  const telling = new Set<string>()
   let caret: { at: Uint8Array | null; round: number } | undefined
   let showing = false
   const timers = new Map<string, () => void>()
@@ -86,6 +108,7 @@ function connect(
   let stepping = false
 
   const dispatch = (event: DeliveryEvent) => {
+    if (isGone) return
     events.push(event)
     if (stepping) return
     stepping = true
@@ -94,7 +117,7 @@ function connect(
         const [after, effects] = deliveryStep(state, next)
         state = after
         for (const effect of effects) perform(effect)
-        if (state.phase.at === "ended") close()
+        if (state.phase.at === "ended" && !ended) close()
       }
     } finally {
       stepping = false
@@ -106,8 +129,15 @@ function connect(
       case "join":
         void join(effect.round, effect.whole)
         break
-      case "save":
-        void save(effect.round, effect.liveId, effect.updates)
+      case "send":
+        void send(effect.round, effect.liveId, effect.one ? 0 : SAVE_BYTES)
+        break
+      case "put_back":
+        putBack()
+        break
+      case "give_up":
+        putBack()
+        box?.giveUp(effect.reason)
         break
       case "leave":
         void leave(effect.liveId)
@@ -125,16 +155,16 @@ function connect(
         break
       }
       case "tell":
-        if (quiet && effect.said.say !== "not_saved") break
+        if (quiet || listener === undefined) break
         try {
-          tell(effect.said)
+          tell(listener, effect.said)
         } catch (cause) {
           console.error("A live document's listener failed", cause)
         }
     }
   }
 
-  const tell = (said: Said) => {
+  const tell = (listener: DocSessionListener, said: Said) => {
     switch (said.say) {
       case "joined":
         first.settle()
@@ -147,8 +177,6 @@ function connect(
         return listener.access(said.canWrite)
       case "status":
         return listener.status(said.status)
-      case "not_saved":
-        return options.notSaved(said.reason)
       case "ended":
         quiet = true
         first.settle()
@@ -156,28 +184,139 @@ function connect(
     }
   }
 
-  first.opened()
+  if (listener !== undefined) first.opened()
+
+  const openBox = () => {
+    opening ??= options.outbox().then(
+      (opened) => {
+        box = opened
+        if (ended) return closeBox()
+        opened.onChange(look)
+        look()
+      },
+      (cause: unknown) => {
+        opening = undefined
+        if (ended) done?.()
+        throw cause
+      },
+    )
+    return opening
+  }
+
+  const look = () => {
+    if (box === undefined || (listener === undefined && lock === undefined)) return
+    const { unsent, isKept, aside } = box.view()
+    dispatch({ type: "outbox", owed: unsent.length > 0, kept: isKept })
+    showLost(box, aside)
+    void closeBox()
+  }
+
+  const showLost = (from: Outbox, aside: readonly Aside[]) => {
+    const fresh = aside.filter(({ id }) => !telling.has(id))
+    for (const reason of new Set(fresh.map((one) => one.reason))) {
+      void tellLost(
+        from,
+        fresh.filter((one) => one.reason === reason),
+        reason,
+      )
+    }
+  }
+
+  const tellLost = async (from: Outbox, lost: readonly Aside[], reason: string) => {
+    const ids = lost.map(({ id }) => id)
+    ids.forEach((id) => telling.add(id))
+    try {
+      const words = await wordsOf(lost)
+      const shown = { id: ids[0] ?? "", reason: reasonOf(reason), words: words ?? "" }
+      await options.notSaved(shown)
+      if (words !== undefined) from.dropAside(ids)
+    } catch (cause) {
+      console.error("Typing that was lost could not be shown", cause)
+    }
+  }
+
+  const wordsOf = async (lost: readonly Aside[]) => {
+    try {
+      return await options.words(lost.map(({ bytes }) => bytes))
+    } catch (cause) {
+      console.error("The words that were lost could not be read", cause)
+      return undefined
+    }
+  }
+
+  const closeBox = async () => {
+    if (!ended || box === undefined) return
+    if (box.view().aside.length > 0) {
+      done?.()
+      return
+    }
+    const closing = box
+    box = undefined
+    await closing.close().catch(ignore)
+    done?.()
+  }
 
   const have = () => {
     try {
-      return listener.have()
+      return listener?.have()
     } catch (cause) {
       console.error("A live document's listener failed", cause)
       return undefined
     }
   }
 
+  const theirs = async (from: DocsApi) => {
+    await openBox()
+    const next = await options.lockOf(await from.personKey())
+    typist ??= next.key
+    if (typist !== next.key) throw new AnotherPerson()
+    if (ended || lock !== undefined) return
+    try {
+      await keepOnDisk(next)
+    } catch (cause) {
+      if (listener === undefined) throw cause
+      console.error("Unsent typing can't be kept on disk yet", cause)
+      keepLater(next, DISK_WAIT_MS)
+    }
+  }
+
+  const keepOnDisk = async (next: Lock) => {
+    if (box === undefined) throw new Error("There is nothing to keep typing in")
+    await box.unlock(next, { takeOver: listener === undefined })
+    lock = next
+    look()
+  }
+
+  const keepLater = (next: Lock, ms: number) => {
+    if (ended) return
+    timers.get("disk")?.()
+    const again = after(ms, () => {
+      timers.delete("disk")
+      if (ended || lock !== undefined) return
+      keepOnDisk(next).catch(() => keepLater(next, Math.min(ms * 2, DISK_WAIT_MOST_MS)))
+    })
+    timers.set("disk", again)
+  }
+
   const join = async (round: number, whole: boolean) => {
     const from = docs
     if (from === undefined) return
     try {
+      const key = theirs(from)
+      key.catch(ignore)
+      if (listener === undefined) await key
+      if (isGone || state.round !== round) return
       const joined = await from.join(artifactId, whole || quiet ? undefined : have())
       if (!quiet) first.given()
       dispatch({ type: "opened", round, liveId: joined.liveId })
       if (state.round !== round) return
       const { writer, canWrite, head } = joined
-      const opened = { writer, canWrite, head, state: await from.state(joined) }
-      dispatch({ type: "joined", round, opened })
+      const [read] = await Promise.all([from.state(joined), key])
+      dispatch({
+        type: "joined",
+        round,
+        opened: { writer, canWrite, head, state: read },
+      })
     } catch (cause) {
       const why = joinFailure(cause)
       if (why !== "later" && state.round === round && !quiet) first.refused()
@@ -194,22 +333,36 @@ function connect(
     }
   }
 
-  const save = async (round: number, liveId: string, updates: readonly Uint8Array[]) => {
+  const putBack = () => {
+    if (out !== undefined) box?.unanswered(out)
+    out = undefined
+  }
+
+  const send = async (round: number, liveId: string, most: number) => {
     const to = docs
-    if (to === undefined) return
+    const from = box
+    const batch = from?.next(most)
+    if (to === undefined || from === undefined || batch === undefined) {
+      dispatch({ type: "nothing_ready", round })
+      return
+    }
+    out = batch
+    const updates = batch.changes.map(({ bytes }) => bytes)
+    const count = updates.length
     let update: Uint8Array
     try {
-      update =
-        updates.length > 1 ? await merge([...updates]) : (updates[0] ?? new Uint8Array())
+      update = count > 1 ? await merge(updates) : (updates[0] ?? new Uint8Array())
     } catch {
-      dispatch({ type: "save_failed", round, why: "apart" })
+      dispatch({ type: "save_failed", round, count, why: "apart" })
       return
     }
     try {
       const seq = await to.change(liveId, update)
-      dispatch({ type: "saved", round, seq })
+      if (out === batch) out = undefined
+      from.answered(batch)
+      dispatch({ type: "saved", round, count, seq })
     } catch (cause) {
-      dispatch({ type: "save_failed", round, why: saveFailure(cause) })
+      dispatch({ type: "save_failed", round, count, why: saveFailure(cause) })
     }
   }
 
@@ -223,6 +376,12 @@ function connect(
       await docs.presence(state.phase.liveId, at).catch(ignore)
     }
     showing = false
+  }
+
+  const removed = () => {
+    if (!quiet || ended || box?.view().isKept === false) return
+    isGone = true
+    close()
   }
 
   const stop = link.follow((next) => {
@@ -240,18 +399,21 @@ function connect(
     }
     docs = next ?? docs
     dispatch({ type: next === undefined ? "unlinked" : "linked" })
-  })
+  }, removed)
 
   const close = () => {
+    ended = true
     stop()
     unfollow?.()
     timers.forEach((cancel) => cancel())
     timers.clear()
+    if (opening === undefined) done?.()
+    void closeBox()
   }
 
   return {
     change: (data: Uint8Array) => {
-      if (!quiet) dispatch({ type: "typed", data })
+      if (!quiet) box?.add(data)
     },
     presence: (at: Uint8Array | null) => {
       if (quiet || state.phase.at !== "together") return
@@ -268,8 +430,12 @@ function connect(
 }
 
 const OPENING_MS = 10_000
+const DISK_WAIT_MS = 1_000
+const DISK_WAIT_MOST_MS = 60_000
 const LEAVE_TRIES = 5
 const LEAVE_WAIT_MS = 1_000
+
+class AnotherPerson extends Error {}
 
 function ignore() {}
 
@@ -331,9 +497,14 @@ const saveFailures: Readonly<Record<DocErrorCode, SaveFailure>> = {
 const refusedForGood = new Set(["forbidden", "unknown_method"])
 
 function joinFailure(cause: unknown): JoinFailure {
+  if (cause instanceof AnotherPerson) return "failed"
   if (!(cause instanceof NessaDocError)) return "later"
   if (cause.refusal !== undefined) return joinFailures[cause.refusal]
   return cause.code !== undefined && refusedForGood.has(cause.code) ? "failed" : "later"
+}
+
+function reasonOf(reason: string): NotSaved {
+  return notSavedReasons.find((one) => one === reason) ?? "rejected"
 }
 
 function saveFailure(cause: unknown): SaveFailure {

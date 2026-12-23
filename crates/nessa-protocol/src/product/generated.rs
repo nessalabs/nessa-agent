@@ -1621,6 +1621,8 @@ pub struct ArtifactLibraryParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder_id: Option<ArtifactFolderId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reach: Option<ArtifactReach>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<ArtifactKind>,
@@ -1648,6 +1650,9 @@ pub struct ArtifactLibraryRow {
     pub reach: ArtifactReach,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<ArtifactPlace>,
+    pub change: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11999,8 +12004,14 @@ pub enum LibraryErrorCode {
     StaleChange,
     #[serde(rename = "folder_cycle")]
     FolderCycle,
+    #[serde(rename = "different_owner")]
+    DifferentOwner,
+    #[serde(rename = "type_changed")]
+    TypeChanged,
     #[serde(rename = "library_limit_reached")]
     LibraryLimitReached,
+    #[serde(rename = "artifact_storage_full")]
+    ArtifactStorageFull,
     #[serde(rename = "links_full")]
     LinksFull,
     #[serde(rename = "subscription_capacity")]
@@ -12011,8 +12022,6 @@ pub enum LibraryErrorCode {
     UnknownSubscription,
     #[serde(rename = "request_conflict")]
     RequestConflict,
-    #[serde(rename = "attachment_not_found")]
-    AttachmentNotFound,
     #[serde(rename = "attachment_cleanup_unavailable")]
     AttachmentCleanupUnavailable,
     #[serde(rename = "library_storage_unavailable")]
@@ -12031,13 +12040,15 @@ impl LibraryErrorCode {
             Self::ConversationNotFound => "conversation_not_found",
             Self::StaleChange => "stale_change",
             Self::FolderCycle => "folder_cycle",
+            Self::DifferentOwner => "different_owner",
+            Self::TypeChanged => "type_changed",
             Self::LibraryLimitReached => "library_limit_reached",
+            Self::ArtifactStorageFull => "artifact_storage_full",
             Self::LinksFull => "links_full",
             Self::SubscriptionCapacity => "subscription_capacity",
             Self::SubscriptionDuplicate => "subscription_duplicate",
             Self::UnknownSubscription => "unknown_subscription",
             Self::RequestConflict => "request_conflict",
-            Self::AttachmentNotFound => "attachment_not_found",
             Self::AttachmentCleanupUnavailable => "attachment_cleanup_unavailable",
             Self::LibraryStorageUnavailable => "library_storage_unavailable",
             Self::LibraryAuditUnavailable => "library_audit_unavailable",
@@ -12067,15 +12078,13 @@ pub struct ArtifactCreateParams {
     pub request_id: String,
     pub name: String,
     pub place: ArtifactPlace,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub upload: Option<ArtifactUpload>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactRenameParams {
     pub request_id: String,
     pub artifact_id: ArtifactId,
-    pub expected_change: u64,
+    pub expected_name: String,
     pub name: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -12151,6 +12160,17 @@ pub struct ArtifactFolder {
     pub folder_id: ArtifactFolderId,
     pub name: String,
     pub place: ArtifactPlace,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    pub reach: ArtifactReach,
+    pub change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderPlacement {
+    pub folder_id: ArtifactFolderId,
+    pub name: String,
+    pub place: ArtifactPlace,
     pub change: u64,
 }
 #[derive(Deserialize, Serialize)]
@@ -12180,7 +12200,7 @@ pub struct FolderCreateParams {
 pub struct FolderRenameParams {
     pub request_id: String,
     pub folder_id: ArtifactFolderId,
-    pub expected_change: u64,
+    pub expected_name: String,
     pub name: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -12200,7 +12220,7 @@ pub struct FolderDeleteParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FolderChangeResult {
     pub request_id: String,
-    pub folder: ArtifactFolder,
+    pub folder: FolderPlacement,
 }
 pub type DocLiveId = String;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -12266,6 +12286,11 @@ pub struct DocJoinResult {
     pub can_write: bool,
     pub head: u64,
     pub parts: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DocPersonKeyResult {
+    pub key: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -12800,6 +12825,8 @@ pub struct PageRestoreParams {
     pub page_id: CloudPageId,
     pub expected_change: u64,
     pub release: CloudReleaseId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_draft: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -14177,6 +14204,7 @@ pub mod product_method {
     pub const FOLDER_MOVE: &str = "folder.move";
     pub const FOLDER_DELETE: &str = "folder.delete";
     pub const DOC_JOIN: &str = "doc.join";
+    pub const DOC_PERSON_KEY: &str = "doc.personKey";
     pub const DOC_PART: &str = "doc.part";
     pub const DOC_CHANGE: &str = "doc.change";
     pub const DOC_PRESENCE: &str = "doc.presence";
@@ -14443,7 +14471,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 442
+                items.len() <= 443
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -14860,6 +14888,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "folder.move",
     "folder.delete",
     "doc.join",
+    "doc.personKey",
     "doc.part",
     "doc.change",
     "doc.presence",
@@ -15370,6 +15399,7 @@ pub enum ProductMethod {
     FolderMove,
     FolderDelete,
     DocJoin,
+    DocPersonKey,
     DocPart,
     DocChange,
     DocPresence,
@@ -15818,6 +15848,7 @@ impl ProductMethod {
         ProductMethod::FolderMove,
         ProductMethod::FolderDelete,
         ProductMethod::DocJoin,
+        ProductMethod::DocPersonKey,
         ProductMethod::DocPart,
         ProductMethod::DocChange,
         ProductMethod::DocPresence,
@@ -16273,6 +16304,7 @@ impl ProductMethod {
             "folder.move" => Some(ProductMethod::FolderMove),
             "folder.delete" => Some(ProductMethod::FolderDelete),
             "doc.join" => Some(ProductMethod::DocJoin),
+            "doc.personKey" => Some(ProductMethod::DocPersonKey),
             "doc.part" => Some(ProductMethod::DocPart),
             "doc.change" => Some(ProductMethod::DocChange),
             "doc.presence" => Some(ProductMethod::DocPresence),
@@ -16725,6 +16757,7 @@ impl ProductMethod {
             ProductMethod::FolderMove => "folder.move",
             ProductMethod::FolderDelete => "folder.delete",
             ProductMethod::DocJoin => "doc.join",
+            ProductMethod::DocPersonKey => "doc.personKey",
             ProductMethod::DocPart => "doc.part",
             ProductMethod::DocChange => "doc.change",
             ProductMethod::DocPresence => "doc.presence",
@@ -17175,6 +17208,7 @@ impl ProductMethod {
             ProductMethod::FolderMove => Some("conversation.write"),
             ProductMethod::FolderDelete => Some("conversation.write"),
             ProductMethod::DocJoin => Some("conversation.read"),
+            ProductMethod::DocPersonKey => Some("conversation.read"),
             ProductMethod::DocPart => Some("conversation.read"),
             ProductMethod::DocChange => Some("conversation.write"),
             ProductMethod::DocPresence => Some("conversation.read"),
@@ -17626,6 +17660,7 @@ impl ProductMethod {
             ProductMethod::FolderMove => false,
             ProductMethod::FolderDelete => false,
             ProductMethod::DocJoin => false,
+            ProductMethod::DocPersonKey => false,
             ProductMethod::DocPart => false,
             ProductMethod::DocChange => false,
             ProductMethod::DocPresence => false,
@@ -17752,9 +17787,9 @@ impl ProductMethod {
             ProductMethod::ConversationDelete => ProductLane::Deletions,
             ProductMethod::ConversationReorder => ProductLane::Controls,
             ProductMethod::ArtifactRead => ProductLane::ArtifactReads,
-            ProductMethod::ArtifactGet => ProductLane::ArtifactReads,
-            ProductMethod::ArtifactVersions => ProductLane::ArtifactReads,
-            ProductMethod::ArtifactLibrary => ProductLane::ArtifactReads,
+            ProductMethod::ArtifactGet => ProductLane::Requests,
+            ProductMethod::ArtifactVersions => ProductLane::Requests,
+            ProductMethod::ArtifactLibrary => ProductLane::Requests,
             ProductMethod::ArtifactOpened => ProductLane::Controls,
             ProductMethod::ArtifactRevise => ProductLane::Controls,
             ProductMethod::ArtifactSave => ProductLane::Controls,
@@ -17764,8 +17799,8 @@ impl ProductMethod {
             ProductMethod::RecordWrite => ProductLane::Controls,
             ProductMethod::RecordDelete => ProductLane::Controls,
             ProductMethod::ReferenceOpen => ProductLane::Controls,
-            ProductMethod::ArtifactComments => ProductLane::ArtifactReads,
-            ProductMethod::ArtifactReplies => ProductLane::ArtifactReads,
+            ProductMethod::ArtifactComments => ProductLane::Requests,
+            ProductMethod::ArtifactReplies => ProductLane::Requests,
             ProductMethod::ArtifactComment => ProductLane::Requests,
             ProductMethod::ArtifactReply => ProductLane::Requests,
             ProductMethod::ArtifactResolve => ProductLane::Requests,
@@ -18064,17 +18099,18 @@ impl ProductMethod {
             ProductMethod::ArtifactRename => ProductLane::Controls,
             ProductMethod::ArtifactMove => ProductLane::Controls,
             ProductMethod::ArtifactDelete => ProductLane::Controls,
-            ProductMethod::ArtifactChats => ProductLane::ArtifactReads,
+            ProductMethod::ArtifactChats => ProductLane::Requests,
             ProductMethod::ArtifactLink => ProductLane::Controls,
             ProductMethod::ArtifactUnlink => ProductLane::Controls,
             ProductMethod::ArtifactSubscribe => ProductLane::Requests,
             ProductMethod::ArtifactUnsubscribe => ProductLane::Requests,
-            ProductMethod::FolderList => ProductLane::ArtifactReads,
+            ProductMethod::FolderList => ProductLane::Requests,
             ProductMethod::FolderCreate => ProductLane::Controls,
             ProductMethod::FolderRename => ProductLane::Controls,
             ProductMethod::FolderMove => ProductLane::Controls,
             ProductMethod::FolderDelete => ProductLane::Controls,
             ProductMethod::DocJoin => ProductLane::ArtifactReads,
+            ProductMethod::DocPersonKey => ProductLane::Requests,
             ProductMethod::DocPart => ProductLane::ArtifactReads,
             ProductMethod::DocChange => ProductLane::Requests,
             ProductMethod::DocPresence => ProductLane::Requests,
@@ -18545,6 +18581,7 @@ impl ProductMethod {
             ProductMethod::FolderMove => Some(&["FolderChangeResult"]),
             ProductMethod::FolderDelete => Some(&["LibraryChangeResult"]),
             ProductMethod::DocJoin => Some(&["DocJoinResult"]),
+            ProductMethod::DocPersonKey => Some(&["DocPersonKeyResult"]),
             ProductMethod::DocPart => Some(&["DocPartResult"]),
             ProductMethod::DocChange => Some(&["DocChangeResult"]),
             ProductMethod::DocPresence => Some(&["EmptyResult"]),
@@ -19862,6 +19899,10 @@ impl ProductMethod {
             ProductMethod::DocJoin => {
                 ProductParams::DocJoin(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
+            ProductMethod::DocPersonKey => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::DocPersonKey,
+                _ => return Err(ParamsRefused),
+            },
             ProductMethod::DocPart => {
                 ProductParams::DocPart(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
@@ -20422,6 +20463,7 @@ pub enum ProductParams {
     FolderMove(FolderMoveParams),
     FolderDelete(FolderDeleteParams),
     DocJoin(DocJoinParams),
+    DocPersonKey,
     DocPart(DocPartParams),
     DocChange(DocChangeParams),
     DocPresence(DocPresenceParams),
@@ -20901,6 +20943,7 @@ impl ProductParams {
             ProductParams::FolderMove(_) => ProductMethod::FolderMove,
             ProductParams::FolderDelete(_) => ProductMethod::FolderDelete,
             ProductParams::DocJoin(_) => ProductMethod::DocJoin,
+            ProductParams::DocPersonKey => ProductMethod::DocPersonKey,
             ProductParams::DocPart(_) => ProductMethod::DocPart,
             ProductParams::DocChange(_) => ProductMethod::DocChange,
             ProductParams::DocPresence(_) => ProductMethod::DocPresence,

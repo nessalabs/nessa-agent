@@ -243,6 +243,7 @@ pub fn publish_as(chat_number: u8, called: &str, owner: ArtifactOwner) -> Artifa
             owner,
             name: name(called),
             fresh: fresh(),
+            project: None,
         },
         ask: VersionAsk::Publish,
         request: None,

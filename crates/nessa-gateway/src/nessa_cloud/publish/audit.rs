@@ -6,6 +6,7 @@ use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use nessa_publish::application::{
     AuditRecord, AuditUnavailable, CardAnswer, Found, Outcome, PageAct, PagesAudit,
 };
+use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 
 #[derive(Clone)]
@@ -127,13 +128,47 @@ fn outcome(outcome: &Outcome) -> Value {
 #[async_trait]
 impl PagesAudit for DurablePagesAudit {
     async fn record(&self, record: &AuditRecord) -> Result<(), AuditUnavailable> {
-        let (audit, record) = (self.clone(), record.clone());
-        tokio::task::spawn_blocking(move || audit.write(&record))
+        let (audit, written) = (self.clone(), record.clone());
+        tokio::task::spawn_blocking(move || audit.write(&written))
             .await
             .map_err(|_| AuditUnavailable)?
             .map_err(|error| {
                 tracing::error!(%error, "a record of a page change could not be written");
                 AuditUnavailable
-            })
+            })?;
+        Run::here().raise(fact(record));
+        Ok(())
+    }
+}
+
+fn fact(record: &AuditRecord) -> Fact {
+    let (name, cause) = match &record.outcome {
+        Outcome::Requested => ("page.change_requested", None),
+        Outcome::Done(_) => ("page.changed", None),
+        Outcome::Failed { cause } => ("page.change_failed", Some(*cause)),
+        Outcome::Asked => ("page.person_asked", None),
+        Outcome::Answered { .. } => ("page.person_answered", None),
+    };
+    let act = match &record.act {
+        PageAct::Publish { .. } => "publish",
+        PageAct::Restore { .. } => "restore",
+        PageAct::SetAccess { .. } => "setAccess",
+        PageAct::SetOptions { .. } => "setOptions",
+        PageAct::SetLive { .. } => "setLive",
+        PageAct::TakeDown => "takeDown",
+        PageAct::TakeIn { .. } => "takeIn",
+        PageAct::Delete => "delete",
+    };
+    let fact = Fact::new(name)
+        .word("act", act)
+        .id("request", &record.operation)
+        .id_some("page", record.page.as_deref());
+    match (&record.outcome, cause) {
+        (Outcome::Done(after), _) => match after.change {
+            Some(change) => fact.number("change", change),
+            None => fact,
+        },
+        (_, Some(cause)) => fact.word("cause", cause),
+        _ => fact,
     }
 }

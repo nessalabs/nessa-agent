@@ -101,6 +101,12 @@ export const probes = [
   ),
   probe(
     draft,
+    "Put a draft live that was closed or replaced after the check",
+    ["OnlyTheDraft"],
+    ["StillDraft(b) == op[b].r = page.draft", "StillDraft(b) == TRUE"],
+  ),
+  probe(
+    draft,
     "Save the live version of the moment with the draft",
     ["OverIsTrue"],
     ["!.over = op[b].at]", "!.over = page.live]"],

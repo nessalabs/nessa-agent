@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 import type { GuestChat } from "../../workspace"
 import type { Share, SharesRead } from "../model/shares"
 import {
+  lastingGatewayId,
   reachedGatewayId,
   reachedGateways,
   type GuestSource,
@@ -422,4 +423,10 @@ describe("the window's reaches", () => {
     })
     expect(run.sources[0]?.told.at(-1)?.[0]?.ownerName).toBe("Saurav")
   })
+})
+
+it("names a gateway the same whichever route it has, and leaves other ids alone", () => {
+  const names = [1, 12].map((route) => lastingGatewayId(reachedGatewayId("mac.3", route)))
+  expect(names).toEqual(["guest:mac.3", "guest:mac.3"])
+  expect(lastingGatewayId("gateway.7")).toBe("gateway.7")
 })

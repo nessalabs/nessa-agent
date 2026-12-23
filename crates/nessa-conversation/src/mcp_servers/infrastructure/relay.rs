@@ -13,6 +13,7 @@
 //! (`built_in::serve`), never relayed to a process. A hello that is not one
 //! JSON line of at most [`MAX_HELLO_BYTES`] within [`HELLO_TIMEOUT`] is closed
 //! without an answer.
+use super::built_in::{serve, Served};
 use super::grants::ConversationGrants;
 use super::TeamRelay;
 use crate::mcp_servers::application::{BuiltInServer, TeamSession, TeamStandIn};
@@ -28,6 +29,7 @@ use nessa_sdk::infrastructure::mcp::{
     reaches_server, CallGate, McpError, McpOwner, McpServerLaunch, McpServers, McpSession,
     RemoteMcpServer, INITIALIZE_TIMEOUT,
 };
+use nessa_telemetry::Runs;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -231,6 +233,7 @@ pub struct Relay {
     /// Whose chats are a team's, and their connectors; `None` serves every
     /// chat as a person's.
     team: Option<TeamSlot>,
+    runs: Runs,
 }
 impl Relay {
     pub fn new(servers: McpServers, grants: ConversationGrants, key: ConfigurationKey) -> Self {
@@ -240,7 +243,13 @@ impl Relay {
             key,
             built_in: Vec::new(),
             team: None,
+            runs: Runs::default(),
         }
+    }
+
+    pub fn with_runs(mut self, runs: Runs) -> Self {
+        self.runs = runs;
+        self
     }
 
     /// This relay, asking `team` which chats are a team's before admitting
@@ -407,12 +416,15 @@ impl Relay {
                         connector: None,
                     })
                 });
-            super::built_in::serve(
-                server.clone(),
-                session,
+            serve(
+                Served {
+                    server: server.clone(),
+                    session,
+                    gate,
+                    runs: self.runs.clone(),
+                },
                 hello.session,
                 self.grants.clone(),
-                gate,
                 input,
                 output,
             )

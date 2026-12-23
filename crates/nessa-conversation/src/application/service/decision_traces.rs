@@ -158,7 +158,7 @@ impl DecisionTraces {
         ask: &OwnerAsk,
         settings: Option<DecisionSettings>,
     ) {
-        if !telemetry.is_on() {
+        if !telemetry.keeps_spans() {
             return;
         }
         let Ok(mut open) = self.open.lock() else {
@@ -212,7 +212,7 @@ impl DecisionTraces {
         conversation: &ConversationId,
         settled: &SettledAsk,
     ) {
-        if !telemetry.is_on() {
+        if !telemetry.keeps_spans() {
             return;
         }
         let ask = &settled.ask;
@@ -390,6 +390,7 @@ mod tests {
                 Shape::Span { .. } => "whole",
                 Shape::Point { .. } => "point",
                 Shape::Measure { .. } => "measure",
+                Shape::Raised { .. } | Shape::Failed { .. } => "run",
             })
             .collect();
         assert_eq!(shapes, ["start", "point", "end", "start", "end", "whole"]);

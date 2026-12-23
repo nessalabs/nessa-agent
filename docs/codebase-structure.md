@@ -495,10 +495,14 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   from another part of the window.
 - A window's end of a live document
   ([contract](../design/features/desktop/live-doc-session.md)) is
-  `src/desktop/live-docs/`. `model/delivery.ts` owns what is not saved yet and
-  when to save, wait or join again. `application/ports.ts` is `DocSession`, what a
-  live editor reads. `adapters/gateway/` carries it over `client.docs`, and
-  `testing/docs-room.ts` is a gateway in memory. `model/shown.ts` owns what a
+  `src/desktop/live-docs/`. `model/delivery.ts` owns when to save,
+  wait or join again. What is not saved yet is in the sync engine's queue on this
+  computer's disk (`@nessalabs/nessa-sync-web`), which
+  `adapters/storage/window-outboxes.ts` opens and `adapters/crypto/typing-lock.ts`
+  locks. `adapters/gateway/courier.ts` sends what closed windows left.
+  `application/ports.ts` is `DocSession`, what a live editor reads.
+  `adapters/gateway/` carries it over `client.docs`, and `testing/` has a gateway
+  and windows in memory. `model/shown.ts` owns what a
   view shows of a live document
   ([contract](../design/features/desktop/live-doc-view.md)), `ui/use-live-doc.ts`
   follows it, and `ArtifactDocument` in the workspace draws it.
@@ -2801,7 +2805,13 @@ in this repository, and physical-device execution remains unverified.
 knows nothing about Nessa: `domain/event.rs` is the generic `Event` (name,
 time, attributes, shape), `application/telemetry.rs` the one `Telemetry`
 dispatcher and `application/sink.rs` the `Sink` port, and
-`infrastructure/otel.rs` (feature `otel`) the OTLP/HTTP sink. Nessa's names
+`infrastructure/otel.rs` (feature `otel`) the OTLP/HTTP sink.
+`application/run.rs` is one piece of work with an id, what it raises
+(`domain/fact.rs`, `domain/run.rs`) goes to the same dispatcher, and
+`infrastructure/run_log.rs` keeps it in `logs/runs.log` on this computer
+([every piece of work has a run](../design/features/gateway/runs.md)).
+`infrastructure/service_call.rs` (feature `http`) sends a call to our cloud
+with the run's id. Nessa's names
 for what is told live with what they describe: `nessa-conversation`'s
 `application/turn_telemetry.rs` (the `nessa.turn` span) and
 `application/service/decision_traces.rs` (the `decision` span), emitted by the

@@ -406,6 +406,28 @@ export function publishContract(
       expect((await refusalFrom(late)).kind).toBe("changed_since")
     })
 
+    it("[BUILDUI-001|test|draft-closed] a draft that was closed does not go live, also from a window that still shows it", async () => {
+      const world = make("published")
+      const { source, artifact, pageId } = world
+      const { liveVersion: version = 0, change: over } = await pageOf(world)
+      await source.change(nextId(), { kind: "publish_draft", pageId, artifact, version })
+      const { draft } = await pageOf(world)
+      if (!draft) throw new Error("No draft")
+      const { releaseId } = draft
+      await source.change(nextId(), { kind: "close_draft", pageId, releaseId })
+      const late = {
+        kind: "make_live",
+        pageId,
+        releaseId,
+        over,
+        fromDraft: true,
+      } as const
+      expect((await refusalFrom(source.change(nextId(), late))).kind).toBe(
+        "changed_since",
+      )
+      expect((await pageOf(world)).liveVersion).toBe(version)
+    })
+
     it("[BUILDUI-001|test|merge-over-clash] a merge is for the clash that was seen, and its number moves", async () => {
       const { source, pageId } = make("clashing")
       const clash = await source.clash(pageId)

@@ -96,6 +96,8 @@ export type PagesCloud = {
   publishAs(name: string, page: string, html: string): string
   shareAppOf(name: string, address: string, html: string): string
   loseNextSwitchAnswer(): void
+  closeDraftBeforeNextSwitch(): void
+  readonly runsThatLostAnAnswer: readonly unknown[]
   close(): Promise<void>
 }
 
@@ -120,7 +122,9 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
   const switches: string[] = []
   const rooms = await startLiveRooms(now)
   const keys = new PretendKeyService(cloudUser)
+  const runsThatLostAnAnswer: unknown[] = []
   let losesNextSwitch = false
+  let closesDraftFirst = false
   let count = 0
   let pagesUrl = ""
 
@@ -424,12 +428,19 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     if (parts[4] !== "switch") return refuse(response, 404, { code: "not_found" })
     if (body.revision !== page.view.revision)
       return refuse(response, 409, { code: "changed", current: page.view.revision })
+    if (closesDraftFirst) {
+      closesDraftFirst = false
+      page.view.draft = null
+    }
+    if (body.fromDraft && page.view.draft?.release !== body.release)
+      return refuse(response, 409, { code: "draft_changed", current: page.view.draft })
     goLive(page, body.release)
     switches.push(body.release)
     const switched = structuredClone(page.view)
     answers.set(body.requestId, switched)
     if (losesNextSwitch) {
       losesNextSwitch = false
+      runsThatLostAnAnswer.push(request.headers["x-request-id"])
       request.socket.destroy()
       return
     }
@@ -486,9 +497,13 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
       publishAs(name, id, html)
       return id
     },
+    closeDraftBeforeNextSwitch: () => {
+      closesDraftFirst = true
+    },
     loseNextSwitchAnswer: () => {
       losesNextSwitch = true
     },
+    runsThatLostAnAnswer,
     close: () => {
       rooms.close()
       return cloud.close()

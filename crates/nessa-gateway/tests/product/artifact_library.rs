@@ -1,5 +1,6 @@
 use super::*;
 use nessa_artifacts::application::{ArtifactOwner, LibraryPlace, ListedArtifact};
+use nessa_artifacts::domain::{FolderId, Place};
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::{
@@ -28,11 +29,14 @@ fn row(seq: u64, name: &str) -> LibraryRow {
             source: ArtifactSource::Person,
             recorded_at_ms: 7,
             opened_at_ms: None,
-            place: LibraryPlace {
+            at: LibraryPlace {
                 at: 1_000 + seq,
                 seq,
             },
+            place: Place::Top,
+            project: None,
         },
+        place: Some(Place::Top),
         kind: Kind::Document,
         reach: LibraryReach::Own,
         channel: None,
@@ -136,6 +140,7 @@ fn spec_library_004_every_wire_kind_is_one_library_kind() {
 #[test]
 fn spec_library_007_a_limit_or_query_past_the_schema_bound_is_refused() {
     let params = |limit: Option<u64>, query: Option<String>| ArtifactLibraryParams {
+        folder_id: None,
         sort: ArtifactLibrarySort::Newest,
         cursor: None,
         limit,
@@ -165,6 +170,7 @@ fn spec_library_007_a_limit_or_query_past_the_schema_bound_is_refused() {
     ));
     assert!(matches!(
         ask(ArtifactLibraryParams {
+            folder_id: None,
             channel_id: Some("not-a-channel".into()),
             ..params(None, None)
         }),
@@ -175,6 +181,7 @@ fn spec_library_007_a_limit_or_query_past_the_schema_bound_is_refused() {
 #[test]
 fn spec_library_010_a_cursor_place_past_the_listings_range_is_refused() {
     let params = |at: u64| ArtifactLibraryParams {
+        folder_id: None,
         sort: ArtifactLibrarySort::Recent,
         cursor: Some(ArtifactLibraryCursor {
             incarnation: "f".repeat(32),
@@ -246,6 +253,7 @@ fn spec_plugin_010_the_library_names_an_apps_artifact_and_filters_by_app() {
         Some(vec!["notes".to_owned(), "student-workspace".to_owned()])
     );
     let params = |app: &str| ArtifactLibraryParams {
+        folder_id: None,
         sort: ArtifactLibrarySort::Newest,
         cursor: None,
         limit: None,
@@ -281,14 +289,15 @@ fn spec_plugin_010_a_worst_case_first_page_fits_one_frame() {
                     recorded_at_ms: u64::MAX,
                     source: ArtifactSource::App { app: app(0) },
                     opened_at_ms: Some(u64::MAX),
-                    place: LibraryPlace {
+                    at: LibraryPlace {
                         at: i64::MAX.unsigned_abs(),
                         seq,
                     },
                     ..base.artifact
                 },
                 reach: LibraryReach::Group,
-                channel: Some(ChannelId::new("ch_aaaaaaaaaa").unwrap()),
+                channel: Some("ch_aaaaaaaaaa".to_owned()),
+                place: Some(Place::Folder(FolderId::parse(&"f".repeat(32)).unwrap())),
                 title: Some("\"".repeat(256)),
                 ..base
             }
@@ -327,4 +336,20 @@ fn spec_library_005_a_row_whose_chat_is_gone_names_no_chat() {
     assert!(wire.get("conversationId").is_none());
     assert!(wire.get("chatTitle").is_none());
     assert_eq!(wire["name"], "Plan.md");
+}
+
+#[test]
+fn spec_folder_007_a_row_says_its_folder_and_project_and_a_shared_one_says_neither() {
+    let folder = FolderId::parse(&"7".repeat(32)).unwrap();
+    let mut inside = row(9, "Plan.md");
+    inside.place = Some(Place::Folder(folder));
+    inside.channel = Some("ch_aaaaaaaaaa".to_owned());
+    let mut shared = row(4, "Shared.md");
+    shared.place = None;
+    let answer = fitted(LibrarySort::Newest, page(vec![inside, shared], None)).unwrap();
+    let wire = |at: usize| serde_json::to_value(&answer.rows[at]).unwrap();
+    assert_eq!(wire(0)["place"]["folderId"], folder.to_string());
+    assert_eq!(wire(0)["channelId"], "ch_aaaaaaaaaa");
+    assert_eq!(wire(0)["change"], 1);
+    assert!(wire(1).get("place").is_none());
 }

@@ -1,11 +1,29 @@
+import {
+  added,
+  answered,
+  diskStep,
+  givenUp,
+  handedOut,
+  isKept,
+  lockedQueue,
+  notWritten,
+  tookOver,
+  unanswered,
+  unlocked,
+  written,
+  type Aside,
+  type Batch,
+  type Change,
+  type Queue,
+} from "@nessalabs/nessa-sync-web/model"
 import { describe, expect, it } from "vitest"
 import { checkReachable, type Invariant } from "../../model/check-reachable"
 import {
   deliveryStep,
   FIRST_WAIT_MS,
   LONGEST_WAIT_MS,
+  newCourier,
   newDelivery,
-  SAVE_BYTES,
   type Delivery,
   type DeliveryEffect,
   type DeliveryEvent,
@@ -20,8 +38,8 @@ type Stepper = (state: Delivery, event: DeliveryEvent) => Step
 type Flying =
   | { is: "join"; round: number }
   | { is: "read"; round: number; live: string; writer: number; state: number[] }
-  | { is: "save"; round: number; live: string; ids: number[] }
-  | { is: "answer"; event: DeliveryEvent }
+  | { is: "save"; round: number; live: string; batch: Batch }
+  | { is: "answer"; batch: Batch; event: DeliveryEvent }
   | { is: "event"; live: string; event: DeliveryEvent }
   | { is: "timer"; timer: Timer; round: number }
 
@@ -33,10 +51,15 @@ interface World {
   flying: Flying[]
   view: number[]
   typed: number[]
-  lost: number[]
+  queue: Queue
+  disk: readonly (Change | Aside)[]
+  unwritten: number[]
+  opening: "editor" | "to_unlock" | "courier"
+  events: DeliveryEvent[]
   others: number
   faults: number
   refusals: number
+  kills: number
   gone: boolean
   left: boolean
   ended: boolean
@@ -46,7 +69,23 @@ interface World {
 const mine = [1, 2]
 const theirs = [8, 9]
 
-const start = (faults: number, refusals: number): World => ({
+interface Trouble {
+  faults?: number
+  refusals?: number
+  kills?: number
+  diskFails?: boolean
+  alone?: boolean
+}
+
+const emptyQueue = unlocked(lockedQueue)
+
+const start = ({
+  faults = 0,
+  refusals = 0,
+  kills = 0,
+  diskFails = false,
+  alone = false,
+}: Trouble): World => ({
   desk: newDelivery,
   log: [7],
   open: [],
@@ -54,10 +93,15 @@ const start = (faults: number, refusals: number): World => ({
   flying: [],
   view: [],
   typed: [],
-  lost: [],
-  others: 0,
+  queue: diskFails ? notWritten(emptyQueue, "failed") : emptyQueue,
+  disk: [],
+  unwritten: [],
+  opening: "editor",
+  events: [],
+  others: alone ? 1 : 0,
   faults,
   refusals,
+  kills,
   gone: false,
   left: false,
   ended: false,
@@ -65,10 +109,12 @@ const start = (faults: number, refusals: number): World => ({
 })
 
 const ids = (updates: readonly Uint8Array[]) => updates.flatMap((one) => [...one])
+const idsOf = (changes: readonly Change[]) => ids(changes.map(({ bytes }) => bytes))
+const waiting = (changes: readonly (Change | Aside)[]) =>
+  changes.filter((one) => !("reason" in one))
 
 function hear(world: World, said: Said): World {
-  if ((world.left && said.say !== "not_saved") || world.ended)
-    return { ...world, broken: "told after the end" }
+  if (world.left || world.ended) return { ...world, broken: "told after the end" }
   switch (said.say) {
     case "joined": {
       const { update, startOver } = said.joined
@@ -77,11 +123,6 @@ function hear(world: World, said: Said): World {
     }
     case "changed":
       return { ...world, view: [...new Set([...world.view, ...said.update])] }
-    case "not_saved":
-      return {
-        ...world,
-        lost: world.typed.filter((id) => !world.log.includes(id)),
-      }
     case "ended":
       return { ...world, ended: true }
     default:
@@ -89,23 +130,39 @@ function hear(world: World, said: Said): World {
   }
 }
 
+const hold = (world: World, queue: Queue): World => {
+  if (queue === world.queue) return world
+  const event: DeliveryEvent = {
+    type: "outbox",
+    owed: queue.unsent.length > 0,
+    kept: isKept(queue),
+  }
+  return { ...world, queue, events: [...world.events, event] }
+}
+
+const putBack = (queue: Queue) =>
+  queue.out === undefined ? queue : unanswered(queue, queue.out)
+
 function perform(world: World, effect: DeliveryEffect): World {
   const fly = (flying: Flying) => ({ ...world, flying: [...world.flying, flying] })
   switch (effect.do) {
     case "join":
       return fly({ is: "join", round: effect.round })
-    case "save": {
-      const busy = world.flying.some(
-        (one) => one.is === "save" && one.live === effect.liveId,
-      )
-      const next = fly({
-        is: "save",
-        round: effect.round,
-        live: effect.liveId,
-        ids: ids(effect.updates),
-      })
+    case "send": {
+      const { round, liveId: live, one } = effect
+      const [queue, batch] = handedOut(world.queue, one ? 0 : 100)
+      if (batch === undefined) {
+        const event: DeliveryEvent = { type: "nothing_ready", round }
+        return { ...world, events: [...world.events, event] }
+      }
+      const busy = world.flying.some((one) => one.is === "save" && one.live === live)
+      const next = hold(fly({ is: "save", round, live, batch }), queue)
       return busy ? { ...next, broken: "two saves at once" } : next
     }
+    case "put_back":
+      return hold(world, putBack(world.queue))
+    case "give_up":
+      return hold(world, givenUp(putBack(world.queue), effect.reason))
     case "leave":
       return { ...world, open: world.open.filter((live) => live !== effect.liveId) }
     case "wait": {
@@ -121,9 +178,47 @@ function perform(world: World, effect: DeliveryEffect): World {
   }
 }
 
-const at = (step: Stepper) => (world: World, event: DeliveryEvent) => {
-  const [desk, effects] = step(world.desk, event)
-  return effects.reduce(perform, { ...world, desk })
+const settle = (step: Stepper) => (world: World) => {
+  let now = world
+  while (now.events.length > 0) {
+    const [event, ...events] = now.events
+    const [desk, effects] = step(now.desk, event!)
+    now = effects.reduce(perform, { ...now, events, desk })
+  }
+  return now
+}
+
+const at = (step: Stepper) => (world: World, event: DeliveryEvent) =>
+  settle(step)({ ...world, events: [...world.events, event] })
+
+function write(world: World): World {
+  const step = diskStep(world.queue)
+  if (step === undefined) return world
+  const next = hold(world, written(world.queue, step))
+  if (step.do === "put") return { ...next, disk: [...world.disk, ...step.changes] }
+  const disk = world.disk
+    .filter(({ id }) => !step.clear.includes(id))
+    .map((one) => step.mark.find(({ id }) => id === one.id) ?? one)
+  return { ...next, disk }
+}
+
+function killed(world: World): World {
+  const onDisk = idsOf(world.disk)
+  return {
+    ...world,
+    kills: world.kills - 1,
+    desk: newCourier,
+    open: [],
+    flying: [],
+    view: [],
+    queue: emptyQueue,
+    unwritten: world.typed.filter(
+      (id) => !onDisk.includes(id) && !world.log.includes(id),
+    ),
+    opening: "to_unlock",
+    left: true,
+    ended: false,
+  }
 }
 
 const show = (world: World, id: number, seq: number, except?: string): Flying[] =>
@@ -147,12 +242,17 @@ const closing = (world: World, reason: "again" | "deleted" = "again"): World => 
   ],
 })
 
+const canWrite = ({ queue }: World) =>
+  queue.trouble === undefined && diskStep(queue) !== undefined
+
 function actions(world: World): string[] {
   if (world.broken) return []
   const next: string[] = []
   if (!world.left && !world.ended && world.view.length > 0 && world.typed.length < 2)
     next.push("type")
   if (!world.left && !world.ended) next.push("leave")
+  if (canWrite(world)) next.push("write")
+  if (world.kills > 0) next.push("kill")
   if (world.others < 1) next.push("other")
   if (!world.desk.linked) next.push("link")
   if (world.faults > 0)
@@ -174,7 +274,7 @@ function actions(world: World): string[] {
         next.push(
           ...["too_large", "missing", "read_only"].map((why) => `${index} ${why}`),
         )
-      if (one.ids.length > 1) next.push(`${index} apart`)
+      if (one.batch.changes.length > 1) next.push(`${index} apart`)
     }
   })
   return next
@@ -192,8 +292,13 @@ const stepWorld =
           typed: [...world.typed, id],
           view: [...world.view, id],
         }
-        return on(typed, { type: "typed", data: Uint8Array.of(id) })
+        const change = { id: `${id}`, bytes: Uint8Array.of(id) }
+        return settle(step)(hold(typed, added(world.queue, change)))
       }
+      case "write":
+        return settle(step)(write(world))
+      case "kill":
+        return killed(world)
       case "leave":
         return on({ ...world, left: true }, { type: "left" })
       case "other": {
@@ -226,6 +331,12 @@ const stepWorld =
     }
     switch (one.is) {
       case "join": {
+        if (world.opening === "to_unlock") {
+          const queue = tookOver(emptyQueue, world.disk)
+          const unlocked = settle(step)(hold({ ...rest, opening: "courier" }, queue))
+          const goesOn = unlocked.desk.phase.at === "joining"
+          return goesOn ? { ...unlocked, flying: [...unlocked.flying, one] } : unlocked
+        }
         if (world.gone) {
           return on(rest, { type: "join_failed", round: one.round, why: "no_access" })
         }
@@ -260,10 +371,12 @@ const stepWorld =
         return on(rest, { type: "joined", round: one.round, opened })
       }
       case "save": {
-        const { round, live } = one
+        const { round, live, batch } = one
+        const { length: count } = batch.changes
         const fails = (why: SaveFailure): Flying => ({
           is: "answer",
-          event: { type: "save_failed", round, why },
+          batch,
+          event: { type: "save_failed", round, count, why },
         })
         const answer = (world: World, flying: Flying): World => ({
           ...world,
@@ -281,16 +394,25 @@ const stepWorld =
         if (outcome === "failed") {
           return answer(closing({ ...rest, faults: world.faults - 1 }), fails("again"))
         }
-        const fresh = one.ids.filter((id) => !world.log.includes(id))
+        const fresh = idsOf(batch.changes).filter((id) => !world.log.includes(id))
         const log = [...world.log, ...fresh]
         const seq = fresh.length > 0 ? world.log.length + 1 : undefined
         const landed = { ...rest, log: seq === undefined ? world.log : log }
         if (outcome === "unanswered") {
           return answer({ ...landed, faults: world.faults - 1 }, fails("again"))
         }
-        return answer(landed, { is: "answer", event: { type: "saved", round, seq } })
+        return answer(landed, {
+          is: "answer",
+          batch,
+          event: { type: "saved", round, count, seq },
+        })
       }
-      case "answer":
+      case "answer": {
+        const { batch, event } = one
+        const isSaved = event.type === "saved"
+        const queue = isSaved ? answered(world.queue, batch) : world.queue
+        return on(hold(rest, queue), event)
+      }
       case "event":
         return on(rest, one.event)
       case "timer":
@@ -298,39 +420,55 @@ const stepWorld =
     }
   }
 
+const isWaiting = ({ desk, queue }: World) =>
+  desk.phase.at === "together" && !desk.phase.sending && queue.unsent.length > 0
+
 const invariants: Invariant<World>[] = [
   {
     name: "TypingIsKept",
-    check: ({ desk, log, typed, lost }) => {
-      const held = [...log, ...lost, ...ids(desk.unsaved)]
-      return typed.every((id) => held.includes(id))
+    check: ({ queue, disk, log, typed, unwritten }) => {
+      const held = [...log, ...unwritten, ...idsOf([...queue.unsent, ...queue.aside])]
+      return typed.every((id) => held.includes(id) || idsOf(disk).includes(id))
     },
   },
   {
     name: "SavedInOrder",
-    check: ({ log, lost }) => !log.includes(2) || log.includes(1) || lost.includes(1),
+    check: ({ log, queue, disk }) => {
+      const refused = [...queue.aside, ...disk.filter((one) => "reason" in one)]
+      return !log.includes(2) || log.includes(1) || idsOf(refused).includes(1)
+    },
+  },
+  {
+    name: "EndsWithNothingOwed",
+    check: ({ desk, queue, opening, disk }) => {
+      if (desk.phase.at !== "ended") return true
+      return (opening === "to_unlock" ? waiting(disk) : queue.unsent).length === 0
+    },
   },
   { name: "NothingBroken", check: ({ broken }) => broken === "" },
   {
     name: "EndsTheSame",
     check: (world) => {
-      const { desk, flying, log, view } = world
-      const still = flying.every((one) => one.is === "timer" && one.timer !== "gap")
+      const { desk, flying, log, view, queue } = world
+      const isQuiet = flying.every((one) => one.is === "timer" && one.timer !== "gap")
+      const still = isQuiet && !canWrite(world)
       if (world.left || desk.phase.at !== "together" || !still) return true
       return (
-        desk.unsaved.length === 0 && [...view].sort().join() === [...log].sort().join()
+        queue.unsent.length === 0 && [...view].sort().join() === [...log].sort().join()
       )
     },
   },
   {
     name: "LeavesOnceSaved",
     check: ({ left, desk }) =>
-      !left || desk.phase.at !== "together" || desk.unsaved.length > 0,
+      !left || desk.phase.at !== "together" || desk.owed || desk.phase.sending,
   },
   {
     name: "NeverStuck",
-    check: ({ desk, flying }) => {
+    check: (world) => {
+      const { desk, flying } = world
       const { at } = desk.phase
+      if (isWaiting(world)) return canWrite(world)
       if (at === "ended" || at === "together" || !desk.linked) return true
       return flying.some(
         (one) =>
@@ -349,18 +487,19 @@ const invariants: Invariant<World>[] = [
   },
 ]
 
-const key = ({ desk, ...world }: World) =>
-  JSON.stringify([world, desk], (name, value: unknown) =>
-    name === "tries"
-      ? Math.min(value as number, 1)
-      : value instanceof Uint8Array
-        ? [...value]
-        : value,
-  )
+const key = ({ desk, ...world }: World) => {
+  const out = world.queue.out?.number
+  return JSON.stringify([world, desk], (name, value: unknown) => {
+    if (name === "batches") return undefined
+    if (name === "number") return value === out
+    if (name === "tries") return Math.min(value as number, 1)
+    return value instanceof Uint8Array || value instanceof Map ? [...value] : value
+  })
+}
 
-const explore = (step: Stepper, faults: number, refusals: number) =>
+const explore = (step: Stepper, trouble: Trouble) =>
   checkReachable({
-    initial: start(faults, refusals),
+    initial: start(trouble),
     actions,
     step: stepWorld(step),
     key,
@@ -370,14 +509,20 @@ const explore = (step: Stepper, faults: number, refusals: number) =>
 
 describe("[DOCWIRE-001|test|every-order] a document's delivery in every order", () => {
   it.each([
-    ["one fault", 1, 0],
-    ["one refusal", 0, 1],
-    ["a fault and a refusal", 1, 1],
-    ["two refusals", 0, 2],
-  ])(
+    ["one fault", { faults: 1 }],
+    ["one refusal", { refusals: 1 }],
+    ["a fault and a refusal", { faults: 1, refusals: 1, alone: true }],
+    ["two refusals", { refusals: 2 }],
+    ["the app killed", { kills: 1 }],
+    ["the app killed twice", { kills: 2 }],
+    ["a fault and the app killed", { faults: 1, kills: 1 }],
+    ["a refusal and the app killed", { refusals: 1, kills: 1 }],
+    ["a disk that fails, and a fault", { diskFails: true, faults: 1 }],
+    ["a disk that fails, and a refusal", { diskFails: true, refusals: 1 }],
+  ] satisfies [string, Trouble][])(
     "keeps every rule with %s",
-    (_, faults, refusals) => {
-      const result = explore(deliveryStep, faults, refusals)
+    (_, trouble) => {
+      const result = explore(deliveryStep, trouble)
       expect(result.violation?.path).toBeUndefined()
       expect(result.truncated).toBe(false)
       expect(result.visited).toBeGreaterThan(100)
@@ -387,22 +532,34 @@ describe("[DOCWIRE-001|test|every-order] a document's delivery in every order", 
 
   const mistakes: [string, string, Stepper][] = [
     [
-      "forgets what was on its way when the document ends",
-      "TypingIsKept",
+      "does not put back what was on its way when the document is joined again",
+      "EndsTheSame",
       (state, event) => {
         const [next, effects] = deliveryStep(state, event)
-        const dropped = next.round > state.round && state.phase.at === "together"
-        return [dropped ? { ...next, unsaved: [] } : next, effects]
+        return [next, effects.filter((one) => one.do !== "put_back")]
       },
     ],
     [
-      "takes an answer from an earlier join",
-      "TypingIsKept",
+      "ends without giving up what can't be saved",
+      "EndsWithNothingOwed",
+      (state, event) => {
+        const [next, effects] = deliveryStep(state, event)
+        return [next, effects.filter((one) => one.do !== "give_up")]
+      },
+    ],
+    [
+      "never says that nothing was ready",
+      "EndsTheSame",
       (state, event) =>
-        deliveryStep(
-          state,
-          event.type === "saved" ? { ...event, round: state.round } : event,
-        ),
+        event.type === "nothing_ready" ? [state, []] : deliveryStep(state, event),
+    ],
+    [
+      "ends before it knows what an earlier window left",
+      "EndsWithNothingOwed",
+      (state, event) =>
+        event.type === "linked" && state.leaving
+          ? deliveryStep({ ...state, owed: false }, { type: "left" })
+          : deliveryStep(state, event),
     ],
     [
       "never misses a change",
@@ -414,10 +571,10 @@ describe("[DOCWIRE-001|test|every-order] a document's delivery in every order", 
     ],
     [
       "leaves without its last typing",
-      "TypingIsKept",
+      "EndsWithNothingOwed",
       (state, event) =>
         event.type === "left"
-          ? deliveryStep({ ...state, unsaved: [] }, event)
+          ? deliveryStep({ ...state, owed: false }, event)
           : deliveryStep(state, event),
     ],
     [
@@ -441,9 +598,11 @@ describe("[DOCWIRE-001|test|every-order] a document's delivery in every order", 
   it.each(mistakes)(
     "catches one that %s",
     (_, rule, step) => {
-      const found = [explore(step, 1, 0), explore(step, 2, 0)].map(
-        ({ violation }) => violation?.invariant,
-      )
+      const found = [
+        explore(step, { faults: 1 }),
+        explore(step, { faults: 2 }),
+        explore(step, { kills: 1 }),
+      ].map(({ violation }) => violation?.invariant)
       expect(found).toContain(rule)
     },
     60_000,
@@ -470,19 +629,27 @@ const together = (): Delivery =>
     { type: "joined", round: 0, opened },
   ])[0]
 
-const typed = (...data: number[]): DeliveryEvent => ({
-  type: "typed",
-  data: bytes(...data),
+const owed: DeliveryEvent = { type: "outbox", owed: true, kept: true }
+const notKept: DeliveryEvent = { ...owed, kept: false }
+const nothing: DeliveryEvent = { ...owed, owed: false }
+const answer = (round: number, seq?: number, count = 1): DeliveryEvent => ({
+  type: "saved",
+  round,
+  count,
+  seq,
 })
-const refused = (why: SaveFailure): DeliveryEvent => ({
+const refused = (why: SaveFailure, count = 1, round = 0): DeliveryEvent => ({
   type: "save_failed",
-  round: 0,
+  round,
+  count,
   why,
 })
 const told = (effects: DeliveryEffect[]) =>
   effects.flatMap((one) => (one.do === "tell" ? [one.said] : []))
-const saves = (effects: DeliveryEffect[]) =>
-  effects.flatMap((one) => (one.do === "save" ? [one.updates] : []))
+const givenUpFor = (effects: DeliveryEffect[]) =>
+  effects.flatMap((one) => (one.do === "give_up" ? [one.reason] : []))
+const sends = (effects: DeliveryEffect[]) =>
+  effects.flatMap((one) => (one.do === "send" ? [one.one ? "one" : "all"] : []))
 const changed = (seq: number, data: number, more = false): DeliveryEvent => ({
   type: "changed",
   liveId: live,
@@ -492,115 +659,82 @@ const changed = (seq: number, data: number, more = false): DeliveryEvent => ({
 })
 
 describe("a document's delivery", () => {
-  it("[DOCWIRE-002|test|one-at-a-time] sends one save at a time, with all that waited", () => {
-    const [, effects] = run(
-      [typed(1), typed(2), typed(3), { type: "saved", round: 0, seq: 4 }],
-      together(),
-    )
-    expect(saves(effects).map(ids)).toEqual([[1], [2, 3]])
+  it("[DOCWIRE-002|test|one-at-a-time] sends again only once the save before is answered", () => {
+    const [state, first] = run([owed, owed, owed], together())
+    expect(sends(first)).toEqual(["all"])
+    expect(sends(run([answer(0, 4)], state)[1])).toEqual(["all"])
+    expect(sends(run([nothing, answer(0, 4)], state)[1])).toEqual([])
   })
 
-  it("[DOCWIRE-002|test|a-large-backlog] sends a large backlog in several saves", () => {
-    const data = new Uint8Array(SAVE_BYTES / 2 + 1)
-    const large: DeliveryEvent = { type: "typed", data }
-    const [away] = run([{ type: "unlinked" }, large, large, large], together())
-    const [, effects] = run(
-      [
-        { type: "linked" },
-        { type: "opened", round: 1, liveId: "live-1" },
-        { type: "joined", round: 1, opened },
-      ],
-      away,
+  it("[DOCWIRE-002|test|not-on-disk-yet] waits for the disk when nothing may go out yet", () => {
+    const [state, effects] = run(
+      [notKept, { type: "nothing_ready", round: 0 }],
+      together(),
     )
-    expect(saves(effects).map(({ length }) => length)).toEqual([1])
+    expect(sends(effects)).toEqual(["all"])
+    expect(sends(run([owed], state)[1])).toEqual(["all"])
   })
 
   it("[DOCWIRE-003|test|the-refused-one-only] saves the changes before one that is refused", () => {
     const [state, effects] = run(
-      [
-        typed(1),
-        typed(2),
-        typed(3),
-        { type: "saved", round: 0, seq: 4 },
-        refused("too_large"),
-        { type: "saved", round: 0, seq: 5 },
-        refused("too_large"),
-      ],
+      [owed, refused("too_large", 2), answer(0, 5), refused("too_large"), nothing],
       together(),
     )
-    expect(saves(effects).map(ids)).toEqual([[1], [2, 3], [2], [3]])
-    expect(told(effects)).toContainEqual({ say: "not_saved", reason: "too_large" })
-    expect(state).toMatchObject({ unsaved: [], startOver: "too_large" })
+    expect(sends(effects)).toEqual(["all", "one", "one"])
+    expect(givenUpFor(effects)).toEqual(["too_large"])
+    expect(state).toMatchObject({ owed: false, startOver: "too_large" })
     expect(effects).toContainEqual({ do: "join", round: 1, whole: true })
   })
 
   it("[DOCWIRE-003|test|read-only] says that the document can only be read", () => {
-    const [, effects] = run([typed(1), refused("read_only")], together())
-    expect(told(effects).slice(0, 2)).toEqual([
-      { say: "access", canWrite: false },
-      { say: "not_saved", reason: "read_only" },
-    ])
+    const [, effects] = run([owed, refused("read_only")], together())
+    expect(told(effects)[0]).toEqual({ say: "access", canWrite: false })
+    expect(givenUpFor(effects)).toEqual(["read_only"])
   })
 
   it("[DOCWIRE-003|test|missing-twice] takes a change that stays refused as missing alone", () => {
     const again: DeliveryEvent[] = [
-      { type: "opened", round: 2, liveId: "live-2" },
-      { type: "joined", round: 2, opened },
+      { type: "opened", round: 1, liveId: "live-1" },
+      { type: "joined", round: 1, opened },
     ]
     const [, effects] = run(
       [
-        { type: "unlinked" },
-        typed(1),
-        typed(2),
-        { type: "linked" },
-        { type: "opened", round: 1, liveId: "live-1" },
-        { type: "joined", round: 1, opened },
-        { type: "save_failed", round: 1, why: "missing" },
+        owed,
+        refused("missing", 2),
         ...again,
-        { type: "save_failed", round: 2, why: "missing" },
-        { type: "saved", round: 2, seq: 4 },
-        { type: "save_failed", round: 2, why: "missing" },
+        refused("missing", 2, 1),
+        answer(1, 4),
+        refused("missing", 1, 1),
       ],
       together(),
     )
-    expect(saves(effects).map(ids)).toEqual([[1, 2], [1, 2], [1], [2]])
-    expect(told(effects)).not.toContainEqual(
-      expect.objectContaining({ say: "not_saved" }),
-    )
+    expect(sends(effects)).toEqual(["all", "all", "one", "one"])
+    expect(givenUpFor(effects)).toEqual([])
   })
 
-  it("[DOCWIRE-003|test|typed-while-starting-over] says so when more was typed before it started over", () => {
-    const [state, effects] = run([typed(1), refused("too_large"), typed(2)], together())
-    const lost = { say: "not_saved", reason: "too_large" }
-    expect(told(effects).filter(({ say }) => say === "not_saved")).toEqual([lost])
+  it("[DOCWIRE-003|test|typed-while-starting-over] gives up also what was typed before it started over", () => {
+    const [state, effects] = run([owed, refused("too_large"), nothing, owed], together())
+    expect(givenUpFor(effects)).toEqual(["too_large"])
     const join: DeliveryEvent[] = [
       { type: "opened", round: 1, liveId: "live-1" },
       { type: "joined", round: 1, opened },
     ]
-    expect(told(run(join, state)[1])[0]).toEqual(lost)
-    expect(told(run([{ type: "left" }], state)[1])).toEqual([])
+    expect(givenUpFor(run(join, state)[1])).toEqual(["too_large"])
+    expect(givenUpFor(run([{ type: "left" }], state)[1])).toEqual([])
   })
 
   it.each(["no_access", "deleted"] as const)(
-    "[DOCWIRE-006|test|ends-with-typing] says what is lost when the document ends with %s",
+    "[DOCWIRE-006|test|ends-with-typing] gives up what is unsaved when the document ends with %s",
     (reason) => {
-      const [, effects] = run(
-        [typed(1), { type: "over", liveId: live, reason }],
-        together(),
-      )
-      expect(told(effects)).toEqual([
-        { say: "not_saved", reason },
-        { say: "ended", reason },
-      ])
+      const [, effects] = run([owed, { type: "over", liveId: live, reason }], together())
+      expect(givenUpFor(effects)).toEqual([reason])
+      expect(told(effects)).toEqual([{ say: "ended", reason }])
     },
   )
 
   it("[DOCWIRE-004|test|still-arriving] waits on while a missing change is arriving in pieces", () => {
     const gap: DeliveryEvent = { type: "timer", timer: "gap", round: 0 }
-    const [state] = run(
-      [changed(4, 1, true), typed(1), { type: "saved", round: 0, seq: 5 }],
-      together(),
-    )
+    const [state] = run([changed(4, 1, true), owed, answer(0, 5)], together())
     const [waiting, effects] = run([gap], state)
     expect(effects).toEqual([expect.objectContaining({ timer: "gap" })])
     expect(run([changed(4, 2), gap], waiting)[0].phase.at).toBe("together")
@@ -632,10 +766,7 @@ describe("a document's delivery", () => {
     let joins = 0
     for (let time = 0; time < 10; time += 1) {
       const { round } = state
-      const [next, effects] = run(
-        [typed(1), { type: "saved", round, seq: undefined }, { type: "unsure" }],
-        state,
-      )
+      const [next, effects] = run([owed, answer(round), { type: "unsure" }], state)
       joins += effects.filter((one) => one.do === "join").length
       const again = next.round
       state = run(
@@ -653,9 +784,10 @@ describe("a document's delivery", () => {
   it("[DOCWIRE-006|test|left-while-starting-over] tells what is lost and leaves at once", () => {
     const [state, effects] = run(
       [
-        typed(1),
+        owed,
         refused("too_large"),
-        typed(2),
+        nothing,
+        owed,
         { type: "left" },
         { type: "opened", round: 1, liveId: "live-1" },
         { type: "joined", round: 1, opened },
@@ -664,7 +796,7 @@ describe("a document's delivery", () => {
     )
     expect(state.phase.at).toBe("ended")
     expect(effects.slice(-2)).toEqual([
-      { do: "tell", said: { say: "not_saved", reason: "too_large" } },
+      { do: "give_up", reason: "too_large" },
       { do: "leave", liveId: "live-1" },
     ])
   })
@@ -672,17 +804,16 @@ describe("a document's delivery", () => {
   it("[DOCWIRE-003|test|the-reason-it-was-refused] keeps the reason when the document ends first", () => {
     const [, effects] = run(
       [
-        typed(1),
+        owed,
         refused("too_large"),
-        typed(2),
+        nothing,
+        owed,
         { type: "join_failed", round: 1, why: "no_access" },
       ],
       together(),
     )
-    expect(told(effects).slice(-2)).toEqual([
-      { say: "not_saved", reason: "too_large" },
-      { say: "ended", reason: "no_access" },
-    ])
+    expect(givenUpFor(effects)).toEqual(["too_large", "too_large"])
+    expect(told(effects).at(-1)).toEqual({ say: "ended", reason: "no_access" })
   })
 
   it("[DOCWIRE-004|test|a-missing-change] joins again when a change stays missing", () => {
@@ -695,13 +826,13 @@ describe("a document's delivery", () => {
 
   it("[DOCWIRE-004|test|answered-late] waits for its own save before it calls a change missing", () => {
     const gap: DeliveryEvent = { type: "timer", timer: "gap", round: 0 }
-    const [state, waited] = run([typed(1), changed(5, 9), gap], together())
+    const [state, waited] = run([owed, changed(5, 9), gap], together())
     expect(state.phase.at).toBe("together")
     expect(waited.at(-1)).toMatchObject({ do: "wait", timer: "gap" })
-    const mine: DeliveryEvent = { type: "saved", round: 0, seq: 4 }
+    const mine: DeliveryEvent = answer(0, 4)
     expect(run([mine, gap], state)[0].phase.at).toBe("together")
-    const later: DeliveryEvent = { type: "saved", round: 0, seq: 6 }
-    const [still] = run([typed(2), later], state)
+    const later: DeliveryEvent = answer(0, 6)
+    const [still] = run([owed, later], state)
     expect(run([gap], still)[1]).toContainEqual({ do: "join", round: 1, whole: false })
   })
 
@@ -726,13 +857,44 @@ describe("a document's delivery", () => {
     expect(waits).toEqual([...waits].sort((one, other) => one - other))
   })
 
-  it("[DOCWIRE-006|test|leaving-while-away] says so when the last typing never got out", () => {
-    const linger: DeliveryEvent = { type: "timer", timer: "linger", round: 0 }
+  const linger: DeliveryEvent = { type: "timer", timer: "linger", round: 0 }
+
+  it("[DOCWIRE-006|test|leaving-while-away] gives up what could be neither saved nor kept", () => {
     const [state, effects] = run(
-      [{ type: "unlinked" }, typed(1), { type: "left" }, linger],
+      [{ type: "unlinked" }, notKept, { type: "left" }, linger],
       together(),
     )
     expect(state.phase.at).toBe("ended")
-    expect(told(effects).at(-1)).toEqual({ say: "not_saved", reason: "unreachable" })
+    expect(givenUpFor(effects)).toEqual(["unreachable"])
   })
+
+  it("[DOCWIRE-009|test|left-while-away] goes on until what is kept on disk is saved", () => {
+    const [state, effects] = run(
+      [{ type: "unlinked" }, owed, { type: "left" }, linger],
+      together(),
+    )
+    expect(effects.at(-1)).toMatchObject({ do: "wait", timer: "linger" })
+    const [saved, later] = run(
+      [
+        { type: "linked" },
+        { type: "opened", round: 1, liveId: "live-1" },
+        { type: "joined", round: 1, opened },
+        nothing,
+        answer(1, 4),
+      ],
+      state,
+    )
+    expect(sends(later)).toEqual(["all"])
+    expect(saved.phase.at).toBe("ended")
+    expect(givenUpFor(later)).toEqual([])
+  })
+
+  it.each([true, false])(
+    "[DOCWIRE-009|test|can-not-be-opened-now] gives up only what isn't on disk when a document can't be opened (kept: %s)",
+    (kept) => {
+      const failed: DeliveryEvent = { type: "join_failed", round: 1, why: "failed" }
+      const [, effects] = run([{ ...owed, kept }, { type: "unsure" }, failed], together())
+      expect(givenUpFor(effects)).toEqual(kept ? [] : ["failed"])
+    },
+  )
 })
