@@ -3,7 +3,9 @@ use super::*;
 use crate::application::ports::Clock;
 use std::fs;
 
-const PANEL_GRANTS: [&str; 3] = ["server.read", "conversation.write", "credential.manage"];
+fn panel_grants() -> Vec<&'static str> {
+    nessa_types::permissions::work_and(&["server.read", "credential.manage"])
+}
 
 struct At(u64);
 
@@ -27,7 +29,7 @@ fn provision_panel(store: &LocalCredentialStore, id: &str, at: u64) {
             "nessa-panel",
             format!("provision-{id}"),
             id.into(),
-            PANEL_GRANTS.iter().map(|grant| (*grant).into()).collect(),
+            panel_grants().into_iter().map(Into::into).collect(),
             at,
             None,
         )

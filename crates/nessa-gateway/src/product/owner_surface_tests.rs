@@ -200,11 +200,7 @@ fn error_code(message: &OutgoingMessage) -> Option<String> {
 
 #[tokio::test]
 async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
-    let grants = &[
-        "conversation.read",
-        "conversation.write",
-        "credential.manage",
-    ];
+    let grants = &nessa_types::permissions::work_and(&["conversation.read", "credential.manage"]);
     let paired_snap = snapshot_for("cred-paired", IssuanceCause::DevicePairing, grants);
     let owner_snap = snapshot_for("cred-owner", IssuanceCause::Bootstrap, grants);
     let unavail_snap = snapshot_for("cred-unavail", IssuanceCause::Bootstrap, grants);

@@ -33,7 +33,7 @@ independent choices from the original string:
    App work has no socket-owned server permit, and connection-owned paths branch
    before these pools; and
 4. `product/read_access.rs` selects Drive and Comment paired access from exact
-   names, gives every other conversation write the Write default, and separately
+   names, gives every other method of a person's own work the Write default, and separately
    lists methods whose own read/list/follow admission is authoritative. Its share
    handler also applies paired Share/Unshare/Shares checks after manifest-grant
    admission.

@@ -99,6 +99,65 @@ fn purpose_requires_actual_signed_active_device_and_retains_original_receiver_sc
     assert!(device_session(&f.store, &wrong, "owner-phone-device").is_err());
 }
 #[test]
+fn spec_authz_008_a_phone_paired_before_the_split_reads_back() {
+    let f = signed_fixture();
+    active_signed(&f);
+    let path = f.directory.path().join("native/credentials.v1.json");
+    let mut value: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let phone = value["credentials"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|entry| entry["metadata"]["id"] == "owner-phone-device")
+        .unwrap();
+    let grants = phone["metadata"]["grants"].as_array_mut().unwrap();
+    grants.truncate(3);
+    for (grant, action) in
+        grants
+            .iter_mut()
+            .zip(["conversation.read", "conversation.write", "server.read"])
+    {
+        grant["action"] = action.into();
+    }
+    let of = |request: &OwnerPhoneRequest| {
+        serde_json::to_string(
+            ring::digest::digest(&ring::digest::SHA256, &request.transcript()).as_ref(),
+        )
+        .unwrap()
+    };
+    let before = f.request.clone().into_signed_before().unwrap();
+    let text = value.to_string();
+    let signed = text.replace(&of(&f.request), &of(&before));
+    assert_ne!(text, signed);
+    drop(f.store);
+    std::fs::write(&path, &text).unwrap();
+    assert!(
+        open_store(&path).is_err(),
+        "grants and signature must agree"
+    );
+    std::fs::write(&path, &signed).unwrap();
+    let store = open_store(&path).unwrap();
+    let held = ready(store.read(&CredentialId::new("owner-phone-device").unwrap())).unwrap();
+    for work in nessa_types::permissions::WORK {
+        assert!(!held
+            .credential
+            .grants()
+            .iter()
+            .any(|grant| grant.action().as_str() == work));
+    }
+    store
+        .revoke_sync(RevokeCredentialRequest {
+            request_id: "revoke-phone".into(),
+            issuer_principal_id: "owner".into(),
+            credential_id: "owner-phone-device".into(),
+            revoked_at: 110,
+        })
+        .unwrap();
+    drop(store);
+    open_store(&path).unwrap();
+}
+#[test]
 fn active_purpose_survives_expired_and_revoked_bootstrap_but_not_device_revocation() {
     struct Later;
     impl Clock for Later {
@@ -151,7 +210,7 @@ fn all_legacy_canonical_pairing_classes_remain_without_owner_phone_purpose() {
 fn all_coarse_grants_on_an_ordinary_issued_credential_never_make_owner_phone_purpose() {
     let f = signed_fixture();
     let mut request = ordinary_issue("all-coarse-reader");
-    request.grants = ["conversation.read", "conversation.write", "server.read"]
+    request.grants = nessa_types::permissions::work_and(&["conversation.read", "server.read"])
         .iter()
         .map(|a| grant("org-1", a))
         .collect();

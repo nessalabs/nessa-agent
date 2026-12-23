@@ -65,7 +65,7 @@ async fn contradictory_auth_reply_installs_nothing_and_preserves_original_retry(
         }),
         ("issued_at", |m, _| m.issued_at += 1),
         ("expiry", |m, _| m.expires_at = Some(99)),
-        ("grants", |m, _| m.grants.push(grant("conversation.write"))),
+        ("grants", |m, _| m.grants.push(grant("sessions.change"))),
         ("journal_sequence", |_, t| t[0].sequence += 1),
         ("journal_revision", |_, t| t[0].revision += 1),
         ("transition_target", |_, t| {
@@ -414,9 +414,7 @@ async fn substituted_reservation_is_rejected_before_auth_and_installation() {
             i.issue.audience_id = "different-gateway".into()
         }),
         ("expiry", |i| i.issue.expires_at = Some(99)),
-        ("grants", |i| {
-            i.issue.grants.push(grant("conversation.write"))
-        }),
+        ("grants", |i| i.issue.grants.push(grant("sessions.change"))),
         ("purpose", |i| {
             i.issue.purpose = CredentialIssuePurpose::Product
         }),

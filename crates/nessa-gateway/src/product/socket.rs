@@ -2835,12 +2835,6 @@ pub(super) async fn admit_grant(
     }
 }
 
-/// A request's admission outside `dispatch`: the session as it stands now,
-/// then [`admit_action`] for `method`. The session found current.
-///
-/// Paired reads use [`read_access::admit_paired_read`]: pairing mints
-/// `conversation.read`, while their manifest asks `conversation.write`.
-/// Their target still asks [`read_access::admit_conversation`].
 pub(super) async fn admit_now(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -5363,7 +5357,7 @@ mod tests {
         *authority.snapshot.lock().unwrap() = snapshot_with(
             MembershipRole::Member,
             MembershipStatus::Active,
-            &["conversation.write"],
+            &nessa_types::permissions::work_and(&[]),
         );
         let state = state.with_permission_rules(board.clone());
         let session = authenticate(&state).await;
@@ -5380,7 +5374,7 @@ mod tests {
         *authority.snapshot.lock().unwrap() = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &["conversation.write"],
+            &nessa_types::permissions::work_and(&[]),
         );
         let mut list = request("list-owner", "conversation.permissionRules");
         list.params = json!({ "requestId": "list-owner" });
@@ -5451,7 +5445,7 @@ mod tests {
         );
 
         let writer = member_sees(
-            &["conversation.write"],
+            &nessa_types::permissions::work_and(&[]),
             Arc::new(UnpairedBinding),
             foreign.clone(),
             Arc::new(GrantedConversation(id_a.into())),
@@ -5460,7 +5454,7 @@ mod tests {
         .await;
         assert!(
             writer.reviews.is_empty(),
-            "conversation.write does not reveal someone else's reviews"
+            "a work permission does not reveal someone else's reviews"
         );
 
         let owner_surface = member_sees(
@@ -5504,7 +5498,7 @@ mod tests {
         assert_eq!(paired_admin.reviews[0].tool, "Bash");
 
         let owns_one = member_sees(
-            &["conversation.write"],
+            &nessa_types::permissions::work_and(&[]),
             Arc::new(UnpairedBinding),
             mine,
             Arc::new(GrantedConversation(id_a.into())),
@@ -6154,8 +6148,11 @@ mod tests {
                 Some(owned_conversation(id_b, "principal"));
             let policy = Arc::new(conversation_support::ObservedPolicy::default());
             let (state, authority) = fixture(role);
-            *authority.snapshot.lock().unwrap() =
-                snapshot_with(role, MembershipStatus::Active, &["conversation.write"]);
+            *authority.snapshot.lock().unwrap() = snapshot_with(
+                role,
+                MembershipStatus::Active,
+                &nessa_types::permissions::work_and(&[]),
+            );
             let state = state.with_passive_read(
                 Arc::new(UnpairedBinding),
                 repository,
@@ -7389,9 +7386,6 @@ mod tests {
         }
     }
 
-    /// A member who can write conversations is refused before params are read,
-    /// and nothing is written. The credential also carries `conversation.write`,
-    /// so a method mapped to that grant would pass this caller.
     #[tokio::test]
     async fn review_setting_native_hooks_needs_the_owner_grant() {
         let root = tempfile::tempdir().unwrap();
@@ -7408,7 +7402,7 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
             MembershipRole::Member,
             MembershipStatus::Active,
-            &["server.read", "conversation.write", "credential.manage"],
+            &nessa_types::permissions::work_and(&["server.read", "credential.manage"]),
         );
         let state = state.with_native_hooks(preferences);
         let session = authenticate(&state).await;
@@ -8912,7 +8906,7 @@ mod tests {
         *authority.snapshot.lock().unwrap() = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &["server.read", "conversation.write", "credential.manage"],
+            &nessa_types::permissions::work_and(&["server.read", "credential.manage"]),
         );
         let session = authenticate(&state).await;
         let snapshot = current_snapshot(&state, &session).await.unwrap();
@@ -10171,12 +10165,12 @@ mod tests {
                 id: "gateway".into(),
             },
         };
-        let owner_grants = vec![
-            grant("server.read"),
-            grant("conversation.read"),
-            grant("conversation.write"),
-            grant("credential.manage"),
-        ];
+        let owner = nessa_types::permissions::work_and(&[
+            "server.read",
+            "conversation.read",
+            "credential.manage",
+        ]);
+        let owner_grants: Vec<_> = owner.iter().map(|action| grant(action)).collect();
         store
             .bootstrap(BootstrapRequest {
                 gateway_id: "gateway".into(),
@@ -10206,12 +10200,7 @@ mod tests {
                 "nessa-panel",
                 "provision-panel".into(),
                 "panel-1".into(),
-                vec![
-                    "server.read".into(),
-                    "conversation.read".into(),
-                    "conversation.write".into(),
-                    "credential.manage".into(),
-                ],
+                owner.into_iter().map(Into::into).collect(),
                 1_001,
                 None,
             )
@@ -11392,7 +11381,7 @@ mod tests {
             state_with(
                 directory,
                 role,
-                &["server.read", "conversation.write"],
+                &nessa_types::permissions::work_and(&["server.read"]),
                 Arc::new(crate::agents::application::NoAccountKeys),
             )
         }
@@ -11635,7 +11624,7 @@ mod tests {
             let state = state_with(
                 directory.path(),
                 MembershipRole::Member,
-                &["server.read", "conversation.write"],
+                &nessa_types::permissions::work_and(&["server.read"]),
                 keys.clone(),
             );
             let made = call(
@@ -11711,7 +11700,7 @@ mod tests {
             let state = state_with(
                 directory.path(),
                 MembershipRole::Member,
-                &["server.read", "conversation.write"],
+                &nessa_types::permissions::work_and(&["server.read"]),
                 Arc::new(Keys::default()),
             );
             let mut made = std::collections::BTreeMap::new();
@@ -11784,7 +11773,7 @@ mod tests {
             let state = state_with(
                 directory.path(),
                 MembershipRole::Member,
-                &["server.read", "conversation.write"],
+                &nessa_types::permissions::work_and(&["server.read"]),
                 Arc::new(Keys::default()),
             );
             let made = call(

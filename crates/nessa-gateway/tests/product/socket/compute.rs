@@ -125,7 +125,7 @@ fn on_first(more: Value) -> Value {
 
 #[tokio::test]
 async fn spec_compute_020_only_who_manages_the_gateway_rents_machines() {
-    let rented = rented(&["server.read", "conversation.read", "conversation.write"]).await;
+    let rented = rented(&nessa_types::permissions::work_and(&["server.read", "conversation.read"])).await;
     let methods: Vec<&str> = ProductMethod::ALL
         .iter()
         .map(|method| method.as_str())

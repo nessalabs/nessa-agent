@@ -32,13 +32,13 @@ async fn reopen(root: &TempDir, regrant: bool) -> Client {
     .persistent(&instance)
     .unwrap();
     let (state, authority) = fixture(MembershipRole::Admin);
-    grants(&authority, FULL);
+    grants(&authority, &full());
     let probe = if regrant {
         let registry = authority.clone();
         probe
             .observe_first_intent(move || {
                 grants(&registry, &["server.read"]);
-                grants(&registry, FULL);
+                grants(&registry, &full());
                 registry.snapshot.lock().unwrap().revision += 2;
             })
             .0

@@ -1,9 +1,6 @@
 //! `channel.create` and `channel.list`: the person's channels on the wire.
 //!
 //! ```text
-//! channel.create ──▶ admitted as `conversation.write` (a paired session is refused)
-//!   ──▶ params ──▶ ChannelRequest (each value checked; a bad one is invalid_request)
-//!   ──▶ ConversationService::create_channel ──▶ { channel } | its ChannelErrorCode
 //! channel.list ──▶ ConversationService::list_channels
 //!   ──▶ the default channel first, then the stored ones ──▶ cut to one frame
 //! channel.setCoordinator ──▶ default? ── ConversationService::set_default_coordinator

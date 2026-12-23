@@ -167,7 +167,7 @@ async fn an_idle_list_before_the_reply_summary_does_not_finish_the_stress_turn()
     let (finish, executing) = oneshot::channel();
     *fixture.provider.execution_gate.lock().unwrap() = Some(executing);
     let (owner, authority) = super::super::super::fixture(MembershipRole::Member);
-    grants(&authority, &["conversation.write", "server.read"]);
+    grants(&authority, &nessa_types::permissions::work_and(&["server.read"]));
     let owner = owner.with_conversations(fixture.service.clone());
     let owner_session = authenticate(&owner).await;
     let request = RequestFrame::new(

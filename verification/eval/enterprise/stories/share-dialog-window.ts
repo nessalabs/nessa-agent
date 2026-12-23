@@ -5,6 +5,7 @@ import type { Browser, Page, Route, WebSocketRoute } from "playwright"
 import agentsDescribed from "../../../../protocol/defaults/agents-described.json" with { type: "json" }
 import { repoRoot } from "../../src/capabilities.ts"
 import { gateway, story, waitFor } from "../../src/index.ts"
+import { workPermissions } from "../../src/permissions.ts"
 
 const WIRE_CODES = [
   "share_target_not_paired",
@@ -85,7 +86,7 @@ const SESSION_READY = {
   expiresAt: 2_000_000_000,
   grants: [
     grant("conversation.read"),
-    grant("conversation.write"),
+    ...workPermissions.map(grant),
     grant("credential.manage"),
   ],
   complete: true,

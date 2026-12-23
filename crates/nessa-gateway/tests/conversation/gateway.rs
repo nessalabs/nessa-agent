@@ -81,13 +81,15 @@ mod gateway {
             ));
         }
         if chat {
-            grants.push(Grant::new(
-                Action::new("conversation.write").unwrap(),
-                Resource::new(
-                    organization.clone(),
-                    ResourceId::new("gateway-resource").unwrap(),
-                ),
-            ));
+            grants.extend(nessa_types::permissions::WORK.map(|action| {
+                Grant::new(
+                    Action::new(action).unwrap(),
+                    Resource::new(
+                        organization.clone(),
+                        ResourceId::new("gateway-resource").unwrap(),
+                    ),
+                )
+            }));
         }
         {
  let credential = Credential::new(

@@ -288,7 +288,7 @@ async fn spec_follow_022_whoever_may_list_the_agents_may_follow_them() {
     let fixture = AgentsFixture::new().await;
     for (action, allowed) in [
         ("server.read", true),
-        ("conversation.write", false),
+        ("agents.change", false),
         ("conversation.read", false),
     ] {
         grants(&fixture.inner.authority, &[action]);
@@ -310,7 +310,7 @@ async fn spec_follow_022_whoever_may_list_the_agents_may_follow_them() {
 async fn spec_follow_022_access_that_is_taken_away_ends_the_follow() {
     let fixture = AgentsFixture::new().await;
     let mut client = fixture.followed().await;
-    grants(&fixture.inner.authority, &["conversation.write"]);
+    grants(&fixture.inner.authority, &["agents.change"]);
     fixture.switch(true).await;
     assert_eq!(refusal(&client.told("agents").await), "forbidden");
     client.close().await;
