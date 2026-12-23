@@ -3,7 +3,7 @@ import type { Page, WebSocketRoute } from "playwright"
 import agentsDescribed from "../../../../protocol/defaults/agents-described.json" with { type: "json" }
 import { gatewayHost } from "../../src/desktop-host.mjs"
 import { gateway, story, waitFor } from "../../src/index.ts"
-import { workPermissions } from "../../src/permissions.ts"
+import { readPermissions, workPermissions } from "../../src/permissions.ts"
 
 const FAKE_GATEWAY = "ws://127.0.0.1:7499"
 const CONVERSATION_ID = "11111111-1111-4111-8111-111111111111"
@@ -37,9 +37,8 @@ const SESSION_READY = {
   audienceId: "gateway",
   expiresAt: 2_000_000_000,
   grants: [
-    GRANT("conversation.read"),
+    ...readPermissions.map(GRANT),
     ...workPermissions.map(GRANT),
-    GRANT("server.read"),
     GRANT("credential.manage"),
   ],
   complete: true,

@@ -20,14 +20,13 @@ use nessa_auth::{
     },
     application::{
         credential_admin::{
-            CredentialAdmin, CredentialAdminError, CredentialIssuePurpose, IssueCredentialOutcome,
-            IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialOutcome,
-            RevokeCredentialRequest,
+            CredentialAdmin, CredentialAdminError, CredentialIssuePurpose, CredentialListing,
+            IssueCredentialOutcome, IssueCredentialRequest, ListCredentialsRequest,
+            RevokeCredentialOutcome, RevokeCredentialRequest,
         },
         dto::{
-            CredentialGrantDto, CredentialMetadataDto, MembershipInputDto, MembershipRoleDto,
-            MembershipStateDto, OrganizationInputDto, PrincipalInputDto, PrincipalKindDto,
-            ResourceDto,
+            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+            OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
         },
         ports::{AccessReader, Clock, PortFuture},
     },
@@ -189,12 +188,12 @@ impl CredentialAdmin for BaseAdmin {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         let store = self.store.clone();
         Box::pin(async move {
             tokio::task::spawn_blocking(move || {
                 store
-                    .list_sync(&request)
+                    .listing_sync(&request)
                     .map_err(CredentialAdminError::from)
             })
             .await
@@ -371,7 +370,7 @@ impl Harness {
                 issued_at: 1,
                 expires_at: None,
                 grants: if owner_read {
-                    vec![grant("credential.manage"), grant("conversation.read")]
+                    vec![grant("credential.manage"), grant("sessions.history")]
                 } else {
                     vec![grant("credential.manage")]
                 },
@@ -503,7 +502,7 @@ impl Harness {
     }
 }
 fn issue_params() -> Value {
-    json!({"requestId":"product-hook-issue","principal":{"id":"hook","kind":"integration"},"membership":{"id":"hook-member","principalId":"hook","organizationId":"org","role":"member","state":"active"},"expiresAt":100,"grants":[{"action":"conversation.read","resource":{"organizationId":"org","id":"gateway"}}]})
+    json!({"requestId":"product-hook-issue","principal":{"id":"hook","kind":"integration"},"membership":{"id":"hook-member","principalId":"hook","organizationId":"org","role":"member","state":"active"},"expiresAt":100,"grants":[{"action":"sessions.history","resource":{"organizationId":"org","id":"gateway"}}]})
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn product_credential_issue_registers_and_share_targets_the_actual_webhook_principal() {

@@ -77,10 +77,11 @@ use nessa_auth::{
     },
     application::{
         credential_admin::{
-            CredentialAdmin, CredentialAdminError, IssueCredentialOutcome, IssueCredentialRequest,
-            ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
+            CredentialAdmin, CredentialAdminError, CredentialListing, IssueCredentialOutcome,
+            IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialOutcome,
+            RevokeCredentialRequest,
         },
-        dto::{CredentialMetadataDto, OrganizationInputDto},
+        dto::OrganizationInputDto,
         group_admin::{OwnerWorkStores, WorkStore},
         pairing::PairingStore,
         ports::{AccessError, Clock, PortFuture},
@@ -242,6 +243,10 @@ pub(super) async fn product_state(
                 .ok_or_else(|| setup_error("invalid data root"))?,
         )?;
     }
+    let telemetry = super::telemetry::start(
+        &settings.telemetry,
+        &super::catalog::namespace(directory)?.join("logs"),
+    )?;
     let catalog_service = super::catalog::start(directory)?;
     leader.scheduler().spawn(
         "catalog_override",
@@ -570,7 +575,6 @@ pub(super) async fn product_state(
     // and its use depends on the order.
     let packaged_agents = bundle.is_some();
     let limits = settings.limits()?;
-    let telemetry = super::telemetry::start(&settings.telemetry, &namespace.join("logs"))?;
     // Who may locate, act on, read and share a conversation, decided once
     // for every command, passive read and share change (ADR 803 step 3).
     // Work a group owns is reached through the registry's closure, read for
@@ -3253,10 +3257,10 @@ impl CredentialAdmin for LocalAdmin {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         let store = self.store.clone();
         Box::pin(async move {
-            nessa_telemetry::blocking(move || store.list_sync(&request))
+            nessa_telemetry::blocking(move || store.listing_sync(&request))
                 .await
                 .map_err(|_| CredentialAdminError::Unavailable)?
                 .map_err(CredentialAdminError::from)

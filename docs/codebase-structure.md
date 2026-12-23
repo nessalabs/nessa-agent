@@ -946,8 +946,8 @@ each call. That client is `packages/modal-client`, built into
 Machines are recorded only by their tags at the provider.
 `crates/nessa-gateway-machines/src/compute` keeps the two accounts in the vault, decides
 when one may be connected or let go, runs the sweep and writes the evidence to
-`conversations/audit/compute`; `product/compute.rs` answers the `compute.*`
-methods from it, and `crates/nessa-server/src/composition/compute.rs` wires it.
+`conversations/audit/compute`; `rented_machines` in `nessa-gateway-machines` answers the
+`compute.*` methods from it, and `crates/nessa-server/src/composition/compute.rs` wires it.
 
 `crates/nessa-images` fits one image to a consumer's limits: it reads the
 encoding from the bytes, turns the image upright, scales it down, and converts or
@@ -1047,7 +1047,7 @@ unconfirmed, including when later work succeeds. Abrupt runtime/process loss can
 still interrupt delivery; no crash replay of an unacknowledged record is claimed.
 The [shutdown order table](design/authorized-record-reads.md#review-notice-audit-shutdown-ownership)
 owns those cases. Composition supplies one shared auditor and adapter for all sockets.
-Paired readers retain their existing `conversation.read` grant policy path; this
+Paired readers retain their existing `sessions.history` grant policy path; this
 audit boundary concerns the new unpaired `review.notice` decision.
 
 | Audit/publication ordering | Owner and result | Regression |
@@ -1236,7 +1236,7 @@ calls of one connection.
 | `crates/nessa-gateway-frame-core` | With no I/O: whether a failed end may say that nothing happened |
 | `crates/nessa-gateway-frame` | `Caller`, `Handle`, `Routes`, `Lanes` and the order a request goes through them. Its `testing` module, behind `test-support`, has the stand-ins for a handler test |
 | `crates/nessa-gateway-people` | Handlers for groups, people, owners, organizations (`enterprise`, `org_policy`), statements and share offers (`attest`), links and guest visits (`linking`), and credentials and browser login codes (`credentials`). Shares and team profiles move here next |
-| `crates/nessa-gateway-machines` | `devices` (this computer, as `devices.list` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets), `agents` (which agent programs are here, their accounts, launches and versions), `compute` (the two rented-compute accounts) and `agent_warm_up` (an agent's first launch). `cloud_accounts` answers the requests about Boat, Agent37 and the choice of cloud, and `team_setup` those that set up a team gateway in AWS. The other handlers are still in `nessa-gateway/src/product`; they come here one file at a time, with agent accounts, model keys, budgets and usage |
+| `crates/nessa-gateway-machines` | `devices` (this computer, as `devices.list` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets), `agents` (which agent programs are here, their accounts, launches and versions), `compute` (the two rented-compute accounts) and `agent_warm_up` (an agent's first launch). `cloud_accounts` answers the requests about Boat, Agent37 and the choice of cloud, `team_setup` those that set up a team gateway in AWS, and `rented_machines` those about rented computers. The other handlers are still in `nessa-gateway/src/product`; they come here one file at a time, with agent accounts, model keys, budgets and usage |
 | `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice. `area.rs` puts the area together; `door.rs` asks who may touch a chat, which `product/chat_access.rs` in the gateway answers; `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../design/features/gateway/sessions-area.md)) |
 | `crates/nessa-gateway-work` | The handlers for the Library's folders, and the store and the audit of plugins. Its handlers for artifacts, issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-github-access` | What connecting, keeping and ending a GitHub sign-in does, for a person and for a team's app, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |

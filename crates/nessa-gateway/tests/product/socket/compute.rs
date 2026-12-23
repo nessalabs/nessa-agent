@@ -2,7 +2,7 @@ use super::*;
 
 #[tokio::test]
 async fn spec_compute_020_only_who_manages_the_gateway_rents_machines() {
-    let grants = &nessa_types::permissions::work_and(&["server.read", "conversation.read"]);
+    let grants = &nessa_types::permissions::person_and(&[]);
     let (state, authority) = fixture(MembershipRole::Admin);
     *authority.snapshot.lock().unwrap() =
         snapshot_with(MembershipRole::Admin, MembershipStatus::Active, grants);

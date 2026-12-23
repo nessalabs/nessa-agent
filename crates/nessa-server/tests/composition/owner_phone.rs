@@ -36,20 +36,16 @@ fn credential(registry: &LocalCredentialStore) -> String {
             },
             issued_at: SystemClock.unix_seconds() - 1,
             expires_at: None,
-            grants: nessa_types::permissions::work_and(&[
-                "server.read",
-                "credential.manage",
-                "conversation.read",
-            ])
-            .into_iter()
-            .map(|action| CredentialGrantDto {
-                action: action.into(),
-                resource: ResourceDto {
-                    organization_id: "org".into(),
-                    id: "gateway".into(),
-                },
-            })
-            .collect(),
+            grants: nessa_types::permissions::person_and(&["credential.manage"])
+                .into_iter()
+                .map(|action| CredentialGrantDto {
+                    action: action.into(),
+                    resource: ResourceDto {
+                        organization_id: "org".into(),
+                        id: "gateway".into(),
+                    },
+                })
+                .collect(),
         })
         .unwrap();
     String::from_utf8(issued.evidence.expose_bytes().to_vec()).unwrap()

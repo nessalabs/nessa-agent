@@ -91,6 +91,16 @@ async function type(value: string) {
   })
 }
 
+it("says a key the gateway no longer knows has to be made again", async () => {
+  const { gateway } = fake([
+    { credentialId: "c1", name: "Board", scope: "outdated", issuedAt: 1 },
+  ])
+  await show(gateway)
+  expect(q('[data-outside-key="c1"]')?.textContent).toContain(
+    "No longer works. Make a new key",
+  )
+})
+
 it("makes a key, shows its secret once, and lists it", async () => {
   const { gateway, made, answers, add } = fake()
   await show(gateway)

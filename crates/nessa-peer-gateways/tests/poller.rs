@@ -839,12 +839,12 @@ fn public_intent() -> PublicIntent {
 
 fn disclosed() -> DisclosedConsent {
     let public = public_intent();
-    DisclosedConsent::new(
+    DisclosedConsent::with_grants(
         public,
         AudienceId::new("gateway").unwrap(),
         public
             .class()
-            .grant(Resource::new(
+            .grants(Resource::new(
                 OrganizationId::new("org").unwrap(),
                 ResourceId::new("gateway").unwrap(),
             ))

@@ -1093,7 +1093,7 @@ mod tests {
                 issued_at: 1,
                 expires_at: None,
                 grants: vec![CredentialGrantDto {
-                    action: "server.read".into(),
+                    action: "machines.read".into(),
                     resource: ResourceDto {
                         organization_id: org_a.as_str().to_owned(),
                         id: "gateway".into(),

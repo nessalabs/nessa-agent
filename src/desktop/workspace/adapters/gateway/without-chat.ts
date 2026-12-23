@@ -1,4 +1,4 @@
-import { NessaRpcError } from "@nessa/client/internal"
+import { refusalCode } from "@nessa/client/internal"
 import type { ArtifactKey } from "../../model/artifacts"
 import { parseQualifiedId } from "../../model/gateway-id"
 
@@ -16,12 +16,7 @@ export async function withOrWithoutChat<T>(
     try {
       return await alone()
     } catch (second) {
-      throw notFound(second) || mustNameItsChat(second) ? error : second
+      throw notFound(second) || refusalCode(second) === "invalid_request" ? error : second
     }
   }
-}
-
-function mustNameItsChat(error: unknown): boolean {
-  if (error instanceof NessaRpcError) return error.code === "invalid_request"
-  return error instanceof Error && mustNameItsChat(error.cause)
 }
