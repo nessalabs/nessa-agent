@@ -7,7 +7,7 @@ summary: "Sleep drains the box's gateway, records Stopping, asks the cloud to
   stop the VM, and calls the box asleep only once the VM reads at rest. A wake
   settles an unsettled stop first."
 parent: "gateway"
-sourceRevision: "aa34cc2a54e9a7680a4288c38d35330546cb6c22"
+sourceRevision: "88e77dfac41fa6ff8fd7f4ac79947c37929aa8ca"
 sources:
   - "crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/sleep\
     .rs"
@@ -53,7 +53,7 @@ model:
     StartDies: The start passes its deadline without effect.
     FoundAtRest: The sweep reads the VM at rest once no start can take effect.
 modelCheck:
-  sourceRevision: "aa34cc2a54e9a7680a4288c38d35330546cb6c22"
+  sourceRevision: "88e77dfac41fa6ff8fd7f4ac79947c37929aa8ca"
   checker: tlc-1.7.4
   date: 2026-12-23T18:07:21.416Z
   config: tla/services/gateway/CloudBoxSleep.cfg

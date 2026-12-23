@@ -100,7 +100,7 @@ mod tests {
             Failure::Missing,
         ];
         for failure in failures {
-            let code = super::code(failure.clone());
+            let code = super::code(failure);
             assert!(
                 serde_json::from_value::<nessa_protocol::product::generated::Agent37ErrorCode>(
                     serde_json::json!(code)
