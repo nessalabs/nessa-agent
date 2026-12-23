@@ -1,17 +1,19 @@
 use async_trait::async_trait;
+use nessa_contract_work::methods::{
+    GithubCancel, GithubConnect, GithubDisconnect, GithubLiveEvents, GithubStatus,
+};
+use nessa_contract_work::methods::{
+    GithubCancelError, GithubConnectError, GithubDisconnectError, GithubLiveEventsError,
+    GithubStatusError,
+};
+use nessa_contract_work::shapes::{
+    GithubAccount, GithubCode, GithubConnectEnd, GithubConnectState, GithubConnection,
+    GithubLiveEvents as LiveEventsTold, GithubLiveEventsParams,
+};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_github::domain::{ConnectEnd, GithubStatus as Standing};
 use nessa_github_access::{GithubCaller, GithubError};
 use nessa_product_values::NoParams;
-use nessa_protocol::product::generated::{
-    GithubAccount, GithubCode, GithubConnectEnd, GithubConnectState, GithubConnection,
-    GithubLiveEvents as LiveEventsTold, GithubLiveEventsParams,
-};
-use nessa_protocol::product::methods::{
-    GithubCancel, GithubCancelError, GithubConnect, GithubConnectError, GithubDisconnect,
-    GithubDisconnectError, GithubLiveEvents, GithubLiveEventsError, GithubStatus,
-    GithubStatusError,
-};
 use serde_json::json;
 
 use super::area::{Desk, Github, LiveChoice, LiveEvents, LiveUnread, NotChosen, Unlock};

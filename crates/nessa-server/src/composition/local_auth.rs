@@ -34,7 +34,7 @@ use crate::conversation::application::{ChannelWorkStore, ChannelWorkStores};
 #[cfg(unix)]
 use crate::mcp_servers::application::BuiltInServer;
 #[cfg(unix)]
-use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigJson, OsConfigFiles};
+use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigJson};
 use crate::webhooks::infrastructure::DeliveryDependencies;
 #[cfg(unix)]
 use crate::{
@@ -89,6 +89,10 @@ use nessa_auth::{
     domain::{AudienceId, OrganizationId, Owner, OwnerRef, Resource, ResourceId},
 };
 #[cfg(unix)]
+use nessa_contract_machines::shapes::{AgentModelOption, AgentOption, AgentsListResult};
+#[cfg(unix)]
+use nessa_conversation_local::mcp_servers::OsConfigFiles;
+#[cfg(unix)]
 use nessa_conversation_stores::infrastructure::NessaRecordWatches;
 #[cfg(unix)]
 use nessa_conversation_stores::infrastructure::{
@@ -106,13 +110,12 @@ use nessa_conversation_stores::infrastructure::{
 use nessa_gateway::nessa_cloud::{builders::PageKeysNotReady, publish::Approvers};
 use nessa_local_database::OpenError;
 #[cfg(unix)]
+use nessa_product_values::shapes::{
+    ApprovalMode as WireApprovalMode, ApprovalModeChoice as WireApprovalModeChoice,
+};
+#[cfg(unix)]
 use nessa_projection::{McpToolUis, NoMcpToolUis};
 use nessa_protocol::clock::Clock as ServerClock;
-#[cfg(unix)]
-use nessa_protocol::product::generated::{
-    AgentModelOption, AgentOption, AgentsListResult, ApprovalMode as WireApprovalMode,
-    ApprovalModeChoice as WireApprovalModeChoice,
-};
 #[cfg(unix)]
 use nessa_sdk::clock::RuntimeClock;
 #[cfg(unix)]
@@ -3193,9 +3196,9 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
 #[cfg(unix)]
 fn wire_started_source(
     started: crate::agents::application::StartedSource,
-) -> nessa_protocol::product::generated::AgentStartedSource {
+) -> nessa_contract_machines::shapes::AgentStartedSource {
     use crate::agents::application::StartedSource;
-    use nessa_protocol::product::generated::AgentStartedSource;
+    use nessa_contract_machines::shapes::AgentStartedSource;
     match started {
         StartedSource::Default => AgentStartedSource::Default,
         StartedSource::Mock => AgentStartedSource::Mock,

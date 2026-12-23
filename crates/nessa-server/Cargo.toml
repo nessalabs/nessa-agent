@@ -34,6 +34,7 @@ terminals = ["nessa-gateway-desk/terminals"]
 eval = ["nessa-eval-control/active", "nessa-enterprise/eval"]
 
 [dependencies]
+nessa-contract-machines = { path = "../nessa-contract-machines" }
 nessa-session-view = { path = "../nessa-session-view" }
 url = "2"
 nessa-host-core = { path = "../nessa-host-core" }
@@ -70,6 +71,7 @@ nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-backup = { path = "../nessa-backup" }
 nessa-conversation = { path = "../nessa-conversation" }
+nessa-conversation-local = { path = "../nessa-conversation-local" }
 nessa-conversation-stores = { path = "../nessa-conversation-stores" }
 nessa-changes = { path = "../nessa-changes" }
 nessa-changes-git = { path = "../nessa-changes-git" }
@@ -147,6 +149,9 @@ libc = "0.2"
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 
 [dev-dependencies]
+nessa-product-codecs = { path = "../nessa-product-codecs" }
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
+nessa-contract-people = { path = "../nessa-contract-people" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 hex = "0.4"
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }

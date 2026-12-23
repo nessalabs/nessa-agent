@@ -269,7 +269,7 @@ export function artifactsGateway(
           ...(page.apps ? { apps: page.apps } : {}),
         }
       } catch (error) {
-        throw new LibraryRefused(libraryRefusalOf(error, ask))
+        throw new LibraryRefused(libraryRefusalOf(error, ask), { cause: error })
       }
     },
     async opened(key) {

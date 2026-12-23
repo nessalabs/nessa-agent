@@ -12,7 +12,7 @@ pub use ports::{
     McpServerInitiator, McpServerOutcome, McpServerStore, ServerInspector, ServerNames,
     ServerProblem, StoreError, StoreFuture, StoreLock, StoredServers, Written,
 };
-pub(in crate::mcp_servers) use settings::AUTHORIZATION_HELD;
+pub use settings::AUTHORIZATION_HELD;
 pub use settings::{
     drain_bound, EditProblem, Edited, ListFits, ListedServer, McpServerSettings,
     McpServerSettingsError, ServerList, Unfinished, DRAIN_GRACE, INSPECT_BOUNDS,

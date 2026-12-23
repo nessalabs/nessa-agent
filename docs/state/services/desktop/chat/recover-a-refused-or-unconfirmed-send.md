@@ -9,15 +9,17 @@ sources:
   - "src/conversation/adapters/store/slice.ts"
   - "src/conversation/application/usecases/send-draft.ts"
   - "src/conversation/ui/notification.ts"
-  - "packages/nessa-client/src/application/conversation-mutation-error.ts"
-  - "packages/nessa-client/src/presentation/conversation-api.ts"
+  - "src/conversation/adapters/gateway/effects.ts"
+  - "packages/nessa-client/src/application/client-chat.ts"
+  - "packages/nessa-client/src/application/requests-in-doubt.ts"
   - "crates/nessa-conversation/src/application/service.rs"
   - "crates/nessa-conversation/src/application/service/sending/submit.rs"
   - "crates/nessa-agent-engine/src/agent_execution/agents/submissions.rs"
   - "crates/nessa-sdk/docs/agent_execution/scheduling.md"
   - "src/conversation/adapters/store/unsent.test.ts"
   - "src/conversation/ui/notification.test.ts"
-  - "packages/nessa-client/src/presentation/conversation-api.test.ts"
+  - "src/conversation/adapters/gateway/effects.test.ts"
+  - "packages/nessa-client/src/application/client-chat.test.ts"
   - "crates/nessa-agent-engine/tests/application/agent_execution/scheduling/retries.rs"
 diagramLinks: {}
 model:
@@ -39,7 +41,7 @@ modelCheck:
 
 A known refusal means the send was not accepted. Nessa can restore the unsent draft if doing so would not overwrite a newer draft.
 
-A missing reply means the outcome is unknown. The original message may already be running. Explicit Retry uses its original IDs and content to recover the same submission. Reconnecting alone never resends it. Changing the content is a new action, not recovery of the old one.
+A missing reply means the outcome is unknown. The original message may already be running. Explicit Retry uses its original IDs and content to recover the same submission. While a queued send still waits, a connection that comes back lets the client ask again under the same IDs, which the gateway answers from the one submission ([calls](../../client/call.md)); if that ends without an answer too, the outcome is unknown. A message that steers a running turn is asked once. From then on, reconnecting alone never resends it. Changing the content is a new action, not recovery of the old one.
 
 ```mermaid
 stateDiagram-v2
@@ -62,7 +64,7 @@ stateDiagram-v2
     Recovered --> [*]: Refresh authoritative view
     note right of Unknown
         Reconnect restores transport and the tab's follow.
-        It does not replay commands.
+        It does not resend a message shown as unknown.
     end note
 ```
 

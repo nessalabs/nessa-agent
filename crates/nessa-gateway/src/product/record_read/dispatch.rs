@@ -1,8 +1,4 @@
 //! Bounded product wire conversion for authorized physical record reads.
-//!
-//! `nessa_protocol::product::record_read` decodes generated request DTOs, asks sync-engine's public validator
-//! about a source page, and writes the response through a capped JSON writer.
-//! It carries no credential, ownership, or stream-incarnation decision.
 
 use super::super::passive_read::PUBLISHED_PASSIVE_READ_GRANTS;
 use super::super::state::ProductRouteState;
@@ -11,15 +7,15 @@ use crate::conversation::application::{
     RecordReadValue,
 };
 use nessa_auth::application::{authorization::AuthorizeAction, session::AuthenticatedSession};
+use nessa_product_codecs::record_read;
 use nessa_protocol::product::passive_read::{decode_epoch, ReadEncodeError, ReadWireError};
-use nessa_protocol::product::record_read;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::read_scope::ReadRefusal;
 
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::shapes::RecordReadErrorCode;
+use nessa_contract_sessions::shapes::{
     ConversationRecordsHeadParams, ConversationRecordsPageParams,
 };
-use nessa_protocol::product_contract::generated::RecordReadErrorCode;
 use nessa_protocol::protocol::RequestFrame;
 
 /// Fresh admission, exact identity, one bounded source operation, then capped

@@ -3,7 +3,7 @@ import {
   permissionTargets,
   productMethodGrants,
   viewEntryBounds,
-  type ConversationApi,
+  type ClientChat,
 } from "@nessa/client/internal"
 import {
   deferred,
@@ -40,25 +40,23 @@ it("AR5: answer callbacks retain their SDK arguments when later calls arrive", a
     ],
   })[0]!
   const wait = deferred()
-  let captured: Parameters<ConversationApi["answer"]> | undefined
+  let captured: Parameters<ClientChat["answerReview"]> | undefined
   gateway.onceAnswer(async (normal, args) => {
     await wait.promise
     captured = args
     return normal()
   })
-  const first = gateway.client.conversation.answer(target, "allow", {
-    requestId: "first",
-  })
-  await gateway.client.conversation.answer(other, "deny", { requestId: "second" })
-  await gateway.client.conversation.create({ conversationId })
+  const first = gateway.client.chat.answerReview(target, "allow")
+  await gateway.client.chat.answerReview(other, "deny")
+  await gateway.client.calls.sessions.create({ conversationId })
   wait.resolve()
   expect(await first).toEqual({ requestId: "answer", applied: true })
-  expect(captured).toEqual([target, "allow", { requestId: "first" }])
+  expect(captured).toEqual([target, "allow"])
   expect(
     gateway.calls.filter((call) => call.method === "answer").map((call) => call.args),
   ).toEqual([
-    [target, "allow", { requestId: "first" }],
-    [other, "deny", { requestId: "second" }],
+    [target, "allow"],
+    [other, "deny"],
   ])
 })
 
@@ -66,7 +64,7 @@ it("AR5: answer callbacks retain their SDK arguments when later calls arrive", a
 function obsoleteContract() {
   const gateway = fakeGateway()
   // @ts-expect-error Four raw arguments are not the SDK permission answer API.
-  void gateway.client.conversation.answer(conversationId, "turn", "review", "allow")
+  void gateway.client.chat.answerReview(conversationId, "turn", "review", "allow")
   // @ts-expect-error Answer callbacks must return the SDK mutation result.
   gateway.onceAnswer(async () => ({ executionId: "obsolete" }))
   for (const call of gateway.calls) {

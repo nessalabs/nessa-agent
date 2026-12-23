@@ -1,7 +1,11 @@
 import { conversationErrorCode } from "../domain/conversation-error-code.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { appliedByCause } from "./applied-by-cause.js"
-import { conversationRefusalText } from "./conversation-refusals.js"
+import {
+  conversationCommandFailed,
+  conversationControlUnanswered,
+  conversationRefusalText,
+} from "./conversation-refusals.js"
 import { reviewSelection } from "./review-selection.js"
 import { fitsProductShape } from "../protocol/product-shape.js"
 import {
@@ -34,7 +38,7 @@ export class NessaConversationMutationError<T> extends Error {
     private readonly repeat: () => Promise<T>,
     inDoubt = false,
   ) {
-    super(conversationRefusalText(cause) ?? "Conversation command failed", { cause })
+    super(conversationRefusalText(cause) ?? conversationCommandFailed, { cause })
     this.code = rejectionCode(cause)
     this.uncertain = inDoubt || appliedByCause(cause) !== "no"
     this.name = "NessaConversationMutationError"
@@ -72,11 +76,7 @@ export class NessaConversationControlError extends Error {
     // dropped from `config.json`, a record naming an agent this build cannot
     // open — and used to report them as an unknown outcome with no reason
     // given, in the one situation where the reason is the whole fix.
-    super(
-      conversationRefusalText(cause) ??
-        "Conversation control did not return a trustworthy acknowledgement",
-      { cause },
-    )
+    super(conversationRefusalText(cause) ?? conversationControlUnanswered, { cause })
     this.permissionSelection = permissionAnswer ? reviewSelection(cause) : undefined
     this.code = rejectionCode(cause)
     const settled =

@@ -1,18 +1,18 @@
 use async_trait::async_trait;
 use nessa_auth::domain::OrganizationId;
+use nessa_contract_people::methods::{
+    DirectorySearch, DirectorySearchError, DirectoryTeams, DirectoryTeamsError,
+};
+use nessa_contract_people::shapes::{
+    DirectoryOrganization, DirectoryPerson, DirectorySearchParams, DirectorySearchResult,
+    DirectoryTeam, DirectoryTeamsParams, DirectoryTeamsResult,
+};
 use nessa_enterprise::domain::{
     directory_page, directory_teams, DirectoryCursor, DirectoryQuery, DirectoryRefused,
     DirectoryRow, PersonId, DIRECTORY_PAGE, MAX_CURSOR_BYTES, MAX_PUBLISHED_TEAMS,
 };
 use nessa_enterprise::link::application::{LinkedOrganization, OwnTeamsRefused};
 use nessa_gateway_frame::{fit, Caller, Handle, Refused};
-use nessa_protocol::product::generated::{
-    DirectoryOrganization, DirectoryPerson, DirectorySearchParams, DirectorySearchResult,
-    DirectoryTeam, DirectoryTeamsParams, DirectoryTeamsResult,
-};
-use nessa_protocol::product::methods::{
-    DirectorySearch, DirectorySearchError, DirectoryTeams, DirectoryTeamsError,
-};
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
 use super::{view_of, well_formed, EnterpriseArea};

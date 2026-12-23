@@ -7,7 +7,7 @@ use super::{
 };
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
-use nessa_protocol::product_contract::generated::{ConversationErrorCode, MAX_MCP_MESSAGE_BYTES};
+use nessa_product_values::{limits::MAX_MCP_MESSAGE_BYTES, shapes::ConversationErrorCode};
 
 const CONVERSATION: &str = "01234567-89ab-4cde-8f01-23456789abcd";
 

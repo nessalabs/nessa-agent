@@ -9,7 +9,7 @@ use nessa_agent_ports::agent_execution::{
     providers::ImageInputRefusal,
     sessions::StorageError,
 };
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 
 pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
     match error {

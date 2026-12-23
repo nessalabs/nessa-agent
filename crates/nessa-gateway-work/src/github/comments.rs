@@ -1,18 +1,20 @@
 use async_trait::async_trait;
-use nessa_gateway_frame::{fit, Caller, Handle, Refused};
-use nessa_github::application::GithubReadFailure;
-use nessa_github::domain::{GithubReadKind, GithubRepository, GithubWriteKind};
-use nessa_github_access::{GithubReadError, GithubWriteOutcome};
-use nessa_protocol::product::generated::{
+use nessa_contract_work::methods::{
+    GithubAddComment, GithubComments, GithubFeed, GithubReactComment, GithubUnreactComment,
+};
+use nessa_contract_work::methods::{
+    GithubAddCommentError, GithubCommentsError, GithubFeedError, GithubReactCommentError,
+    GithubUnreactCommentError,
+};
+use nessa_contract_work::shapes::{
     GithubAddCommentParams, GithubAddCommentResult, GithubCommentsParams, GithubCommentsResult,
     GithubFeedParams, GithubFeedResult, GithubReactCommentParams, GithubReactCommentResult,
     GithubUnreactCommentParams, GithubUnreactCommentResult,
 };
-use nessa_protocol::product::methods::{
-    GithubAddComment, GithubAddCommentError, GithubComments, GithubCommentsError, GithubFeed,
-    GithubFeedError, GithubReactComment, GithubReactCommentError, GithubUnreactComment,
-    GithubUnreactCommentError,
-};
+use nessa_gateway_frame::{fit, Caller, Handle, Refused};
+use nessa_github::application::GithubReadFailure;
+use nessa_github::domain::{GithubReadKind, GithubRepository, GithubWriteKind};
+use nessa_github_access::{GithubReadError, GithubWriteOutcome};
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use serde_json::{json, Value};
 

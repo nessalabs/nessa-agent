@@ -17,10 +17,10 @@ use nessa_auth::application::group_admin::{GroupResources, OwnerWorkStores, Work
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
 use nessa_auth::domain::{GroupRefusal, MembershipRole, MembershipStatus, Owner};
-use nessa_gateway_people::{GroupsArea, OwnersArea, PeopleArea, Roster, WhoReaches};
-use nessa_protocol::product::generated::{
+use nessa_contract_people::shapes::{
     GroupListResult, GroupMemberView, GroupMembersResult, GroupView,
 };
+use nessa_gateway_people::{GroupsArea, OwnersArea, PeopleArea, Roster, WhoReaches};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -395,7 +395,7 @@ async fn a_member_is_forbidden_every_group_method() {
         "group.removeMember",
     ] {
         assert_eq!(
-            nessa_protocol::product::generated::action_for_method(method),
+            crate::product::method_list::action_for_method(method),
             Some("group.manage")
         );
         assert_eq!(
@@ -411,7 +411,7 @@ async fn a_member_is_forbidden_every_group_method() {
 #[test]
 fn the_largest_answers_fit_one_frame() {
     use nessa_auth::domain::{MAX_GROUP_NAME_CHARS, MAX_IDENTIFIER_BYTES};
-    use nessa_protocol::product::generated::MAX_PAYLOAD_BYTES;
+    use nessa_product_values::limits::MAX_PAYLOAD_BYTES;
     let escaped = "\\".repeat(MAX_IDENTIFIER_BYTES);
     let list = GroupListResult {
         revision: 9_007_199_254_740_991,

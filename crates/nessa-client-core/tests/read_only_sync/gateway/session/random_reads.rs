@@ -1,11 +1,11 @@
 use super::*;
 use crate::read_only_sync::infrastructure::cache::fixtures::source_records_with_history;
 use crate::retained::{FollowRule, FollowedRead, ReadReport, RetainedTranscript, FOLLOW_KEEP_MAX};
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::shapes::{
     ConversationCatalogueManifestParams, ConversationCatalogueResolveParams,
     ConversationRecordsHeadParams, ConversationRecordsPageParams,
 };
-use nessa_protocol::product::{catalogue_read, record_read};
+use nessa_product_codecs::{catalogue_read, record_read};
 use nessa_session_records::physical_record_schema;
 use nessa_sync::replication::catalogue::{ManifestPage, ResolvedEntry};
 use nessa_sync::replication::domain::{Page, Record};
@@ -111,7 +111,8 @@ enum Answer {
 
 fn not_now(method: &str) -> &'static str {
     match method {
-        product_method::CONVERSATION_RECORDS_HEAD | product_method::CONVERSATION_RECORDS_PAGE => {
+        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+        | nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE => {
             RecordReadErrorCode::SourcePreparing.as_str()
         }
         _ => CatalogueReadErrorCode::SourceUnavailable.as_str(),
@@ -197,13 +198,21 @@ impl Gateway {
             }
         }
         match asked.method.as_str() {
-            product_method::CONVERSATION_CATALOGUE_HEAD => {
+            nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_HEAD => {
                 Answer::Text(catalogue_read::encode_head(&asked.id, &self.list, self.head).unwrap())
             }
-            product_method::CONVERSATION_CATALOGUE_MANIFEST => self.manifest(asked),
-            product_method::CONVERSATION_CATALOGUE_RESOLVE => self.resolve(asked),
-            product_method::CONVERSATION_RECORDS_HEAD => self.records_head(asked),
-            product_method::CONVERSATION_RECORDS_PAGE => self.records_page(asked),
+            nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_MANIFEST => {
+                self.manifest(asked)
+            }
+            nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_RESOLVE => {
+                self.resolve(asked)
+            }
+            nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD => {
+                self.records_head(asked)
+            }
+            nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE => {
+                self.records_page(asked)
+            }
             method => panic!("unexpected request {method}"),
         }
     }

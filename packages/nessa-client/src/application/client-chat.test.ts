@@ -184,6 +184,19 @@ describe("sending a prepared message", () => {
     ])
   })
 
+  it("[GROUPS-010|test|lets-go-with-the-caller] gives every remembered call the caller's signal", async () => {
+    const request = vi.fn(async (..._asked: unknown[]) => taken)
+    const chat = clientChat({ request } as never, 45_000)
+    const { signal } = new AbortController()
+    const again = { requestId: "one", signal }
+    await chat.send(message(), { signal })
+    await chat.addNote({ conversationId, text: "Later", delivery: "record_only" }, again)
+    expect(request.mock.calls.map((call) => call[2])).toEqual([
+      { ...again, timeoutMs: 45_000 },
+      again,
+    ])
+  })
+
   it("[CALL-011|test|earlier-try-in-doubt] stays unknown after a lost try, whatever is refused next, until it is answered", async () => {
     const { chat } = inTurn(
       "conversation.steer",

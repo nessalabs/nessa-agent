@@ -7,6 +7,7 @@ import { sharedRefusals, type ProductMethods } from "../generated/product-method
 import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import type { Link, RequestSender } from "../ports/connection.js"
 import type { ParamsOf, ResultOf } from "../ports/requester.js"
+import { RetryableConnectError } from "../ports/retryable-connect-error.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { clientGroups, type ClientGroups } from "../presentation/client-groups.js"
 import { checkedAnswer } from "../protocol/answer-rules.js"
@@ -45,6 +46,9 @@ export const refusing = (
 export const losing = (): NessaConnectionClosedError =>
   new NessaConnectionClosedError(1006, "")
 
+export const offline = (): RetryableConnectError =>
+  new RetryableConnectError("The connection is down")
+
 const ordinaryMs = 30_000
 
 const unhandled = (mistake: unknown): void => {
@@ -76,6 +80,8 @@ export function answeringClient(
             if (error instanceof NessaRpcError) return hear({ type: "refused", error })
             if (error instanceof NessaConnectionClosedError)
               return hear({ type: "lost", error })
+            if (error instanceof RetryableConnectError)
+              return hear({ type: "not_sent", reason: "not_connected", error })
             report(error)
             const failed = new NessaRpcError("test_answer_failed", String(error))
             hear({ type: "refused", error: failed })

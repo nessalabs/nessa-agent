@@ -260,7 +260,12 @@
     },
     "nessa-client-core": {
       "layer": "use cases",
-      "beside": ["nessa-auth", "nessa-projection", "nessa-protocol"],
+      "beside": [
+        "nessa-auth",
+        "nessa-product-codecs",
+        "nessa-projection",
+        "nessa-protocol"
+      ],
       "whole": true
     },
     "nessa-conversation": {
@@ -347,6 +352,10 @@
       "layer": "use cases",
       "beside": ["nessa-auth", "nessa-client-core", "nessa-protocol"],
       "whole": true
+    },
+    "nessa-product-codecs": {
+      "layer": "use cases",
+      "beside": ["nessa-auth", "nessa-protocol"]
     },
     "nessa-projection": {
       "layer": "use cases",
@@ -448,6 +457,9 @@
     "nessa-cognito-aws": {
       "layer": "adapters"
     },
+    "nessa-conversation-local": {
+      "layer": "adapters"
+    },
     "nessa-conversation-stores": {
       "layer": "adapters"
     },
@@ -468,6 +480,7 @@
         "nessa-gateway-frame",
         "nessa-github",
         "nessa-mcp-protocol",
+        "nessa-product-codecs",
         "nessa-product-values",
         "nessa-projection-core",
         "nessa-protocol",
@@ -617,30 +630,9 @@
     "zbus"
   ],
   "expected": {
-    "nessa-contract-cloud": "C",
-    "nessa-contract-desk": "C",
-    "nessa-contract-machines": "C",
-    "nessa-contract-people": "C",
-    "nessa-contract-sessions": "C",
-    "nessa-contract-work": "C",
     "nessa-gateway-cloud": "cloud"
   },
   "toRemove": [
-    {
-      "from": "nessa-conversation",
-      "to": "libc",
-      "piece": "V"
-    },
-    {
-      "from": "nessa-conversation",
-      "to": "nessa-https-archives",
-      "piece": "V"
-    },
-    {
-      "from": "nessa-conversation",
-      "to": "nessa-local-storage",
-      "piece": "V"
-    },
     {
       "from": "nessa-conversation",
       "to": "nessa-telemetry",
@@ -648,23 +640,8 @@
     },
     {
       "from": "nessa-conversation",
-      "to": "reqwest",
-      "piece": "V"
-    },
-    {
-      "from": "nessa-conversation",
       "to": "tempfile",
       "piece": "P"
-    },
-    {
-      "from": "nessa-conversation",
-      "to": "tokio/io-std",
-      "piece": "V"
-    },
-    {
-      "from": "nessa-conversation",
-      "to": "tokio/net",
-      "piece": "V"
     },
     {
       "from": "nessa-conversation",
