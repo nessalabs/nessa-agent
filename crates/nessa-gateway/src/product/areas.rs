@@ -132,6 +132,7 @@ answered_by_areas! {
     RecordRead
     RecordWrite
     RecordDelete
+    ArtifactSave
     McpCallTool
     McpReadResource
     McpSendMessage

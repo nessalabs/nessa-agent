@@ -1,7 +1,8 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions};
+use nessa_agent_domain::agent_execution::tools::MAX_MCP_NAME_BYTES;
+use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions, MAX_UI_URI_BYTES};
 use nessa_conversation::application::{
     ConversationCaller, McpAppCall, McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppRef,
     McpAppResource, MAX_RESOURCE_META_BYTES,
@@ -10,7 +11,8 @@ use nessa_conversation::mcp_apps_wire::remote_details;
 use nessa_gateway_frame::testing::{person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{LaneSizes, Lanes, NotAdmitted, Refusal, WayIn};
 use nessa_gateway_frame_core::Happened;
-use nessa_gateway_work::mcp_apps::{AppCalls, CallFailed, McpAppsArea};
+use nessa_gateway_work::chat_refusals::ChatFailed;
+use nessa_gateway_work::mcp_apps::{AppCalls, McpAppsArea};
 use nessa_protocol::product::generated::{
     McpReadResourceResult, McpUiCsp, McpUiPermissions, MAX_MCP_CONTEXT_BYTES,
 };
@@ -75,12 +77,12 @@ fn resource() -> McpAppResource {
 
 #[derive(Default)]
 struct Scripted {
-    fails: Option<CallFailed>,
+    fails: Option<ChatFailed>,
     asked: Mutex<Vec<String>>,
 }
 
 impl Scripted {
-    fn failing(failed: CallFailed) -> Arc<Self> {
+    fn failing(failed: ChatFailed) -> Arc<Self> {
         Arc::new(Self {
             fails: Some(failed),
             asked: Mutex::default(),
@@ -94,7 +96,7 @@ impl Scripted {
         app: &McpAppRef,
         asked: String,
         answer: T,
-    ) -> Result<T, CallFailed> {
+    ) -> Result<T, ChatFailed> {
         let McpAppRef {
             execution_id,
             tool_id,
@@ -119,7 +121,7 @@ impl AppCalls for Scripted {
         chat: ConversationId,
         by: ConversationCaller,
         call: McpAppCall,
-    ) -> Result<String, CallFailed> {
+    ) -> Result<String, ChatFailed> {
         let asked = format!("{} {} {:?}", call.server, call.tool, call.arguments_json);
         self.told(&chat, &by, &call.app, asked, "{\"content\":[]}".into())
     }
@@ -129,7 +131,7 @@ impl AppCalls for Scripted {
         chat: ConversationId,
         by: ConversationCaller,
         read: McpAppRead,
-    ) -> Result<McpAppResource, CallFailed> {
+    ) -> Result<McpAppResource, ChatFailed> {
         let asked = format!("{} {}", read.server, read.uri);
         self.told(&chat, &by, &read.app, asked, resource())
     }
@@ -139,7 +141,7 @@ impl AppCalls for Scripted {
         chat: ConversationId,
         by: ConversationCaller,
         message: McpAppMessage,
-    ) -> Result<String, CallFailed> {
+    ) -> Result<String, ChatFailed> {
         let asked = format!("{} {}", message.server, message.text);
         self.told(&chat, &by, &message.app, asked, "app-1".into())
     }
@@ -149,7 +151,7 @@ impl AppCalls for Scripted {
         chat: ConversationId,
         by: ConversationCaller,
         update: McpAppContextUpdate,
-    ) -> Result<(), CallFailed> {
+    ) -> Result<(), ChatFailed> {
         let asked = format!(
             "{} {:?} {:?}",
             update.server, update.text, update.structured_content_json
@@ -162,7 +164,7 @@ impl AppCalls for Scripted {
         chat: ConversationId,
         by: ConversationCaller,
         app: McpAppRef,
-    ) -> Result<(), CallFailed> {
+    ) -> Result<(), ChatFailed> {
         self.told(&chat, &by, &app, "released".into(), ())
     }
 }
@@ -258,14 +260,14 @@ async fn spec_workarea_035_a_request_past_its_bounds_reaches_no_chat() {
     let calls = Arc::new(Scripted::default());
     let app =
         |mount: &str| json!({ "executionId": "e", "toolId": "t", "instanceId": mount.to_owned() });
-    let long_name = "x".repeat(129);
+    let long_name = "x".repeat(MAX_MCP_NAME_BYTES + 1);
     let mut refused = vec![
         ("mcp.callTool", "tool", json!("")),
         ("mcp.callTool", "tool", json!(long_name)),
         (
             "mcp.readResource",
             "uri",
-            json!(format!("ui://{}", "u".repeat(8 * 1024))),
+            json!("u".repeat(MAX_UI_URI_BYTES + 1)),
         ),
         ("mcp.sendMessage", "text", json!("")),
         (
@@ -322,8 +324,8 @@ async fn spec_workarea_035_a_refused_caller_and_a_gateway_without_chats_do_nothi
     }
 }
 
-fn failed(code: Code, nothing_happened: bool) -> CallFailed {
-    CallFailed {
+fn failed(code: Code, nothing_happened: bool) -> ChatFailed {
+    ChatFailed {
         code,
         remote: None,
         nothing_happened,
@@ -347,7 +349,9 @@ async fn spec_workarea_036_each_method_says_why_and_whether_anything_happened() 
                 Code::McpAppUnknown,
                 Code::McpServerMismatch,
                 Code::McpCancelled,
-                Code::AgentExited,
+                Code::DeferredSourceChanged,
+                Code::ApprovalModeUnavailable,
+                Code::ModelNotOfferedByProvider,
                 Code::AuditUnavailable,
             ],
         ),
@@ -360,7 +364,15 @@ async fn spec_workarea_036_each_method_says_why_and_whether_anything_happened() 
                 Code::McpUnreachable,
             ],
         ),
-        (sends, &[Code::TurnRunning, Code::SubmissionUnresolved]),
+        (
+            sends,
+            &[
+                Code::TurnRunning,
+                Code::SubmissionUnresolved,
+                Code::ApprovalModeNotApplied,
+                Code::ModelChangeUncertain,
+            ],
+        ),
         (&["mcp.updateModelContext"], &[Code::McpRequestTooLarge]),
         (&["mcp.callTool"], &[Code::McpToolNotForApp]),
     ] {
@@ -404,7 +416,7 @@ async fn spec_workarea_036_a_busy_lane_an_unlisted_code_and_a_servers_own_error(
         assert_eq!((refusal.code, refusal.happened), (told, happened));
     }
     for remote in [remote_details(-32_602, "bad\nparams"), None] {
-        let calls = Scripted::failing(CallFailed {
+        let calls = Scripted::failing(ChatFailed {
             remote: remote.clone(),
             ..failed(Code::McpRemoteError, false)
         });
@@ -457,4 +469,21 @@ fn spec_workarea_035_the_largest_resource_is_answered_within_one_message() {
             .to_wire_text()
             .unwrap();
     assert!(text.len() <= MAX_PAYLOAD_BYTES as usize, "{}", text.len());
+}
+
+#[test]
+fn spec_workarea_035_the_schema_states_the_bounds_the_area_keeps() {
+    let schema: Value =
+        serde_json::from_str(include_str!("../../../protocol/product/v1.json")).unwrap();
+    for (shape, field, most) in [
+        ("McpCallToolParams", "server", MAX_MCP_NAME_BYTES),
+        ("McpCallToolParams", "tool", MAX_MCP_NAME_BYTES),
+        ("McpReadResourceParams", "server", MAX_MCP_NAME_BYTES),
+        ("McpReadResourceParams", "uri", MAX_UI_URI_BYTES),
+        ("McpSendMessageParams", "server", MAX_MCP_NAME_BYTES),
+        ("McpUpdateModelContextParams", "server", MAX_MCP_NAME_BYTES),
+    ] {
+        let said = &schema["$defs"][shape]["properties"][field]["x-utf8MaxBytes"];
+        assert_eq!(said.as_u64(), Some(most as u64), "{shape}.{field}");
+    }
 }

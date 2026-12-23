@@ -22,8 +22,8 @@ use nessa_agent_domain::agent_execution::executions::{Initiation, Initiator};
 use nessa_agent_ports::agent_execution::{
     agents::{AgentError, AttachmentFailureCode, AttachmentPhase},
     commands::{
-        CreationFailure, CreationReceipt, CreationStage, CreationStorageError, MutationFailure,
-        MutationOutcome, MutationReceipt, MutationStage,
+        CreationReceipt, CreationStage, CreationStorageError, MutationFailure, MutationOutcome,
+        MutationReceipt, MutationStage,
     },
     executions::AdmissionNotice,
     permissions::{is_remember_option, PermissionCaller, PermissionSelectionState},
@@ -307,7 +307,7 @@ async fn answer(
                         requested_conversation(&params)?,
                     )
                     .await
-                    .map_err(creation_failure)?;
+                    .map_err(ConversationError::from)?;
                 Ok(success(
                     &frame.id,
                     &ConversationCreateResult {
@@ -601,7 +601,7 @@ async fn answer(
                         params.side.unwrap_or(false),
                     )
                     .await
-                    .map_err(creation_failure)?;
+                    .map_err(ConversationError::from)?;
                 Ok(success(
                     &frame.id,
                     &ConversationCreateResult {
@@ -854,7 +854,7 @@ async fn answer(
                             requested_conversation_from_receipt(&params)?,
                         )
                         .await
-                        .map_err(creation_failure)?
+                        .map_err(ConversationError::from)?
                         .map(|receipt| command_receipt_from_creation(&params.request_id, &receipt)),
                     ConversationCommandOperation::Submit | ConversationCommandOperation::Steer => {
                         let message = submitted_message_from_receipt(&params)?;
@@ -2115,21 +2115,6 @@ fn command_receipt_from_creation(
             CreationStage::Ready => ConversationCommandStage::Ready,
         },
         outcome: None,
-    }
-}
-pub(super) fn creation_failure(failure: CreationFailure<ConversationError>) -> ConversationError {
-    match failure {
-        CreationFailure::Target(error) => error,
-        CreationFailure::Conflict => ConversationError::Agent(AgentError::SubmissionConflict),
-        CreationFailure::Interrupted(_) => {
-            ConversationError::Agent(AgentError::SubmissionUnresolved)
-        }
-        CreationFailure::Storage(CreationStorageError::Storage(error)) => {
-            ConversationError::Storage(error)
-        }
-        CreationFailure::Storage(_) | CreationFailure::TaskFault(_) => {
-            ConversationError::Unavailable
-        }
     }
 }
 fn mutation_failure(failure: MutationFailure<ConversationError>) -> ConversationError {

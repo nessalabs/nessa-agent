@@ -15,8 +15,8 @@ use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::SharedRefusal;
 use nessa_protocol::product::generated::{
     ConversationMutationResult, McpAppReference, McpCallToolParams, McpCallToolResult,
-    McpReadResourceParams, McpReadResourceResult, McpReleaseAppParams, McpRemoteErrorDetails,
-    McpSendMessageParams, McpSendMessageResult, McpUpdateModelContextParams, MAX_MCP_CONTEXT_BYTES,
+    McpReadResourceParams, McpReadResourceResult, McpReleaseAppParams, McpSendMessageParams,
+    McpSendMessageResult, McpUpdateModelContextParams, MAX_MCP_CONTEXT_BYTES,
     MIN_MCP_MESSAGE_CHARACTERS,
 };
 use nessa_protocol::product::methods::{
@@ -24,19 +24,12 @@ use nessa_protocol::product::methods::{
     McpReleaseAppError, McpSendMessage, McpSendMessageError, McpUpdateModelContext,
     McpUpdateModelContextError,
 };
-use nessa_protocol::product_contract::generated::{ConversationErrorCode, MAX_MCP_MESSAGE_BYTES};
+use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
 use nessa_session_view::domain::ConversationId;
 
-use self::refusals::refused;
+use crate::chat_refusals::{refused, ChatFailed};
 
 pub use service::ServiceAppCalls;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CallFailed {
-    pub code: ConversationErrorCode,
-    pub remote: Option<McpRemoteErrorDetails>,
-    pub nothing_happened: bool,
-}
 
 #[async_trait]
 pub trait AppCalls: Send + Sync {
@@ -45,35 +38,35 @@ pub trait AppCalls: Send + Sync {
         chat: ConversationId,
         by: ConversationCaller,
         call: McpAppCall,
-    ) -> Result<String, CallFailed>;
+    ) -> Result<String, ChatFailed>;
 
     async fn read_resource(
         &self,
         chat: ConversationId,
         by: ConversationCaller,
         read: McpAppRead,
-    ) -> Result<McpAppResource, CallFailed>;
+    ) -> Result<McpAppResource, ChatFailed>;
 
     async fn send_message(
         &self,
         chat: ConversationId,
         by: ConversationCaller,
         message: McpAppMessage,
-    ) -> Result<String, CallFailed>;
+    ) -> Result<String, ChatFailed>;
 
     async fn set_context(
         &self,
         chat: ConversationId,
         by: ConversationCaller,
         update: McpAppContextUpdate,
-    ) -> Result<(), CallFailed>;
+    ) -> Result<(), ChatFailed>;
 
     async fn release(
         &self,
         chat: ConversationId,
         by: ConversationCaller,
         app: McpAppRef,
-    ) -> Result<(), CallFailed>;
+    ) -> Result<(), ChatFailed>;
 }
 
 pub struct McpAppsArea {

@@ -7,8 +7,8 @@ use nessa_gateway::product::{
 };
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_work::artifacts::{
-    ArtifactDoor, Artifacts, ArtifactsArea, Closed, Contents, ContentsArea, ServiceArtifacts,
-    ServiceContents,
+    AppSaves, ArtifactDoor, Artifacts, ArtifactsArea, Closed, Contents, ContentsArea, SavedArea,
+    ServiceAppSaves, ServiceArtifacts, ServiceContents,
 };
 use nessa_gateway_work::folders::{FoldersArea, Library, LibraryDoor, ServiceLibrary};
 use nessa_gateway_work::github::{Github, GithubArea, GithubVaultAccess};
@@ -49,6 +49,13 @@ pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Route
             .clone()
             .map(|service| Arc::new(ServiceLibrary(service)) as Arc<dyn Library>),
     };
+    let saved = SavedArea {
+        saves: product
+            .conversation
+            .service
+            .clone()
+            .map(|service| Arc::new(ServiceAppSaves(service)) as Arc<dyn AppSaves>),
+    };
     let app_calls = McpAppsArea {
         calls: product
             .conversation
@@ -87,6 +94,7 @@ pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Route
         .routes()
         .join(artifacts.routes())
         .join(contents.routes())
+        .join(saved.routes())
         .join(app_calls.routes())
         .join(servers.routes())
         .join(github.routes())

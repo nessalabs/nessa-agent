@@ -2,6 +2,7 @@ mod changes;
 mod contents;
 mod library;
 mod refusals;
+mod saved;
 mod service;
 
 use std::sync::Arc;
@@ -27,6 +28,7 @@ pub use contents::{
     ArtifactDoor, Closed, Commenting, ContentRule, Contents, ContentsArea,
     Failed as ContentsFailed, ServiceContents,
 };
+pub use saved::{AppSaves, SavedArea, SavedFile, ServiceAppSaves};
 pub use service::ServiceArtifacts;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

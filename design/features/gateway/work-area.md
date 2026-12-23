@@ -81,6 +81,8 @@ owns which crate may name which.
   Required scenarios: each-method, past-the-bounds, a-refused-caller, no-chats, the-largest-resource
 - **WORKAREA-036**: Each of these methods says why it was refused in its own codes, and whether anything may have happened, as `refused_command` in `nessa-conversation` decides. A server's own error keeps its number and its message.
   Required scenarios: every-method, a-server-s-own-error, an-unlisted-code
+- **WORKAREA-037**: A plugin that saves a file gets a chat of its own for each request, through the port `AppSaves`: the same request names the same chat again. Only a plugin saves this way. A refused save says that it may have begun, because its chat may be there already.
+  Required scenarios: a-saved-file, a-retried-save, only-a-plugin, refused-after-it-began
 
 ## Plan
 
@@ -92,6 +94,8 @@ owns which crate may name which.
 | The sign-in in the vault, its audit, the app's RSA signature and background work | `nessa-gateway-work/src/github` | adapters |
 | Handlers of the Library's nine `artifact.*` methods, and their port `Artifacts` | `nessa-gateway-work/src/artifacts` | adapters |
 | Handlers of an artifact's versions, comments and revisions, and their ports `Contents` and `ArtifactDoor` | `nessa-gateway-work/src/artifacts/contents` | adapters |
+| Handler of `artifact.save`, a plugin's own file, and its port `AppSaves` | `nessa-gateway-work/src/artifacts/saved.rs` | adapters |
+| Why a method that opens a chat was refused | `nessa-gateway-work/src/chat_refusals.rs` | adapters |
 | Handlers of what a person does with one issue, and their port `IssueDoor` | `nessa-gateway-work/src/issues` | adapters |
 | How issues are sent | `nessa-issues-wire` | use cases |
 | Handlers of `record.*` | `nessa-gateway-work/src/records.rs` | adapters |
