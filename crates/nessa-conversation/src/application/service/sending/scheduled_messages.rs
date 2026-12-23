@@ -764,7 +764,7 @@ fn replay_preference_command(
 impl ConversationService {
     /// Bind the continuation store. A second bind is ignored.
     pub fn bind_scheduled_messages(&self, store: Arc<dyn ScheduledMessageStore>) {
-        let _ = self.inner.scheduled_messages.set(store);
+        let _ = self.inner.sending.scheduled_messages.set(store);
     }
 
     /// Bind the preference policy. A second bind is ignored. Unbound refuses
@@ -773,7 +773,7 @@ impl ConversationService {
         &self,
         policy: Arc<dyn UsageLimitPreferencePolicyEvaluator>,
     ) {
-        let _ = self.inner.preference_policy.set(policy);
+        let _ = self.inner.sending.preference_policy.set(policy);
     }
 
     /// Bind what each credential was issued to. A second bind is ignored.
@@ -781,19 +781,19 @@ impl ConversationService {
         &self,
         devices: Arc<dyn nessa_auth::application::pairing::CredentialDeviceSource>,
     ) {
-        let _ = self.inner.credential_devices.set(devices);
+        let _ = self.inner.sending.credential_devices.set(devices);
     }
 
     pub(in crate::application::service) fn credential_devices(
         &self,
     ) -> Option<Arc<dyn nessa_auth::application::pairing::CredentialDeviceSource>> {
-        self.inner.credential_devices.get().cloned()
+        self.inner.sending.credential_devices.get().cloned()
     }
 
     pub(in crate::application::service) fn scheduled_messages(
         &self,
     ) -> Option<Arc<dyn ScheduledMessageStore>> {
-        self.inner.scheduled_messages.get().cloned()
+        self.inner.sending.scheduled_messages.get().cloned()
     }
 
     /// The gateway preference. Unbound is off.
@@ -852,7 +852,7 @@ impl ConversationService {
         let Some(store) = self.scheduled_messages() else {
             return Err(ConversationError::Unavailable);
         };
-        let Some(policy) = self.inner.preference_policy.get().cloned() else {
+        let Some(policy) = self.inner.sending.preference_policy.get().cloned() else {
             return Err(ConversationError::Unavailable);
         };
         if let Some(saved) = store.preference_command(&caller.action_id).await? {
@@ -1005,7 +1005,7 @@ impl ConversationService {
         for id in visited {
             self.inner.live_changes.publish(id);
         }
-        self.inner.schedule_wakeup.notify_waiters();
+        self.inner.sending.schedule_wakeup.notify_waiters();
     }
 
     pub async fn invalidate_selection_usage_limit(
@@ -1177,7 +1177,7 @@ impl ConversationService {
         } else {
             self.remember_reconcile_retry(conversation, failures, retry_at);
         }
-        self.inner.schedule_wakeup.notify_waiters();
+        self.inner.sending.schedule_wakeup.notify_waiters();
         wait
     }
 
@@ -1218,6 +1218,7 @@ impl ConversationService {
 
     fn memory_reconcile(&self, conversation: &str) -> Option<(u32, u64)> {
         self.inner
+            .sending
             .reconcile_retry_owed
             .lock()
             .expect("reconcile retry")
@@ -1227,6 +1228,7 @@ impl ConversationService {
 
     fn memory_reconcile_debts(&self) -> Vec<ReconcileRetry> {
         self.inner
+            .sending
             .reconcile_retry_owed
             .lock()
             .expect("reconcile retry")
@@ -1241,6 +1243,7 @@ impl ConversationService {
 
     fn remember_reconcile_retry(&self, conversation: &str, failures: u32, retry_at_ms: u64) {
         self.inner
+            .sending
             .reconcile_retry_owed
             .lock()
             .expect("reconcile retry")
@@ -1249,6 +1252,7 @@ impl ConversationService {
 
     fn forget_memory_reconcile(&self, conversation: &str) {
         self.inner
+            .sending
             .reconcile_retry_owed
             .lock()
             .expect("reconcile retry")
@@ -1257,6 +1261,7 @@ impl ConversationService {
 
     fn submit_retries(&self) -> Vec<(String, u64)> {
         self.inner
+            .sending
             .submit_retry_owed
             .lock()
             .expect("submit retry")
@@ -1267,6 +1272,7 @@ impl ConversationService {
 
     fn submit_retry_failures(&self, execution_id: &str) -> u32 {
         self.inner
+            .sending
             .submit_retry_owed
             .lock()
             .expect("submit retry")
@@ -1279,6 +1285,7 @@ impl ConversationService {
     fn submit_wait_remaining(&self, execution_id: &str) -> Option<u64> {
         let now = self.inner.clock.unix_milliseconds();
         self.inner
+            .sending
             .submit_retry_owed
             .lock()
             .expect("submit retry")
@@ -1289,6 +1296,7 @@ impl ConversationService {
 
     fn remember_submit_retry(&self, execution_id: &str, failures: u32, retry_at_ms: u64) {
         self.inner
+            .sending
             .submit_retry_owed
             .lock()
             .expect("submit retry")
@@ -1297,6 +1305,7 @@ impl ConversationService {
 
     fn forget_submit_retry(&self, execution_id: &str) {
         self.inner
+            .sending
             .submit_retry_owed
             .lock()
             .expect("submit retry")
@@ -1565,7 +1574,7 @@ impl ConversationService {
             }
         }
         if !matches!(decided, ContinuationPlan::Hold) {
-            self.inner.schedule_wakeup.notify_waiters();
+            self.inner.sending.schedule_wakeup.notify_waiters();
             self.inner.live_changes.publish(id);
         }
         Ok(())
@@ -1854,7 +1863,7 @@ impl ConversationService {
             if self.inner.retirement.get().is_some() {
                 return;
             }
-            let wakeup = self.inner.schedule_wakeup.notified();
+            let wakeup = self.inner.sending.schedule_wakeup.notified();
             let mut catch_up_wait = None;
             if !caught_up {
                 if let Some(store) = self.scheduled_messages() {

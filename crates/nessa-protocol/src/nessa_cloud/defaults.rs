@@ -17,6 +17,7 @@ pub struct NessaCloudDefaults {
     pub hooks_url: Url,
     pub devices_url: Url,
     pub pages_url: Url,
+    pub service_url: Url,
     pub issuer_public_key: [u8; 32],
 }
 
@@ -27,6 +28,7 @@ struct Described {
     hooks_url: String,
     devices_url: String,
     pages_url: String,
+    service_url: String,
     issuer_public_key: String,
 }
 
@@ -43,6 +45,7 @@ impl NessaCloudDefaults {
             hooks_url: parse_service_base(&described.hooks_url)?,
             devices_url: parse_service_base(&described.devices_url)?,
             pages_url: parse_service_base(&described.pages_url)?,
+            service_url: parse_service_base(&described.service_url)?,
             issuer_public_key: decode_hex_32(described.issuer_public_key.trim())
                 .ok_or(DefaultsProblem::IssuerKey)?,
         })

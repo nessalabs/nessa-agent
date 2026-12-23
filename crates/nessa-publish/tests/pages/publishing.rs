@@ -1,12 +1,10 @@
-use std::sync::Arc;
-
 use crate::support::*;
 use nessa_cloud_contract::{LimitName, Mode, PageAccess, Refusal, ReleaseContent};
 use nessa_cloud_sealing::{open_content, Field};
 use nessa_publish::{
-    application::{Outcome, Pauses, Publish, PublishFirst, Shown, Want},
+    application::{Outcome, Publish, PublishFirst, Shown, Want},
     domain::PageProblem,
-    infrastructure::stand_in::{Fault, Operation},
+    infrastructure::stand_in::{Fault, Operation, Stage},
 };
 
 const CHANGES: [Operation; 7] = [
@@ -679,25 +677,12 @@ async fn spec_pagepub_005_any_title_makes_a_link_of_the_agreed_shape() {
     assert!(now.url.ends_with("#notes%5Cplan-%3Cb%3E"));
 }
 
-struct StopsHere(tokio::sync::watch::Sender<bool>);
-
-#[async_trait::async_trait]
-impl Pauses for StopsHere {
-    async fn pause(&self, _time: std::time::Duration) {
-        self.0.send_replace(true);
-    }
-}
-
 #[tokio::test]
 async fn spec_pagepub_014_a_turn_that_ends_while_publishing_puts_nothing_live() {
     for (step, left) in [(None, 0), (Some(Operation::Upload), 1)] {
-        let mut fixture = fixture();
+        let fixture = fixture();
         let (stops, stop) = tokio::sync::watch::channel(step.is_none());
-        fixture.world.pauses = Arc::new(StopsHere(stops));
-        fixture.restart();
-        if let Some(step) = step {
-            fixture.cloud.next(step, Fault::NeverSent);
-        }
+        let go_on = step.map(|step| fixture.cloud.wait_once(step, Stage::Asked));
         let publish = Publish {
             shown: Some(Shown {
                 account: ACCOUNT.to_owned(),
@@ -706,10 +691,18 @@ async fn spec_pagepub_014_a_turn_that_ends_while_publishing_puts_nothing_live() 
             }),
             ..first("request_a", "planner", public("trip"))
         };
-        assert_eq!(
-            fixture.pages.publish(&caller(), &publish).await,
-            Err(PageProblem::TurnEnded)
-        );
+        let by = caller();
+        let publishing = fixture.pages.publish(&by, &publish);
+        let ending = async {
+            let Some(go_on) = go_on else { return };
+            while fixture.cloud.created() == 0 {
+                tokio::task::yield_now().await;
+            }
+            stops.send_replace(true);
+            go_on.send(()).unwrap();
+        };
+        let (published, ()) = tokio::join!(publishing, ending);
+        assert_eq!(published, Err(PageProblem::TurnEnded));
         assert_eq!(fixture.cloud.created(), left);
         assert!(fixture.cloud.switches().is_empty());
         let kept = fixture.audit.kept.lock().unwrap().clone();

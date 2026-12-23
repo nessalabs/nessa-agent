@@ -3015,7 +3015,7 @@ async fn an_injected_answer_recovers_its_record_time_despite_a_failed_audit() {
         at: AtomicU64::new(1_700_000_000_300),
     });
     let inner = Arc::get_mut(&mut service.inner).unwrap();
-    inner.message_commit_clock = clock.clone();
+    inner.creating.replace_commit_clock(clock.clone());
     inner.agents = mode_agents(provider.clone(), audit.clone());
     let target = id();
     opened(&service, &provider, &target).await;

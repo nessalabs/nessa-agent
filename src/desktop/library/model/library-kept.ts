@@ -20,7 +20,11 @@ export function keptRows(
     question.sort === "recent" ? (row.recentAt ?? 0) : row.recordedAt
   return kept
     .filter((doc) => doc.gatewayId === gatewayId)
-    .filter(({ about }) => about.name.toLocaleLowerCase().includes(wanted))
+    .filter(({ about }) =>
+      [about.name, about.title ?? ""].some((words) =>
+        words.toLocaleLowerCase().includes(wanted),
+      ),
+    )
     .map(({ artifactId, about }) => ({
       ...about,
       gatewayId,

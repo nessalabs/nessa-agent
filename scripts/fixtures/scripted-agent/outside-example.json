@@ -1,0 +1,24 @@
+{
+  "turns": [
+    {
+      "when": "Say hello",
+      "steps": [{ "do": "text", "chunks": ["Hello", " there."] }, { "do": "end" }]
+    },
+    {
+      "when": "Write it down",
+      "steps": [
+        {
+          "do": "permission",
+          "tool": "Write",
+          "arguments": { "file_path": "/hello.txt", "content": "Hello there." },
+          "title": "Write hello.txt",
+          "on": {
+            "allow-once": [{ "do": "text", "chunks": ["Allowed."] }],
+            "deny-once": [{ "do": "text", "chunks": ["Denied."] }]
+          }
+        },
+        { "do": "end" }
+      ]
+    }
+  ]
+}

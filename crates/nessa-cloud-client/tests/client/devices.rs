@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use nessa_cloud_client::{
     contract::{Refusal, SignInEnded},
     is_reach_of,
@@ -43,12 +45,20 @@ async fn spec_cloudcall_007_a_device_says_where_it_is_reached_and_others_can_che
 async fn spec_cloudcall_007_signing_out_is_done_also_when_its_answer_was_lost() {
     let world = World::new();
     let (sign_in, _) = world.ann();
-    let (token, key) = (sign_in.token(), key(2));
+    let (token, key) = (sign_in.token(), Arc::new(key(2)));
     sign_in.end();
     world.cloud.next([Fault::LosesTheAnswer]);
-    world.client.sign_out(&token, &key).await.unwrap();
+    world
+        .client
+        .sign_out(token.clone(), key.clone())
+        .await
+        .unwrap();
     assert!(world.cloud.devices_of(ANN).is_empty());
-    world.client.sign_out(&token, &key).await.unwrap();
+    world
+        .client
+        .sign_out(token.clone(), key.clone())
+        .await
+        .unwrap();
 }
 
 #[tokio::test(start_paused = true)]
@@ -67,7 +77,7 @@ async fn spec_cloudcall_007_signing_out_believes_only_the_services_own_answer() 
         world.cloud.next([Fault::Says(answer)]);
         let error = world
             .client
-            .sign_out(&sign_in.token(), &key(2))
+            .sign_out(sign_in.token(), Arc::new(key(2)))
             .await
             .unwrap_err();
         assert_eq!(*error.problem(), CallProblem::AnswerNotUnderstood);
@@ -79,8 +89,8 @@ async fn spec_cloudcall_007_signing_out_without_network_is_told() {
     let world = World::new();
     let (sign_in, _) = world.ann();
     world.cloud.next(vec![Fault::NeverLeaves; 4]);
-    let (token, key) = (sign_in.token(), key(2));
-    let signing_out = world.client.sign_out(&token, &key);
+    let (token, key) = (sign_in.token(), Arc::new(key(2)));
+    let signing_out = world.client.sign_out(token.clone(), key.clone());
     let error = signing_out.await.unwrap_err();
     assert_eq!(*error.problem(), CallProblem::NotReached);
     assert_eq!(world.cloud.devices_of(ANN).len(), 1);

@@ -118,7 +118,7 @@ async fn carry_on(
 
 impl ConversationService {
     pub fn bind_fence_capture(&self, capture: Arc<dyn FenceCapture>) {
-        let _ = self.inner.fence_capture.set(capture);
+        let _ = self.inner.ending.fence_capture.set(capture);
     }
 
     pub async fn remove(
@@ -230,7 +230,7 @@ impl ConversationService {
                 Ok(()) => {
                     // Nothing is left for the worker to carry
                     // (`a_person_s_delete_that_finishes_leaves_nothing_waiting`).
-                    service.inner.retries.finished(&id);
+                    service.inner.ending.retries.finished(&id);
                     Ok(applied)
                 }
                 Err(error) => {
@@ -245,7 +245,7 @@ impl ConversationService {
     /// Reconcile the deletion inventory. A refusal or a failed append is
     /// logged. The tombstone is unchanged, and the caller keeps its result.
     async fn record_inventory(&self) {
-        let Some(capture) = self.inner.fence_capture.get() else {
+        let Some(capture) = self.inner.ending.fence_capture.get() else {
             return;
         };
         if let Err(error) = capture.capture().await {
@@ -443,17 +443,17 @@ impl ConversationService {
         if self.inner.retirement.get().is_some() {
             return false;
         }
-        if self.inner.retries.start() {
+        if self.inner.ending.retries.start() {
             let worker = Arc::downgrade(&self.inner);
-            let retries = self.inner.retries.clone();
+            let retries = self.inner.ending.retries.clone();
             let retired = self.inner.retired.subscribe();
             drop(tokio::spawn(supervise_carrying_on(
                 worker, retries, retired,
             )));
         }
-        let generation = self.inner.retries.wait(id, waiting);
+        let generation = self.inner.ending.retries.wait(id, waiting);
         if waiting == Waiting::ForRelease {
-            due_again_after(&self.inner.retries, id, generation, 1);
+            due_again_after(&self.inner.ending.retries, id, generation, 1);
         }
         true
     }
@@ -714,7 +714,7 @@ impl ConversationService {
             // Unsettled only when the history could not be read or the agent
             // could not be asked, which `failures` already says.
             None => false,
-            Some(evidence) => match self.inner.deletion_audit.record(evidence).await {
+            Some(evidence) => match self.inner.ending.deletion_audit.record(evidence).await {
                 Ok(()) => true,
                 Err(error) => {
                     failures.audit = Some(error);
@@ -774,7 +774,7 @@ impl ConversationService {
             if let Err(error) = self.inner.summaries.erase(&id).await {
                 failures.summary = Some(error);
             }
-            self.inner.decision_traces.erased(
+            self.decision_traces().erased(
                 &self.telemetry(),
                 &id,
                 self.inner.clock.unix_milliseconds(),
@@ -787,7 +787,7 @@ impl ConversationService {
             if let Err(error) = self.forget_profile(&id, record.organization()).await {
                 failures.summary.get_or_insert(error);
             }
-            if let Some(store) = self.inner.scheduled_messages.get() {
+            if let Some(store) = self.scheduled_messages() {
                 if let Err(error) = store
                     .erase_conversation(&id.to_string(), self.inner.clock.unix_milliseconds())
                     .await
@@ -991,6 +991,7 @@ impl ConversationService {
         }
         let eraser = match self
             .inner
+            .ending
             .provider_sessions
             .handler(record.agent())
             .map_err(AskFailure::Failed)?
@@ -1005,14 +1006,14 @@ impl ConversationService {
         if self.inner.retirement.get().is_some() {
             return Err(AskFailure::Failed(ConversationError::Unavailable));
         }
-        let Ok(permit) = self.inner.agents_asked.clone().try_acquire_owned() else {
+        let Ok(permit) = self.inner.ending.agents_asked.clone().try_acquire_owned() else {
             return Err(AskFailure::NoFreeSlot);
         };
         // Held for the ask; letting it go wakes deletions waiting for a slot,
         // however the ask ends — answered, abandoned, or panicking.
         let _slot = AgentSlot {
             permit: Some(permit),
-            retries: self.inner.retries.clone(),
+            retries: self.inner.ending.retries.clone(),
         };
         // An ask that panics is a failure of this attempt's ask, like any
         // other: the tombstone is written, so the delete happened and is

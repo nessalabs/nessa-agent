@@ -1235,7 +1235,7 @@ async fn a_continuation_accepted_during_the_scan_wakes_the_loop() {
     );
     let scans = Arc::new(AtomicUsize::new(0));
     service.bind_scheduled_messages(Arc::new(NotifyOnDue {
-        wakeup: service.inner.schedule_wakeup.clone(),
+        wakeup: service.inner.sending.schedule_wakeup.clone(),
         scans: scans.clone(),
     }));
     let retired = service.inner.retired.clone();

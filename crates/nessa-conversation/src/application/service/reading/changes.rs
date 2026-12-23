@@ -57,11 +57,11 @@ impl ConversationService {
     /// Acknowledge each person's changes decision with `audit` before it is
     /// served.
     pub fn bind_changes_audit(&self, audit: Arc<dyn ChangesAudit>) {
-        let _ = self.inner.changes_audit.set(audit);
+        let _ = self.inner.reading.changes_audit.set(audit);
     }
 
     pub fn bind_changes(&self, changes: Arc<ChangesService>) {
-        let _ = self.inner.changes.set(changes);
+        let _ = self.inner.reading.changes.set(changes);
     }
 
     /// `changes.read` for a person.
@@ -198,6 +198,7 @@ impl ConversationService {
 
     fn changes_service(&self) -> Result<Arc<ChangesService>, ChangesFailure> {
         self.inner
+            .reading
             .changes
             .get()
             .cloned()
@@ -248,6 +249,7 @@ impl ConversationService {
         };
         let audit = self
             .inner
+            .reading
             .changes_audit
             .get()
             .ok_or(ChangesFailure::Unavailable)?;

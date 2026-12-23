@@ -477,6 +477,25 @@ test("a comment that moves to another file of its crate is not a new one, and a 
     assert.equal(longer.status, 1)
     assert.match(longer.stderr, /^crates\/one\/src\/part\/waiting\.rs:3$/mu)
     rmSync(join(repo, "crates/one/src/part/waiting.rs"))
+    const field = "    /// Who is asked first."
+    write("crates/one/src/lib.rs", [
+      "struct A {",
+      field,
+      "    asked: part::state::Asked,",
+      "}",
+    ])
+    git("add", "-A")
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "field")
+    write("crates/one/src/lib.rs", kept)
+    const state = "crates/one/src/part/state.rs"
+    write(state, ["struct B {", field, "    asked: Asked,", "}"])
+    const movedField = check()
+    assert.equal(movedField.status, 0, movedField.stderr)
+    write(state, ["struct B {", field, "    answered: Asked,", "}"])
+    const otherField = check()
+    assert.equal(otherField.status, 1)
+    assert.match(otherField.stderr, /^crates\/one\/src\/part\/state\.rs:2$/mu)
+    rmSync(join(repo, state))
     write("crates/two/src/part/waiting.rs", ["impl A {", ...moved, "}"])
     const elsewhere = check()
     assert.equal(elsewhere.status, 1)

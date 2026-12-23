@@ -482,7 +482,6 @@ import type {
   NessaCloudHookRevokeParams,
   NessaCloudHooksListResult,
   NessaCloudHooksQuotaResult,
-  NessaCloudSignInParams,
   NessaCloudStatus,
   OrgAttestGatewayParams,
   OrgAttestSessionParams,
@@ -2092,7 +2091,7 @@ export interface ProductMethods {
     requestId: true
   }
   "nessaCloud.status": { params: Record<string, never>; result: NessaCloudStatus }
-  "nessaCloud.signIn": { params: NessaCloudSignInParams; result: NessaCloudStatus }
+  "nessaCloud.signIn": { params: Record<string, never>; result: NessaCloudStatus }
   "nessaCloud.cancelSignIn": { params: Record<string, never>; result: NessaCloudStatus }
   "nessaCloud.disconnect": { params: Record<string, never>; result: NessaCloudStatus }
   "nessaCloudHooks.list": {

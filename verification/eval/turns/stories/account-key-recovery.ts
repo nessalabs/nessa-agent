@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { gateway, story, waitFor } from "../../src/index.ts"
 import { pretendAccountCloud } from "../../desktop/pretend-account-cloud.ts"
+import { walkThroughSignIn } from "../../desktop/sign-in-answer.ts"
 
 const PASSPHRASE = "eval account key vault passphrase"
 const DATABASE = "account-key.db"
@@ -44,7 +45,7 @@ export default story(
 
       const { signIn } = await owner.nessaCloud.signIn()
       assert.ok(signIn?.url !== undefined)
-      assert.equal((await fetch(signIn.url)).status, 200)
+      await walkThroughSignIn(signIn.url)
       await waitFor(
         () => owner.nessaCloud.status(),
         (status) => {

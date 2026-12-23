@@ -7,6 +7,7 @@ use std::{
     time::Duration,
 };
 
+use async_trait::async_trait;
 use futures_util::future::{select, Either};
 use nessa_cloud_contract::{RenewTokenRequest, RenewedToken};
 use nessa_cloud_sealing::{request_statement, to_text, RequestStatement};
@@ -16,7 +17,7 @@ use zeroize::Zeroizing;
 
 use super::{
     client::{read_answer, Then, Told},
-    CloudClient, DeviceKey, KeyUnavailable, Outgoing, SignIn, SignedSocket,
+    CloudClient, DeviceKey, KeyUnavailable, Outgoing, SignIn, SignedCalls, SignedSocket,
 };
 use crate::domain::{
     Applied, CallError, CallProblem, CloudRequest, DeviceToken, Method, Patience, RequestProblem,
@@ -31,11 +32,10 @@ const SIGNS_WITHIN: Duration = Duration::from_secs(30);
 pub struct SignedInClient {
     cloud: CloudClient,
     sign_in: Arc<dyn SignIn>,
-    shared: Arc<Shared>,
 }
 
-#[derive(Default)]
-struct Shared {
+#[derive(Debug, Default)]
+pub struct CallMemory {
     renewed: Mutex<Option<Moment>>,
     is_told: AtomicBool,
 }
@@ -162,11 +162,7 @@ impl CloudClient {
 
 impl SignedInClient {
     pub(crate) fn new(cloud: CloudClient, sign_in: Arc<dyn SignIn>) -> Self {
-        Self {
-            cloud,
-            sign_in,
-            shared: Arc::default(),
-        }
+        Self { cloud, sign_in }
     }
 
     pub fn cloud(&self) -> &CloudClient {
@@ -248,7 +244,7 @@ impl SignedInClient {
     ) -> Result<Answer, CallError> {
         if let Err(error) = &answered {
             let is_over = *error.problem() == CallProblem::SignInRequired;
-            if is_over && !self.shared.is_told.swap(true, Ordering::Relaxed) {
+            if is_over && !self.sign_in.memory().is_told.swap(true, Ordering::Relaxed) {
                 self.sign_in.refused();
             }
         }
@@ -276,7 +272,8 @@ impl SignedInClient {
     fn may_renew_now(&self) -> bool {
         let now = self.cloud.inner.clock.now();
         let mut renewed = self
-            .shared
+            .sign_in
+            .memory()
             .renewed
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
@@ -306,6 +303,13 @@ impl SignedInClient {
             .await
             .map_err(|Ended| CallError::new(CallProblem::SignInEnded, Applied::Unknown))?
             .map_err(|_| not_ours())
+    }
+}
+
+#[async_trait]
+impl SignedCalls for SignedInClient {
+    async fn send(&self, request: &CloudRequest) -> Result<Vec<u8>, CallError> {
+        Self::send(self, request).await
     }
 }
 

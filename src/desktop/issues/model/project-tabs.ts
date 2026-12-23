@@ -349,6 +349,7 @@ export function artifactSeen(
 ): ProjectTabs {
   return withArtifact(state, id, (tab) =>
     tab.file.name === file.name &&
+    tab.file.title === file.title &&
     tab.file.version === file.version &&
     tab.file.digest === file.digest
       ? tab

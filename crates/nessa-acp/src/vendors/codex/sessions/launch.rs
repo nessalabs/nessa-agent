@@ -89,7 +89,7 @@ impl VendorWire for super::super::Codex {
             Modalities::new(true, image_input, false).expect("text input modality is nonempty");
         let restrictions = BindingRestrictions::new(
             ModelFeatures::new(input, text, true, true, false),
-            super::super::super::binding_limits(),
+            super::super::super::bundled_limits(),
         );
         let capabilities = EffectiveCapabilities::new(model, restrictions, limits)
             .map_err(|e| AgentError::Configuration(e.to_string()))?;

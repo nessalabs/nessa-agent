@@ -108,7 +108,7 @@ pub struct PrincipalActivity {
 impl ConversationService {
     /// Bind what governs principals' work. A second bind is ignored.
     pub fn bind_principal_admission(&self, admission: Arc<dyn PrincipalAdmission>) {
-        let _ = self.inner.principals.admission.set(admission);
+        let _ = self.inner.sharing.principals.admission.set(admission);
     }
 
     async fn unfenced_gate(
@@ -128,6 +128,7 @@ impl ConversationService {
     fn principal_gate(&self, organization: &OrganizationId, principal: &PrincipalId) -> SharedGate {
         let mut gates = self
             .inner
+            .sharing
             .principals
             .gates
             .lock()
@@ -148,7 +149,7 @@ impl ConversationService {
         caller: &ConversationCaller,
         conversation: Option<&ConversationId>,
     ) -> Result<Option<Admitted>, ConversationError> {
-        let Some(admission) = self.inner.principals.admission.get().cloned() else {
+        let Some(admission) = self.inner.sharing.principals.admission.get().cloned() else {
             return Ok(None);
         };
         if !admission.governs(&caller.principal_id) {
@@ -468,13 +469,9 @@ impl ConversationService {
                     .await;
                 if matches!(paused, Ok(true)) {
                     self.inner.live_changes.publish(id);
-                    self.inner.auto_pick_wakeup.notify_one();
-                    self.inner.decision_traces.event(
-                        &self.telemetry(),
-                        &ask,
-                        "auto_pick_paused",
-                        at,
-                    );
+                    self.wake_auto_pick();
+                    self.decision_traces()
+                        .event(&self.telemetry(), &ask, "auto_pick_paused", at);
                 }
                 paused.map(|_| ())
             }

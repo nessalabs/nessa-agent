@@ -8,6 +8,7 @@
 mod agents;
 mod executions;
 mod fates;
+mod handles;
 mod hooks;
 mod permissions;
 mod providers;

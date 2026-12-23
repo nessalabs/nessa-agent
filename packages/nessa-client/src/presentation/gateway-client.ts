@@ -1,3 +1,4 @@
+import type { ConversationSubmission } from "../application/prepared-submission.js"
 import { createAccountKeyApi, type AccountKeyApi } from "./account-key-api.js"
 import { createDocsApi, type DocsApi } from "./docs-api.js"
 import { createPagesApi, type PagesApi } from "./pages-api.js"
@@ -74,10 +75,7 @@ import {
   type ThreadSubscription,
   type ThreadSubscribeOptions,
 } from "./thread-subscription.js"
-import type {
-  ConversationCreateOptions,
-  ConversationSubmission,
-} from "./conversation-api.js"
+import type { ConversationCreateOptions } from "./conversation-api.js"
 import type {
   ConversationCreateResult,
   ConversationMessageReceipt,

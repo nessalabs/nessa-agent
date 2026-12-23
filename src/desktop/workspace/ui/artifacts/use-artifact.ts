@@ -51,6 +51,7 @@ export function versionOfFile(file: FilePart): ArtifactVersion {
     artifactId: file.artifactId,
     version: file.version,
     name: file.name,
+    ...(file.title === undefined ? {} : { title: file.title }),
     digest: file.digest,
     mimeType: file.mimeType,
     size: file.size,

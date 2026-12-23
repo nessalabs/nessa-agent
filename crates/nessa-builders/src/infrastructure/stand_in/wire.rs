@@ -1,12 +1,14 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_cloud_contract::{self as contract, Refusal, Refused, RemovedMember, Route};
+use nessa_cloud_client::{Applied, CallError, CallProblem, CloudRequest, SignedCalls};
+use nessa_cloud_contract::{self as contract, Refusal, RemovedMember, Route};
 use serde::{de::DeserializeOwned, Serialize};
+use url::Url;
 
 use super::service::{Served, StandInPages};
 use crate::domain::PagesProblem;
-use crate::infrastructure::{PagesWire, WireAnswer, WireProblem, WireRequest};
+use crate::infrastructure::{OneSignIn, WirePages};
 
 pub struct StandInWire {
     pages: Arc<StandInPages>,
@@ -17,91 +19,84 @@ impl StandInWire {
     pub fn new(pages: Arc<StandInPages>) -> Self {
         Self { pages }
     }
+
+    #[must_use]
+    pub fn pages(pages: Arc<StandInPages>) -> WirePages {
+        WirePages::of(Ok(OneSignIn {
+            account: pages.as_whom().to_owned(),
+            calls: Arc::new(Self::new(pages)),
+        }))
+    }
 }
 
 fn message() -> String {
     "Shown in logs only".into()
 }
 
-fn refused(problem: PagesProblem) -> (u16, Refusal) {
+fn refused(problem: PagesProblem) -> CallProblem {
     let message = message();
-    match problem {
-        PagesProblem::NotConnected => (401, Refusal::SignInRequired { message }),
-        PagesProblem::Changed => (
-            409,
-            Refusal::Changed {
-                message,
-                current: 9,
-            },
-        ),
-        PagesProblem::DraftChanged { current } => (
-            409,
-            Refusal::DraftChanged {
-                message,
-                current: current.map(|draft| *draft),
-            },
-        ),
-        PagesProblem::AlreadyInvited => (
-            409,
-            Refusal::AlreadyInvited {
-                message,
-                member: "member_00000000000000000000000000000001".into(),
-            },
-        ),
-        PagesProblem::NotFound => (404, Refusal::NotFound { message }),
-        PagesProblem::ReleaseGone => (410, Refusal::ReleaseGone { message }),
-        PagesProblem::Forbidden => (403, Refusal::Forbidden { message }),
-        PagesProblem::RequestReused => (409, Refusal::RequestReused { message }),
-        PagesProblem::CopiesOff => (403, Refusal::CopiesOff { message }),
-        PagesProblem::PageStopped => (403, Refusal::PageStopped { message }),
-        PagesProblem::CursorExpired => (410, Refusal::CursorExpired { message }),
-        PagesProblem::Unavailable | PagesProblem::Unconfirmed => {
-            (503, Refusal::TemporarilyUnavailable { message })
-        }
+    let refusal = match problem {
+        PagesProblem::NotConnected => return CallProblem::SignInRequired,
+        PagesProblem::Unavailable | PagesProblem::Unconfirmed => return CallProblem::Unavailable,
+        PagesProblem::Changed => Refusal::Changed {
+            message,
+            current: 9,
+        },
+        PagesProblem::DraftChanged { current } => Refusal::DraftChanged {
+            message,
+            current: current.map(|draft| *draft),
+        },
+        PagesProblem::AlreadyInvited => Refusal::AlreadyInvited {
+            message,
+            member: "member_00000000000000000000000000000001".into(),
+        },
+        PagesProblem::NotFound => Refusal::NotFound { message },
+        PagesProblem::ReleaseGone => Refusal::ReleaseGone { message },
+        PagesProblem::Forbidden => Refusal::Forbidden { message },
+        PagesProblem::RequestReused => Refusal::RequestReused { message },
+        PagesProblem::CopiesOff => Refusal::CopiesOff { message },
+        PagesProblem::PageStopped => Refusal::PageStopped { message },
+        PagesProblem::CursorExpired => Refusal::CursorExpired { message },
         PagesProblem::Locked
         | PagesProblem::Malformed
         | PagesProblem::Paused
         | PagesProblem::LimitReached
-        | PagesProblem::Refused => (
-            400,
-            Refusal::InvalidRequest {
-                message,
-                field: None,
-            },
-        ),
+        | PagesProblem::Refused => Refusal::InvalidRequest {
+            message,
+            field: None,
+        },
+    };
+    CallProblem::Refused(Box::new(refusal))
+}
+
+type Answered = Result<Vec<u8>, CallError>;
+
+fn on_wire<Out>(served: Served<Out>, body: impl FnOnce(Out) -> Vec<u8>) -> Answered {
+    match served {
+        Served::NotSent => Err(CallError::new(CallProblem::NotReached, Applied::No)),
+        Served::NoAnswer => Err(CallError::new(CallProblem::NoAnswer, Applied::Unknown)),
+        Served::Garbage => Ok(b"<html>".to_vec()),
+        Served::Answered(Ok(answer)) => Ok(body(answer)),
+        Served::Answered(Err(problem)) => {
+            let problem = refused(problem);
+            let applied = match problem {
+                CallProblem::Unavailable => Applied::Unknown,
+                _ => Applied::No,
+            };
+            Err(CallError::new(problem, applied))
+        }
     }
 }
 
-fn on_wire<Out>(
-    served: Served<Out>,
-    body: impl FnOnce(Out) -> Vec<u8>,
-) -> Result<WireAnswer, WireProblem> {
-    match served {
-        Served::NotSent => Err(WireProblem::NotSent),
-        Served::NoAnswer => Err(WireProblem::NoAnswer),
-        Served::Garbage => Ok(WireAnswer {
-            status: 200,
-            body: b"<html>".to_vec(),
-        }),
-        Served::Answered(Ok(answer)) => Ok(WireAnswer {
-            status: 200,
-            body: body(answer),
-        }),
-        Served::Answered(Err(problem)) => {
-            let (status, error) = refused(problem);
-            Ok(WireAnswer {
-                status,
-                body: text(&Refused { error }),
-            })
-        }
-    }
+fn cannot_be_sent() -> CallError {
+    CallError::new(CallProblem::CannotBeSent, Applied::No)
 }
 
 fn text(value: &impl Serialize) -> Vec<u8> {
     serde_json::to_vec(value).unwrap_or_default()
 }
 
-fn json<Out: Serialize>(served: Served<Out>) -> Result<WireAnswer, WireProblem> {
+fn json<Out: Serialize>(served: Served<Out>) -> Answered {
     on_wire(served, |answer| text(&answer))
 }
 
@@ -122,29 +117,27 @@ fn parts(route: Route, path: &str) -> Option<Vec<String>> {
     Some(found)
 }
 
-fn body<Asked: DeserializeOwned>(request: &WireRequest) -> Result<Asked, WireProblem> {
-    serde_json::from_slice(request.json.as_deref().unwrap_or_default())
-        .map_err(|_| WireProblem::NotSent)
+fn body<Asked: DeserializeOwned>(request: &CloudRequest) -> Result<Asked, CallError> {
+    serde_json::from_slice(request.body()).map_err(|_| cannot_be_sent())
 }
 
 #[async_trait]
-impl PagesWire for StandInWire {
-    async fn account(&self) -> Option<String> {
-        Some(self.pages.as_whom().to_owned())
-    }
-
-    async fn send(&self, request: WireRequest) -> Result<WireAnswer, WireProblem> {
+impl SignedCalls for StandInWire {
+    async fn send(&self, request: &CloudRequest) -> Answered {
         let pages = &self.pages;
+        let url = Url::parse("https://stand-in.example")
+            .and_then(|base| base.join(request.target().as_str()))
+            .map_err(|_| cannot_be_sent())?;
         let at = |route: Route| {
-            (route.method == request.method)
-                .then(|| parts(route, &request.path))
+            (route.method == request.method().as_str())
+                .then(|| parts(route, url.path()))
                 .flatten()
         };
-        let after = request
-            .query
-            .iter()
-            .find(|(name, _)| *name == "after")
-            .map(|(_, value)| value.as_str());
+        let after = url
+            .query_pairs()
+            .find(|(name, _)| name == "after")
+            .map(|(_, value)| value.into_owned());
+        let after = after.as_deref();
         if let Some(named) = at(contract::READ_PAGE) {
             return json(pages.page_served(&named[0]).await);
         }
@@ -168,23 +161,23 @@ impl PagesWire for StandInWire {
             return on_wire(served, |bytes| bytes);
         }
         if let Some(named) = at(contract::SET_DRAFT) {
-            return json(pages.set_draft_served(&named[0], &body(&request)?).await);
+            return json(pages.set_draft_served(&named[0], &body(request)?).await);
         }
         if let Some(named) = at(contract::CLOSE_DRAFT) {
-            return json(pages.close_draft_served(&named[0], &body(&request)?).await);
+            return json(pages.close_draft_served(&named[0], &body(request)?).await);
         }
         if let Some(named) = at(contract::LIST_MEMBERS) {
             return json(pages.members_served(&named[0], after).await);
         }
         if let Some(named) = at(contract::INVITE_MEMBER) {
-            return json(pages.invite_served(&named[0], &body(&request)?).await);
+            return json(pages.invite_served(&named[0], &body(request)?).await);
         }
         if let Some(named) = at(contract::SET_MEMBER_ROLE) {
-            let asked = body(&request)?;
+            let asked = body(request)?;
             return json(pages.set_role_served(&named[0], &named[1], &asked).await);
         }
         if let Some(named) = at(contract::REMOVE_MEMBER) {
-            let asked = body(&request)?;
+            let asked = body(request)?;
             let served = pages.remove_served(&named[0], &named[1], &asked).await;
             return on_wire(served, |()| {
                 text(&RemovedMember {
@@ -199,13 +192,13 @@ impl PagesWire for StandInWire {
             return json(pages.saves_served(&named[0], after).await);
         }
         if let Some(named) = at(contract::RESTORE_SAVE) {
-            let asked = body(&request)?;
+            let asked = body(request)?;
             return json(
                 pages
                     .restore_save_served(&named[0], &named[1], &asked)
                     .await,
             );
         }
-        Err(WireProblem::NotSent)
+        Err(cannot_be_sent())
     }
 }

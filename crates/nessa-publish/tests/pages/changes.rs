@@ -1640,9 +1640,9 @@ async fn spec_pagepub_022_a_page_that_was_not_sent_is_not_sent_after_signing_out
         ACCOUNT,
         Some("saurav"),
     ));
-    let (service, signed_in) = served_while_signed_in(cloud.clone()).await;
+    let (answers, waits) = tokio::sync::oneshot::channel();
+    let (service, signed_in) = served_while_signed_in(cloud.clone(), Some(waits)).await;
     let fixture = fixture_with(|_| service);
-    let answers = cloud.wait_once(Operation::Create, Stage::Answered);
     let publish = first("request_first", "plan", PageAccess::Private);
     let by = caller();
     let publishing = fixture.pages.publish(&by, &publish);

@@ -137,9 +137,13 @@ impl CloudClient {
         self.inner.entropy.as_ref()
     }
 
-    pub(crate) fn service_now_ms(&self) -> u64 {
+    pub fn wall_ms(&self) -> u64 {
+        self.inner.clock.wall_ms()
+    }
+
+    pub fn service_now_ms(&self) -> u64 {
         ServiceTime::from_ahead_ms(self.inner.ahead_ms.load(Ordering::Relaxed))
-            .at(self.inner.clock.wall_ms())
+            .at(self.wall_ms())
             .clamp(1, LATEST_MS)
     }
 

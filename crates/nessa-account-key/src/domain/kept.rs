@@ -1,11 +1,8 @@
 use nessa_account_key_core::{read_record, Joining, LettingIn, Offered, Reading, Seen};
 use nessa_cloud_contract::ApprovalShown;
-use nessa_cloud_sealing::{
-    public_half, signing_half, ApprovalNonce, Entropy, Halves, SealingProblem, SealingSecret,
-    SigningSecret,
-};
+use nessa_cloud_sealing::{ApprovalNonce, Halves};
 
-use super::{CodeHalves, ComparedDevice, DeviceCard, Introducer, OwnKey};
+use super::{CodeHalves, ComparedDevice, OwnKey};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Accepted {
@@ -66,10 +63,8 @@ pub struct SentYes {
     pub version: u32,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Kept {
-    pub sealing: SealingSecret,
-    pub signing: SigningSecret,
     pub compared: Vec<ComparedDevice>,
     pub held: Option<Held>,
     pub firsts: Vec<OwnKey>,
@@ -107,41 +102,6 @@ impl Kept {
 
     pub fn starts_with(&mut self, first: OwnKey) {
         keep_within(&mut self.firsts, first);
-    }
-
-    pub fn new(entropy: &dyn Entropy) -> Result<Self, SealingProblem> {
-        Ok(Self {
-            sealing: SealingSecret::random(entropy)?,
-            signing: SigningSecret::random(entropy)?,
-            compared: Vec::new(),
-            held: None,
-            firsts: Vec::new(),
-            making: Vec::new(),
-            newest: None,
-            sent_yes: Vec::new(),
-            joining: None,
-            letting_in: Vec::new(),
-            settled: None,
-            doubts: 0,
-        })
-    }
-
-    pub fn card(&self, device: &str) -> Result<DeviceCard, SealingProblem> {
-        Ok(DeviceCard {
-            device: device.to_owned(),
-            sealing: public_half(&self.sealing)?,
-            signing: signing_half(&self.signing),
-        })
-    }
-
-    #[must_use]
-    pub fn introducer<'a>(&'a self, account: &'a str, device: &'a str) -> Introducer<'a> {
-        Introducer {
-            account,
-            device,
-            signing: &self.signing,
-            compared: &self.compared,
-        }
     }
 
     pub fn compares(&mut self, with: ComparedDevice) {

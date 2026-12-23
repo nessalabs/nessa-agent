@@ -219,11 +219,7 @@ impl ConversationService {
     ) -> Idle {
         // Whether a command it started still runs is the task owner's to
         // say: while one does, the thread is in use, closed or not.
-        let running = self
-            .inner
-            .background_tasks
-            .get()
-            .is_some_and(|tasks| tasks.running_for(id));
+        let running = self.background_task_runs_for(id);
         if !live.agent.launch_offered() {
             return if !running && self.could_release(live).await {
                 Idle::Withdrawn
@@ -354,11 +350,7 @@ impl ConversationService {
                 }
             }
             ParkWhen::TurnEnded => {
-                let running = self
-                    .inner
-                    .background_tasks
-                    .get()
-                    .is_some_and(|tasks| tasks.running_for(id));
+                let running = self.background_task_runs_for(id);
                 if live.lease.scope() != LeaseScope::Turn
                     || running
                     || !self.could_park(&live).await

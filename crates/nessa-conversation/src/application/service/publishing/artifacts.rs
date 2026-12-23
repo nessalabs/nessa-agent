@@ -313,6 +313,7 @@ pub fn artifact_view(artifact: &Artifact, version: &ArtifactVersion) -> Conversa
         recorded_at: version.recorded_at_ms,
         execution_id,
         name: artifact.name.as_str().into(),
+        title: artifact.title().map(|title| title.as_str().into()),
         digest: version.file.digest().to_string(),
         mime_type: version.file.media_type().as_str().into(),
         size: version.file.size(),
@@ -325,16 +326,22 @@ impl ConversationService {
         let incarnation = format!("{:032x}", u128::from_be_bytes(store_identity));
         let _ = self
             .inner
+            .publishing
             .artifact_store
             .set(BoundArtifacts { store, incarnation });
     }
 
     pub fn artifact_store(&self) -> Option<&ArtifactStore> {
-        self.inner.artifact_store.get().map(|bound| &bound.store)
+        self.inner
+            .publishing
+            .artifact_store
+            .get()
+            .map(|bound| &bound.store)
     }
 
     pub(in crate::application::service) fn artifact_incarnation(&self) -> Option<&str> {
         self.inner
+            .publishing
             .artifact_store
             .get()
             .map(|bound| bound.incarnation.as_str())
