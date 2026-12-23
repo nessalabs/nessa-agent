@@ -427,7 +427,7 @@ fn account() -> CloudAccount {
 fn spec() -> VmSpec {
     connection().new_vm(
         None,
-        crate::domain::VmLifetime::from_seconds(Some(3600)).unwrap(),
+        nessa_conversation::domain::VmLifetime::from_seconds(Some(3600)).unwrap(),
     )
 }
 
@@ -440,7 +440,7 @@ async fn admitted_creation_sends_explicit_null_for_no_automatic_stop() {
         state.receipt["sandbox"]["ttlSeconds"] = Value::Null;
     }
     let mut unlimited = spec();
-    unlimited.auto_stop = crate::domain::VmLifetime::Unlimited;
+    unlimited.auto_stop = nessa_conversation::domain::VmLifetime::Unlimited;
     let receipt = server
         .provider
         .create(&account(), &unlimited, "fixture-thread")
@@ -468,7 +468,7 @@ async fn finite_creation_refuses_unenforced_provider_lifetime_before_sdk_authori
             }
         }
         let mut finite = spec();
-        finite.auto_stop = crate::domain::VmLifetime::from_seconds(Some(7_200)).unwrap();
+        finite.auto_stop = nessa_conversation::domain::VmLifetime::from_seconds(Some(7_200)).unwrap();
         let receipt = server
             .provider
             .create(&account(), &finite, "fixture-thread")
@@ -490,7 +490,7 @@ async fn a_shorter_provider_lifetime_satisfies_the_selected_maximum() {
     let server = server().await;
     server.state.lock().unwrap().expected_ttl = Some(7_200);
     let mut finite = spec();
-    finite.auto_stop = crate::domain::VmLifetime::from_seconds(Some(7_200)).unwrap();
+    finite.auto_stop = nessa_conversation::domain::VmLifetime::from_seconds(Some(7_200)).unwrap();
     let receipt = server
         .provider
         .create(&account(), &finite, "fixture-thread")
@@ -799,7 +799,7 @@ async fn archived_resume_sends_explicit_null_after_lifetime_changes() {
         state.drift_on_resume = true;
     }
     let mut unlimited = spec();
-    unlimited.auto_stop = crate::domain::VmLifetime::Unlimited;
+    unlimited.auto_stop = nessa_conversation::domain::VmLifetime::Unlimited;
     assert!(matches!(
         server
             .provider
@@ -831,7 +831,7 @@ async fn archived_resume_refuses_an_unenforced_finite_lifetime_before_sdk_author
         state.expected_ttl = Some(7_200);
     }
     let mut finite = spec();
-    finite.auto_stop = crate::domain::VmLifetime::from_seconds(Some(7_200)).unwrap();
+    finite.auto_stop = nessa_conversation::domain::VmLifetime::from_seconds(Some(7_200)).unwrap();
     let result = server
         .provider
         .connect(
@@ -862,7 +862,7 @@ async fn an_active_vm_keeps_its_original_lifetime_after_settings_change() {
         .await
         .unwrap();
     let mut changed = spec();
-    changed.auto_stop = crate::domain::VmLifetime::from_seconds(Some(7_200)).unwrap();
+    changed.auto_stop = nessa_conversation::domain::VmLifetime::from_seconds(Some(7_200)).unwrap();
     let result = server
         .provider
         .connect(

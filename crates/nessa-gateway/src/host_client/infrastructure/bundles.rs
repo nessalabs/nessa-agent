@@ -1,5 +1,5 @@
 use crate::host_client::application::{Bundles, LocalBundle, Target};
-use nessa_conversation::workspaces::infrastructure::{
+use nessa_gateway_machines::workspaces::infrastructure::{
     checked_host_release, host_manifest_url, release_identity, HostRelease,
 };
 use nessa_host_core::client::{bundle_target_of_elf, Platform};

@@ -263,8 +263,7 @@
         "nessa-docs",
         "nessa-mcp-authorization",
         "nessa-projection",
-        "nessa-protocol",
-        "nessa-vault"
+        "nessa-protocol"
       ]
     },
     "nessa-copies": {
@@ -720,6 +719,11 @@
       "from": "nessa-gateway",
       "to": "nessa-gateway-endpoint",
       "piece": "F"
+    },
+    {
+      "from": "nessa-gateway",
+      "to": "nessa-gateway-machines",
+      "piece": "P"
     },
     {
       "from": "nessa-gateway",

@@ -57,7 +57,7 @@ pub struct BoatAccount {
 pub struct VmSpec {
     pub image: String,
     pub environment: String,
-    pub auto_stop: crate::domain::VmLifetime,
+    pub auto_stop: nessa_conversation::domain::VmLifetime,
 }
 impl VmSpec {
     /// The spec of a VM already made: the image and environment it was
@@ -65,7 +65,7 @@ impl VmSpec {
     pub fn of_receipt(
         image: String,
         admission: &Admitted,
-        auto_stop: crate::domain::VmLifetime,
+        auto_stop: nessa_conversation::domain::VmLifetime,
     ) -> Self {
         Self {
             image,
@@ -75,7 +75,7 @@ impl VmSpec {
     }
 }
 
-pub use crate::domain::Cloud;
+pub use nessa_conversation::domain::Cloud;
 
 /// Who Nessa is on the cloud a connection names.
 #[derive(Clone)]
@@ -106,7 +106,7 @@ impl CloudConnection {
     /// The spec a new VM is made with. On Boat, `pinned` (the image this
     /// build pins) or else the saved image, in the saved environment; on
     /// Agent37, the saved template release, which is its own pin.
-    pub fn new_vm(&self, pinned: Option<&str>, auto_stop: crate::domain::VmLifetime) -> VmSpec {
+    pub fn new_vm(&self, pinned: Option<&str>, auto_stop: nessa_conversation::domain::VmLifetime) -> VmSpec {
         match self {
             Self::Boat(connection) => connection.new_vm(pinned, auto_stop),
             Self::Agent37(connection) => VmSpec {
@@ -197,7 +197,7 @@ impl BoatConnection {
     }
     /// The spec a new VM is made with: this connection's environment, and
     /// `pinned` (the image this build pins) or else the image saved here.
-    pub fn new_vm(&self, pinned: Option<&str>, auto_stop: crate::domain::VmLifetime) -> VmSpec {
+    pub fn new_vm(&self, pinned: Option<&str>, auto_stop: nessa_conversation::domain::VmLifetime) -> VmSpec {
         VmSpec {
             image: pinned.unwrap_or(&self.image).to_owned(),
             environment: self.environment.clone(),

@@ -29,6 +29,8 @@
 mod application;
 mod domain;
 mod infrastructure;
+#[cfg(feature = "test-support")]
+pub mod testing;
 
 pub use application::{blocking, OutsideCall, Run, Runs, Sink, Telemetry, DEFAULT_CAPACITY};
 pub use domain::{

@@ -48,7 +48,7 @@ export const cleanRust = [
   "crates/nessa-gateway-follows/",
   "crates/nessa-gateway-frame-core/",
   "crates/nessa-gateway-frame/",
-  "crates/nessa-gateway-machines/",
+  "crates/nessa-gateway-machines/src/lib.rs",
   "crates/nessa-gateway-people/",
   "crates/nessa-gateway-sessions/",
   "crates/nessa-gateway-work/",

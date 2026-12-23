@@ -11,7 +11,7 @@ summary: "A gateway runs the newest catalog revision of its own schema that it
   file is readable again."
 parent: gateway
 sources:
-  - crates/nessa-conversation/src/workspaces/infrastructure/box_release.rs
+  - crates/nessa-gateway-machines/src/workspaces/infrastructure/box_release.rs
   - crates/nessa-local-storage/src/lib.rs
 diagramLinks: {}
 model:

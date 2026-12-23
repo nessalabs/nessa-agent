@@ -113,7 +113,7 @@ async fn spec_devrun_010_a_warm_up_is_told_with_the_kind_of_its_failure() {
             cleanup_unconfirmed: false,
         }))
     };
-    let told = crate::told_facts::told_in(async {
+    let told = nessa_telemetry::testing::told_in(async {
         audit.record(record(None)).await.unwrap();
         audit.record(failed()).await.unwrap();
     })

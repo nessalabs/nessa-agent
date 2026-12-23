@@ -86,7 +86,7 @@ const PROCESS_ADAPTERS = [
   "crates/nessa-changes/src/infrastructure/git.rs",
   "crates/nessa-compute/src/infrastructure/programs.rs",
   "crates/nessa-conversation/src/infrastructure/folder_copies.rs",
-  "crates/nessa-conversation/src/workspaces/infrastructure/local_box_host.rs",
+  "crates/nessa-gateway-machines/src/workspaces/infrastructure/local_box_host.rs",
   "crates/nessa-gateway/src/agents/infrastructure/vendors/keychain.rs",
   "crates/nessa-gateway/src/agents/infrastructure/accounts/sign_out.rs",
   "crates/nessa-gateway/src/agents/infrastructure/credentials.rs",

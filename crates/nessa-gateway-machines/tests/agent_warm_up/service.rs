@@ -5,7 +5,7 @@ use crate::agent_warm_up::application::{
     WarmUpCompletionRecordDelivery, WarmUpEffect, WarmUpError, WarmUpFuture, WarmUpLaunchOwnership,
     WarmUpRecords, WarmUpSessionPorts,
 };
-use crate::conversation_test_support::{AcceptingAudit, Provider, ProviderFactory, TestClock};
+use nessa_conversation::conversation_test_support::{AcceptingAudit, Provider, ProviderFactory, TestClock};
 use nessa_sdk::application::agent_execution::agents::{
     AgentError, AgentFuture, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
 };

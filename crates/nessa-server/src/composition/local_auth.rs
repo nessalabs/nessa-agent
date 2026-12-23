@@ -411,7 +411,7 @@ pub(super) async fn product_state(
                             box_releases.clone(),
                         )
                         .with_stable_address(Arc::new(
-                            nessa_gateway::cloud_boxes::infrastructure::WebSocketGatewayProbe,
+                            nessa_gateway_machines::cloud_boxes::infrastructure::WebSocketGatewayProbe,
                         )),
                     ),
                 },
@@ -774,7 +774,7 @@ pub(super) async fn product_state(
                     ))
                 })?;
                 #[cfg(unix)]
-                nessa_gateway::cloud_boxes::infrastructure::bind_box_homes(
+                nessa_gateway_machines::cloud_boxes::infrastructure::bind_box_homes(
                     &built.service,
                     &cloud_boxes_service,
                 );

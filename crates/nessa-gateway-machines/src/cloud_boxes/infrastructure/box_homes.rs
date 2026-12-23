@@ -1,7 +1,7 @@
-use crate::conversation::application::{
+use nessa_conversation::application::{
     ConversationError, ConversationFuture, ConversationService, HomeBoxHold, HomeBoxes,
 };
-use crate::conversation::domain::PlaceBox;
+use nessa_conversation::domain::PlaceBox;
 use crate::workspaces::application::{BoxFuture, BoxHomes, CloudBoxes};
 use crate::workspaces::domain::{CloudBoxError, CloudBoxId};
 use std::sync::{Arc, Weak};

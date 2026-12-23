@@ -256,7 +256,7 @@ impl Provider for Agent37Provider {
         admitted: &Admitted,
     ) -> Result<Arc<dyn WorkspaceRuntime>, Failure> {
         let account = agent37(account)?;
-        let deadline = crate::timer::clock::now() + CONNECT_BUDGET;
+        let deadline = nessa_timer::clock::now() + CONNECT_BUDGET;
         self.machines(account)?
             .ready(vm, &admission(release(admitted)?)?)
             .await

@@ -780,7 +780,7 @@ Design: [peer gateways](design/auth/peer-gateways.md#the-dialing-side),
 [reading a peer](design/auth/peer-gateways.md#reading-a-peer).
 
 What a machine has (`MachineProbe`, its CPU, memory, disks and GPU) is read by
-`nessa-gateway/src/devices/infrastructure/machine.rs` for `devices.list`. The
+`nessa-gateway-machines/src/devices/infrastructure/machine.rs` for `devices.list`. The
 environment role this binary once had (`nessa env serve`, `env dial`, `env
 grant`, its lease protocol and host installer) is retired: every gateway runs
 only its own agents ([ADR 1417](adr/todo/1417-gateways-everywhere.md)).
@@ -1194,7 +1194,7 @@ its chart and model are [Carry one request through the gateway](state/services/g
 | `crates/nessa-gateway-frame-core` | With no I/O: whether a failed end may say that nothing happened |
 | `crates/nessa-gateway-frame` | `Caller`, `Handle`, `Routes`, `Lanes` and the order a request goes through them. Its `testing` module, behind `test-support`, has the stand-ins for a handler test |
 | `crates/nessa-gateway-people` | Handlers for groups, people, credentials, organizations and shares |
-| `crates/nessa-gateway-machines` | Handlers for devices, cloud boxes, agent accounts, model keys, budgets and usage |
+| `crates/nessa-gateway-machines` | `devices` (this computer, as `devices.list` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets) and `agent_warm_up` (an agent's first launch). Its handlers are still in `nessa-gateway/src/product`; they come here one file at a time, with agent accounts, model keys, budgets and usage |
 | `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice |
 | `crates/nessa-gateway-work` | Handlers for artifacts, issues, providers, webhooks and plugins |
 | `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews |
@@ -1210,7 +1210,9 @@ again and asks Cedar, once for each request. `Wire` makes the message. `Ends`
 keeps the record of how a request ended.
 
 `nessa-server` puts an area together and hands its `Routes` to `nessa-gateway`,
-which never names an area. An area holds only the ports it uses and never depends
+which never names an area's handlers. Until a file's handlers have moved, they
+name the area's use cases, listed as `toRemove` in
+`scripts/architecture/crate-layers.json`. An area holds only the ports it uses and never depends
 on another area. It decodes nothing, limits nothing and asks no policy: the way
 in did that before a handler runs. An area crate with nothing in it yet is waiting for its methods, which `nessa-gateway`
 still answers.
@@ -1448,7 +1450,7 @@ with it when the barrel's components cannot be resolved.
 
 ## Agent runtime warm-up
 
-`crates/nessa-gateway/src/agent_warm_up/` owns the one-time preparation of the
+`crates/nessa-gateway-machines/src/agent_warm_up/` owns the one-time preparation of the
 configured agent runtime: which runtime is being prepared (domain), running it
 through one open and close and committing that evidence (application), and the
 completion record and audit files in the data directory (infrastructure). It is
@@ -1464,7 +1466,7 @@ the two contexts do not depend on each other. Composition coordinates one
 automatic OpenCode run at a time: released failures may be retried, while
 unconfirmed cleanup retains its owner and fences another automatic launch. The
 conversation's freshly resolved provider always supplies the authoritative
-request result. Tests live under `crates/nessa-gateway/tests/agent_warm_up/` and
+request result. Tests live under `crates/nessa-gateway-machines/tests/agent_warm_up/` and
 the composition seam under `crates/nessa-server/tests/composition/`.
 
 ## CI test execution
@@ -3230,7 +3232,7 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 
 ## Channel workspaces
 
-`crates/nessa-conversation/src/workspaces/` owns Boat connection settings and VM
+`crates/nessa-gateway-machines/src/workspaces/` owns Boat connection settings and VM
 allocation receipts: `domain` contains values and failures; `application` orders
 allocation through Settings, Assignments, Provider and RecoveryAudit ports in
 `application/workspaces.rs`; `infrastructure`

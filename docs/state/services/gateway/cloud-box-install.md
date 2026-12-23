@@ -9,9 +9,9 @@ summary: "A new Cloud Box starts from the plain workspace image. The gateway
   complete tree, before the box's gateway starts."
 parent: "gateway"
 sources:
-  - "crates/nessa-conversation/src/workspaces/infrastructure/box_release.rs"
-  - "crates/nessa-conversation/src/workspaces/infrastructure/cloud_boxes.rs"
-  - "crates/nessa-conversation/src/workspaces/infrastructure/local_box_host.rs"
+  - "crates/nessa-gateway-machines/src/workspaces/infrastructure/box_release.rs"
+  - "crates/nessa-gateway-machines/src/workspaces/infrastructure/cloud_boxes.rs"
+  - "crates/nessa-gateway-machines/src/workspaces/infrastructure/local_box_host.rs"
   - "docs/guides/headless-gateway/install-cloud-box"
   - "docs/guides/headless-gateway/nessa-gateway-bootstrap"
 diagramLinks: {}

@@ -4,8 +4,8 @@
 //! (`nessa_local_storage::PrivateDirectory`).
 
 use super::box_release::{BoxRelease, BoxReleases};
-use crate::domain::VmLifetime;
-use crate::timer::clock;
+use nessa_conversation::domain::VmLifetime;
+use nessa_timer::clock;
 use crate::workspaces::{
     application::{
         BoxFuture, BoxGateway, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxProvider, CloudBoxStore,

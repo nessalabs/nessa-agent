@@ -100,7 +100,7 @@ fn spec() -> VmSpec {
     )
     .new_vm(
         None,
-        crate::domain::VmLifetime::from_seconds(Some(3600)).unwrap(),
+        nessa_conversation::domain::VmLifetime::from_seconds(Some(3600)).unwrap(),
     )
 }
 
@@ -257,7 +257,7 @@ async fn agent37_live_a_thread_vm_is_made_connected_stopped_and_deleted() {
     let account = connection.account();
     let spec = connection.new_vm(
         None,
-        crate::domain::VmLifetime::from_seconds(Some(900)).unwrap(),
+        nessa_conversation::domain::VmLifetime::from_seconds(Some(900)).unwrap(),
     );
     provider.validate(&account, &spec).await.unwrap();
     let thread = uuid::Uuid::new_v4().to_string();

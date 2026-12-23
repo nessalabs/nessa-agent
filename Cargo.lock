@@ -4531,7 +4531,6 @@ name = "nessa-conversation"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "axum",
  "base64 0.22.1",
  "cedar-policy",
  "dunce",
@@ -4542,7 +4541,6 @@ dependencies = [
  "image",
  "libc",
  "memchr",
- "minisign-verify",
  "nessa-agent-launch",
  "nessa-artifacts",
  "nessa-attachments",
@@ -4568,10 +4566,8 @@ dependencies = [
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
- "nessa-vault",
  "regex",
  "reqwest 0.13.4",
- "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -4583,7 +4579,6 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
- "workspace_sdk",
  "zeroize",
 ]
 
@@ -4842,6 +4837,7 @@ dependencies = [
  "nessa-gateway-endpoint",
  "nessa-gateway-follows",
  "nessa-gateway-frame",
+ "nessa-gateway-machines",
  "nessa-host-core",
  "nessa-hpke",
  "nessa-https-archives",
@@ -4888,7 +4884,6 @@ dependencies = [
  "shepherd",
  "socket2",
  "subtle",
- "sysinfo",
  "tar",
  "tempfile",
  "time",
@@ -4964,6 +4959,37 @@ version = "0.1.0"
 [[package]]
 name = "nessa-gateway-machines"
 version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "getrandom 0.3.4",
+ "libc",
+ "minisign-verify",
+ "nessa-auth",
+ "nessa-conversation",
+ "nessa-local-storage",
+ "nessa-protocol",
+ "nessa-sdk",
+ "nessa-telemetry",
+ "nessa-timer",
+ "nessa-vault",
+ "reqwest 0.13.4",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sysinfo",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "uuid",
+ "workspace_sdk",
+ "zeroize",
+]
 
 [[package]]
 name = "nessa-gateway-people"

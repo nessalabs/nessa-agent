@@ -45,8 +45,6 @@ pub mod limit_log;
 pub mod mcp_servers;
 pub mod settings;
 pub mod timer;
-#[cfg(unix)]
-pub mod workspaces;
 
 #[cfg(any(test, feature = "test-support"))]
 #[path = "../tests/conversation/support.rs"]

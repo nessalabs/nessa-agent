@@ -169,7 +169,7 @@ impl Provider for BoatProvider {
     ) -> Result<Arc<dyn WorkspaceRuntime>, Failure> {
         let account = boat(account)?;
         let admission = boat_admission(admission)?;
-        let deadline = crate::timer::clock::now() + CONNECT_BUDGET;
+        let deadline = nessa_timer::clock::now() + CONNECT_BUDGET;
         let machines = self.machines(account)?;
         machines
             .ready(&spec(made, None)?, vm, &identity_to(admission)?)

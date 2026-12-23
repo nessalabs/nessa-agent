@@ -4792,7 +4792,7 @@ pub use route_fixture::HostProductFixture;
 /// one always fits (`a_page_of_the_largest_reports_fits_one_frame`).
 /// `devices.list`'s answer, in the protocol's words.
 fn device_list(
-    list: crate::devices::application::DeviceList,
+    list: nessa_gateway_machines::devices::application::DeviceList,
 ) -> nessa_protocol::product::generated::DevicesListResult {
     use nessa_protocol::product::generated::{DeviceDisk, DeviceMachine, DevicesListResult};
     let machine = |report: nessa_protocol::lease::MachineReport| DeviceMachine {
@@ -7126,7 +7126,7 @@ mod tests {
     /// under `server.read`; a gateway that lists no devices says so.
     #[tokio::test]
     async fn devices_list_names_the_hub() {
-        use crate::devices::application::{Devices, MachineProbe};
+        use nessa_gateway_machines::devices::application::{Devices, MachineProbe};
         use nessa_protocol::lease::MachineReport;
         struct Hub;
         impl MachineProbe for Hub {

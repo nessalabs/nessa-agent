@@ -150,7 +150,7 @@ impl LocalBoxHost {
             if groups.is_empty() {
                 return;
             }
-            crate::timer::clock::sleep(END_WAIT_STEP).await;
+            nessa_timer::clock::sleep(END_WAIT_STEP).await;
         }
         for pid in groups {
             tracing::warn!(pid, "a local box process outlived its stop; killing it");
@@ -340,7 +340,7 @@ impl Provider for LocalBoxHost {
             let host = self.clone();
             let vm = vm.to_owned();
             tokio::spawn(async move {
-                crate::timer::clock::sleep(SLOW_STOP).await;
+                nessa_timer::clock::sleep(SLOW_STOP).await;
                 Self::end_processes(&dir).await;
                 let _ = std::fs::write(dir.join(STOPPED), b"");
                 let _ = std::fs::remove_file(dir.join(STOPPING));

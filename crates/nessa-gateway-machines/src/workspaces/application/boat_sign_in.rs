@@ -249,7 +249,7 @@ impl BoatSignIn {
                 &state,
                 &verifier,
                 &commit,
-                crate::timer::clock::now() + deadline,
+                nessa_timer::clock::now() + deadline,
             )
             .await;
             let mut attempt = lock(&shared);
@@ -539,7 +539,7 @@ fn random_text(bytes: usize) -> Result<String, Failure> {
 }
 
 fn now_ms() -> u64 {
-    crate::timer::clock::wall_now()
+    nessa_timer::clock::wall_now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX))
         .unwrap_or(0)
