@@ -47,6 +47,14 @@ describe("WireSession", () => {
       expect(configuredSettled).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(1_001)
       expect(configuredSettled).toHaveBeenCalledOnce()
+
+      const endless = new WireSession(socket, { requestTimeoutMs: 25 })
+      const endlessSettled = vi.fn()
+      void endless
+        .request("conversation.create", {}, { atLeastMs: 2 ** 40 })
+        .catch(endlessSettled)
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(endlessSettled).not.toHaveBeenCalled()
     } finally {
       vi.useRealTimers()
     }
