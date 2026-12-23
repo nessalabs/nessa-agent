@@ -202,6 +202,21 @@ no area sets up fails the test that composes a real server.
   registration, a guest session, an offer or a withdrawal whose save failed says
   that it may have happened. A refused guest session says that nothing happened,
   which is said of the session: that it was asked is recorded.
+- `org.link` and `org.unlink`: when the link couldn't be read or saved, the answer
+  says that it may have happened, and visits from this gateway look at the link
+  again.
+- `guest.key`, `guest.dial` and `guest.hangUp`: a refusal says that nothing happened,
+  which is said of the call: visits of a link that is gone still end. `guest.refresh`
+  stays with the visitor's own session.
+- `org.unlink`, `org.linkStatus` and `guest.key` take no params, and now refuse any as
+  `invalid_request`.
+- `credential.*` and `browser.loginCode`: params that can't be read are refused as
+  `invalid_request` before a missing store is, and a gateway without a store answers
+  `credential_store_unavailable`, also where it used to say `internal_error`. A
+  webhook credential that was issued but whose webhook couldn't be set up is
+  refused as `credential_store_unavailable`, and the answer says that it may have
+  happened. A refused `credential.revoke` that took back a waiting login code says
+  so too.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review

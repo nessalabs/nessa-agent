@@ -6547,6 +6547,36 @@ pub struct ServerDrainResult {
     pub drained: bool,
     pub activity: ServerActivityResult,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum CredentialErrorCode {
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+    #[serde(rename = "browser_login_codes_full")]
+    BrowserLoginCodesFull,
+    #[serde(rename = "credential_capacity")]
+    CredentialCapacity,
+    #[serde(rename = "credential_conflict")]
+    CredentialConflict,
+    #[serde(rename = "credential_not_found")]
+    CredentialNotFound,
+    #[serde(rename = "credential_store_unavailable")]
+    CredentialStoreUnavailable,
+    #[serde(rename = "display_name_required")]
+    DisplayNameRequired,
+}
+impl CredentialErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::BrowserLoginCodesFull => "browser_login_codes_full",
+            Self::CredentialCapacity => "credential_capacity",
+            Self::CredentialConflict => "credential_conflict",
+            Self::CredentialNotFound => "credential_not_found",
+            Self::CredentialStoreUnavailable => "credential_store_unavailable",
+            Self::DisplayNameRequired => "display_name_required",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BrowserLoginCodeResult {
@@ -19310,7 +19340,7 @@ impl ProductMethod {
             ProductMethod::ShareOfferRevoke => true,
             ProductMethod::ShareOffers => false,
             ProductMethod::OrgLink => true,
-            ProductMethod::OrgGatewayProof => true,
+            ProductMethod::OrgGatewayProof => false,
             ProductMethod::OrgUnlink => true,
             ProductMethod::EnterpriseStatus => false,
             ProductMethod::EnterpriseLeave => true,
@@ -19336,7 +19366,7 @@ impl ProductMethod {
             ProductMethod::DirectoryTeams => false,
             ProductMethod::OrgLinkStatus => false,
             ProductMethod::GuestRefresh => true,
-            ProductMethod::GuestKey => true,
+            ProductMethod::GuestKey => false,
             ProductMethod::GuestDial => true,
             ProductMethod::GuestHangUp => true,
             ProductMethod::VisitorStatement => true,
@@ -19920,6 +19950,7 @@ impl ProductMethod {
 
     pub const fn answered_within(self) -> TimeLimit {
         match self {
+            ProductMethod::CredentialIssue => TimeLimit::Always(Duration::from_millis(40000)),
             ProductMethod::ConversationCreate => {
                 TimeLimit::With(&["channelId", "environment"], Duration::from_millis(363000))
             }

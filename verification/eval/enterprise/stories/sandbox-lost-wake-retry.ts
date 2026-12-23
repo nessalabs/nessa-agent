@@ -1,9 +1,20 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { gateway, mock, story, systemProcesses, waitFor } from "../../src/index.ts"
 import { prepareSandboxGateway } from "../sandbox-gateway.ts"
 
 const WAKE_MS = 3_000
 const LATE_S = 8
+
+type SandboxEvent = {
+  readonly event: string
+  readonly details?: {
+    readonly conversation?: string
+    readonly machine?: number
+    readonly failure?: string
+  }
+}
 
 export default story(
   {
@@ -122,6 +133,25 @@ export default story(
       const completedTurns = after.messages.filter((each) => each.status === "completed")
       assert.equal(completedTurns.length, 1)
       assert.equal(stack.liveRunners().length, 1)
+
+      const told = readFileSync(join(world.server.namespace, "logs", "runs.log"), "utf8")
+        .trimEnd()
+        .split("\n")
+        .map((line) => JSON.parse(line) as SandboxEvent)
+        .filter(
+          ({ event, details }) =>
+            details?.conversation === conversationId &&
+            ["sandbox.wake_requested", "sandbox.wake_failed", "sandbox.awake"].includes(
+              event,
+            ),
+        )
+        .map(({ event, details }) => [event, details?.machine, details?.failure])
+      assert.deepEqual(told, [
+        ["sandbox.wake_requested", 1, undefined],
+        ["sandbox.wake_failed", 1, "timed_out"],
+        ["sandbox.wake_requested", 2, undefined],
+        ["sandbox.awake", 2, undefined],
+      ])
     } finally {
       for (const proc of processes.left({
         tag: "eval-sandbox-late-sweep",
