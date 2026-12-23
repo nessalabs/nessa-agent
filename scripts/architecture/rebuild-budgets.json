@@ -62,7 +62,7 @@
   {
     "edit": "a machines handler",
     "crate": "nessa-gateway-machines",
-    "most": 245000,
+    "most": 210000,
     "goal": {
       "crate": "nessa-gateway-machines",
       "most": 70000,
