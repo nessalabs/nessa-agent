@@ -1,5 +1,5 @@
 import type { LinkPreview } from "../../browser/model/link-preview"
-import type { AgentRuntimeStatus } from "@nessa/client"
+import type { AgentRuntimeStatus } from "@nessa/client/internal"
 import type { HeldRuntimes } from "../model/agent-runtimes"
 import type { PlaceSwitch } from "../model/project-place"
 import { agentForProvider, type ComposerModel } from "../../model/composer-options"

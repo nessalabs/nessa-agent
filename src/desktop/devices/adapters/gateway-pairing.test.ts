@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest"
-import { NessaClient, type PairingApi } from "@nessa/client"
+import { NessaClient, type PairingApi } from "@nessa/client/internal"
 import { gatewayInvitation, gatewayPairing } from "./gateway-pairing"
 
 const identity = { gatewayId: "gateway", organizationId: "org", audienceId: "gateway" }

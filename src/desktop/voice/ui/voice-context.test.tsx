@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { VoiceCall } from "@nessa/client"
+import type { VoiceCall } from "@nessa/client/internal"
 import {
   TransportRefused,
   VoiceStartRefused,

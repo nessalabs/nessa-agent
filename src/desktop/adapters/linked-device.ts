@@ -10,7 +10,7 @@
  * share to it is admitted stays the gateway's to say
  * (`share_target_not_paired`); this only decides what is offered.
  */
-import type { CredentialMetadata } from "@nessa/client"
+import type { CredentialMetadata } from "@nessa/client/internal"
 import { isOutsidePrincipal } from "../installed-apps/model/outside-keys"
 import type { LinkedDevice } from "../model/linked-device"
 

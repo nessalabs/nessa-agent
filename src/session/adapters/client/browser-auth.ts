@@ -4,7 +4,7 @@ import {
   type NessaClient,
   type Stage,
   type SurfaceKind,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { connectDevSession, type EstablishedDevSession } from "./dev-session"
 const pendingKey = "nessa.browser.logout-pending"
 type StoragePort = Pick<Storage, "getItem" | "setItem" | "removeItem">

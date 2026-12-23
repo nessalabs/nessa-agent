@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react"
-import { conversationLeasePlace } from "@nessa/client"
+import { conversationLeasePlace } from "@nessa/client/internal"
 import { Button } from "@nessa-ui/react/button"
 import { GroupHeader } from "@nessa-ui/react/group-header"
 import { formatFileSize } from "@nessa-ui/react/file-preview"

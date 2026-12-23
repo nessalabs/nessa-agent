@@ -1,4 +1,4 @@
-import { NessaRpcError, type ArtifactLibraryParams } from "@nessa/client"
+import { NessaRpcError, type ArtifactLibraryParams } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { LibraryRefused, type LibraryAsk } from "../../model/artifact-library"
 import { artifactIn } from "../../model/artifacts"

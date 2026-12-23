@@ -37,7 +37,7 @@ export function defaultPeople(
 }
 
 let tsxLoader: Promise<void> | undefined
-let clientPackage: Promise<typeof import("@nessa/client")> | undefined
+let clientPackage: Promise<typeof import("@nessa/client/internal")> | undefined
 type ProductShapes =
   typeof import("../../../packages/nessa-client/src/protocol/product-shape.ts") &
     Pick<
@@ -58,7 +58,7 @@ function registerTsx(): Promise<void> {
 }
 
 export async function loadClient() {
-  clientPackage ??= registerTsx().then(() => import("@nessa/client"))
+  clientPackage ??= registerTsx().then(() => import("@nessa/client/internal"))
   return clientPackage
 }
 

@@ -5,7 +5,7 @@ import {
   pageTokensCss,
   pageTokensStyleId,
   type PageHostContext,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { appDocument, cspPolicy } from "../model/csp"
 import { underCover } from "../../../ui/cover"
 import { copyJson, refuseFor } from "../model/json-rpc"

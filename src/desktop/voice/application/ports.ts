@@ -8,7 +8,7 @@ import type {
   VoiceReadArguments,
   VoiceReadTool,
   VoiceTransport,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 
 /** One realtime event, in OpenAI's realtime vocabulary, either way. */
 export type RealtimeEvent = { readonly type: string } & Record<string, unknown>

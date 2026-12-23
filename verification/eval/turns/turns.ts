@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import type { ConversationView } from "@nessa/client"
+import type { ConversationView } from "@nessa/client/internal"
 import type { Locator } from "playwright"
 import { waitFor, type PersonClient } from "../src/index.ts"
 

@@ -4,7 +4,7 @@ import {
   type IssueApi,
   type IssueSlotCall,
   type SubscriptionApi,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   channelIdFrom,
   gatewayChannelRef,

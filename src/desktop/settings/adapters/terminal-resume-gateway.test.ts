@@ -1,4 +1,4 @@
-import { NessaRpcError } from "@nessa/client"
+import { NessaRpcError } from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import { RuleRefused } from "../model/terminal-resume"
 import { terminalResumeGateway } from "./terminal-resume-gateway"

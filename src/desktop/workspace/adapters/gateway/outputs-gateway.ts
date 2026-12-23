@@ -1,4 +1,4 @@
-import { NessaRpcError, type ArtifactsApi } from "@nessa/client"
+import { NessaRpcError, type ArtifactsApi } from "@nessa/client/internal"
 import type { PublishedOutputs } from "../../application/ports"
 import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
 

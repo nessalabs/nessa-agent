@@ -16,6 +16,10 @@
     "./page": {
       "types": "./src/entrances/page.ts",
       "import": "./src/entrances/page.ts"
+    },
+    "./internal": {
+      "types": "./src/entrances/internal.ts",
+      "import": "./src/entrances/internal.ts"
     }
   },
   "scripts": {

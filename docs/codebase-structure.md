@@ -2671,16 +2671,17 @@ resource body only for a `200`, cut off one byte past `maxBytes`. The caller of 
 port decides what either means. After an abort, the ticket may
 or may not be spent. A ticket is a secret and is never logged.
 
-The client has three entrances. `entrances/session.ts` puts a connected session
+The client has four entrances. `entrances/session.ts` puts a connected session
 together for the first two, and `entrances/connected-client.ts` makes from it what
-`connect` answers and the class both extend. Each has its own `connect`,
-`NessaClient` and guest reach, so nothing in one connects through the other.
+`connect` answers and the class both extend. Each has its own `connect` and
+`NessaClient`, so nothing in one connects through the other.
 
 | Import | File | For |
 | --- | --- | --- |
-| `@nessa/client` | `index.ts`, `entrances/nessa-client.ts` | Our windows and any other host. Reads no files. Needs a credential, or a source for one, and a URL outside `dev`. In `dev` the URL falls back to `defaultUrl` |
+| `@nessa/client` | `index.ts`, `entrances/nessa-client.ts` | Programs outside Nessa, in any host: connecting, the groups, the contract's types and the errors. Reads no files. Needs a credential, or a source for one, and a URL outside `dev`. In `dev` the URL falls back to `defaultUrl` |
 | `@nessa/client/node` | `entrances/node.ts` | Node: the same, and it finds the local gateway and its credential file. A plugin's own server gets this one as `@nessa/client` (`scripts/desktop/app-client-bundle.mjs`) |
 | `@nessa/client/page` | `entrances/page.ts`, `entrances/page-client.ts` | A plugin's page. It speaks to its window only, has no socket, and stays under a size limit |
+| `@nessa/client/internal` | `entrances/internal.ts`, `entrances/guest-reach.ts` | Our own apps in `src/` and the evaluation suite, which import nothing else. All of `@nessa/client`, and the parts we don't promise to others: the old API objects' types, limits, guest reach and hosted sign-in. `scripts/eslint/client-entrance.mjs` holds each side to its entrance |
 
 `NessaClient.defaultUrl` uses port 7421, the `dev` port in
 `protocol/defaults/gateway-ports.json`. An installed Nessa owns 7420.

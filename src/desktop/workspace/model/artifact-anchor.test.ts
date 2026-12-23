@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { artifactBounds } from "@nessa/client"
+import { artifactBounds } from "@nessa/client/internal"
 import { anchorOfSpan, spanOfAnchor } from "./artifact-anchor"
 
 const plan =

@@ -1,4 +1,4 @@
-import { executionTargets, prepareSubmission } from "@nessa/client"
+import { executionTargets, prepareSubmission } from "@nessa/client/internal"
 import { AttachmentResource } from "../../model"
 /**
  * What `sendDraft` does with a draft that holds files, and how a file gets from

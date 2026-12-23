@@ -1,4 +1,4 @@
-import { questionTargets, type QuestionTarget } from "@nessa/client"
+import { questionTargets, type QuestionTarget } from "@nessa/client/internal"
 import { useState } from "react"
 import { questionAnswerReady, questionChoices, type Conversation } from "../model"
 import { controlConversation, refollowConversation } from "../adapters/store/slice"

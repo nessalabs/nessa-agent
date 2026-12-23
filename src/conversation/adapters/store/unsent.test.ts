@@ -1,4 +1,4 @@
-import { prepareSubmission } from "@nessa/client"
+import { prepareSubmission } from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
@@ -22,7 +22,7 @@ import {
   NessaConversationMutationError,
   NessaRpcError,
   type NessaClient,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { conversationNotice } from "../../ui/notification"
 
 it("a failed creation cannot make an unattempted message admission uncertain", async () => {

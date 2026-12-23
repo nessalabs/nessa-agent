@@ -10,7 +10,7 @@ import {
   type VoiceApi,
   type VoiceCall,
   type VoiceRefusalCode as VoiceRefusal,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   VoiceStartRefused,
   type VoiceFix,

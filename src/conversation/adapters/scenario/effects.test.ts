@@ -1,4 +1,4 @@
-import { prepareSubmission } from "@nessa/client"
+import { prepareSubmission } from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import {
   ConversationReadFailedError,

@@ -12,7 +12,7 @@ import {
   productBounds,
   type OrgApi,
   type ShareApi,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 
 export interface MacClient {
   readonly org: Pick<OrgApi, "linkStatus" | "link" | "unlink" | "gatewayProof">

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaRequestTooLargeError, NessaRpcError } from "@nessa/client"
+import { NessaRequestTooLargeError, NessaRpcError } from "@nessa/client/internal"
 import { appSessions, type AppSessionClient, type AppSessions } from "./app-sessions"
 import { pendingLimit } from "../../widgets/app/application/bridge"
 import { retainedBytesLimit } from "../model/frame-bridge"

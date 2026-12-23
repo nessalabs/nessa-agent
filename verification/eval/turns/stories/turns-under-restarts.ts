@@ -1,4 +1,4 @@
-import type { ConversationView } from "@nessa/client"
+import type { ConversationView } from "@nessa/client/internal"
 import type { Action, CheckContext, Invariant, RecordSnapshot } from "../../src/api.ts"
 import { gateway, mock, modelRun, nessaClient, waitFor } from "../../src/index.ts"
 import { CONVERSATION_VIEWS, conversationRecords } from "../records/conversations.ts"

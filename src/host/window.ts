@@ -485,7 +485,7 @@ export async function flushCompositor() {
 
 /** Stage-scoped shortcuts cache (or null outside Tauri — use bundled defaults). */
 export async function loadShortcuts(): Promise<
-  import("@nessa/client").ShortcutsDocument | null
+  import("@nessa/client/internal").ShortcutsDocument | null
 > {
   if (!inTauri) return null
   const { invoke } = await import("@tauri-apps/api/core")
@@ -494,7 +494,7 @@ export async function loadShortcuts(): Promise<
 
 /** Persist configured shortcuts and re-register global summon on the host. */
 export async function applyShortcuts(
-  document: import("@nessa/client").ShortcutsDocument,
+  document: import("@nessa/client/internal").ShortcutsDocument,
 ): Promise<void> {
   if (!inTauri) return
   const { invoke } = await import("@tauri-apps/api/core")

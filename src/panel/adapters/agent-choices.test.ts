@@ -4,7 +4,7 @@ import {
   type AgentsListResult,
   type FollowOptions,
   type NessaClient,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { FakeFollowGateway } from "../../../packages/nessa-client/src/ports/follow-link-fake"
 import { followAgentChoices } from "./agent-choices"
 

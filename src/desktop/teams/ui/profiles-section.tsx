@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef } from "react"
-import { teamRefusal } from "@nessa/client"
+import { teamRefusal } from "@nessa/client/internal"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Input } from "@nessa-ui/react/input"

@@ -16,7 +16,8 @@ export default story(
     world: { gateway: gateway.local(), agents: { kiro: mock.kiro() } },
   },
   async ({ world, people, abort }) => {
-    const { asImageAttachment, permissionTargets } = await import("@nessa/client")
+    const { asImageAttachment, permissionTargets } =
+      await import("@nessa/client/internal")
     const client = await people.owner.app()
     const kiro = world.agent("kiro")
     const { conversationId } = await client.conversation.create({
