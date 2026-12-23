@@ -915,7 +915,7 @@ impl CloudLimitName {
         }
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CloudLimitDetails {
     pub limit: CloudLimitName,
@@ -928,7 +928,7 @@ pub struct CloudLimitDetails {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resets_at: Option<u64>,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PublishingPausedDetails {
     pub for_everyone: bool,
