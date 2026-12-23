@@ -3084,6 +3084,13 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   `nessa-server/src/composition/account_key.rs` composes it. Rules:
   [account-key-connection.md](../design/features/gateway/account-key-connection.md).
 
+## Following changes
+
+- `crates/nessa-gateway-follows`: the one engine that tells a caller what changes, and
+  `Followed`, the port a thing implements to be followed. `contract_tests.rs` holds the
+  tests every such thing passes. Rules: [following.md](../design/features/gateway/following.md).
+- `packages/nessa-client/src/application/following.ts` is the caller's side of it.
+
 ## Publishing pages
 
 - `crates/nessa-publish-core`: the decisions of a publish and the bounds of a page's

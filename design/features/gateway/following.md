@@ -143,14 +143,20 @@ or not at all, and such a check would miss the loss of the newest one.
 ```rust
 #[async_trait]
 pub trait Followed: Send {
-    type Change: Serialize + Send;
+    type Caller;
+    type Change: Serialize;
     async fn changed(&mut self) -> Woken;
-    async fn read(&mut self, caller: &Caller, after: Option<&Place>) -> Result<Read<Self::Change>, NotRead>;
+    async fn read(&mut self, caller: &Self::Caller, after: Option<&Place>) -> Result<Read<Self::Change>, NotRead>;
 }
 ```
 
+This port and the engine are the crate `nessa-gateway-follows`. It names no socket, store
+or method. `Access` asks who may read, and `Writer` writes a frame and says whether it did.
+
 `read` answers parts: for each the change, its place, `whole` and `more`. With them comes
 `look_again`, a time until the next read for facts nobody announces, a minute at most.
+When the last part has `more`,
+it has a place, and the next read goes on from there at once.
 A picture or a fact without a place that equals the last one written is not sent again. A read may also renew
 what the source watches, as the list does when a person joins a group.
 
@@ -269,6 +275,30 @@ retires the page and its model, or cuts them down to what is left.
 - **FOLLOW-013**: The loop leaves nothing and never hangs when the connection misbehaves: an open that ends before it returns, a call that throws, a stop that brings other news, late frames of an earlier open, or a connection that is gone for good, whose reason is thrown after what waited.
   Required scenarios: ends-at-once, gone-for-good, throws, clock-throws, refused-unwatch-throws, lost-by-stopping, stop-leaves-again, late-frames
   Tier: pr
+- **FOLLOW-014**: A follow gets a start and then each change, each with its place, and one answer at once when nothing changed.
+  Required scenarios: a-start-then-each-change, a-first-answer-without-changes
+  Tier: pr
+- **FOLLOW-015**: Only a place this gateway gave counts. One from before a restore gets a fresh start.
+  Required scenarios: only-places-this-gateway-gave-count, a-place-of-the-gateway-before-a-restore
+  Tier: pr
+- **FOLLOW-016**: Every source passes one set of tests: a change during a read wakes it, it goes on from each place it gave, and a foreign place, a replaced store or another reach starts afresh.
+  Required scenarios: fake-log, fake-picture
+  Tier: pr
+- **FOLLOW-017**: A picture or a fact is told when it differs from the last one, and every fact again with a fresh start.
+  Required scenarios: facts-and-pictures-are-told-when-they-change, a-fresh-start-tells-every-fact-again
+  Tier: pr
+- **FOLLOW-018**: Whatever stops a follow is said to its caller: a closed or failing source, a read or a write that takes too long, a change that fits no frame, and a source that panics.
+  Required scenarios: how-a-follow-ends
+  Tier: pr
+- **FOLLOW-019**: A quiet follow asks each minute whether its caller may still read, without reading. It reads again when the source asked for that, and gathers changes before one read when the source wants it.
+  Required scenarios: a-quiet-follow-notices-ended-access-within-a-minute, reads-again-when-the-source-asks-for-it, gathers-changes-before-one-read
+  Tier: pr
+- **FOLLOW-020**: A connection has 64 follows and four reads at once. An id is used by one open follow, a stop or an ending frees its place, and all of them end with the connection.
+  Required scenarios: a-stop-frees-its-place-and-follows-stay-apart, a-follow-that-ended-frees-its-place, a-closed-connection-opens-nothing, four-reads-at-once
+  Tier: pr
+- **FOLLOW-021**: In every order of changes, ended access and a lost frame around each step of a read, the caller gets no gap, no repeat and nothing from after its access ended, and ends with the newest change or an ending.
+  Required scenarios: any-order-of-changes-refusals-and-lost-frames
+  Tier: pr
 
 The model's own runs are replayed on the same code in `scripts/state-docs/replays/follow.mjs`.
 
@@ -280,9 +310,7 @@ The rules below get their numbers with the code that proves them.
 | Comes with | Rule | Check |
 |---|---|---|
 | Client | The real connection passes the same tests as the fake: frames in order, also before the answer, one time limit for an open, and a stop that frees its place | Shared tests of `FollowLink` |
-| Gateway | The pure engine keeps the model's rules for any source | Kani, trace replay |
-| Gateway | Every source passes one set of tests: watch before read, go on from its own place, a place of another store or another reach, or newer than the newest change, starts afresh, a cut start converges, a closed source | Shared source tests, on a fake and each real one |
-| Gateway | A change too large for a frame ends the follow with `too_large` | Engine test |
+| Gateway | Each real source passes `log_contract` or `picture_contract` | With each source |
 | Gateway | A copy is restored while a follower is connected, the follower takes a change, and the same copy is restored again: a fresh start each time | Server test |
 | Both | Gateway restarts and cut connections while chats run: every follower ends with exactly the stored records, and never more than 16 wait | Evaluation suite, seeded |
 
