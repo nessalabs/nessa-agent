@@ -10,7 +10,7 @@
 use std::os::unix::ffi::OsStrExt;
 use std::{ffi::OsString, path::PathBuf};
 
-use nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot;
+use nessa_sdk::providers::ExecutableUseSnapshot;
 
 use super::{
     agent::{self, AgentRuntime, AgentsConfig, ValidatedKeyedPolicy},

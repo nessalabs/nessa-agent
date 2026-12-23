@@ -67,7 +67,7 @@ fn background_identity_schema_and_domain_consume_the_product_contract() {
 
 #[test]
 fn background_tools_ships_verified_sep2640_skill() {
-    use nessa_sdk::domain::mcp_skills::SkillFileUri;
+    use nessa_sdk::mcp_skills::SkillFileUri;
     let tools = BackgroundTools::new();
     let catalog = tools.skills().expect("background server ships skills");
     let entry = catalog

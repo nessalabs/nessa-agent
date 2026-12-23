@@ -41,9 +41,9 @@ use nessa_mcp_authorization::application::AuthorizationOwner;
 use nessa_mcp_authorization::infrastructure::{
     FileAuthorizationAudit, FileRecords, HttpsOAuth, LoopbackCallback, OsEntropy, SystemAuthClock,
 };
-use nessa_sdk::application::agent_execution::mcp_servers::NoAuthorization;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::{
+use nessa_sdk::mcp_servers::NoAuthorization;
+use nessa_sdk::sessions::SessionId;
+use nessa_sdk::{
     acp::sessions::{McpServerList, McpServerSource, StandInSessions, StdioMcpServer},
     clock::RuntimeClock,
     mcp::McpServers,
@@ -316,8 +316,7 @@ impl StandIns {
             .filter(|server| !server.person_credentials())
             .cloned()
             .collect();
-        let room = nessa_sdk::infrastructure::acp::sessions::MAX_MCP_SERVERS
-            .saturating_sub(built_in.len());
+        let room = nessa_sdk::acp::sessions::MAX_MCP_SERVERS.saturating_sub(built_in.len());
         let offered: Vec<_> = team.iter().collect();
         if offered.len() > room {
             tracing::warn!(

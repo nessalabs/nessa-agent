@@ -122,7 +122,7 @@ describe("agent37 api", () => {
       credential: "enroll-once",
     })
     expect(seenParams.get("cloud.boxes.ensure")).toEqual({ cloud: "boat" })
-    expect(seenOptions.get("cloud.boxes.ensure")).toEqual({ atLeastMs: 240_000 })
+    expect(seenOptions.get("cloud.boxes.ensure")).toEqual({ atLeastMs: 245_000 })
     expect(await cloud.boxes.wake(sample.boxId)).toEqual({
       boxId: sample.boxId,
       url: "wss://rotated.example.com/",
@@ -137,10 +137,10 @@ describe("agent37 api", () => {
       boxId: sample.boxId,
       deleted: true,
     })
-    expect(seenOptions.get("cloud.boxes.create")).toEqual({ atLeastMs: 240_000 })
-    expect(seenOptions.get("cloud.boxes.wake")).toEqual({ atLeastMs: 150_000 })
-    expect(seenOptions.get("cloud.boxes.sleep")).toEqual({ atLeastMs: 60_000 })
-    expect(seenOptions.get("cloud.boxes.delete")).toEqual({ atLeastMs: 60_000 })
+    expect(seenOptions.get("cloud.boxes.create")).toEqual({ atLeastMs: 245_000 })
+    expect(seenOptions.get("cloud.boxes.wake")).toEqual({ atLeastMs: 155_000 })
+    expect(seenOptions.get("cloud.boxes.sleep")).toEqual({ atLeastMs: 65_000 })
+    expect(seenOptions.get("cloud.boxes.delete")).toEqual({ atLeastMs: 65_000 })
   })
 
   it("reads a box some project starts on as in use when it is deleted", async () => {
