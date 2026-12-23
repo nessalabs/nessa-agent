@@ -1,4 +1,3 @@
-//! What an MCP App's wire commands take from the caller (#348).
 use super::{app, counted_mount, McpAppReference};
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 

@@ -32,7 +32,13 @@ fn may_have_happened(error: &McpServerSettingsError) -> bool {
         McpServerSettingsError::StorageUnavailable { applied }
         | McpServerSettingsError::AuditUnavailable { applied, .. } => *applied,
         McpServerSettingsError::AuthorizationHeld => true,
-        McpServerSettingsError::Inspect(failure) => failure.started(),
+        McpServerSettingsError::Inspect(failure) => {
+            failure.started()
+                || matches!(
+                    failure,
+                    InspectFailure::Unreachable | InspectFailure::SessionCollision
+                )
+        }
         McpServerSettingsError::Invalid(_)
         | McpServerSettingsError::ReservedName
         | McpServerSettingsError::NotFound
@@ -106,7 +112,6 @@ from_settings! {
         ),
     } never { Why::Inspect(_) }
     McpServersRemoveError {
-        Why::Invalid(problem) => Self::McpServersInvalid(problem_details(problem)),
         Why::ReservedName => Self::McpServersReservedName,
         Why::NotFound => Self::McpServersNotFound,
         Why::RevisionConflict { revision } => Self::McpServersRevisionConflict(moved(revision)),
@@ -119,7 +124,7 @@ from_settings! {
         Why::AuthorizationHeld => Self::McpServersAuthorizationHeld(
             McpServersAuthorizationHeldDetails { applied: true },
         ),
-    } never { Why::Inspect(_) }
+    } never { Why::Invalid(_) | Why::Inspect(_) }
     McpServersInspectError {
         Why::ReservedName => Self::McpServersReservedName,
         Why::NotFound => Self::McpServersNotFound,

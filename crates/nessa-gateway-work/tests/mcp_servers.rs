@@ -159,13 +159,34 @@ impl StoredServers for Scripted {
 
 struct Consent {
     begins: AuthorizeAnswer,
+    facts: ListedAuthorization,
     asked: Mutex<Vec<String>>,
 }
 
 impl Consent {
     fn beginning(begins: AuthorizeAnswer) -> Arc<Self> {
+        Self::of(
+            begins,
+            ListedAuthorization {
+                phase: "ready",
+                generation: 2,
+                token_expired: false,
+                refresh_failing: true,
+                scope_required: false,
+                remote: None,
+                domains_digest: None,
+            },
+        )
+    }
+
+    fn standing(facts: ListedAuthorization) -> Arc<Self> {
+        Self::of(AuthorizeAnswer::NotRequired, facts)
+    }
+
+    fn of(begins: AuthorizeAnswer, facts: ListedAuthorization) -> Arc<Self> {
         Arc::new(Self {
             begins,
+            facts,
             asked: Mutex::default(),
         })
     }
@@ -191,15 +212,7 @@ impl SignIns for Consent {
     }
 
     async fn stands(&self, _: Uuid) -> Option<ListedAuthorization> {
-        Some(ListedAuthorization {
-            phase: "ready",
-            generation: 2,
-            token_expired: false,
-            refresh_failing: true,
-            scope_required: false,
-            remote: None,
-            domains_digest: None,
-        })
+        Some(self.facts.clone())
     }
 }
 
@@ -350,7 +363,7 @@ async fn spec_workarea_009_a_refusal_says_whether_it_may_have_happened() {
     for (why, methods, code, happened) in [
         (
             Why::Invalid(EditProblem::Server(ServerProblem::TooMany)),
-            &edits[..],
+            &edits[..1],
             "mcp_servers_invalid",
             No,
         ),
@@ -429,13 +442,13 @@ async fn spec_workarea_009_a_refusal_says_whether_it_may_have_happened() {
             Why::Inspect(InspectFailure::Unreachable),
             &inspect[..],
             "mcp_server_unreachable",
-            No,
+            Unknown,
         ),
         (
             Why::Inspect(InspectFailure::SessionCollision),
             &inspect[..],
             "mcp_server_session_collision",
-            No,
+            Unknown,
         ),
         (
             Why::Inspect(InspectFailure::TimedOut),
@@ -491,19 +504,19 @@ async fn spec_workarea_009_a_sign_in_that_did_not_begin_says_why() {
         (
             AuthorizeAnswer::RegistrationUnsupported,
             "mcp_servers_registration_unsupported",
-            Happened::No,
+            Happened::Unknown,
         ),
         (
             AuthorizeAnswer::DiscoveryFailed,
             "mcp_servers_discovery_failed",
-            Happened::No,
+            Happened::Unknown,
         ),
         (
             AuthorizeAnswer::AuditUnavailable,
             "audit_unavailable",
-            Happened::No,
+            Happened::Unknown,
         ),
-        (AuthorizeAnswer::Busy, "mcp_servers_busy", Happened::No),
+        (AuthorizeAnswer::Busy, "mcp_servers_busy", Happened::Unknown),
         (
             AuthorizeAnswer::AuthorizationIncomplete,
             "mcp_servers_authorization_incomplete",
@@ -659,6 +672,40 @@ async fn spec_workarea_010_a_list_past_the_frame_is_refused_with_its_revision() 
                 "details": {"revision": "r".repeat(64)}})
         )
     );
+}
+
+#[tokio::test]
+async fn spec_workarea_010_a_list_that_fits_still_fits_once_its_servers_are_signed_in() {
+    let servers = |padding: usize| ServerList {
+        revision: "r".repeat(64),
+        servers: (0..8)
+            .map(|n| {
+                let long = padding / 8 + usize::from(n < padding % 8);
+                let mut remote = row(&format!("s{n}"), vec![], Some(REMOTE));
+                remote.url = Some(format!("https://a.example/{}", "u".repeat(long)));
+                remote
+            })
+            .collect(),
+    };
+    let edge = (1..MAX_PAYLOAD_BYTES as usize)
+        .collect::<Vec<_>>()
+        .partition_point(|padding| list_fits(&servers(*padding)));
+    assert!(list_fits(&servers(edge)) && !list_fits(&servers(edge + 1)));
+    let scripted = Scripted::new();
+    *scripted.list.lock().unwrap() = Ok(servers(edge));
+    let consent = Consent::standing(ListedAuthorization {
+        phase: "authorization_incomplete",
+        generation: u64::MAX,
+        token_expired: false,
+        refresh_failing: false,
+        scope_required: false,
+        remote: Some(RemoteObservation::Acknowledged),
+        domains_digest: Some("d".repeat(64)),
+    });
+    let gateway = Gateway::with(Some(scripted), Some(consent));
+    let (ok, answer) = gateway.call("mcpServers.list", json!({})).await;
+    assert!(ok, "{answer}");
+    assert_eq!(framed(&longest_id(), &answer), MAX_PAYLOAD_BYTES as usize);
 }
 
 #[tokio::test]

@@ -586,7 +586,6 @@ impl ErrorCode for McpServersSaveError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum McpServersRemoveError {
     McpServersNotConfigured,
-    McpServersInvalid(dto::McpServersInvalidDetails),
     McpServersReservedName,
     McpServersNotFound,
     McpServersRevisionConflict(dto::McpServersRevisionConflictDetails),
@@ -602,7 +601,6 @@ impl ErrorCode for McpServersRemoveError {
     fn code(&self) -> &'static str {
         match self {
             Self::McpServersNotConfigured => "mcp_servers_not_configured",
-            Self::McpServersInvalid(_) => "mcp_servers_invalid",
             Self::McpServersReservedName => "mcp_servers_reserved_name",
             Self::McpServersNotFound => "mcp_servers_not_found",
             Self::McpServersRevisionConflict(_) => "mcp_servers_revision_conflict",
@@ -617,7 +615,6 @@ impl ErrorCode for McpServersRemoveError {
     }
     fn details(&self) -> Option<Value> {
         match self {
-            Self::McpServersInvalid(details) => Some(json!(details)),
             Self::McpServersRevisionConflict(details) => Some(json!(details)),
             Self::McpServersConfigTooLarge(details) => {
                 details.as_ref().map(|details| json!(details))

@@ -13,6 +13,7 @@ use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES
 use serde::Serialize;
 
 const LONGEST_REQUEST_ID: usize = 256;
+const DOMAINS_DIGEST: usize = 64;
 
 fn past_the_frame<T: Serialize>(answer: &T) -> usize {
     let id = "\u{1}".repeat(LONGEST_REQUEST_ID);
@@ -28,7 +29,23 @@ pub(super) fn fits<T: Serialize>(answer: &T) -> bool {
 }
 
 pub fn list_fits(list: &ServerList) -> bool {
-    fits(&listed(list.clone()))
+    let mut list = listed(list.clone());
+    for server in list.servers.iter_mut().filter(|server| server.id.is_some()) {
+        server.authorization = Some(longest_sign_in());
+    }
+    fits(&list)
+}
+
+fn longest_sign_in() -> McpServerAuthorization {
+    McpServerAuthorization {
+        phase: McpAuthorizationPhase::AuthorizationIncomplete,
+        generation: u64::MAX,
+        token_expired: false,
+        refresh_failing: false,
+        scope_required: false,
+        remote_observation: Some(McpRemoteObservation::Acknowledged),
+        domains_digest: Some("d".repeat(DOMAINS_DIGEST)),
+    }
 }
 
 fn row(listed: ListedServer) -> McpServerListEntry {

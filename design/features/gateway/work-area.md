@@ -35,8 +35,8 @@ owns which crate may name which.
   Required scenarios: each-server-method, names-only, typed-inspection, went-live, the-gate-refuses
 - **WORKAREA-009**: An MCP server method refuses only with its own codes and the shared ones, and says whether the change may have happened. A gateway that manages no servers says so. Only a remote server at the listed revision is signed in or out.
   Required scenarios: whether-it-may-have-happened, nothing-to-manage, a-sign-in-that-did-not-begin, which-server
-- **WORKAREA-010**: An answer fits one frame for the longest request id. An inspection drops tools from the end and says so. A list is refused with its revision, so that a remove still works, and a save whose list would not fit is refused before it is written.
-  Required scenarios: drops-tools, whole-up-to-the-last-byte, a-list-past-the-frame, a-remove-recovers
+- **WORKAREA-010**: An answer fits one frame for the longest request id. An inspection drops tools from the end and says so. A list is refused with its revision, so that a remove still works, and a save whose list would not fit with every remote server signed in is refused before it is written.
+  Required scenarios: drops-tools, whole-up-to-the-last-byte, a-list-past-the-frame, once-signed-in, a-remove-recovers
 
 ## Plan
 

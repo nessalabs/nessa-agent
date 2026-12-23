@@ -98,10 +98,10 @@ fn began(
                 ..status("ready")
             })
         }
-        AuthorizeAnswer::AuthorizationIncomplete => {
-            return Err(Refused::Unknown(Because::McpServersAuthorizationIncomplete))
+        AuthorizeAnswer::StoreUnavailable => {
+            return Err(Refused::Because(Because::McpServersStoreUnavailable))
         }
-        AuthorizeAnswer::StoreUnavailable => Because::McpServersStoreUnavailable,
+        AuthorizeAnswer::AuthorizationIncomplete => Because::McpServersAuthorizationIncomplete,
         AuthorizeAnswer::RegistrationUnsupported => Because::McpServersRegistrationUnsupported,
         AuthorizeAnswer::DiscoveryFailed => Because::McpServersDiscoveryFailed,
         AuthorizeAnswer::AuditUnavailable => {
@@ -112,7 +112,7 @@ fn began(
         }
         AuthorizeAnswer::Busy => Because::McpServersBusy,
     };
-    Err(Refused::Because(because))
+    Err(Refused::Unknown(because))
 }
 
 #[async_trait]

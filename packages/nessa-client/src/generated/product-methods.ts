@@ -1164,7 +1164,6 @@ export interface ProductMethods {
     result: McpServersWriteResult
     errors:
       | "mcp_servers_not_configured"
-      | "mcp_servers_invalid"
       | "mcp_servers_reserved_name"
       | "mcp_servers_not_found"
       | "mcp_servers_revision_conflict"

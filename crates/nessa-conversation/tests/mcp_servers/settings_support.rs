@@ -403,9 +403,6 @@ pub fn settings_through(
 /// past it is cheap to build.
 const CONFIG_LIMIT: usize = 4096;
 
-/// [`settings_for`] over a store bounded as the gateway's is (64 KiB), so
-/// a stored list can outgrow a frame
-/// (`w1_a_save_whose_list_would_not_fit_is_refused_and_a_remove_recovers`).
 #[cfg(unix)]
 pub fn settings_at_full_size(
     files: Arc<MemoryFiles>,
@@ -424,9 +421,6 @@ pub fn settings_at_full_size(
     )
 }
 
-/// Whether a list fits one wire frame is the product route's question
-/// (`product::mcp_servers::list_fits`, in nessa-server); a store held to
-/// [`CONFIG_LIMIT`] can never outgrow one, so every list fits.
 fn live_through(
     files: Arc<MemoryFiles>,
     audit: Arc<RecordingAudit>,
