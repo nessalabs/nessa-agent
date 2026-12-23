@@ -27,6 +27,14 @@ can't start an agent yet: a model is made from an `AgentRegistry`, which only
 nessa-types has. The [agent API plan](../../design/features/agents/agent-api.md)
 closes that gap with EMBED-011, and the example then holds a conversation.
 
+## Names
+
+The root is a list of topics, such as `nessa_sdk::sessions` and
+`nessa_sdk::permissions`. Each joins what the crates behind nessa-sdk say about
+it, so you never need to know which of them holds a name. `Agent` sits at the
+root itself. Everything our own crates use from those crates is offered here:
+`node scripts/check-architecture.mjs` refuses a name that isn't.
+
 ## Cargo features
 
 The rules and the engine are always there. Each adapter is a feature of its own.
@@ -34,9 +42,9 @@ All three are on unless you say `default-features = false`.
 
 | Feature | Brings |
 | --- | --- |
-| `acp` | Agent programs over the Agent Client Protocol: `infrastructure::acp`, `infrastructure::harness_process` and `infrastructure::workspace_paths`. |
-| `mcp` | The MCP client: `infrastructure::mcp`. |
-| `sessions` | Saved sessions in SQLite files or in memory: `infrastructure::session_storage`. |
+| `acp` | Agent programs over the Agent Client Protocol: `acp`, `harness_process` and `workspace_paths`. |
+| `mcp` | The MCP client: `mcp`. |
+| `sessions` | Saved sessions in SQLite files or in memory: `session_storage`. |
 | `postgres` | Saved sessions in Postgres. Turns on `sessions`. |
 
 `test-support` is for our own tests. A store of your own implements the
@@ -168,12 +176,11 @@ features, and limits independently of other selections.
 For a model already selected from the catalog:
 
 ```rust
-use nessa_sdk::application::dto::EffectiveCapabilitiesDto;
-use nessa_sdk::domain::effective_capabilities::value_objects::{
-    BindingRestrictions, CapabilityRequirement, EffectiveCapabilities, Modality,
+use nessa_sdk::models::{
+    BindingRestrictions, CapabilityRequirement, EffectiveCapabilities, EffectiveCapabilitiesDto,
+    Modalities, Modality, ModelFeatures,
 };
-use nessa_sdk::domain::common::value_objects::TokenLimits;
-use nessa_sdk::domain::model_metadata::value_objects::{Modalities, ModelFeatures};
+use nessa_sdk::values::TokenLimits;
 
 // `model` is a borrowed ModelMetadata. These limits must fit that model.
 let text = Modalities::new(true, false, false)?;
@@ -457,11 +464,11 @@ combinations, boolean feature restrictions, configuration and input budget
 boundaries, error diagnostics, and snapshot isolation.
 
 Shared ACP execution infrastructure lives in `nessa-acp/src`, with provider
-profiles injected by `infrastructure::acp::vendors::claude::sessions::AcpBinding<Claude>`,
-`infrastructure::acp::vendors::codex::sessions::AcpBinding<Codex>` and
-`infrastructure::acp::vendors::opencode::sessions::AcpBinding<Opencode>`.
-`infrastructure::acp::sessions::AcpConfig` supplies
-common launch and runtime limits, and the `infrastructure::clock::Clock` they
+profiles injected by `acp::vendors::claude::sessions::AcpBinding<Claude>`,
+`acp::vendors::codex::sessions::AcpBinding<Codex>` and
+`acp::vendors::opencode::sessions::AcpBinding<Opencode>`.
+`acp::sessions::AcpConfig` supplies
+common launch and runtime limits, and the `clock::Clock` they
 are measured on. JSON-RPC framing reuses the pinned event-stream
 codec; process ownership lives in `nessa-acp/src/process.rs`. See the
 [session and boundary guide](docs/agent_execution/lifecycle.md).

@@ -9,25 +9,22 @@ use super::{build::launch_configuration, AgentRuntime, AgentsConfig};
 use crate::composition::agent_budgets;
 use crate::composition::desktop::{bundled_launch, configure};
 use crate::composition::runtime_config::RuntimeConfig;
-use nessa_sdk::application::agent_execution::providers::{
-    ApprovalMode, ExecutableUseSnapshot, UserImageSource,
+use nessa_sdk::acp::{
+    binding::AcpBinding,
+    sessions::{McpServerList, StandInSessions},
+    vendors::claude::Claude,
 };
-use nessa_sdk::application::agent_execution::{
+use nessa_sdk::models::{ModalitiesDto, ModelMetadataDto};
+use nessa_sdk::providers::{ApprovalMode, ExecutableUseSnapshot, UserImageSource};
+use nessa_sdk::{
     agents::AgentFuture,
     executions::{ExecutionAudit, ExecutionAuditRecord},
     providers::{
         AgentProvider, ProviderOpenRequest, ProviderSessionDeleter, ProviderSessionDeletion,
     },
 };
-use nessa_sdk::application::dto::{ModalitiesDto, ModelMetadataDto};
-use nessa_sdk::domain::{
-    agent_execution::sessions::ExecutionSessionId, common::value_objects::TokenLimits,
-    model_metadata::entities::ModelMetadata,
-};
-use nessa_sdk::infrastructure::{
-    acp::binding::AcpBinding,
-    acp::sessions::{McpServerList, StandInSessions},
-    acp::vendors::claude::Claude,
+use nessa_sdk::{
+    models::ModelMetadata, sessions::ExecutionSessionId, values::TokenLimits,
 };
 use nessa_types::agents::AgentId;
 use std::{
@@ -164,7 +161,7 @@ fn what_the_launch_is_given_is_what_it_carries() {
 /// configuration file can say how long: what it says is what the launch arms.
 #[test]
 fn a_review_waits_the_configured_time_and_five_minutes_by_default() {
-    use nessa_sdk::domain::agent_execution::permissions::PermissionToolClass;
+    use nessa_sdk::permissions::PermissionToolClass;
     let wait = |config: &AgentsConfig| {
         launch_configuration(
             config,
@@ -287,8 +284,8 @@ struct NoImages;
 impl UserImageSource for NoImages {
     fn read(
         &self,
-        _: nessa_sdk::domain::agent_execution::prompts::ImageReference,
-    ) -> nessa_sdk::application::agent_execution::providers::UserImageFuture<'_> {
+        _: nessa_sdk::prompts::ImageReference,
+    ) -> nessa_sdk::providers::UserImageFuture<'_> {
         unreachable!("the launch configuration never reads its image source")
     }
 }
@@ -342,12 +339,9 @@ fn the_published_delete_bound_is_what_a_delete_can_spend() {
 
 /// Grants that give every open one variable.
 struct OneVariable;
-impl nessa_sdk::infrastructure::acp::sessions::StandInGrants for OneVariable {
-    fn grant(
-        &self,
-        _: &nessa_sdk::domain::agent_execution::sessions::SessionId,
-    ) -> nessa_sdk::infrastructure::acp::sessions::StandInGrant {
-        nessa_sdk::infrastructure::acp::sessions::StandInGrant::new(
+impl nessa_sdk::acp::sessions::StandInGrants for OneVariable {
+    fn grant(&self, _: &nessa_sdk::sessions::SessionId) -> nessa_sdk::acp::sessions::StandInGrant {
+        nessa_sdk::acp::sessions::StandInGrant::new(
             vec![("NESSA_MCP_SESSION".into(), "token".into())],
             Box::new(()),
         )
@@ -357,9 +351,8 @@ impl nessa_sdk::infrastructure::acp::sessions::StandInGrants for OneVariable {
 #[test]
 fn the_launch_configuration_carries_the_agents_grants() {
     let mut config = agents_config();
-    config.stand_ins = nessa_sdk::infrastructure::acp::sessions::StandInSessions::granted_by(
-        std::sync::Arc::new(OneVariable),
-    );
+    config.stand_ins =
+        nessa_sdk::acp::sessions::StandInSessions::granted_by(std::sync::Arc::new(OneVariable));
     let injected = launch_configuration(
         &config,
         &runtime(),
@@ -368,7 +361,7 @@ fn the_launch_configuration_carries_the_agents_grants() {
         BTreeMap::new(),
         None,
     );
-    let session = nessa_sdk::domain::agent_execution::sessions::SessionId::new("c").unwrap();
+    let session = nessa_sdk::sessions::SessionId::new("c").unwrap();
     let (opened, _grant) = injected.stand_ins.opened(Some(&session));
     assert_eq!(
         opened.environment(),
@@ -378,9 +371,9 @@ fn the_launch_configuration_carries_the_agents_grants() {
 
 /// What the live set holds now: empty until a test saves a server into it.
 #[derive(Default)]
-struct LiveSet(std::sync::Mutex<Vec<nessa_sdk::infrastructure::acp::sessions::StdioMcpServer>>);
-impl nessa_sdk::infrastructure::acp::sessions::McpServerSource for LiveSet {
-    fn servers(&self) -> Vec<nessa_sdk::infrastructure::acp::sessions::StdioMcpServer> {
+struct LiveSet(std::sync::Mutex<Vec<nessa_sdk::acp::sessions::StdioMcpServer>>);
+impl nessa_sdk::acp::sessions::McpServerSource for LiveSet {
+    fn servers(&self) -> Vec<nessa_sdk::acp::sessions::StdioMcpServer> {
         self.0.lock().unwrap().clone()
     }
 }
@@ -472,7 +465,7 @@ async fn a_tools_disabled_agent_opens_and_deletes_with_a_server_saved() {
     live.0
         .lock()
         .unwrap()
-        .push(nessa_sdk::infrastructure::acp::sessions::StdioMcpServer {
+        .push(nessa_sdk::acp::sessions::StdioMcpServer {
             name: "saved".into(),
             command: PathBuf::from("/usr/bin/python3"),
             args: vec!["/saved.py".into()],
@@ -641,14 +634,10 @@ fn provider_dependencies(root: &Path) -> super::ProviderDependencies {
         images: Arc::new(NoImages),
         credentials: Arc::new(NoCredentials),
         native_hooks,
-        permission_rules: Arc::new(
-            nessa_sdk::application::agent_execution::permissions::IdlePermissionRules,
-        ),
-        review_notices: Arc::new(
-            nessa_sdk::application::agent_execution::permissions::IdleReviewNotices,
-        ),
+        permission_rules: Arc::new(nessa_sdk::permissions::IdlePermissionRules),
+        review_notices: Arc::new(nessa_sdk::permissions::IdleReviewNotices),
         telemetry: nessa_telemetry::Telemetry::off(),
-        agent_clock: Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        agent_clock: Arc::new(nessa_sdk::clock::RuntimeClock::new()),
         team_homes: None,
         gate: Arc::new(nessa_types::agents::launch::AdmitAll),
         started_sources: Arc::default(),
@@ -693,7 +682,7 @@ fn composed_provider(
         agent,
         &config,
         &runtime,
-        nessa_sdk::application::agent_execution::providers::ApprovalMode::Ask,
+        nessa_sdk::providers::ApprovalMode::Ask,
         dependencies,
         super::build::environment(agent, &uncaptured(), BTreeMap::new()),
         None,
@@ -984,18 +973,18 @@ async fn fixture_turn(
     scenario: &Path,
     account: impl FnOnce(AgentId) -> Option<crate::agents::application::AccountLaunch>,
 ) -> String {
-    use nessa_sdk::application::agent_execution::{
+    use nessa_sdk::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+    use nessa_sdk::{
         agents::{Agent, AttachmentRequest},
         executions::{ExecutionRequest, Submitter},
         permissions::ActionContext,
         sessions::{SessionManager, SessionStorage},
     };
-    use nessa_sdk::domain::agent_execution::{
-        executions::value_objects::{ExecutionId, ExecutionOutcome},
-        prompts::value_objects::{PromptText, UserMessage},
+    use nessa_sdk::{
+        executions::{ExecutionId, ExecutionOutcome},
+        prompts::{PromptText, UserMessage},
         sessions::SessionId,
     };
-    use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
 
     use nessa_types::agents::vendors::named_back;
     let agent = AgentId::CLAUDE;
