@@ -9,6 +9,7 @@ use crate::read_only_sync::application::{
     Cancellation, GatewayConnector, GatewayError, GatewayPolicy, GatewayStream,
 };
 use crate::retained::{ReadFailure, ReadStop, ReaderAccess, ReaderRole, RetainedCache};
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_auth::adapters::pairing::{
     NativeIdentity, NativeTransport, OsEntropy, PairingCryptoError,
 };
@@ -38,7 +39,6 @@ use nessa_protocol::product_contract::generated::{
     CatalogueReadErrorCode, RecordReadErrorCode, SessionCloseReason,
 };
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage, RequestFrame, ResponseFrame};
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
 use nessa_sync::replication::application::{Access, ScopeAuthorizer};
 use nessa_sync::replication::catalogue::{
     CataloguePass, CatalogueSource, CatalogueSourceError, EntryKey, ManifestEntry, ManifestRequest,
@@ -510,7 +510,7 @@ fn authorizer_calls_actual_head_each_time_and_returns_changed_actual_scope() {
         Id::new("gateway").unwrap(),
         Id::new("8e024fc9-0c9d-4952-8427-bcb2b3b07f8f").unwrap(),
         Id::new("incarnation").unwrap(),
-        nessa_sdk::infrastructure::session_storage::physical_record_schema(),
+        nessa_session_records::physical_record_schema(),
         Id::new("epoch-3").unwrap(),
     );
     let actual = scope.clone();
@@ -584,7 +584,7 @@ fn passive_authorizer_preserves_temporary_and_permanent_access_meaning() {
                 Id::new("gateway").unwrap(),
                 Id::new("8e024fc9-0c9d-4952-8427-bcb2b3b07f8f").unwrap(),
                 Id::new("incarnation").unwrap(),
-                nessa_sdk::infrastructure::session_storage::physical_record_schema(),
+                nessa_session_records::physical_record_schema(),
                 Id::new("epoch-3").unwrap(),
             );
             let (endpoint, peer) = peer(move |socket| {

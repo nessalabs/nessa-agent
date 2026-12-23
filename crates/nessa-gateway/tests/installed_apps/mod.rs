@@ -7,16 +7,16 @@ use nessa_app_package::{InlineAsset, InlinePackage};
 use nessa_types::app_identity::ExtensionAppId;
 use sha2::{Digest, Sha256};
 
-use super::application::{
-    AppActivity, AppActor, AppConversations, AppCredentialAuthority, AppProjects, ApprovalChange,
-    AppsAudit, AppsCaller, AppsCause, AppsError, AppsEvent, AppsRecord, AuditUnavailable,
-    ConversationsUnavailable, CredentialRefusal, InstalledApps, IssuedAppCredential, SetupChoice,
-};
-use super::infrastructure::{CedarAppVersionPolicy, SqliteAppStore};
 use nessa_auth::application::app_credential::{AppCredentialSnapshot, AppCredentials, AppRights};
 use nessa_auth::application::ports::{AccessError, CredentialEvidence, PortFuture};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{AudienceId, CredentialId};
+use nessa_gateway_work::installed_apps::{CedarAppVersionPolicy, SqliteAppStore};
+use nessa_installed_apps::application::{
+    AppActivity, AppActor, AppConversations, AppCredentialAuthority, AppProjects, ApprovalChange,
+    AppsAudit, AppsCaller, AppsCause, AppsError, AppsEvent, AppsRecord, AuditUnavailable,
+    ConversationsUnavailable, CredentialRefusal, InstalledApps, IssuedAppCredential, SetupChoice,
+};
 
 #[derive(Default)]
 struct Kept {
@@ -61,14 +61,14 @@ fn apps() -> (tempfile::TempDir, InstalledApps, Arc<Kept>) {
 }
 
 fn apps_fitting(
-    fits: super::application::ListingFits,
+    fits: nessa_installed_apps::application::ListingFits,
 ) -> (tempfile::TempDir, InstalledApps, Arc<Kept>) {
     apps_with(fits, crate::product::catalogue_fits)
 }
 
 fn apps_with(
-    fits: super::application::ListingFits,
-    catalogue: super::application::CatalogueFits,
+    fits: nessa_installed_apps::application::ListingFits,
+    catalogue: nessa_installed_apps::application::CatalogueFits,
 ) -> (tempfile::TempDir, InstalledApps, Arc<Kept>) {
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path().join("private");
@@ -487,7 +487,7 @@ async fn a_package_outside_the_profile_is_too_large() {
 async fn no_more_apps_install_than_the_list_can_hold() {
     let (_folder, apps, audit) = apps();
     let mut installed = 0;
-    while installed < super::application::MAX_INSTALLED_APPS {
+    while installed < nessa_installed_apps::application::MAX_INSTALLED_APPS {
         let starter = apps
             .starter(format!("app-{installed}"), "1.0.0".into(), None)
             .await
@@ -1374,7 +1374,7 @@ fn spec_plugin_014_a_retried_setup_step_finds_its_record_and_nothing_else_does()
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path().join("private");
     nessa_local_storage::create_directory(&root).unwrap();
-    let audit = super::infrastructure::DurableAppsAudit::new(
+    let audit = nessa_gateway_work::installed_apps::DurableAppsAudit::new(
         root.join("audit"),
         Arc::new(Ticks(Mutex::new(0))),
     );
@@ -2110,7 +2110,7 @@ async fn spec_plugin_006_no_app_installs_past_what_one_listing_frame_holds() {
         }
     };
     assert_eq!(refused, AppsError::LimitReached);
-    assert!(installed < super::application::MAX_INSTALLED_APPS);
+    assert!(installed < nessa_installed_apps::application::MAX_INSTALLED_APPS);
     let listed = apps.installed().await.unwrap();
     assert_eq!(listed.len(), installed);
     assert!(crate::product::listing_fits(&listed));
@@ -2223,8 +2223,8 @@ async fn held_digest(apps: &InstalledApps) -> String {
     apps.read(id("notes")).await.unwrap().review.digest
 }
 
-fn approved_by_person(digest: &str) -> super::application::UpdateApproval {
-    super::application::UpdateApproval {
+fn approved_by_person(digest: &str) -> nessa_installed_apps::application::UpdateApproval {
+    nessa_installed_apps::application::UpdateApproval {
         reviewed_digest: digest.to_owned(),
         turned_off: vec![],
     }
@@ -2232,8 +2232,8 @@ fn approved_by_person(digest: &str) -> super::application::UpdateApproval {
 
 #[tokio::test]
 async fn spec_plugin_005_trust_tags() {
-    use super::application::UpdateOutcome;
     use nessa_apps_core::update::VersionTrust;
+    use nessa_installed_apps::application::UpdateOutcome;
     let (_folder, apps, _audit) = apps();
     let (first, first_digest) =
         version_of(&apps, "1.0.0", &[], &[], Some("apps.example.com")).await;
@@ -2309,8 +2309,8 @@ async fn spec_plugin_005_blocked_cannot_set_up() {
 
 #[tokio::test]
 async fn spec_plugin_005_local_update_asks_again() {
-    use super::application::{UpdateApprover, UpdateOutcome};
     use nessa_apps_core::update::VersionTrust;
+    use nessa_installed_apps::application::{UpdateApprover, UpdateOutcome};
     use nessa_types::app_rights::AppRight;
     let (_folder, apps, audit) = apps_with_credentials();
     let (first, first_digest) = version_of(
@@ -2408,7 +2408,7 @@ async fn spec_plugin_005_local_update_asks_again() {
             Some(&chats),
             "u4".into(),
             &next,
-            Some(super::application::UpdateApproval {
+            Some(nessa_installed_apps::application::UpdateApproval {
                 reviewed_digest: next_digest.clone(),
                 turned_off: vec![AppRight::ChatsRead],
             }),
@@ -2481,7 +2481,7 @@ async fn spec_plugin_005_local_update_asks_again() {
 
 #[tokio::test]
 async fn spec_plugin_005_wider_update_asks_again() {
-    use super::application::{UpdateApprover, UpdateOutcome};
+    use nessa_installed_apps::application::{UpdateApprover, UpdateOutcome};
     use nessa_types::app_rights::AppRight;
     let (_folder, apps, audit) = apps_with_credentials();
     let (first, first_digest) = version_of(
@@ -2667,7 +2667,7 @@ async fn spec_plugin_005_an_app_not_set_up_is_not_updated() {
     assert_eq!(held_digest(&apps).await, first_digest);
 }
 
-fn fits_below_two(listed: &[super::application::Installed]) -> bool {
+fn fits_below_two(listed: &[nessa_installed_apps::application::Installed]) -> bool {
     listed
         .iter()
         .all(|app| app.package_version.as_str() < "2.0.0")
@@ -2705,7 +2705,7 @@ async fn add(
     app: &str,
     digest: &str,
     choice: SetupChoice,
-) -> Result<super::application::Installed, AppsError> {
+) -> Result<nessa_installed_apps::application::Installed, AppsError> {
     let read = apps
         .catalogue_read(id(app), digest.to_owned())
         .await
@@ -2764,9 +2764,9 @@ async fn spec_plugin_018_add_installs_under_the_trust_the_sheet_showed() {
 
 #[tokio::test]
 async fn spec_plugin_020_an_app_nessa_made_is_offered_the_shipped_version_and_updates_in_place() {
-    use super::application::{UpdateApproval, UpdateOutcome};
     use nessa_apps_core::shipped::SHIPPED;
     use nessa_apps_core::update::VersionTrust;
+    use nessa_installed_apps::application::{UpdateApproval, UpdateOutcome};
     use nessa_types::app_rights::AppRight;
     let (_folder, apps, _audit) = apps_with_credentials();
     let shipped = SHIPPED[1];
@@ -3112,7 +3112,7 @@ async fn spec_plugin_018_a_drop_recorded_twice_is_one_record() {
         let path = older_store(&held, &"a".repeat(64));
         let apps = InstalledApps::new(
             Box::new(SqliteAppStore::open(&path).unwrap()),
-            Arc::new(super::infrastructure::DurableAppsAudit::new(
+            Arc::new(nessa_gateway_work::installed_apps::DurableAppsAudit::new(
                 directory.clone(),
                 Arc::new(Noon),
             )),
@@ -3137,7 +3137,10 @@ impl nessa_auth::application::ports::Clock for Noon {
 fn spec_plugin_018_a_dropped_approval_is_recorded_as_the_systems() {
     let folder = tempfile::tempdir().unwrap();
     let directory = folder.path().join("audit");
-    let audit = super::infrastructure::DurableAppsAudit::new(directory.clone(), Arc::new(Noon));
+    let audit = nessa_gateway_work::installed_apps::DurableAppsAudit::new(
+        directory.clone(),
+        Arc::new(Noon),
+    );
     audit
         .record(&AppsRecord {
             operation_id: "op".into(),
@@ -3496,7 +3499,7 @@ impl nessa_auth::application::ports::Clock for Later {
 
 #[test]
 fn spec_plugin_006_a_removal_recorded_twice_is_one_record() {
-    use super::infrastructure::DurableAppsAudit;
+    use nessa_gateway_work::installed_apps::DurableAppsAudit;
     let folder = tempfile::tempdir().unwrap();
     let directory = folder.path().join("audit");
     let removal = AppsRecord {
@@ -3620,8 +3623,8 @@ fn older_team_install(folder: &std::path::Path, package: &InlinePackage) {
 
 #[tokio::test]
 async fn spec_plugin_005_an_older_stores_team_app_without_a_source_asks_at_its_update() {
-    use super::application::UpdateOutcome;
     use nessa_apps_core::update::VersionTrust;
+    use nessa_installed_apps::application::UpdateOutcome;
     let (_starting, starter, _) = apps();
     let (first, _) = version_of(&starter, "1.0.0", &["chats.read"], &[], None).await;
     let (next, _) = version_of(
@@ -3667,7 +3670,7 @@ fn asked_before_rights(folder: &std::path::Path, asked: &str, off: &str) {
 
 #[tokio::test]
 async fn spec_appright_006_an_update_asks_for_a_right_the_old_names_did_not_give() {
-    use super::application::UpdateOutcome;
+    use nessa_installed_apps::application::UpdateOutcome;
     use nessa_types::app_rights::AppRight;
     let (_starting, starter, _) = apps();
     let (first, _) = version_of(&starter, "1.0.0", &["chats.read"], &[], None).await;
@@ -3787,7 +3790,7 @@ async fn spec_plugin_005_an_older_stores_lowered_trust_is_recorded_once() {
         older_team_install(&held, &first);
         let apps = InstalledApps::new(
             Box::new(SqliteAppStore::open(&held.join("private").join("apps.sqlite3")).unwrap()),
-            Arc::new(super::infrastructure::DurableAppsAudit::new(
+            Arc::new(nessa_gateway_work::installed_apps::DurableAppsAudit::new(
                 directory.clone(),
                 Arc::new(Noon),
             )),
@@ -3948,7 +3951,7 @@ async fn spec_plugin_018_two_drops_of_one_version_are_two_records() {
     let settle = |path: &std::path::Path| {
         InstalledApps::new(
             Box::new(SqliteAppStore::open(path).unwrap()),
-            Arc::new(super::infrastructure::DurableAppsAudit::new(
+            Arc::new(nessa_gateway_work::installed_apps::DurableAppsAudit::new(
                 directory.clone(),
                 Arc::new(Noon),
             )),

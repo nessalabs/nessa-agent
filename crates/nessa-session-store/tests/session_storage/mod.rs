@@ -1,16 +1,19 @@
 //! Public record-storage contract exercised through the SDK port.
 //! session_storage -> authorship public fold / rejection before append / restored origin
 //!                 -> memory public bindings / receipts / reset
+//!                 -> contract the port's shared promises, on memory and SQLite
 //!                 -> message_commits the engine's message saves over SQLite
 //!                 -> record public writer / watch / physical interruption / retry
 //!                 -> record_source public publication / restored extension
 //!                 -> discovery public bounded query ordering / physical faults
+//!                 -> saved_earlier a database recorded before the records crate
 //!                 -> save_group public leases / emitted records / checkpoints
 //!                 -> ownership_settlement public SQLite proof / Completion refusal
 //!                 -> fixtures public immutable data / actual emitted donor output
 
 mod authorship;
 mod caller_wakes;
+mod contract;
 mod discovery;
 mod events;
 mod fixtures;
@@ -20,6 +23,7 @@ mod ownership_settlement;
 mod record;
 mod record_source;
 mod save_group;
+mod saved_earlier;
 
 use nessa_agent_domain::agent_execution::sessions::{ExecutionSessionId, SessionId};
 use nessa_agent_engine::agent_execution::{

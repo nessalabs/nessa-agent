@@ -169,7 +169,7 @@
     },
     "nessa-session-records": {
       "layer": "ports",
-      "only": ["nessa-agent-domain", "nessa-agent-ports"]
+      "only": ["nessa-agent-domain", "nessa-agent-ports", "nessa-types"]
     },
     "nessa-timer": {
       "layer": "ports"
@@ -304,6 +304,16 @@
         "nessa-auth",
         "nessa-gateway-frame-core",
         "nessa-product-values",
+        "nessa-timer",
+        "nessa-types"
+      ]
+    },
+    "nessa-installed-apps": {
+      "layer": "use cases",
+      "only": [
+        "nessa-app-package",
+        "nessa-apps-core",
+        "nessa-auth",
         "nessa-timer",
         "nessa-types"
       ]
@@ -493,10 +503,12 @@
     "nessa-session-store": {
       "layer": "adapters",
       "only": [
+        "nessa-agent-domain",
         "nessa-agent-ports",
         "nessa-local-database",
         "nessa-local-storage",
-        "nessa-session-records"
+        "nessa-session-records",
+        "nessa-timer"
       ]
     },
     "nessa-sdk": {
@@ -566,8 +578,8 @@
     },
     {
       "from": "nessa-client-core",
-      "to": "nessa-sdk",
-      "piece": "R"
+      "to": "nessa-agent-engine",
+      "piece": "S"
     },
     {
       "from": "nessa-conversation",
@@ -626,7 +638,7 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-apps-core",
+      "to": "nessa-installed-apps",
       "piece": "P"
     },
     {
@@ -871,25 +883,9 @@
       "movedFrom": "nessa-session-store"
     },
     {
-      "from": "nessa-session-records",
-      "to": "nessa-types",
-      "piece": "R",
-      "movedFrom": "nessa-session-store"
-    },
-    {
-      "from": "nessa-session-store",
-      "to": "nessa-agent-domain",
-      "piece": "R"
-    },
-    {
       "from": "nessa-session-store",
       "to": "nessa-agent-engine",
       "piece": "S"
-    },
-    {
-      "from": "nessa-session-store",
-      "to": "nessa-timer",
-      "piece": "R"
     },
     {
       "from": "nessa-terminal-helper",

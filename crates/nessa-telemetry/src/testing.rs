@@ -1,5 +1,3 @@
-//! What a test asks of telemetry (feature `test-support`).
-
 use std::{
     future::Future,
     sync::{Arc, Mutex},
@@ -19,7 +17,7 @@ impl Sink for Kept {
     }
 }
 
-/// The names of the facts `work` told, each checked to be in the run it was carried in.
+/// Do `work` in a run of its own and return the names of the facts it told.
 pub async fn told_in(work: impl Future<Output = ()>) -> Vec<String> {
     let kept = Kept::default();
     let telemetry = Telemetry::new(vec![Box::new(kept.clone())], 64).unwrap();

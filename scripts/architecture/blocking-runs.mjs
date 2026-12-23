@@ -10,6 +10,7 @@ const CRATES = [
   "nessa-gateway-people",
   "nessa-gateway-sessions",
   "nessa-gateway-work",
+  "nessa-installed-apps",
   "nessa-machine-keys",
   "nessa-publish",
   "nessa-server",

@@ -11,7 +11,7 @@
 //! owns (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
 
-use crate::agents::application::{AccountSignOut, SignOutCommand, SignOutFailed};
+use nessa_gateway::agents::application::{AccountSignOut, SignOutCommand, SignOutFailed};
 use nessa_types::agents::launch::OpeningLease;
 #[cfg(unix)]
 use std::process::{Command, Stdio};
@@ -29,7 +29,7 @@ const LOOKS: u32 = 600;
 /// a process group the gateway can watch (unix): elsewhere a sign-out
 /// helper could outlive its leader unseen and still use the folder the
 /// removal then deletes, so it is not run and the removal records it failed.
-pub struct ProcessAccountSignOut;
+pub(crate) struct ProcessAccountSignOut;
 
 impl AccountSignOut for ProcessAccountSignOut {
     fn sign_out(
