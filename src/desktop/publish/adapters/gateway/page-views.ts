@@ -84,12 +84,15 @@ export function summaryOf(gatewayId: string, summary: WireSummary): PageSummary 
   }
 }
 
+const SOMEONE = "Someone"
+
 function draftOf(
   gatewayId: string,
   { release, artifactId, artifactVersion, ...draft }: NonNullable<Page["draft"]>,
 ): PageDraft {
   return {
     ...draft,
+    by: draft.by ?? SOMEONE,
     releaseId: release,
     ...(artifactId === undefined ? {} : { artifact: { gatewayId, artifactId } }),
     ...(artifactVersion === undefined ? {} : { version: artifactVersion }),
@@ -150,7 +153,7 @@ export function releaseOf({
     releaseId: release,
     ...(artifactVersion === undefined ? {} : { version: artifactVersion }),
     ...(note === undefined ? {} : { what: note }),
-    by,
+    by: by ?? SOMEONE,
     at,
     live,
   }
@@ -210,7 +213,7 @@ export function clashOf(
     change: clashing.change,
     theirs: {
       personId: live.personId ?? live.release,
-      by: live.by ?? "Someone",
+      by: live.by ?? SOMEONE,
       at: live.at ?? lastLive?.lastLiveAt ?? here.recordedAt,
     },
     yours: { personId: you ?? "you", at: here.recordedAt },

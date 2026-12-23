@@ -93,6 +93,9 @@ fn act(act: &PageAct) -> Value {
             "name": "setLive", "together": together, "anyone": anyone
         }),
         PageAct::TakeDown => json!({"name": "takeDown"}),
+        PageAct::TakeIn { artifact, access } => json!({
+            "name": "takeIn", "artifact": artifact, "access": access
+        }),
         PageAct::Delete => json!({"name": "delete"}),
     }
 }

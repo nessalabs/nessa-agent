@@ -58,7 +58,8 @@ fn refused(problem: PagesProblem) -> (u16, Refusal) {
         PagesProblem::Unavailable | PagesProblem::Unconfirmed => {
             (503, Refusal::TemporarilyUnavailable { message })
         }
-        PagesProblem::Malformed
+        PagesProblem::Locked
+        | PagesProblem::Malformed
         | PagesProblem::Paused
         | PagesProblem::LimitReached
         | PagesProblem::Refused => (

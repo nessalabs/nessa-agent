@@ -1,5 +1,5 @@
 use super::*;
-use nessa_builders::application::{BuildersParts, Caller, Handed, PageBuilders, Pages, Source};
+use nessa_builders::application::{BuildersParts, Caller, Handed, PageBuilders, Pages};
 use nessa_builders::domain::{digest_of, PageHosts};
 use nessa_builders::infrastructure::stand_in::{
     Fault, StandInKeys, StandInMaker, StandInPages, StandInService, StandInShelf, StandInWire,
@@ -13,13 +13,15 @@ use nessa_protocol::product::generated::{
     PageState, PageSummary,
 };
 
+use crate::nessa_cloud::builders::BuildersGate;
 use crate::product::{PageBuilderRoutes, PageViews};
+use nessa_publish::{application::Builders, domain::PageProblem};
 
 struct Views(Arc<StandInPages>);
 
 #[async_trait::async_trait]
 impl PageViews for Views {
-    async fn view(&self, page: &str) -> Result<Page, PageErrorCode> {
+    async fn view(&self, _caller: &Caller, page: &str) -> Result<Page, PageErrorCode> {
         let read = Pages::page(self.0.as_ref(), page)
             .await
             .map_err(|_| PageErrorCode::NessaCloudUpstreamUnavailable)?;
@@ -56,7 +58,7 @@ impl PageViews for Views {
                 url: draft.url,
                 artifact_id: None,
                 artifact_version: None,
-                by: draft.by,
+                by: Some(draft.by),
                 at: draft.at_ms,
                 has_live: true,
             }),
@@ -94,9 +96,13 @@ impl Gateway {
             pages: Arc::new(WirePages::new(Arc::new(StandInWire::new(pages.clone())))),
             shelf: shelf.clone(),
             records: Arc::new(records.clone()),
-            requests: Arc::new(records),
+            requests: Arc::new(records.clone()),
             keys: StandInKeys::new(Handed::NoKeyNeeded),
-            maker: StandInMaker::new(pages.clone(), shelf.clone()),
+            maker: StandInMaker::new(
+                pages.clone(),
+                shelf.clone(),
+                Arc::new(records.clone()),
+            ),
             audit: Arc::new(DurableBuildersAudit::new(
                 disk.path().join("audit"),
                 Arc::new(|| 7),
@@ -133,16 +139,21 @@ impl Gateway {
     }
 
     async fn publish(&self, page: &str, artifact: &str, version: u32) -> Result<(), String> {
-        let caller = Caller {
-            organization_id: "organization".into(),
-            principal_id: "principal".into(),
-            credential_id: "credential".into(),
+        let caller = nessa_publish::application::Caller {
+            organization: "organization".into(),
+            principal: "principal".into(),
+            credential: "credential".into(),
+            agent: None,
         };
         let read = Pages::page(self.pages.as_ref(), page).await.unwrap();
-        self.builders
-            .may_go_live(&caller, &read, artifact, version)
+        let gate = self.gate();
+        let has_live = gate
+            .has_what_is_live(&caller, &read, artifact, version)
             .await
-            .map_err(|problem| problem.cause().to_owned())?;
+            .unwrap();
+        if !has_live {
+            return Err("behind".to_owned());
+        }
         let bytes = self.shelf.versions_of(artifact)[version as usize - 1].clone();
         let content = StandInService::plain_content(CloudPageKind::App, &bytes);
         let release = self
@@ -156,24 +167,18 @@ impl Gateway {
                 vec![bytes.clone()],
             )
             .unwrap();
-        self.builders
-            .made(
-                page,
-                &release,
-                &digest_of(&bytes),
-                Source {
-                    artifact: artifact.to_owned(),
-                    version,
-                    note: None,
-                },
-            )
-            .await
-            .unwrap();
+        gate.made(page, &release, &digest_of(&bytes)).await.unwrap();
         self.pages
             .service()
             .switch(page, self.pages.as_whom(), read.revision, &release)
             .unwrap();
         Ok(())
+    }
+
+    fn gate(&self) -> BuildersGate {
+        let gate = BuildersGate::default();
+        gate.bind(&self.builders);
+        gate
     }
 
     fn audited(&self) -> String {
@@ -221,7 +226,7 @@ async fn someone_invited_builds_the_same_app_and_the_other_takes_it_in() {
 
     let maya = Gateway::of(&service, "user_maya", &BUILDS).await;
     let taken = maya
-        .ask("page.checkOut", json!({"requestId": "take", "pageId": page}))
+        .ask("page.checkOut", json!({"requestId": "take", "pageId": page, "access": "public"}))
         .await
         .unwrap();
     let hers = taken["artifactId"].as_str().unwrap().to_owned();
@@ -229,7 +234,7 @@ async fn someone_invited_builds_the_same_app_and_the_other_takes_it_in() {
     dana.shelf.edit("app", b"first+dana");
     maya.publish(&page, &hers, version).await.unwrap();
 
-    dana.publish(&page, "app", 2).await.unwrap_err();
+    assert_eq!(dana.publish(&page, "app", 2).await, Err("behind".to_owned()));
     let standing = dana
         .ask("page.standing", json!({"pageId": page}))
         .await
@@ -241,7 +246,7 @@ async fn someone_invited_builds_the_same_app_and_the_other_takes_it_in() {
 
     let newest = standing["newest"].clone();
     assert_eq!(
-        dana.ask("page.checkOut", json!({"requestId": "plain", "pageId": page}))
+        dana.ask("page.checkOut", json!({"requestId": "plain", "pageId": page, "access": "public"}))
             .await
             .unwrap_err(),
         "unpublished_versions"
@@ -249,7 +254,7 @@ async fn someone_invited_builds_the_same_app_and_the_other_takes_it_in() {
     assert_eq!(
         dana.ask(
             "page.checkOut",
-            json!({"requestId": "old", "pageId": page, "over": 1})
+            json!({"requestId": "old", "pageId": page, "access": "public", "over": 1})
         )
         .await
         .unwrap_err(),
@@ -258,7 +263,7 @@ async fn someone_invited_builds_the_same_app_and_the_other_takes_it_in() {
     let merged = dana
         .ask(
             "page.checkOut",
-            json!({"requestId": "merge", "pageId": page, "over": newest}),
+            json!({"requestId": "merge", "pageId": page, "access": "public", "over": newest}),
         )
         .await
         .unwrap();
@@ -269,6 +274,35 @@ async fn someone_invited_builds_the_same_app_and_the_other_takes_it_in() {
         .unwrap();
     assert_eq!(standing["merging"], newest);
     assert_eq!(standing["hasLive"], true);
+}
+
+#[tokio::test]
+async fn the_gate_names_builders_forgets_deleted_pages_and_is_shut_without_an_answer() {
+    let (_, page, dana) = owned_page().await;
+    let gate = dana.gate();
+    let everyone = gate.everyone(&page).await;
+    assert_eq!(everyone[0].account, "user_dana");
+    assert_eq!(everyone[0].name.as_deref(), Some("Dana"));
+
+    let read = Pages::page(dana.pages.as_ref(), &page).await.unwrap();
+    let nessa_cloud_contract::PageStanding::Live { release, .. } = &read.standing else {
+        panic!("not live");
+    };
+    let same = gate.release_has_what_is_live(&read, release).await;
+    assert_eq!(same, Ok(true));
+    let unknown = gate.release_has_what_is_live(&read, "release_other").await;
+    assert_eq!(unknown, Err(PageProblem::ReleaseNotFound));
+
+    assert_eq!(dana.builders.records(&page).await.unwrap().len(), 1);
+    gate.page_is_gone(&page).await.unwrap();
+    assert_eq!(dana.builders.records(&page).await.unwrap().len(), 0);
+
+    let shut = BuildersGate::default();
+    let answer = shut.release_has_what_is_live(&read, release).await;
+    assert_eq!(answer, Err(PageProblem::StorageUnavailable));
+    drop(dana);
+    let answer = gate.release_has_what_is_live(&read, release).await;
+    assert_eq!(answer, Err(PageProblem::StorageUnavailable));
 }
 
 #[tokio::test]
@@ -353,7 +387,7 @@ async fn making_an_artifact_also_needs_the_right_to_write_chats() {
     let (service, page, _) = owned_page().await;
     let limited = Gateway::of(&service, "user_dana", &["credential.manage"]).await;
     for (method, params) in [
-        ("page.checkOut", json!({"requestId": "take", "pageId": page})),
+        ("page.checkOut", json!({"requestId": "take", "pageId": page, "access": "public"})),
         (
             "page.copy",
             json!({"requestId": "copy", "url": "https://trip-planner-dana.nessa.page", "place": {}}),
@@ -451,7 +485,7 @@ async fn an_id_that_is_none_is_refused_before_it_is_recorded() {
     for (method, params) in [
         (
             "page.checkOut",
-            json!({"requestId": "one", "pageId": "maya@example.com"}),
+            json!({"requestId": "one", "pageId": "maya@example.com", "access": "public"}),
         ),
         (
             "page.removePerson",

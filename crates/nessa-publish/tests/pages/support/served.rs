@@ -84,7 +84,7 @@ async fn signed(
     next.run(request).await
 }
 
-pub async fn served(cloud: Arc<PagesStandIn>) -> Arc<dyn PagesService> {
+pub async fn served(cloud: Arc<PagesStandIn>) -> Arc<HttpPages> {
     let routes = Router::new()
         .route(
             "/_api/v1/pages",
@@ -123,14 +123,6 @@ pub async fn served(cloud: Arc<PagesStandIn>) -> Arc<dyn PagesService> {
             post(
                 |State(cloud): Cloud, Path(page): Path<String>, body: Bytes| async move {
                     answer(cloud.change_live_settings(&page, &read(&body)).await)
-                },
-            ),
-        )
-        .route(
-            "/_api/v1/live/pages/{page}/people",
-            get(
-                |State(cloud): Cloud, Path(page): Path<String>, query: After| async move {
-                    answer(cloud.list_members(&page, after(&query)).await)
                 },
             ),
         )

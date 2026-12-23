@@ -1290,3 +1290,24 @@ async fn spec_model_070_guarded_send_aligns_to_the_bound_profile_once() {
     service.shutdown().await.unwrap();
     storage.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn spec_artstore_012_an_edit_by_the_artifacts_id_asks_the_new_owner_and_holds_it() {
+    let half = half_moved().await;
+    let service = &half.team.stored.service;
+    let mut stranger = owner();
+    stranger.principal_id = PrincipalId::new("stranger").unwrap();
+    assert!(matches!(
+        service.editable_artifact(&stranger, half.artifact).await,
+        Err(ConversationError::ArtifactNotFound)
+    ));
+    let edit = service.editable_artifact(&owner(), half.artifact).await;
+    let (artifact, admitted) = edit.unwrap();
+    assert_eq!(artifact.owner.owner, half.to);
+    let mut moving = Box::pin(half.transfer());
+    let brief = std::time::Duration::from_millis(50);
+    assert!(tokio::time::timeout(brief, &mut moving).await.is_err());
+    drop(admitted);
+    moving.await.unwrap();
+    service.shutdown().await.unwrap();
+}

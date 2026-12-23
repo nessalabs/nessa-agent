@@ -4,9 +4,9 @@ use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_builders::application::{Caller, DraftAsk, PageBuilders, Place, Taken};
 use nessa_builders::domain::{BuildersProblem, PagesProblem, Published};
-use nessa_cloud_contract::Save;
+use nessa_cloud_contract::{Mode, Save};
 use nessa_protocol::product::generated::{
-    ArtifactPlace, Page, PageArtifactResult, PageChangeResult, PageCheckOutParams,
+    ArtifactPlace, Page, PageAccess, PageArtifactResult, PageChangeResult, PageCheckOutParams,
     PageCloseDraftParams, PageCopyParams, PageErrorCode, PageLiveRelease, PagePublishDraftParams,
     PageRestoreSaveParams, PageRestoreSaveResult, PageSave, PageSavesParams, PageSavesResult,
     PageStandingParams, PageStandingResult,
@@ -21,7 +21,7 @@ use super::state::ProductRouteState;
 
 #[async_trait]
 pub trait PageViews: Send + Sync {
-    async fn view(&self, page: &str) -> Result<Page, PageErrorCode>;
+    async fn view(&self, caller: &Caller, page: &str) -> Result<Page, PageErrorCode>;
 }
 
 pub struct PageBuilderRoutes {
@@ -38,7 +38,14 @@ pub(super) fn caller(session: &AuthenticatedSession) -> Caller {
     }
 }
 
-const MOST_NAME_BYTES: usize = 200;
+fn mode(access: PageAccess) -> Mode {
+    match access {
+        PageAccess::Public => Mode::Public,
+        PageAccess::Private => Mode::Private,
+    }
+}
+
+pub(super) const MOST_NAME_BYTES: usize = 200;
 
 fn known(fits: bool) -> Result<(), PageErrorCode> {
     fits.then_some(()).ok_or(PageErrorCode::InvalidRequest)
@@ -119,6 +126,7 @@ pub(super) fn code_of(problem: BuildersProblem) -> PageErrorCode {
 fn cloud_code(problem: &PagesProblem) -> PageErrorCode {
     match problem {
         PagesProblem::NotConnected => PageErrorCode::NessaCloudNotConnected,
+        PagesProblem::Locked => PageErrorCode::VaultLocked,
         PagesProblem::Unavailable | PagesProblem::Malformed => {
             PageErrorCode::NessaCloudUpstreamUnavailable
         }
@@ -211,7 +219,7 @@ pub(super) async fn dispatch(
     let after_change = async |page: &str| {
         routes
             .views
-            .view(page)
+            .view(&caller, page)
             .await
             .map_err(|_| PageErrorCode::PublishUnconfirmed)
     };
@@ -219,7 +227,12 @@ pub(super) async fn dispatch(
         "page.standing" => {
             asked::<PageStandingParams>(frame.params, async |params| {
                 ids_fit(&[&params.page_id])?;
-                let seen = routes.views.view(&params.page_id).await?.summary.seen;
+                let seen = routes
+                    .views
+                    .view(&caller, &params.page_id)
+                    .await?
+                    .summary
+                    .seen;
                 let here = builders
                     .standing(&caller, &params.page_id)
                     .await
@@ -247,7 +260,13 @@ pub(super) async fn dispatch(
                 ids_fit(&[&params.page_id])?;
                 let over = params.over.map(version).transpose()?;
                 let taken = builders
-                    .take_in(&caller, &params.request_id, &params.page_id, over)
+                    .take_in(
+                        &caller,
+                        &params.request_id,
+                        &params.page_id,
+                        mode(params.access),
+                        over,
+                    )
                     .await
                     .map_err(code_of)?;
                 Ok(artifact_answer(&id, params.request_id, taken))

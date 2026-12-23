@@ -1,9 +1,7 @@
 use async_trait::async_trait;
 use nessa_sql::{params, Row, SqlError, SqlSchema, SqlStore};
 
-use crate::application::{
-    KeptRequest, KeptRequests, ReleaseRecord, ReleaseRecords, Source, TakenRecord,
-};
+use crate::application::{KeptRequest, KeptRequests, ReleaseRecord, ReleaseRecords, TakenRecord};
 use crate::domain::BuildersProblem;
 
 const MOST_KEPT_REQUESTS: i64 = 2_000;
@@ -16,11 +14,7 @@ CREATE TABLE release_records(
     release TEXT NOT NULL,
     digest TEXT NOT NULL,
     was_live INTEGER NOT NULL,
-    artifact TEXT,
-    version INTEGER,
-    note TEXT,
-    PRIMARY KEY(page, release),
-    CHECK((artifact IS NULL) = (version IS NULL)));
+    PRIMARY KEY(page, release));
 CREATE TABLE taken_records(
     page TEXT NOT NULL,
     artifact TEXT NOT NULL,
@@ -40,11 +34,7 @@ CREATE TABLE kept_requests(
     release text NOT NULL,
     digest text NOT NULL,
     was_live bigint NOT NULL,
-    artifact text,
-    version bigint,
-    note text,
-    PRIMARY KEY(page, release),
-    CHECK((artifact IS NULL) = (version IS NULL)));
+    PRIMARY KEY(page, release));
 CREATE TABLE taken_records(
     page text NOT NULL,
     artifact text NOT NULL,
@@ -95,18 +85,10 @@ fn number(value: Option<i64>) -> Result<Option<u32>, SqlError> {
 }
 
 fn record(row: &Row) -> Result<ReleaseRecord, SqlError> {
-    let artifact: Option<String> = row.get(2)?;
-    let version = number(row.get(3)?)?;
-    let note: Option<String> = row.get(4)?;
     Ok(ReleaseRecord {
         release: row.get(0)?,
         digest: row.get(1)?,
-        was_live: row.get::<i64>(5)? != 0,
-        source: artifact.zip(version).map(|(artifact, version)| Source {
-            artifact,
-            version,
-            note,
-        }),
+        was_live: row.get::<i64>(2)? != 0,
     })
 }
 
@@ -117,7 +99,7 @@ impl ReleaseRecords for SqlReleaseRecords {
         self.run(move |store| {
             store.read(|tx| {
                 tx.query(
-                    "SELECT release, digest, artifact, version, note, was_live \
+                    "SELECT release, digest, was_live \
                      FROM release_records WHERE page = ?1 ORDER BY release",
                     params![page],
                 )?
@@ -134,29 +116,16 @@ impl ReleaseRecords for SqlReleaseRecords {
         let record = record.clone();
         self.run(move |store| {
             store.write(|tx| {
-                let artifact = record.source.as_ref().map(|source| source.artifact.clone());
-                let version = record
-                    .source
-                    .as_ref()
-                    .map(|source| i64::from(source.version));
-                let note = record.source.and_then(|source| source.note);
                 tx.execute(
-                    "INSERT INTO release_records\
-                     (page, release, digest, artifact, version, note, was_live) \
-                     VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+                    "INSERT INTO release_records(page, release, digest, was_live) \
+                     VALUES(?1, ?2, ?3, ?4) \
                      ON CONFLICT(page, release) DO UPDATE SET \
-                     artifact = COALESCE(release_records.artifact, excluded.artifact), \
-                     version = COALESCE(release_records.version, excluded.version), \
-                     note = COALESCE(release_records.note, excluded.note), \
                      was_live = CASE WHEN excluded.was_live = 1 THEN 1 \
                      ELSE release_records.was_live END",
                     params![
                         page,
                         record.release,
                         record.digest,
-                        artifact,
-                        version,
-                        note,
                         i64::from(record.was_live)
                     ],
                 )?;
@@ -287,19 +256,24 @@ impl KeptRequests for SqlReleaseRecords {
         .await
     }
 
-    async fn finish(&self, key: &str, answer: &str) -> Result<(), BuildersProblem> {
+    async fn finish(&self, key: &str, answer: &str) -> Result<String, BuildersProblem> {
         let key = key.to_owned();
         let answer = answer.to_owned();
         self.run(move |store| {
             store.write(|tx| {
                 tx.execute(
-                    "UPDATE kept_requests SET answer = ?2 WHERE key = ?1",
+                    "UPDATE kept_requests SET answer = ?2 WHERE key = ?1 AND answer IS NULL",
                     params![key.clone(), answer.clone()],
                 )?;
-                Ok(())
+                tx.query(KEPT, params![key.clone()])?
+                    .first()
+                    .map(kept)
+                    .transpose()
             })
         })
-        .await
+        .await?
+        .and_then(|request| request.answer)
+        .ok_or(BuildersProblem::StorageUnavailable)
     }
 
     async fn forget(&self, key: &str) -> Result<(), BuildersProblem> {

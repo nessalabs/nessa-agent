@@ -94,7 +94,9 @@ fn how(how: How) -> &'static str {
 
 fn target_json(action: &Action) -> Value {
     match action {
-        Action::TakeIn { page, over } => json!({ "pageId": page, "over": over }),
+        Action::TakeIn { page, access, over } => json!({
+            "pageId": page, "access": access, "over": over
+        }),
         Action::Copy { address, place } => json!({
             "address": address,
             "folderId": place.folder,

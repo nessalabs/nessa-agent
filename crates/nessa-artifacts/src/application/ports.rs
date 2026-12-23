@@ -2,7 +2,7 @@ use super::{
     Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts,
     ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound, LibraryFacet, LibraryWalk,
     Linked, LinkedArtifact, ListedArtifact, Marked, OpenedMark, Released, RemovedArtifact,
-    RepliesRead, UnlinkBy, WriteRequest, Written,
+    RepliesRead, RequestScope, UnlinkBy, WriteRequest, Written,
 };
 use crate::domain::{BlobName, CommentId, CommentRefusal, FoldedName, Refusal, RoomLeft};
 use async_trait::async_trait;
@@ -54,7 +54,7 @@ pub trait ArtifactRecords: Send + Sync {
 
     async fn answered(
         &self,
-        conversation: ConversationId,
+        scope: RequestScope,
         author: ActionContext,
         request: WriteRequest,
     ) -> Result<Option<Written>, RecordsError>;

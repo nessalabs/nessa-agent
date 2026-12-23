@@ -3,7 +3,7 @@ use nessa_cloud_contract::{Member, Page, PageStanding, ReleaseSummary};
 
 use super::people::member_of;
 use super::service::{PageBuilders, MOST_PAGES};
-use super::{Caller, ReleaseRecord, Source, TakenRecord, VersionHere};
+use super::{Caller, ReleaseRecord, TakenRecord, VersionHere};
 use crate::domain::{BuildersProblem, PagesProblem, Published};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -211,6 +211,33 @@ impl PageBuilders {
         page: &Page,
         release: &str,
     ) -> Result<(), BuildersProblem> {
+        let (decision, live) = self.draft_standing(page, release).await?;
+        match (decision, live) {
+            (ReleaseDecision::Go, _) => Ok(()),
+            (ReleaseDecision::NotTheDraft, _) | (ReleaseDecision::Behind, None) => {
+                Err(BuildersProblem::AnotherDraft)
+            }
+            (ReleaseDecision::Behind, Some(live)) => Err(self.behind(page, live).await),
+        }
+    }
+
+    pub async fn draft_has_live(
+        &self,
+        page: &Page,
+        release: &str,
+    ) -> Result<bool, BuildersProblem> {
+        match self.draft_standing(page, release).await?.0 {
+            ReleaseDecision::Go => Ok(true),
+            ReleaseDecision::Behind => Ok(false),
+            ReleaseDecision::NotTheDraft => Err(BuildersProblem::AnotherDraft),
+        }
+    }
+
+    async fn draft_standing(
+        &self,
+        page: &Page,
+        release: &str,
+    ) -> Result<(ReleaseDecision, Option<String>), BuildersProblem> {
         let live = self.live_release(page).await?;
         let draft = page
             .draft
@@ -231,13 +258,25 @@ impl PageBuilders {
             live.as_deref().as_ref(),
             was_live,
         );
-        match (decision, live) {
-            (ReleaseDecision::Go, _) => Ok(()),
-            (ReleaseDecision::NotTheDraft, _) | (ReleaseDecision::Behind, None) => {
-                Err(BuildersProblem::AnotherDraft)
-            }
-            (ReleaseDecision::Behind, Some(live)) => Err(self.behind(page, live).await),
-        }
+        Ok((decision, live))
+    }
+
+    pub async fn version_with(
+        &self,
+        caller: &Caller,
+        page: &str,
+        artifact: &str,
+        release: &str,
+    ) -> Result<Option<u32>, BuildersProblem> {
+        let records = self.parts.records.of(page).await?;
+        let Some(record) = records.iter().find(|record| record.release == release) else {
+            return Ok(None);
+        };
+        let versions = self.parts.shelf.versions(caller, artifact).await?;
+        let same = versions
+            .iter()
+            .find(|version| version.digest == record.digest);
+        Ok(same.map(|version| version.number))
     }
 
     pub async fn made(
@@ -245,7 +284,6 @@ impl PageBuilders {
         page: &str,
         release: &str,
         digest: &str,
-        source: Source,
     ) -> Result<(), BuildersProblem> {
         self.parts
             .records
@@ -255,7 +293,6 @@ impl PageBuilders {
                     release: release.to_owned(),
                     digest: digest.to_owned(),
                     was_live: false,
-                    source: Some(source),
                 },
             )
             .await

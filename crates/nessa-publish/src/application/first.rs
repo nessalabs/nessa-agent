@@ -159,7 +159,7 @@ impl Pages {
         Ok(found)
     }
 
-    async fn agreed(
+    pub(super) async fn agreed(
         &self,
         session: &Session,
         page: Page,

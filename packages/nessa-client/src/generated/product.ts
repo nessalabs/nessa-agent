@@ -11285,8 +11285,8 @@ export interface PageDraft {
   artifactId?: ArtifactId
   /** The version it holds. Present with artifactId. */
   artifactVersion?: ArtifactVersion
-  /** Who published it. */
-  by: string
+  /** Who published it. Absent when they are not on the page's list any more, or the list could not be read. */
+  by?: string
   /** When it was published, in milliseconds since the Unix epoch. */
   at: number
   /** Whether it holds the release that is live now. One that does not is refused by page.restore (stale_change) until the live release is taken in. */
@@ -11393,8 +11393,8 @@ export interface PageRelease {
   artifactVersion?: ArtifactVersion
   /** What changed. Absent when nothing was said, or it was not published from here. */
   note?: string
-  /** Who made it. */
-  by: string
+  /** Who made it. Absent when they are not on the page's list any more, or the list could not be read. */
+  by?: string
   /** When it was made, in milliseconds since the Unix epoch. */
   at: number
   /** When it last went live. Absent for one that never did, in milliseconds since the Unix epoch. */
@@ -11607,6 +11607,8 @@ export interface PageCheckOutParams {
   requestId: string
   /** The page. */
   pageId: CloudPageId
+  /** Whether the person was shown this page as public or private. Versions they publish leave this computer unlocked only while they saw it public and it is. Its owner's own choice (page.setAccess) is not changed. */
+  access: PageAccess
   /** Lay the live release over this version, the newest one here, though it was never published. The newer versions stay as earlier versions. A newer version than this one is refused (stale_change). Absent, versions that were never published are refused (unpublished_versions). */
   over?: ArtifactVersion
 }

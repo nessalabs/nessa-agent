@@ -2,7 +2,7 @@ use super::{
     Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts,
     ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound, LibraryFacet, LibraryPage,
     LibraryWalk, Linked, LinkedArtifact, Marked, OpenedMark, Released, RemovedArtifact,
-    RepliesRead, UnlinkBy, WriteRequest, Written,
+    RepliesRead, RequestScope, UnlinkBy, WriteRequest, Written,
 };
 use super::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 use crate::domain::{BlobName, CommentId, FoldedName, RoomLeft};
@@ -284,11 +284,11 @@ impl ArtifactStore {
 
     pub async fn answered(
         &self,
-        conversation: ConversationId,
+        scope: RequestScope,
         author: ActionContext,
         request: WriteRequest,
     ) -> Result<Option<Written>, ArtifactStoreError> {
-        Ok(self.records.answered(conversation, author, request).await?)
+        Ok(self.records.answered(scope, author, request).await?)
     }
 
     pub async fn link(

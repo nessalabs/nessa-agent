@@ -8,8 +8,8 @@ use crate::application::{
 };
 use nessa_artifacts::{
     application::{
-        Artifact, ArtifactOwner, ArtifactStoreError, ArtifactWrite, RecordsError, VersionAsk,
-        VersionDraft, WriteTarget, WritingChat, Written,
+        Artifact, ArtifactOwner, ArtifactStoreError, ArtifactWrite, RecordsError, RequestScope,
+        VersionAsk, VersionDraft, WriteTarget, WritingChat, Written,
     },
     domain::{Refusal, WholeWriter},
 };
@@ -344,7 +344,11 @@ impl ConversationService {
         if let Some(written) = self
             .artifacts()
             .map_err(PublishFileError::of_service)?
-            .answered(source.source.clone(), author.clone(), request.clone())
+            .answered(
+                RequestScope::Chat(source.source.clone()),
+                author.clone(),
+                request.clone(),
+            )
             .await
             .map_err(PublishFileError::of_store)?
         {

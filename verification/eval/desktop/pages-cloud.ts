@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { startLiveRooms, type LiveRooms } from "./live-rooms.ts"
 import { PretendKeyService } from "./pretend-key-service.ts"
@@ -32,6 +33,24 @@ type StoredRelease = {
   }
   missing: string[]
 }
+type StoredDraft = {
+  readonly release: string
+  readonly room: string
+  readonly address: string
+  readonly url: string
+  readonly over: string | null
+  readonly by: string
+  readonly atMs: number
+}
+type StoredPerson = {
+  readonly member: string
+  readonly revision: number
+  readonly role: string
+  readonly state: string
+  readonly account: string
+  readonly name: string
+  readonly here: boolean
+}
 type StoredPage = {
   readonly view: {
     readonly page: string
@@ -42,7 +61,7 @@ type StoredPage = {
     readonly options: { readonly copies: boolean; readonly searchable: boolean }
     room: string
     standing: Record<string, unknown>
-    readonly draft: null
+    draft: StoredDraft | null
     readonly stoppedByNessa: boolean
     revision: number
     readonly createdAtMs: number
@@ -58,6 +77,8 @@ type StoredPage = {
   waits: boolean
   readonly releases: StoredRelease[]
   readonly files: Map<string, Buffer>
+  readonly people: StoredPerson[]
+  readonly wentLive: string[]
 }
 
 type Access = { readonly mode: string; readonly name?: string }
@@ -71,6 +92,9 @@ export type PagesCloud = {
   pages(): readonly { readonly page: string; readonly url: string }[]
   live(page: string): StoredRelease["content"] | undefined
   served(page: string, path: string): string | undefined
+  wentLive(page: string): readonly string[]
+  publishAs(name: string, page: string, html: string): string
+  shareAppOf(name: string, address: string, html: string): string
   loseNextSwitchAnswer(): void
   close(): Promise<void>
 }
@@ -102,18 +126,29 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
 
   const nextId = (kind: string): string => `${kind}_${String(++count).padStart(32, "0")}`
 
-  const placeFor = (access: Access) => {
-    const address = `${access.name ?? "private"}-${USERNAME}`
+  const person = (account: string, name: string, role: string): StoredPerson => ({
+    ...OWNER,
+    member: nextId("member"),
+    role,
+    account,
+    name,
+  })
+
+  const placeFor = (access: Access, owner = USERNAME) => {
+    const address = `${access.name ?? "private"}-${owner}`
     const url = `http://${address}.${new URL(pagesUrl).host}/`
     return { address, url, mode: access.mode, room: nextId("room") }
   }
 
-  const create = (body: { kind: string; access: Access }) => {
+  const create = (
+    body: { kind: string; access: Access },
+    owner = person(cloudUser, USERNAME, "owner"),
+  ) => {
     const page: StoredPage = {
       view: {
         page: nextId("page"),
         kind: body.kind,
-        ...placeFor(body.access),
+        ...placeFor(body.access, owner.name),
         options: { copies: false, searchable: false },
         standing: { state: "unpublished" },
         draft: null,
@@ -128,15 +163,21 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
       waits: false,
       releases: [],
       files: new Map(),
+      people: [owner],
+      wentLive: [],
     }
     pages.set(page.view.page, page)
     return page.view
   }
 
-  const start = (page: StoredPage, content: StoredRelease["content"]): StoredRelease => {
+  const start = (
+    page: StoredPage,
+    content: StoredRelease["content"],
+    createdBy = cloudUser,
+  ): StoredRelease => {
     const release: StoredRelease = {
       release: nextId("release"),
-      createdBy: cloudUser,
+      createdBy,
       createdAtMs: now(),
       lastLiveAtMs: null,
       content,
@@ -148,15 +189,60 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     return release
   }
 
-  const livePage = ({ view, live, key, generation, before, waits }: StoredPage) => ({
+  const textOf = (page: StoredPage, id: unknown, path: string): string | undefined => {
+    const release = page.releases.find((each) => each.release === id)
+    const file = release?.content.files.find((each) => each.path === path)
+    return file && page.files.get(file.digest)?.toString("utf8")
+  }
+
+  const goLive = (page: StoredPage, id: string): void => {
+    for (const release of page.releases)
+      if (release.release === id || release.release === page.view.standing.release)
+        release.lastLiveAtMs = now()
+    page.view.standing = { state: "live", release: id, sinceMs: now() }
+    page.wentLive.push(textOf(page, id, "index.html") ?? "")
+    if (page.view.draft?.release === id) page.view.draft = null
+    page.view.revision += 1
+  }
+
+  const accountOf = (name: string): string => `user_eval_${name.toLowerCase()}`
+
+  const publishAs = (name: string, id: string, html: string): string => {
+    const page = pages.get(id)
+    if (page === undefined) throw new Error(`no page ${id}`)
+    if (!page.people.some((each) => each.name === name))
+      page.people.push(person(accountOf(name), name, "build"))
+    const bytes = Buffer.from(html)
+    const digest = `sha256:${createHash("sha256").update(bytes).digest("hex")}`
+    page.files.set(digest, bytes)
+    const file = {
+      digest,
+      bytes: bytes.length,
+      path: "index.html",
+      mediaType: "text/html",
+    }
+    const content = { mode: "public", files: [file] }
+    const { release } = start(page, content, accountOf(name))
+    goLive(page, release)
+    return release
+  }
+
+  const roleHere = ({ people }: StoredPage) =>
+    people.find((each) => each.account === cloudUser)?.role ?? null
+
+  const livePage = (page: StoredPage) => ({
+    ...liveOf(page),
+    role: roleHere(page),
+    liveRole: roleHere(page),
+  })
+
+  const liveOf = ({ view, live, key, generation, before, waits }: StoredPage) => ({
     page: view.page,
     room: view.room,
     ...live,
     mode: view.mode,
     key,
     generation,
-    role: "owner",
-    liveRole: "owner",
     waitsForContent: waits,
     ...(before === null ? {} : { movedFrom: before.room }),
   })
@@ -233,10 +319,10 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     if (parts[2] === "live") {
       const page = pages.get(parts[4] ?? "")
       if (page === undefined) return refuse(response, 404, { code: "not_found" })
+      if (request.method === "GET" && parts[5] === "people")
+        return answer(response, 200, { items: page.people, next: null })
       if (request.method === "GET" && parts.length === 5)
         return answer(response, 200, livePage(page))
-      if (request.method === "GET" && parts[5] === "people")
-        return answer(response, 200, { items: [OWNER], next: null })
       if (request.method !== "POST" || parts[5] !== "settings")
         return refuse(response, 404, { code: "not_found" })
       const body = JSON.parse((await bodyOf(request)).toString("utf8"))
@@ -263,18 +349,25 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
       return refuse(response, 404, { code: "not_found" })
     if (parts.length === 4 && request.method === "GET")
       return answer(response, 200, page?.view)
-    if (parts.length === 5 && parts[4] === "releases" && request.method === "GET")
-      return answer(response, 200, {
-        items: (page?.releases ?? []).map(
-          ({ release, createdBy, createdAtMs, lastLiveAtMs }) => ({
-            release,
-            createdBy,
-            createdAtMs,
-            lastLiveAtMs,
-          }),
-        ),
-        next: null,
-      })
+    if (parts[4] === "releases" && request.method === "GET" && page !== undefined) {
+      if (parts.length === 5)
+        return answer(response, 200, {
+          items: page.releases.toReversed().map((each) => ({
+            release: each.release,
+            createdBy: each.createdBy,
+            createdAtMs: each.createdAtMs,
+            lastLiveAtMs: each.lastLiveAtMs,
+          })),
+          next: null,
+        })
+      const release = page.releases.find((each) => each.release === parts[5])
+      if (release === undefined) return refuse(response, 410, { code: "release_gone" })
+      if (parts.length === 6) return answer(response, 200, release)
+      const file = page.files.get(parts[7] ?? "")
+      if (file === undefined) return refuse(response, 404, { code: "not_found" })
+      response.writeHead(200, { "content-type": "application/octet-stream" }).end(file)
+      return
+    }
     if (request.method === "PUT" && page !== undefined) {
       const digest = parts[7] ?? ""
       page.files.set(digest, raw)
@@ -304,6 +397,23 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
       answers.set(body.requestId, moved)
       return answer(response, 200, moved)
     }
+    if (parts[4] === "draft" && parts.length === 5) {
+      if ((page.view.draft?.release ?? null) !== body.replaces)
+        return refuse(response, 409, { code: "draft_changed", current: page.view.draft })
+      const address = `${page.view.address}-draft`
+      page.view.draft = {
+        release: body.release,
+        room: nextId("room"),
+        address,
+        url: `http://${address}.${new URL(pagesUrl).host}/`,
+        over: body.over,
+        by: cloudUser,
+        atMs: now(),
+      }
+      const drafted = structuredClone(page.view)
+      answers.set(body.requestId, drafted)
+      return answer(response, 200, drafted)
+    }
     if (parts[4] === "delete") {
       if (body.revision !== page.view.revision)
         return refuse(response, 409, { code: "changed", current: page.view.revision })
@@ -314,10 +424,7 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     if (parts[4] !== "switch") return refuse(response, 404, { code: "not_found" })
     if (body.revision !== page.view.revision)
       return refuse(response, 409, { code: "changed", current: page.view.revision })
-    page.view.standing = { state: "live", release: body.release, sinceMs: now() }
-    page.view.revision += 1
-    for (const each of page.releases)
-      if (each.release === body.release) each.lastLiveAtMs = now()
+    goLive(page, body.release)
     switches.push(body.release)
     const switched = structuredClone(page.view)
     answers.set(body.requestId, switched)
@@ -367,10 +474,17 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     live: (id) => liveContent(pages.get(id)),
     served: (id, path) => {
       const page = pages.get(id)
-      const file = liveContent(page)?.files.find((each) => each.path === path)
-      return file === undefined
-        ? undefined
-        : page?.files.get(file.digest)?.toString("utf8")
+      return page && textOf(page, page.view.standing.release, path)
+    },
+    wentLive: (id) => [...(pages.get(id)?.wentLive ?? [])],
+    publishAs,
+    shareAppOf: (name, address, html) => {
+      const access = { mode: "public", name: address }
+      const owner = person(accountOf(name), name, "owner")
+      const { page: id } = create({ kind: "app", access }, owner)
+      pages.get(id)?.people.push(person(cloudUser, USERNAME, "build"))
+      publishAs(name, id, html)
+      return id
     },
     loseNextSwitchAnswer: () => {
       losesNextSwitch = true

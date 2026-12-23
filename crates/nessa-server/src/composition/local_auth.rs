@@ -106,7 +106,7 @@ use nessa_auth::{
     },
     domain::{AudienceId, OrganizationId, Owner, OwnerRef, Resource, ResourceId},
 };
-use nessa_gateway::nessa_cloud::publish::Approvers;
+use nessa_gateway::nessa_cloud::{builders::PageKeysNotReady, publish::Approvers};
 use nessa_local_database::OpenError;
 #[cfg(unix)]
 use nessa_projection::{McpToolUis, NoMcpToolUis};
@@ -1456,32 +1456,50 @@ pub(super) async fn product_state(
         if let (Some(connections), Some(pages_url)) =
             (product.accounts.nessa_cloud.clone(), pages_url)
         {
-            if let Some(pages) = super::pages::compose(
-                directory,
-                connections,
-                product.accounts.account_key.as_deref(),
-                pages_url,
-                shared_service.clone(),
-                Approvers {
-                    audience: product.audience.clone(),
-                    gateway: product.gateway.clone(),
-                    access: product.access.clone(),
-                    policy: product.policy.clone(),
-                    clock: product.clock.clone(),
+            if let Some(composed) = super::pages::compose(
+                super::pages::Inputs {
+                    directory,
+                    connections,
+                    account_key: product.accounts.account_key.as_deref(),
+                    pages_url,
+                    conversations: shared_service.clone(),
+                    builders_store: leader
+                        .sql(&super::leader::PAGE_BUILDERS)
+                        .map(|opened| opened.store),
+                    approvers: Approvers {
+                        audience: product.audience.clone(),
+                        gateway: product.gateway.clone(),
+                        access: product.access.clone(),
+                        policy: product.policy.clone(),
+                        clock: product.clock.clone(),
+                    },
                 },
                 |ledger| {
                     #[cfg(unix)]
                     if let Some(shared) =
                         shared_docs.and_then(|inputs| super::shared_docs::start(inputs, ledger))
                     {
-                        return shared;
+                        return super::pages::Shared {
+                            keys: Arc::new(
+                                nessa_gateway::nessa_cloud::shared_docs::BuilderKeys::new(
+                                    shared.documents.keeper.clone(),
+                                ),
+                            ),
+                            content: shared,
+                        };
                     }
                     #[cfg(not(unix))]
                     drop(ledger);
-                    Arc::new(nessa_publish::application::AppsStay)
+                    super::pages::Shared {
+                        keys: Arc::new(PageKeysNotReady),
+                        content: Arc::new(nessa_publish::application::AppsStay),
+                    }
                 },
             ) {
-                product = product.with_pages(pages);
+                product = product.with_pages(composed.pages);
+                if let Some(builders) = composed.builders {
+                    product = product.with_page_builders(builders);
+                }
             }
         }
         product = product
