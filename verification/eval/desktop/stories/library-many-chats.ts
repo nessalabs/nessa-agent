@@ -59,7 +59,7 @@ export default story(
     } as const
     for (const sort of ["newest", "recent"] as const) {
       const walked: LibraryRow[] = []
-      let cursor: Parameters<typeof owner.artifacts.library>[0]["cursor"]
+      let cursor: Parameters<typeof owner.calls.artifacts.list>[0]["cursor"]
       let pages = 0
       do {
         const started = world.clock.wallNow()

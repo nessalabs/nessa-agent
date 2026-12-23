@@ -47,7 +47,10 @@ export default story(
 
       const save = async (
         client: typeof admin,
-        draft: Parameters<typeof admin.team.saveProfile>[1],
+        draft: Omit<
+          Parameters<typeof admin.calls.organization.saveAgentProfile>[0],
+          "revision"
+        >,
       ) => {
         const { revision } = await client.calls.organization.listAgentProfiles()
         return client.calls.organization.saveAgentProfile({ revision, ...draft })
@@ -66,7 +69,10 @@ export default story(
         model: ours.model,
       })
 
-      type Draft = Parameters<typeof admin.team.saveProfile>[1]
+      type Draft = Omit<
+        Parameters<typeof admin.calls.organization.saveAgentProfile>[0],
+        "revision"
+      >
 
       assert.equal(
         await refusalCode(

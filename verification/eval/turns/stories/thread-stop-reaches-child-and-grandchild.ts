@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openChat } from "../pages/chat.ts"
 import { STEP_MS, isEnded, replyText, sendFromDock, waitForTurn } from "../turns.ts"
-import { newChat, sendText } from "../../src/client-steps.ts"
+import { newChat, sendText, stopTurnOf } from "../../src/client-steps.ts"
 
 const OWNED_PREFIX = "OWNED "
 const CHILD_OWNED_PREFIX = "CHILD-OWNED "
@@ -24,6 +24,7 @@ export default story(
     const parent = await newChat(client, { agent: "codex" })
     const parentId = parent.conversationId
 
+    let unrelatedExecution: string | undefined
     try {
       await world.agent("claude").queueTurn({
         steps: [{ do: "text", chunks: ["UNRELATED WAITING"] }, { do: "wait-cancel" }],
@@ -45,6 +46,7 @@ export default story(
         "the unrelated turn to reach its waiting state",
       )
       assert.ok(unrelatedTurn !== undefined)
+      unrelatedExecution = unrelatedTurn.executionId
 
       await world.agent("codex").queueTurn({
         steps: [{ do: "text", chunks: ["seed reply"] }, { do: "end" }],
@@ -398,7 +400,11 @@ export default story(
       )
       assert.deepEqual(window.errors(), [])
     } finally {
-      await client.stopThread(unrelatedId).catch(() => {})
+      if (unrelatedExecution !== undefined)
+        await stopTurnOf(client, {
+          conversationId: unrelatedId,
+          executionId: unrelatedExecution,
+        }).catch(() => {})
     }
   },
 )

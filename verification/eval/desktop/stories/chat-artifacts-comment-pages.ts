@@ -61,7 +61,7 @@ export default story(
     const seen: string[] = []
     let cursor: string | undefined
     let pages = 0
-    let first: Awaited<ReturnType<typeof owner.artifacts.comments>> | undefined
+    let first: Awaited<ReturnType<typeof owner.calls.artifacts.listComments>> | undefined
     do {
       const page = await owner.calls.artifacts.listComments({
         conversationId: chat,

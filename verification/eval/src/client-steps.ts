@@ -1,3 +1,4 @@
+import assert from "node:assert/strict"
 import type {
   AppPackage,
   ClientChat,
@@ -141,7 +142,9 @@ export async function everyProject({ calls }: Calls<"projects">) {
   let page = await calls.projects.list({})
   const channels = [...page.channels]
   while (!page.complete) {
-    page = await calls.projects.list({ after: page.cursor })
+    const after = page.cursor
+    page = await calls.projects.list({ after })
+    assert.ok(page.complete || page.cursor !== after, "the list of projects moves on")
     channels.push(...page.channels)
   }
   return { channels }

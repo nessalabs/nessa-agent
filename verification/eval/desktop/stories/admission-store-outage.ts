@@ -5,13 +5,14 @@ import { everyCredential } from "../../src/client-steps.ts"
 const answered = (code: string) => (error: unknown) =>
   typeof error === "object" && error !== null && "code" in error && error.code === code
 
-const closedToRetry = (error: unknown) =>
+const closedToRetry = (error: unknown): boolean =>
   typeof error === "object" &&
   error !== null &&
-  "closeReason" in error &&
-  error.closeReason === "temporary_unavailable" &&
-  "retryable" in error &&
-  error.retryable === true
+  (("closeReason" in error &&
+    error.closeReason === "temporary_unavailable" &&
+    "retryable" in error &&
+    error.retryable === true) ||
+    ("cause" in error && closedToRetry(error.cause)))
 
 const aWait = (error: unknown) =>
   closedToRetry(error) || answered("temporarily_unavailable")(error)

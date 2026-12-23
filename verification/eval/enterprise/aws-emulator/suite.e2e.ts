@@ -648,10 +648,11 @@ describe("AWS emulator end-to-end", () => {
           })
           assert.equal(typeof summary.total.costMicros, "number")
           const allSummaryRows = async (
-            params: Parameters<typeof admin.client.usage.summary>[0],
+            params: Parameters<typeof admin.client.calls.account.getUsageSummary>[0],
           ) => {
-            const rows: Awaited<ReturnType<typeof admin.client.usage.summary>>["rows"] =
-              []
+            const rows: Awaited<
+              ReturnType<typeof admin.client.calls.account.getUsageSummary>
+            >["rows"] = []
             let cursor: string | undefined
             do {
               const page = await admin.client.calls.account.getUsageSummary({
@@ -664,8 +665,9 @@ describe("AWS emulator end-to-end", () => {
             return rows
           }
           const allLedgerRows = async () => {
-            const rows: Awaited<ReturnType<typeof admin.client.budgets.usage>>["rows"] =
-              []
+            const rows: Awaited<
+              ReturnType<typeof admin.client.calls.account.listUsageModelRequests>
+            >["rows"] = []
             let cursor: string | undefined
             do {
               const page = await admin.client.calls.account.listUsageModelRequests({
