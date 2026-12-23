@@ -96,7 +96,7 @@ fn app_needs(tool: &str) -> Option<AppRight> {
 }
 
 impl ConversationService {
-    pub(in crate::application::service) fn admit_agent_tool(
+    pub(in crate::application::service) fn take_agent_tool_place(
         &self,
         source: &ConversationId,
     ) -> Option<SourcePermit> {
@@ -507,7 +507,7 @@ impl ConversationService {
         // task. Source cancellation may release an observation slot, but not a
         // physical source admission still waiting for metadata or audit I/O.
         let physical = self
-            .admit_agent_tool(&source)
+            .take_agent_tool_place(&source)
             .ok_or(ConversationError::Unavailable)?;
         let service = self.clone();
         tokio::spawn(async move {

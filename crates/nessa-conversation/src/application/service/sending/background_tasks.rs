@@ -254,7 +254,7 @@ impl ConversationService {
             return Err(BackgroundTaskError::Unavailable);
         }
         let physical = self
-            .admit_agent_tool(&conversation)
+            .take_agent_tool_place(&conversation)
             .ok_or(BackgroundTaskError::Unavailable)?;
         let service = self.clone();
         let starting = Starting::begin(tasks.clone(), conversation.clone());
