@@ -69,6 +69,7 @@ export default story(
                 error: {
                   code: "invalid_request",
                   message: "simulated send refusal diagnostic",
+                  applied: "no",
                 },
               }),
             )

@@ -1334,7 +1334,8 @@ counts those files and the number only falls. The stores' own tests are behind
 the `own-tests` feature, so they run in their crate only.
 
 The conversation service (`crates/nessa-conversation/src/application/service/`) has one
-folder per use case. A new method goes with the use case it serves.
+folder per use case. A new method goes with the use case it serves. `service.rs` keeps
+what all of them share: the service's state, how it is built, and who may see a chat.
 
 | Folder | What it does |
 | --- | --- |
@@ -1345,7 +1346,7 @@ folder per use case. A new method goes with the use case it serves.
 | `sharing/` | Lets other people, teams and apps use a chat, and keeps a team's profiles and connectors |
 | `moving/` | Changes a chat's agent, model, folder, channel or owner, and keeps the channels themselves |
 | `ending/` | Ends what a turn started and parks idle agents. The Stop command is a turn's own, in `sending/mutation.rs` |
-| `reading/` | Lists, follows and reads chats, their folder's changes with the guide to them, and what the gateway is doing |
+| `reading/` | Lists, names, archives, follows and reads chats, their folder's changes with the guide to them, and what the gateway is doing |
 | `publishing/` | Artifacts: saving, comments, the library, documents and pages |
 
 The conversation's summary,
@@ -1401,7 +1402,7 @@ switch and fork orchestration, `application/agent_switches.rs` for the durable
 switch contract and selection resolver, and `infrastructure/store/agent_switches.rs`
 for its metadata journal. `service/creating/opening_resources.rs` keeps a failed
 opening's lease, agent and actor until `application/environment.rs` confirms
-release and the end records. `service.rs` reads committed history through the
+release and the end records. `service/reading/history.rs` reads committed history through the
 first observed head for settlement, command replay and artifact lookup. Tests
 in `tests/conversation/model_changes/committed_history.rs` and the gateway
 socket tests share the record-backed fixture in `tests/conversation/cold_history.rs`.
@@ -3077,7 +3078,7 @@ with the run's id. Nessa's names
 for what is told live with what they describe: `nessa-conversation`'s
 `application/turn_telemetry.rs` (the `nessa.turn` span) and
 `application/service/reviewing/decision_traces.rs` (the `decision` span), emitted by the
-submission path in `application/service.rs` and by
+submission path in `application/service/sending/submit.rs` and by
 `infrastructure/observed_audit.rs`, which wraps each agent's execution audit
 and emits only what was written. `infrastructure/gen_ai_telemetry.rs`
 forwards the SDK's GenAI spans inside each turn's span; `nessa-server`'s

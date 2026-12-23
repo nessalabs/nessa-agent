@@ -4,6 +4,8 @@
 //! stop and a submission". Multi-threaded, so a stop and a submission really
 //! do run at once, except where a paused clock measures the budget.
 use super::*;
+use crate::application::session_key::conversation_session;
+use crate::application::ConversationFileLinkAuditRecord;
 use crate::application::{
     ConversationAgentFuture, ConversationAgentSource, ConversationFuture, RuntimeReadiness,
     SubmittedFile, SubmittedMessage,
@@ -17,6 +19,8 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::view::ConversationMessageStatus;
+use nessa_session_view::view::ConversationView;
+use nessa_session_view::view::SubmissionReceipt;
 use nessa_types::agents::AgentId;
 use std::future::{poll_fn, Future};
 use std::pin::Pin;
@@ -25,6 +29,7 @@ use std::sync::Mutex as StdMutex;
 use std::task::Poll;
 use std::time::Duration;
 use tokio::sync::oneshot;
+use uuid::Uuid;
 
 /// Long enough for anything here that is not waiting on purpose. Every wait
 /// polls with a sleep rather than a yield, so the bound also ends a wait under

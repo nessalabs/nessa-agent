@@ -4,6 +4,7 @@
 //! (`park_idle`) so each test decides when one looks, and the service's clock
 //! is moved by hand so each test decides how long the agent sat idle.
 use super::*;
+use crate::application::session_key::conversation_session;
 use crate::application::SubmittedMessage;
 use crate::conversation_test_support::{
     access_policy, claude_erasers, only, AcceptingCreationAudit, AcceptingDeletionAudit,
@@ -17,6 +18,7 @@ use nessa_agent_ports::agent_execution::sessions::{
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_session_store::InMemoryStorage;
+use nessa_session_view::view::SubmissionReceipt;
 use nessa_session_view::view::{
     ConversationLeaseCause, ConversationLeaseState, ConversationMessageStatus,
 };
@@ -24,6 +26,7 @@ use std::sync::atomic::AtomicU64;
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 use tokio::sync::oneshot;
+use uuid::Uuid;
 
 /// Long enough for anything here that is not waiting on purpose.
 const BOUND: Duration = Duration::from_secs(5);
@@ -623,7 +626,7 @@ async fn a_close_cleared_before_the_park_takes_the_lock_keeps_the_thread() {
             .park_held(
                 &fixture.id,
                 slot,
-                super::ParkWhen::IdleFor(None),
+                crate::application::service::ending::parking::ParkWhen::IdleFor(None),
                 submissions
             )
             .await

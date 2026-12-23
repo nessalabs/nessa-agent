@@ -6,6 +6,8 @@ use crate::application::{
 use crate::conversation_test_support::ProviderFactory;
 use crate::domain::ContinuationCause;
 use crate::infrastructure::LocalScheduledMessages;
+use nessa_session_view::domain::ConversationModelId;
+use uuid::Uuid;
 
 #[derive(Clone, Copy)]
 enum Control {

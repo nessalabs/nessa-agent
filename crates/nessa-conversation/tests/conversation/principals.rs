@@ -12,6 +12,7 @@ use nessa_auth::application::ports::PortFuture;
 use nessa_session_store::InMemoryStorage;
 use std::sync::Mutex as StdMutex;
 use tokio::sync::oneshot;
+use uuid::Uuid;
 
 const APP: &str = "app:notes";
 

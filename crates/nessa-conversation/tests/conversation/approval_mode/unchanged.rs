@@ -1,7 +1,10 @@
 //! An unchanged preset is correlated work without a new selection publication.
 use super::*;
+use crate::application::ConversationModeApplication;
+use crate::application::ConversationModeAuditPhase;
 use crate::conversation_test_support::access_policy;
 use crate::infrastructure::LocalConversationStore;
+use uuid::Uuid;
 
 #[tokio::test]
 async fn an_unchanged_preset_pending_read_keeps_its_publication() {
