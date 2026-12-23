@@ -47,7 +47,10 @@ impl ChatAccess {
 pub(super) fn as_owner(caller: &Caller) -> Result<(), &'static str> {
     match caller.admitted_as() {
         AdmittedAs::Owner => Ok(()),
-        AdmittedAs::Grant { .. } | AdmittedAs::Share { .. } => Err("forbidden"),
+        AdmittedAs::Grant { .. }
+        | AdmittedAs::Share { .. }
+        | AdmittedAs::Visitor { .. }
+        | AdmittedAs::App { .. } => Err("forbidden"),
     }
 }
 
