@@ -1,8 +1,4 @@
-import {
-  NessaConversationMutationError,
-  NessaRpcError,
-  type ConversationView,
-} from "@nessa/client/internal"
+import { NessaRpcError, type ConversationView } from "@nessa/client/internal"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
 import { ClockProvider, monotonicElapsed } from "../../../../../src/clock"
@@ -171,15 +167,9 @@ if (state === "switching") gateway.once("switchAgent", () => new Promise(() => {
 
 if (team || state === "retry" || state === "send-failure") {
   gateway.once("send", async () => {
-    throw new NessaConversationMutationError(
-      sessionId,
-      "action",
-      "message",
-      state === "send-failure"
-        ? new NessaRpcError("submission_unresolved", "Submission unresolved")
-        : new NessaRpcError("selection_changed", "Selection changed"),
-      async () => {},
-    )
+    throw state === "send-failure"
+      ? new NessaRpcError("submission_unresolved", "Submission unresolved")
+      : new NessaRpcError("selection_changed", "Selection changed")
   })
 }
 if (approval) {

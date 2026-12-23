@@ -16,7 +16,7 @@ export type CallRules = {
 
 export type CallEnding =
   | { readonly kind: "answered" }
-  | { readonly kind: "refused"; readonly applied: Applied }
+  | { readonly kind: "refused"; readonly applied: Applied; readonly repeated: boolean }
   | {
       readonly kind: "failed"
       readonly reason: CallFailure
@@ -113,6 +113,7 @@ export function stepCall<Peer>(
       return end({
         kind: "refused",
         applied: !rules.changes ? "no" : repeated ? "unknown" : event.applied,
+        repeated,
       })
   }
 }
