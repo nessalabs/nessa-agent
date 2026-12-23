@@ -27,6 +27,7 @@ struct Entry {
     held: Mutex<Option<Vec<u8>>>,
     locked: AtomicBool,
     failing: AtomicBool,
+    written_unsaid: AtomicBool,
 }
 
 impl Entry {
@@ -52,7 +53,11 @@ impl SecretStore for Entry {
     }
 
     fn write(&self, bytes: &[u8]) -> Result<(), SecretUnavailable> {
-        self.change(Some(bytes.to_vec()))
+        self.change(Some(bytes.to_vec()))?;
+        if self.written_unsaid.load(Ordering::SeqCst) {
+            return Err(SecretUnavailable::Unavailable);
+        }
+        Ok(())
     }
 
     fn delete(&self) -> Result<(), SecretUnavailable> {
@@ -81,7 +86,12 @@ struct Accounts {
 #[async_trait]
 impl AccountAudit for Accounts {
     async fn record(&self, event: AccountEvent) -> Result<(), String> {
-        assert_eq!((event.cloud, event.by.as_str()), (CLOUD, BY));
+        let swept = matches!(
+            event.action,
+            AccountAction::SweepFailed(_) | AccountAction::SweepWorksAgain
+        );
+        let asked_by = if swept { Initiator::Nessa } else { by() };
+        assert_eq!((event.cloud, event.by), (CLOUD, asked_by));
         if let Some(left) = self.left.lock().unwrap().as_mut() {
             *left = left.checked_sub(1).ok_or("full")?;
         }
@@ -208,10 +218,16 @@ async fn spec_compute_017_an_account_that_cannot_be_recorded_or_saved_is_not_kep
         Err(DeskError::StorageUnavailable)
     );
     world.entry.failing.store(false, Ordering::SeqCst);
+    world.entry.written_unsaid.store(true, Ordering::SeqCst);
+    assert_eq!(
+        world.connect("good").await,
+        Err(DeskError::StorageUnavailable)
+    );
+    assert_eq!(world.entry.held(), None);
     world.entry.locked.store(true, Ordering::SeqCst);
     world.told();
     assert_eq!(world.connect("good").await, Err(DeskError::VaultLocked));
-    assert_eq!(world.desk.accounts(), Err(DeskError::VaultLocked));
+    assert_eq!(world.desk.accounts().await, Err(DeskError::VaultLocked));
     assert_eq!(world.told(), []);
 }
 
@@ -222,7 +238,7 @@ async fn spec_compute_018_an_account_with_machines_is_not_disconnected() {
     world.start().await;
     world.told();
     assert_eq!(
-        world.desk.disconnect(CLOUD, BY).await,
+        world.desk.disconnect(CLOUD, false, BY).await,
         Err(DeskError::InUse)
     );
     let calls = world.provider.calls().len();
@@ -230,11 +246,11 @@ async fn spec_compute_018_an_account_with_machines_is_not_disconnected() {
         calls,
         Fault::Before(ComputeError::Unavailable("off".into())),
     );
-    assert!(world.desk.disconnect(CLOUD, BY).await.is_err());
+    assert!(world.desk.disconnect(CLOUD, false, BY).await.is_err());
     assert!(world.entry.held().is_some());
     assert_eq!(world.told(), []);
     assert_eq!(world.desk.stop(CLOUD, &name(), &by()).await, Ok(2));
-    world.desk.disconnect(CLOUD, BY).await.unwrap();
+    world.desk.disconnect(CLOUD, false, BY).await.unwrap();
     assert_eq!(world.entry.held(), None);
     assert_eq!(
         world.told(),
@@ -245,7 +261,7 @@ async fn spec_compute_018_an_account_with_machines_is_not_disconnected() {
             AccountAction::Disconnected
         ]
     );
-    assert_eq!(world.desk.disconnect(CLOUD, BY).await, Ok(()));
+    assert_eq!(world.desk.disconnect(CLOUD, false, BY).await, Ok(()));
     assert_eq!(world.told(), []);
 }
 
@@ -255,11 +271,26 @@ async fn spec_compute_018_a_key_the_provider_refuses_can_be_replaced() {
     world.connect("good").await.unwrap();
     world.start().await;
     world.told();
+    for refusal in [Refusal::KeyRefused, Refusal::Account("inactive".into())] {
+        let calls = world.provider.calls().len();
+        world
+            .provider
+            .fail(calls, Fault::Before(refusal.clone().into()));
+        assert_eq!(
+            world.desk.disconnect(CLOUD, false, BY).await,
+            Err(ComputeError::from(refusal).into())
+        );
+    }
+    assert_eq!(
+        world.desk.disconnect(CLOUD, true, BY).await,
+        Err(DeskError::InUse)
+    );
+    assert_eq!(world.told(), []);
     let calls = world.provider.calls().len();
     world
         .provider
         .fail(calls, Fault::Before(Refusal::KeyRefused.into()));
-    world.desk.disconnect(CLOUD, BY).await.unwrap();
+    world.desk.disconnect(CLOUD, true, BY).await.unwrap();
     assert_eq!(
         world.told()[0],
         AccountAction::DisconnectAsked {
@@ -313,7 +344,10 @@ async fn spec_compute_018_an_account_is_not_taken_from_a_start() {
         async move { desk.start(CLOUD, &ask(), &by()).await }
     });
     held.asked.notified().await;
-    assert_eq!(desk.disconnect(CLOUD, BY).await, Err(DeskError::InUse));
+    assert_eq!(
+        desk.disconnect(CLOUD, false, BY).await,
+        Err(DeskError::InUse)
+    );
     held.goes_on.notify_one();
     assert_eq!(starting.await.unwrap().unwrap().machines.len(), 2);
     assert!(entry.held().is_some());
@@ -342,6 +376,20 @@ async fn spec_compute_019_the_sweep_ends_machines_whose_time_is_up() {
     );
 }
 
+fn problem(desk: &ComputeDesk) -> bool {
+    desk.last_sweep_problem(CLOUD).is_some()
+}
+
+async fn until(reached: impl Fn() -> bool) {
+    for _ in 0..2000 {
+        if reached() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("not reached");
+}
+
 #[tokio::test(start_paused = true)]
 async fn spec_compute_019_the_sweep_goes_on_after_a_failure() {
     let world = world(false);
@@ -349,16 +397,41 @@ async fn spec_compute_019_the_sweep_goes_on_after_a_failure() {
     world.start().await;
     world.time_is_up();
     let calls = world.provider.calls().len();
-    world.provider.fail(
-        calls,
-        Fault::Before(ComputeError::Unavailable("off".into())),
-    );
+    for call in [calls, calls + 1] {
+        let off = Fault::Before(ComputeError::Unavailable("off".into()));
+        world.provider.fail(call, off);
+    }
     let desk = world.desk.clone();
     let sweeping = tokio::spawn(async move { desk.run_sweep().await });
-    tokio::time::sleep(Duration::from_secs(30)).await;
+    until(|| problem(&world.desk)).await;
     assert_eq!(world.provider.machines().len(), 2);
-    tokio::time::sleep(Duration::from_secs(60)).await;
-    assert!(world.provider.machines().is_empty());
+    until(|| world.provider.machines().is_empty()).await;
+    until(|| !problem(&world.desk)).await;
+    let told = world.told();
+    assert!(matches!(
+        &told[told.len() - 2..],
+        [AccountAction::SweepFailed(why), AccountAction::SweepWorksAgain] if why.contains("off")
+    ));
+    sweeping.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_compute_019_a_connected_account_is_swept_at_once() {
+    let world = world(false);
+    world.connect("good").await.unwrap();
+    world.start().await;
+    world.time_is_up();
+    let calls = world.provider.calls().len();
+    let refused = Fault::Before(Refusal::KeyRefused.into());
+    world.provider.fail(calls, refused);
+    world.desk.disconnect(CLOUD, true, BY).await.unwrap();
+    let desk = world.desk.clone();
+    let sweeping = tokio::spawn(async move { desk.run_sweep().await });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let began = tokio::time::Instant::now();
+    world.connect("new").await.unwrap();
+    until(|| world.provider.machines().is_empty()).await;
+    assert!(began.elapsed() < Duration::from_secs(5));
     sweeping.abort();
 }
 
@@ -407,7 +480,7 @@ async fn spec_compute_006_each_record_is_a_file_with_target_cause_and_initiator(
     let account = AccountEvent {
         cloud: CLOUD,
         action: AccountAction::Connected,
-        by: BY.to_owned(),
+        by: by(),
     };
     AccountAudit::record(&audit, account).await.unwrap();
     let read = |action: &str| -> serde_json::Value {

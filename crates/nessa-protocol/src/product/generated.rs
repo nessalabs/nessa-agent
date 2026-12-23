@@ -12003,6 +12003,8 @@ impl ComputeErrorCode {
 pub struct ComputeAccount {
     pub cloud: ComputeCloud,
     pub connected: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sweep_problem: Option<String>,
     pub ends_machines_itself: bool,
 }
 #[derive(Deserialize, Serialize)]
@@ -12018,6 +12020,13 @@ pub struct ComputeConnectParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_id: Option<String>,
     pub key: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeDisconnectParams {
+    pub cloud: ComputeCloud,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leave_machines: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -18638,7 +18647,7 @@ pub enum ProductParams {
     NessaCloudHooksDismissDeadLetter(NessaCloudDismissDeadLetterParams),
     ComputeAccounts,
     ComputeConnect(ComputeConnectParams),
-    ComputeDisconnect(ComputeCloudParams),
+    ComputeDisconnect(ComputeDisconnectParams),
     ComputeOffers(ComputeCloudParams),
     ComputeGroups(ComputeCloudParams),
     ComputeGroup(ComputeGroupParams),

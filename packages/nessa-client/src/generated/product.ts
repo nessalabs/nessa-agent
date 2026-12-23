@@ -10737,7 +10737,7 @@ export interface DirectoryTeamsResult {
 /** A provider that rents GPU machines. */
 export const ComputeCloud = { Modal: "modal", Lambda: "lambda" } as const
 export type ComputeCloud = (typeof ComputeCloud)[keyof typeof ComputeCloud]
-/** Why a compute method did not do what was asked. compute_not_configured: this gateway rents no machines. compute_not_connected: no account of that provider is saved. compute_already_connected: disconnect the saved account first. compute_in_use: the account still has machines of Nessa's, or something is starting there, so it cannot be disconnected yet. compute_key_refused, compute_account_refused, compute_quota, compute_no_room, compute_rejected: the provider said no, and nothing was changed. compute_shape_not_offered: the provider has no such machine. compute_out_of_bounds: a size, time or script outside the limits. compute_group_differs, compute_job_differs: the name is in use for something else. compute_not_found: no such group, machine or job. compute_unavailable: nothing was changed; ask again. compute_uncertain: it may have happened; asking the same again is safe for every method but compute.run. compute_left_running: the start failed and machines of it may still run; stop the group. compute_unrecorded: the record could not be kept, so nothing new was started, and what was already running or stopping may have changed. compute_storage_unavailable: the vault could not save or delete the account. vault_locked: unlock Nessa first. */
+/** Why a compute method did not do what was asked. compute_not_configured: this gateway rents no machines. compute_not_connected: no account of that provider is saved. compute_already_connected: disconnect the saved account first. compute_in_use: the account still has machines of Nessa's, or something is starting there, so it cannot be disconnected yet. compute_key_refused, compute_account_refused, compute_quota, compute_no_room, compute_rejected: the provider said no, and nothing was changed. compute_shape_not_offered: the provider has no such machine. compute_out_of_bounds: a size, time or script outside the limits. compute_group_differs, compute_job_differs: the name is in use for something else. compute_not_found: no such group, machine or job. compute_unavailable: nothing was changed; ask again. compute_uncertain: it may have happened; asking the same again is safe for every method but compute.run. compute_left_running: the start failed and machines of it may still run; stop the group. compute_unrecorded: the record could not be kept. Nothing new was started; what was asked to end may have ended. compute_storage_unavailable: the vault could not save or delete the account; compute.accounts says whether it is saved. vault_locked: unlock Nessa first. */
 export const ComputeErrorCode = {
   ComputeNotConfigured: "compute_not_configured",
   ComputeNotConnected: "compute_not_connected",
@@ -10767,6 +10767,8 @@ export interface ComputeAccount {
   cloud: ComputeCloud
   /** Whether an account is saved in the gateway's vault. */
   connected: boolean
+  /** Why Nessa could not end machines whose time is up when it last tried, a minute ago or less. They may still run and cost money. Left out when it could, and when the provider does it itself. */
+  sweepProblem?: string
   /** Whether the provider ends a machine when its time is up. When false, only a running, unlocked gateway does, and a machine costs money until then. */
   endsMachinesItself: boolean
 }
@@ -10785,6 +10787,13 @@ export interface ComputeConnectParams {
   keyId?: string
   /** Modal's token secret, or Lambda's API key. */
   key: string
+}
+/** Forget a provider's account (compute.disconnect). Refused with compute_in_use while it has machines of Nessa's. */
+export interface ComputeDisconnectParams {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** Forget the account even though the provider refuses its key or the account itself, so that Nessa cannot tell whether machines still run there and cost money. Left out, that is refused with the provider's reason. */
+  leaveMachines?: boolean
 }
 /** Names one provider. */
 export interface ComputeCloudParams {

@@ -2476,7 +2476,7 @@
     },
     {
       "name": "compute.disconnect",
-      "params": "ComputeCloudParams",
+      "params": "ComputeDisconnectParams",
       "grant": "credential.manage",
       "readOnly": false,
       "destructive": true

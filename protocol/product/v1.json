@@ -27682,7 +27682,7 @@
         "compute_storage_unavailable",
         "vault_locked"
       ],
-      "description": "Why a compute method did not do what was asked. compute_not_configured: this gateway rents no machines. compute_not_connected: no account of that provider is saved. compute_already_connected: disconnect the saved account first. compute_in_use: the account still has machines of Nessa's, or something is starting there, so it cannot be disconnected yet. compute_key_refused, compute_account_refused, compute_quota, compute_no_room, compute_rejected: the provider said no, and nothing was changed. compute_shape_not_offered: the provider has no such machine. compute_out_of_bounds: a size, time or script outside the limits. compute_group_differs, compute_job_differs: the name is in use for something else. compute_not_found: no such group, machine or job. compute_unavailable: nothing was changed; ask again. compute_uncertain: it may have happened; asking the same again is safe for every method but compute.run. compute_left_running: the start failed and machines of it may still run; stop the group. compute_unrecorded: the record could not be kept, so nothing new was started, and what was already running or stopping may have changed. compute_storage_unavailable: the vault could not save or delete the account. vault_locked: unlock Nessa first."
+      "description": "Why a compute method did not do what was asked. compute_not_configured: this gateway rents no machines. compute_not_connected: no account of that provider is saved. compute_already_connected: disconnect the saved account first. compute_in_use: the account still has machines of Nessa's, or something is starting there, so it cannot be disconnected yet. compute_key_refused, compute_account_refused, compute_quota, compute_no_room, compute_rejected: the provider said no, and nothing was changed. compute_shape_not_offered: the provider has no such machine. compute_out_of_bounds: a size, time or script outside the limits. compute_group_differs, compute_job_differs: the name is in use for something else. compute_not_found: no such group, machine or job. compute_unavailable: nothing was changed; ask again. compute_uncertain: it may have happened; asking the same again is safe for every method but compute.run. compute_left_running: the start failed and machines of it may still run; stop the group. compute_unrecorded: the record could not be kept. Nothing new was started; what was asked to end may have ended. compute_storage_unavailable: the vault could not save or delete the account; compute.accounts says whether it is saved. vault_locked: unlock Nessa first."
     },
     "ComputeAccount": {
       "type": "object",
@@ -27693,6 +27693,11 @@
         "connected": {
           "type": "boolean",
           "description": "Whether an account is saved in the gateway's vault."
+        },
+        "sweepProblem": {
+          "type": "string",
+          "maxLength": 600,
+          "description": "Why Nessa could not end machines whose time is up when it last tried, a minute ago or less. They may still run and cost money. Left out when it could, and when the provider does it itself."
         },
         "endsMachinesItself": {
           "type": "boolean",
@@ -27742,6 +27747,19 @@
         }
       },
       "required": ["cloud", "key"]
+    },
+    "ComputeDisconnectParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Forget a provider's account (compute.disconnect). Refused with compute_in_use while it has machines of Nessa's.",
+      "properties": {
+        "cloud": { "$ref": "#/$defs/ComputeCloud", "description": "The provider." },
+        "leaveMachines": {
+          "type": "boolean",
+          "description": "Forget the account even though the provider refuses its key or the account itself, so that Nessa cannot tell whether machines still run there and cost money. Left out, that is refused with the provider's reason."
+        }
+      },
+      "required": ["cloud"]
     },
     "ComputeCloudParams": {
       "type": "object",
@@ -28021,7 +28039,7 @@
         "script": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 32768,
+          "maxLength": 16384,
           "description": "A POSIX shell script."
         },
         "input": {

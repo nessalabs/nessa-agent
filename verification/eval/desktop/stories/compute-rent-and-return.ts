@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
-import { gateway, story } from "../../src/index.ts"
-import { COMPUTE_AUDIT, type AuditRecord } from "../records/audit.ts"
+import { gateway, story, waitFor } from "../../src/index.ts"
+import { COMPUTE_AUDIT, auditRecords, type AuditRecord } from "../records/audit.ts"
 
 type Instance = { readonly id: string; readonly tags: unknown }
 
@@ -10,7 +10,17 @@ const KEY = "eval-lambda-key"
 
 function standInForLambda() {
   let made = 0
-  let instances: Instance[] = []
+  let instances: Instance[] = [
+    {
+      id: "i0",
+      tags: [
+        { key: "nessa-group", value: "left" },
+        { key: "nessa-index", value: "0" },
+        { key: "nessa-until", value: "1" },
+        { key: "nessa-ask", value: "0123456789abcdef" },
+      ],
+    },
+  ]
   const server = createServer((request, response) => {
     const chunks: Buffer[] = []
     request.on("data", (chunk: Buffer) => chunks.push(chunk))
@@ -81,10 +91,10 @@ export default story(
   {
     rule: "COMPUTE-020",
     scenario: "a-group-is-rented-and-given-back",
-    needs: ["world.local"],
-    world: { gateway: gateway.local() },
+    needs: ["world.local", "records.read"],
+    world: { gateway: gateway.local(), records: [auditRecords] },
   },
-  async ({ world, people }) => {
+  async ({ world, people, abort }) => {
     const lambda = standInForLambda()
     await new Promise<void>((done) => lambda.server.listen(0, "127.0.0.1", done))
     const { port } = lambda.server.address() as AddressInfo
@@ -112,6 +122,13 @@ export default story(
         ],
       )
 
+      await waitFor(
+        () => lambda.running(),
+        (running) => running === 0,
+        abort,
+        "a machine whose time was up before to be ended",
+      )
+
       const [offer] = (await owner.compute.offers({ cloud })).offers
       assert.equal(offer?.centsPerHour, 75)
       const ask = { cloud, group: "sweep", size: 1, shape: "gpu_1x_a10", seconds: 3600 }
@@ -131,6 +148,10 @@ export default story(
       const actions = records.map((record) => record.action)
       for (const action of ["connect_failed", "connected", "start_asked", "stopped"])
         assert.ok(actions.includes(action), `${action} is recorded`)
+      assert.ok(
+        records.some((record) => record.cause === "time_up" && record.group === "left"),
+        "the sweep records what it ended",
+      )
       assert.ok(!JSON.stringify(records).includes(KEY), "the key is in no record")
     } finally {
       lambda.server.close()

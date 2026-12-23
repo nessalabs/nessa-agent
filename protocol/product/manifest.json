@@ -2326,7 +2326,7 @@
       "result": "ComputeAccounts"
     },
     "compute.disconnect": {
-      "params": "ComputeCloudParams",
+      "params": "ComputeDisconnectParams",
       "grant": "credential.manage",
       "lane": "requests",
       "result": "ComputeAccounts"

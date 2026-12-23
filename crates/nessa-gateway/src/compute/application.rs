@@ -1,15 +1,18 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
 
 use async_trait::async_trait;
 use nessa_compute::{
     application::Compute,
     domain::{
         Command, CommandEnd, ComputeCloud, ComputeError, Group, GroupName, GroupRequest, Job,
-        JobName, JobRead, Machine, Offer, Refusal,
+        JobName, JobRead, Machine, Offer, Refusal, LARGEST_GROUP,
     },
 };
 use nessa_timer::clock;
-use tokio::sync::{RwLock, RwLockReadGuard};
+use tokio::sync::{Notify, RwLock, RwLockReadGuard};
 use zeroize::Zeroizing;
 
 pub use nessa_compute::application::Initiator;
@@ -36,13 +39,15 @@ pub enum AccountAction {
     DisconnectAsked { machines_known: bool },
     Disconnected,
     DisconnectFailed(String),
+    SweepFailed(String),
+    SweepWorksAgain,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AccountEvent {
     pub cloud: ComputeCloud,
     pub action: AccountAction,
-    pub by: String,
+    pub by: Initiator,
 }
 
 #[async_trait]
@@ -76,15 +81,38 @@ impl From<SecretUnavailable> for DeskError {
     }
 }
 
+pub async fn on_entry<T: Send + 'static>(
+    entry: &Arc<dyn SecretStore>,
+    act: impl FnOnce(&dyn SecretStore) -> Result<T, SecretUnavailable> + Send + 'static,
+) -> Result<T, SecretUnavailable> {
+    let entry = entry.clone();
+    tokio::task::spawn_blocking(move || act(entry.as_ref()))
+        .await
+        .unwrap_or(Err(SecretUnavailable::Unavailable))
+}
+
+async fn sweep_problem(compute: &Compute) -> Option<String> {
+    let ended = match compute.stop_expired(clock::wall_now()).await {
+        Ok(ended) => ended,
+        Err(error) => return Some(error.to_string()),
+    };
+    let failed: Vec<String> = ended
+        .into_iter()
+        .filter_map(|(group, stopped)| Some(format!("{group}: {}", stopped.err()?)))
+        .collect();
+    (!failed.is_empty()).then(|| failed.join("; "))
+}
+
 fn unrecorded(audit: String) -> DeskError {
     ComputeError::AuditFailed { cause: None, audit }.into()
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AccountStatus {
     pub cloud: ComputeCloud,
     pub connected: bool,
     pub ends_machines_itself: bool,
+    pub sweep_problem: Option<String>,
 }
 
 pub struct ComputeAccount {
@@ -98,25 +126,51 @@ pub struct ComputeAccount {
 struct Desk {
     account: ComputeAccount,
     door: RwLock<()>,
+    sweep_problem: Mutex<Option<String>>,
 }
 
 impl Desk {
-    fn connected(&self) -> Result<&Compute, DeskError> {
-        self.account
-            .entry
-            .read()?
-            .map(|_| &self.account.compute)
-            .ok_or(DeskError::NotConnected)
+    async fn saved(&self) -> Result<bool, DeskError> {
+        Ok(on_entry(&self.account.entry, |entry| entry.read())
+            .await?
+            .is_some())
+    }
+
+    async fn forget(&self) -> Result<(), SecretUnavailable> {
+        on_entry(&self.account.entry, |entry| entry.delete()).await
+    }
+
+    async fn connected(&self) -> Result<&Compute, DeskError> {
+        if self.saved().await? {
+            Ok(&self.account.compute)
+        } else {
+            Err(DeskError::NotConnected)
+        }
+    }
+
+    fn sweep_problem(&self) -> Option<String> {
+        self.sweep_problem
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    fn set_sweep_problem(&self, problem: Option<String>) {
+        *self
+            .sweep_problem
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = problem;
     }
 
     async fn changing(&self) -> Result<(RwLockReadGuard<'_, ()>, &Compute), DeskError> {
         let held = self.door.read().await;
-        Ok((held, self.connected()?))
+        Ok((held, self.connected().await?))
     }
 }
 
 pub struct ComputeDesk {
     desks: Vec<Desk>,
+    connected: Notify,
     audit: Arc<dyn AccountAudit>,
 }
 
@@ -125,9 +179,11 @@ impl ComputeDesk {
         let desk = |account| Desk {
             account,
             door: RwLock::new(()),
+            sweep_problem: Mutex::default(),
         };
         Self {
             desks: accounts.into_iter().map(desk).collect(),
+            connected: Notify::new(),
             audit,
         }
     }
@@ -139,17 +195,17 @@ impl ComputeDesk {
             .ok_or(DeskError::NotConfigured)
     }
 
-    pub fn accounts(&self) -> Result<Vec<AccountStatus>, DeskError> {
-        self.desks
-            .iter()
-            .map(|desk| {
-                Ok(AccountStatus {
-                    cloud: desk.account.cloud,
-                    connected: desk.account.entry.read()?.is_some(),
-                    ends_machines_itself: desk.account.ends_machines_itself,
-                })
-            })
-            .collect()
+    pub async fn accounts(&self) -> Result<Vec<AccountStatus>, DeskError> {
+        let mut accounts = Vec::with_capacity(self.desks.len());
+        for desk in &self.desks {
+            accounts.push(AccountStatus {
+                cloud: desk.account.cloud,
+                connected: desk.saved().await?,
+                ends_machines_itself: desk.account.ends_machines_itself,
+                sweep_problem: desk.sweep_problem(),
+            });
+        }
+        Ok(accounts)
     }
 
     pub async fn connect(
@@ -158,61 +214,94 @@ impl ComputeDesk {
         offered: OfferedKey,
         by: &str,
     ) -> Result<(), DeskError> {
+        let by = Initiator::Person(by.to_owned());
         let desk = self.desk(cloud)?;
         let _held = desk.door.try_write().map_err(|_| DeskError::InUse)?;
-        if desk.account.entry.read()?.is_some() {
+        if desk.saved().await? {
             return Err(DeskError::AlreadyConnected);
         }
-        self.record(cloud, AccountAction::ConnectAsked, by).await?;
-        let saved = match desk.account.maker.make(offered).await {
-            Ok(entry) => desk.account.entry.write(&entry).map_err(DeskError::from),
+        self.record(cloud, AccountAction::ConnectAsked, &by).await?;
+        let kept = match desk.account.maker.make(offered).await {
+            Ok(made) => self.keep(desk, made, &by).await,
             Err(error) => Err(error.into()),
         };
-        if let Err(error) = saved {
+        if let Err(error) = kept {
             let failed = AccountAction::ConnectFailed(format!("{error:?}"));
-            self.record_after(cloud, failed, by).await;
+            self.record_after(cloud, failed, &by).await;
             return Err(error);
         }
-        if let Err(error) = self.record(cloud, AccountAction::Connected, by).await {
-            desk.account.entry.delete()?;
-            return Err(error);
-        }
+        self.connected.notify_one();
         Ok(())
     }
 
-    pub async fn disconnect(&self, cloud: ComputeCloud, by: &str) -> Result<(), DeskError> {
+    async fn keep(
+        &self,
+        desk: &Desk,
+        made: Zeroizing<Vec<u8>>,
+        by: &Initiator,
+    ) -> Result<(), DeskError> {
+        let written = on_entry(&desk.account.entry, move |entry| entry.write(&made)).await;
+        let kept = match written {
+            Ok(()) => {
+                self.record(desk.account.cloud, AccountAction::Connected, by)
+                    .await
+            }
+            Err(problem) => Err(problem.into()),
+        };
+        if kept.is_err() {
+            desk.forget().await?;
+        }
+        kept
+    }
+
+    pub async fn disconnect(
+        &self,
+        cloud: ComputeCloud,
+        leave_machines: bool,
+        by: &str,
+    ) -> Result<(), DeskError> {
+        let by = Initiator::Person(by.to_owned());
         let desk = self.desk(cloud)?;
         let _held = desk.door.try_write().map_err(|_| DeskError::InUse)?;
-        let compute = match desk.connected() {
+        let compute = match desk.connected().await {
             Err(DeskError::NotConnected) => return Ok(()),
             found => found?,
         };
         let machines_known = match compute.groups().await {
             Ok(groups) if groups.is_empty() => true,
             Ok(_) => return Err(DeskError::InUse),
-            Err(ComputeError::Refused(Refusal::KeyRefused | Refusal::Account(_))) => false,
+            Err(ComputeError::Refused(Refusal::KeyRefused | Refusal::Account(_)))
+                if leave_machines =>
+            {
+                false
+            }
             Err(error) => return Err(error.into()),
         };
-        self.record(cloud, AccountAction::DisconnectAsked { machines_known }, by)
-            .await?;
-        if let Err(problem) = desk.account.entry.delete() {
+        self.record(
+            cloud,
+            AccountAction::DisconnectAsked { machines_known },
+            &by,
+        )
+        .await?;
+        if let Err(problem) = desk.forget().await {
             let failed = AccountAction::DisconnectFailed(format!("{problem:?}"));
-            self.record_after(cloud, failed, by).await;
+            self.record_after(cloud, failed, &by).await;
             return Err(problem.into());
         }
-        self.record(cloud, AccountAction::Disconnected, by).await
+        desk.set_sweep_problem(None);
+        self.record(cloud, AccountAction::Disconnected, &by).await
     }
 
     pub async fn offers(&self, cloud: ComputeCloud) -> Result<Vec<Offer>, DeskError> {
-        Ok(self.desk(cloud)?.connected()?.offers().await?)
+        Ok(self.desk(cloud)?.connected().await?.offers().await?)
     }
 
     pub async fn groups(&self, cloud: ComputeCloud) -> Result<Vec<Group>, DeskError> {
-        Ok(self.desk(cloud)?.connected()?.groups().await?)
+        Ok(self.desk(cloud)?.connected().await?.groups().await?)
     }
 
     pub async fn group(&self, cloud: ComputeCloud, name: &GroupName) -> Result<Group, DeskError> {
-        let found = self.desk(cloud)?.connected()?.group(name).await?;
+        let found = self.desk(cloud)?.connected().await?.group(name).await?;
         Ok(found.ok_or(ComputeError::NotFound)?)
     }
 
@@ -241,10 +330,14 @@ impl ComputeDesk {
         cloud: ComputeCloud,
         name: &GroupName,
     ) -> Result<Vec<(u16, Option<std::net::IpAddr>)>, DeskError> {
-        let group = self.group(cloud, name).await?;
+        let mut group = self.group(cloud, name).await?;
+        group
+            .machines
+            .retain(|machine| machine.index < LARGEST_GROUP);
         let addresses = self
             .desk(cloud)?
-            .connected()?
+            .connected()
+            .await?
             .private_addresses(&group)
             .await?;
         Ok(group
@@ -287,7 +380,7 @@ impl ComputeDesk {
         most: usize,
     ) -> Result<JobRead, DeskError> {
         let job = self.job(place, name).await?;
-        let compute = self.desk(place.cloud)?.connected()?;
+        let compute = self.desk(place.cloud)?.connected().await?;
         Ok(compute.read_job(&job, from, most).await?)
     }
 
@@ -302,49 +395,47 @@ impl ComputeDesk {
         Ok(compute.stop_job(&job, by).await?)
     }
 
+    #[cfg(test)]
+    pub fn last_sweep_problem(&self, cloud: ComputeCloud) -> Option<String> {
+        self.desk(cloud).ok()?.sweep_problem()
+    }
+
     pub async fn run_sweep(&self) {
         loop {
             self.sweep().await;
-            clock::sleep(SWEEP_EVERY).await;
+            tokio::select! {
+                () = clock::sleep(SWEEP_EVERY) => {}
+                () = self.connected.notified() => {}
+            }
         }
     }
 
     pub async fn sweep(&self) {
         for desk in &self.desks {
-            let cloud = desk.account.cloud.as_str();
             if desk.account.ends_machines_itself {
                 continue;
             }
-            let compute = match desk.connected() {
-                Ok(compute) => compute,
-                Err(DeskError::NotConnected) => continue,
-                Err(problem) => {
-                    tracing::warn!(
-                        cloud,
-                        ?problem,
-                        "machines whose time is up were not looked for"
-                    );
-                    continue;
-                }
+            let problem = match desk.connected().await {
+                Ok(compute) => sweep_problem(compute).await,
+                Err(DeskError::NotConnected) => None,
+                Err(problem) => Some(format!("{problem:?}")),
             };
-            match compute.stop_expired(clock::wall_now()).await {
-                Ok(ended) => {
-                    for (group, stopped) in ended {
-                        match stopped {
-                            Ok(machines) => {
-                                tracing::info!(cloud, %group, machines, "ended machines whose time is up");
-                            }
-                            Err(error) => {
-                                tracing::error!(cloud, %group, %error, "machines whose time is up may still run");
-                            }
-                        }
-                    }
-                }
-                Err(error) => {
-                    tracing::warn!(cloud, %error, "machines whose time is up were not looked for");
-                }
-            }
+            self.swept(desk, problem).await;
         }
+    }
+
+    async fn swept(&self, desk: &Desk, problem: Option<String>) {
+        let before = desk.sweep_problem();
+        if before == problem {
+            return;
+        }
+        let action = match &problem {
+            Some(problem) => AccountAction::SweepFailed(problem.clone()),
+            None => AccountAction::SweepWorksAgain,
+        };
+        self.record_after(desk.account.cloud, action, &Initiator::Nessa)
+            .await;
+        desk.set_sweep_problem(problem);
     }
 
     async fn machine(&self, place: &Place) -> Result<Machine, DeskError> {
@@ -367,22 +458,22 @@ impl ComputeDesk {
         &self,
         cloud: ComputeCloud,
         action: AccountAction,
-        by: &str,
+        by: &Initiator,
     ) -> Result<(), DeskError> {
         let event = AccountEvent {
             cloud,
             action,
-            by: by.to_owned(),
+            by: by.clone(),
         };
         self.audit.record(event).await.map_err(unrecorded)
     }
 
-    async fn record_after(&self, cloud: ComputeCloud, action: AccountAction, by: &str) {
+    async fn record_after(&self, cloud: ComputeCloud, action: AccountAction, by: &Initiator) {
         if let Err(error) = self.record(cloud, action, by).await {
             tracing::error!(
                 cloud = cloud.as_str(),
                 ?error,
-                "a failed account change was not recorded"
+                "a problem with an account was not recorded"
             );
         }
     }

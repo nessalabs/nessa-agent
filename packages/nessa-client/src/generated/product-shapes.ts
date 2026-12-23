@@ -284,6 +284,7 @@ export type ProductShapeName =
   | "ComputeCloud"
   | "ComputeCloudParams"
   | "ComputeConnectParams"
+  | "ComputeDisconnectParams"
   | "ComputeErrorCode"
   | "ComputeGroup"
   | "ComputeGroupParams"
@@ -2059,7 +2060,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   CompactionReportingSupport:
     '{"type":["string"],"enum":["unsupported_not_implemented","supported_with_invocation_correlation"]}',
   ComputeAccount:
-    '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"ComputeCloud"},"connected":{"type":["boolean"]},"endsMachinesItself":{"type":["boolean"]}},"required":["cloud","connected","endsMachinesItself"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"ComputeCloud"},"connected":{"type":["boolean"]},"sweepProblem":{"type":["string"],"maxLength":600},"endsMachinesItself":{"type":["boolean"]}},"required":["cloud","connected","endsMachinesItself"]}',
   ComputeAccounts:
     '{"type":["object"],"additionalProperties":false,"properties":{"accounts":{"type":["array"],"items":{"$ref":"ComputeAccount"},"maxItems":8},"complete":{"type":["boolean"],"const":true}},"required":["accounts","complete"]}',
   ComputeAddress:
@@ -2071,6 +2072,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"ComputeCloud"}},"required":["cloud"]}',
   ComputeConnectParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"ComputeCloud"},"keyId":{"type":["string"],"minLength":1,"maxLength":256,"pattern":"^[!-~]+$"},"key":{"type":["string"],"minLength":1,"maxLength":256,"pattern":"^[!-~]+$"}},"required":["cloud","key"]}',
+  ComputeDisconnectParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"ComputeCloud"},"leaveMachines":{"type":["boolean"]}},"required":["cloud"]}',
   ComputeErrorCode:
     '{"type":["string"],"enum":["compute_not_configured","compute_not_connected","compute_already_connected","compute_in_use","compute_key_refused","compute_account_refused","compute_quota","compute_no_room","compute_shape_not_offered","compute_out_of_bounds","compute_group_differs","compute_job_differs","compute_rejected","compute_not_found","compute_unavailable","compute_uncertain","compute_left_running","compute_unrecorded","compute_storage_unavailable","vault_locked"]}',
   ComputeGroup:
@@ -2097,7 +2100,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ComputeReadJobParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"ComputeCloud"},"group":{"type":["string"],"minLength":1,"maxLength":40,"pattern":"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},"machine":{"type":["integer"],"minimum":0,"maximum":63},"job":{"type":["string"],"minLength":1,"maxLength":40,"pattern":"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},"from":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["cloud","group","machine","job","from"]}',
   ComputeRunParams:
-    '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"ComputeCloud"},"group":{"type":["string"],"minLength":1,"maxLength":40,"pattern":"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},"machine":{"type":["integer"],"minimum":0,"maximum":63},"script":{"type":["string"],"minLength":1,"maxLength":32768},"input":{"type":["string"],"maxLength":32768},"seconds":{"type":["integer"],"minimum":1,"maximum":600}},"required":["cloud","group","machine","script","seconds"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"ComputeCloud"},"group":{"type":["string"],"minLength":1,"maxLength":40,"pattern":"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},"machine":{"type":["integer"],"minimum":0,"maximum":63},"script":{"type":["string"],"minLength":1,"maxLength":16384},"input":{"type":["string"],"maxLength":32768},"seconds":{"type":["integer"],"minimum":1,"maximum":600}},"required":["cloud","group","machine","script","seconds"]}',
   ComputeRunResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"code":{"type":["integer"],"minimum":-2147483648,"maximum":2147483647},"stdout":{"type":["string"],"maxLength":32768},"stderr":{"type":["string"],"maxLength":16384},"cut":{"type":["boolean"]}},"required":["code","stdout","stderr","cut"]}',
   ComputeStartJobParams:

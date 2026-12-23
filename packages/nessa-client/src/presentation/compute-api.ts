@@ -6,6 +6,7 @@ import {
   type ComputeAddresses,
   type ComputeCloudParams,
   type ComputeConnectParams,
+  type ComputeDisconnectParams,
   type ComputeGroup,
   type ComputeGroupParams,
   type ComputeGroups,
@@ -27,7 +28,7 @@ const START_MS = 45 * 60_000
 export type ComputeApi = {
   accounts(): Promise<ComputeAccounts>
   connect(params: ComputeConnectParams): Promise<ComputeAccounts>
-  disconnect(params: ComputeCloudParams): Promise<ComputeAccounts>
+  disconnect(params: ComputeDisconnectParams): Promise<ComputeAccounts>
   offers(params: ComputeCloudParams): Promise<ComputeOffers>
   groups(params: ComputeCloudParams): Promise<ComputeGroups>
   group(params: ComputeGroupParams): Promise<ComputeGroup>

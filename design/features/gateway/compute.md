@@ -62,9 +62,12 @@ private protocol that Modal may change at any time.
 - **One account for each provider, in the vault.** An entry holds the key, and
   for Lambda the SSH key Nessa made with it. Replacing an account is
   disconnecting it first, and that is refused while it has machines, since
-  nothing would end them afterwards. When the provider refuses the saved key,
-  Nessa can neither list nor end them, so then disconnecting is allowed: a new
-  key of the same account finds them again by their tags.
+  nothing would end them afterwards. When the provider refuses the saved key or
+  the account, Nessa can neither list nor end them, so the caller has to say
+  `leaveMachines`. A new key of the same account finds them again by their tags,
+  and is swept at once.
+- **A sweep that fails is told.** `compute.accounts` carries the last problem, and
+  the evidence has when it began and when it was over.
 - **A call goes on when its caller goes away.** The gateway runs each one to its
   end, so a closed window leaves no half-started group. Asking again answers the
   same group or job; only `compute.run` runs twice.
@@ -139,12 +142,12 @@ Lambda the next start or a stop finds both.
 
 - **COMPUTE-017**: Connecting asks the provider first and saves the key in the vault only when it was taken and recorded. The client names each call and keeps why it was refused.
   Required scenarios: a-key-is-saved-only-when-the-provider-takes-it, an-account-that-cannot-be-recorded-or-saved-is-not-kept, every-call-carries-its-params, a-refusal-keeps-its-code-and-reason
-- **COMPUTE-018**: An account is disconnected only when it has no machines and nothing is starting there, or when the provider refuses its key.
+- **COMPUTE-018**: An account is disconnected only when it has no machines and nothing is starting there, or when the provider refuses its key and the caller says to leave what may run there.
   Required scenarios: an-account-with-machines-is-not-disconnected, a-key-the-provider-refuses-can-be-replaced, an-account-is-not-taken-from-a-start
-- **COMPUTE-019**: While the gateway runs unlocked, machines whose time is up are ended within about a minute at a provider that does not do it, and a failure is tried again.
-  Required scenarios: the-sweep-ends-machines-whose-time-is-up, the-sweep-goes-on-after-a-failure, a-provider-that-ends-machines-itself-is-not-swept
+- **COMPUTE-019**: While the gateway runs unlocked, machines whose time is up are ended within about a minute at a provider that does not do it, and a failure is told and tried again.
+  Required scenarios: the-sweep-ends-machines-whose-time-is-up, the-sweep-goes-on-after-a-failure, a-provider-that-ends-machines-itself-is-not-swept, a-connected-account-is-swept-at-once
 - **COMPUTE-020**: Who manages the gateway can connect an account, rent a group, use it and give it back through `compute.*`; nobody else and no plugin can. A key is never answered or recorded, a refusal says why, and a call outlives its caller.
-  Required scenarios: only-who-manages-the-gateway-rents-machines, a-key-is-never-answered-and-odd-params-change-nothing, a-group-is-rented-used-and-given-back, a-refusal-says-why-and-a-start-outlives-its-caller, a-list-that-does-not-fit-says-so, a-group-is-rented-and-given-back
+  Required scenarios: only-who-manages-the-gateway-rents-machines, a-key-is-never-answered-and-odd-params-change-nothing, a-group-is-rented-used-and-given-back, a-refusal-says-why-and-a-start-outlives-its-caller, a-list-that-does-not-fit-says-so, an-unrecorded-end-keeps-what-a-retry-may-assume, a-group-is-rented-and-given-back
 
 ## Not known until a real account is used
 

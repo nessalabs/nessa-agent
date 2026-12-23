@@ -42,8 +42,11 @@ fn acted(action: &Action) -> (&'static str, Value) {
     }
 }
 
-fn person(principal: &str) -> Value {
-    json!({ "kind": "principal", "principalId": principal })
+fn initiator(by: &Initiator) -> Value {
+    match by {
+        Initiator::Person(principal) => json!({ "kind": "principal", "principalId": principal }),
+        Initiator::Nessa => json!({ "kind": "system", "component": "compute_sweep" }),
+    }
 }
 
 impl DurableComputeAudit {
@@ -92,10 +95,7 @@ impl ComputeAudit for DurableComputeAudit {
                 Cause::StartFailed => "start_failed",
                 Cause::Duplicate => "duplicate",
             },
-            "initiator": match &event.by {
-                Initiator::Person(principal) => person(principal),
-                Initiator::Nessa => json!({ "kind": "system", "component": "compute_sweep" }),
-            },
+            "initiator": initiator(&event.by),
         }))
         .await
     }
@@ -116,14 +116,19 @@ impl AccountAudit for DurableComputeAudit {
             AccountAction::DisconnectFailed(error) => {
                 ("disconnect_failed", json!({ "error": error }))
             }
+            AccountAction::SweepFailed(error) => ("sweep_failed", json!({ "error": error })),
+            AccountAction::SweepWorksAgain => ("sweep_works_again", json!({})),
         };
         self.keep(json!({
             "kind": "compute_account",
             "cloud": event.cloud.as_str(),
             "action": action,
             "details": details,
-            "cause": "caller_requested",
-            "initiator": person(&event.by),
+            "cause": match event.by {
+                Initiator::Person(_) => "caller_requested",
+                Initiator::Nessa => "swept",
+            },
+            "initiator": initiator(&event.by),
         }))
         .await
     }

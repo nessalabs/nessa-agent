@@ -408,6 +408,7 @@ export {
   type ComputeAddresses,
   type ComputeCloudParams,
   type ComputeConnectParams,
+  type ComputeDisconnectParams,
   type ComputeGroup,
   type ComputeGroupParams,
   type ComputeGroupSummary,

@@ -4,15 +4,15 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_compute::domain::{
     Command, ComputeCloud as Cloud, ComputeError, Group, GroupName, GroupRequest, JobName,
-    JobState, Kept, Machine, MachineState, NameError, Offer, Refusal, Regions,
+    JobState, Kept, Machine, MachineState, NameError, Offer, Refusal, Regions, LARGEST_GROUP,
 };
 use nessa_protocol::product::generated::{
     ComputeAccount, ComputeAccounts, ComputeAddress, ComputeAddresses, ComputeCloud,
-    ComputeCloudParams, ComputeConnectParams, ComputeErrorCode, ComputeGroup, ComputeGroupParams,
-    ComputeGroupSummary, ComputeGroups, ComputeJobParams, ComputeJobRead, ComputeJobState,
-    ComputeMachine, ComputeMachineState, ComputeOffer, ComputeOffers, ComputeReadJobParams,
-    ComputeRunParams, ComputeRunResult, ComputeStartJobParams, ComputeStartParams,
-    ComputeStopResult, EmptyResult,
+    ComputeCloudParams, ComputeConnectParams, ComputeDisconnectParams, ComputeErrorCode,
+    ComputeGroup, ComputeGroupParams, ComputeGroupSummary, ComputeGroups, ComputeJobParams,
+    ComputeJobRead, ComputeJobState, ComputeMachine, ComputeMachineState, ComputeOffer,
+    ComputeOffers, ComputeReadJobParams, ComputeRunParams, ComputeRunResult, ComputeStartJobParams,
+    ComputeStartParams, ComputeStopResult, EmptyResult, MAX_PAYLOAD_BYTES,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde::de::DeserializeOwned;
@@ -27,7 +27,15 @@ use crate::compute::application::{ComputeDesk, DeskError, Initiator, OfferedKey,
 
 const MOST_STDOUT: usize = 24 * 1024;
 const MOST_STDERR: usize = 12 * 1024;
-const MOST_LIST_BYTES: usize = 56 * 1024;
+const MOST_LIST_BYTES: usize = MAX_PAYLOAD_BYTES as usize - 8 * 1024;
+const MOST_INPUT: usize = 24 * 1024;
+const LONGEST_COMMAND_SCRIPT: usize = 16 * 1024;
+const LONGEST_JOB_SCRIPT: usize = 32 * 1024;
+const LONGEST_SHAPE: usize = 128;
+const LONGEST_REGION: usize = 64;
+const LONGEST_IMAGE: usize = 256;
+const _: () = assert!((MOST_STDOUT + MOST_STDERR) * 4 / 3 < MOST_LIST_BYTES);
+const _: () = assert!(LONGEST_COMMAND_SCRIPT + MOST_INPUT * 4 / 3 < MOST_LIST_BYTES);
 const MOST_DETAIL: usize = 600;
 
 enum Refused {
@@ -73,7 +81,7 @@ async fn serve(desk: &ComputeDesk, frame: RequestFrame, principal: String) -> An
             if params != json!({}) {
                 return Err(Refused::Invalid);
             }
-            accounts(id, desk)
+            accounts(id, desk).await
         }
         "compute.connect" => {
             let ask: ComputeConnectParams = read(params)?;
@@ -86,12 +94,14 @@ async fn serve(desk: &ComputeDesk, frame: RequestFrame, principal: String) -> An
                 return Err(Refused::Invalid);
             }
             desk.connect(cloud, offered, &principal).await?;
-            accounts(id, desk)
+            accounts(id, desk).await
         }
         "compute.disconnect" => {
-            let ask: ComputeCloudParams = read(params)?;
-            desk.disconnect(cloud_of(ask.cloud), &principal).await?;
-            accounts(id, desk)
+            let ask: ComputeDisconnectParams = read(params)?;
+            let leave_machines = ask.leave_machines.unwrap_or(false);
+            desk.disconnect(cloud_of(ask.cloud), leave_machines, &principal)
+                .await?;
+            accounts(id, desk).await
         }
         "compute.offers" => {
             let ask: ComputeCloudParams = read(params)?;
@@ -114,9 +124,15 @@ async fn serve(desk: &ComputeDesk, frame: RequestFrame, principal: String) -> An
             let request = GroupRequest {
                 name: named(GroupName::parse(&ask.group))?,
                 size: small(ask.size)?,
-                shape: ask.shape,
-                region: ask.region,
-                image: ask.image,
+                shape: within(ask.shape, LONGEST_SHAPE)?,
+                region: ask
+                    .region
+                    .map(|region| within(region, LONGEST_REGION))
+                    .transpose()?,
+                image: ask
+                    .image
+                    .map(|image| within(image, LONGEST_IMAGE))
+                    .transpose()?,
                 time: Duration::from_secs(ask.seconds),
             };
             let group = desk.start(cloud_of(ask.cloud), &request, &by).await?;
@@ -154,7 +170,11 @@ async fn serve(desk: &ComputeDesk, frame: RequestFrame, principal: String) -> An
             let input = STANDARD
                 .decode(ask.input.unwrap_or_default())
                 .map_err(|_| Refused::Invalid)?;
-            let command = Command::new(&ask.script, input, Duration::from_secs(ask.seconds))?;
+            if input.len() > MOST_INPUT {
+                return Err(Refused::Invalid);
+            }
+            let script = within(ask.script, LONGEST_COMMAND_SCRIPT)?;
+            let command = Command::new(&script, input, Duration::from_secs(ask.seconds))?;
             let end = desk.run(&place, &command, &by).await?;
             let (stdout, out_cut) = kept(&end.stdout, MOST_STDOUT);
             let (stderr, err_cut) = kept(&end.stderr, MOST_STDERR);
@@ -172,7 +192,8 @@ async fn serve(desk: &ComputeDesk, frame: RequestFrame, principal: String) -> An
             let ask: ComputeStartJobParams = read(params)?;
             let place = place(ask.cloud, &ask.group, ask.machine)?;
             let name = named(JobName::parse(&ask.job))?;
-            desk.start_job(&place, &name, &ask.script, &by).await?;
+            desk.start_job(&place, &name, &within(ask.script, LONGEST_JOB_SCRIPT)?, &by)
+                .await?;
             answer(id, EmptyResult {})
         }
         "compute.readJob" => {
@@ -241,6 +262,17 @@ fn named<T>(name: Result<T, NameError>) -> Result<T, Refused> {
     name.map_err(|_| Refused::Invalid)
 }
 
+fn within(text: String, most: usize) -> Result<String, Refused> {
+    if text.is_empty() || text.len() > most {
+        return Err(Refused::Invalid);
+    }
+    Ok(text)
+}
+
+fn short(text: String) -> String {
+    text.chars().take(MOST_DETAIL).collect()
+}
+
 fn small(number: u64) -> Result<u16, Refused> {
     u16::try_from(number).map_err(|_| Refused::Invalid)
 }
@@ -260,13 +292,18 @@ fn place(cloud: ComputeCloud, group: &str, machine: u64) -> Result<Place, Refuse
     Ok(Place {
         cloud: cloud_of(cloud),
         group: named(GroupName::parse(group))?,
-        machine: small(machine)?,
+        machine: small(machine).and_then(|index| {
+            (index < LARGEST_GROUP)
+                .then_some(index)
+                .ok_or(Refused::Invalid)
+        })?,
     })
 }
 
-fn accounts(id: &str, desk: &ComputeDesk) -> Answer {
+async fn accounts(id: &str, desk: &ComputeDesk) -> Answer {
     let accounts = desk
-        .accounts()?
+        .accounts()
+        .await?
         .into_iter()
         .map(|account| ComputeAccount {
             cloud: match account.cloud {
@@ -275,6 +312,7 @@ fn accounts(id: &str, desk: &ComputeDesk) -> Answer {
             },
             connected: account.connected,
             ends_machines_itself: account.ends_machines_itself,
+            sweep_problem: account.sweep_problem.map(short),
         })
         .collect();
     answer(
@@ -351,7 +389,7 @@ fn kept(output: &Kept, most: usize) -> (String, bool) {
 fn refused(id: &str, error: &DeskError) -> OutgoingMessage {
     let code = code(error).as_str();
     let message = match error {
-        DeskError::Compute(error) => error.to_string().chars().take(MOST_DETAIL).collect(),
+        DeskError::Compute(error) => short(error.to_string()),
         _ => code.to_owned(),
     };
     OutgoingMessage::Response(ResponseFrame::failure(id, code, &message))
@@ -365,28 +403,31 @@ fn code(error: &DeskError) -> ComputeErrorCode {
         DeskError::InUse => ComputeErrorCode::ComputeInUse,
         DeskError::VaultLocked => ComputeErrorCode::VaultLocked,
         DeskError::StorageUnavailable => ComputeErrorCode::ComputeStorageUnavailable,
-        DeskError::Compute(error) => match error {
-            ComputeError::Unavailable(_) => ComputeErrorCode::ComputeUnavailable,
-            ComputeError::Uncertain(_) => ComputeErrorCode::ComputeUncertain,
-            ComputeError::NotFound => ComputeErrorCode::ComputeNotFound,
-            ComputeError::LeftRunning { .. } => ComputeErrorCode::ComputeLeftRunning,
-            ComputeError::AuditFailed { cause, .. } => match cause.as_deref() {
-                Some(ComputeError::LeftRunning { .. }) => ComputeErrorCode::ComputeLeftRunning,
-                _ => ComputeErrorCode::ComputeUnrecorded,
-            },
-            ComputeError::Refused(refusal) => match refusal {
-                Refusal::KeyRefused => ComputeErrorCode::ComputeKeyRefused,
-                Refusal::Account(_) => ComputeErrorCode::ComputeAccountRefused,
-                Refusal::Quota => ComputeErrorCode::ComputeQuota,
-                Refusal::NoRoom => ComputeErrorCode::ComputeNoRoom,
-                Refusal::ShapeNotOffered => ComputeErrorCode::ComputeShapeNotOffered,
-                Refusal::GroupSize | Refusal::Time | Refusal::TooLarge => {
-                    ComputeErrorCode::ComputeOutOfBounds
-                }
-                Refusal::GroupDiffers => ComputeErrorCode::ComputeGroupDiffers,
-                Refusal::JobDiffers => ComputeErrorCode::ComputeJobDiffers,
-                Refusal::Rejected(_) => ComputeErrorCode::ComputeRejected,
-            },
+        DeskError::Compute(error) => compute_code(error),
+    }
+}
+
+fn compute_code(error: &ComputeError) -> ComputeErrorCode {
+    match error {
+        ComputeError::Unavailable(_) => ComputeErrorCode::ComputeUnavailable,
+        ComputeError::Uncertain(_) => ComputeErrorCode::ComputeUncertain,
+        ComputeError::NotFound => ComputeErrorCode::ComputeNotFound,
+        ComputeError::LeftRunning { .. } => ComputeErrorCode::ComputeLeftRunning,
+        ComputeError::AuditFailed { cause, .. } => cause
+            .as_deref()
+            .map_or(ComputeErrorCode::ComputeUnrecorded, compute_code),
+        ComputeError::Refused(refusal) => match refusal {
+            Refusal::KeyRefused => ComputeErrorCode::ComputeKeyRefused,
+            Refusal::Account(_) => ComputeErrorCode::ComputeAccountRefused,
+            Refusal::Quota => ComputeErrorCode::ComputeQuota,
+            Refusal::NoRoom => ComputeErrorCode::ComputeNoRoom,
+            Refusal::ShapeNotOffered => ComputeErrorCode::ComputeShapeNotOffered,
+            Refusal::GroupSize | Refusal::Time | Refusal::TooLarge => {
+                ComputeErrorCode::ComputeOutOfBounds
+            }
+            Refusal::GroupDiffers => ComputeErrorCode::ComputeGroupDiffers,
+            Refusal::JobDiffers => ComputeErrorCode::ComputeJobDiffers,
+            Refusal::Rejected(_) => ComputeErrorCode::ComputeRejected,
         },
     }
 }
@@ -394,6 +435,29 @@ fn code(error: &DeskError) -> ComputeErrorCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spec_compute_020_an_unrecorded_end_keeps_what_a_retry_may_assume() {
+        let unrecorded = |cause: Option<ComputeError>| {
+            let error = ComputeError::AuditFailed {
+                cause: cause.map(Box::new),
+                audit: "full".to_owned(),
+            };
+            code(&error.into()).as_str()
+        };
+        let ran = ComputeError::Uncertain("the command ran and ended".to_owned());
+        let left = ComputeError::LeftRunning {
+            cause: Box::new(ran.clone()),
+            cleanup: Box::new(ran.clone()),
+        };
+        assert_eq!(unrecorded(None), "compute_unrecorded");
+        assert_eq!(unrecorded(Some(ran)), "compute_uncertain");
+        assert_eq!(unrecorded(Some(left)), "compute_left_running");
+        assert_eq!(
+            unrecorded(Some(Refusal::KeyRefused.into())),
+            "compute_key_refused"
+        );
+    }
 
     #[test]
     fn spec_compute_020_a_list_that_does_not_fit_says_so() {

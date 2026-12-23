@@ -176,6 +176,13 @@ async fn spec_compute_020_a_key_is_never_answered_and_odd_params_change_nothing(
         ("compute.start", json!({ "cloud": "lambda", "group": "g", "size": 65536, "shape": SHAPE, "seconds": 600 })),
         ("compute.run", on_first(json!({ "script": "true", "input": "?", "seconds": 5 }))),
         ("compute.readJob", on_first(json!({ "job": "a/b", "from": 0 }))),
+        ("compute.readJob", json!({ "cloud": "lambda", "group": "g", "machine": 64, "job": "a", "from": 0 })),
+        ("compute.start", json!({ "cloud": "lambda", "group": "g", "size": 1, "shape": "s".repeat(129), "seconds": 600 })),
+        ("compute.start", json!({ "cloud": "lambda", "group": "g", "size": 1, "shape": SHAPE, "region": "", "seconds": 600 })),
+        ("compute.start", json!({ "cloud": "lambda", "group": "g", "size": 1, "shape": SHAPE, "image": "i".repeat(257), "seconds": 600 })),
+        ("compute.run", on_first(json!({ "script": "s".repeat(16 * 1024 + 1), "seconds": 5 }))),
+        ("compute.run", on_first(json!({ "script": "true", "input": STANDARD.encode("i".repeat(24 * 1024 + 1)), "seconds": 5 }))),
+        ("compute.startJob", on_first(json!({ "job": "a", "script": "s".repeat(32 * 1024 + 1) }))),
     ] {
         assert_eq!(rented.code(method, params).await, "invalid_request");
     }
@@ -202,6 +209,15 @@ async fn spec_compute_020_a_group_is_rented_used_and_given_back() {
         rented.code("compute.disconnect", lambda.clone()).await,
         "compute_in_use"
     );
+
+    rented.provider.change(|held| {
+        let mut unreadable = held[0].clone();
+        unreadable.index = u16::MAX;
+        held.push(unreadable);
+    });
+    let addresses = rented.ok("compute.addresses", group.clone()).await;
+    assert_eq!(addresses["addresses"].as_array().unwrap().len(), 1);
+    rented.provider.change(|held| held.truncate(1));
 
     let script = json!({ "script": "cat; echo no >&2; exit 3", "input": STANDARD.encode("hi"), "seconds": 20 });
     let ran = rented.ok("compute.run", on_first(script)).await;

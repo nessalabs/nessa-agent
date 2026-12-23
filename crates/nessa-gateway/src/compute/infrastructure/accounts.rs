@@ -13,7 +13,7 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use crate::compute::application::{AccountMaker, OfferedKey};
+use crate::compute::application::{on_entry, AccountMaker, OfferedKey};
 use crate::secrets::{SecretStore, SecretUnavailable};
 
 #[derive(Deserialize, Serialize)]
@@ -31,8 +31,9 @@ struct LambdaEntry {
     ssh_private_key: Zeroizing<String>,
 }
 
-fn saved<T: DeserializeOwned>(entry: &dyn SecretStore) -> Result<T, ComputeError> {
-    let bytes = entry.read().map_err(|problem| {
+async fn saved<T: DeserializeOwned>(entry: &Arc<dyn SecretStore>) -> Result<T, ComputeError> {
+    let read = on_entry(entry, |entry| entry.read()).await;
+    let bytes = read.map_err(|problem| {
         ComputeError::Unavailable(match problem {
             SecretUnavailable::Locked => "the vault is locked".to_owned(),
             SecretUnavailable::Unavailable => "the vault could not be read".to_owned(),
@@ -55,7 +56,7 @@ pub struct SavedModal(pub Arc<dyn SecretStore>);
 #[async_trait]
 impl ModalKeys for SavedModal {
     async fn token(&self) -> Result<ModalToken, ComputeError> {
-        let ModalEntry { id, secret } = saved(self.0.as_ref())?;
+        let ModalEntry { id, secret } = saved(&self.0).await?;
         Ok(ModalToken { id, secret })
     }
 }
@@ -65,7 +66,7 @@ pub struct SavedLambda(pub Arc<dyn SecretStore>);
 #[async_trait]
 impl LambdaKeys for SavedLambda {
     async fn account(&self) -> Result<LambdaAccount, ComputeError> {
-        let held: LambdaEntry = saved(self.0.as_ref())?;
+        let held: LambdaEntry = saved(&self.0).await?;
         Ok(LambdaAccount {
             api_key: held.api_key,
             ssh_key_name: held.ssh_key_name,
