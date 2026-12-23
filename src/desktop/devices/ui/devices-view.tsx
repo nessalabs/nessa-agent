@@ -494,6 +494,12 @@ function AwsTile({ open, onOpen }: { open: AwsSetupView; onOpen: () => void }) {
   )
 }
 
+const linkedAccess: Record<LinkedDevice["access"], string> = {
+  full: "Full access",
+  shared: "Reads shared chats",
+  outdated: "Pair it again",
+}
+
 function LinkedTiles({ linked }: { linked: readonly LinkedDevice[] | null | undefined }) {
   const now = useNow(60_000)
   if (!linked) return null
@@ -501,8 +507,8 @@ function LinkedTiles({ linked }: { linked: readonly LinkedDevice[] | null | unde
     <Tile
       key={device.credentialId}
       art="phone"
-      name={device.fullAccess ? "Your phone" : "Linked device"}
-      kind={`${device.fullAccess ? "Full access" : "Reads shared chats"} · since ${dayOf(device.issuedAt * 1000, now)}`}
+      name={device.access === "shared" ? "Linked device" : "Your phone"}
+      kind={`${linkedAccess[device.access]} · since ${dayOf(device.issuedAt * 1000, now)}`}
       status="online"
       data-devices-linked={device.credentialId}
     />

@@ -208,12 +208,11 @@ fn original_projection_rejects_other_valid_owner_bootstrap_credential() {
     request.membership.id = "owner-membership".into();
     request.membership.principal_id = "owner".into();
     request.membership.role = MembershipRoleDto::Admin;
-    request.grants = [
+    request.grants = nessa_types::permissions::work_and(&[
         "credential.manage",
         "conversation.read",
-        "conversation.write",
         "server.read",
-    ]
+    ])
     .iter()
     .map(|a| grant("org-1", a))
     .collect();

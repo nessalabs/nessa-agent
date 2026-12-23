@@ -279,9 +279,8 @@ function choicesOf([session, credentials]: Awaited<
 >): SharingChoices {
   return {
     targets: credentials.credentials.flatMap((credential) => {
-      // The owner's phone already reads every chat; a share would add nothing.
       const device = linkedDeviceOf(credential, session.credentialId)
-      return device && !device.fullAccess ? [device] : []
+      return device?.access === "shared" ? [device] : []
     }),
     limits: toolPolicyBounds,
   }

@@ -1,8 +1,24 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { startPersonalCloud } from "../../desktop/personal-cloud.ts"
 
 const PASSPHRASE = "eval cloud copies vault passphrase"
+
+type Line = {
+  readonly event: string
+  readonly by?: string
+  readonly details?: { readonly cause?: string }
+}
+
+function toldOfCopies(namespace: string): Line[] {
+  return readFileSync(join(namespace, "logs", "runs.log"), "utf8")
+    .trimEnd()
+    .split("\n")
+    .map((line) => JSON.parse(line) as Line)
+    .filter(({ event }) => event.startsWith("copies."))
+}
 
 async function refusal(call: Promise<unknown>): Promise<string | undefined> {
   const { NessaCopiesError } = await import("@nessa/client/internal")
@@ -83,6 +99,31 @@ export default story(
       await owner.nessaCloud.disconnect()
       assert.ok(!cloud.copies.isOpen)
       assert.equal((await owner.copies.status()).state, "off")
+      const told = await waitFor(
+        () => toldOfCopies(world.server.namespace),
+        (lines) => lines.some(({ event }) => event === "copies.stopped"),
+        abort,
+        "the end of the copies to be in the records",
+      )
+      const refused = "copies.change_refused"
+      assert.deepEqual(
+        told
+          .filter(({ event }) => event !== "copies.step_failed")
+          .map(({ event, by, details }) => [event, by, details?.cause]),
+        [
+          [refused, "copies.set", "vault_locked"],
+          [refused, "copies.set", "not_connected"],
+          [refused, "copies.set", "account_key_missing"],
+          ["copies.starting", "copies.set", "asked"],
+          ["copies.started", "copies", "cloud_answered"],
+          ["copies.stopping", "nessaCloud.disconnect", "signed_out"],
+          ["copies.stopped", "nessaCloud.disconnect", "cloud_answered"],
+        ],
+      )
+      assert.deepEqual(
+        told.filter(({ event }) => event === "copies.step_failed").map(({ by }) => by),
+        ["copies"],
+      )
       const sent = cloud.copies.calls.length
       assert.equal(await refusal(owner.copies.computers()), "nessa_cloud_not_connected")
       assert.equal(cloud.copies.calls.length, sent)

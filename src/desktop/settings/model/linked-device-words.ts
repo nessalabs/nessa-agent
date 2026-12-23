@@ -2,6 +2,7 @@ import type { LinkingNoticeKind, NoticeKind } from "./linked-devices"
 
 export const sentences = {
   fullAccessDevice: "Your phone · full access",
+  outdatedDevice: "Your phone · pair it again",
   checking: "Checking…",
   notConfigured: "Off",
   restarting: "Restarting the gateway…",

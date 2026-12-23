@@ -269,7 +269,7 @@ const linkedGateway: LinkedDevicesGateway = {
           ]
         : [],
       devices: [
-        { credentialId: "device-phone-1", issuedAt: 1_700_000_000, fullAccess: true },
+        { credentialId: "device-phone-1", issuedAt: 1_700_000_000, access: "full" },
       ],
     },
   }),

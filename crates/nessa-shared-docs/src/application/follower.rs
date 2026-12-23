@@ -3,6 +3,7 @@ use super::ports::{KeyProblem, NotKnown};
 use super::shared_docs::{Shared, SharedDocs};
 use async_trait::async_trait;
 use nessa_cloud_contract::Mode;
+use nessa_telemetry::Run;
 use nessa_timer::clock;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -118,10 +119,11 @@ async fn hand_out(
     let mut retries = Retries::default();
     loop {
         let now = clock::now();
-        let followed = {
+        let round = async {
             let turn = keeper.turn(&page).await;
             keeper.follow(&turn, &retries.not_yet(now)).await
         };
+        let followed = Run::of_work("page_keys").carry(round).await;
         let next = match followed {
             Ok(followed) if !followed.is_public => {
                 failures = 0;
@@ -176,7 +178,8 @@ impl Follower {
             changes.borrow_and_update();
             people.borrow_and_update();
             let as_of = self.docs.settles();
-            let wait = if let Ok(shared) = self.pages.shared().await {
+            let looked = Run::of_work("shared_pages").carry(self.pages.shared());
+            let wait = if let Ok(shared) = looked.await {
                 failures = 0;
                 self.follow(shared, as_of, &mut handing);
                 LOOK_SELDOM

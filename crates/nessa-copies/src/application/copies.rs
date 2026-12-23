@@ -31,7 +31,7 @@ impl Copies {
     }
 
     pub async fn run(&self) {
-        self.publisher.run().await;
+        nessa_telemetry::background("copies", self.publisher.run()).await;
     }
 
     pub async fn work(&self) -> Turn {

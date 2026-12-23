@@ -186,6 +186,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -202,6 +206,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -218,6 +226,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -234,6 +246,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -250,6 +266,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -266,6 +286,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -282,6 +306,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -298,6 +326,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -314,6 +346,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -330,6 +366,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -346,6 +386,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -362,6 +406,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -378,6 +426,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -394,6 +446,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -410,6 +466,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -419,13 +479,357 @@
           }
         }
       },
-      "conversation.write": {
+      "agents.change": {
         "appliesTo": {
           "principalTypes": ["Actor"],
           "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "artifacts.change": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "docs.change": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "issues.change": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "issues.read": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "organization.change": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "organization.read": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "plugins.change": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "projects.change": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "projects.read": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "records.change": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "sessions.change": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "sessions.read": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "sharing.change": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "sharing.read": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "voice.change": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "window.change": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "window.read": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -478,6 +882,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -494,6 +902,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -514,6 +926,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -534,6 +950,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -554,6 +974,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -574,6 +998,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -594,6 +1022,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -614,6 +1046,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true
@@ -634,6 +1070,10 @@
           "context": {
             "type": "Record",
             "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
               "standing": {
                 "type": "String",
                 "required": true

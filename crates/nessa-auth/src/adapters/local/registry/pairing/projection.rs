@@ -1,8 +1,8 @@
 //! Pairing history lives inside the existing registry, with one replay owner.
 use super::owner_phone_original::StoredOwnerPhoneOriginal;
 use crate::application::dto::{
-    CredentialMetadataDto, CredentialTransitionDto, InitiatorDto, IssuanceCauseDto,
-    TransitionCauseDto,
+    CredentialGrantDto, CredentialMetadataDto, CredentialTransitionDto, InitiatorDto,
+    IssuanceCauseDto, TransitionCauseDto,
 };
 use crate::application::pairing::{OwnerPhoneOriginalReceipt, VerifiedOwnerPhoneDeviceProof};
 use crate::domain::{
@@ -279,6 +279,17 @@ impl StoredPairing {
             .iter()
             .any(|step| matches!(step.event, StoredEvent::Activate { .. }))
     }
+    fn gave(&self, intent: &ConsentIntent, grants: &[CredentialGrantDto]) -> bool {
+        let actions = grants.iter().map(|grant| grant.action.as_str());
+        match self.owner_phone_request() {
+            Ok(Some(signed)) => actions.eq(signed
+                .capabilities()
+                .iter()
+                .map(|grant| grant.action().as_str())),
+            Ok(None) => intent.class().recorded(intent.resource().clone(), actions) == Ok(true),
+            Err(_) => false,
+        }
+    }
     pub(crate) fn credential_binding_matches(
         &self,
         metadata: &CredentialMetadataDto,
@@ -319,11 +330,10 @@ impl StoredPairing {
                 && credential.organization_id() == intent.resource().organization_id()
                 && metadata.audience_id == intent.audience().as_str()
                 && metadata.expires_at.is_none()
-                && metadata.grants.len() == intent.grants().count()
-                && metadata.grants.iter().zip(intent.grants()).all(|(stored, grant)| {
-                    stored.action == grant.action().as_str()
-                        && stored.resource.organization_id == grant.resource().organization_id().as_str()
-                        && stored.resource.id == grant.resource().id().as_str()
+                && self.gave(intent, &metadata.grants)
+                && metadata.grants.iter().all(|stored| {
+                    stored.resource.organization_id == intent.resource().organization_id().as_str()
+                        && stored.resource.id == intent.resource().id().as_str()
                 })
         })
     }

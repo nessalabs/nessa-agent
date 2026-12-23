@@ -56,7 +56,10 @@ function fakeGateway(overrides: Partial<DevicesGateway> = {}) {
     cloud: async () => ({ ok: true, value: "connected" }),
     linked: async () => ({
       ok: true,
-      value: [{ credentialId: "c1", issuedAt: 1_700_000_000, fullAccess: true }],
+      value: [
+        { credentialId: "c1", issuedAt: 1_700_000_000, access: "full" },
+        { credentialId: "c2", issuedAt: 1_700_000_000, access: "outdated" },
+      ],
     }),
     introduced: async () => ({ ok: true, value: [] }),
     allow: async () => ({ ok: false, failure: { kind: "unanswered" } }),
@@ -121,6 +124,9 @@ it("lists the hub, the cloud and the linked phone, and no other computer", async
     host.querySelector("[data-devices-cloud]")?.getAttribute("data-devices-cloud"),
   ).toBe("connected")
   expect(host.querySelector('[data-devices-linked="c1"]')).not.toBeNull()
+  expect(host.querySelector('[data-devices-linked="c2"]')?.textContent).toContain(
+    "Pair it again",
+  )
   await act(async () => root.unmount())
   // Nothing keeps reading once the page is gone.
   expect(vi.getTimerCount()).toBe(0)
@@ -142,7 +148,7 @@ it("shows every device in one list, each saying what it is, and one Add device",
             ? "phone"
             : tile.getAttribute("data-devices-action"),
       ),
-  ).toEqual(["cloud", "phone"])
+  ).toEqual(["cloud", "phone", "phone"])
   expect(text(host, "[data-devices-cloud] .devices-tile-body .devices-muted")).toBe(
     "Cloud VMs",
   )

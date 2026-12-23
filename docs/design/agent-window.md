@@ -52,7 +52,7 @@ layout as if it were current.
 ## Who may read and write
 
 Publishing is admitted like any other request, by the session's
-`conversation.write` grant and the catalogue write check, which refuses a
+`window.change` grant and the catalogue write check, which refuses a
 paired session. Reading first passes the agent-tool admission every
 `nessa-agents` tool takes (`owner.agent_tools`: a turn the owner started, on
 their own conversation), which is what decides who the reader is. Then the
@@ -122,7 +122,7 @@ connection holds the window) or for at most 1 s; an answered change is made
 either way, and recorded as made.
 
 Each action is checked before the window is asked: the agent-tool admission
-for a tool, the session's `conversation.write` grant for a method, or a
+for a tool, the session's `window.change` grant for a method, or a
 plugin's `workspace.change.everywhere`, then the Cedar action
 `workspace.control` on the person's `Workspace` (`owner.workspace_control`,
 or `app.workspace_control` for a plugin acting for them), and for an action that names a conversation,

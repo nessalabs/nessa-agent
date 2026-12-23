@@ -72,10 +72,17 @@ impl StoredOwnerPhoneOriginal {
             self.endpoint,
             DeviceKey::new(self.device_key),
         )?;
-        if digest(&SHA256, &request.transcript()).as_ref() != self.digest {
-            return Err(PairingError::Conflict);
+        if self.signed(&request) {
+            return Ok(request);
         }
-        Ok(request)
+        let before = request.into_signed_before()?;
+        if self.signed(&before) {
+            return Ok(before);
+        }
+        Err(PairingError::Conflict)
+    }
+    fn signed(&self, request: &OwnerPhoneRequest) -> bool {
+        digest(&SHA256, &request.transcript()).as_ref() == self.digest
     }
     pub(super) fn digest(&self) -> [u8; 32] {
         self.digest

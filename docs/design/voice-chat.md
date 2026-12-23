@@ -238,7 +238,7 @@ be done on a Mac.
 
 `voice.status`, `voice.saveKey {key}`, `voice.forgetKey` are
 `credential.manage`; `voice.startCall {conversationId}` is
-`conversation.write`. Cedar admits each by its manifest grant; a call is
+`voice.change`. Cedar admits each by its manifest grant; a call is
 also admitted to its one conversation (read and act there, and it must
 exist, except for the owner starting a new chat by voice), so no call is
 minted about a chat the caller cannot use.

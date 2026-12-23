@@ -14,10 +14,12 @@ use nessa_gateway::{
         application::{AccountMaker, ComputeAccount, ComputeDesk},
         infrastructure::{DurableComputeAudit, LambdaMaker, ModalMaker, SavedLambda, SavedModal},
     },
-    secrets::{SecretStore, VaultSecret},
 };
 use nessa_lambda_client::{Pace, LAMBDA_API};
-use nessa_vault::{application::Vault, domain::EntryName};
+use nessa_vault::{
+    application::{SecretStore, Vault, VaultSecret},
+    domain::EntryName,
+};
 
 use super::local_auth::{conversation_root, SystemClock};
 

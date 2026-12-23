@@ -56,6 +56,7 @@ use nessa_sdk::domain::agent_execution::{
     executions::{ExecutionId, GrantInitiator, Initiation},
     permissions::PermissionId,
 };
+use nessa_types::permissions::WORK;
 
 /// The paired receiver this session is bound to, when it is paired.
 pub(super) async fn paired_receiver(
@@ -242,13 +243,6 @@ async fn unpaired_may_see_review(
 
 /// Admit a paired credential's peek, earlier-turns or subscription read through
 /// pairing's grant.
-///
-/// Returns false for unpaired sessions or other methods so their caller asks
-/// the manifest grant. Paired credentials ask `conversation.read`, with the
-/// existing `conversation.write` fallback. This admits no target: peek and
-/// subscription tasks still ask [`admit_conversation`]. Unsubscribe retires only
-/// a subscription admitted earlier. Lists ask their catalogue admission and
-/// per-row read policy after the method grant.
 pub(super) async fn admit_paired_read(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -275,9 +269,10 @@ pub(super) async fn admit_paired_read(
     }
     match admit_grant(state, session, PAIRING_GRANT).await {
         Ok(()) => Ok(true),
-        Err("forbidden") => admit_grant(state, session, "conversation.write")
-            .await
-            .map(|()| true),
+        Err("forbidden") => {
+            let own = action_for_method(method).ok_or("unknown_method")?;
+            admit_grant(state, session, own).await.map(|()| true)
+        }
         Err(code) => Err(code),
     }
 }
@@ -478,15 +473,6 @@ pub(super) async fn admit_list(
     Ok(scope)
 }
 
-/// The action a paired party's `conversation.write` method is: a Drive
-/// command starts and steers a turn, stops it, reads, answers or cancels its
-/// permission request, answers its question, or looks up those commands'
-/// receipts (row J11); a Comment command leaves a note or reads where the
-/// caller's own note stands (row J17); any other is `conversation.write`
-/// (deleting, archiving, exporting, re-sharing, changing the model, issue
-/// 707), asked on the catalogue the binding reads because not every such
-/// method names a conversation. Which role allows which, and that none
-/// allows the rest, is the policy's.
 fn paired_action(method: &str) -> AccessAction {
     match method {
         "conversation.send"
@@ -503,10 +489,6 @@ fn paired_action(method: &str) -> AccessAction {
     }
 }
 
-/// The methods behind Cedar's `conversation.write` that a paired session
-/// reaches only to be admitted again by its grants: the read and the view
-/// subscription ask [`admit_conversation`], the lists ask [`admit_list`],
-/// and an unsubscribe ends only what was admitted. Rows G12 and G13.
 const ADMITTED_BY_ITS_OWN_CHECK: [&str; 12] = [
     "conversation.read",
     "conversation.readEarlier",
@@ -522,29 +504,6 @@ const ADMITTED_BY_ITS_OWN_CHECK: [&str; 12] = [
     "grants.unsubscribe",
 ];
 
-/// The one admission of a socket request, after its session was found
-/// current. The owner's surfaces, and every method outside Cedar's
-/// `conversation.write`, are admitted by the method's grant as before. Paired
-/// peek asks [`admit_paired_read`] before the manifest fallback, then its handler
-/// still asks current target read admission.
-///
-/// A paired session holding `conversation.write` would otherwise act as its
-/// owner, so for it every `conversation.write` method that its grants do
-/// not admit again ([`ADMITTED_BY_ITS_OWN_CHECK`]) asks the access policy
-/// for its paired action ([`paired_action`], rows J12, J17). A method no
-/// role names is asked `conversation.write` on the binding's catalogue, and
-/// refused `forbidden` before anything about a conversation is read. A
-/// Drive or Comment command asks Cedar for the grant pairing mints,
-/// `conversation.read`, and then the access policy for the action on the
-/// one conversation the command names, with the role its receiver holds
-/// there and what the command carries, so a Drive grant is what lets the
-/// holder drive that conversation and no other (row J11), a Comment or
-/// Drive grant what lets it leave notes there, and a driver sends text only
-/// (row J14). A peer gateway is admitted by the same capability. Refused,
-/// it is told `forbidden` when it may read the conversation, and otherwise
-/// what a read would tell it: a peer gateway learns no more from a refused
-/// command than from a refused read.
-///
 /// Admitted, a request is answered with who it is from: a turn it starts, or
 /// a note it leaves, is saved with the grant that admitted it and the
 /// grant's policy revision as read for this command, never a copy of its
@@ -579,8 +538,8 @@ pub(super) async fn admit_request(
     if admit_paired_read(state, session, method).await? {
         return Ok(Initiation::owner());
     }
-    let writes = action_for_method(method) == Some("conversation.write");
-    if !writes || ADMITTED_BY_ITS_OWN_CHECK.contains(&method) {
+    let work = action_for_method(method).is_some_and(|action| WORK.contains(&action));
+    if !work || ADMITTED_BY_ITS_OWN_CHECK.contains(&method) {
         return as_owner().await;
     }
     let Some((_, conversations, grants)) = state.reads.passive_read.as_ref() else {
@@ -651,8 +610,6 @@ pub(super) async fn admit_request(
         .map_err(|_| refusal_code(ReadRefusal::Unverifiable))
 }
 
-/// The grant pairing mints a device (`device_pairing`), which a Drive
-/// command or a Comment note asks Cedar for in place of `conversation.write`.
 const PAIRING_GRANT: &str = "conversation.read";
 
 /// The command's request id, or the frame id when the command names none.

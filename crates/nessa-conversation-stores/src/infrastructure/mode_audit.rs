@@ -369,7 +369,7 @@ mod tests {
             ("unconfirmed", ConversationModeApplication::Uncertain),
         ];
 
-        let told = crate::told_facts::told_in(async {
+        let told = nessa_telemetry::testing::told_lines_in(async {
             for phase in [
                 SwitchAuditPhase::Requested,
                 SwitchAuditPhase::Requested,

@@ -1,6 +1,6 @@
 use crate::remote_gateways::application::{RemoteStore, StoreFailure};
 use crate::remote_gateways::domain::{RemoteGateway, RemoteList};
-use crate::secrets::{SecretStore, SecretUnavailable};
+use nessa_vault::application::{SecretStore, SecretUnavailable};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 

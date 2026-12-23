@@ -8,6 +8,7 @@ use nessa_cloud_contract::{
     UploadedContent,
 };
 use nessa_shared_docs_core::switch::{next_step, Page as SwitchPage, Step};
+use nessa_telemetry::{Fact, Run};
 use std::future::Future;
 
 const MOST_KEYS_KEPT: usize = 8;
@@ -130,6 +131,7 @@ impl PageSide {
         if changed.key.as_ref() != Some(&request.key) {
             return Err(Then::AGAIN);
         }
+        Run::here().raise(Fact::new("shared_page.key_set").id("page", &self.page));
         Ok(changed)
     }
 
@@ -170,6 +172,7 @@ impl PageSide {
         if replaced.waits_for_content == Some(true) {
             return Err(Then::AGAIN);
         }
+        Run::here().raise(Fact::new("shared_page.content_set").id("page", &self.page));
         Ok(replaced)
     }
 

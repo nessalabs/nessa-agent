@@ -1,3 +1,4 @@
+import { workPermissions } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import {
   cleanName,
@@ -144,7 +145,7 @@ describe("outside keys in the gateway's list", () => {
       credential(
         "b",
         outsidePrincipal("2", "Reader: two", 256),
-        ["conversation.read", "conversation.write", "server.read"],
+        ["conversation.read", ...workPermissions, "server.read"],
         9,
       ),
       credential("c", "phone", ["conversation.read"]),
@@ -152,7 +153,7 @@ describe("outside keys in the gateway's list", () => {
         ...credential("d", outsidePrincipal("3", "Gone", 256), ["server.read"]),
         revokedAt: 3,
       },
-      credential("e", outsidePrincipal("4", "Odd", 256), ["conversation.write"]),
+      credential("e", outsidePrincipal("4", "Odd", 256), ["sessions.change"]),
     ])
     expect(keys).toEqual([
       { credentialId: "b", name: "Reader: two", scope: "chats", issuedAt: 9 },
@@ -165,7 +166,7 @@ describe("outside keys in the gateway's list", () => {
     expect(grantsFor("chats", "org", "gw").map((grant) => grant.action)).toEqual([
       "server.read",
       "conversation.read",
-      "conversation.write",
+      ...workPermissions,
     ])
     expect(cleanName(` a\u0007b ${"x".repeat(80)}`)).toHaveLength(60)
   })
