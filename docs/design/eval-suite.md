@@ -164,8 +164,10 @@ everywhere, and a phase whose capability needs a build, a browser or a
 service adds it there once.
 
 `eval.yml` runs the `enterprise` area as root, because a sandbox gets its own
-network, processes and users. Its `ci.json` requires `world.sandbox.root` in the
-`merge`, `full` and `nightly` tiers, so a runner without root fails the area
+network, processes and users. The step hands its variables to root by name and
+value, because not every `sudo` can keep the whole environment. The area's
+`ci.json` requires `world.postgres` and `world.sandbox.root` in the `merge`,
+`full` and `nightly` tiers, so a runner without root or a database fails the area
 instead of leaving those checks unreached. The other sandbox checks in the area
 then drop to an unprivileged user themselves. The `pr` tier runs without root and
 reports them as not reached.
