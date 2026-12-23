@@ -229,7 +229,7 @@ export function DesktopWindow({
       <SettingsHost
         {...props}
         open={settings.open && startup === null && !connecting && !firstLaunch}
-        tab={settings.tab}
+        {...settings.at}
         onClose={settings.close}
       />
       <DecisionsHost

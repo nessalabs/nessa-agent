@@ -96,6 +96,7 @@ export function ProjectArtifacts({
           actions={actions}
           shelf={shelf}
           onMore={wantMore}
+          onAgain={refresh}
         />
       </div>
     </LibraryArea>

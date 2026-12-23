@@ -44,6 +44,11 @@ export function VaultProvider({
     children
   )
 }
+interface Waiting {
+  readonly request: Promise<boolean>
+  readonly owners: Map<symbol, HTMLElement | null>
+  byWindow: boolean
+}
 function MountedVault({
   source,
   dialog: Dialog,
@@ -58,7 +63,7 @@ function MountedVault({
   const controller = useMemo(() => new VaultController(source), [source])
   const view = useSyncExternalStore(controller.subscribe, controller.snapshot)
   const [container, setContainer] = useState<HTMLElement | null>(null)
-  const placement = useRef<{ owner: symbol; request: Promise<boolean> } | null>(null)
+  const waiting = useRef<Waiting | null>(null)
   const foregroundChange = useRef<symbol | null>(null)
   const [settled, setSettled] = useState(0)
   const closed = view.kind === "closed"
@@ -72,22 +77,27 @@ function MountedVault({
     },
     [controller],
   )
+  const waitingOn = useCallback((request: Promise<boolean>) => {
+    if (waiting.current?.request === request) return waiting.current
+    const now: Waiting = { request, owners: new Map(), byWindow: false }
+    waiting.current = now
+    setContainer(null)
+    void request.then(() => {
+      if (waiting.current !== now) return
+      waiting.current = null
+      setContainer(null)
+    })
+    return now
+  }, [])
   const ensure = useCallback(
     (owner: symbol, target: HTMLElement | null) => {
       const request = requestUnlock()
-      if (placement.current?.request !== request || placement.current.owner === owner) {
-        placement.current = { owner, request }
-        setContainer(target)
-      }
-      void request.then(() => {
-        if (placement.current?.request === request) {
-          placement.current = null
-          setContainer(null)
-        }
-      })
+      const { owners } = waitingOn(request)
+      owners.set(owner, target)
+      if (owners.keys().next().value === owner) setContainer(target)
       return request
     },
-    [requestUnlock],
+    [requestUnlock, waitingOn],
   )
   const beginChange = useCallback(
     (owner: symbol) => {
@@ -96,7 +106,7 @@ function MountedVault({
       if ("busy" in current && current.busy) return false
       foregroundChange.current = owner
       controller.cancel()
-      placement.current = null
+      waiting.current = null
       setContainer(null)
       return true
     },
@@ -109,11 +119,12 @@ function MountedVault({
   }, [])
   const release = useCallback(
     (owner: symbol) => {
-      if (placement.current?.owner === owner) {
-        placement.current = null
-        setContainer(null)
-        controller.cancel()
-      }
+      const now = waiting.current
+      if (!now?.owners.delete(owner)) return
+      setContainer(now.owners.values().next().value ?? null)
+      if (now.owners.size > 0 || now.byWindow) return
+      waiting.current = null
+      controller.cancel()
     },
     [controller],
   )
@@ -128,8 +139,8 @@ function MountedVault({
   // On its own: a window that turns `autoUnlock` on later (once its gateway
   // answers) asks then, without disposing the controller it already has.
   useEffect(() => {
-    if (autoUnlock) void requestUnlock()
-  }, [autoUnlock, requestUnlock])
+    if (autoUnlock) waitingOn(requestUnlock()).byWindow = true
+  }, [autoUnlock, requestUnlock, waitingOn])
   useEffect(() => {
     window.addEventListener("focus", controller.refreshPending)
     return () => window.removeEventListener("focus", controller.refreshPending)

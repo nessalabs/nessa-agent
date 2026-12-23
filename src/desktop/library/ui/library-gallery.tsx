@@ -31,6 +31,7 @@ export function LibraryResults({
   actions,
   shelf,
   onMore,
+  onAgain,
 }: {
   question: LibraryQuestion
   feed: LibraryFeed
@@ -39,6 +40,7 @@ export function LibraryResults({
   actions: RowActions
   shelf: LibraryShelf
   onMore: () => void
+  onAgain: () => void
 }) {
   const { rows, places, place } = shelf
   const now = useNow(60_000)
@@ -107,7 +109,12 @@ export function LibraryResults({
           ))}
         </ul>
       )}
-      <FeedFoot feed={feed} waiting={shelf.whereUnknown} onMore={onMore} />
+      <FeedFoot
+        feed={feed}
+        waiting={shelf.whereUnknown}
+        onMore={onMore}
+        onAgain={onAgain}
+      />
       {naming?.kind === "artifact" ? (
         <RenameArtifact
           name={naming.from}
@@ -131,10 +138,12 @@ export function FeedFoot({
   feed,
   waiting,
   onMore,
+  onAgain,
 }: {
   feed: LibraryFeed
   waiting: boolean
   onMore: () => void
+  onAgain: () => void
 }) {
   const sentinel = useRef<HTMLDivElement>(null)
   const more = hasMore(feed)
@@ -166,7 +175,12 @@ export function FeedFoot({
         <p key={gateway.gatewayId} className="library-note" data-library-refused>
           {gateway.refused === "unavailable"
             ? `${label(gateway.gatewayId)} has no Library.`
-            : `Couldn’t read ${label(gateway.gatewayId)}’s Library.`}
+            : `Couldn’t read ${label(gateway.gatewayId)}’s Library.`}{" "}
+          {gateway.refused === "unavailable" ? null : (
+            <button type="button" className="library-again" onClick={onAgain}>
+              Try again
+            </button>
+          )}
         </p>
       ))}
     </div>

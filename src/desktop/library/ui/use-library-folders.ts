@@ -70,7 +70,12 @@ const titles: Readonly<Record<LibraryChange["kind"], string>> = {
   renameArtifact: "Couldn’t rename the artifact",
   newArtifact: "Couldn’t make the artifact",
 }
-const titleOf = (change: LibraryChange) => titles[change.kind]
+export const titleOf = (change: LibraryChange) =>
+  change.kind === "create"
+    ? `${titles.create} “${change.name}”`
+    : change.kind === "rename" || change.kind === "renameArtifact"
+      ? `${titles[change.kind]} to “${change.name}”`
+      : titles[change.kind]
 
 export function useLibraryFolders(
   { refresh }: LibraryFeedView,

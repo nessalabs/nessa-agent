@@ -41,6 +41,7 @@ const events: readonly LibraryPlaceEvent[] = [
   { type: "folders", folders: [f, g] },
   { type: "folders", folders: [g] },
   { type: "openAt", where: "synced" },
+  { type: "openAt", tab: "artifacts", project: "p", folder: f },
 ]
 
 type Step = typeof stepLibraryPlace
@@ -76,7 +77,9 @@ const check = (step: Step) =>
     step: ({ place, read, lastRead }, event) => ({
       place: step(place, event),
       read: event.type === "folders" ? event.folders : read,
-      lastRead: event.type === "folders" || (lastRead && event.type !== "folder"),
+      lastRead:
+        event.type === "folders" ||
+        (lastRead && event.type !== "folder" && event.type !== "openAt"),
     }),
     invariants,
   })
@@ -137,6 +140,17 @@ describe("where the Library is", () => {
       ...libraryStart,
       tab: "artifacts",
       where: "published",
+    })
+  })
+
+  it("[LIBACT-010|test|back-where-it-was] comes back from a page's settings to the same project and folder", () => {
+    const { naming: _, ...was } = stepLibraryPlace(projectPlace("p"), {
+      type: "folder",
+      folder: f,
+    })
+    expect(stepLibraryPlace(libraryStart, { type: "openAt", ...was })).toEqual({
+      ...was,
+      naming: null,
     })
   })
 })
