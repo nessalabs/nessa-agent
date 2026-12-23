@@ -16,7 +16,6 @@ terminal-engine = ["dep:pty-runtime", "dep:pty-runtime-infrastructure"]
 
 [dependencies]
 nessa-client-core = { path = "../nessa-client-core", default-features = false }
-nessa-conversation = { path = "../nessa-conversation" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-host-core = { path = "../nessa-host-core" }
 nessa-host-release = { path = "../nessa-host-release" }

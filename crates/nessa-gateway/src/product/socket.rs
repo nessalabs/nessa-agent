@@ -169,8 +169,6 @@ pub const REFUSAL_LANE: usize = 1;
 /// `a_release_is_admitted_while_an_app_refusal_waits`.
 const HELD_INPUT_WHILE_APP_REFUSAL: usize = 16;
 
-/// What a request on one connection may act through: its window's place
-/// and the client it says it is.
 #[derive(Clone, Copy, Default)]
 struct Places<'a> {
     close: Option<(&'a std::sync::Weak<()>, u64)>,

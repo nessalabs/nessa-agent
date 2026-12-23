@@ -131,8 +131,6 @@ pub struct ProductRouteState {
     pub(crate) previews: super::preview::Previews,
 }
 
-/// The person's terminals, for what the whole gateway asks of them: whether
-/// any is open, and to take no new one.
 #[derive(Clone, Default)]
 pub struct TerminalRoutes {
     pub hub: Option<Arc<crate::terminal::TerminalHub>>,
