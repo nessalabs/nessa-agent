@@ -675,8 +675,9 @@ own current lifecycle and API contracts.
 | `nessa-agent-engine/src/agent_execution/sessions/` | Local session identity, exclusive storage lease, backend-issued load/save bindings and immutable semantic units in `storage/save.rs`, retained attachment resources, snapshot evidence mapped through domain history rules, agreement between an agent turn's initiation and message sender (`authorship.rs`, at admission, incremental input folding and restoration), which apps a message may name (`app_sources.rs`: an MCP tool call of an earlier turn, asked at admission and of restored history), where a steered message stands in its target turn (`steering_position.rs`: target and offset taken at admission and read from saved history in one place), the validated committed transcript state/fold and retained allocation accounting, and the injected streaming commit clock port. |
 | `nessa-agent-engine/src/agent_execution/executions/`, `permissions/`, `tools/` | Domain coordination, weak permission authority carriers, attributed decisions, and observation/review projections. |
 | `nessa-acp/src/`, and `vendors/` in it | Shared transport lifecycle, and one module per provider for its own configuration and tool translation. Verification shared by more than one provider moves up out of `vendors/`, as ordered session configuration did once Codex and Opencode both needed it. |
-| `nessa-mcp-client/src/` | The MCP client: server connections over stdio and HTTP, stand-ins for the tools a harness calls, skills and app resources. |
-| `nessa-agent-engine/src/agent_execution/mcp_servers/` | What the ACP and MCP adapters both say about MCP servers, below both of them. |
+| `nessa-mcp-client/src/` | The MCP client: server connections over stdio and HTTP, stand-ins for the tools a harness calls, reading and verifying a server's skills, and app resources. |
+| `nessa-mcp-protocol/src/` | What Nessa's own MCP servers answer, with no I/O: the protocol revision (`versions.rs`, also what the client speaks) and the skills methods (`skills.rs`). |
+| `nessa-agent-engine/src/agent_execution/mcp_servers/` | What the ACP and MCP adapters both say about MCP servers, below both of them: a configured server and what it may be started with (`server.rs`, `launch.rs`), a remote one and its authorization and HTTP ports (`remote.rs`, `authorization.rs`, `http_exchange.rs`), the gate on a session's calls (`gate.rs`), a tool list read page by page (`listed.rs`), and why talking to a server failed (`error.rs`). |
 | `nessa-session-store/src/` | Memory snapshots, SQLite semantic record persistence, shared unpublished-unit/completion lineage codec in `save_group.rs`, explicit evidence serialization, physical source identity/construction, shared framing validation and bounded terminal-discovery progress for sync-engine, chunked semantic checkpoints, shared read/write admission and shutdown ownership, the Tokio streaming commit clock adapter, and the ownership snapshot file `ownership.sqlite3`: `nessa-local-storage::physical_operation` owns physical admission and captured cleanup, with an independent Worker per adapter; sibling `ownership/tests.rs` holds queue, cancellation, poison and runtime watchdog regressions; `ownership/settlement.rs` owns the strict typed close-proof/Completion codec and `ownership/tests/settlement.rs` its real reopen and contradiction cases. |
 | `nessa-acp/src/json_rpc/`, `nessa-acp/src/process.rs`, `nessa-agent-engine/src/model_metadata_json.rs` | Framing, process supervision, and model catalog parsing. |
 | `nessa-agent-engine/src/clock.rs` | The clock every ACP protocol deadline is measured on: `RuntimeClock` from composition, and `clock/manual.rs` (feature `test-support`) in tests, which moves only when the test moves it. |
@@ -1195,7 +1196,7 @@ its chart and model are [Carry one request through the gateway](state/services/g
 | `crates/nessa-gateway-frame` | `Caller`, `Handle`, `Routes`, `Lanes` and the order a request goes through them. Its `testing` module, behind `test-support`, has the stand-ins for a handler test |
 | `crates/nessa-gateway-people` | Handlers for groups, people, credentials, organizations and shares |
 | `crates/nessa-gateway-machines` | Handlers for devices, cloud boxes, agent accounts, model keys, budgets and usage |
-| `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice |
+| `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice. `door.rs` asks who may touch a chat, `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../design/features/gateway/sessions-area.md)) |
 | `crates/nessa-gateway-work` | Handlers for artifacts, issues, providers, webhooks and plugins |
 | `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews |
 
@@ -1243,7 +1244,16 @@ owns the pure decision to accept a native model change, recover its effect,
 hand the chat to a new session, or keep the prior model. Its Kani proofs
 live in `src/selection_proofs.rs` and its exhaustive table test in
 `tests/selection.rs`. The conversation service gathers facts and carries out
-the decision under the submission lock.
+the decision under the submission lock. It also owns
+[`ConversationId`](../crates/nessa-conversation-core/src/conversation_id.rs), so the
+crates that store files, artifacts and webhook deliveries by conversation name it
+without the wire contract.
+
+`nessa-changes` answers in its own types. What the wire says about a change, and the
+published shape a guide must fit, are in nessa-conversation's `changes_wire`, which the
+gateway and the agent tools both use. Its `SchemaGuideShape` is the port `GuideShape`.
+The guides themselves are kept in nessa-conversation's channels store, so backups and
+erasure carry them.
 
 The `nessa-conversation` crate (`crates/nessa-conversation/src/`) groups durable
 conversation ownership and access (domain), shared Agent orchestration
@@ -1257,7 +1267,7 @@ over nessa-server's own `config.json` lock (`composition/pool_settings.rs`,
 `crates/nessa-conversation/tests/`; the fixtures nessa-server's tests share are
 `pub` behind the crate's `test-support` feature, as are the test hooks they
 call. A change to the gateway's routes or composition no longer rebuilds the
-conversation code. The conversation's identity and summary,
+conversation code. The conversation's summary,
 the bounded view and its projection, catalogue metadata and the read-scope checks
 are the read model in `crates/nessa-protocol/src/conversation/`, which a device
 reads with too; the projection's tests drive the service and stay in

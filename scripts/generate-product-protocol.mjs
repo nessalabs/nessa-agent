@@ -273,7 +273,7 @@ const mcpServerRules = {}
       "MAX_MCP_SERVER_ARG_BYTES",
     ],
     environmentNameMaxBytes: [
-      "nessa-mcp-client/src/servers.rs",
+      "nessa-agent-engine/src/agent_execution/mcp_servers/launch.rs",
       "MAX_MCP_ENVIRONMENT_NAME_BYTES",
     ],
   }

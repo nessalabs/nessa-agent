@@ -40,16 +40,17 @@
 //! flight (ADR 392 J28).
 #![deny(missing_docs)]
 
-use super::authorization::{Bearer, RemoteAuthorization};
 use super::connection::{
     catch_task_panic, log_task_panic_off_runtime, HttpTask, Outgoing, OutgoingQueue, PanicEnd,
 };
 use super::framing::MAX_FRAME_BYTES;
-use super::http_exchange::{HttpExchange, HttpMethod, HttpRequest, HttpResponse};
-use super::remote::RemoteMcpUrl;
 use super::sse::{self, SseError, SseParser};
 use super::wire;
 use super::McpError;
+use super::RemoteMcpUrl;
+use super::{Bearer, RemoteAuthorization};
+use super::{HttpExchange, HttpMethod, HttpRequest, HttpResponse};
+use nessa_agent_engine::agent_execution::mcp_servers::BodyRead;
 use nessa_agent_engine::clock::{within, Clock, ClockInstant};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -591,7 +592,7 @@ impl HttpSession {
                 "the MCP response content type is neither JSON nor event-stream".into(),
             ));
         }
-        if matches!(response.body, super::http_exchange::HttpBody::Stream(_)) {
+        if matches!(response.body, super::HttpBody::Stream(_)) {
             let request_id = method.and(id);
             let mut readers = self.readers.lock().expect("http readers");
             readers.post.retain(|reader| !reader.task.is_finished());
@@ -1464,10 +1465,8 @@ async fn consume_body(
             .bytes(MAX_FRAME_BYTES)
             .await
             .map_err(|error| match error {
-                super::http_exchange::BodyRead::TooLarge => {
-                    McpError::TooLarge("an HTTP response body")
-                }
-                super::http_exchange::BodyRead::Closed => McpError::Unconfirmed,
+                BodyRead::TooLarge => McpError::TooLarge("an HTTP response body"),
+                BodyRead::Closed => McpError::Unconfirmed,
             })?;
         return match receive_message(bytes, purpose, header.as_deref(), weak, inbound, origin)
             .await?
@@ -1480,10 +1479,10 @@ async fn consume_body(
         };
     }
     let mut stream = match response.body {
-        super::http_exchange::HttpBody::Stream(stream) => stream,
-        super::http_exchange::HttpBody::Buffered(mut bytes) => {
+        super::HttpBody::Stream(stream) => stream,
+        super::HttpBody::Buffered(mut bytes) => {
             bytes.extend_from_slice(b"\n\n");
-            Box::new(BufferedChunks(Some(bytes))) as Box<dyn super::http_exchange::HttpChunks>
+            Box::new(BufferedChunks(Some(bytes))) as Box<dyn super::HttpChunks>
         }
     };
     let mut parser = SseParser::bounded();
@@ -1522,8 +1521,8 @@ async fn consume_body(
 
 struct BufferedChunks(Option<Vec<u8>>);
 #[async_trait::async_trait]
-impl super::http_exchange::HttpChunks for BufferedChunks {
-    async fn next(&mut self) -> Result<Option<Vec<u8>>, super::http_exchange::HttpFailure> {
+impl super::HttpChunks for BufferedChunks {
+    async fn next(&mut self) -> Result<Option<Vec<u8>>, super::HttpFailure> {
         Ok(self.0.take())
     }
 }
@@ -1735,8 +1734,8 @@ async fn read_legacy_stream(
     modern: Option<(Weak<HttpSession>, ReplyContext)>,
 ) {
     let mut stream = match response.body {
-        super::http_exchange::HttpBody::Stream(stream) => stream,
-        super::http_exchange::HttpBody::Buffered(bytes) => {
+        super::HttpBody::Stream(stream) => stream,
+        super::HttpBody::Buffered(bytes) => {
             let mut parser = SseParser::bounded();
             if let Ok(events) = parser.push(&bytes) {
                 for event in events {

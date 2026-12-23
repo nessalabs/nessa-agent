@@ -1,14 +1,14 @@
-use super::authorization::{NoAuthorization, RemoteAuthorization};
 use super::connection::Connection;
 use super::events::{ExperimentalEventsError, ExperimentalEventsPoll};
 use super::framing::MAX_FRAME_BYTES;
 use super::http::{HttpSession, SessionClaims};
-use super::http_exchange::HttpExchange;
 use super::process::{Launched, Launcher, ProcessLauncher, ServerProcess};
-use super::remote::RemoteMcpServer;
 use super::skills::{self, VerifiedSkillFile, MAX_SKILLS, MAX_SKILL_PAGES};
 use super::stand_in::{self, Visibility};
-use super::{wire, McpError};
+use super::{
+    configuration_problem, wire, CallGate, HttpExchange, ListedPages, McpError, McpServerLaunch,
+    NoAuthorization, RemoteAuthorization, RemoteMcpServer,
+};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_domain::agent_execution::tools::McpTool;
 use nessa_agent_domain::mcp_apps::{ListedTool, ToolUi, UiResource, UiResourceUri, UiVisibility};
@@ -16,16 +16,12 @@ use nessa_agent_domain::mcp_skills::{
     DirectoryChild, SkillEntry, SkillFileUri, SkillResources, SkillUri, SkillsCapability,
 };
 use nessa_agent_engine::agent_execution::caller_wake::contain_caller_wake;
-use nessa_agent_engine::agent_execution::mcp_servers::{
-    ForwardedResults, McpServerProblem, StandInGrant, StdioMcpServer, MAX_MCP_SERVERS,
-};
+use nessa_agent_engine::agent_execution::mcp_servers::{ForwardedResults, StandInGrant};
 use nessa_agent_engine::agent_execution::providers::OpenCredentials;
 use nessa_agent_engine::clock::{within, Clock};
 use serde_json::{json, Map, Value};
 use std::{
     collections::BTreeMap,
-    ffi::OsString,
-    path::PathBuf,
     sync::{Arc, Mutex, RwLock, Weak},
     time::Duration,
 };
@@ -45,85 +41,6 @@ pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 pub const MAX_TOOL_PAGES: usize = 32;
 /// The most tools one server may list.
 pub const MAX_TOOLS: usize = 1024;
-
-/// The environment variable a host's MCP stand-ins carry their session
-/// token in. A server process is never given it
-/// ([`McpServerProblem::ReservedEnvironmentName`]), so a server cannot read a
-/// token meant for the gateway, nor pass one on.
-pub use nessa_types::mcp::SESSION_VARIABLE as MCP_SESSION_VARIABLE;
-
-/// The most bytes in the name of a variable a server is started with
-/// ([`McpServerLaunch::problem`]).
-pub const MAX_MCP_ENVIRONMENT_NAME_BYTES: usize = 256;
-
-/// One configured stdio server and what it is started with.
-///
-/// Its `Debug` names the environment's variables and never prints their
-/// values, which may be credentials
-/// (`a_launch_prints_its_environment_names_never_its_values`). Two launches
-/// are equal when every field is: what [`McpServers::open_as`] compares.
-#[derive(Clone, PartialEq, Eq)]
-pub struct McpServerLaunch {
-    /// The trusted configuration: name, absolute executable, arguments.
-    pub server: StdioMcpServer,
-    /// The server's working directory.
-    pub working_directory: PathBuf,
-    /// The server's whole environment; nothing is inherited.
-    pub environment: BTreeMap<OsString, OsString>,
-}
-impl std::fmt::Debug for McpServerLaunch {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("McpServerLaunch")
-            .field("server", &self.server)
-            .field("working_directory", &self.working_directory)
-            .field("environment", &self.environment.keys().collect::<Vec<_>>())
-            .finish()
-    }
-}
-impl McpServerLaunch {
-    /// Why this server cannot be started as configured, or `None` when it
-    /// can: its [`StdioMcpServer::problem`], then its environment — each
-    /// name 1 to [`MAX_MCP_ENVIRONMENT_NAME_BYTES`] bytes of ASCII letters,
-    /// digits and `_`, not starting with a
-    /// digit, and not [`MCP_SESSION_VARIABLE`]; each value without NUL.
-    pub fn problem(&self) -> Option<McpServerProblem> {
-        self.server.problem().or_else(|| {
-            self.environment.iter().find_map(|(name, value)| {
-                let Some(name) = name.to_str().filter(|name| {
-                    (1..=MAX_MCP_ENVIRONMENT_NAME_BYTES).contains(&name.len())
-                        && !name.starts_with(|c: char| c.is_ascii_digit())
-                        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-                }) else {
-                    return Some(McpServerProblem::EnvironmentName {
-                        server: self.server.name.clone(),
-                        name: name.to_string_lossy().into_owned(),
-                    });
-                };
-                if name == MCP_SESSION_VARIABLE {
-                    return Some(McpServerProblem::ReservedEnvironmentName {
-                        server: self.server.name.clone(),
-                        name: name.to_owned(),
-                    });
-                }
-                value
-                    .as_encoded_bytes()
-                    .contains(&0)
-                    .then(|| McpServerProblem::EnvironmentValue {
-                        server: self.server.name.clone(),
-                        name: name.to_owned(),
-                    })
-            })
-        })
-    }
-    /// Why `launches` cannot run together, or `None` when they can: the
-    /// set's rules ([`StdioMcpServer::problem_in`]), then each launch's
-    /// [`Self::problem`]. What [`McpServers::new`] and [`McpServers::replace`]
-    /// ask.
-    pub fn problem_in(launches: &[McpServerLaunch]) -> Option<McpServerProblem> {
-        StdioMcpServer::problem_in(launches.iter().map(|launch| &launch.server))
-            .or_else(|| launches.iter().find_map(Self::problem))
-    }
-}
 
 /// The configured MCP servers, and every session open on them.
 ///
@@ -207,26 +124,6 @@ pub struct McpOwner {
     gate: Option<Arc<dyn CallGate>>,
 }
 
-/// Asked before each request any sender makes on a session opened under the
-/// owner, once it is initialized; a refusal answers that request with
-/// JSON-RPC error [`REFUSED_BY_GATE`] and its message, and sends nothing.
-#[async_trait::async_trait]
-pub trait CallGate: Send + Sync {
-    /// `Ok` to send `method` now, or the refusal it is answered with.
-    async fn admit(&self, method: &str) -> Result<(), String>;
-}
-
-/// The JSON-RPC error code a request refused by a [`CallGate`] is answered with.
-pub const REFUSED_BY_GATE: i64 = -32001;
-
-/// Whether `method` reaches what the server holds rather than only what it
-/// offers (its listings) or whether it is there (a ping).
-pub fn reaches_server(method: &str) -> bool {
-    !matches!(
-        method,
-        "ping" | "tools/list" | "resources/list" | "resources/templates/list" | "prompts/list"
-    )
-}
 /// One grant. Whether it is revoked and which sessions were opened under it
 /// share one lock, so registering a session (check, then add) and revoking
 /// (set, then take) are each one step: a session either is registered
@@ -1299,47 +1196,6 @@ impl McpServers {
     }
 }
 
-/// Why `servers` and `remotes` cannot be configured together, or `None`.
-/// The count is [`MAX_MCP_SERVERS`] across both, names are unique across
-/// both, remote ids are unique, and each entry's own rules apply. The first
-/// problem found is the one returned, the count before any server's.
-pub fn configuration_problem(
-    servers: &[McpServerLaunch],
-    remotes: &[RemoteMcpServer],
-) -> Option<McpServerProblem> {
-    if servers.len() + remotes.len() > MAX_MCP_SERVERS {
-        return Some(McpServerProblem::TooMany);
-    }
-    let mut names = std::collections::HashSet::new();
-    let mut ids = std::collections::HashSet::new();
-    for launch in servers {
-        if let Some(problem) = launch.problem() {
-            return Some(problem);
-        }
-        if !names.insert(launch.server.name.clone()) {
-            return Some(McpServerProblem::DuplicateName {
-                server: launch.server.name.clone(),
-            });
-        }
-    }
-    for remote in remotes {
-        if let Some(problem) = remote.problem() {
-            return Some(problem);
-        }
-        if !names.insert(remote.name().to_owned()) {
-            return Some(McpServerProblem::DuplicateName {
-                server: remote.name().to_owned(),
-            });
-        }
-        if !ids.insert(remote.id()) {
-            return Some(McpServerProblem::DuplicateServerId {
-                server: remote.name().to_owned(),
-            });
-        }
-    }
-    None
-}
-
 fn by_name(servers: Vec<McpServerLaunch>) -> Result<BTreeMap<String, McpServerLaunch>, McpError> {
     if let Some(problem) = McpServerLaunch::problem_in(&servers) {
         return Err(McpError::InvalidConfiguration(problem));
@@ -1838,17 +1694,6 @@ async fn keep_listed(session: Weak<Session>, mut notices: broadcast::Receiver<Ar
 /// (resources, prompts) are not this client's to keep.
 pub(super) fn tools_changed(notice: &Value) -> bool {
     notice.get("method").and_then(Value::as_str) == Some("notifications/tools/list_changed")
-}
-
-/// What [`McpSession::list_tool_pages`] read: the tools of the pages it
-/// read, and whether the server had more than it read.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ListedPages {
-    /// The tools listed on the pages read, in order, at most [`MAX_TOOLS`].
-    pub tools: Vec<ListedTool>,
-    /// Whether the server had more — another page past the bound, or tools
-    /// past [`MAX_TOOLS`] — that was not read.
-    pub more: bool,
 }
 
 /// The tools on `session`'s first `max_pages` pages of `tools/list`, at most

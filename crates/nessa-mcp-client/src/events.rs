@@ -1,13 +1,14 @@
 //! Experimental direct client for one selected MCP Events Beta poll stream.
 //! No session, agent event, callback, runtime poll loop, or durable cursor.
 #![deny(missing_docs)]
-use super::authorization::{Bearer, RemoteAuthorization};
-use super::http_exchange::{BodyRead, HttpBody, HttpMethod, HttpRequest, HttpResponse};
-use super::remote::RemoteMcpServer;
 use super::servers::{EventsAdmission, McpOwner, McpServers};
 use super::sse::{is_event_stream, is_json, SseParser};
 use super::McpError;
+use super::RemoteMcpServer;
+use super::{Bearer, RemoteAuthorization};
+use super::{HttpBody, HttpMethod, HttpRequest, HttpResponse};
 use base64::{engine::general_purpose::STANDARD, Engine};
+use nessa_agent_engine::agent_execution::mcp_servers::BodyRead;
 use nessa_agent_engine::clock::within;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
