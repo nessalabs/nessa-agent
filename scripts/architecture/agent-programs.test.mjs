@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { agentProgramViolations } from "./agent-programs.mjs"
 
-const gateway = "crates/nessa-gateway-machines/src/agents/infrastructure/launched_provider.rs"
+const gateway =
+  "crates/nessa-gateway-machines/src/agents/infrastructure/launched_provider.rs"
 
 test("spec_program_002 adapter-not-named: naming the adapter, or a module that holds it, is refused", () => {
   for (const source of [
@@ -50,7 +51,10 @@ test("spec_program_002 adapter-not-named: ports, prose and composition are left 
       "crates/nessa-server/src/composition/agent.rs",
       "use nessa_sdk::infrastructure::acp;",
     ],
-    ["crates/nessa-gateway-machines/tests/agents/kiro.rs", "use nessa_sdk::infrastructure::acp;"],
+    [
+      "crates/nessa-gateway-machines/tests/agents/kiro.rs",
+      "use nessa_sdk::infrastructure::acp;",
+    ],
   ])
     assert.deepEqual(agentProgramViolations(path, source), [], source)
 })
