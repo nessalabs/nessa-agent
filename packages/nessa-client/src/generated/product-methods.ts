@@ -650,7 +650,7 @@ import type {
   WorkspacePublishResult,
 } from "./product"
 
-/** Every product method by its wire name, with the params it takes and what it answers. Where requestId is true, the request id belongs to the call and is not among the params. */
+/** Every product method by its wire name, with the params it takes and what it answers. Where requestId is true, the request id belongs to the call and is not among the params. Errors are the codes the method adds to the shared refusals; without them, its codes are not listed yet. */
 export interface ProductMethods {
   "session.authenticate": {
     params: SessionAuthenticateParams
@@ -680,9 +680,26 @@ export interface ProductMethods {
     result: CredentialRevokeResult
     requestId: true
   }
-  "group.list": { params: Record<string, never>; result: GroupListResult }
-  "group.members": { params: GroupMembersParams; result: GroupMembersResult }
-  "group.create": { params: GroupCreateParams; result: GroupChangeResult }
+  "group.list": {
+    params: Record<string, never>
+    result: GroupListResult
+    errors: "group_store_unavailable"
+  }
+  "group.members": {
+    params: GroupMembersParams
+    result: GroupMembersResult
+    errors: "group_not_found" | "group_store_unavailable"
+  }
+  "group.create": {
+    params: GroupCreateParams
+    result: GroupChangeResult
+    errors:
+      | "group_parent_not_found"
+      | "group_too_deep"
+      | "group_member_not_found"
+      | "group_capacity"
+      | "group_store_unavailable"
+  }
   "person.rename": { params: PersonRenameParams; result: PersonRenameResult }
   "person.membership": { params: Record<string, never>; result: PersonMembershipResult }
   "person.invite": { params: PersonInviteParams; result: PersonInviteResult }
@@ -694,11 +711,63 @@ export interface ProductMethods {
   "person.remove": { params: PersonRemoveParams; result: PersonChangeResult }
   "person.restore": { params: PersonRestoreParams; result: PersonChangeResult }
   "person.setRole": { params: PersonSetRoleParams; result: PersonChangeResult }
-  "group.rename": { params: GroupRenameParams; result: GroupChangeResult }
-  "group.move": { params: GroupMoveParams; result: GroupChangeResult }
-  "group.delete": { params: GroupDeleteParams; result: GroupChangeResult }
-  "group.addMember": { params: GroupMemberParams; result: GroupChangeResult }
-  "group.removeMember": { params: GroupMemberParams; result: GroupChangeResult }
+  "group.rename": {
+    params: GroupRenameParams
+    result: GroupChangeResult
+    errors:
+      | "group_not_found"
+      | "group_member_not_found"
+      | "group_capacity"
+      | "group_store_unavailable"
+  }
+  "group.move": {
+    params: GroupMoveParams
+    result: GroupChangeResult
+    errors:
+      | "group_not_found"
+      | "group_parent_not_found"
+      | "group_root_fixed"
+      | "group_cycle"
+      | "group_too_deep"
+      | "group_member_not_found"
+      | "group_capacity"
+      | "group_store_unavailable"
+  }
+  "group.delete": {
+    params: GroupDeleteParams
+    result: GroupChangeResult
+    errors:
+      | "group_not_found"
+      | "group_root_fixed"
+      | "group_has_children"
+      | "group_owns_resources"
+      | "group_has_shares"
+      | "group_member_not_found"
+      | "group_capacity"
+      | "group_store_unavailable"
+  }
+  "group.addMember": {
+    params: GroupMemberParams
+    result: GroupChangeResult
+    errors:
+      | "group_not_found"
+      | "group_root_fixed"
+      | "group_already_member"
+      | "group_member_not_found"
+      | "group_capacity"
+      | "group_store_unavailable"
+  }
+  "group.removeMember": {
+    params: GroupMemberParams
+    result: GroupChangeResult
+    errors:
+      | "group_not_found"
+      | "group_root_fixed"
+      | "group_not_member"
+      | "group_member_not_found"
+      | "group_capacity"
+      | "group_store_unavailable"
+  }
   "browser.loginCode": { params: Record<string, never>; result: BrowserLoginCodeResult }
   "conversation.create": {
     params: Omit<ConversationCreateParams, "requestId">

@@ -14,7 +14,7 @@ import { productOutputs } from "./outputs.mjs"
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8")
 const { methods, sharedErrors } = JSON.parse(read("protocol/product/manifest.json"))
 const { $defs } = JSON.parse(read("protocol/product/v1.json"))
-const facts = JSON.parse(read("protocol/product/method-facts.json"))
+const facts = JSON.parse(read("protocol/product/method-facts.json")).methods
 const names = Object.keys(methods)
 
 const published = [
@@ -133,7 +133,7 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
     { "a.x": "AErrorCode", "a.y": "BErrorCode", "ab.z": null },
   )
   const expected = errorEnumByMethod(names, $defs)
-  for (const { name, error } of published)
+  for (const { name, error } of published.filter((method) => !facts[method.name].errors))
     assert.equal(error.split("::").at(-1), expected[name] ?? "UnlistedCode", name)
   assert.equal(expected["group.rename"], "GroupErrorCode")
   assert.equal(expected["org.policy.set"], "OrgPolicyErrorCode")
@@ -142,21 +142,6 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
   assert.equal(expected["issue.page"], null)
   assert.equal(expected["apps.trusted"], null)
   assert.equal(expected["boat.save"], null)
-})
-
-const UNLISTED_METHODS = 182
-
-test("[CONTRACT-010|test|the-count-only-falls] no method is added without listed errors", () => {
-  const unlisted = published.filter(({ error }) => error === "UnlistedCode")
-  assert.ok(
-    unlisted.length <= UNLISTED_METHODS,
-    `${unlisted.length} methods have unlisted errors; name the new method's error enum in method-errors.mjs`,
-  )
-  assert.equal(
-    unlisted.length,
-    UNLISTED_METHODS,
-    `only ${unlisted.length} methods have unlisted errors now; lower UNLISTED_METHODS`,
-  )
 })
 
 test("[CONTRACT-008|test|a-stale-entry-is-refused] an entry must name an enum and a method", () => {

@@ -25,13 +25,13 @@ of the wire, and the compiler should tell them when they disagree.
   `stale_change` or `mcp_servers_revision_conflict`. A request too large for one
   frame closes the socket. A handler that spells a refusal otherwise keeps
   its own code until it goes through the shared frame.
-- The manifest does not list each method's own errors yet. A method
-  listed in `scripts/product-protocol/method-errors.mjs` has the enum its handler
-  answers from. Such an enum can name codes the method never gives, and a handler
-  can still give a code outside it, such as a shared one or
-  `conversations_not_configured`. A method not listed there has `UnlistedCode`. No error carries its typed details yet:
-  `ErrorCode::details` answers nothing until the manifest lists each method's
-  errors with them.
+- A method's `errors` in `method-facts.json` are the codes it adds to the shared
+  refusals, found by reading its handler and the use case behind it. The group
+  methods have theirs. A method without that list has the enum that
+  `scripts/product-protocol/method-errors.mjs` names for its handler, or
+  `UnlistedCode`. Such an enum can name codes the method never gives, and a
+  handler can still give a code outside it, such as a shared one or
+  `conversations_not_configured`.
 - Four handlers decode through `decode_params` today. The others decode by hand
   and move to it with the shared frame.
 - What a method changes and what a repeat does is in
@@ -76,7 +76,7 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: the-closest-entry-wins, a-stale-entry-is-refused
 - **CONTRACT-009**: When the generator refuses its input, no generated file changes.
   Required scenarios: nothing-is-written
-- **CONTRACT-010**: The number of methods whose errors are not listed never grows.
+- **CONTRACT-010**: The number of methods that do not list their own errors never grows.
   Required scenarios: the-count-only-falls
 - **CONTRACT-011**: Each method has one row saying whether it changes something and what a repeat does. A method without a row stops the generator.
   Required scenarios: every-method-has-a-row, unknown-words
@@ -90,13 +90,17 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: missing-means-careful
 - **CONTRACT-016**: The request id of a change is given with the call, not among its params. An id that names an earlier request, such as the capture a webhook reset takes, stays a param.
   Required scenarios: only-a-changes-own-id
+- **CONTRACT-017**: A refusal because the revision moved says the revision there is now, in its type.
+  Required scenarios: a-moved-revision-says-the-new-one, details-are-declared
+- **CONTRACT-018**: A method that lists its errors has a type with exactly those codes, on both sides. A shared refusal, or a code its handler doesn't have, is not accepted there.
+  Required scenarios: only-its-own-codes, both-sides-have-the-codes, no-codes-of-its-own
 
 ## Checks
 
 | Rule | Check |
 | --- | --- |
-| CONTRACT-006, 011 to 016 | `scripts/product-protocol/method-facts.test.mjs` |
-| CONTRACT-001, 006, 007, 008, 010 | `scripts/product-protocol/method-types.test.mjs` |
+| CONTRACT-006, 010 to 018 | `scripts/product-protocol/method-facts.test.mjs` |
+| CONTRACT-001, 006, 007, 008 | `scripts/product-protocol/method-types.test.mjs` |
 | CONTRACT-001, 002 | `crates/nessa-protocol/tests/product_methods.rs` |
-| CONTRACT-003, 004, 005 | `crates/nessa-product-values/tests/values.rs` |
+| CONTRACT-003, 004, 005, 017 | `crates/nessa-product-values/tests/values.rs` |
 | CONTRACT-004, 009 | `scripts/product-protocol/method-types.test.mjs`, `protocol-generation.test.mjs` |

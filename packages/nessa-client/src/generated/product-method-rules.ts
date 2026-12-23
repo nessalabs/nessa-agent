@@ -6,6 +6,8 @@ export interface ProductMethodRule {
   readonly repeat: "safe" | "remembered" | "once"
   /** Whether the change carries the id of its call. An id that names an earlier request stays in the params. */
   readonly requestId: boolean
+  /** The codes this method adds to the ones any method may be refused with. Missing when they are not listed yet. */
+  readonly errors?: readonly string[]
 }
 
 /** A method missing here changes something, may happen twice when repeated and takes no request id. */
@@ -17,18 +19,101 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   "credential.issue": { changes: true, repeat: "once", requestId: true },
   "credential.list": { changes: false, repeat: "safe", requestId: false },
   "credential.revoke": { changes: true, repeat: "safe", requestId: true },
-  "group.list": { changes: false, repeat: "safe", requestId: false },
-  "group.members": { changes: false, repeat: "safe", requestId: false },
-  "group.create": { changes: true, repeat: "safe", requestId: false },
+  "group.list": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["group_store_unavailable"],
+  },
+  "group.members": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["group_not_found", "group_store_unavailable"],
+  },
+  "group.create": {
+    changes: true,
+    repeat: "safe",
+    requestId: false,
+    errors: [
+      "group_parent_not_found",
+      "group_too_deep",
+      "group_member_not_found",
+      "group_capacity",
+      "group_store_unavailable",
+    ],
+  },
   "person.rename": { changes: true, repeat: "safe", requestId: false },
   "person.membership": { changes: false, repeat: "safe", requestId: false },
   "person.invites": { changes: false, repeat: "safe", requestId: false },
   "person.withdrawInvite": { changes: true, repeat: "safe", requestId: false },
-  "group.rename": { changes: true, repeat: "safe", requestId: false },
-  "group.move": { changes: true, repeat: "safe", requestId: false },
-  "group.delete": { changes: true, repeat: "safe", requestId: false },
-  "group.addMember": { changes: true, repeat: "safe", requestId: false },
-  "group.removeMember": { changes: true, repeat: "safe", requestId: false },
+  "group.rename": {
+    changes: true,
+    repeat: "safe",
+    requestId: false,
+    errors: [
+      "group_not_found",
+      "group_member_not_found",
+      "group_capacity",
+      "group_store_unavailable",
+    ],
+  },
+  "group.move": {
+    changes: true,
+    repeat: "safe",
+    requestId: false,
+    errors: [
+      "group_not_found",
+      "group_parent_not_found",
+      "group_root_fixed",
+      "group_cycle",
+      "group_too_deep",
+      "group_member_not_found",
+      "group_capacity",
+      "group_store_unavailable",
+    ],
+  },
+  "group.delete": {
+    changes: true,
+    repeat: "safe",
+    requestId: false,
+    errors: [
+      "group_not_found",
+      "group_root_fixed",
+      "group_has_children",
+      "group_owns_resources",
+      "group_has_shares",
+      "group_member_not_found",
+      "group_capacity",
+      "group_store_unavailable",
+    ],
+  },
+  "group.addMember": {
+    changes: true,
+    repeat: "safe",
+    requestId: false,
+    errors: [
+      "group_not_found",
+      "group_root_fixed",
+      "group_already_member",
+      "group_member_not_found",
+      "group_capacity",
+      "group_store_unavailable",
+    ],
+  },
+  "group.removeMember": {
+    changes: true,
+    repeat: "safe",
+    requestId: false,
+    errors: [
+      "group_not_found",
+      "group_root_fixed",
+      "group_not_member",
+      "group_member_not_found",
+      "group_capacity",
+      "group_store_unavailable",
+    ],
+  },
   "conversation.create": { changes: true, repeat: "once", requestId: true },
   "conversation.read": { changes: false, repeat: "safe", requestId: false },
   "conversation.recordsHead": { changes: false, repeat: "safe", requestId: false },

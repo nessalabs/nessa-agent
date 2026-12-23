@@ -22,6 +22,7 @@ import {
   answerShapes,
   answerShapesTypescript,
 } from "./product-protocol/answer-shapes.mjs"
+import { errorEnumByMethod } from "./product-protocol/method-errors.mjs"
 import { methodFacts, typescriptMethodRules } from "./product-protocol/method-facts.mjs"
 import {
   methodTypeName,
@@ -86,11 +87,14 @@ const sharedErrors = sharedErrorEntries(manifest.sharedErrors)
 const surfaceHints = JSON.parse(
   readFileSync(resolve(root, "protocol/product/surface-hints.json"), "utf8"),
 )
+const factTable = JSON.parse(
+  readFileSync(resolve(root, "protocol/product/method-facts.json"), "utf8"),
+)
 const facts = methodFacts({
-  facts: JSON.parse(
-    readFileSync(resolve(root, "protocol/product/method-facts.json"), "utf8"),
-  ),
+  facts: factTable.methods,
+  sharedErrors,
   methods: productMethods,
+  errorEnums: errorEnumByMethod(Object.keys(productMethods), schema.$defs),
   defs: schema.$defs,
   hints: surfaceHints,
   names: JSON.parse(readFileSync(resolve(root, "protocol/product/names.json"), "utf8")),
@@ -1313,7 +1317,7 @@ const formattedMethods = spawnSync("rustfmt", ["--edition", "2021"], {
 })
 if (formattedMethods.status !== 0) throw new Error(formattedMethods.stderr)
 const formattedValues = spawnSync("rustfmt", ["--edition", "2021"], {
-  input: rustValues(sharedErrors, productLanes),
+  input: rustValues(sharedErrors, productLanes, factTable.sharedErrorDetails),
   encoding: "utf8",
 })
 if (formattedValues.status !== 0) throw new Error(formattedValues.stderr)

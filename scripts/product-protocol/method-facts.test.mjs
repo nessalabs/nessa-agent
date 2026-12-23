@@ -1,30 +1,45 @@
 import assert from "node:assert/strict"
 import { existsSync, readFileSync } from "node:fs"
 import { test } from "node:test"
+import { errorEnumByMethod } from "./method-errors.mjs"
 import {
   changesWithoutRequestId,
   methodFacts,
   typescriptMethodRules,
+  withoutListedErrors,
 } from "./method-facts.mjs"
+import {
+  rustMethodTypes,
+  sharedErrorEntries,
+  sharedErrorFields,
+} from "./method-types.mjs"
 import { productOutputs } from "./outputs.mjs"
 
 const at = (path) => new URL(`../../${path}`, import.meta.url)
 const read = (path) => readFileSync(at(path), "utf8")
 const json = (path) => JSON.parse(read(`protocol/product/${path}`))
-const table = json("method-facts.json")
+const table = json("method-facts.json").methods
+const sharedErrors = sharedErrorEntries(json("manifest.json").sharedErrors)
+const methods = json("manifest.json").methods
+const defs = json("v1.json").$defs
 const real = {
   facts: table,
-  methods: json("manifest.json").methods,
-  defs: json("v1.json").$defs,
+  methods,
+  defs,
+  errorEnums: errorEnumByMethod(Object.keys(methods), defs),
   hints: json("surface-hints.json"),
   names: json("names.json"),
+  sharedErrors,
 }
 const facts = methodFacts(real)
 
+const METHODS_WITHOUT_LISTED_ERRORS = 437
 const CHANGES_WITHOUT_REQUEST_ID = 164
 
 const small = (fact, { hint, name = "things.rename", requestId = {} } = {}) =>
   methodFacts({
+    sharedErrors: [],
+    errorEnums: {},
     facts: { "a.b": fact },
     methods: { "a.b": { params: "P" } },
     defs: {
@@ -159,7 +174,7 @@ test("[CONTRACT-015|test|missing-means-careful] the client's table leaves out on
   const { productMethodRules } = parsed(read(productOutputs.methodRules))
   const careful = { changes: true, repeat: "once", requestId: false }
   for (const [method, rule] of Object.entries(facts))
-    assert.deepEqual(productMethodRules[method] ?? careful, rule, method)
+    assert.deepEqual(productMethodRules[method] ?? careful, withoutErrors(rule), method)
   assert.equal(Object.hasOwn(productMethodRules, "github.addComment"), false)
   assert.doesNotMatch(typescriptMethodRules({ "a.b": careful }), /"a\.b"/)
   assert.match(
@@ -205,10 +220,90 @@ test("[CONTRACT-016|test|only-a-changes-own-id] only the id of the call itself l
   )
 })
 
+test("[CONTRACT-018|test|only-its-own-codes] a method lists codes of its handler that no other method shares", () => {
+  const change = (errors) =>
+    methodFacts({
+      ...real,
+      facts: { ...table, "group.rename": { ...table["group.rename"], errors } },
+    })
+  assert.deepEqual(change(["group_cycle"])["group.rename"].errors, ["group_cycle"])
+  assert.throws(() => change(["revision_conflict"]), /any method may give/)
+  assert.throws(() => change(["busy"]), /any method may give/)
+  assert.throws(() => change(["person_not_found"]), /not a code of GroupErrorCode/)
+  assert.throws(() => change(["group_cycle", "group_cycle"]), /without doubles/)
+  assert.throws(() => change("group_cycle"), /must be a list/)
+  assert.throws(() => small({ changes: true, repeat: "once", errors: ["a"] }), /any enum/)
+})
+
+test("[CONTRACT-018|test|both-sides-have-the-codes] Rust and TypeScript name exactly the listed codes", () => {
+  const rust = read(productOutputs.rustMethods)
+  const map = read(productOutputs.methodMap)
+  const codesIn = (text) => [...text.matchAll(/"([a-z0-9_]+)"/g)].map(([, code]) => code)
+  const listed = Object.keys(facts).filter((method) => facts[method].errors)
+  assert.ok(listed.length > 0)
+  for (const method of listed) {
+    const name = method.split(".").map((part) => part[0].toUpperCase() + part.slice(1))
+    const type = `${name.join("")}Error`
+    const code = rust.match(
+      new RegExp(`impl ErrorCode for ${type} \\{([\\s\\S]*?)\\n\\}`),
+    )[1]
+    assert.deepEqual(codesIn(code), facts[method].errors, method)
+    assert.match(
+      rust,
+      new RegExp(`NAME: &'static str = "${method}";[^}]*type Error = ${type};`),
+    )
+    const entry = map.match(new RegExp(`^  "${method}": \\{([^}]*)\\}`, "m"))[1]
+    assert.deepEqual(codesIn(entry.split("errors:")[1]), facts[method].errors, method)
+  }
+  assert.doesNotMatch(map.match(/^ {2}"boat\.save": \{([^}]*)\}/m)[1], /errors/)
+})
+
+test("[CONTRACT-018|test|no-codes-of-its-own] an empty list is a type without values", () => {
+  const rust = rustMethodTypes({
+    methods: { "a.b": { params: null, result: null, lane: "requests", grant: null } },
+    facts: { "a.b": { changes: false, errors: [] } },
+    defs: real.defs,
+    sharedEnums: new Set(),
+    externalTypes: {},
+    errorTable: {},
+  })
+  assert.match(rust, /pub enum ABError \{ {2}\}/)
+  assert.match(rust, /type Error = ABError;/)
+})
+
+test("[CONTRACT-010|test|the-count-only-falls] a new method lists its errors", () => {
+  const without = withoutListedErrors(facts).length
+  assert.ok(
+    without <= METHODS_WITHOUT_LISTED_ERRORS,
+    `${without} methods do not list their errors; list those of the new one`,
+  )
+  assert.equal(
+    without,
+    METHODS_WITHOUT_LISTED_ERRORS,
+    `only ${without} methods do not list their errors now; lower METHODS_WITHOUT_LISTED_ERRORS`,
+  )
+})
+
+test("[CONTRACT-017|test|details-are-declared] details belong to a shared refusal", () => {
+  assert.deepEqual(
+    sharedErrorFields({ revision_moved: { revision: "integer" } }, sharedErrors),
+    {
+      revision_moved: ["revision"],
+    },
+  )
+  assert.throws(() => sharedErrorFields({ gone: {} }, sharedErrors), /not a shared error/)
+  assert.throws(
+    () => sharedErrorFields({ busy: { since: "string" } }, sharedErrors),
+    /an integer/,
+  )
+})
+
+const withoutErrors = ({ changes, repeat, requestId }) => ({ changes, repeat, requestId })
+
 function parsed(source) {
   const rows = [
     ...source.matchAll(
-      /^ {2}"([^"]+)": \{\s*changes: (\w+),\s*repeat: "(\w+)",\s*requestId: (\w+),?\s*\}/gm,
+      /^ {2}"([^"]+)": \{\s*changes: (\w+),\s*repeat: "(\w+)",\s*requestId: (\w+),?\s*(?:errors: \[[^\]]*\],?\s*)?\}/gm,
     ),
   ]
   return {

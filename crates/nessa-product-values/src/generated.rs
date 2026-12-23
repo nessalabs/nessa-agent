@@ -1,4 +1,6 @@
-//! Generated from protocol/product/manifest.json. Do not edit.
+//! Generated from protocol/product/manifest.json and method-facts.json. Do not edit.
+use serde_json::{json, Value};
+
 use crate::ErrorCode;
 
 /// An admission lane: the capacity a method waits in on the gateway. Each has
@@ -69,23 +71,25 @@ pub enum SharedRefusal {
     /// This gateway does not offer the method.
     NotSupported,
     /// The thing changed since the revision the caller named. Read it again.
-    RevisionMoved,
+    RevisionMoved {
+        /// The revision there is now.
+        revision: u64,
+    },
     /// The request id was used before, with other params.
     RequestReused,
 }
 
 impl SharedRefusal {
-    /// Every shared refusal, in manifest order.
-    pub const ALL: &'static [Self] = &[
-        Self::InvalidRequest,
-        Self::NotAllowed,
-        Self::NotSignedIn,
-        Self::TooLarge,
-        Self::Busy,
-        Self::Unavailable,
-        Self::NotSupported,
-        Self::RevisionMoved,
-        Self::RequestReused,
+    /// Every code a shared refusal is spelled with, in manifest order.
+    pub const CODES: &'static [&'static str] = &[
+        "invalid_request",
+        "forbidden",
+        "unauthorized",
+        "response_too_large",
+        "temporarily_unavailable",
+        "unknown_method",
+        "revision_conflict",
+        "request_reused",
     ];
 }
 
@@ -99,8 +103,15 @@ impl ErrorCode for SharedRefusal {
             Self::Busy => "temporarily_unavailable",
             Self::Unavailable => "temporarily_unavailable",
             Self::NotSupported => "unknown_method",
-            Self::RevisionMoved => "revision_conflict",
+            Self::RevisionMoved { .. } => "revision_conflict",
             Self::RequestReused => "request_reused",
+        }
+    }
+
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::RevisionMoved { revision } => Some(json!({ "revision": revision })),
+            _ => None,
         }
     }
 }
