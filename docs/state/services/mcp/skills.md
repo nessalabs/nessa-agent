@@ -10,6 +10,8 @@ sourceRevision: "aee2b45f28c3be8f0dc30c41dadf2ce39b3dc09c"
 sources:
   - "crates/nessa-agent-domain/src/mcp_skills/mod.rs"
   - "crates/nessa-mcp-client/src/wire.rs"
+  - "crates/nessa-mcp-client/src/skills.rs"
+  - "crates/nessa-mcp-protocol/src/skills.rs"
   - "crates/nessa-mcp-client/src/servers.rs"
   - "crates/nessa-mcp-client/src/stand_in.rs"
   - "crates/nessa-conversation/src/mcp_servers/infrastructure/built_in.rs"
