@@ -348,6 +348,7 @@ jobs:
               'crates/nessa-sdk/src/domain/agent_execution/questions/value_objects/question.rs',
               'crates/nessa-protocol/src/product_contract/generated.rs',
               'crates/nessa-protocol/src/relay.rs',
+              'crates/nessa-types/src/app_rights.rs',
               'src-tauri/src/vault/application/contract.rs',
           ]:
               destination = root / name
@@ -362,6 +363,7 @@ jobs:
           import re
           config = pathlib.Path('vitest.config.ts').read_text()
           pending = re.findall(r'"([^"]+)"', re.search(r'setupFiles:\s*\[([^\]]*)\]', config).group(1))
+          pending += [spec + '.ts' for spec in re.findall(r'from\s+"(\./src/[^"]+)"', config)]
           copied = set()
           while pending:
               source = pathlib.Path(pending.pop()).resolve().relative_to(pathlib.Path.cwd())
