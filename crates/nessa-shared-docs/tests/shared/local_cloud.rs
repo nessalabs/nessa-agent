@@ -125,8 +125,8 @@ impl Person {
         device.account.clone_from(&self.account);
         device.sign_in();
         let session = self.current().unwrap();
-        let services = HttpKeyServices::new(self.clone()).unwrap();
-        let keys = device.keys_over(services.of(&session));
+        let services = HttpKeyServices::new(self.base.clone()).unwrap();
+        let keys = device.keys_over(services.of(&support::holding(session, &self.token)));
         if keys.status().await.unwrap().status == Status::NoneYet {
             keys.create(support::order(&keys)).await.unwrap();
             keys.keep_up().await.unwrap();

@@ -66,7 +66,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<AccountKey> {
         base: config.pages_url.clone(),
         signed_in: signed_in.clone(),
     });
-    let services = match HttpKeyServices::new(access.clone()) {
+    let services = match HttpKeyServices::new(config.pages_url.clone()) {
         Ok(services) => Arc::new(services),
         Err(problem) => {
             tracing::error!(
@@ -88,7 +88,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<AccountKey> {
         .join("account-key");
     let readers = Arc::new(ReadersOnceKnown::default());
     let keys = Arc::new(AccountKeys::new(World {
-        sessions: signed_in.clone(),
+        signed_in: signed_in.clone(),
         kept: store.clone(),
         people: store.clone(),
         keys_seen: store,

@@ -6,6 +6,7 @@ mod letting_in;
 mod lock_again;
 mod pace;
 mod reading;
+mod sign_in_door;
 mod trust;
 mod upkeep;
 
@@ -18,6 +19,7 @@ pub use lock_again::{
 };
 pub use pace::{Ended, Pace, ServicePause};
 pub use reading::{read_record, Offered, Reading, Seen};
+pub use sign_in_door::SignInDoor;
 pub use trust::{trusted_devices, Card, Compared};
 pub use upkeep::{new_code_waits, next_upkeep_step, StoredRecovery, Upkeep, UpkeepStep};
 
@@ -33,6 +35,8 @@ mod lock_again_proofs;
 mod pace_proofs;
 #[cfg(kani)]
 mod reading_proofs;
+#[cfg(kani)]
+mod sign_in_door_proofs;
 #[cfg(kani)]
 mod trust_proofs;
 #[cfg(kani)]

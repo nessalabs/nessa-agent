@@ -81,7 +81,8 @@ and the database.
   the stop: the sending rests, copies can't be turned on, and locking again is
   put off. The door opens when the gateway says the sign-in changed, which it does
   after every sign-out, also one that failed.
-- **Signing in as someone else counts as leaving.** That path runs no sign-out, so
+- **Signing in as someone else counts as leaving.** It ends the work of the
+  sign-in before it, as KEYRUN-013 says, but doesn't delete that account's copies, so
   the gateway looks at which account is signed in when the connection changes and
   when it starts. What another account had on becomes a stop that is owed.
 - **The cloud's list is compared, not trusted.** At the start and every 6 hours
@@ -132,7 +133,7 @@ and the database.
   Required scenarios: another-computer-reads
 - **COPY-017**: A copy carries every comment with every reply, up to 8 MiB of comment text, in the shape `artifact.comments` answers with. If there is more, `next` says where it was cut. If the names or the chat's title can't be read now, the copy waits instead of leaving them out.
   Required scenarios: every-comment-and-reply, names-that-were-not-read
-- **COPY-018**: Through the real gateway, copies stay off until turned on, go on after a restart, and are gone after signing out. Copies and the account key are both done before the sign-in is deleted, and a key change that had begun ends first, for up to 10 seconds. Every way a sign-out can end is told to them after that, so copies can start again.
+- **COPY-018**: Through the real gateway, copies stay off until turned on, go on after a restart, and are gone after signing out. Copies and the account key are both done before the sign-in is deleted, and a key change that had begun ends first, within the time KEYRUN-013 gives it. Every way a sign-out can end is told to them after that, so copies can start again.
   Required scenarios: turned-on-kept-and-signed-out, sign-out-leaves-no-copy, sign-out-whose-history-failed, sign-out-waits-for-a-key-change, every-end-of-a-sign-out-is-told
 - **COPY-019**: Replacing the account key locks this person's copies again for the new one, and they stay readable.
   Required scenarios: a-new-account-key

@@ -119,14 +119,14 @@ fn seen_of(record: &ArtifactKey) -> KeySeen {
 impl AccountKeys {
     async fn sees(&self, line: &Line, record: &ArtifactKey) -> Result<KeySeen, AccountKeyProblem> {
         let key = SeenKey {
-            account: &line.session.account,
+            account: &line.session().account,
             owner: &record.owner,
             key: &record.key.key,
         };
         let keeps = self
             .world
             .keys_seen
-            .keep_the_newer(line.generation, key, seen_of(record));
+            .keep_the_newer(line.generation(), key, seen_of(record));
         line.store(keeps).await
     }
 
@@ -164,14 +164,14 @@ impl AccountKeys {
         owner: &str,
         key: &str,
     ) -> Result<Option<KeySeen>, AccountKeyProblem> {
-        let account = &here.line.session.account;
+        let account = &here.line.session().account;
         let key = SeenKey {
             account,
             owner,
             key,
         };
         here.line
-            .store(self.world.keys_seen.newest(here.line.generation, key))
+            .store(self.world.keys_seen.newest(here.line.generation(), key))
             .await
     }
 
@@ -243,7 +243,7 @@ impl AccountKeys {
         key: &str,
     ) -> Result<Option<List>, AccountKeyProblem> {
         for _ in 0..MOST_TRIES {
-            let owner = &here.line.session.account;
+            let owner = &here.line.session().account;
             let Some(record) = self.newest_record(here, owner, key).await? else {
                 return Ok(None);
             };
@@ -295,7 +295,7 @@ impl AccountKeys {
         key: &str,
         version: u32,
     ) -> Result<List, AccountKeyProblem> {
-        let owner = &here.line.session.account;
+        let owner = &here.line.session().account;
         for _ in 0..MOST_TRIES {
             let record = self.record_of_version(here, owner, key, version).await?;
             let list = self.own_list(here, record)?;
@@ -354,12 +354,12 @@ impl AccountKeys {
                     account,
                     account_key_version,
                     ..
-                } if *account == here.line.session.account => Some(*account_key_version),
+                } if *account == here.line.session().account => Some(*account_key_version),
                 _ => None,
             })
             .ok_or(AccountKeyProblem::KeyNotFound)?;
         let keys = here.now.keys_of(mine)?;
-        open_held(record, &here.line.session.account, mine, &keys)
+        open_held(record, &here.line.session().account, mine, &keys)
     }
 
     pub(super) async fn make_version(

@@ -41,7 +41,12 @@ impl SignIns for CloudSignIns {
     }
 }
 
+#[async_trait]
 impl CloudConnectionWatcher for SignedIn {
+    async fn connection_ends(&self) {
+        self.ends().await;
+    }
+
     fn connection_changed(&self) {
         self.changes();
     }

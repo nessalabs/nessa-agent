@@ -252,7 +252,7 @@ impl Run {
 
     async fn does(&self, at: usize, what: Does, code: u8, key: &str, new_code: u8) {
         let one = &self.computers[at];
-        let Ok(asked) = one.keys.admits(support::by_person()) else {
+        let Ok(asked) = one.keys.admits(support::by_person()).await else {
             return;
         };
         let code = format!("code {code}");
@@ -415,7 +415,7 @@ impl Run {
         let thief = async {
             if let Some((thief, _)) = self.removed.last() {
                 let _ = thief.keys.keep_up().await;
-                if let Ok(asked) = thief.keys.admits(support::by_person()) {
+                if let Ok(asked) = thief.keys.admits(support::by_person()).await {
                     let made = thief.keys.artifact_key_for(asked, &keys[0], KeyUse::Copy);
                     let _ = made.await;
                 }

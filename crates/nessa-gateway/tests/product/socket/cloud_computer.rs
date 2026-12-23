@@ -252,7 +252,7 @@ impl Computer {
         let service = cloud.keys.directory(USER);
         let locks = Arc::new(CloudCopyLocks::default());
         let keys = Arc::new(AccountKeys::new(World {
-            sessions: signed_in.clone(),
+            signed_in: signed_in.clone(),
             kept: store.clone(),
             people: store.clone(),
             keys_seen: store,
@@ -407,7 +407,7 @@ impl Computer {
     }
 
     async fn settles(&self) {
-        let keys = self.keeper.keys().await.unwrap();
+        let keys = self.keeper.keys();
         for _ in 0..20 {
             if keys.keep_up().await.unwrap() == Upkept::Resting {
                 break;

@@ -40,6 +40,10 @@ The methods are declared in the [app contract](nessa-cloud-app-contract.md).
   Required scenarios: made-kept-and-recovered
 - **KEYRUN-012**: The app can remove a computer with the recovery code, put a new code in the place of the old one, with the old one or without it, and say that a replaced key was the person's own. A replaced key and a new code that waits are part of the state it reads.
   Required scenarios: a-computer-is-removed-with-the-code-of-the-vault, a-lost-code-is-replaced-and-the-other-computer-says-yes, a-new-code-with-the-old-one-asks-nobody
+- **KEYRUN-013** [model]: Work for the signed-in person holds a pass for that one sign-in, from before its first write until its last. Signing out, or signing in over a sign-in, first gives no new pass, then waits up to 10 seconds for the work that holds one, tells the rest to stop, and only then takes the sign-in away. Signing out also cleans up in the cloud before that. When it can't be taken away, the person stays signed in with a new pass. A pass from before never counts again, also when the same person comes back. A change of the account key or of copying that is refused for that, because it waited its turn or came while somebody was leaving, is on record with the account it was asked for.
+  Model rules: gateway-sign-in-door#NothingChangedForAnother, gateway-sign-in-door#HeldSignInStays, gateway-sign-in-door#NoPassWhileItEnds, gateway-sign-in-door#ThePassIsForWhoIsSignedIn, gateway-sign-in-door#SignOutEnds
+  Proof: `proof_keyrun_013`
+  Required scenarios: nothing-begins-once-signing-out-has, a-sign-in-read-before-signing-out-gives-no-pass-during-it, a-sign-in-read-before-signing-out-gives-no-pass-after-it, a-sign-out-that-failed-gives-a-new-pass, signing-out-waits-for-work-that-had-begun, work-that-takes-too-long-is-stopped, work-that-never-stops-does-not-keep-anybody-signed-in, who-lets-go-late-does-not-let-go-for-the-next-person, signing-in-over-a-sign-in-ends-it-first, a-change-that-waited-its-turn-is-on-record, leaving-at-any-step-of-making-a-key-ends-it, leaving-at-any-step-of-asking-to-be-let-in-ends-it, leaving-at-any-step-of-upkeep-ends-it, leaving-at-any-step-of-a-new-key-ends-it, leaving-at-any-step-of-a-look-at-the-account-shows-nothing-later, leaving-at-any-step-of-a-change-ends-it-on-record, what-is-asked-while-somebody-leaves-is-refused-and-on-record, signing-out-waits-for-a-key-being-made
 
 ## Decisions
 
@@ -47,6 +51,9 @@ The methods are declared in the [app contract](nessa-cloud-app-contract.md).
   entries of 16 KiB, and what a device knows about people and lists outgrows that.
 - The vault tells nobody that it was opened, so the loop looks every 5 seconds.
   This reads one number in memory.
+- Signing out waits 10 seconds for work under way, because a change of the key
+  that was sent and then dropped leaves its history without an end. It doesn't
+  wait longer, because the person asked to be signed out.
 - Changes run to their end when the window that asked closes. Their record on
   disk would otherwise stop halfway. The window that opened the vault is another
   matter: closing it locks the vault, and the change stops with it.

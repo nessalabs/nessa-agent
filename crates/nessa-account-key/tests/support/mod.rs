@@ -4,22 +4,25 @@ pub mod meddler;
 pub mod served;
 
 use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll, Waker};
 
 use async_trait::async_trait;
 use nessa_account_key::application::{
-    AccountKeyAudit, AccountKeys, AuditRecord, AuditUnavailable, Caller, Clock, Initiator,
+    AccountKeyAudit, AccountKeys, AuditRecord, AuditUnavailable, Caller, Clock, Holding, Initiator,
     KeptStore, KeyDirectory, KeyReaders, KeySecret, KeySeen, KeysSeen, KnownPerson, LockedCopies,
-    Order, Outcome, PeopleStore, RecoveryCodes, SeenKey, Session, Sessions, StillReads,
-    StoreProblem, Trust, TypedCode, Uploaded, VaultCode, World,
+    Order, Outcome, PeopleStore, RecoveryCodes, SeenKey, Session, SignIn, SignIns, SignedIn,
+    StillReads, StoreProblem, Trust, TypedCode, Uploaded, VaultCode, World,
 };
 use nessa_account_key::domain::{
     next_version, staying, AccountKeyProblem, CodeHalves, DeviceCard, Draft, Kept,
     KeyServiceProblem, OwnKey, Replacing,
 };
 use nessa_account_key::infrastructure::stand_in::{
-    AlwaysTo, Pause, StandInDirectory, StandInKeyService,
+    AlwaysTo, Pause, StandInDirectory, StandInKeyService, StandInSignIns,
 };
 use nessa_account_key_core::{CopyLock, Seen};
 use nessa_cloud_contract::{AccountKey, DeviceIntroduction, KeyUse, SaveAccountKeyRequest};
@@ -58,7 +61,15 @@ pub fn order(keys: &AccountKeys) -> Order {
 }
 
 pub fn order_by(keys: &AccountKeys, initiator: Initiator) -> Order {
-    keys.admits(initiator).unwrap()
+    at_once(keys.admits(initiator)).unwrap()
+}
+
+pub fn at_once<Value>(work: impl Future<Output = Value>) -> Value {
+    let mut context = Context::from_waker(Waker::noop());
+    match pin!(work).poll(&mut context) {
+        Poll::Ready(value) => value,
+        Poll::Pending => panic!("a sign-in at hand was waited for"),
+    }
 }
 
 pub struct OsEntropy;
@@ -118,12 +129,67 @@ pub fn seeds(usual: u64) -> std::ops::Range<u64> {
     from..from + read("NESSA_RUNS", usual)
 }
 
-struct SignedIn(Mutex<Option<Session>>);
-
-impl Sessions for SignedIn {
-    fn current(&self) -> Option<Session> {
-        self.0.lock().unwrap().clone()
+pub fn sign_in(session: Session) -> SignIn {
+    SignIn {
+        token: Zeroizing::new(format!("token of {}", session.account)),
+        person: "person".to_owned(),
+        session,
     }
+}
+
+struct VaultSignIn {
+    vault: Arc<Vault>,
+    session: Mutex<Option<Session>>,
+}
+
+#[async_trait]
+impl SignIns for VaultSignIn {
+    fn generation(&self) -> Option<u64> {
+        self.vault.generation()
+    }
+
+    async fn read(&self) -> Result<Option<(u64, SignIn)>, StoreProblem> {
+        let generation = self.generation().ok_or(StoreProblem::Locked)?;
+        let session = self.session.lock().unwrap().clone();
+        Ok(session.map(|session| (generation, sign_in(session))))
+    }
+}
+
+struct Seat {
+    kept: Arc<VaultSignIn>,
+    signed_in: Arc<SignedIn>,
+}
+
+impl Seat {
+    fn of(vault: Arc<Vault>, session: Session) -> Arc<Self> {
+        let kept = Arc::new(VaultSignIn {
+            vault,
+            session: Mutex::new(Some(session)),
+        });
+        Arc::new(Self {
+            signed_in: Arc::new(SignedIn::new(kept.clone())),
+            kept,
+        })
+    }
+
+    fn now(&self) -> Option<Session> {
+        self.kept.session.lock().unwrap().clone()
+    }
+
+    fn becomes(&self, session: Option<Session>) {
+        *self.kept.session.lock().unwrap() = session;
+        self.signed_in.changes();
+    }
+}
+
+pub fn holding(session: Session, token: &str) -> Arc<Holding> {
+    let sign_ins = StandInSignIns::of(Some(SignIn {
+        token: Zeroizing::new(token.to_owned()),
+        ..sign_in(session)
+    }));
+    let signed_in = SignedIn::new(Arc::new(sign_ins));
+    let pass = at_once(signed_in.pass()).unwrap().unwrap();
+    pass.holds().unwrap()
 }
 
 pub fn code(number: u8) -> SealingSecret {
@@ -226,6 +292,10 @@ impl Vault {
 
     pub fn code(&self) -> Option<VaultCode> {
         *self.code.lock().unwrap()
+    }
+
+    pub fn keeps_for(&self, account: &str) -> bool {
+        self.kept.lock().unwrap().contains_key(account)
     }
 
     pub fn kept(&self, account: &str) -> Kept {
@@ -567,13 +637,14 @@ impl Cloud {
             account: account(person),
             device: device(number),
         };
+        let vault = Vault::with_code(code);
         let mut device = Device {
             keys: None,
-            session: Arc::new(SignedIn(Mutex::new(Some(session.clone())))),
+            seat: Seat::of(vault.clone(), session.clone()),
             name: session.device,
             account: session.account.clone(),
             directory: self.service.directory(&session.account),
-            vault: Vault::with_code(code),
+            vault,
             audit: Arc::default(),
             clock: self.clock.clone(),
             copies: Arc::new(CopiesOf {
@@ -605,7 +676,7 @@ impl Cloud {
 
 pub struct Device {
     keys: Option<AccountKeys>,
-    session: Arc<SignedIn>,
+    seat: Arc<Seat>,
     pub name: String,
     pub account: String,
     pub directory: Arc<StandInDirectory>,
@@ -631,7 +702,7 @@ impl Device {
 
     pub fn world(&self, directory: Arc<dyn KeyDirectory>) -> World {
         World {
-            sessions: self.session.clone(),
+            signed_in: self.seat.signed_in.clone(),
             kept: self.vault.clone(),
             people: self.vault.clone(),
             keys_seen: self.vault.clone(),
@@ -656,32 +727,34 @@ impl Device {
     }
 
     pub fn sign_in(&self) {
-        *self.session.0.lock().unwrap() = Some(Session {
+        self.seat.becomes(Some(Session {
             account: self.account.clone(),
             device: self.name.clone(),
-        });
+        }));
     }
 
     pub fn becomes_at_next_read(&self, other: &Self) {
-        let next = other.session.0.lock().unwrap().clone();
-        let session = self.session.clone();
-        self.directory
-            .at_next_read(move || *session.0.lock().unwrap() = next);
+        let next = other.seat.now();
+        let seat = self.seat.clone();
+        self.directory.at_next_read(move || seat.becomes(next));
     }
 
     pub fn signs_out(&self) -> impl FnOnce() + Send + 'static {
-        let session = self.session.clone();
-        move || *session.0.lock().unwrap() = None
+        let seat = self.seat.clone();
+        move || seat.becomes(None)
     }
 
     pub fn sign_out_at_next_read(&self) {
-        let session = self.session.clone();
-        self.directory
-            .at_next_read(move || *session.0.lock().unwrap() = None);
+        self.directory.at_next_read(self.signs_out());
     }
 
     pub fn sign_out(&self) {
-        *self.session.0.lock().unwrap() = None;
+        self.seat.becomes(None);
+    }
+
+    pub async fn leaves_to(&self, next: &Self) {
+        self.seat.signed_in.ends().await;
+        self.seat.becomes(next.seat.now());
     }
 
     pub fn secret(&self) -> Option<[u8; 32]> {

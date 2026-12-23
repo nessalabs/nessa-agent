@@ -1439,7 +1439,12 @@ impl CloudDeparture for Leaves {
 
 struct Watches(Arc<StdMutex<Vec<&'static str>>>);
 
+#[async_trait]
 impl CloudConnectionWatcher for Watches {
+    async fn connection_ends(&self) {
+        self.0.lock().unwrap().push("ends");
+    }
+
     fn connection_changed(&self) {
         self.0.lock().unwrap().push("changed");
     }
@@ -1510,18 +1515,108 @@ async fn spec_ncloud_002_every_end_of_a_sign_out_is_told_after_all_that_leave() 
         let signed_out = tokio::time::timeout(Duration::from_secs(60), signing_out).await;
         let error = signed_out.ok().map(Result::err);
         let (expected, order): (_, &[&str]) = match end {
-            SignOutEnds::Well => (Some(None), &["left", "left", "changed"]),
+            SignOutEnds::Well => (Some(None), &["ends", "left", "left", "changed"]),
             SignOutEnds::WithoutDeleting => (
                 Some(Some(CloudError::StorageUnavailable)),
-                &["left", "left", "changed"],
+                &["ends", "left", "left", "changed"],
             ),
             SignOutEnds::WithTheVaultLocked => (
                 Some(Some(CloudError::VaultLocked)),
-                &["left", "left", "changed"],
+                &["ends", "left", "left", "changed"],
             ),
-            SignOutEnds::Cancelled => (None, &["changed"]),
+            SignOutEnds::Cancelled => (None, &["ends", "changed"]),
         };
         assert_eq!(error, expected, "{end:?}");
         assert_eq!(*told.lock().unwrap(), order, "{end:?}");
+    }
+}
+
+struct WhoIsSaved {
+    store: Arc<MemoryStore>,
+    told: StdMutex<Vec<(&'static str, Option<String>)>>,
+}
+
+impl WhoIsSaved {
+    fn is_told(&self, what: &'static str) {
+        let entries = self.store.entries.lock().unwrap();
+        let saved = entries.values().next();
+        let saved = saved.map(|one| one.account().user_id().to_owned());
+        self.told.lock().unwrap().push((what, saved));
+    }
+}
+
+#[async_trait]
+impl CloudConnectionWatcher for WhoIsSaved {
+    async fn connection_ends(&self) {
+        self.is_told("ends");
+    }
+
+    fn connection_changed(&self) {
+        self.is_told("changed");
+    }
+}
+
+#[tokio::test]
+async fn spec_keyrun_013_signing_in_over_a_sign_in_ends_it_first() {
+    let (issuer, issuer_pk) = issuer_pair();
+    let config = test_config(issuer_pk);
+    let gateway = GatewayPublicKey::from_bytes([0x67; 32]);
+    let store = Arc::new(MemoryStore::new());
+    let callbacks = Arc::new(ChannelCallbacks::new());
+    let audit = Arc::new(RecordingAudit::new());
+    let connections = NessaCloudConnections::new(
+        Arc::new(FakeAccess::unlocked(5)),
+        store.clone(),
+        Arc::new(ConfiguredCloudEndpoint::new(config.clone(), gateway)),
+        Arc::new(Ed25519CloudTokenVerifier::from_config(&config)),
+        callbacks.clone(),
+        audit.clone(),
+        Arc::new(FixedClock::new(1_750_000_000_000)),
+    );
+    let who = Arc::new(WhoIsSaved {
+        store,
+        told: StdMutex::default(),
+    });
+    let watcher: Arc<dyn CloudConnectionWatcher> = who.clone();
+    connections.add_watcher(Arc::downgrade(&watcher));
+    let (ann, bob) = (Some("user_ann".to_owned()), Some("user_bob".to_owned()));
+    for (user, is_recorded, expected) in [
+        ("user_ann", true, [("ends", None), ("changed", ann.clone())]),
+        (
+            "user_bob",
+            false,
+            [("ends", ann.clone()), ("changed", ann.clone())],
+        ),
+        ("user_bob", true, [("ends", ann), ("changed", bob)]),
+    ] {
+        audit
+            .fail_on_connected
+            .store(!is_recorded, Ordering::SeqCst);
+        let started =
+            connections.start_sign_in(sample_caller("alice"), Some(SignInProvider::Github));
+        let (CloudStatusView::Disconnected { sign_in }
+        | CloudStatusView::Connected { sign_in, .. }) = started.await.unwrap()
+        else {
+            panic!("expected an open vault");
+        };
+        let Some(CloudSignInView::Waiting { url, .. }) = sign_in else {
+            panic!("expected waiting");
+        };
+        let bundle = mint_signed_bundle(&issuer, gateway, user, "pro", 1_800_000_000, None);
+        let query = CloudCallbackQuery {
+            state: Some(state_from_enroll_url(&url)),
+            bundle: Some(locked_for(&url, &bundle)),
+            error: None,
+        };
+        let (reply, page) = oneshot::channel();
+        callbacks
+            .latest_sender()
+            .send((query, reply))
+            .await
+            .unwrap();
+        page.await.unwrap();
+        connections.status().await.unwrap();
+        let told = std::mem::take(&mut *who.told.lock().unwrap());
+        assert_eq!(told, expected, "{user}");
     }
 }
