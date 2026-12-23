@@ -115,7 +115,7 @@ mod workspace_windows;
 use self::mutation::SubmissionPermit;
 use self::records::SelectionHeld;
 use super::background_tasks::BackgroundTarget;
-use super::callers_run::CallersRun;
+use super::callers_run;
 use super::metadata_target::{load_conversation, validate_target};
 use super::session_key::conversation_session;
 use super::source_permits::SourcePermits;
@@ -192,7 +192,7 @@ use nessa_agent_engine::agent_execution::{
         QueueRemoval, QueueReorder, SteeringDelivery, SteeringEvidence,
     },
     executions::Submitter,
-    sessions::{LeaseCommit, SessionManager},
+    sessions::LeaseCommit,
 };
 use nessa_agent_ports::agent_execution::commands::MutationPlan;
 use nessa_agent_ports::agent_execution::{
@@ -2837,11 +2837,7 @@ impl ConversationService {
                                     let clock = clock.clone();
                                     let session_id = session_id.clone();
                                     async move {
-                                        SessionManager::open(Some(session_id), storage, clock)
-                                            .await
-                                            .map(|manager| {
-                                                manager.with_host_context(Arc::new(CallersRun))
-                                            })
+                                        callers_run::open_session(session_id, storage, clock).await
                                     }
                                 }) => opened,
                                 _ = stops.changed() => {

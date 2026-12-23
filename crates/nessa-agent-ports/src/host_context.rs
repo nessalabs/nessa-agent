@@ -45,20 +45,21 @@ impl CarriedContext for NoHostContext {
     }
 }
 
-/// `work`, with each of its steps run inside `context`.
+/// `work`, with each of its steps, and its end when it is given up on, run
+/// inside `context`.
 pub fn carried<Work: Future>(
     context: Arc<dyn CarriedContext>,
     work: Work,
 ) -> impl Future<Output = Work::Output> {
     Carried {
         context,
-        work: Box::pin(work),
+        work: Some(Box::pin(work)),
     }
 }
 
 struct Carried<Work> {
     context: Arc<dyn CarriedContext>,
-    work: Pin<Box<Work>>,
+    work: Option<Pin<Box<Work>>>,
 }
 
 impl<Work: Future> Future for Carried<Work> {
@@ -66,6 +67,7 @@ impl<Work: Future> Future for Carried<Work> {
 
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         let Self { context, work } = &mut *self;
+        let work = work.as_mut().expect("work is there until it is dropped");
         let mut polled = None;
         context.enter(&mut || {
             if polled.is_none() {
@@ -73,6 +75,13 @@ impl<Work: Future> Future for Carried<Work> {
             }
         });
         polled.unwrap_or_else(|| work.as_mut().poll(cx))
+    }
+}
+
+impl<Work> Drop for Carried<Work> {
+    fn drop(&mut self) {
+        let work = &mut self.work;
+        self.context.enter(&mut || drop(work.take()));
     }
 }
 
@@ -119,6 +128,26 @@ mod tests {
     #[tokio::test]
     async fn every_step_runs_inside_what_the_caller_held() {
         assert_eq!(run(1).await, (vec![true; 3], 4));
+    }
+
+    #[test]
+    fn work_that_is_given_up_on_ends_inside_what_the_caller_held() {
+        struct Ends(Arc<Steps>, Arc<Mutex<Option<bool>>>);
+        impl Drop for Ends {
+            fn drop(&mut self) {
+                *self.1.lock().unwrap() = Some(*self.0.inside.lock().unwrap());
+            }
+        }
+        for times in 0..=2 {
+            let context = Arc::new(Steps {
+                times,
+                ..Steps::default()
+            });
+            let ended = Arc::new(Mutex::new(None));
+            let ends = Ends(context.clone(), ended.clone());
+            drop(carried(context, async move { drop(ends) }));
+            assert_eq!(*ended.lock().unwrap(), Some(times > 0));
+        }
     }
 
     #[tokio::test]

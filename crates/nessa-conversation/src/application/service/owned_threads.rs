@@ -22,7 +22,6 @@ use nessa_agent_domain::agent_execution::subagents::{
     SpawnBinding, SpawnOrigin, SpawnProgress, SpawnRequestId, TaskReceiptId, MAX_READ_PAGE,
 };
 use nessa_agent_engine::agent_execution::agents::Agent;
-use nessa_agent_engine::agent_execution::sessions::SessionManager;
 use nessa_agent_engine::agent_execution::subagents::{
     CloseCommand, OwnershipCoordinator, SpawnCommand,
 };
@@ -1046,8 +1045,8 @@ impl Resources {
                     &place,
                 )
                 .await?;
-            let manager = SessionManager::open(
-                Some(conversation_session(&self.id)),
+            let manager = super::super::callers_run::open_session(
+                conversation_session(&self.id),
                 service.inner.storage.clone(),
                 service.inner.message_commit_clock.clone(),
             )

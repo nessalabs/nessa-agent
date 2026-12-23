@@ -230,8 +230,10 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
   be looked up, it isn't yet: that answer is a refusal too.
 - A panic while records are read is told in a run of its own, beside the failure of
   the read.
-- The delivery of a file to an agent is told in a run of its own, which `delivery`
-  joins: the agent's queue does it, and the queue works for every sender.
+- The delivery of a file with a queued message is told in a run of its own, which
+  `delivery` joins: the agent's queue does it, and the queue works for every sender.
+- The start and end of a helper an agent starts itself are told in runs of their own:
+  the coordinator of helpers in `nessa-agent-engine` does them in plain tasks.
 - Who sees a review, and an allowed use of a connector or read of the changes, are not
   told: one comes with every refresh or request, and nothing changes by it. Their
   audit records have them.
