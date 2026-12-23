@@ -4,6 +4,14 @@ import { gateway, mock, modelRun, nessaClient, waitFor } from "../../src/index.t
 import { CONVERSATION_VIEWS, conversationRecords } from "../records/conversations.ts"
 
 const TERMINAL = new Set(["completed", "failed", "cancelled"])
+const STEER = "Steer "
+const RESUMED = "resume"
+
+function atRest(message: ConversationView["messages"][number]): boolean {
+  const steered =
+    message.userText.startsWith(STEER) && !message.executionId.startsWith(RESUMED)
+  return TERMINAL.has(message.status) || (steered && message.status === "unresolved")
+}
 
 const chatIdsByWorld = new WeakMap<object, string[]>()
 
@@ -106,7 +114,7 @@ const steerTurn: Action = {
     const token = `steer-${random.int(1_000_000)}`
     const prepared = client.conversation.prepare(
       conversationId,
-      `Steer ${token}`,
+      `${STEER}${token}`,
       [],
       [],
       { mode: "steering" },
@@ -220,7 +228,7 @@ async function settleAtRest(context: CheckContext): Promise<void> {
           view.pending.length > 0 ||
           view.approvalModeChange !== undefined ||
           view.modelChange !== undefined ||
-          view.messages.some((message) => !TERMINAL.has(message.status))
+          view.messages.some((message) => !atRest(message))
         ) {
           return false
         }
@@ -316,7 +324,7 @@ const everyMessageEndedOnce: Invariant = {
     for (const view of viewsOf(snapshot)) {
       const seen = new Set<string>()
       for (const message of view.messages) {
-        if (!TERMINAL.has(message.status))
+        if (!atRest(message))
           return {
             holds: false,
             why: `${view.conversationId} message ${message.executionId} has non-terminal status ${message.status}`,

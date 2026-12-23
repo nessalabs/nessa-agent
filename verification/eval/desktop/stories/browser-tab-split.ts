@@ -31,12 +31,13 @@ async function dragTo(
   across: number,
   abort: AbortSignal,
 ) {
-  const start = await from.boundingBox()
-  const end = await target.boundingBox()
-  assert.ok(start && end, "both ends of the drag are drawn")
-  const x = end.x + end.width * across
-  const y = end.y + end.height / 2
+  const boxOf = async (each: Locator, what: string) => {
+    const box = await each.boundingBox()
+    assert.ok(box, `the drag's ${what} is drawn`)
+    return box
+  }
   const grab = async () => {
+    const start = await boxOf(from, "tab")
     await page.mouse.move(start.x + 40, start.y + start.height / 2)
     await page.mouse.down()
     await page.mouse.move(start.x + 60, start.y + 60, { steps: 4 })
@@ -46,6 +47,9 @@ async function dragTo(
   const placeholder = page.locator(".split-panes-placeholder")
   await waitFor(
     async () => {
+      const end = await boxOf(target, "target")
+      const x = end.x + end.width * across
+      const y = end.y + end.height / 2
       await page.mouse.move(x - 4, y, { steps: 3 })
       await page.mouse.move(x, y, { steps: 3 })
       if (await placeholder.isVisible()) return true

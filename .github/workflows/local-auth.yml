@@ -378,8 +378,8 @@ jobs:
           shutil.copy2('.prettierignore', root / '.prettierignore')
           package = json.loads(pathlib.Path('package.json').read_text())
           dependencies = {
-              name: package['devDependencies'][name].lstrip('^~')
-              for name in ['@types/node', '@types/ws', 'ajv', 'ajv-formats', 'json-schema-to-typescript', 'prettier', 'typescript', 'vitest', 'ws']
+              name: {**package['dependencies'], **package['devDependencies']}[name].lstrip('^~')
+              for name in ['@types/node', '@types/ws', 'ajv', 'ajv-formats', 'jsdom', 'json-schema-to-typescript', 'prettier', 'react', 'react-dom', 'typescript', 'vitest', 'ws']
           }
           (root / 'package.json').write_text(json.dumps({'private': True, 'type': 'module', 'devDependencies': dependencies}))
       - run: npm install --ignore-scripts
