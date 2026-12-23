@@ -1972,7 +1972,10 @@ the crate's `tests/infrastructure/outbox.rs`, with shared reset ownership cases 
 `composition/webhooks.rs` loads private registration configuration;
 the server's `webhooks/infrastructure/runtime.rs` owns public issue/revoke/grant commands and shutdown.
 `runtime/delivery.rs` composes canonical principal reads, contiguous durable
-queueing, fresh dispatch admission and signed HTTPS. `composition/root.rs` starts
+queueing, fresh dispatch admission and signed HTTPS. It finds the chats a
+registration may deliver through `ShareGrants::principal_conversations`, a
+bounded list of candidates and not permission to read them: each one is admitted
+afresh before its records are read. `composition/root.rs` starts
 that worker after fallible startup and joins it through product cleanup.
 The server's `tests/webhooks/infrastructure/product{,_delivery}.rs` exercises public product
 commands with disposable authorities and an isolated TLS recipient. Whole-feature
