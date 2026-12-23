@@ -1205,6 +1205,13 @@ The [module map and operations runbook](../packages/github-webhooks/README.md),
 `nessa-cloud-sealing` owns the bytes of Nessa Cloud's locks, sealed parts and signatures;
 it stores and sends nothing, and `nessa-cloud-contract` owns the shapes it works on.
 
+## Following changes
+
+`nessa-gateway-follows` serves every follow of a connection: it asks who may read, reads,
+sends one change at a time and says when it ends. A followed thing only knows how to read
+itself. The client's loop hides lost connections from its caller. The rules are in
+[`following.md`](../design/features/gateway/following.md).
+
 ## Publishing pages
 
 `nessa-publish-core` decides and `nessa-publish` carries out publishing an artifact to
