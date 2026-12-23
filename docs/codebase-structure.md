@@ -2604,6 +2604,8 @@ writes the generated files through `scripts/product-protocol/method-types.mjs`;
 `method-facts.mjs` there checks `protocol/product/method-facts.json`, which says
 what a method changes, what a repeat does and which errors are its own, and
 writes the client's run-time table of it, `product-method-rules.ts`.
+`method-groups.mjs` writes `product-groups.ts`: which group and action each method
+is, from `protocol/product/names.json`, and which of them a plugin may call.
 `method-errors.mjs` names the enum each handler takes its codes from: the error
 type of a method that does not list its own, and the limit for one that does. Rules: [method contract](../design/features/gateway/method-contract.md).
 
@@ -2640,7 +2642,7 @@ source files to it. Tests may cross layers.
 | `ports/` | What the client needs from outside, and the errors an adapter may raise. `ports/testing/` has the fakes, and the wire tests that the fake and the WebSocket both pass |
 | `application/` | Connecting, reconnecting, sign-in and what a refusal means |
 | `transport/` | The WebSocket, HTTP and private file adapters |
-| `presentation/` | The method groups, on `GatewayClient`, which works over any session |
+| `presentation/` | `client-groups.ts` makes the [groups](../design/features/client/groups.md) from the generated table. `GatewayClient` and its API files are the older form, until our screens have moved |
 | `entrances/` | Picks the real adapters. The only folder that does |
 
 The two HTTP ports, `ports/attachment-upload.ts` and `ports/mcp-resource-fetch.ts`,
@@ -2651,8 +2653,9 @@ port decides what either means. After an abort, the ticket may
 or may not be spent. A ticket is a secret and is never logged.
 
 The client has three entrances. `entrances/session.ts` puts a connected session
-together for the first two. Each has its own `NessaClient` and its own guest
-reach, so nothing in one connects through the other.
+together for the first two, and `entrances/connected-client.ts` makes from it what
+`connect` answers and the class both extend. Each has its own `connect`,
+`NessaClient` and guest reach, so nothing in one connects through the other.
 
 | Import | File | For |
 | --- | --- | --- |
@@ -3437,6 +3440,13 @@ no copy. The methods answer `not_available_yet` on a gateway that has no Nessa
 Cloud or could not open its records, and publishing puts nothing live while the
 gate has nobody to ask. The keys of private pages come from shared documents;
 when those could not start, `PageKeysNotReady` refuses what needs a key.
+
+## Keys of cloud machines
+
+[`nessa-machine-keys`](../crates/nessa-machine-keys/src/lib.rs) keeps which keys
+of cloud machines were given up, in SQLite on one computer and Postgres for a
+team. It is the `IRetiredKeys` that workspace-sdk's `CloudMachines` asks. Its
+rules are [keys of machines that were given up](../design/features/gateway/machine-keys.md).
 
 ## Cloud copies
 

@@ -3,7 +3,7 @@ import { requestWithin, type RequestTimer } from "../application/gateway-http.js
 import { NessaMcpAppError } from "../application/mcp-app-call.js"
 import { NessaMcpResourceError } from "../application/mcp-resource-fetch.js"
 import { type McpResourceTransport } from "../ports/mcp-resource-fetch.js"
-import type { RequestDeadline, RpcRequester } from "../ports/session-port.js"
+import type { RpcRequester } from "../ports/session-port.js"
 import {
   bounds,
   mcpAppCallTiming,
@@ -271,9 +271,6 @@ export type McpAppsApi = {
   ) => Promise<ConversationMutationResult>
 }
 
-const callDeadline: RequestDeadline = { atLeastMs: mcpAppDeadlines.callToolMs }
-const readDeadline: RequestDeadline = { atLeastMs: mcpAppDeadlines.readResourceMs }
-
 function hex(digest: ArrayBuffer): string {
   return Array.from(new Uint8Array(digest), (byte) =>
     byte.toString(16).padStart(2, "0"),
@@ -346,14 +343,9 @@ export function createMcpAppsApi(
     method: string,
     command: ReturnType<typeof addressed> & Record<string, unknown>,
     validate: (value: unknown) => T,
-    deadline?: RequestDeadline,
   ): Promise<T> {
     try {
-      return validate(
-        deadline === undefined
-          ? await session.request(method, command)
-          : await session.request(method, command, deadline),
-      )
+      return validate(await session.request(method, command))
     } catch (cause) {
       throw new NessaMcpAppError(
         command.conversationId,
@@ -387,7 +379,6 @@ export function createMcpAppsApi(
           ...(argumentsJson === undefined ? {} : { argumentsJson }),
         },
         mcpCallToolResult,
-        callDeadline,
       )
     },
     async readResource(conversationId, app, server, uri, options = {}) {
@@ -402,7 +393,6 @@ export function createMcpAppsApi(
         ProductMethod.McpReadResource,
         { ...command, server: namedServer, uri },
         (value) => mcpReadResourceResult(value, uri),
-        readDeadline,
       )
     },
     async sendMessage(conversationId, app, server, text, options = {}) {
@@ -414,7 +404,6 @@ export function createMcpAppsApi(
         ProductMethod.McpSendMessage,
         { ...command, server: namedServer, text },
         mcpSendMessageResult,
-        callDeadline,
       )
     },
     async updateModelContext(conversationId, app, server, context, options = {}) {
@@ -426,7 +415,6 @@ export function createMcpAppsApi(
         ProductMethod.McpUpdateModelContext,
         { ...command, server: namedServer, ...parts },
         (value) => modelContextResult(value, command.requestId),
-        callDeadline,
       )
     },
     async fetchResource(ticket, expected, options = {}) {

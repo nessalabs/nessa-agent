@@ -2,9 +2,8 @@ import {
   NessaMcpServersError,
   type McpServersMethod,
 } from "../application/mcp-servers-error.js"
-import type { RequestDeadline, RpcRequester } from "../ports/session-port.js"
+import type { RpcRequester } from "../ports/session-port.js"
 import {
-  mcpServerInspect,
   productMethodGrants,
   ProductMethod,
   type McpServersAuthorizeParams,
@@ -123,22 +122,15 @@ export type McpServersApi = {
   revoke(params: McpServersRevokeParams): Promise<McpServersRevokeResult>
 }
 
-const inspectDeadline: RequestDeadline = { atLeastMs: mcpServerInspect.requestDeadlineMs }
-
 export function createMcpServersApi(port: RpcRequester): McpServersApi {
   const session = checkedRequests(port)
   async function call<T>(
     method: McpServersMethod,
     params: unknown,
     validate: (value: unknown) => T,
-    deadline?: RequestDeadline,
   ): Promise<T> {
     try {
-      return validate(
-        deadline === undefined
-          ? await session.request(method, params)
-          : await session.request(method, params, deadline),
-      )
+      return validate(await session.request(method, params))
     } catch (cause) {
       throw new NessaMcpServersError(method, cause)
     }
@@ -149,12 +141,7 @@ export function createMcpServersApi(port: RpcRequester): McpServersApi {
     remove: (params) =>
       call(ProductMethod.McpServersRemove, params, mcpServersWriteResult),
     inspect: (name) =>
-      call(
-        ProductMethod.McpServersInspect,
-        { name },
-        mcpServersInspectResult,
-        inspectDeadline,
-      ),
+      call(ProductMethod.McpServersInspect, { name }, mcpServersInspectResult),
     authorize: (params) =>
       call(ProductMethod.McpServersAuthorize, params, mcpServersAuthorizeResult),
     revoke: (params) =>

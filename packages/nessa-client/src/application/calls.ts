@@ -40,6 +40,7 @@ export type CallParts = {
   readonly rules: MethodTable
   readonly sharedRefusals: readonly string[]
   readonly timeoutMs: number
+  readonly longestWait: (method: string, params: unknown) => number | undefined
   readonly readAnswer: (method: string, payload: unknown) => unknown
 }
 
@@ -102,7 +103,10 @@ class Call {
       : params
     this.params = this.rules.repeat === "once" ? asked : asSent(asked)
     this.signal = options.signal
-    this.timeoutMs = timeLimit(options.timeoutMs ?? parts.timeoutMs)
+    this.timeoutMs = timeLimit(
+      options.timeoutMs ??
+        Math.max(parts.timeoutMs, parts.longestWait(method, params) ?? 0),
+    )
     this.state = newCall({
       changes: this.rules.changes,
       repeat: this.rules.repeat,
