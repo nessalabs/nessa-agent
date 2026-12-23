@@ -11,6 +11,7 @@ sources:
   - "crates/nessa-agent-engine/src/agent_execution/commands/mutation.rs"
   - "crates/nessa-conversation/tests/conversation/mutation_commands.rs"
   - "packages/nessa-client/src/application/conversation-mutation-error.ts"
+  - "packages/nessa-client/src/application/conversation-refusals.ts"
   - "packages/nessa-client/src/presentation/conversation-api.ts"
   - "packages/nessa-client/src/application/client-chat.ts"
   - "packages/nessa-client/src/presentation/conversation-api.test.ts"
