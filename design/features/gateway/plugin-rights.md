@@ -51,8 +51,9 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   off turns `chats.change` and both `everywhere` rights off with it, and turning
   `chats.change` on turns `chats.read` on. Rejected: a switch that says off for
   reading while changing still reads. Which right includes which is generated
-  (`AppRight::included`, `appRightsIncluded`), and the policy table holds the
-  Cedar permit to it.
+  (`AppRight::included`, `appRightsIncluded`). The policy table holds the Cedar
+  permit to it, and `setup-sheet.test.ts` the window's table, since a model does
+  not import the client.
 - Every right that reaches everywhere is a critical card of its own and is off
   until the person turns it on. A right to the plugin's own work is an ordinary
   line.

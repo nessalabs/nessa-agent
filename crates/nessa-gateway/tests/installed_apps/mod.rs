@@ -2426,7 +2426,7 @@ async fn spec_plugin_005_local_update_asks_again() {
     assert_eq!(setup.project_id, before.project_id);
     assert_eq!(setup.step, before.step);
     assert_eq!(setup.generation.get(), before.generation.get() + 1);
-    assert_eq!(setup.turned_off, vec!["chats.read".to_owned()]);
+    assert_eq!(setup.turned_off, ["chats.change", "chats.read"]);
     assert_eq!(
         setup.trust,
         VersionTrust::Local,
@@ -2446,7 +2446,7 @@ async fn spec_plugin_005_local_update_asks_again() {
                 installed_trust: "local",
                 widened: false,
                 approved_by: UpdateApprover::Person,
-                turned_off: vec!["chats.read"],
+                turned_off: vec!["chats.read", "chats.change"],
             },
             AppsEvent::CredentialsRevoked { revoked: 1 },
             AppsEvent::ConversationsStopped,
@@ -3683,7 +3683,7 @@ async fn spec_appright_006_a_rewrite_of_old_permissions_is_recorded_once_before_
             .map(|name| (*name).to_owned())
             .collect::<Vec<_>>()
     };
-    let both = words(&["chats.read", "chats.change"]);
+    let both = words(&["chats.change", "chats.read"]);
     let renamed = AppsEvent::PermissionsRenamed {
         install_id: "install-notes".into(),
         requested: (words(&["list", "read", "send"]), both.clone()),

@@ -10,6 +10,7 @@ import { checkReachable, reachableStates } from "../../model/check-reachable"
 import {
   closedSheet,
   FOLD_AFTER,
+  GIVEN,
   askFacts,
   groupWords,
   namedAsk,
@@ -114,6 +115,7 @@ describe("setup sheet", () => {
     expectTypeOf<GatewayAsk>().toEqualTypeOf<AppRight>()
     expectTypeOf<ComputerAsk>().toEqualTypeOf<AppDesktopRequest>()
     expectTypeOf<Trust>().toEqualTypeOf<AppTrust>()
+    expect(GIVEN).toEqual(appRightsIncluded)
   })
 
   it("[PLUGIN-004|property|sheet-every-step] holds its rules from every reachable state", () => {

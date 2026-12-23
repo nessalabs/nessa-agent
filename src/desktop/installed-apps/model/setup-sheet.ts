@@ -1,5 +1,3 @@
-import { appRightsIncluded } from "@nessa/client"
-
 export type Trust = "nessa" | "team" | "local" | "blocked"
 
 export type GatewayAsk =
@@ -124,8 +122,33 @@ function startsOff(name: AskName): boolean {
   return askFacts(name).startsOff === true
 }
 
+export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
+  "chats.read": ["chats.read"],
+  "chats.change": ["chats.read", "chats.change"],
+  "chats.read.everywhere": ["chats.read", "chats.read.everywhere"],
+  "chats.change.everywhere": [
+    "chats.read",
+    "chats.change",
+    "chats.read.everywhere",
+    "chats.change.everywhere",
+  ],
+  "issues.read": ["issues.read"],
+  "issues.change": ["issues.read", "issues.change"],
+  "issues.read.everywhere": ["issues.read", "issues.read.everywhere"],
+  "issues.change.everywhere": [
+    "issues.read",
+    "issues.change",
+    "issues.read.everywhere",
+    "issues.change.everywhere",
+  ],
+  "artifacts.change": ["artifacts.change"],
+  "records.read": ["records.read"],
+  "records.change": ["records.read", "records.change"],
+  "workspace.change": ["workspace.change"],
+}
+
 function given(name: AskName): readonly AskName[] {
-  return gatewayAsk(name) ? appRightsIncluded[name] : [name]
+  return gatewayAsk(name) ? GIVEN[name] : [name]
 }
 
 export function offWith<Name extends AskName>(
