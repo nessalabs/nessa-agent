@@ -231,3 +231,40 @@ async fn spec_phonecloud_005_a_request_that_is_too_late_leaves_no_doubt() {
         Err(CloudFailure::EndedElsewhere)
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn spec_phonecloud_005_a_wrong_clock_does_not_change_the_reason() {
+    const TEN_MINUTES: i64 = 10 * 60_000;
+    for ahead_ms in [-TEN_MINUTES, TEN_MINUTES] {
+        for restarts in [false, true] {
+            for is_late in [false, true] {
+                let mut world = World::with_clock_ahead(ahead_ms);
+                world.sign_in(ANN).await.unwrap();
+                if restarts {
+                    world.phone.devices().await.unwrap();
+                }
+                world.service.next(vec![Fault::ArrivesLate; 4]);
+                assert_eq!(world.sign_in(ANN).await, Err(CloudFailure::Unreachable));
+                if restarts {
+                    world.restart();
+                } else {
+                    world.phone.devices().await.unwrap();
+                }
+                if is_late {
+                    tokio::time::advance(Duration::from_secs(61)).await;
+                }
+                world.sign_in(ANN).await.unwrap();
+                world.service.deliver_what_is_late();
+                if is_late {
+                    world.service.remove(&world.rows(ANN)[0]);
+                }
+                let reason = if is_late {
+                    CloudFailure::EndedElsewhere
+                } else {
+                    CloudFailure::SignedOut
+                };
+                assert_eq!(world.phone.devices().await, Err(reason));
+            }
+        }
+    }
+}

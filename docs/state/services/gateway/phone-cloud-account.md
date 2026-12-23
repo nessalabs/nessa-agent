@@ -112,6 +112,7 @@ takes one step of care away and breaks a rule.
   again, when it is removed from the list, or after 90 days.
 - A closed phone whose keychain failed. What it was still ending is lost with it,
   in the same way.
+- A phone clock that is set forward by hand in the minute after a lost answer.
 - One call to the service. [One call to Nessa Cloud](cloud-call.md) has that.
 
 ## Further reading

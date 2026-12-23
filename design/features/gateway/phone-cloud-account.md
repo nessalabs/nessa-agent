@@ -23,7 +23,7 @@ itself.
   Required scenarios: signing-out-ends-it-at-the-service, the-app-ends-it-without-being-asked, signing-out-without-network-is-asked-again, another-person-ends-the-first-ones-sign-in, a-sign-in-that-cannot-be-kept-is-ended, signed-out-sends-nothing-else
   Model rules: gateway-phone-cloud-account#NothingIsLeftBehind
 - **PHONECLOUD-005**: When the service no longer knows the phone's sign-in, the phone says that it was signed out from elsewhere, until the person has read it or signs in again. It never says so when the phone itself may have replaced that sign-in, by one whose answer was lost, or whose request arrived late while its code still worked: then it is only signed out. A refusal counts only for the sign-in it was given to.
-  Required scenarios: a-removed-phone-says-so-after-a-restart-too, a-late-refusal-does-not-end-a-later-sign-in, a-refusal-while-finishing-is-not-from-elsewhere, a-lost-answer-is-not-from-elsewhere, a-sign-in-that-was-refused-replaces-nothing, a-later-refusal-does-not-undo-a-lost-answer, a-request-that-arrives-late-is-not-from-elsewhere, a-request-that-is-too-late-leaves-no-doubt
+  Required scenarios: a-removed-phone-says-so-after-a-restart-too, a-late-refusal-does-not-end-a-later-sign-in, a-refusal-while-finishing-is-not-from-elsewhere, a-lost-answer-is-not-from-elsewhere, a-sign-in-that-was-refused-replaces-nothing, a-later-refusal-does-not-undo-a-lost-answer, a-request-that-arrives-late-is-not-from-elsewhere, a-request-that-is-too-late-leaves-no-doubt, a-wrong-clock-does-not-change-the-reason
   Model rules: gateway-phone-cloud-account#ToldOnlyWhenTrue
 - **PHONECLOUD-006**: The phone shows the account's devices as the service lists them, and marks itself. A computer can be reached only through what that computer signed. The phone keeps the key and the highest sequence it has seen for each computer of the account that signed where it is reached, 100 at most. None is forgotten to make room: the next one can't be reached. A computer with another key, or an older place, is listed and can't be reached.
   Required scenarios: the-list-marks-this-phone, a-computer-is-reached-only-where-it-signed, a-computer-never-changes-its-key, an-older-place-is-not-used, a-list-of-another-account-is-refused, a-known-computer-is-never-pushed-out, a-computer-that-signed-nothing-is-not-remembered
@@ -48,6 +48,7 @@ itself.
 
 - The phone doesn't hold the account key yet. So it takes a computer's key from the list the first time it sees it, and keeps to that one. A list that lied at that moment would name a wrong computer. The owner's approval on the real computer, with the short number both show, is what stops it.
 - Signing in to another account forgets the computers of the first one, so it takes their keys anew after signing in there again.
+- The minute in which a lost request may still arrive is measured on the phone's clock. A wrong clock makes no difference, but one that is set forward by hand within that minute can make the phone give the wrong reason.
 - The phone's own name changes on the list only when it signs in again.
 - A gateway answers a phone's introduction with "unavailable" until the `gateway` step of [the one client](cloud-client.md) hands it the computer's own sign-in.
 

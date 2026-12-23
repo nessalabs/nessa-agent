@@ -108,7 +108,7 @@ impl Book {
             return Err(CloudFailure::Superseded);
         }
         let open = self.opened(&mut page)?;
-        let now_ms = self.cloud.service_now_ms();
+        let now_ms = self.cloud.wall_ms();
         let earlier = open.record.doubt(now_ms);
         let next = open.record.clone().finishes(now_ms);
         self.save(open, next)?;
