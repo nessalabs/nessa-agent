@@ -85,7 +85,7 @@ const seed = (artifactId: string, name: string, sessionId: string) => ({
     mimeType: "text/markdown",
     size: 4,
   },
-  text: "# Hi",
+  text: "Hi",
   listed: {
     kind: "document" as const,
     reach: "own" as const,

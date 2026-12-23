@@ -12,7 +12,7 @@ pub use comments::{
     ReplyPage, ThreadPage, VersionText, ANCHORABLE_MEDIA_TYPE,
 };
 pub use file_name::FoldedName;
-pub use heading::Heading;
+pub use heading::{shown_title, Heading, Opening};
 pub(crate) use nessa_artifacts_core::WriteAsk;
 pub use nessa_artifacts_core::{
     Refusal, RoomLeft, WholeWriter, MAX_ARTIFACT_BYTES, MAX_CHAT_BYTES, MAX_CHAT_LINKS,

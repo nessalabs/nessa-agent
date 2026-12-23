@@ -6,7 +6,7 @@ use crate::application::{
     FacetsBound, LibraryFacet, LibraryOrder, LibraryPlace, LibraryWalk, ListedArtifact, Marked,
     OpenedMark, RecordsError,
 };
-use crate::domain::{FoldedName, Refusal};
+use crate::domain::{shown_title, FoldedName, Refusal};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sql::{params, Row, Tx};
 use nessa_types::app_identity::ExtensionAppId;
@@ -15,36 +15,37 @@ use std::collections::HashMap;
 const LISTED: &str =
     "artifacts.id, artifacts.organization, artifacts.owner_kind, artifacts.owner, artifacts.app,
     artifacts.name, artifacts.made_in, artifacts.created_at, artifacts.change, artifacts.newest,
-    artifacts.held, artifacts.folder, artifacts.project, versions.digest, versions.media_type, versions.size, versions.source,
+    artifacts.held, artifacts.folder, artifacts.project, artifacts.renamed, versions.digest, versions.media_type, versions.size, versions.source,
     versions.lease, versions.turn, versions.app, versions.recorded_at, artifacts.recent_at,
-    artifacts.seq, opened.at, folders.project";
+    artifacts.seq, opened.at, folders.project, versions.heading";
 
 const NEWEST_VERSION: &str =
     "JOIN versions ON versions.artifact = artifacts.id AND versions.number = artifacts.newest";
 
 fn listed(row: &Row) -> Result<ListedArtifact, RecordsError> {
     let head = rows::head(row)?;
-    let opened_at_ms: Option<u64> = row.get(23)?;
-    let recent_at: u64 = row.get(21)?;
+    let opened_at_ms: Option<u64> = row.get(24)?;
+    let recent_at: u64 = row.get(22)?;
     Ok(ListedArtifact {
         id: head.id,
         owner: head.owner,
         name: head.name,
+        title: shown_title(head.renamed, rows::heading(row, 26)?.as_ref()).cloned(),
         made_in: head.made_in,
         chats: Vec::new(),
         change: head.change,
         version: head.newest,
-        file: rows::file(row, 13)?,
-        source: rows::source(row, 16)?,
-        recorded_at_ms: row.get(20)?,
+        file: rows::file(row, 14)?,
+        source: rows::source(row, 17)?,
+        recorded_at_ms: row.get(21)?,
         opened_at_ms,
         at: LibraryPlace {
             at: opened_at_ms.map_or(recent_at, |opened| opened.max(recent_at)),
-            seq: row.get(22)?,
+            seq: row.get(23)?,
         },
         project: match head.place.project() {
             Some(project) => Some(project.clone()),
-            None => folders::project(row.get(24)?)?,
+            None => folders::project(row.get(25)?)?,
         },
         place: head.place,
     })
@@ -163,9 +164,11 @@ pub(super) fn facets(
         return Ok(None);
     }
     let (named, holds) = match name_holds {
-        None => ("? = ''", ""),
+        None => ("? = '' AND ? = ''", ""),
         Some(holds) => (
-            "replace(artifacts.name_folded, ?, '') <> artifacts.name_folded",
+            "(replace(artifacts.name_folded, ?, '') <> artifacts.name_folded
+               OR (artifacts.renamed = 0
+                   AND replace(versions.heading_folded, ?, '') <> versions.heading_folded))",
             holds.as_str(),
         ),
     };
@@ -183,7 +186,7 @@ pub(super) fn facets(
                       COALESCE(folders.project, artifacts.project)
              LIMIT ?"
         ),
-        params![holds, (bound.facets + 1) as u64],
+        params![holds, holds, (bound.facets + 1) as u64],
     )?;
     if found.len() > bound.facets {
         return Ok(None);

@@ -51,6 +51,7 @@ export interface SeededArtifact {
 interface Held {
   readonly sessionId?: string
   readonly listed?: SeededListing
+  renamed?: true
   versions: { version: ArtifactVersion; text: string }[]
   comments: ArtifactComment[]
   change: number
@@ -76,6 +77,9 @@ const agent: ArtifactAuthor = {
   executionId: sampleAgentExecution,
 }
 const encoder = new TextEncoder()
+
+const headingOf = (mimeType: string, text: string) =>
+  mimeType === "text/markdown" ? /^# +(.*\S)/m.exec(text)?.[1] : undefined
 
 export function anchorIn(text: string, start: number, end: number): ArtifactAnchor {
   return {
@@ -178,6 +182,12 @@ export function inMemoryArtifacts({
     return newest
   }
 
+  const shownOf = (found: Held): ArtifactVersion => {
+    const { version, text } = newestOf(found)
+    const title = found.renamed ? undefined : headingOf(version.mimeType, text)
+    return title === undefined ? version : { ...version, title }
+  }
+
   const publish = (key: ArtifactKey, text: string, by: "person" | "agent") => {
     const found = find(key)
     const newest = newestOf(found)
@@ -262,7 +272,7 @@ export function inMemoryArtifacts({
     async newest(key) {
       const found = find(key)
       return {
-        version: newestOf(found).version,
+        version: shownOf(found),
         edits: threadEditsOf(found.versions.map((entry) => entry.version)),
         change: found.change,
         editable: key.sessionId !== undefined && found.sessionId !== undefined,
@@ -359,6 +369,7 @@ export function inMemoryArtifacts({
     rename({ artifactId }, from, name) {
       const found = held.get(artifactId)
       if (!found || found.gone || newestOf(found).version.name !== from) return false
+      found.renamed = true
       found.versions = found.versions.map((each) => ({
         ...each,
         version: { ...each.version, name },
@@ -380,7 +391,7 @@ export function inMemoryArtifacts({
         .flatMap((found): LibraryWireRow[] => {
           const listed = found.listed
           if (!listed || found.gone) return []
-          const newest = newestOf(found).version
+          const newest = shownOf(found)
           const folderId = folderOf({
             gatewayId,
             artifactId: newest.artifactId,
@@ -396,6 +407,7 @@ export function inMemoryArtifacts({
                 : { conversationId: parseQualifiedId(found.sessionId).rawId }),
               artifactId: newest.artifactId,
               name: newest.name,
+              ...(newest.title === undefined ? {} : { title: newest.title }),
               mimeType: newest.mimeType,
               kind: listed.kind,
               size: newest.size,
@@ -426,7 +438,10 @@ export function inMemoryArtifacts({
             (ask.channelId === undefined || row.channelId === ask.channelId) &&
             (ask.folderId === undefined || row.folderId === ask.folderId) &&
             (ask.reach === undefined || row.reach === ask.reach) &&
-            (query === undefined || row.name.toLocaleLowerCase().includes(query)),
+            (query === undefined ||
+              [row.name, row.title ?? ""].some((words) =>
+                words.toLocaleLowerCase().includes(query),
+              )),
         )
       const everyKind = everyFacet.filter(
         (row) => ask.app === undefined || row.app === ask.app,

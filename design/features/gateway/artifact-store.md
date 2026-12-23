@@ -163,8 +163,8 @@ chat links to them.
   Proof: `proof_artstore_030`
 - **ARTSTORE-031**: A version of a Markdown document keeps its first heading that has words, as plain text, in the same transaction as the version, so a title never belongs to an older version than the one listed. Only the first 16 KiB are read, in whole lines. A heading in code, in a comment, in front matter, in a list or in a quote is not one, and a heading keeps at most 255 bytes, cut at a whole character. Text that cannot be read has none, and is recorded all the same. The name is unchanged: it stays what a chat finds the artifact by.
   Required scenarios: a-document-is-named-by-its-first-heading-with-words, only-a-document-has-a-heading, a-long-heading-is-cut-at-a-whole-character, a-heading-is-read-only-near-the-start-and-only-whole, a-new-version-brings-its-own-heading
-- **ARTSTORE-032**: Renaming an artifact makes the new name its title for good, also over a heading written later. A rename that changes nothing, or is refused, leaves the title as it was. Making or publishing an artifact under a name is not a rename.
-  Required scenarios: a-given-name-stays-over-a-later-heading, a-refused-rename-keeps-the-heading
+- **ARTSTORE-032**: Renaming an artifact makes the new name its title for good, also over a heading written later. Giving it the name it already has counts too while its heading is shown; without a shown heading that changes nothing. A rename that is refused leaves the title as it was. Making or publishing an artifact under a name is not a rename.
+  Required scenarios: a-given-name-stays-over-a-later-heading, the-name-it-has-can-be-given-over-its-heading, a-refused-rename-keeps-the-heading
 - **ARTSTORE-033**: The Library's kinds, narrowed to what was typed, count an artifact when its name holds it or its shown title does, letter case aside. A heading that is not shown is not searched.
   Required scenarios: a-search-finds-the-shown-title-and-the-name
 
@@ -233,3 +233,5 @@ chat is found by its digest, O(d log n) for the `d` versions that have it.
 - `crates/nessa-artifacts/tests/artifacts/comments.rs`
 - `crates/nessa-artifacts/tests/artifacts/comment_rules.rs`
 - `crates/nessa-artifacts/tests/artifacts/library.rs`
+- `crates/nessa-artifacts/tests/artifacts/titles.rs`
+- `crates/nessa-artifacts-core/src/title_proofs.rs`

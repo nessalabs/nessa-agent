@@ -20,6 +20,7 @@ export type LibraryOpened = Pick<
   | "artifactId"
   | "version"
   | "name"
+  | "title"
   | "digest"
   | "mimeType"
   | "size"
@@ -61,6 +62,7 @@ export function fileOf(row: LibraryOpened): FilePart {
     artifactId: row.artifactId,
     version: row.version,
     name: row.name,
+    ...(row.title === undefined ? {} : { title: row.title }),
     digest: row.digest,
     mimeType: row.mimeType,
     size: row.size,

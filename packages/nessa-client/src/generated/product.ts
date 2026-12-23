@@ -1350,6 +1350,8 @@ export interface ArtifactLibraryRow {
   artifactId: ArtifactId
   /** The file name its newest version was published under. */
   name: string
+  /** The title its newest version's first heading gives it, as plain text. Absent when its title is its name: nobody wrote a heading, or someone gave it the name. */
+  title?: string
   /** Its newest version's media type. */
   mimeType: string
   /** Its kind, from mimeType. */
@@ -2389,6 +2391,8 @@ export interface ConversationArtifact {
   executionId?: string
   /** The file name it was published under, for people only: it names no place on any machine. Which names are valid is the SDK's rule (ArtifactName: no `/` and no control character); only its byte bound is repeated here. */
   name: string
+  /** The title its newest version's first heading gives it, as plain text. Absent when its title is its name: nobody wrote a heading, or someone gave it the name. */
+  title?: string
   /** SHA-256 of its bytes: `sha256:` and 64 lowercase hexadecimal digits. */
   digest: string
   /** The media type it was declared as, lowercase without parameters. Which types are valid is the SDK domain's rule (MediaType); only its byte bound is repeated here. */

@@ -53,7 +53,7 @@ export default story(
       .locator(".artifact-tab")
       .getByRole("heading", { name: "About plan.md" })
       .waitFor()
-    assert.deepEqual(await tabNames(page), ["Library", "Plan"])
+    assert.deepEqual(await tabNames(page), ["Library", "About plan.md"])
     await waitFor(
       () => libraryRows(owner, { sort: "recent" }),
       (read) => read.rows[0]?.name === "plan.md" && read.rows[0].openedAt !== undefined,
@@ -70,8 +70,8 @@ export default story(
       "the opened plan to come first when the Library page is back",
     )
     await openCard(page, "plan.md")
-    assert.deepEqual(await tabNames(page), ["Library", "Plan"], "one tab each")
-    assert.equal(await frontName(page), "Plan")
+    assert.deepEqual(await tabNames(page), ["Library", "About plan.md"], "one tab each")
+    assert.equal(await frontName(page), "About plan.md")
 
     await page.getByRole("button", { name: "Show chat" }).click()
     await chatBeside(page)

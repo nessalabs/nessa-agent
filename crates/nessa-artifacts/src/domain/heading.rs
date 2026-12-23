@@ -1,5 +1,6 @@
 use super::{FoldedName, ANCHORABLE_MEDIA_TYPE};
 use markdown::{mdast::Node, Constructs, ParseOptions};
+use nessa_artifacts_core::{decide_title, TitleFacts, TitleFrom};
 
 const READ_BYTES: usize = 16 * 1024;
 
@@ -20,7 +21,7 @@ impl Heading {
         (!clipped.is_empty()).then(|| Self(clipped.to_owned()))
     }
 
-    pub fn of(media_type: &str, content: &[u8]) -> Option<Self> {
+    pub fn of(media_type: &str, opening: &Opening) -> Option<Self> {
         let essence = media_type.split(';').next().unwrap_or_default().trim();
         if !essence.eq_ignore_ascii_case(ANCHORABLE_MEDIA_TYPE) {
             return None;
@@ -32,7 +33,7 @@ impl Heading {
             },
             ..ParseOptions::gfm()
         };
-        let tree = markdown::to_mdast(start_of(content)?, &options).ok()?;
+        let tree = markdown::to_mdast(opening.0.as_deref()?, &options).ok()?;
         tree.children()?.iter().find_map(|node| match node {
             Node::Heading(_) => {
                 let mut text = String::new();
@@ -49,6 +50,25 @@ impl Heading {
 
     pub fn folded(&self) -> FoldedName {
         FoldedName::of(&self.0)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Opening(Option<String>);
+
+impl Opening {
+    pub fn of(content: &[u8]) -> Self {
+        Self(start_of(content).map(str::to_owned))
+    }
+}
+
+pub fn shown_title(renamed: bool, heading: Option<&Heading>) -> Option<&Heading> {
+    match decide_title(TitleFacts {
+        renamed,
+        heading: heading.is_some(),
+    }) {
+        TitleFrom::Heading => heading,
+        TitleFrom::Name => None,
     }
 }
 
@@ -85,10 +105,10 @@ fn write_words(node: &Node, into: &mut String) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Heading, READ_BYTES};
+    use super::{Heading, Opening, READ_BYTES};
 
     fn title(markdown: &str) -> Option<String> {
-        Heading::of("text/markdown", markdown.as_bytes()).map(|found| found.0)
+        Heading::of("text/markdown", &Opening::of(markdown.as_bytes())).map(|found| found.0)
     }
 
     #[test]
@@ -131,12 +151,12 @@ mod tests {
             ("application/octet-stream", false),
         ] {
             assert_eq!(
-                Heading::of(media_type, b"# Words").is_some(),
+                Heading::of(media_type, &Opening::of(b"# Words")).is_some(),
                 found,
                 "{media_type}"
             );
         }
-        assert_eq!(Heading::of("text/markdown", b"# \xff"), None);
+        assert_eq!(Heading::of("text/markdown", &Opening::of(b"# \xff")), None);
     }
 
     #[test]

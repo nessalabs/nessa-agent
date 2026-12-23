@@ -28,6 +28,7 @@ export interface LibraryWireRow {
   readonly conversationId?: string
   readonly artifactId: string
   readonly name: string
+  readonly title?: string
   readonly mimeType: string
   readonly kind: LibraryKind
   readonly size: number

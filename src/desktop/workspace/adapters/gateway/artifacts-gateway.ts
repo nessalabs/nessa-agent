@@ -114,6 +114,7 @@ export function artifactVersionOf(record: ConversationArtifact): ArtifactVersion
     artifactId: record.artifactId,
     version: record.version,
     name: record.name,
+    ...(record.title === undefined ? {} : { title: record.title }),
     digest: record.digest,
     mimeType: record.mimeType,
     size: record.size,

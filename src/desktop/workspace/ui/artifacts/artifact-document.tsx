@@ -148,9 +148,10 @@ function namedDoc(
   madeIn: string | undefined,
 ): NamedDoc | undefined {
   if (version === undefined) return undefined
-  const { name, mimeType, size, digest, recordedAt, author } = version
+  const { name, title, mimeType, size, digest, recordedAt, author } = version
   return {
     name,
+    ...(title === undefined ? {} : { title }),
     mimeType,
     size,
     version: version.version,
@@ -231,7 +232,7 @@ export function ArtifactDocument({
     : file
       ? artifactKindOf(file)
       : "document"
-  const title = artifactTitleOf(version?.name ?? file?.name ?? "")
+  const title = artifactTitleOf(version ?? file ?? { name: "" })
   const model = useWorkspaceSelector(
     (state) => (sessionId ? selectSession(state, sessionId) : undefined)?.model,
   )

@@ -1957,6 +1957,7 @@ describe("the view's artifacts", () => {
     recordedAt: 1_700_000_000_000,
     executionId: "running",
     name: "report.pdf",
+    title: "The report",
     digest: `sha256:${"0f".repeat(32)}`,
     mimeType: "application/pdf",
     size: 2048,

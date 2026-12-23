@@ -1640,6 +1640,8 @@ pub struct ArtifactLibraryRow {
     pub conversation_id: Option<String>,
     pub artifact_id: ArtifactId,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub mime_type: String,
     pub kind: ArtifactKind,
     pub size: u64,
@@ -2543,6 +2545,8 @@ pub struct ConversationArtifact {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub execution_id: Option<String>,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub digest: String,
     pub mime_type: String,
     pub size: u64,

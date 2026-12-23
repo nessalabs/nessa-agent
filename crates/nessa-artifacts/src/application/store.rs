@@ -6,7 +6,9 @@ use super::{
     RequestScope, UnlinkBy, WriteRequest, Written,
 };
 use super::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
-use crate::domain::{BlobName, CommentId, FoldedName, FolderId, ProjectId, RoomLeft};
+use crate::domain::{
+    BlobName, CommentId, FoldedName, FolderId, Heading, Opening, ProjectId, RoomLeft,
+};
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{
@@ -143,6 +145,7 @@ impl Drop for TellsWhenOver {
 
 pub struct Placed {
     file: StoredFile,
+    opening: Opening,
     unrecorded: Unrecorded,
     records: Arc<dyn ArtifactRecords>,
     changes: watch::Sender<u64>,
@@ -159,11 +162,13 @@ impl Placed {
 
     pub async fn record(self, write: ArtifactWrite) -> Result<Written, ArtifactStoreError> {
         let Self {
-            file,
+            mut file,
+            opening,
             unrecorded,
             records,
             changes,
         } = self;
+        file.heading = Heading::of(write.version.media_type.as_str(), &opening);
         change(changes, async move {
             let unrecorded = unrecorded.asked();
             match records.write(write, file).await {
@@ -258,9 +263,16 @@ impl ArtifactStore {
         let changes = self.changes.clone();
         finish(async move {
             let digest = Sha256Digest::from_bytes(Sha256::digest(&content).into());
+            let opening = Opening::of(&content);
             match bytes.put(blob, content).await {
                 Ok(()) => Ok(Placed {
-                    file: StoredFile { blob, digest, size },
+                    file: StoredFile {
+                        blob,
+                        digest,
+                        size,
+                        heading: None,
+                    },
+                    opening,
                     unrecorded,
                     records,
                     changes,
