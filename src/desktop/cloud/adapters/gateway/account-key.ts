@@ -212,7 +212,9 @@ function pollAfterMs({ awaits, same, failures }: Pace): number {
 
 function said(answer: Answer): string {
   return JSON.stringify(
-    answer instanceof CloudRefused ? { ...answer.refusal, runId: undefined } : answer,
+    answer instanceof CloudRefused
+      ? { ...answer.refusal, runId: undefined }
+      : { ...answer, numberPending: undefined },
   )
 }
 

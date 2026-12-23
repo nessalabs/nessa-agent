@@ -294,13 +294,16 @@ describe("the account key through the gateway", () => {
 
   it("[ACCOUNTKEY-009|test|number-pending] looks often from the moment a computer asks, before its number is known", async () => {
     const { world, source, pass } = gateway(ready)
-    source.follow(() => {})
+    const told = vi.fn()
+    source.follow(told)
     await source.standing()
     world.numberPending = true
     await pass(quietPollMs)
+    expect(told).not.toHaveBeenCalled()
     world.numberPending = false
     world.pages = [[approval("a")]]
     await pass(askedPollMs)
+    expect(told).toHaveBeenCalledTimes(1)
     expect(await source.standing()).toMatchObject({ requests: [{ requestId: "a" }] })
     expect(world.reads).toBe(4)
   })
