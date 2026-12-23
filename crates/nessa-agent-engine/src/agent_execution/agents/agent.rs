@@ -71,6 +71,17 @@ use std::{
 };
 use tokio::sync::{broadcast, watch, Mutex};
 
+/// The failure of an agent whose last event and whose reply disagree about how
+/// the turn ended.
+pub(super) fn told_two_endings(
+    reported: ExecutionOutcome,
+    settled: &Result<ExecutionOutcome, AgentError>,
+) -> Option<AgentError> {
+    (settled != &Ok(reported)).then(|| {
+        AgentError::Protocol("terminal observation contradicts execution settlement".into())
+    })
+}
+
 fn hook_verdict_label(verdict: &ToolVerdict) -> &'static str {
     match verdict {
         ToolVerdict::Allow => "allow",
@@ -2554,10 +2565,7 @@ impl Agent {
         }
         if observation_failure.is_none() {
             if let (Some(reported), Some(settled)) = (terminal, provider_result.as_ref()) {
-                if settled != &Ok(reported) {
-                    let error = AgentError::Protocol(
-                        "terminal observation contradicts execution settlement".into(),
-                    );
+                if let Some(error) = told_two_endings(reported, settled) {
                     observation_failure = Some(
                         match self
                             .shutdown_after_failure(SessionCloseRequest::ExecutionFailed)

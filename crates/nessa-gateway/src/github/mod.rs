@@ -17,7 +17,7 @@
 //! runs, which a remote host makes a different machine. The states and the
 //! orderings between them are in `docs/design/github-connect.md`.
 pub mod application;
-pub mod domain;
+pub use nessa_github::domain;
 pub mod infrastructure;
 
 #[cfg(test)]

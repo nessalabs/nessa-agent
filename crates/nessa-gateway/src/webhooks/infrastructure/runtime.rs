@@ -12,7 +12,6 @@ use nessa_auth::application::{
         IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialOutcome,
         RevokeCredentialRequest,
     },
-    dto::CredentialMetadataDto,
     ports::{AccessError, AccessReader, Clock, PortFuture},
 };
 use nessa_auth::domain::{CredentialId, IssuanceCause, PrincipalId};

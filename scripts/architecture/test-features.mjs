@@ -23,6 +23,16 @@ export function isForTests(pkg, dep) {
   return users.length > 0 && users.every(isTest)
 }
 
+export function featuresLent(pkg, dep) {
+  const name = dep.rename ?? dep.name
+  return Object.entries(pkg.features ?? {})
+    .filter(([feature]) => !isTest(feature))
+    .flatMap(([, items]) => items)
+    .map((item) => item.split("/"))
+    .filter(([lent, part]) => part && lent.replace("?", "") === name)
+    .map(([, part]) => part)
+}
+
 export function testFeatureFailures(packages) {
   const failures = []
   for (const pkg of packages) {

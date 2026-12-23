@@ -21,9 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 pub const PROVIDER_DATA: &str = "NESSA_PROVIDER_DATA";
-pub const HANDED_TOKEN: &str = "NESSA_PROVIDER_GITHUB_TOKEN";
-pub const HANDED_ACCOUNT: &str = "NESSA_PROVIDER_GITHUB_ACCOUNT";
-pub const HANDED_LOGIN: &str = "NESSA_PROVIDER_GITHUB_LOGIN";
+pub use nessa_github::application::{HANDED_ACCOUNT, HANDED_LOGIN, HANDED_TOKEN};
 const HANDED: [&str; 4] = [PROVIDER_DATA, HANDED_TOKEN, HANDED_ACCOUNT, HANDED_LOGIN];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

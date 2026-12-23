@@ -46,6 +46,7 @@ struct SavedState {
     fail_observation: Option<String>,
     fail_settlement: Option<String>,
     panic_provider_settlement: Option<bool>,
+    at_provider_settlement: Option<SessionSnapshot>,
 }
 // Snapshot-only fixture capability. Raw restored snapshots are intentional
 // test inputs; this owner makes no physical record or disk-durability claim.
@@ -323,6 +324,9 @@ impl SessionStorageLease for MemoryStore {
                     drop(state);
                     panic!("provider settlement save panic, committed={commit_first}");
                 }
+            }
+            if provider_settlement_checkpoint {
+                state.at_provider_settlement = Some(snapshot.clone());
             }
             let receipt = state.publish(binding, snapshot, units, digest)?;
             if state.lose_write_ack == Some(state.writes) {

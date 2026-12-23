@@ -14,7 +14,7 @@ import { pluginGroups } from "../generated/product-groups.js"
 import { productMethodRules } from "../generated/product-method-rules.js"
 import { sharedRefusals, type ProductMethods } from "../generated/product-methods.js"
 import { groupsOf } from "../presentation/client-groups.js"
-import { checkedAnswer } from "../protocol/product-shape.js"
+import { checkedAnswer } from "../protocol/answer-rules.js"
 
 export interface PageHost {
   readonly port: PagePort

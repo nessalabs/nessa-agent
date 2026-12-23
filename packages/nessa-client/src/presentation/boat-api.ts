@@ -4,7 +4,6 @@ import {
   ProductMethod,
   BoatErrorCode,
   type BoatSaveParams,
-  type BoatSignInState,
   type BoatStatus,
 } from "../generated/product.js"
 import { checkedRequests } from "./checked-requests.js"
@@ -28,32 +27,6 @@ export type BoatApi = {
    * deleted by this command. Read status after an uncertain response. */
   disconnect(): Promise<BoatStatus>
 }
-/** What the schema cannot say about a status: connection facts only while
- * connected, a login only from a sign-in, and a sign-in link a browser opens. */
-function boatStatus(value: unknown): BoatStatus {
-  const status = value as BoatStatus
-  const connected = status.state === "connected"
-  if (
-    connected !== Boolean(status.environment) ||
-    connected !== Boolean(status.image) ||
-    status.login === "" ||
-    (!connected && (status.via !== undefined || status.login !== undefined)) ||
-    (status.login !== undefined && status.via !== "signIn") ||
-    (status.signIn !== undefined && !boatSignIn(status.signIn))
-  )
-    throw new TypeError("Invalid Boat status")
-  return status
-}
-function boatSignIn(signIn: BoatSignInState): boolean {
-  if (signIn.state === "failed") return Boolean(signIn.cause) && signIn.url === undefined
-  const url = signIn.url ?? ""
-  const parsed = URL.canParse(url) ? new URL(url) : null
-  return (
-    signIn.cause === undefined &&
-    parsed !== null &&
-    (parsed.protocol === "https:" || parsed.protocol === "http:")
-  )
-}
 /** Redacted Boat setup failure. Provider diagnostics and secret parameters are discarded. */
 export class NessaBoatError extends Error {
   /** A recognized gateway refusal, or undefined for an unclassified failure. */
@@ -68,22 +41,21 @@ export class NessaBoatError extends Error {
 }
 export function createBoatApi(port: RpcRequester): BoatApi {
   const session = checkedRequests(port)
-  const call = async <T>(
+  const call = async <T = BoatStatus>(
     method: string,
     params: Record<string, unknown>,
-    decode: (value: unknown) => T,
   ): Promise<T> => {
     try {
-      return decode(await session.request(method, params))
+      return (await session.request(method, params)) as T
     } catch (cause) {
       throw new NessaBoatError(cause)
     }
   }
   return {
-    status: () => call(ProductMethod.BoatStatus, {}, boatStatus),
-    save: (params) => call(ProductMethod.BoatSave, { ...params }, boatStatus),
-    signIn: () => call(ProductMethod.BoatSignIn, {}, boatStatus),
-    cancelSignIn: () => call(ProductMethod.BoatCancelSignIn, {}, boatStatus),
-    disconnect: () => call(ProductMethod.BoatDisconnect, {}, boatStatus),
+    status: () => call(ProductMethod.BoatStatus, {}),
+    save: (params) => call(ProductMethod.BoatSave, { ...params }),
+    signIn: () => call(ProductMethod.BoatSignIn, {}),
+    cancelSignIn: () => call(ProductMethod.BoatCancelSignIn, {}),
+    disconnect: () => call(ProductMethod.BoatDisconnect, {}),
   }
 }

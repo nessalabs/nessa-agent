@@ -179,7 +179,9 @@ trust tag, and the app then shows under Installed.
   its `message` and `data.code`, with the gateway's own `data.message` and
   `data.details` when it gave them. `data.applied` says whether the call may have
   happened, `no` or `unknown`. A page does this through the client Nessa
-  puts in it ([plugin client](plugin-client.md)). The window tells each document the app's
+  puts in it ([plugin client](plugin-client.md)). `nessa/forget` `{id}` gives a call or
+  a `nessa/open` up. The window drops it without an answer if it was not sent yet, and
+  answers one that was. The window tells each document the app's
   own project, from `apps.installed`, as `nessa/app-context` `{projectId, view, place}`,
   since an issue call names its project. It tells a document only after that
   document says it listens, `{jsonrpc: "2.0", method: "nessa/ready"}` posted

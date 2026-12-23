@@ -14,17 +14,11 @@ import type {
 import { ProductMethod } from "../generated/product.js"
 import type { RpcRequester } from "../ports/session-port.js"
 import {
-  agentsDescribe,
-  agentsRecheckRuntimes,
-  agentsRuntimeStatus,
-  agentsSetEnabled,
-  agentsSetExecutablePath,
   executablePath,
   runtimeRequestId,
   agentsList,
   agentsApplyLaunchSources,
   agentsSetLaunchSource,
-  agentsSetNativeHooks,
   launchSourceRequestId,
   nativeHooksRequestId,
 } from "../protocol/agents-validate.js"
@@ -93,34 +87,29 @@ export function createAgentsApi(port: RpcRequester, follower: Follower): AgentsA
   const session = checkedRequests(port)
   return {
     runtimeStatus: async () =>
-      agentsRuntimeStatus(await session.request(ProductMethod.AgentsRuntimeStatus, {})),
+      (await session.request(
+        ProductMethod.AgentsRuntimeStatus,
+        {},
+      )) as AgentsRuntimeStatusResult,
     recheckRuntimes: async (requestId, agent) =>
-      agentsRecheckRuntimes(
-        await session.request(ProductMethod.AgentsRecheckRuntimes, {
-          ...(agent === undefined ? {} : { agent }),
-          requestId: runtimeRequestId(requestId),
-        }),
-      ),
+      (await session.request(ProductMethod.AgentsRecheckRuntimes, {
+        ...(agent === undefined ? {} : { agent }),
+        requestId: runtimeRequestId(requestId),
+      })) as AgentsRecheckRuntimesResult,
     setExecutablePath: async (agent, path, requestId) =>
-      agentsSetExecutablePath(
-        await session.request(ProductMethod.AgentsSetExecutablePath, {
-          agent,
-          path: executablePath(path),
-          requestId: runtimeRequestId(requestId),
-        }),
-        { agent },
-      ),
+      (await session.request(ProductMethod.AgentsSetExecutablePath, {
+        agent,
+        path: executablePath(path),
+        requestId: runtimeRequestId(requestId),
+      })) as AgentsSetExecutablePathResult,
     setEnabled: async (agent, choice, requestId) =>
-      agentsSetEnabled(
-        await session.request(ProductMethod.AgentsSetEnabled, {
-          agent,
-          ...choice,
-          requestId: runtimeRequestId(requestId),
-        }),
-        { agent },
-      ),
+      (await session.request(ProductMethod.AgentsSetEnabled, {
+        agent,
+        ...choice,
+        requestId: runtimeRequestId(requestId),
+      })) as AgentsSetEnabledResult,
     describe: async () =>
-      agentsDescribe(await session.request(ProductMethod.AgentsDescribe, {})),
+      (await session.request(ProductMethod.AgentsDescribe, {})) as AgentsDescribeResult,
     follow: (options) =>
       follower.follow(
         {
@@ -130,16 +119,14 @@ export function createAgentsApi(port: RpcRequester, follower: Follower): AgentsA
         },
         options,
       ),
-    list: async () => agentsList(await session.request(ProductMethod.AgentsList, {})),
+    list: async () =>
+      (await session.request(ProductMethod.AgentsList, {})) as AgentsListResult,
     setNativeHooks: async (agent, enabled, requestId) =>
-      agentsSetNativeHooks(
-        await session.request(ProductMethod.AgentsSetNativeHooks, {
-          agent,
-          enabled,
-          requestId: nativeHooksRequestId(requestId),
-        }),
-        { agent, requestId },
-      ),
+      (await session.request(ProductMethod.AgentsSetNativeHooks, {
+        agent,
+        enabled,
+        requestId: nativeHooksRequestId(requestId),
+      })) as AgentsSetNativeHooksResult,
     setLaunchSource: async (agent, source, requestId) =>
       agentsSetLaunchSource(
         await session.request(ProductMethod.AgentsSetLaunchSource, {

@@ -14,19 +14,13 @@ import {
   type McpReadResourceResult,
   type McpSendMessageResult,
 } from "../generated/product.js"
-import {
-  conversationIdPattern,
-  conversationMutation,
-} from "../protocol/conversation-validate.js"
+import { conversationIdPattern } from "../protocol/conversation-validate.js"
 import { wellFormedText } from "../protocol/unicode.js"
 import {
   boundedName,
   mcpAppModelContext,
   mcpAppReference,
   mcpAppRequestProblem,
-  mcpCallToolResult,
-  mcpReadResourceResult,
-  mcpSendMessageResult,
   type McpAppModelContext,
   validResourceDigest,
   validResourceSize,
@@ -277,22 +271,6 @@ function hex(digest: ArrayBuffer): string {
   ).join("")
 }
 
-/**
- * The answer to `mcp.updateModelContext`: this action's acknowledgement, with
- * `applied: true`. The gateway answers a context it took no other way
- * (`crates/nessa-gateway/src/product/mcp_apps.rs`), so `applied: false` is no
- * answer it could have given, and is refused as one this client does not
- * believe; other methods' `applied` stays {@link conversationMutation}'s.
- */
-function modelContextResult(
-  value: unknown,
-  requestId: string,
-): ConversationMutationResult {
-  const result = conversationMutation(value, requestId)
-  if (!result.applied) throw new Error("Context update answered as not applied")
-  return result
-}
-
 export function createMcpAppsApi(
   port: RpcRequester,
   transport: McpResourceTransport,
@@ -342,10 +320,9 @@ export function createMcpAppsApi(
   async function call<T>(
     method: string,
     command: ReturnType<typeof addressed> & Record<string, unknown>,
-    validate: (value: unknown) => T,
   ): Promise<T> {
     try {
-      return validate(await session.request(method, command))
+      return (await session.request(method, command)) as T
     } catch (cause) {
       throw new NessaMcpAppError(
         command.conversationId,
@@ -370,16 +347,12 @@ export function createMcpAppsApi(
         const problem = mcpAppRequestProblem.argumentsJson(argumentsJson)
         if (problem) throw new TypeError(problem)
       }
-      return call(
-        ProductMethod.McpCallTool,
-        {
-          ...command,
-          server: namedServer,
-          tool,
-          ...(argumentsJson === undefined ? {} : { argumentsJson }),
-        },
-        mcpCallToolResult,
-      )
+      return call(ProductMethod.McpCallTool, {
+        ...command,
+        server: namedServer,
+        tool,
+        ...(argumentsJson === undefined ? {} : { argumentsJson }),
+      })
     },
     async readResource(conversationId, app, server, uri, options = {}) {
       const command = addressed(conversationId, app, options)
@@ -389,33 +362,25 @@ export function createMcpAppsApi(
           ? mcpAppRequestProblem.uri(uri)
           : "Resource URI must be a string"
       if (uriProblem) throw new TypeError(uriProblem)
-      return call(
-        ProductMethod.McpReadResource,
-        { ...command, server: namedServer, uri },
-        (value) => mcpReadResourceResult(value, uri),
-      )
+      return call(ProductMethod.McpReadResource, { ...command, server: namedServer, uri })
     },
     async sendMessage(conversationId, app, server, text, options = {}) {
       const command = addressed(conversationId, app, options)
       const namedServer = serverName(server)
       const problem = mcpAppRequestProblem.message(text)
       if (problem) throw new TypeError(problem)
-      return call(
-        ProductMethod.McpSendMessage,
-        { ...command, server: namedServer, text },
-        mcpSendMessageResult,
-      )
+      return call(ProductMethod.McpSendMessage, { ...command, server: namedServer, text })
     },
     async updateModelContext(conversationId, app, server, context, options = {}) {
       const command = addressed(conversationId, app, options)
       const namedServer = serverName(server)
       const parts = mcpAppModelContext(context)
       if (typeof parts === "string") throw new TypeError(parts)
-      return call(
-        ProductMethod.McpUpdateModelContext,
-        { ...command, server: namedServer, ...parts },
-        (value) => modelContextResult(value, command.requestId),
-      )
+      return call(ProductMethod.McpUpdateModelContext, {
+        ...command,
+        server: namedServer,
+        ...parts,
+      })
     },
     async fetchResource(ticket, expected, options = {}) {
       if (!validResourceTicket(ticket))
@@ -451,10 +416,10 @@ export function createMcpAppsApi(
     async releaseApp(conversationId, app, options = {}) {
       const command = addressed(conversationId, app, options)
       try {
-        return conversationMutation(
-          await session.request(ProductMethod.McpReleaseApp, command),
-          command.requestId,
-        )
+        return (await session.request(
+          ProductMethod.McpReleaseApp,
+          command,
+        )) as ConversationMutationResult
       } catch (cause) {
         throw new NessaConversationControlError(
           command.conversationId,

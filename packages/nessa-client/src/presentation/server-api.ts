@@ -5,7 +5,6 @@ import {
   type ServerActivityResult,
   type ServerReachResult,
 } from "../generated/product.js"
-import { assertHealthResult } from "../protocol/validate.js"
 import type { RpcRequester } from "../ports/session-port.js"
 import { checkedRequests } from "./checked-requests.js"
 
@@ -19,8 +18,7 @@ export type ServerApi = {
 export function createServerApi(port: RpcRequester): ServerApi {
   const session = checkedRequests(port)
   return {
-    health: async () =>
-      assertHealthResult(await session.request(Method.ServerHealth, {})),
+    health: async () => (await session.request(Method.ServerHealth, {})) as HealthResult,
     reach: async () =>
       (await session.request(ProductMethod.ServerReach, {})) as ServerReachResult,
     activity: async () =>

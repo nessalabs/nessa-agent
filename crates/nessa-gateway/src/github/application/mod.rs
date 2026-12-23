@@ -2,7 +2,6 @@
 mod app_registration;
 mod budget;
 mod connections;
-mod device_flow;
 mod ports;
 mod team_app;
 
@@ -14,15 +13,16 @@ pub use budget::GithubRead;
 pub use connections::{
     GithubConnections, GithubError, GithubLease, GithubReadError, GithubWriteOutcome, Renewed,
 };
-pub use device_flow::{account_step, poll_step, refreshed, AccountStep, PollStep};
+pub use nessa_github::application::{
+    ApiFailure, AppApiFailure, AppPrivateKey, ConvertedApp, DeviceAuthorization, DeviceCode,
+    GithubAnswerMeta, GithubApi, GithubAppApi, GithubBody, GithubReadFailure, GithubResponse,
+    InstallationFacts, MintedToken, PollAnswer, RefreshedTokens,
+};
 pub use ports::{
-    ApiFailure, AuditUnavailable, DeviceAuthorization, DeviceCode, EndCause, GithubAccess,
-    GithubAnswerMeta, GithubApi, GithubAudit, GithubAuditEvent, GithubAuditRecord, GithubBody,
-    GithubCaller, GithubReadFailure, GithubResponse, GithubSecret, GithubTokenStore, PollAnswer,
-    RefreshedTokens, StoreUnavailable,
+    AuditUnavailable, EndCause, GithubAccess, GithubAudit, GithubAuditEvent, GithubAuditRecord,
+    GithubCaller, GithubSecret, GithubTokenStore, StoreUnavailable,
 };
 pub use team_app::{
-    wall_ms, AppApiFailure, AppPrivateKey, ConvertedApp, GithubAppApi, GithubAppRegistration,
-    GithubAppRegistry, GithubInstallationTokens, InstallationFacts, InstallationFailure,
-    IssuedInstallationToken, MintedToken, Registered, RegistryFailure, TOKEN_MARGIN,
+    wall_ms, GithubAppRegistration, GithubAppRegistry, GithubInstallationTokens,
+    InstallationFailure, IssuedInstallationToken, Registered, RegistryFailure, TOKEN_MARGIN,
 };

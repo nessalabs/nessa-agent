@@ -1,7 +1,9 @@
 import type { RpcRequester } from "../ports/session-port.js"
-import { bounds, ProductMethod } from "../generated/product.js"
+import { ProductMethod } from "../generated/product.js"
 import type {
+  TerminalListResult,
   TerminalOpenParams,
+  TerminalOpenResult,
   TerminalResumeSettings,
   TerminalResumeState,
   TerminalSummary,
@@ -62,22 +64,12 @@ export function createTerminalApi(port: RpcRequester): TerminalApi {
     await session.request(method, params)
   }
   return {
-    open: async (params) => {
-      const answer = await session.request(ProductMethod.TerminalOpen, params)
-      if (!isRecord(answer) || !isSummary(answer.terminal))
-        throw new Error("Invalid terminal open response")
-      return answer.terminal
-    },
-    list: async () => {
-      const answer = await session.request(ProductMethod.TerminalList, {})
-      if (
-        !isRecord(answer) ||
-        !Array.isArray(answer.terminals) ||
-        !answer.terminals.every(isSummary)
-      )
-        throw new Error("Invalid terminal list response")
-      return answer.terminals
-    },
+    open: async (params) =>
+      ((await session.request(ProductMethod.TerminalOpen, params)) as TerminalOpenResult)
+        .terminal,
+    list: async () =>
+      ((await session.request(ProductMethod.TerminalList, {})) as TerminalListResult)
+        .terminals,
     attach: (params) => done(ProductMethod.TerminalAttach, params),
     focus: (params) => done(ProductMethod.TerminalFocus, params),
     fit: (params) => done(ProductMethod.TerminalFit, params),
@@ -99,145 +91,24 @@ export function createTerminalApi(port: RpcRequester): TerminalApi {
     rename: (terminalId, title) =>
       done(ProductMethod.TerminalRename, { terminalId, title }),
     resumeSettings: async () =>
-      resumeState(await session.request(ProductMethod.TerminalResumeSettings, {})),
+      (await session.request(
+        ProductMethod.TerminalResumeSettings,
+        {},
+      )) as TerminalResumeState,
     setResumeSettings: async (settings) =>
-      resumeState(
-        await session.request(ProductMethod.TerminalSetResumeSettings, settings),
-      ),
+      (await session.request(
+        ProductMethod.TerminalSetResumeSettings,
+        settings,
+      )) as TerminalResumeState,
     forgetSaved: async (terminalId) =>
-      resumeState(
-        await session.request(ProductMethod.TerminalForgetSaved, { terminalId }),
-      ),
+      (await session.request(ProductMethod.TerminalForgetSaved, {
+        terminalId,
+      })) as TerminalResumeState,
   }
-}
-
-function resumeState(answer: unknown): TerminalResumeState {
-  if (
-    !isRecord(answer) ||
-    !isRecord(answer.settings) ||
-    typeof answer.settings.enabled !== "boolean" ||
-    !Array.isArray(answer.settings.rules) ||
-    !answer.settings.rules.every(isRule) ||
-    !Array.isArray(answer.saved) ||
-    !answer.saved.every(isSavedProgram)
-  )
-    throw new Error("Invalid terminal resume settings response")
-  if (answer.more && answer.saved.length !== bounds.maxSavedTerminalPrograms)
-    throw new Error(
-      "Invalid terminal resume settings response: short page marked as truncated",
-    )
-  return answer as unknown as TerminalResumeState
-}
-
-function isRule(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    typeof value.program === "string" &&
-    (value.action === "allow" || value.action === "never") &&
-    (value.folder === undefined || typeof value.folder === "string") &&
-    (value.args === undefined ||
-      (Array.isArray(value.args) && value.args.every((arg) => typeof arg === "string")))
-  )
-}
-
-function isSavedProgram(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    typeof value.terminalId === "string" &&
-    typeof value.title === "string" &&
-    typeof value.command === "string" &&
-    (value.folder === undefined || typeof value.folder === "string") &&
-    typeof value.savedAtMs === "number" &&
-    typeof value.comesBack === "boolean" &&
-    typeof value.open === "boolean"
-  )
 }
 
 function base64(bytes: Uint8Array): string {
   let binary = ""
   for (const byte of bytes) binary += String.fromCharCode(byte)
   return btoa(binary)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-}
-
-const programStates = new Set(["idle", "working", "done", "blocked", "error"])
-const blockedKinds = new Set(["permission", "question", "auth"])
-
-function isProgramStatus(value: unknown): boolean {
-  if (
-    !isRecord(value) ||
-    typeof value.state !== "string" ||
-    !programStates.has(value.state) ||
-    typeof value.updatedAtMs !== "number" ||
-    !Number.isSafeInteger(value.updatedAtMs) ||
-    value.updatedAtMs < 0
-  ) {
-    return false
-  }
-  if (value.kind !== undefined) {
-    if (
-      value.state !== "blocked" ||
-      typeof value.kind !== "string" ||
-      !blockedKinds.has(value.kind)
-    ) {
-      return false
-    }
-  }
-  if (value.progress !== undefined) {
-    if (
-      (value.state !== "working" && value.state !== "blocked") ||
-      typeof value.progress !== "number" ||
-      !Number.isInteger(value.progress) ||
-      value.progress < 0 ||
-      value.progress > 100
-    ) {
-      return false
-    }
-  }
-  if (
-    value.app !== undefined &&
-    (typeof value.app !== "string" || value.app.length < 1 || value.app.length > 32)
-  ) {
-    return false
-  }
-  if (
-    value.title !== undefined &&
-    (typeof value.title !== "string" || value.title.length < 1)
-  ) {
-    return false
-  }
-  if (
-    value.msg !== undefined &&
-    (typeof value.msg !== "string" || value.msg.length < 1)
-  ) {
-    return false
-  }
-  return true
-}
-
-/** A summary the window can rely on: the fields it reads are there and typed. */
-export function isSummary(value: unknown): value is TerminalSummary {
-  return (
-    isRecord(value) &&
-    typeof value.terminalId === "string" &&
-    typeof value.title === "string" &&
-    (value.kind === "shell" || value.kind === "run") &&
-    typeof value.requestId === "string" &&
-    typeof value.folder === "string" &&
-    typeof value.shell === "string" &&
-    typeof value.runsOn === "string" &&
-    value.runsOn.length > 0 &&
-    typeof value.startedAtMs === "number" &&
-    (value.state === "running" || value.state === "exited") &&
-    (value.channelId === undefined || typeof value.channelId === "string") &&
-    (value.conversationId === undefined || typeof value.conversationId === "string") &&
-    (value.exitStatus === undefined || typeof value.exitStatus === "number") &&
-    (value.endedAtMs === undefined || typeof value.endedAtMs === "number") &&
-    (value.programStatus === undefined || isProgramStatus(value.programStatus)) &&
-    (value.resumeCommand === undefined || typeof value.resumeCommand === "string") &&
-    (value.resumedAtMs === undefined || typeof value.resumedAtMs === "number")
-  )
 }

@@ -145,7 +145,7 @@ export async function openScriptedGatewayPage(
   })
 
   let subscriptions = 1_000_000
-  const { checkedAnswer, checkedEvent, productMethodResults } = await loadProductShapes()
+  const { fittingAnswer, checkedEvent, productMethodResults } = await loadProductShapes()
   const unknown = (options.methods ?? []).filter(
     (method) => !Object.hasOwn(productMethodResults, method),
   )
@@ -175,7 +175,7 @@ export async function openScriptedGatewayPage(
 
       const answer = (id: string, method: string, response: RpcResponse) => {
         try {
-          if (response.ok) checkedAnswer(method, response.payload)
+          if (response.ok) fittingAnswer(method, response.payload)
         } catch (error) {
           wireMistake(error)
           return

@@ -1,6 +1,11 @@
 use super::*;
+use crate::product::library_door::tests::with_folders_area;
 
 pub(super) async fn library() -> SubscriptionFixture {
+    without_folders().await.with_folders()
+}
+
+async fn without_folders() -> SubscriptionFixture {
     let fixture = SubscriptionFixture::new().await;
     crate::conversation_test_support::bind_memory_artifacts(&fixture.service);
     let allowed = nessa_types::permissions::person_and(&[]);
@@ -9,6 +14,11 @@ pub(super) async fn library() -> SubscriptionFixture {
 }
 
 impl SubscriptionFixture {
+    fn with_folders(mut self) -> Self {
+        self.state = with_folders_area(self.state.clone());
+        self
+    }
+
     pub(super) async fn carried_out(&self, method: &str, params: Value) -> Value {
         let answer = self.call(method, params).await;
         assert_eq!(answer["ok"], true, "{method}: {answer}");
@@ -63,4 +73,50 @@ async fn spec_artstore_028_a_chats_follower_hears_a_rename_and_a_move() {
     fixture.carried_out("folder.delete", emptied).await;
     assert_eq!(heard(&mut client).await["kind"], "moved");
     client.close().await;
+}
+
+fn folder_asks(folder: &Value) -> [(&'static str, Value); 5] {
+    [
+        ("folder.list", json!({})),
+        (
+            "folder.create",
+            json!({"requestId": "make", "name": "Mine", "place": {}}),
+        ),
+        (
+            "folder.rename",
+            json!({"requestId": "name", "folderId": folder, "expectedName": "Trips", "name": "Mine"}),
+        ),
+        (
+            "folder.move",
+            json!({"requestId": "move", "folderId": folder, "place": {}}),
+        ),
+        (
+            "folder.delete",
+            json!({"requestId": "drop", "folderId": folder}),
+        ),
+    ]
+}
+
+#[tokio::test]
+async fn spec_workarea_007_a_paired_device_reaches_no_folder_through_the_real_gate() {
+    let mut fixture = without_folders().await;
+    let unset = fixture.state.clone();
+    fixture = fixture.with_folders();
+    let made = json!({"requestId": "folder", "name": "Trips", "place": {}});
+    let folder = fixture.carried_out("folder.create", made).await["folder"]["folderId"].clone();
+    let before = fixture.carried_out("folder.list", json!({})).await;
+    let owners = fixture.state.clone();
+    for (active, code) in [(true, "forbidden"), (false, "unauthorized")] {
+        fixture.state = unset.clone();
+        fixture = fixture.with_devices(this_device(active)).with_folders();
+        for (method, params) in folder_asks(&folder) {
+            let answer = fixture.call(method, params).await;
+            assert_eq!(answer["error"]["code"], code, "{method}: {answer}");
+            assert_eq!(answer["error"]["applied"], "no", "{method}: {answer}");
+        }
+    }
+    fixture.state = owners;
+    let after = fixture.carried_out("folder.list", json!({})).await;
+    assert_eq!(after, before);
+    assert_eq!(after["folders"].as_array().unwrap().len(), 1);
 }

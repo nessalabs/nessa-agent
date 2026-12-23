@@ -28,9 +28,8 @@ use futures_util::stream::{FuturesUnordered, SplitSink};
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use nessa_auth::application::authorization::AuthorizeAction;
 use nessa_auth::application::credential_admin::{
-    CredentialAdminError, CredentialIssuePurpose, CredentialListing, IssueCredentialOutcome,
-    IssueCredentialRequest, IssueWindowRequest, ListCredentialsRequest, RevokeCredentialOutcome,
-    RevokeCredentialRequest,
+    CredentialAdminError, CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest,
+    IssueWindowRequest, ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
 };
 use nessa_auth::application::dto::{
     CredentialGrantDto, CredentialMetadataDto, MembershipStateDto, ResourceDto,
@@ -3531,74 +3530,6 @@ fn dispatch_authorized<'a>(
         ProductMethod::VisitorStatement => {
             Box::pin(async move { super::visitor::handle_vouch(state, session, true, frame).await })
         }
-        ProductMethod::EnterpriseStatus => {
-            Box::pin(async move { super::enterprise::status(state, session, frame).await })
-        }
-        ProductMethod::EnterpriseLeave => {
-            Box::pin(async move { super::enterprise::leave(state, session, frame).await })
-        }
-        ProductMethod::EnterpriseInspectInvite => {
-            Box::pin(async move { super::enterprise::inspect_invite(state, session, frame).await })
-        }
-        ProductMethod::EnterpriseJoin => {
-            Box::pin(async move { super::enterprise::join(state, session, frame).await })
-        }
-        ProductMethod::EnterpriseRepin => {
-            Box::pin(async move { super::enterprise::repin(state, session, frame).await })
-        }
-        ProductMethod::EnterpriseInvites => {
-            Box::pin(async move { super::enterprise::invites(state, session, frame).await })
-        }
-        ProductMethod::EnterprisePrepareAdmin => {
-            Box::pin(async move { super::enterprise::prepare_admin(state, session, frame).await })
-        }
-        ProductMethod::EnterpriseInvite => {
-            Box::pin(async move { super::enterprise::invite(state, session, frame).await })
-        }
-        ProductMethod::EnterpriseWithdrawInvite => {
-            Box::pin(async move { super::enterprise::withdraw_invite(state, session, frame).await })
-        }
-        ProductMethod::EnterpriseRemoveOrg => {
-            Box::pin(async move { super::enterprise::remove_org(state, session, frame).await })
-        }
-        ProductMethod::EnterpriseSetPolicy => {
-            Box::pin(async move { super::enterprise::set_policy(state, session, frame).await })
-        }
-        ProductMethod::EnterpriseSetIdentity => {
-            Box::pin(async move { super::enterprise::set_identity(state, session, frame).await })
-        }
-        ProductMethod::EnterpriseAdminsSet => {
-            Box::pin(async move { super::enterprise::admins_set(state, session, frame).await })
-        }
-        ProductMethod::EnterprisePersonRename => {
-            Box::pin(async move { super::enterprise::person_rename(state, session, frame).await })
-        }
-        ProductMethod::EnterprisePersonSuspend => {
-            Box::pin(async move { super::enterprise::person_suspend(state, session, frame).await })
-        }
-        ProductMethod::EnterprisePersonRemove => {
-            Box::pin(async move { super::enterprise::person_remove(state, session, frame).await })
-        }
-        ProductMethod::EnterprisePersonRestore => {
-            Box::pin(async move { super::enterprise::person_restore(state, session, frame).await })
-        }
-        ProductMethod::EnterprisePeople => {
-            Box::pin(async move { super::enterprise::people(state, session, frame).await })
-        }
-        ProductMethod::OrgPolicyGet => {
-            Box::pin(async move { super::enterprise::rule(state, session, frame).await })
-        }
-        ProductMethod::OrgPolicySet => {
-            Box::pin(async move { super::enterprise::set_rule(state, session, frame).await })
-        }
-        ProductMethod::DirectorySearch => {
-            Box::pin(
-                async move { super::enterprise::directory_search(state, session, frame).await },
-            )
-        }
-        ProductMethod::DirectoryTeams => {
-            Box::pin(async move { super::enterprise::directory_teams(state, session, frame).await })
-        }
         ProductMethod::OrgLink
         | ProductMethod::OrgUnlink
         | ProductMethod::OrgLinkStatus
@@ -3862,13 +3793,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ArtifactLink
         | ProductMethod::ArtifactUnlink => {
             Box::pin(async move { super::artifacts::dispatch(state, session, frame).await })
-        }
-        ProductMethod::FolderList
-        | ProductMethod::FolderCreate
-        | ProductMethod::FolderRename
-        | ProductMethod::FolderMove
-        | ProductMethod::FolderDelete => {
-            Box::pin(async move { super::folders::dispatch(state, session, frame).await })
         }
         ProductMethod::DocJoin
         | ProductMethod::DocPart
@@ -4839,8 +4763,7 @@ mod tests {
     use conversation_support::MemoryRepository;
     use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
     use nessa_auth::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator;
-    use nessa_auth::application::credential_admin::CredentialAdmin;
-    use nessa_auth::application::dto::CredentialMetadataDto;
+    use nessa_auth::application::credential_admin::{CredentialAdmin, CredentialListing};
     use nessa_auth::application::org_offers::{
         GatewayRegistration, GuestAdmission, GuestStatementSeal, OfferPolicyEvaluator,
         OfferRefusal, OfferRequest, OrgOffers, Reaching, SealedStatement, ShareOffer,

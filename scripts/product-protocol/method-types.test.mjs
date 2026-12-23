@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
-import { errorEnumByMethod } from "./method-errors.mjs"
+import { errorEnumsByMethod } from "./method-errors.mjs"
 import {
   methodTypeName,
   rustMethodTypes,
@@ -82,6 +82,7 @@ test("[CONTRACT-001|test|one-of-several-answers] several answers become one unta
     sharedEnums: new Set(),
     externalTypes: { Two: "other::Two" },
     errorTable: {},
+    errorDetails: {},
   })
   assert.match(
     rust,
@@ -126,25 +127,40 @@ const enums = { AErrorCode: { enum: ["a"] }, BErrorCode: { enum: ["b"] }, Shape:
 
 test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names the errors", () => {
   assert.deepEqual(
-    errorEnumByMethod(["a.x", "a.y", "ab.z"], enums, {
+    errorEnumsByMethod(["a.x", "a.y", "ab.z"], enums, {
       AErrorCode: ["a."],
       BErrorCode: ["a.y"],
     }),
-    { "a.x": "AErrorCode", "a.y": "BErrorCode", "ab.z": null },
+    { "a.x": ["AErrorCode"], "a.y": ["BErrorCode"], "ab.z": [] },
   )
-  const expected = errorEnumByMethod(names, $defs)
+  const several = { AErrorCode: ["a.x"], BErrorCode: ["a.x"] }
+  assert.deepEqual(errorEnumsByMethod(["a.x"], enums, several), {
+    "a.x": ["AErrorCode", "BErrorCode"],
+  })
+  const unlisted = () =>
+    rustMethodTypes({
+      methods: { "a.x": { params: null, result: null, lane: "requests", grant: null } },
+      facts: { "a.x": { changes: false } },
+      defs: enums,
+      sharedEnums: new Set(),
+      externalTypes: {},
+      errorTable: several,
+      errorDetails: {},
+    })
+  assert.throws(unlisted, /several enums, so list its errors/)
+  const expected = errorEnumsByMethod(names, $defs)
   for (const { name, error } of published.filter((method) => !facts[method.name].errors))
-    assert.equal(error.split("::").at(-1), expected[name] ?? "UnlistedCode", name)
-  assert.equal(expected["group.rename"], "GroupErrorCode")
-  assert.equal(expected["org.policy.set"], "OrgPolicyErrorCode")
-  assert.equal(expected["apps.install"], "AppsErrorCode")
-  assert.equal(expected["issue.create"], "IssueErrorCode")
-  assert.equal(expected["issue.page"], null)
-  assert.equal(expected["apps.trusted"], null)
-  assert.equal(expected["boat.save"], null)
+    assert.equal(error.split("::").at(-1), expected[name][0] ?? "UnlistedCode", name)
+  assert.deepEqual(expected["group.rename"], ["GroupErrorCode"])
+  assert.deepEqual(expected["org.policy.set"], ["OrgPolicyErrorCode"])
+  assert.deepEqual(expected["apps.install"], ["AppsErrorCode"])
+  assert.deepEqual(expected["issue.create"], ["IssueErrorCode"])
+  assert.deepEqual(expected["issue.page"], [])
+  assert.deepEqual(expected["apps.trusted"], [])
+  assert.deepEqual(expected["boat.save"], [])
 })
 
-const UNLISTED_METHODS = 179
+const UNLISTED_METHODS = 161
 
 test("[CONTRACT-010|test|no-enum-is-lost] a method keeps the error type it has", () => {
   const unlisted = published.filter(({ error }) => error === "UnlistedCode").length
@@ -161,11 +177,11 @@ test("[CONTRACT-010|test|no-enum-is-lost] a method keeps the error type it has",
 
 test("[CONTRACT-008|test|a-stale-entry-is-refused] an entry must name an enum and a method", () => {
   const refuses = (table, reason) =>
-    assert.throws(() => errorEnumByMethod(["a.x"], enums, table), reason)
+    assert.throws(() => errorEnumsByMethod(["a.x"], enums, table), reason)
   refuses({ Gone: ["a.x"] }, /not an enum/)
   refuses({ Shape: ["a.x"] }, /not an enum/)
   refuses({ AErrorCode: ["b."] }, /covers no manifest method/)
-  refuses({ AErrorCode: ["a.x"], BErrorCode: ["a.x"] }, /twice/)
+  refuses({ AErrorCode: ["a.x", "a.x"] }, /twice/)
 })
 
 test("[CONTRACT-004|test|todays-spelling] the client lists each spelling once", () => {

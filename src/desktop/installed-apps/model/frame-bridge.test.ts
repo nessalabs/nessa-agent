@@ -24,6 +24,9 @@ interface World {
   readonly commandStray: boolean
   readonly commandMissed: boolean
   readonly appliedWrong: boolean
+  readonly givenUp: readonly string[]
+  readonly givenUpSent: boolean
+  readonly lost: boolean
 }
 
 const limits: BridgeLimits = { calls: 2, bytes: 45 }
@@ -45,6 +48,9 @@ const start: World = {
   commandStray: false,
   commandMissed: false,
   appliedWrong: false,
+  givenUp: [],
+  givenUpSent: false,
+  lost: false,
 }
 
 function events(world: World): readonly BridgeEvent[] {
@@ -76,6 +82,11 @@ function events(world: World): readonly BridgeEvent[] {
       method: "issue.create",
       params: large,
     },
+    ...[bridge.document, bridge.document - 1]
+      .filter((document) => document >= 0)
+      .flatMap((document) =>
+        [1, 2].map((id) => ({ type: "callForgotten" as const, document, id })),
+      ),
     { type: "sessionOpened" },
     { type: "sessionRefused", ended: false },
     { type: "sessionRefused", ended: true },
@@ -133,6 +144,16 @@ function advance(step: Step) {
         effect.kind === "command",
     )
     const left = event.type === "documentLeft"
+    const named =
+      event.type === "callForgotten" || event.type === "frameCall"
+        ? `${event.document}:${String(event.id)}`
+        : undefined
+    const kept = left ? [] : world.givenUp.filter((key) => key !== named)
+    const givenUp =
+      event.type === "callForgotten" &&
+      named !== undefined &&
+      (world.givenUp.includes(named) ||
+        before.waiting.some((call) => `${call.document}:${String(call.id)}` === named))
     const listened =
       !left &&
       (world.listened ||
@@ -184,6 +205,25 @@ function advance(step: Step) {
         (listened &&
           commands.length === 0 &&
           (event.type === "commandWaiting" || !world.listened)),
+      givenUp: givenUp ? [...kept, named].sort() : kept,
+      givenUpSent:
+        world.givenUpSent ||
+        sends.some(({ call }) => kept.includes(`${call.document}:${String(call.id)}`)),
+      lost:
+        world.lost ||
+        [...before.waiting, ...before.sent].some((call) => {
+          const key = `${call.document}:${String(call.id)}`
+          const wasSent = before.sent.includes(call)
+          return (
+            call.document === before.document &&
+            ![...bridge.waiting, ...bridge.sent].some(
+              (each) => `${each.document}:${String(each.id)}` === key,
+            ) &&
+            !keys.includes(key) &&
+            !(left && !wasSent) &&
+            !(event.type === "callForgotten" && named === key && !wasSent)
+          )
+        }),
       appliedWrong:
         world.appliedWrong ||
         posts.some(({ document, id, answer }) => {
@@ -205,6 +245,14 @@ const invariants = [
   {
     name: "OnlyACallThatWasSentMayHaveHappened",
     check: (world: World) => !world.appliedWrong,
+  },
+  {
+    name: "ACallGivenUpBeforeItWasSentIsNeverSent",
+    check: (world: World) => !world.givenUpSent,
+  },
+  {
+    name: "ACallLeavesOnlyAnsweredGivenUpOrWithItsDocument",
+    check: (world: World) => !world.lost,
   },
   { name: "AnsweredOnlyWhenOwed", check: (world: World) => !world.doubleAnswer },
   {
@@ -363,6 +411,48 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015, APPPANE-005)", () =>
           ),
         ]
       },
+    ]),
+    [
+      "a call given up while it waits is kept",
+      "ACallGivenUpBeforeItWasSentIsNeverSent",
+      (state, event) =>
+        event.type === "callForgotten" ? [state, []] : bridgeStep(state, event),
+    ],
+    ...(
+      [
+        [
+          "giving one call up drops every waiting call",
+          (state) => ({ ...state, waiting: [] }),
+        ],
+        [
+          "a sent call is given up",
+          (state, { id }) => ({
+            ...state,
+            waiting: state.waiting.filter((call) => call.id !== id),
+            sent: state.sent.filter((call) => call.id !== id),
+          }),
+        ],
+        [
+          "a document that has gone gives up the live one's call",
+          (state, { id }) => ({
+            ...state,
+            waiting: state.waiting.filter((call) => call.id !== id),
+          }),
+        ],
+      ] satisfies [
+        string,
+        (
+          state: BridgeState,
+          event: Extract<BridgeEvent, { type: "callForgotten" }>,
+        ) => BridgeState,
+      ][]
+    ).map(([says, forget]): [string, string, Step] => [
+      says,
+      "ACallLeavesOnlyAnsweredGivenUpOrWithItsDocument",
+      (state, event) =>
+        event.type === "callForgotten"
+          ? [forget(state, event), []]
+          : bridgeStep(state, event),
     ]),
     [
       "calls are held past the count",

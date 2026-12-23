@@ -1,4 +1,4 @@
-use super::fate::{Applied, Cause, Fate, Fault, Faults, Outcome, Sent, Step};
+use super::fate::{Applied, Cause, Fate, Fault, Faults, Outcome, Owing, Sent, Step};
 
 fn sent() -> Sent {
     match kani::any::<u8>() % 3 {
@@ -129,7 +129,9 @@ fn proof_embed_014_later_messages_and_live_turns_only_take_away() {
     let fate = valid();
     let alone = fate.owing(false, false);
     let judged = fate.owing(kani::any(), kani::any());
-    assert!(judged.is_none() || judged == alone);
+    let given_up = judged == Some(Owing::Ending) && !fate.is_ended();
+    assert!(judged.is_none() || judged == alone || (given_up && alone.is_some()));
+    kani::cover!(judged != alone && given_up);
     kani::cover!(judged.is_some());
     kani::cover!(alone.is_some() && judged.is_none());
 }
@@ -147,4 +149,23 @@ fn proof_embed_013_a_fault_only_takes_the_retry_away() {
     assert!(!before.is_limit() || after.is_limit());
     assert!(fault.counts || after.can_be_retried() == before.can_be_retried());
     kani::cover!(before.can_be_retried() && !after.can_be_retried());
+}
+
+#[kani::proof]
+fn proof_embed_017_a_message_without_an_ending_is_owed_at_least_that() {
+    let fate = valid();
+    kani::assume(fate.never_settled());
+    let superseded = kani::any();
+    assert!(fate.owing(superseded, false).is_some());
+    kani::cover!(superseded && fate.owing(superseded, false) == Some(Owing::Ending));
+}
+
+#[kani::proof]
+fn proof_embed_018_a_finished_turn_is_never_resumed() {
+    let mut fate = valid();
+    kani::assume(fate.is_finished());
+    let owing = fate.owing(kani::any(), kani::any());
+    assert!(!matches!(owing, Some(Owing::Resume { .. })));
+    assert!(fate.resume(kani::any()).is_err());
+    kani::cover!(owing == Some(Owing::Finish));
 }
