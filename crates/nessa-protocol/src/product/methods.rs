@@ -30,6 +30,11 @@ impl ErrorCode for dto::AppsErrorCode {
         self.as_str()
     }
 }
+impl ErrorCode for outcomes::ConversationErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 impl ErrorCode for dto::AgentRuntimeCommandErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
@@ -817,6 +822,336 @@ pub enum FollowsStopError {}
 impl ErrorCode for FollowsStopError {
     fn code(&self) -> &'static str {
         match *self {}
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpCallToolError {
+    ConversationNotFound,
+    ConversationDeleted,
+    ConversationStorageUnavailable,
+    ConversationStateUnreadable,
+    ConversationConfigurationChanged,
+    ConversationCapacity,
+    ConversationClosed,
+    AuditUnavailable,
+    ApprovalModeUncertain,
+    ApprovalRequestConflict,
+    AgentUnsupported,
+    AgentNotConfigured,
+    AgentUnavailable,
+    AgentStartupDeadline,
+    AgentSignInRequired,
+    AgentExited,
+    AgentOperationFailed,
+    ContextNotRestored,
+    ModelUnavailable,
+    SandboxUnavailable,
+    EnvironmentNotConfigured,
+    EnvironmentUnavailable,
+    McpAppUnknown,
+    McpServerMismatch,
+    McpCancelled,
+    McpToolNotForApp,
+    McpRequestTooLarge,
+    McpApprovalDenied,
+    McpApprovalExpired,
+    McpSessionUnavailable,
+    McpTimedOut,
+    McpResultTooLarge,
+    McpUnreachable,
+    McpUnauthorized,
+    McpInsufficientScope,
+    McpRemoteError(Option<dto::McpRemoteErrorDetails>),
+}
+impl ErrorCode for McpCallToolError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::ConversationStateUnreadable => "conversation_state_unreadable",
+            Self::ConversationConfigurationChanged => "conversation_configuration_changed",
+            Self::ConversationCapacity => "conversation_capacity",
+            Self::ConversationClosed => "conversation_closed",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::ApprovalModeUncertain => "approval_mode_uncertain",
+            Self::ApprovalRequestConflict => "approval_request_conflict",
+            Self::AgentUnsupported => "agent_unsupported",
+            Self::AgentNotConfigured => "agent_not_configured",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::AgentStartupDeadline => "agent_startup_deadline",
+            Self::AgentSignInRequired => "agent_sign_in_required",
+            Self::AgentExited => "agent_exited",
+            Self::AgentOperationFailed => "agent_operation_failed",
+            Self::ContextNotRestored => "context_not_restored",
+            Self::ModelUnavailable => "model_unavailable",
+            Self::SandboxUnavailable => "sandbox_unavailable",
+            Self::EnvironmentNotConfigured => "environment_not_configured",
+            Self::EnvironmentUnavailable => "environment_unavailable",
+            Self::McpAppUnknown => "mcp_app_unknown",
+            Self::McpServerMismatch => "mcp_server_mismatch",
+            Self::McpCancelled => "mcp_cancelled",
+            Self::McpToolNotForApp => "mcp_tool_not_for_app",
+            Self::McpRequestTooLarge => "mcp_request_too_large",
+            Self::McpApprovalDenied => "mcp_approval_denied",
+            Self::McpApprovalExpired => "mcp_approval_expired",
+            Self::McpSessionUnavailable => "mcp_session_unavailable",
+            Self::McpTimedOut => "mcp_timed_out",
+            Self::McpResultTooLarge => "mcp_result_too_large",
+            Self::McpUnreachable => "mcp_unreachable",
+            Self::McpUnauthorized => "mcp_unauthorized",
+            Self::McpInsufficientScope => "mcp_insufficient_scope",
+            Self::McpRemoteError(_) => "mcp_remote_error",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::McpRemoteError(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpReadResourceError {
+    ConversationNotFound,
+    ConversationDeleted,
+    ConversationStorageUnavailable,
+    ConversationStateUnreadable,
+    ConversationConfigurationChanged,
+    ConversationCapacity,
+    ConversationClosed,
+    AuditUnavailable,
+    ApprovalModeUncertain,
+    ApprovalRequestConflict,
+    AgentUnsupported,
+    AgentNotConfigured,
+    AgentUnavailable,
+    AgentStartupDeadline,
+    AgentSignInRequired,
+    AgentExited,
+    AgentOperationFailed,
+    ContextNotRestored,
+    ModelUnavailable,
+    SandboxUnavailable,
+    EnvironmentNotConfigured,
+    EnvironmentUnavailable,
+    McpAppUnknown,
+    McpServerMismatch,
+    McpCancelled,
+    McpSessionUnavailable,
+    McpTimedOut,
+    McpResultTooLarge,
+    McpUnreachable,
+    McpUnauthorized,
+    McpInsufficientScope,
+    McpRemoteError(Option<dto::McpRemoteErrorDetails>),
+}
+impl ErrorCode for McpReadResourceError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::ConversationStateUnreadable => "conversation_state_unreadable",
+            Self::ConversationConfigurationChanged => "conversation_configuration_changed",
+            Self::ConversationCapacity => "conversation_capacity",
+            Self::ConversationClosed => "conversation_closed",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::ApprovalModeUncertain => "approval_mode_uncertain",
+            Self::ApprovalRequestConflict => "approval_request_conflict",
+            Self::AgentUnsupported => "agent_unsupported",
+            Self::AgentNotConfigured => "agent_not_configured",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::AgentStartupDeadline => "agent_startup_deadline",
+            Self::AgentSignInRequired => "agent_sign_in_required",
+            Self::AgentExited => "agent_exited",
+            Self::AgentOperationFailed => "agent_operation_failed",
+            Self::ContextNotRestored => "context_not_restored",
+            Self::ModelUnavailable => "model_unavailable",
+            Self::SandboxUnavailable => "sandbox_unavailable",
+            Self::EnvironmentNotConfigured => "environment_not_configured",
+            Self::EnvironmentUnavailable => "environment_unavailable",
+            Self::McpAppUnknown => "mcp_app_unknown",
+            Self::McpServerMismatch => "mcp_server_mismatch",
+            Self::McpCancelled => "mcp_cancelled",
+            Self::McpSessionUnavailable => "mcp_session_unavailable",
+            Self::McpTimedOut => "mcp_timed_out",
+            Self::McpResultTooLarge => "mcp_result_too_large",
+            Self::McpUnreachable => "mcp_unreachable",
+            Self::McpUnauthorized => "mcp_unauthorized",
+            Self::McpInsufficientScope => "mcp_insufficient_scope",
+            Self::McpRemoteError(_) => "mcp_remote_error",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::McpRemoteError(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpReleaseAppError {
+    ConversationNotFound,
+    ConversationDeleted,
+    ConversationStorageUnavailable,
+}
+impl ErrorCode for McpReleaseAppError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpSendMessageError {
+    ConversationNotFound,
+    ConversationDeleted,
+    ConversationStorageUnavailable,
+    ConversationStateUnreadable,
+    ConversationConfigurationChanged,
+    ConversationCapacity,
+    ConversationClosed,
+    AuditUnavailable,
+    ApprovalModeUncertain,
+    ApprovalRequestConflict,
+    AgentUnsupported,
+    AgentNotConfigured,
+    AgentUnavailable,
+    AgentStartupDeadline,
+    AgentSignInRequired,
+    AgentExited,
+    AgentOperationFailed,
+    ContextNotRestored,
+    ModelUnavailable,
+    SandboxUnavailable,
+    EnvironmentNotConfigured,
+    EnvironmentUnavailable,
+    McpAppUnknown,
+    McpServerMismatch,
+    McpCancelled,
+    McpRequestTooLarge,
+    McpApprovalDenied,
+    McpApprovalExpired,
+    TurnRunning,
+    SubmissionConflict,
+    SubmissionUnresolved,
+    ModelNotOfferedByProvider,
+    ProfileRequired,
+    ProfileNotUsable,
+    ModelAccountMissing,
+    AppLimitReached,
+    Revoked,
+}
+impl ErrorCode for McpSendMessageError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::ConversationStateUnreadable => "conversation_state_unreadable",
+            Self::ConversationConfigurationChanged => "conversation_configuration_changed",
+            Self::ConversationCapacity => "conversation_capacity",
+            Self::ConversationClosed => "conversation_closed",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::ApprovalModeUncertain => "approval_mode_uncertain",
+            Self::ApprovalRequestConflict => "approval_request_conflict",
+            Self::AgentUnsupported => "agent_unsupported",
+            Self::AgentNotConfigured => "agent_not_configured",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::AgentStartupDeadline => "agent_startup_deadline",
+            Self::AgentSignInRequired => "agent_sign_in_required",
+            Self::AgentExited => "agent_exited",
+            Self::AgentOperationFailed => "agent_operation_failed",
+            Self::ContextNotRestored => "context_not_restored",
+            Self::ModelUnavailable => "model_unavailable",
+            Self::SandboxUnavailable => "sandbox_unavailable",
+            Self::EnvironmentNotConfigured => "environment_not_configured",
+            Self::EnvironmentUnavailable => "environment_unavailable",
+            Self::McpAppUnknown => "mcp_app_unknown",
+            Self::McpServerMismatch => "mcp_server_mismatch",
+            Self::McpCancelled => "mcp_cancelled",
+            Self::McpRequestTooLarge => "mcp_request_too_large",
+            Self::McpApprovalDenied => "mcp_approval_denied",
+            Self::McpApprovalExpired => "mcp_approval_expired",
+            Self::TurnRunning => "turn_running",
+            Self::SubmissionConflict => "submission_conflict",
+            Self::SubmissionUnresolved => "submission_unresolved",
+            Self::ModelNotOfferedByProvider => "model_not_offered_by_provider",
+            Self::ProfileRequired => "profile_required",
+            Self::ProfileNotUsable => "profile_not_usable",
+            Self::ModelAccountMissing => "model_account_missing",
+            Self::AppLimitReached => "app_limit_reached",
+            Self::Revoked => "revoked",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpUpdateModelContextError {
+    ConversationNotFound,
+    ConversationDeleted,
+    ConversationStorageUnavailable,
+    ConversationStateUnreadable,
+    ConversationConfigurationChanged,
+    ConversationCapacity,
+    ConversationClosed,
+    AuditUnavailable,
+    ApprovalModeUncertain,
+    ApprovalRequestConflict,
+    AgentUnsupported,
+    AgentNotConfigured,
+    AgentUnavailable,
+    AgentStartupDeadline,
+    AgentSignInRequired,
+    AgentExited,
+    AgentOperationFailed,
+    ContextNotRestored,
+    ModelUnavailable,
+    SandboxUnavailable,
+    EnvironmentNotConfigured,
+    EnvironmentUnavailable,
+    McpAppUnknown,
+    McpServerMismatch,
+    McpCancelled,
+    McpRequestTooLarge,
+}
+impl ErrorCode for McpUpdateModelContextError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::ConversationStateUnreadable => "conversation_state_unreadable",
+            Self::ConversationConfigurationChanged => "conversation_configuration_changed",
+            Self::ConversationCapacity => "conversation_capacity",
+            Self::ConversationClosed => "conversation_closed",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::ApprovalModeUncertain => "approval_mode_uncertain",
+            Self::ApprovalRequestConflict => "approval_request_conflict",
+            Self::AgentUnsupported => "agent_unsupported",
+            Self::AgentNotConfigured => "agent_not_configured",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::AgentStartupDeadline => "agent_startup_deadline",
+            Self::AgentSignInRequired => "agent_sign_in_required",
+            Self::AgentExited => "agent_exited",
+            Self::AgentOperationFailed => "agent_operation_failed",
+            Self::ContextNotRestored => "context_not_restored",
+            Self::ModelUnavailable => "model_unavailable",
+            Self::SandboxUnavailable => "sandbox_unavailable",
+            Self::EnvironmentNotConfigured => "environment_not_configured",
+            Self::EnvironmentUnavailable => "environment_unavailable",
+            Self::McpAppUnknown => "mcp_app_unknown",
+            Self::McpServerMismatch => "mcp_server_mismatch",
+            Self::McpCancelled => "mcp_cancelled",
+            Self::McpRequestTooLarge => "mcp_request_too_large",
+        }
     }
 }
 
@@ -2857,7 +3192,7 @@ impl Method for ConversationSend {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(363000));
     type Params = dto::ConversationSendParams;
     type Answer = dto::ConversationReceipt;
-    type Error = UnlistedCode;
+    type Error = outcomes::ConversationErrorCode;
 }
 pub struct ConversationSteer;
 impl Method for ConversationSteer {
@@ -3660,7 +3995,7 @@ impl Method for McpCallTool {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(370000));
     type Params = dto::McpCallToolParams;
     type Answer = dto::McpCallToolResult;
-    type Error = UnlistedCode;
+    type Error = McpCallToolError;
 }
 pub struct McpReadResource;
 impl Method for McpReadResource {
@@ -3671,7 +4006,7 @@ impl Method for McpReadResource {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(370000));
     type Params = dto::McpReadResourceParams;
     type Answer = dto::McpReadResourceResult;
-    type Error = UnlistedCode;
+    type Error = McpReadResourceError;
 }
 pub struct McpReleaseApp;
 impl Method for McpReleaseApp {
@@ -3682,7 +4017,7 @@ impl Method for McpReleaseApp {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::McpReleaseAppParams;
     type Answer = dto::ConversationMutationResult;
-    type Error = UnlistedCode;
+    type Error = McpReleaseAppError;
 }
 pub struct McpSendMessage;
 impl Method for McpSendMessage {
@@ -3693,7 +4028,7 @@ impl Method for McpSendMessage {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(370000));
     type Params = dto::McpSendMessageParams;
     type Answer = dto::McpSendMessageResult;
-    type Error = UnlistedCode;
+    type Error = McpSendMessageError;
 }
 pub struct McpUpdateModelContext;
 impl Method for McpUpdateModelContext {
@@ -3704,7 +4039,7 @@ impl Method for McpUpdateModelContext {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(370000));
     type Params = dto::McpUpdateModelContextParams;
     type Answer = dto::ConversationMutationResult;
-    type Error = UnlistedCode;
+    type Error = McpUpdateModelContextError;
 }
 pub struct McpServersList;
 impl Method for McpServersList {

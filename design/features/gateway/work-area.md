@@ -77,6 +77,10 @@ owns which crate may name which.
   Required scenarios: every-method, a-lost-save, a-moving-project
 - **WORKAREA-030**: Handing an issue to a new thread starts one only when the issue can still take it, and deletes the thread when the hand-off fails, unless the issue turns out to be led by it. When it isn't known whether a thread was started, the answer says so.
   Required scenarios: stale-and-closed, refused-after-the-start, a-lost-save, a-thread-that-may-exist
+- **WORKAREA-035**: What a plugin's window asks of its own MCP server and of its chat (calling a tool, reading a resource, sending a message, giving the model context, and letting the window go) is the area's, through the port `AppCalls`. The way in ends a call when its caller leaves. A request past the schema's bounds reaches no chat.
+  Required scenarios: each-method, past-the-bounds, a-refused-caller, no-chats, the-largest-resource
+- **WORKAREA-036**: Each of these methods says why it was refused in its own codes, and whether anything may have happened, as `refused_command` in `nessa-conversation` decides. A server's own error keeps its number and its message.
+  Required scenarios: every-method, a-server-s-own-error, an-unlisted-code
 
 ## Plan
 
@@ -93,6 +97,7 @@ owns which crate may name which.
 | Handlers of `record.*` | `nessa-gateway-work/src/records.rs` | adapters |
 | Handlers of `github.*`, and their port `LiveEvents` | `nessa-gateway-work/src/github` | adapters |
 | Handlers of `folder.*`, and their port `Library` | `nessa-gateway-work/src/folders` | adapters |
+| Handlers of `mcp.*`, what a plugin's window asks, and their port `AppCalls` | `nessa-gateway-work/src/mcp_apps` | adapters |
 | Handlers of `mcpServers.*`, and their ports `StoredServers` and `SignIns` | `nessa-gateway-work/src/mcp_servers` | adapters |
 | Putting them together | `nessa-server/src/composition/installed_apps.rs` and `work_area.rs` | composition |
 
@@ -124,8 +129,9 @@ answers `unknown_method`: this gateway does not offer it. The methods of artifac
 owners: `McpServerSettings` for the list, its changes and an inspection, and
 `AuthorizationOwner` for signing in and out. An app's CSP and permissions and a
 server's own error have their wire form in
-`nessa-conversation/src/mcp_apps_wire.rs`, because the methods of MCP Apps, still
-in the gateway, need it too.
+`nessa-conversation/src/mcp_apps_wire.rs`, because the methods of a plugin's window
+need it too. How such a window is named is there as well (`named_app`): the gateway
+counts the calls of each window in its socket and reads the name the same way.
 
 The `github.*` handlers share one lock for what changes the sign-in, so a sign-out
 that waited for a connect still knows which unlock admitted it. The live events of

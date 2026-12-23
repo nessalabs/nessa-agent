@@ -72,6 +72,7 @@ export const methodErrorEnums = {
   CredentialErrorCode: ["credential.", "browser.loginCode"],
   CloudUsageErrorCode: ["nessaCloud.usage"],
   ConnectorErrorCode: ["connector.", "githubApp."],
+  ConversationErrorCode: ["conversation.send", "mcp."],
   CopiesErrorCode: ["copies."],
   DirectoryErrorCode: ["directory.search", "directory.teams"],
   DocErrorCode: ["doc."],

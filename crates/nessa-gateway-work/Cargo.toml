@@ -7,6 +7,7 @@ publish = false
 description = "The gateway's handlers for what sessions work on"
 
 [dependencies]
+nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-app-package = { path = "../nessa-app-package", features = ["disposable-store"] }
 nessa-apps-core = { path = "../nessa-apps-core" }
@@ -42,7 +43,6 @@ zeroize = "=1.9.0"
 [dev-dependencies]
 rusqlite = { version = "0.40", default-features = false, features = ["bundled"] }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
-nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }

@@ -1690,13 +1690,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ChangesGuideSet => {
             Box::pin(async move { super::changes::dispatch(state, session, frame).await })
         }
-        ProductMethod::McpCallTool
-        | ProductMethod::McpReadResource
-        | ProductMethod::McpReleaseApp
-        | ProductMethod::McpSendMessage
-        | ProductMethod::McpUpdateModelContext => {
-            Box::pin(async move { super::mcp_apps::dispatch(state, session, frame).await })
-        }
         ProductMethod::Agent37Status
         | ProductMethod::Agent37Save
         | ProductMethod::Agent37Disconnect => {

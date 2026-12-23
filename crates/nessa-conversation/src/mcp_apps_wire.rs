@@ -1,8 +1,24 @@
+use crate::application::McpAppRef;
 use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions};
-use nessa_protocol::product::generated::{McpRemoteErrorDetails, McpUiCsp, McpUiPermissions};
+use nessa_protocol::product::generated::{
+    McpAppReference, McpRemoteErrorDetails, McpUiCsp, McpUiPermissions,
+};
+use uuid::Uuid;
 
+const MAX_IDENTITY_BYTES: usize = 256;
 const MAX_REMOTE_MESSAGE_CHARS: usize = 512;
 const MAX_REMOTE_CODE: i64 = 9_007_199_254_740_991;
+
+pub fn named_app(app: McpAppReference) -> Option<McpAppRef> {
+    let is_identity = |value: &str| !value.is_empty() && value.len() <= MAX_IDENTITY_BYTES;
+    let is_mount = Uuid::try_parse(&app.instance_id)
+        .is_ok_and(|mount| mount.hyphenated().to_string() == app.instance_id);
+    (is_identity(&app.execution_id) && is_identity(&app.tool_id) && is_mount).then_some(McpAppRef {
+        execution_id: app.execution_id,
+        tool_id: app.tool_id,
+        instance_id: app.instance_id,
+    })
+}
 
 pub fn ui_csp(csp: &UiCsp) -> McpUiCsp {
     let list = |values: &[Box<str>]| values.iter().map(|value| value.to_string()).collect();
@@ -73,6 +89,46 @@ mod tests {
             remote_message("a\u{202E}b\u{2066}c\u{2028}d\u{200F}e"),
             "a b c d e"
         );
+    }
+
+    #[test]
+    fn an_app_is_named_by_bounded_identities_and_the_hosts_lowercase_uuid() {
+        const MOUNT: &str = "6f1d6c0e-8f8c-4a52-9b8e-1f6c3d2a4b5c";
+        let app = |execution: &str, tool: &str, mount: &str| {
+            named_app(McpAppReference {
+                execution_id: execution.into(),
+                tool_id: tool.into(),
+                instance_id: mount.into(),
+            })
+        };
+        assert_eq!(app("e", "t", MOUNT).unwrap().instance_id, MOUNT);
+        assert!(app(&"x".repeat(256), &"y".repeat(256), MOUNT).is_some());
+        let long = "x".repeat(257);
+        for (execution, tool, mount) in [
+            ("", "t", MOUNT),
+            ("e", "", MOUNT),
+            (&long, "t", MOUNT),
+            ("e", &long, MOUNT),
+            ("e", "t", &MOUNT.to_uppercase()),
+            ("e", "t", &MOUNT.replace('-', "")),
+            ("e", "t", &format!("{{{MOUNT}}}")),
+            ("e", "t", "not-a-mount"),
+            ("e", "t", ""),
+        ] {
+            assert_eq!(app(execution, tool, mount), None);
+        }
+        let schema: serde_json::Value = serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../protocol/product/v1.json"
+        )))
+        .unwrap();
+        let app = &schema["$defs"]["McpAppReference"]["properties"];
+        for identity in ["executionId", "toolId"] {
+            assert_eq!(
+                app[identity]["x-utf8MaxBytes"].as_u64(),
+                Some(MAX_IDENTITY_BYTES as u64)
+            );
+        }
     }
 
     #[test]

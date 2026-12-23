@@ -132,6 +132,11 @@ answered_by_areas! {
     RecordRead
     RecordWrite
     RecordDelete
+    McpCallTool
+    McpReadResource
+    McpSendMessage
+    McpUpdateModelContext
+    McpReleaseApp
     ArtifactGet
     ArtifactVersions
     ArtifactComments

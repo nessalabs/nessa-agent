@@ -13,6 +13,7 @@ use nessa_gateway_work::artifacts::{
 use nessa_gateway_work::folders::{FoldersArea, Library, LibraryDoor, ServiceLibrary};
 use nessa_gateway_work::github::{Github, GithubArea, GithubVaultAccess};
 use nessa_gateway_work::issues::{Board, Held, IssueDoor, IssuesArea, LeadRefused as NoLead};
+use nessa_gateway_work::mcp_apps::{AppCalls, McpAppsArea, ServiceAppCalls};
 use nessa_gateway_work::mcp_servers::{McpServersArea, SignIns, StoredServers};
 use nessa_gateway_work::records::RecordsArea;
 use nessa_github_access::GithubAccess;
@@ -48,6 +49,13 @@ pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Route
             .clone()
             .map(|service| Arc::new(ServiceLibrary(service)) as Arc<dyn Library>),
     };
+    let app_calls = McpAppsArea {
+        calls: product
+            .conversation
+            .service
+            .clone()
+            .map(|service| Arc::new(ServiceAppCalls(service)) as Arc<dyn AppCalls>),
+    };
     let servers = McpServersArea {
         servers: product
             .mcp
@@ -79,6 +87,7 @@ pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Route
         .routes()
         .join(artifacts.routes())
         .join(contents.routes())
+        .join(app_calls.routes())
         .join(servers.routes())
         .join(github.routes())
         .join(records.routes())
