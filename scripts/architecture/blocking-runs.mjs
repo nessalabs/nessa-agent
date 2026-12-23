@@ -5,6 +5,7 @@ const CRATES = [
   "nessa-conversation",
   "nessa-copies",
   "nessa-gateway",
+  "nessa-gateway-desk",
   "nessa-publish",
   "nessa-server",
   "nessa-shared-docs",

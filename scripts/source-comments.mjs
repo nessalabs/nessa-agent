@@ -24,6 +24,7 @@ export const cleanRust = [
   "crates/nessa-shared-docs-core/",
   "crates/nessa-github-provider/",
   "crates/nessa-server/src/composition/github_issue_provider.rs",
+  "crates/nessa-server/src/composition/host_registry.rs",
   "crates/nessa-catalog/",
   "crates/nessa-compute/",
   "crates/nessa-lambda-client/",
