@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
-import type { HealthResult, ProductSessionReady } from "@nessa/client"
+import type { HealthResult, ProductSessionReady } from "@nessa/client/internal"
 
 import { initialSessionState, type SessionState } from "../../model"
 

@@ -10,7 +10,7 @@ use nessa_agent_domain::agent_execution::executions::{ExecutionId, MessageChunk}
 use nessa_agent_domain::agent_execution::prompts::{PromptText, UserMessage};
 use nessa_agent_ports::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
 use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
-use nessa_protocol::conversation::view::{
+use nessa_session_view::view::{
     ConversationBound, ConversationEarlier, ConversationMessage, ConversationPartPosition,
     ConversationPoint, ConversationView,
 };
@@ -343,7 +343,7 @@ fn a_forks_copied_turns_come_with_the_page_that_reaches_the_start() {
 #[test]
 fn a_fork_with_no_turn_after_it_counts_what_it_leaves_out() {
     use crate::projection::bound_view_within;
-    use nessa_protocol::conversation::view::{
+    use nessa_session_view::view::{
         ConversationCarriedTurn, ConversationHandoff, ConversationHandoffKind,
     };
     let mut view = view_of(&chat(&[]));
@@ -376,7 +376,7 @@ fn a_fork_with_no_turn_after_it_counts_what_it_leaves_out() {
 #[test]
 fn a_queued_turn_that_gives_way_is_not_earlier() {
     use crate::projection::bound_view_within;
-    use nessa_protocol::conversation::view::{ConversationPending, ConversationPendingMode};
+    use nessa_session_view::view::{ConversationPending, ConversationPendingMode};
     let replies: Vec<String> = (0..3).map(|index| format!("reply {index}")).collect();
     let mut view = view_of(&chat(&replies));
     assert!(!view.earlier);

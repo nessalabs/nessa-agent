@@ -10,7 +10,7 @@ use crate::read_only_sync::application::{
 };
 use nessa_agent_ports::agent_execution::sessions::CommittedStatus;
 use nessa_projection::ViewOf;
-use nessa_protocol::conversation::view::ConversationTranscriptState;
+use nessa_session_view::view::ConversationTranscriptState;
 use nessa_sync::replication::catalogue::{CatalogueError, CatalogueProgress};
 use serde_json::{json, Value};
 use std::io::Write;

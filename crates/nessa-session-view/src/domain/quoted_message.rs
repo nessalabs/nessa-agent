@@ -110,5 +110,5 @@ impl QuotedMessage {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/conversation/quoted_message.rs"]
+#[path = "../../tests/quoted_message.rs"]
 mod tests;

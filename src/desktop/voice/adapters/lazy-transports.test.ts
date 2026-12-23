@@ -1,4 +1,4 @@
-import type { VoiceCall } from "@nessa/client"
+import type { VoiceCall } from "@nessa/client/internal"
 import { afterEach, expect, it, vi } from "vitest"
 import { TransportRefused, type RealtimeConnection } from "../application/ports"
 import { loadedOnCall } from "./lazy-transports"

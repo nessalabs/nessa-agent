@@ -25,6 +25,7 @@ required-features = ["cli"]
 name = "weak_link_measure"
 
 [dependencies]
+nessa-session-view = { path = "../nessa-session-view" }
 nessa-routing-core = { path = "../nessa-routing-core" }
 nessa-timer = { path = "../nessa-timer" }
 base64 = "0.22"

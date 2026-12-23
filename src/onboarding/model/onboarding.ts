@@ -1,4 +1,4 @@
-import type { AgentDescription, AgentsDescribeResult } from "@nessa/client"
+import type { AgentDescription, AgentsDescribeResult } from "@nessa/client/internal"
 import type { LingerView } from "./linger"
 
 /** First-run setup: which agent runs a conversation, and how far setup has got.

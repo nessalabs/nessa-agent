@@ -12,7 +12,7 @@
 //! hints that tool carries, so an agent's own approval mode treats it the way
 //! it treats any tool of that kind.
 use super::WidgetRef;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 
 /// A side column or the right panel, opened or closed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

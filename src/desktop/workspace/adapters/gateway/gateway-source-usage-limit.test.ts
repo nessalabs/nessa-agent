@@ -4,7 +4,7 @@ import {
   NessaRpcError,
   type ViewFrame,
   type ViewSubscriptionHandlers,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import type { WorkspaceUpdate } from "../../application/ports"
 import { deferred, fakeGateway, view } from "./fake-gateway"

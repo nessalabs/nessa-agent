@@ -13,12 +13,12 @@ use nessa_gateway::agents::application::{
     RuntimePins, VerifiedVersion,
 };
 use nessa_gateway::agents::infrastructure::LocalRuntimeProbe;
-use nessa_protocol::agents::AgentId;
 use nessa_sdk::application::agent_execution::providers::{
     ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseError, ExecutableUseGuard,
     ExecutableUseSnapshot, ReportedVersion, VersionFit,
 };
 use nessa_types::agents::runtimes::{RuntimeNote, RuntimeRefusal, RuntimeState};
+use nessa_types::agents::AgentId;
 use std::{
     collections::BTreeMap,
     ffi::OsString,

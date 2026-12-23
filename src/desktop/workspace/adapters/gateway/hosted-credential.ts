@@ -9,7 +9,7 @@
  * The tokens go only to the gateway they were issued for: the client's
  * credential source refuses any other address.
  */
-import type { HostedTokens } from "@nessa/client"
+import type { HostedTokens } from "@nessa/client/internal"
 
 const PREFIX = "nessa-hosted:"
 

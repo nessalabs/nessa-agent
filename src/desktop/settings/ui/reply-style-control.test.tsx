@@ -2,7 +2,11 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
-import type { ReplyStyleChoice, ReplyStyleRole, ReplyStyles } from "@nessa/client"
+import type {
+  ReplyStyleChoice,
+  ReplyStyleRole,
+  ReplyStyles,
+} from "@nessa/client/internal"
 import type { ReplyStyleGateway } from "../adapters/reply-style-gateway"
 import { ReplyStyleControl } from "./reply-style-control"
 

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
-import type { NessaClient } from "@nessa/client"
+import type { NessaClient } from "@nessa/client/internal"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { metadataFile } from "./namespace.ts"

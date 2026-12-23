@@ -1,6 +1,6 @@
 import type { ChatFate } from "../model/session-lifecycle"
 import type { LibraryAsk, LibraryPage } from "../model/artifact-library"
-import type { AgentRuntimeStatus } from "@nessa/client"
+import type { AgentRuntimeStatus } from "@nessa/client/internal"
 import type { HeldRuntimes } from "../model/agent-runtimes"
 import type { SignInAgent } from "../../../provider-authentication/model/recovery"
 import type { OutputPin } from "../model/output-pins"

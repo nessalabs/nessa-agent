@@ -1,6 +1,6 @@
 import { SelectedAgentSetup } from "../../onboarding/ui/selected-agent-setup"
 import { SendFailure } from "./send-failure"
-import { executionTargets } from "@nessa/client"
+import { executionTargets } from "@nessa/client/internal"
 import { AgentNotification } from "@nessa-ui/react/agent-notification"
 import type { Conversation } from "../model"
 import {

@@ -32,11 +32,6 @@ use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, LocalConversationStore, NessaCatalogueSource,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    conversation_catalogue_schema, conversation_catalogue_stream, ConversationApprovalMode,
-    ConversationId, ConversationModelId, ConversationSummary,
-};
 use nessa_server::conversation::application::{
     AccessAction, AccessAsk, AccessDecision, AccessResource, AccessSubject, CatalogueEntryAccess,
     ConversationAccessPolicyEvaluator, ConversationCaller, ConversationCatalogue,
@@ -47,10 +42,15 @@ use nessa_server::conversation::domain::Creation;
 use nessa_server::conversation::domain::{
     Capabilities, Conversation, ConversationDeletion, ShareAccess,
 };
+use nessa_session_view::domain::{
+    conversation_catalogue_schema, conversation_catalogue_stream, ConversationApprovalMode,
+    ConversationId, ConversationModelId, ConversationSummary,
+};
 use nessa_sync::replication::catalogue::{
     CataloguePass, CatalogueSource, ManifestRequest, MAX_CATALOGUE_ENTRIES,
 };
 use nessa_sync::replication::domain::{Id, Scope};
+use nessa_types::agents::AgentId;
 use std::error::Error;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict"
-import type { ConversationExpectedSelection, ConversationView } from "@nessa/client"
+import type {
+  ConversationExpectedSelection,
+  ConversationView,
+} from "@nessa/client/internal"
 import type { Locator } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { answerReviewCard, chat, openChat, pickModel } from "../../turns/pages/chat.ts"

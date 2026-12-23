@@ -16,15 +16,16 @@ use crate::application::{
 use nessa_conversation_core::selection::{next_step, Cause, Evidence, Facts, Reason, Step};
 use nessa_projection::IntoView;
 use nessa_projection::{bound_view, CommittedCursor};
-use nessa_protocol::conversation::domain::ConversationApprovalMode;
-use nessa_protocol::conversation::view::{
-    ConversationModelChangeEffect, ConversationModelChangeStatus, ConversationModelChangeView,
-    ConversationSelectionView, ConversationView,
-};
-use nessa_protocol::{agents::AgentId, product_contract::generated::ConversationErrorCode};
+use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::providers::{
     ApprovalMode, ModelChange, ModelChangeCause, ModelChangeTiming, ProviderOperationStage,
 };
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_session_view::view::{
+    ConversationModelChangeEffect, ConversationModelChangeStatus, ConversationModelChangeView,
+    ConversationSelectionView, ConversationView,
+};
+use nessa_types::agents::AgentId;
 use std::sync::Arc;
 use uuid::Uuid;
 

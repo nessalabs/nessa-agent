@@ -1,5 +1,5 @@
 use super::quoted_message::QuotedMessage;
-use crate::conversation::view::{DecisionActor, OwnerAsk, OwnerDecisionOutcome, Settlement};
+use crate::view::{DecisionActor, OwnerAsk, OwnerDecisionOutcome, Settlement};
 
 /// What a conversation is called in a list of conversations.
 ///
@@ -595,5 +595,5 @@ fn closing_delimiter(chars: &[char], open: usize, run: usize) -> Option<usize> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/conversation/summary.rs"]
+#[path = "../../tests/summary.rs"]
 mod tests;

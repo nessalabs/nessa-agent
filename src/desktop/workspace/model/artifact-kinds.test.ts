@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs"
-import { ArtifactKind } from "@nessa/client"
+import { ArtifactKind } from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import { artifactKindOf } from "./artifacts"
 import { libraryKindOf, libraryKinds } from "./artifact-library"

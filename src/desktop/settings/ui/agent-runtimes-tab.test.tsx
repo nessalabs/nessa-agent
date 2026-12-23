@@ -3,7 +3,7 @@ import type {
   AgentDescription,
   AgentRuntimeStatus,
   AgentsDescribeResult,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { act, useContext } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"

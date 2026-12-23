@@ -25,12 +25,8 @@ use crate::infrastructure::{
 };
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::view::{
-    ConversationLeaseCause, ConversationLeaseCleanup, ConversationLeaseEnvironment,
-    ConversationLeaseSandbox, ConversationLeaseState, ConversationMessageStatus,
-};
+use nessa_conversation_core::ConversationId;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_protocol::{agents::AgentId, conversation::domain::ConversationId};
 use nessa_sdk::application::agent_execution::{
     agents::AgentError,
     executions::ExecutionUpdate,
@@ -49,6 +45,11 @@ use nessa_sdk::domain::agent_execution::leases::{
 };
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+use nessa_session_view::view::{
+    ConversationLeaseCause, ConversationLeaseCleanup, ConversationLeaseEnvironment,
+    ConversationLeaseSandbox, ConversationLeaseState, ConversationMessageStatus,
+};
+use nessa_types::agents::AgentId;
 use std::{
     collections::HashMap,
     path::Path,
@@ -2342,7 +2343,7 @@ async fn submit_drive(
     harness: &Harness,
     execution: &str,
     revision: u64,
-) -> Result<nessa_protocol::conversation::view::SubmissionReceipt, super::service::SubmitFailure> {
+) -> Result<nessa_session_view::view::SubmissionReceipt, super::service::SubmitFailure> {
     use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiation};
     harness
         .service
@@ -3069,7 +3070,7 @@ async fn submit_drive_on(
     id: &ConversationId,
     execution: &str,
     revision: u64,
-) -> Result<nessa_protocol::conversation::view::SubmissionReceipt, super::service::SubmitFailure> {
+) -> Result<nessa_session_view::view::SubmissionReceipt, super::service::SubmitFailure> {
     use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiation};
     harness
         .service
@@ -3164,7 +3165,7 @@ impl Environment for MadeReady {
 
 #[tokio::test]
 async fn a_follower_reads_each_setup_step_while_the_machine_is_made_and_how_long_it_took_after() {
-    use nessa_protocol::conversation::view::{ConversationSetupState, ConversationSetupStepKind};
+    use nessa_session_view::view::{ConversationSetupState, ConversationSetupStepKind};
     let root = tempfile::tempdir().unwrap();
     let provider = Arc::new(ProviderFactory::default());
     let id = ConversationId::new("00000000-0000-4000-8000-0000000000aa").unwrap();
@@ -3291,7 +3292,7 @@ async fn a_follower_reads_each_setup_step_while_the_machine_is_made_and_how_long
 
 #[tokio::test]
 async fn a_follower_waiting_behind_a_send_reads_the_first_setup_step_when_it_comes() {
-    use nessa_protocol::conversation::view::ConversationSetupStepKind;
+    use nessa_session_view::view::ConversationSetupStepKind;
     let root = tempfile::tempdir().unwrap();
     let provider = Arc::new(ProviderFactory::default());
     let id = ConversationId::new("00000000-0000-4000-8000-0000000000ab").unwrap();

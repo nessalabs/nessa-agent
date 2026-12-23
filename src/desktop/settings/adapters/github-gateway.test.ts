@@ -9,7 +9,7 @@ import {
   NessaRpcError,
   type GithubApi,
   type GithubConnection,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { githubGateway } from "./github-gateway"
 
 const installUrl = "https://github.com/apps/nessa-agent/installations/new"

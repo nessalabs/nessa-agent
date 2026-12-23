@@ -53,22 +53,21 @@ use nessa_agent_ports::agent_execution::sessions::{
     SubmissionAcknowledgement,
 };
 use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId, LATEST_TIME_MS,
-};
-use nessa_protocol::conversation::view::{
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId, LATEST_TIME_MS};
+use nessa_session_view::view::{
     ConversationAgentFeatures, ConversationAttachmentEvidenceFailure,
     ConversationAttachmentEvidenceFailureCode, ConversationCapabilities, ConversationLifecycle,
     ConversationLifecyclePhase, ConversationMessageStatus, ConversationView, NativeHooksChoice,
     PermissionDenialSupport, MAX_STRUCTURED_CONTENT_BYTES,
 };
-use nessa_protocol::conversation::view::{
+use nessa_session_view::view::{
     ConversationModelChangeEffect, ConversationModelChangeStatus, ConversationModelChangeView,
     ConversationPartPosition, ConversationPermissionAsk, ConversationPermissionOptionEffect,
     ConversationReviewKind, ConversationRuntime, ConversationSelectionView,
     ConversationTranscriptState,
 };
+use nessa_types::agents::AgentId;
 use uuid::Uuid;
 
 fn said(text: &str) -> UserMessage {
@@ -754,7 +753,7 @@ fn a_tool_spans_from_its_first_report_to_the_one_that_settles_it_and_keeps_its_i
     // unknown rather than refusing the whole view.
     let damaged = committed_tool_view(&[at(
         bare(Some(ToolStatus::Completed)),
-        nessa_protocol::conversation::domain::LATEST_TIME_MS + 1,
+        nessa_session_view::domain::LATEST_TIME_MS + 1,
     )]);
     assert_eq!(damaged.tools[0].started_at_ms, None);
     assert_eq!(damaged.tools[0].ended_at_ms, None);
@@ -788,7 +787,7 @@ fn a_tool_spans_from_its_first_report_to_the_one_that_settles_it_and_keeps_its_i
 
 #[test]
 fn a_tool_lists_the_files_it_changed_and_says_when_a_side_was_cut() {
-    use nessa_protocol::conversation::view::{
+    use nessa_session_view::view::{
         ConversationToolChange, MAX_TOOL_CHANGES, MAX_TOOL_CHANGE_PATH_BYTES,
         MAX_TOOL_CHANGE_SIDE_BYTES,
     };
@@ -2318,19 +2317,17 @@ fn a_bounded_view_keeps_every_question_and_review_it_lists() {
     let mut view = projection.read();
     let message = view.messages[0].clone();
     view.messages = (0..40)
-        .map(
-            |_| nessa_protocol::conversation::view::ConversationMessage {
-                uploads: Vec::new(),
-                artifact: None,
-                user_text: "y".repeat(8_000),
-                retried: None,
-                resumed_from: None,
-                resume_attempt: None,
-                retry_owed: None,
-                retry_at_ms: None,
-                ..message.clone()
-            },
-        )
+        .map(|_| nessa_session_view::view::ConversationMessage {
+            uploads: Vec::new(),
+            artifact: None,
+            user_text: "y".repeat(8_000),
+            retried: None,
+            resumed_from: None,
+            resume_attempt: None,
+            retry_owed: None,
+            retry_at_ms: None,
+            ..message.clone()
+        })
         .collect();
     view.messages.push(message);
     view.title = Some("t".repeat(512));
@@ -2411,7 +2408,7 @@ fn a_retained_snapshot_keeps_the_provider_it_was_opened_under() {
     let id = ConversationId::new("00000000-0000-4000-8000-000000000890").unwrap();
     let mut snapshot = completed_snapshot("opened", vec![]);
     snapshot.provider = ProviderIdentity::new(
-        nessa_protocol::agents::AgentRegistry::compiled()
+        nessa_types::agents::AgentRegistry::compiled()
             .get(AgentId::CLAUDE)
             .unwrap()
             .descriptor()
@@ -2613,7 +2610,7 @@ fn authentication_recovery_keeps_independent_required_work_failure() {
 #[test]
 fn a_usage_limit_is_published_without_the_provider_failure_sentence() {
     let limit = nessa_agent_ports::agent_execution::agents::UsageLimit::timed_reset(
-        UsageLimitProvider::of(nessa_protocol::agents::AgentId::CLAUDE),
+        UsageLimitProvider::of(nessa_types::agents::AgentId::CLAUDE),
         UsageLimitKind::FiveHour,
         1_800_000_000_000,
         Some(ProviderDiagnostic::new("You've hit your limit")),
@@ -2643,13 +2640,13 @@ fn a_usage_limit_is_published_without_the_provider_failure_sentence() {
     let usage = message.usage_limit.as_ref().expect("usage limit");
     assert_eq!(
         usage.provider,
-        nessa_protocol::conversation::view::ConversationUsageLimitProvider(
-            nessa_protocol::agents::AgentId::CLAUDE
+        nessa_session_view::view::ConversationUsageLimitProvider(
+            nessa_types::agents::AgentId::CLAUDE
         )
     );
     assert_eq!(
         usage.recovery,
-        nessa_protocol::conversation::view::ConversationUsageLimitRecovery::TimedReset
+        nessa_session_view::view::ConversationUsageLimitRecovery::TimedReset
     );
     assert_eq!(usage.resets_at_ms, Some(1_800_000_000_000));
     assert_eq!(usage.auto_resuming, None);
@@ -2724,8 +2721,8 @@ fn a_usage_limit_in_a_later_aggregate_error_is_published_without_a_provider_repo
     let usage = message.usage_limit.as_ref().expect("usage limit");
     assert_eq!(
         usage.provider,
-        nessa_protocol::conversation::view::ConversationUsageLimitProvider(
-            nessa_protocol::agents::AgentId::CLAUDE
+        nessa_session_view::view::ConversationUsageLimitProvider(
+            nessa_types::agents::AgentId::CLAUDE
         )
     );
     assert_eq!(message.required_work_failed, Some(true));
@@ -2733,7 +2730,7 @@ fn a_usage_limit_in_a_later_aggregate_error_is_published_without_a_provider_repo
 
 fn weekly_limit() -> nessa_agent_ports::agent_execution::agents::UsageLimit {
     nessa_agent_ports::agent_execution::agents::UsageLimit::unknown(
-        UsageLimitProvider::of(nessa_protocol::agents::AgentId::CLAUDE),
+        UsageLimitProvider::of(nessa_types::agents::AgentId::CLAUDE),
         UsageLimitKind::Unspecified,
         Some(ProviderDiagnostic::new("You've hit your weekly limit")),
     )
@@ -2806,8 +2803,8 @@ fn stopped_review(outcome: RefusalOutcome) -> DeclinedReview {
 }
 
 fn local_notice(
-    message: &nessa_protocol::conversation::view::ConversationMessage,
-) -> &nessa_protocol::conversation::view::ConversationPart {
+    message: &nessa_session_view::view::ConversationMessage,
+) -> &nessa_session_view::view::ConversationPart {
     message
         .parts
         .iter()
@@ -2991,8 +2988,8 @@ fn a_hook_stop_names_the_tool_and_the_hook_reason() {
 }
 
 fn notices(
-    message: &nessa_protocol::conversation::view::ConversationMessage,
-) -> Vec<&nessa_protocol::conversation::view::ConversationPart> {
+    message: &nessa_session_view::view::ConversationMessage,
+) -> Vec<&nessa_session_view::view::ConversationPart> {
     message
         .parts
         .iter()
@@ -3134,7 +3131,7 @@ fn a_deadline_notice_stays_beside_a_declined_review_with_the_same_id() {
     assert_eq!(shown_notices[1].notice_kind, "review");
     assert_eq!(shown_notices[1].notice_id, "7");
     assert!(shown_notices[1].text.contains("not reviewable"));
-    let wire = |part: &nessa_protocol::conversation::view::ConversationPart| -> WirePart {
+    let wire = |part: &nessa_session_view::view::ConversationPart| -> WirePart {
         serde_json::from_value(serde_json::to_value(part).unwrap()).unwrap()
     };
     assert_eq!(
@@ -3158,7 +3155,7 @@ fn a_notice_kind_survives_the_product_wire() {
         review("{}".into()),
         hook_cancellation(RefusalOutcome::CloseSession, "shell is blocked"),
     ]);
-    let wire = |part: &nessa_protocol::conversation::view::ConversationPart| -> WirePart {
+    let wire = |part: &nessa_session_view::view::ConversationPart| -> WirePart {
         serde_json::from_value(serde_json::to_value(part).unwrap()).unwrap()
     };
     let text = &view.messages[0].parts[0];
@@ -3175,7 +3172,7 @@ fn a_notice_kind_survives_the_product_wire() {
     );
 }
 
-fn text_len(message: &nessa_protocol::conversation::view::ConversationMessage) -> usize {
+fn text_len(message: &nessa_session_view::view::ConversationMessage) -> usize {
     message.parts.iter().map(|part| part.text.len()).sum()
 }
 
@@ -3667,7 +3664,7 @@ fn startup_authentication_uses_primary_retained_cause_without_a_provider_report(
 mod artifacts {
     use super::*;
     use crate::projection::MAX_VIEW_ARTIFACTS;
-    use nessa_protocol::conversation::view::{
+    use nessa_session_view::view::{
         ConversationArtifact, ConversationArtifactActor, ConversationArtifactActorKind,
         ConversationArtifactSource, ConversationArtifactSourceKind,
     };
@@ -4380,7 +4377,7 @@ fn spec_tturn_004_a_team_turn_shows_the_facts_its_record_fixed() {
     use nessa_agent_launch::protocol::{
         OriginKind, Payer, PayerKind, TurnAccounts, TurnFactsRecord, TURN_FACTS_VERSION,
     };
-    use nessa_protocol::conversation::view::{ConversationPayerKind, ConversationTurnFacts};
+    use nessa_session_view::view::{ConversationPayerKind, ConversationTurnFacts};
     let record = TurnFactsRecord {
         v: TURN_FACTS_VERSION,
         owning_team: "g_red".into(),
@@ -4488,7 +4485,7 @@ fn spec_ttoken_012_a_refused_team_turn_shows_budget_exhausted_in_place_of_its_ow
     use nessa_agent_ports::agent_execution::sessions::{
         HostTurnOutcome, TurnOutcomeRecord as SavedOutcome,
     };
-    use nessa_protocol::conversation::view::{
+    use nessa_session_view::view::{
         ConversationBudgetExhausted, ConversationBudgetPeriod, ConversationBudgetScope,
     };
     let id = ExecutionId::new("execution").unwrap();
@@ -4553,8 +4550,8 @@ fn spec_ttoken_012_a_refused_team_turn_shows_budget_exhausted_in_place_of_its_ow
         "conversation",
         &history,
         std::sync::Arc::new(crate::tool_uis::NoMcpToolUis),
-        &nessa_protocol::conversation::view::ConversationBound::Point(
-            nessa_protocol::conversation::view::ConversationPoint {
+        &nessa_session_view::view::ConversationBound::Point(
+            nessa_session_view::view::ConversationPoint {
                 execution_id: later.as_str().to_owned(),
                 at: None,
             },
@@ -4694,7 +4691,7 @@ fn a_joined_message_and_its_turn_leave_the_window_together() {
                 "conversation",
                 &history,
                 std::sync::Arc::new(crate::tool_uis::NoMcpToolUis),
-                &nessa_protocol::conversation::view::ConversationBound::Turn(29),
+                &nessa_session_view::view::ConversationBound::Turn(29),
                 None,
                 &Default::default(),
             )

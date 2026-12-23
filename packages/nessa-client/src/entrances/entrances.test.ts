@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { NessaClientConnectOptions } from "../application/options.js"
 import { NessaCredentialUnavailableError } from "../ports/credential-source.js"
 import * as anyHost from "../index.js"
+import * as internal from "./internal.js"
 import * as node from "./node.js"
 
 const options: NessaClientConnectOptions = {
@@ -114,26 +115,19 @@ describe("the entrance for Node", () => {
     expect(opened).toHaveBeenLastCalledWith(elsewhere)
   })
 
-  it("has its own client class and its own guest reach", () => {
+  it("has its own client class", () => {
     expect(node.NessaClient).not.toBe(anyHost.NessaClient)
-    expect(node.guestReaches).not.toBe(anyHost.guestReaches)
-    expect(node.guestReachPorts).not.toBe(anyHost.guestReachPorts)
   })
+})
 
-  it("opens guest sessions with the assigned credential", async () => {
-    const reach = {
-      org: {},
-      laptop: {},
-      connect: { ...options, url: elsewhere },
-      changed: () => {},
-    } as unknown as node.GuestReachOptions
-    const signal = new AbortController().signal
-    const open = (ports: { open: node.GuestReachPorts<node.NessaClient>["open"] }) =>
-      ports.open("gateway", signal)
-    await expect(open(node.guestReachPorts(reach))).rejects.toBeInstanceOf(
-      NessaCredentialUnavailableError,
-    )
-    await assignCredential()
-    await expect(open(node.guestReachPorts(reach))).rejects.toThrow("opened")
+describe("the entrance for our own apps", () => {
+  it("[CALL-010|test|internal-adds-to-the-public-one] adds to the one for any host, and shares its client class", () => {
+    expect(internal).toMatchObject(anyHost)
+    expect(internal.NessaClient).toBe(anyHost.NessaClient)
+    for (const ours of ["guestReaches", "HostedSignIn", "prepareSubmission"]) {
+      expect(internal).toHaveProperty(ours)
+      expect(anyHost).not.toHaveProperty(ours)
+      expect(node).not.toHaveProperty(ours)
+    }
   })
 })

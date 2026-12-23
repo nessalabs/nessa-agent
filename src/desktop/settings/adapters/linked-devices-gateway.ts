@@ -22,7 +22,7 @@ import {
   type CredentialMetadata,
   type PairingApi,
   type PairingRefusalCode as PairingRefusal,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { linkedDeviceOf } from "../../adapters/linked-device"
 import { introducedPhone } from "../../devices/adapters/introduced-phones"
 import {

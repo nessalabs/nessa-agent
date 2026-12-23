@@ -1,6 +1,6 @@
 //! Where each settled turn's sign-in outcome goes, so the gateway can tell
 //! setup that an agent whose credential exists was still refused.
-use nessa_protocol::agents::AgentId;
+use nessa_types::agents::AgentId;
 
 /// What a settled turn said about its agent's sign-in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

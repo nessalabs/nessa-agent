@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useReducer, useRef } from "react"
-import type { AppCatalogueEntry, AppPackage, AppReview } from "@nessa/client"
+import type { AppCatalogueEntry, AppPackage, AppReview } from "@nessa/client/internal"
 import {
   GatewayReplacedError,
   addRefusalWords,

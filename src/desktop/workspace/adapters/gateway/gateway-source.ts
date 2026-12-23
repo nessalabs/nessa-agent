@@ -139,7 +139,7 @@ import {
   type SubscriptionEnd,
   type TeamApi,
   type ViewFrame,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { ChatProfiles } from "../../model/team-chat-profile"
 import { HostRefusalError } from "../../../../host/startup-refusals"
 import { isSignedOut } from "../../../../session"

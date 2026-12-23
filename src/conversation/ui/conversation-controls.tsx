@@ -1,4 +1,4 @@
-import { deadlinePendingLine, permissionTargets } from "@nessa/client"
+import { deadlinePendingLine, permissionTargets } from "@nessa/client/internal"
 import { historyExtent, historyNotices, type Conversation } from "../model"
 import { controlConversation, refollowConversation } from "../adapters/store/slice"
 import { useConversationDispatch } from "../adapters/store/hooks"

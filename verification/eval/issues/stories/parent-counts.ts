@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import type { Issue } from "@nessa/client"
+import type { Issue } from "@nessa/client/internal"
 import { story } from "../../src/index.ts"
 import { asOwner, everyIssue } from "../client.ts"
 import { GATEWAY_ONLY, gatewayWorld } from "../world.ts"

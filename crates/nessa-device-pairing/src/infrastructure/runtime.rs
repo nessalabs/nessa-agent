@@ -31,9 +31,9 @@ use nessa_auth::{
         CredentialId, Resource,
     },
 };
-use nessa_protocol::conversation::fence_capture::FenceCapture;
 use nessa_protocol::pairing::socket::worker_fault;
 use nessa_protocol::pairing::{wire::AccountIntroduction, DevicePairingStatus};
+use nessa_session_view::fence_capture::FenceCapture;
 pub use owner_phone::PhoneAuthorization;
 use std::{
     io::{Read, Write},

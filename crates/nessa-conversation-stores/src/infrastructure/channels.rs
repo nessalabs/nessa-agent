@@ -11,14 +11,13 @@ use crate::domain::{
 };
 use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_conversation_core::ConversationId;
 use nessa_local_database::{
     rusqlite::{params, Connection, OptionalExtension, Row},
     OpenError, Schema,
 };
-use nessa_protocol::{
-    agents::AgentId,
-    conversation::domain::{ConversationApprovalMode, ConversationId, ConversationModelId},
-};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::io::Read;
 use std::{
     collections::HashMap,

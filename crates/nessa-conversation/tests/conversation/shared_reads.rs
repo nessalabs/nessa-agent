@@ -565,7 +565,7 @@ impl crate::application::AgentBillings for OnApiKey {
         &self,
         _: Option<&ConversationId>,
         _: &nessa_auth::domain::Owner,
-        _: nessa_protocol::agents::AgentId,
+        _: nessa_types::agents::AgentId,
     ) -> Result<crate::application::AgentBilling, AccessError> {
         Ok(crate::application::AgentBilling::ApiKey)
     }

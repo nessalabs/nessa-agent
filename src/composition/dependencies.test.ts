@@ -1,4 +1,4 @@
-import type { NessaClient, NessaClientConnectOptions } from "@nessa/client"
+import type { NessaClient, NessaClientConnectOptions } from "@nessa/client/internal"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createDependencies } from "./dependencies"
 import { scenarioEffects } from "../conversation/adapters/scenario/effects"

@@ -1,5 +1,5 @@
-import type { ArtifactChanged, NessaClient } from "@nessa/client"
-import { Refusal } from "@nessa/client"
+import type { ArtifactChanged, NessaClient } from "@nessa/client/internal"
+import { Refusal } from "@nessa/client/internal"
 import type { ArtifactChanges } from "../../application/ports"
 import {
   artifactIdentity,

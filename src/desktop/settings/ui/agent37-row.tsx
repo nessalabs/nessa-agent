@@ -1,5 +1,5 @@
 import { useContext, useEffect, useId, useRef, useState } from "react"
-import { NessaAgent37Error, type Agent37Status } from "@nessa/client"
+import { NessaAgent37Error, type Agent37Status } from "@nessa/client/internal"
 import { Dialog } from "@nessa-ui/react/dialog"
 import type { Agent37Gateway } from "../adapters/agent37-gateway"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"

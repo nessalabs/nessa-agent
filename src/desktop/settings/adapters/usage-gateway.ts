@@ -1,4 +1,4 @@
-import type { BudgetApi, UsageApi } from "@nessa/client"
+import type { BudgetApi, UsageApi } from "@nessa/client/internal"
 import type {
   DayCost,
   LimitChange,

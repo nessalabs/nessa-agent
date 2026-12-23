@@ -13,7 +13,7 @@ summary: The agent keeps its plan with the nessa-agents update_plan tool,
   person can remove the pill for the visit; it comes back when the agent
   updates the plan or the chat is opened again.
 sources:
-  - crates/nessa-protocol/src/conversation/plan.rs
+  - crates/nessa-session-view/src/plan.rs
   - crates/nessa-conversation/src/mcp_servers/plan_tool.rs
   - crates/nessa-conversation/src/application/service/plans.rs
   - crates/nessa-agent-ports/src/agent_execution/sessions/plans.rs
@@ -39,7 +39,7 @@ Agents are told, in Nessa's system prompt and the nessa-agents skill, to keep
 their plan with `update_plan` instead of a todo tool of their own. Each call
 gives the whole plan: every step with its status (pending, in_progress, done,
 failed or skipped) and, for a failed or skipped step, a one-line note. The
-tool checks the shape with `nessa_protocol::conversation::plan::checked` (at
+tool checks the shape with `nessa_session_view::plan::checked` (at
 most 64 steps, one line of at most 200 characters each) and the size with
 the session record's own bound (`PlanSteps::MAX_BYTES`, 16384 bytes of the
 encoded steps), and refuses anything else by name (`plan_too_long`,
@@ -54,7 +54,7 @@ update_plan ──checked──▶ admit (Cedar plan.write) ──record_plan─
 
 ## Who owns what
 
-- **What a valid plan is** is `plan::checked` in nessa-protocol. The tool
+- **What a valid plan is** is `plan::checked` in nessa-session-view. The tool
   refuses with it, and the projection reads the saved steps back through it.
 - **The plan** is the `update_plan` handler's. It admits the call as an
   agent tool of the turn (Cedar `plan.write`: any turn of the owner's agent
@@ -229,7 +229,7 @@ a removed pill stays removed only while the plan is the same record.
   exactly while the version is the one removed) and the row's fit, and the
   Storybook play tests cover opening, closing, the "+N" stack and removal,
   folding and unfolding a plan, and the running mark being one arc.
-- `plan.rs` in nessa-protocol tests every status, the trim, the byte bound and
+- `plan.rs` in nessa-session-view tests every status, the trim, the byte bound and
   each refusal; `plan_tool.rs` tests the answer and that the server name is
   the one the view looks for.
 - `model/plan-sighting.test.ts` replays every sequence of up to four draw,

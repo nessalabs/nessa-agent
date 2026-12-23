@@ -211,7 +211,7 @@ async fn an_app_keeps_and_runs_only_what_it_is_admitted() {
     let asked = fixture.limits.asked.lock().unwrap().len();
     send(&fixture, &a, app("turn-a2"), "turn-a2").await.unwrap();
     let service_sent = ConversationCaller {
-        surface_id: nessa_protocol::conversation::view::AUTO_PICK_SURFACE.into(),
+        surface_id: nessa_session_view::view::AUTO_PICK_SURFACE.into(),
         ..app("turn-a3")
     };
     send(&fixture, &a, service_sent, "turn-a3").await.unwrap();

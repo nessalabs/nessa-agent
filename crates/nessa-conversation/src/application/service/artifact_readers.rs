@@ -13,7 +13,7 @@ use nessa_auth::{
     application::{app_credential::is_app_principal, owner_moves::OwnersSteady},
     domain::AppNamespace,
 };
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::{ArtifactId, PublishedFile};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

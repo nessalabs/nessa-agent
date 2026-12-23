@@ -19,8 +19,6 @@ use crate::{
     },
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_sdk::application::agent_execution::{
     agents::AgentError,
     commands::{
@@ -31,6 +29,8 @@ use nessa_sdk::application::agent_execution::{
 };
 use nessa_sdk::domain::agent_execution::subagents::TaskDigest;
 use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -2157,7 +2157,7 @@ async fn ready_creation_publishes_a_real_empty_transcript_for_passive_reads() {
     };
     use crate::infrastructure::NessaRecordReadSource;
     use nessa_projection::retained_view;
-    use nessa_protocol::conversation::read_scope::ReceiverReadScope;
+    use nessa_session_view::read_scope::ReceiverReadScope;
     use nessa_sync::replication::domain::{Id, PageRequest};
 
     let directory = tempfile::tempdir().unwrap();

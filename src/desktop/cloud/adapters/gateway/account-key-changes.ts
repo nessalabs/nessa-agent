@@ -1,4 +1,4 @@
-import type { AccountKeyApi } from "@nessa/client"
+import type { AccountKeyApi } from "@nessa/client/internal"
 import type { AccountKeyChange } from "../../model/account-key"
 
 export function send(

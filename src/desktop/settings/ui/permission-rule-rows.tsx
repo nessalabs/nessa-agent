@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react"
-import type { PermissionRule } from "@nessa/client"
+import type { PermissionRule } from "@nessa/client/internal"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { setting } from "../model/settings-catalogue"
 import { Group, ItemRow } from "./settings-controls"

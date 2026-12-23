@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import type { ConversationView } from "@nessa/client"
+import type { ConversationView } from "@nessa/client/internal"
 import {
   advancedMode,
   closeSettings,

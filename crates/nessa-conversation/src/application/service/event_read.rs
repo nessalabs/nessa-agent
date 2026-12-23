@@ -3,7 +3,7 @@
 
 use super::{conversation_session, ConversationCaller, ConversationError, ConversationService};
 use crate::application::error_code;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::{
     executions::ExecutionUpdate,
     sessions::{

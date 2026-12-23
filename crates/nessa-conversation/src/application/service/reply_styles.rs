@@ -20,7 +20,7 @@ use crate::domain::{
     Channel, ChannelId, ReplyStyle, ReplyStyleSettings, RoleStyles, SettingsScope, StyleRole,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 
 /// Where reply style choices, and each conversation's starting style, are kept.
 pub trait ReplyStyleStore: Send + Sync {

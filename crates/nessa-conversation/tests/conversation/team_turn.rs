@@ -3,9 +3,9 @@ use crate::domain::ProfileId;
 use nessa_agent_launch::protocol::{OriginKind, Payer, PayerKind, TurnAccounts, TurnPrices};
 use nessa_auth::domain::{GroupId, PrincipalId};
 use nessa_deployment_core::Revision;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::ConversationModelId;
 use nessa_sdk::domain::agent_execution::executions::HostTurnFacts;
+use nessa_session_view::domain::ConversationModelId;
+use nessa_types::agents::AgentId;
 
 const ORIGINS: [OriginKind; 9] = [
     OriginKind::Person,
@@ -168,7 +168,7 @@ fn start(owner: &str, agent: AgentId) -> super::TeamTurnStart {
             name: crate::application::agent_profiles::ProfileName::new("Everyone").unwrap(),
             agent,
             model: ConversationModelId::new("the-model").unwrap(),
-            approval_mode: nessa_protocol::conversation::domain::ConversationApprovalMode::Ask,
+            approval_mode: nessa_session_view::domain::ConversationApprovalMode::Ask,
             connectors: Default::default(),
         },
         revision: Revision::new(4),

@@ -5,7 +5,7 @@ use crate::{
 };
 use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use std::collections::HashMap;
 
 pub struct ChannelLookup {
@@ -57,7 +57,7 @@ impl ChannelStore for ChannelLookup {
         &self,
         _: &ChannelId,
         _: nessa_types::agents::AgentId,
-        _: nessa_protocol::conversation::domain::ConversationModelId,
+        _: nessa_session_view::domain::ConversationModelId,
     ) -> ConversationFuture<'_, Option<Channel>> {
         panic!("lookup fixture cannot write")
     }

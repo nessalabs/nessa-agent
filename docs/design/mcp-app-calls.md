@@ -1114,7 +1114,7 @@ Each row has at least one test, named after it.
 - `crates/nessa-conversation/tests/conversation/app_reviews.rs`: D19, from
   `ReviewAsk` (`a_review_is_shown_with_its_app_origin_and_ends_as_answered`,
   `a_message_review_says_what_it_asks`);
-  `crates/nessa-protocol/tests/conversation/projection.rs`: the agent's
+  `crates/nessa-projection/tests/projection.rs`: the agent's
   reviews ask a tool (`a_review_says_what_each_offered_option_decides`).
 - In a browser (Chromium and WebKit, both layouts): `mcp-apps.mjs --only
   message` (D1, D4, D17, D-J) and `app-review.mjs --only

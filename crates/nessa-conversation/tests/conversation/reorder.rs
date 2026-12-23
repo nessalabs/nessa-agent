@@ -2,8 +2,8 @@
 use super::{ConversationCaller, ConversationLimits, SubmissionMode, SubmittedMessage};
 use crate::conversation_test_support::fixture;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::{ConversationMessageStatus, ConversationReorderOutcome};
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::view::{ConversationMessageStatus, ConversationReorderOutcome};
 use std::time::Duration;
 use tokio::sync::oneshot;
 

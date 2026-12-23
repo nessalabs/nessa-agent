@@ -1007,8 +1007,9 @@ it does not read the stage-scoped store or promise live environment refresh. See
 **Gateway protocol** (`crates/nessa-protocol`) — library, no binary. What both
 ends of a gateway connection agree on: wire frames and generated payloads, the
 product DTOs, handshake rules and read codecs, native pairing framing and its
-deadline socket, and the conversation read model (`ConversationView` and the
-projection that folds committed records into it). The gateway depends on it,
+deadline socket. The conversation read model (`ConversationView`, plans,
+summaries, read scopes) is [`nessa-session-view`](../crates/nessa-session-view/README.md),
+and folding committed records into it is `nessa-projection`. The gateway depends on it,
 and so does the device client; it depends on neither
 ([ADR 483](adr/done/483-protocol-and-client-core-crates.md)).
 
@@ -1028,7 +1029,8 @@ IDs and cancellation-independent physical drain. Actual Ready methods gate
 request admission; neither metadata nor the child grants credential authority.
 The gateway's real paired
 process tests consume its public entry point through a dev-dependency. Shared
-schemas, framing and conversation projection remain in `nessa-protocol`; the
+schemas and framing remain in `nessa-protocol`, the read model in
+`nessa-session-view`; the
 client graph cannot reach the gateway runtime. See the
 [module map](../crates/nessa-client-core/README.md).
 

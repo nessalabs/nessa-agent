@@ -16,10 +16,8 @@
 //! when it is read back; a stored row that is not one is not a channel.
 use super::channel_place::TwinOf;
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationModelId, LATEST_TIME_MS,
-};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId, LATEST_TIME_MS};
+use nessa_types::agents::AgentId;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
@@ -259,7 +257,7 @@ pub struct ChannelDefaults {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Channel {
     id: ChannelId,
-    coordinator: nessa_protocol::conversation::domain::ConversationId,
+    coordinator: nessa_conversation_core::ConversationId,
     owner: Owner,
     name: ChannelName,
     folder: ChannelFolder,
@@ -359,15 +357,12 @@ impl Channel {
     }
     /// Stable identity of this channel's main conversation. It is independent
     /// of its name, folder, settings or the order worker threads are opened.
-    pub fn coordinator_id(&self) -> nessa_protocol::conversation::domain::ConversationId {
+    pub fn coordinator_id(&self) -> nessa_conversation_core::ConversationId {
         self.coordinator.clone()
     }
     /// Restore a coordinator generation recorded by the channel store after
     /// erasure; immutable channel creation properties are retained.
-    pub fn with_coordinator(
-        &self,
-        coordinator: nessa_protocol::conversation::domain::ConversationId,
-    ) -> Self {
+    pub fn with_coordinator(&self, coordinator: nessa_conversation_core::ConversationId) -> Self {
         Self {
             coordinator,
             ..self.clone()
@@ -477,19 +472,16 @@ impl Channel {
 /// Off keeps the conversation, as a made channel's switch does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DefaultCoordinator {
-    coordinator: nessa_protocol::conversation::domain::ConversationId,
+    coordinator: nessa_conversation_core::ConversationId,
     on: bool,
 }
 
 impl DefaultCoordinator {
-    pub fn new(
-        coordinator: nessa_protocol::conversation::domain::ConversationId,
-        on: bool,
-    ) -> Self {
+    pub fn new(coordinator: nessa_conversation_core::ConversationId, on: bool) -> Self {
         Self { coordinator, on }
     }
     /// The default channel's main conversation for its owner.
-    pub fn coordinator_id(&self) -> nessa_protocol::conversation::domain::ConversationId {
+    pub fn coordinator_id(&self) -> nessa_conversation_core::ConversationId {
         self.coordinator.clone()
     }
     /// Whether it is on. It starts on.
@@ -519,13 +511,11 @@ pub struct ChannelRequest {
 #[path = "../../../tests/conversation/channel.rs"]
 mod tests;
 
-fn initial_coordinator(id: &ChannelId) -> nessa_protocol::conversation::domain::ConversationId {
+fn initial_coordinator(id: &ChannelId) -> nessa_conversation_core::ConversationId {
     let hash = Sha256::digest(format!("nessa-channel-coordinator:{id}"));
     let mut bytes: [u8; 16] = hash[..16].try_into().expect("digest prefix");
     bytes[6] = (bytes[6] & 0x0f) | 0x50;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    nessa_protocol::conversation::domain::ConversationId::new(
-        &uuid::Uuid::from_bytes(bytes).to_string(),
-    )
-    .expect("canonical coordinator identity")
+    nessa_conversation_core::ConversationId::new(&uuid::Uuid::from_bytes(bytes).to_string())
+        .expect("canonical coordinator identity")
 }

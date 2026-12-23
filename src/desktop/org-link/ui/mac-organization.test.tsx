@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { ProductMethod } from "@nessa/client"
+import { ProductMethod } from "@nessa/client/internal"
 import { changeFeatures } from "../../app-mode"
 import type { OrgLinkPorts } from "../application/link-mac"
 import { MacOrganization } from "./mac-organization"

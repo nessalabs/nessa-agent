@@ -1,5 +1,10 @@
 import assert from "node:assert/strict"
-import type { ConversationMessage, Issue, IssueEntry, NessaClient } from "@nessa/client"
+import type {
+  ConversationMessage,
+  Issue,
+  IssueEntry,
+  NessaClient,
+} from "@nessa/client/internal"
 import { waitFor } from "../src/index.ts"
 
 export type ConversationRead = Awaited<ReturnType<NessaClient["conversation"]["read"]>>

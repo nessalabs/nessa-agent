@@ -190,7 +190,7 @@ fn spec_hostrt_010_a_selected_custom_provider_signs_in_with_its_provider() {
     let root = tempfile::tempdir().unwrap();
     let process = environment(&[("CODEX_HOME", root.path().to_str().unwrap())]);
     assert_eq!(
-        sign_in_provider(nessa_protocol::agents::AgentId::CODEX, None, &process),
+        sign_in_provider(nessa_types::agents::AgentId::CODEX, None, &process),
         SignInProvider::Own
     );
     std::fs::write(
@@ -199,7 +199,7 @@ fn spec_hostrt_010_a_selected_custom_provider_signs_in_with_its_provider() {
     )
     .unwrap();
     assert_eq!(
-        sign_in_provider(nessa_protocol::agents::AgentId::CODEX, None, &process),
+        sign_in_provider(nessa_types::agents::AgentId::CODEX, None, &process),
         SignInProvider::ThirdParty
     );
     std::fs::write(
@@ -208,7 +208,7 @@ fn spec_hostrt_010_a_selected_custom_provider_signs_in_with_its_provider() {
     )
     .unwrap();
     assert_eq!(
-        sign_in_provider(nessa_protocol::agents::AgentId::CODEX, None, &process),
+        sign_in_provider(nessa_types::agents::AgentId::CODEX, None, &process),
         SignInProvider::Unknown,
         "an unreadable choice is not taken for the agent's own login"
     );

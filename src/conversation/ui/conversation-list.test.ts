@@ -1,4 +1,4 @@
-import { prepareSubmission } from "@nessa/client"
+import { prepareSubmission } from "@nessa/client/internal"
 // @vitest-environment jsdom
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"

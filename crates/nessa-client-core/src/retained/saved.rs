@@ -6,9 +6,9 @@ use crate::read_only_sync::application::{
     CachedProgress,
 };
 use crate::read_only_sync::infrastructure::cache::EarlierFold;
-use nessa_protocol::conversation::{
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::{
     catalogue_metadata::CatalogueMetadata,
-    domain::ConversationId,
     view::{ConversationBound, ConversationEarlier, ConversationView},
 };
 use nessa_sync::replication::{
