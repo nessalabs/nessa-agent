@@ -11,17 +11,19 @@ impl<Kept: Audit> Audit for ToldAudit<Kept> {
         self.0.record(record).inspect_err(|_| {
             tracing::error!("a record of the vault could not be written");
         })?;
-        Run::here().raise(fact(record));
+        if let Some(fact) = fact(record) {
+            Run::here().raise(fact);
+        }
         Ok(())
     }
 }
 
-fn fact(record: &AuditRecord) -> Fact {
-    Fact::new("vault.event")
-        .word("act", record.action)
+fn fact(record: &AuditRecord) -> Option<Fact> {
+    let fact = Fact::new(record.event()?)
         .word("cause", record.cause)
         .word("result", record.result)
-        .word("after", record.after.name())
+        .word("after", record.after.name());
+    Some(fact)
 }
 
 #[cfg(test)]
@@ -64,18 +66,19 @@ mod tests {
             });
             blocked.await.unwrap();
         });
-        assert_eq!(told.await, ["vault.event"]);
+        assert_eq!(told.await, ["vault.unlocked"]);
     }
 
     #[test]
     fn spec_devrun_010_the_vault_tells_its_own_words_and_nobody() {
         assert_eq!(
             fact(&unlocked()),
-            Fact::new("vault.event")
-                .word("act", "unlock")
-                .word("cause", "verified_receipt")
-                .word("result", "published")
-                .word("after", "unlocked")
+            Some(
+                Fact::new("vault.unlocked")
+                    .word("cause", "verified_receipt")
+                    .word("result", "published")
+                    .word("after", "unlocked")
+            )
         );
     }
 }

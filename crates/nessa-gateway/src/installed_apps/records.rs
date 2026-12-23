@@ -2,8 +2,8 @@ use nessa_app_package::{
     AppRecord, RecordKey, RecordPage, RecordPrefix, RecordValue, RecordWriter,
 };
 use nessa_apps_core::record::{Cursor, Expected, RecordRefusal};
-use nessa_auth::application::app_credential::AppCapability;
 use nessa_types::app_identity::ExtensionAppId;
+use nessa_types::app_rights::AppRight;
 use uuid::Uuid;
 
 use super::application::{
@@ -82,7 +82,7 @@ fn delete_reason(error: RecordsError) -> &'static str {
 }
 
 impl InstalledApps {
-    pub async fn holds(&self, app: &ExtensionAppId) -> Result<Vec<AppCapability>, AppsError> {
+    pub async fn holds(&self, app: &ExtensionAppId) -> Result<Vec<AppRight>, AppsError> {
         match self.admits(app).await {
             Ok(()) => {}
             Err(AppsError::NotInstalled | AppsError::Blocked) => return Ok(Vec::new()),
@@ -97,7 +97,7 @@ impl InstalledApps {
             return Ok(Vec::new());
         };
         let turned_off = setup.map(|setup| setup.turned_off).unwrap_or_default();
-        Ok(AppPermissions::of(requested_of(&manifest), &turned_off).on())
+        Ok(AppPermissions::stored(requested_of(&manifest), &turned_off).on())
     }
 
     async fn with_records<T: Send + 'static>(

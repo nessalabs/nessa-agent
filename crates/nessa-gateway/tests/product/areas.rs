@@ -201,6 +201,20 @@ async fn spec_devrun_001_an_area_tells_an_outage_once_and_a_refusal_never() {
 }
 
 #[tokio::test]
+async fn spec_gwcall_003_a_role_taken_away_after_signing_in() {
+    let signed_in_as_admin = world(Does::Answers).await.session;
+    let directory = tempfile::tempdir().unwrap();
+    let today = session_without_areas(MembershipRole::Member, registry(&directory)).await;
+    let area = Arc::new(Area {
+        does: Does::Answers,
+        may_go_on: Arc::new(Semaphore::new(1)),
+    });
+    let state = today.0.with_areas(Routes::new().on::<GroupList, _>(&area));
+    let answer = call(&state, &signed_in_as_admin, "group.list", json!({})).await;
+    assert_eq!(code(answer), "forbidden");
+}
+
+#[tokio::test]
 async fn spec_gwcall_002_the_wire_says_whether_it_happened() {
     let world = world(Does::Refuses).await;
     let delete = json!({ "revision": 1, "groupId": "design" });

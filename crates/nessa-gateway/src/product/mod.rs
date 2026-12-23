@@ -93,6 +93,7 @@ mod cloud;
 mod cloud_account;
 mod cloud_aws;
 mod cloud_boxes;
+mod compute;
 mod conversation;
 mod directory;
 mod github;

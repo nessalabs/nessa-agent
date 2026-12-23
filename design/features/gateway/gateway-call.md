@@ -25,7 +25,7 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
   Proof: `proof_gwcall_002`
   Required scenarios: the-wire-says-whether-it-happened
 - **GWCALL-003**: A request is refused before its handler starts when its lane is full, its session ended, Cedar denies it, its method isn't set up here, or its params can't be read. They are asked in that order, and the refusal says that nothing happened. A gate that breaks refuses too.
-  Required scenarios: lane-full, session-ended, denied, bad-params, not-set-up
+  Required scenarios: lane-full, session-ended, a-role-taken-away-after-signing-in, denied, bad-params, not-set-up
 - **GWCALL-004** [model]: A handler starts only on a yes that Cedar gave to this request, for the session as it stood then.
   Model rules: gateway-call#EntersOnlyWhenAllowed
 - **GWCALL-005**: A handler gets a caller only the way in can make: who asks, in which organization, with which credential, and what they were admitted as. Nothing in the params changes it.

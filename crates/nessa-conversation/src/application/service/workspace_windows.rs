@@ -35,6 +35,7 @@ use crate::application::{
     WindowControlOutcome, WindowControlVia, WorkspaceWindows,
 };
 use crate::domain::{ConversationRefusal, PaneContent, WindowAction};
+use nessa_auth::domain::PrincipalId;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationId;
 use std::{collections::HashMap, sync::Arc, time::Duration};
@@ -128,42 +129,62 @@ impl ConversationService {
         self.inner.workspace_windows.clone()
     }
 
-    /// The windows `caller` has open, each conversation pane described.
-    ///
-    /// # Errors
-    /// `NotFound` when the policy refuses `caller` their workspace, and
-    /// `Unavailable` when it, or the metadata a pane needs, cannot be read.
-    pub async fn read_windows(
+    pub async fn open_windows(
         &self,
         caller: &ConversationCaller,
-    ) -> Result<WindowReading, ConversationError> {
+        owner: &PrincipalId,
+    ) -> Result<Vec<PublishedWindow>, ConversationError> {
         let _admission = self.admit().await?;
-        let ask = AccessAsk {
-            subject: AccessSubject::Person {
-                organization: &caller.organization_id,
-                principal: &caller.principal_id,
-                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
-            },
-            action: AccessAction::WorkspaceRead,
-            resource: AccessResource::Workspace {
-                organization: &caller.organization_id,
-                owner: &caller.principal_id,
-            },
-            held: None,
-            request: RequestShape::default(),
-            target: None,
-        };
-        match self.inner.access_policy.evaluate(&ask) {
+        self.admitted_windows(caller, owner)
+    }
+
+    fn admitted_windows(
+        &self,
+        caller: &ConversationCaller,
+        owner: &PrincipalId,
+    ) -> Result<Vec<PublishedWindow>, ConversationError> {
+        match self.workspace_decision(caller, owner, AccessAction::WorkspaceRead) {
             AccessDecision::Allow { .. } => {}
             AccessDecision::Deny(AccessDenial::Unavailable) => {
                 return Err(ConversationError::Unavailable)
             }
             AccessDecision::Deny(_) => return Err(ConversationError::NotFound),
         }
-        let windows = self
+        Ok(self
             .inner
             .workspace_windows
-            .of(&caller.organization_id, &caller.principal_id);
+            .of(&caller.organization_id, owner))
+    }
+
+    fn workspace_decision(
+        &self,
+        caller: &ConversationCaller,
+        owner: &PrincipalId,
+        action: AccessAction,
+    ) -> AccessDecision {
+        self.inner.access_policy.evaluate(&AccessAsk {
+            subject: AccessSubject::Person {
+                organization: &caller.organization_id,
+                principal: &caller.principal_id,
+                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+            },
+            action,
+            resource: AccessResource::Workspace {
+                organization: &caller.organization_id,
+                owner,
+            },
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        })
+    }
+
+    pub async fn read_windows(
+        &self,
+        caller: &ConversationCaller,
+    ) -> Result<WindowReading, ConversationError> {
+        let _admission = self.admit().await?;
+        let windows = self.admitted_windows(caller, &caller.principal_id)?;
         let mut conversations = HashMap::new();
         for published in &windows {
             for place in published.window.places() {
@@ -205,6 +226,7 @@ impl ConversationService {
         target: WindowTarget<'_>,
         action: WindowAction,
     ) -> Result<WindowControlled, WindowControlError> {
+        let owner = via.owner(caller);
         let audit = self
             .inner
             .window_control_audit
@@ -214,7 +236,7 @@ impl ConversationService {
         let mut record = WindowControlAuditRecord {
             operation_id: uuid::Uuid::new_v4().to_string(),
             caller: caller.clone(),
-            via,
+            via: via.clone(),
             window_id: None,
             action: action.clone(),
             policies: Vec::new(),
@@ -236,22 +258,7 @@ impl ConversationService {
                 .admit()
                 .await
                 .map_err(|halt| WindowControlError::Conversation(halt.into()))?;
-            let ask = AccessAsk {
-                subject: AccessSubject::Person {
-                    organization: &caller.organization_id,
-                    principal: &caller.principal_id,
-                    app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
-                },
-                action: AccessAction::WorkspaceControl,
-                resource: AccessResource::Workspace {
-                    organization: &caller.organization_id,
-                    owner: &caller.principal_id,
-                },
-                held: None,
-                request: RequestShape::default(),
-                target: None,
-            };
-            match self.inner.access_policy.evaluate(&ask) {
+            match self.workspace_decision(caller, owner, AccessAction::WorkspaceControl) {
                 AccessDecision::Allow { policies } => record.policies = policies,
                 AccessDecision::Deny(AccessDenial::Unavailable) => {
                     let error = WindowControlError::Conversation(ConversationError::Unavailable);
@@ -276,7 +283,7 @@ impl ConversationService {
             let windows = self
                 .inner
                 .workspace_windows
-                .of(&caller.organization_id, &caller.principal_id);
+                .of(&caller.organization_id, owner);
             let chosen = match target {
                 WindowTarget::Named(id) => windows.into_iter().find(|window| window.id == id),
                 WindowTarget::Showing(conversation) => {
@@ -302,7 +309,7 @@ impl ConversationService {
             .map_err(WindowControlError::Conversation)?;
         let answer = match self.inner.workspace_windows.command(
             &caller.organization_id,
-            &caller.principal_id,
+            owner,
             &window,
             action,
         ) {
@@ -345,7 +352,7 @@ impl ConversationService {
         // connection has since closed (withdrawn) or a later one is slow.
         let held = self.inner.workspace_windows.published(
             &caller.organization_id,
-            &caller.principal_id,
+            owner,
             &window,
             revision,
         );

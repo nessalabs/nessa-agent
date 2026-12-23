@@ -306,6 +306,7 @@ pub struct MachineRoutes {
     pub workspaces: Option<Arc<crate::workspaces::application::Workspaces>>,
     #[cfg(unix)]
     pub cloud_boxes: Option<Arc<crate::workspaces::application::CloudBoxes>>,
+    pub compute: Option<Arc<crate::compute::application::ComputeDesk>>,
     pub cloud_aws: Option<Arc<nessa_aws_setup::application::Desk>>,
     pub remote_gateways: Option<Arc<crate::remote_gateways::application::RemoteGateways>>,
 }
@@ -960,6 +961,11 @@ impl ProductRouteState {
         secrets: std::sync::Arc<dyn nessa_device_pairing::tunnel::application::DeviceTunnelSecrets>,
     ) -> Self {
         self.linking.tunnel_secrets = Some(secrets);
+        self
+    }
+
+    pub fn with_compute(mut self, desk: Arc<crate::compute::application::ComputeDesk>) -> Self {
+        self.machines.compute = Some(desk);
         self
     }
 

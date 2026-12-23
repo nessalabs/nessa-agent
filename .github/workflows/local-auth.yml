@@ -227,6 +227,10 @@ jobs:
         if: ${{ !cancelled() }}
       - run: cargo clippy --locked -p nessa-timer -p nessa-eval-control -p nessa-sql --features nessa-eval-control/active,nessa-sql/eval --all-targets -- -D warnings
         if: ${{ !cancelled() }}
+      - run: cargo test --locked -p nessa-model-egress --features eval --test eval
+        if: ${{ !cancelled() }}
+      - run: cargo clippy --locked -p nessa-model-egress --features eval --test eval -- -D warnings
+        if: ${{ !cancelled() }}
       # Test before lint, here and in the matrix below, and it is worth saying
       # why because the intuitive order is the other one. Reporting a
       # `-D warnings` failure first would be better if it were free, and it is
@@ -250,6 +254,10 @@ jobs:
       - run: cargo test -p nessa-sandbox
         if: ${{ !cancelled() }}
       - run: cargo clippy -p nessa-sandbox --all-targets -- -D warnings
+        if: ${{ !cancelled() }}
+      - run: cargo test -p nessa-compute -p nessa-lambda-client
+        if: ${{ !cancelled() }}
+      - run: cargo clippy -p nessa-compute -p nessa-lambda-client --all-targets -- -D warnings
         if: ${{ !cancelled() }}
       - run: cargo test -p nessa-aws-setup
         if: ${{ !cancelled() }}
@@ -345,6 +353,7 @@ jobs:
               'crates/nessa-protocol/src/product_contract/generated.rs',
               'crates/nessa-product-values/src/generated.rs',
               'crates/nessa-protocol/src/relay.rs',
+              'crates/nessa-types/src/app_rights.rs',
               'src-tauri/src/vault/application/contract.rs',
           ]:
               destination = root / name
@@ -354,12 +363,11 @@ jobs:
           product.mkdir(parents=True)
           shutil.copy2('crates/nessa-protocol/src/product/generated.rs', product / 'generated.rs')
           shutil.copy2('crates/nessa-protocol/src/product/methods.rs', product / 'methods.rs')
-          shutil.copy2('vitest.config.ts', root / 'vitest.config.ts')
-          # Every run loads the config's setup files, this harness's included, so
-          # copy each one and the local modules it imports, read from the config.
+          # Every run loads the config and its setup files, this harness's included,
+          # so copy each one and the local modules it imports.
           import re
           config = pathlib.Path('vitest.config.ts').read_text()
-          pending = re.findall(r'"([^"]+)"', re.search(r'setupFiles:\s*\[([^\]]*)\]', config).group(1))
+          pending = ['vitest.config.ts', *re.findall(r'"([^"]+)"', re.search(r'setupFiles:\s*\[([^\]]*)\]', config).group(1))]
           copied = set()
           while pending:
               source = pathlib.Path(pending.pop()).resolve().relative_to(pathlib.Path.cwd())
@@ -369,15 +377,15 @@ jobs:
               (root / source).parent.mkdir(parents=True, exist_ok=True)
               shutil.copy2(source, root / source)
               for spec in re.findall(r'from\s+"(\.[^"]+)"', source.read_text()):
-                  # A bare module name is a .ts file; a JSON import names its file.
+                  # A bare module name is a .ts file; a JSON or .mjs import names its file.
                   target = source.parent / spec
-                  pending.append(str(target if target.suffix == '.json' else source.parent / (spec + '.ts')))
+                  pending.append(str(target if target.suffix in ('.json', '.mjs') else source.parent / (spec + '.ts')))
           shutil.copy2('prettier.config.js', root / 'prettier.config.js')
           shutil.copy2('.prettierignore', root / '.prettierignore')
           package = json.loads(pathlib.Path('package.json').read_text())
           dependencies = {
-              name: package['devDependencies'][name].lstrip('^~')
-              for name in ['@types/node', '@types/ws', 'ajv', 'ajv-formats', 'json-schema-to-typescript', 'prettier', 'typescript', 'vitest', 'ws']
+              name: {**package['dependencies'], **package['devDependencies']}[name].lstrip('^~')
+              for name in ['@types/node', '@types/ws', 'ajv', 'ajv-formats', 'jsdom', 'json-schema-to-typescript', 'prettier', 'react', 'react-dom', 'typescript', 'vitest', 'ws']
           }
           (root / 'package.json').write_text(json.dumps({'private': True, 'type': 'module', 'devDependencies': dependencies}))
       - run: npm install --ignore-scripts
@@ -706,7 +714,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
       - name: Compile every crate and its tests
-        run: cargo check --locked -p nessa-gateway-endpoint -p nessa-local-database -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-gateway-frame-core -p nessa-gateway-frame -p nessa-gateway-people -p nessa-gateway-machines -p nessa-gateway-sessions -p nessa-gateway-work -p nessa-gateway-desk -p nessa-gateway-follows -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-product-values -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-agent-domain -p nessa-agent-engine -p nessa-session-store -p nessa-mcp-client -p nessa-acp -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-cloud-contract -p nessa-cloud-sealing -p nessa-publish -p nessa-publish-core -p nessa-account-key-core -p nessa-account-key -p nessa-copies-core -p nessa-copies -p nessa-builders-core -p nessa-builders -p nessa-https-archives -p nessa-artifacts -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-docs -p nessa-shared-docs-core -p nessa-shared-docs -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-artifacts-core -p nessa-auth-core -p nessa-catalog-core -p nessa-agent-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-docs-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core -p nessa-vault-core -p nessa-hpke --all-targets
+        run: cargo check --locked -p nessa-gateway-endpoint -p nessa-local-database -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-gateway-frame-core -p nessa-gateway-frame -p nessa-gateway-people -p nessa-gateway-machines -p nessa-gateway-sessions -p nessa-gateway-work -p nessa-gateway-desk -p nessa-gateway-follows -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-product-values -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-agent-domain -p nessa-agent-engine -p nessa-session-store -p nessa-mcp-client -p nessa-acp -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-cloud-contract -p nessa-cloud-sealing -p nessa-cloud-client-core -p nessa-cloud-client -p nessa-publish -p nessa-publish-core -p nessa-account-key-core -p nessa-account-key -p nessa-copies-core -p nessa-copies -p nessa-builders-core -p nessa-builders -p nessa-https-archives -p nessa-artifacts -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-docs -p nessa-shared-docs-core -p nessa-shared-docs -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-artifacts-core -p nessa-auth-core -p nessa-catalog-core -p nessa-agent-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-docs-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core -p nessa-vault-core -p nessa-hpke --all-targets
       - name: Compile the desktop app and its tests
         if: ${{ !cancelled() }}
         run: cargo check --locked -p nessa-app --no-default-features --all-targets
@@ -772,7 +780,7 @@ jobs:
         # minutes on this runner. Run 41947356093 was still inside
         # server-other's 2349 tests when a 70-minute deadline fired, with
         # 2283 passed. 90 covers that cold path. A warm run ends in under 35.
-        run: node scripts/cargo-test-parallel.mjs --concurrency 2 --partition ${{ matrix.partition }} -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-gateway-frame-core -p nessa-gateway-frame -p nessa-gateway-people -p nessa-gateway-machines -p nessa-gateway-sessions -p nessa-gateway-work -p nessa-gateway-desk -p nessa-gateway-follows -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-product-values -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-agent-domain -p nessa-agent-engine -p nessa-session-store -p nessa-mcp-client -p nessa-acp -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-cloud-contract -p nessa-cloud-sealing -p nessa-publish -p nessa-publish-core -p nessa-account-key-core -p nessa-account-key -p nessa-copies-core -p nessa-copies -p nessa-builders-core -p nessa-builders -p nessa-https-archives -p nessa-artifacts -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-docs -p nessa-shared-docs-core -p nessa-shared-docs -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-artifacts-core -p nessa-auth-core -p nessa-catalog-core -p nessa-agent-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-docs-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core -p nessa-vault-core -p nessa-hpke
+        run: node scripts/cargo-test-parallel.mjs --concurrency 2 --partition ${{ matrix.partition }} -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-gateway-frame-core -p nessa-gateway-frame -p nessa-gateway-people -p nessa-gateway-machines -p nessa-gateway-sessions -p nessa-gateway-work -p nessa-gateway-desk -p nessa-gateway-follows -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-product-values -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-agent-domain -p nessa-agent-engine -p nessa-session-store -p nessa-mcp-client -p nessa-acp -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-cloud-contract -p nessa-cloud-sealing -p nessa-cloud-client-core -p nessa-cloud-client -p nessa-publish -p nessa-publish-core -p nessa-account-key-core -p nessa-account-key -p nessa-copies-core -p nessa-copies -p nessa-builders-core -p nessa-builders -p nessa-https-archives -p nessa-artifacts -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-docs -p nessa-shared-docs-core -p nessa-shared-docs -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-artifacts-core -p nessa-auth-core -p nessa-catalog-core -p nessa-agent-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-docs-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core -p nessa-vault-core -p nessa-hpke
         timeout-minutes: 90
 
   # The Linux desktop host, on a runner of its own: its build packages, its
@@ -1011,7 +1019,7 @@ jobs:
       # CI does too. Dropping it saved 28 seconds on Windows and cost that
       # guarantee, which is not a trade worth making. `database:check`'s fmt is
       # the exception: `cargo fmt --all` in `gateway-contract` covers it.
-      - run: cargo fmt -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-gateway-frame-core -p nessa-gateway-frame -p nessa-gateway-people -p nessa-gateway-machines -p nessa-gateway-sessions -p nessa-gateway-work -p nessa-gateway-desk -p nessa-gateway-follows -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-product-values -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-agent-domain -p nessa-agent-engine -p nessa-session-store -p nessa-mcp-client -p nessa-acp -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-cloud-contract -p nessa-cloud-sealing -p nessa-publish -p nessa-publish-core -p nessa-account-key-core -p nessa-account-key -p nessa-copies-core -p nessa-copies -p nessa-builders-core -p nessa-builders -p nessa-https-archives -p nessa-artifacts -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-docs -p nessa-shared-docs-core -p nessa-shared-docs -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-artifacts-core -p nessa-auth-core -p nessa-catalog-core -p nessa-agent-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-docs-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core -p nessa-vault-core -p nessa-hpke -- --check
+      - run: cargo fmt -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-gateway-frame-core -p nessa-gateway-frame -p nessa-gateway-people -p nessa-gateway-machines -p nessa-gateway-sessions -p nessa-gateway-work -p nessa-gateway-desk -p nessa-gateway-follows -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-product-values -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-agent-domain -p nessa-agent-engine -p nessa-session-store -p nessa-mcp-client -p nessa-acp -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-cloud-contract -p nessa-cloud-sealing -p nessa-cloud-client-core -p nessa-cloud-client -p nessa-publish -p nessa-publish-core -p nessa-account-key-core -p nessa-account-key -p nessa-copies-core -p nessa-copies -p nessa-builders-core -p nessa-builders -p nessa-https-archives -p nessa-artifacts -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-docs -p nessa-shared-docs-core -p nessa-shared-docs -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-artifacts-core -p nessa-auth-core -p nessa-catalog-core -p nessa-agent-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-docs-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core -p nessa-vault-core -p nessa-hpke -- --check
         if: ${{ !cancelled() }}
       - run: node --test scripts/architecture/*.test.mjs
         if: ${{ !cancelled() }}
@@ -1056,7 +1064,7 @@ jobs:
       # so features unify as they do on `main`; crates the change cannot reach
       # come from the cache.
       - if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
-        run: cargo clippy -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-gateway-frame-core -p nessa-gateway-frame -p nessa-gateway-people -p nessa-gateway-machines -p nessa-gateway-sessions -p nessa-gateway-work -p nessa-gateway-desk -p nessa-gateway-follows -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-product-values -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-agent-domain -p nessa-agent-engine -p nessa-session-store -p nessa-mcp-client -p nessa-acp -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-cloud-contract -p nessa-cloud-sealing -p nessa-publish -p nessa-publish-core -p nessa-account-key-core -p nessa-account-key -p nessa-copies-core -p nessa-copies -p nessa-builders-core -p nessa-builders -p nessa-https-archives -p nessa-artifacts -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-docs -p nessa-shared-docs-core -p nessa-shared-docs -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-artifacts-core -p nessa-auth-core -p nessa-catalog-core -p nessa-agent-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-docs-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core -p nessa-vault-core -p nessa-hpke --all-targets -- -D warnings
+        run: cargo clippy -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-gateway-frame-core -p nessa-gateway-frame -p nessa-gateway-people -p nessa-gateway-machines -p nessa-gateway-sessions -p nessa-gateway-work -p nessa-gateway-desk -p nessa-gateway-follows -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-product-values -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-agent-domain -p nessa-agent-engine -p nessa-session-store -p nessa-mcp-client -p nessa-acp -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-cloud-contract -p nessa-cloud-sealing -p nessa-cloud-client-core -p nessa-cloud-client -p nessa-publish -p nessa-publish-core -p nessa-account-key-core -p nessa-account-key -p nessa-copies-core -p nessa-copies -p nessa-builders-core -p nessa-builders -p nessa-https-archives -p nessa-artifacts -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-docs -p nessa-shared-docs-core -p nessa-shared-docs -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-artifacts-core -p nessa-auth-core -p nessa-catalog-core -p nessa-agent-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-docs-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core -p nessa-vault-core -p nessa-hpke --all-targets -- -D warnings
       # A test that deadlocks here held this job for six hours, until GitHub's
       # job limit cancelled it (#366). Over 53 green runs this step took at most
       # 7 minutes on Linux, 11 on macOS and 19 on Windows, compile included, so
@@ -1107,7 +1115,7 @@ jobs:
       # then all of them, which Windows' `remaining` partition needs whole.
       - shell: bash
         if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && (runner.os == 'Linux' || needs.changes.outputs.platform_tests != 'false') }}
-        run: node scripts/cargo-test-parallel.mjs --concurrency 2 --partition ${{ matrix.partition }} --run-packages "${{ runner.os == 'Linux' && needs.changes.outputs.rust_packages || '' }}" -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-gateway-frame-core -p nessa-gateway-frame -p nessa-gateway-people -p nessa-gateway-machines -p nessa-gateway-sessions -p nessa-gateway-work -p nessa-gateway-desk -p nessa-gateway-follows -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-product-values -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-agent-domain -p nessa-agent-engine -p nessa-session-store -p nessa-mcp-client -p nessa-acp -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-cloud-contract -p nessa-cloud-sealing -p nessa-publish -p nessa-publish-core -p nessa-account-key-core -p nessa-account-key -p nessa-copies-core -p nessa-copies -p nessa-builders-core -p nessa-builders -p nessa-https-archives -p nessa-artifacts -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-docs -p nessa-shared-docs-core -p nessa-shared-docs -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-artifacts-core -p nessa-auth-core -p nessa-catalog-core -p nessa-agent-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-docs-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core -p nessa-vault-core -p nessa-hpke
+        run: node scripts/cargo-test-parallel.mjs --concurrency 2 --partition ${{ matrix.partition }} --run-packages "${{ runner.os == 'Linux' && needs.changes.outputs.rust_packages || '' }}" -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-gateway-frame-core -p nessa-gateway-frame -p nessa-gateway-people -p nessa-gateway-machines -p nessa-gateway-sessions -p nessa-gateway-work -p nessa-gateway-desk -p nessa-gateway-follows -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-product-values -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-agent-domain -p nessa-agent-engine -p nessa-session-store -p nessa-mcp-client -p nessa-acp -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-cloud-contract -p nessa-cloud-sealing -p nessa-cloud-client-core -p nessa-cloud-client -p nessa-publish -p nessa-publish-core -p nessa-account-key-core -p nessa-account-key -p nessa-copies-core -p nessa-copies -p nessa-builders-core -p nessa-builders -p nessa-https-archives -p nessa-artifacts -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-docs -p nessa-shared-docs-core -p nessa-shared-docs -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-artifacts-core -p nessa-auth-core -p nessa-catalog-core -p nessa-agent-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-docs-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core -p nessa-vault-core -p nessa-hpke
         # macOS ran this in 41.6 minutes on main (run 41708958692, 2026-11-03)
         # and hit 45 twice on one PR the same night; 60 still ends a deadlock
         # long before the job does (#366).

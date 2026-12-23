@@ -9,7 +9,10 @@ use crate::{
     domain::ConversationRefusal,
 };
 use nessa_artifacts::application::{Artifact, ArtifactOwner, ArtifactVersion};
-use nessa_auth::{application::owner_moves::OwnersSteady, domain::AppNamespace};
+use nessa_auth::{
+    application::{app_credential::is_app_principal, owner_moves::OwnersSteady},
+    domain::AppNamespace,
+};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::{ArtifactId, PublishedFile};
 
@@ -159,6 +162,33 @@ impl ConversationService {
     ) -> Result<ArtifactAdmission, ConversationError> {
         let steady = self.inner.owner_moves.steady().await;
         self.admit_owned(action, caller, id, &steady).await?;
+        Ok(ArtifactAdmission { _steady: steady })
+    }
+
+    pub(super) async fn admit_artifact_deletion(
+        &self,
+        caller: &ConversationCaller,
+        id: ArtifactId,
+    ) -> Result<ArtifactAdmission, ConversationError> {
+        let action = AccessAction::ArtifactDelete;
+        if !is_app_principal(&caller.principal_id) {
+            return self.admit_artifact_change(action, caller, id).await;
+        }
+        let steady = self.inner.owner_moves.steady().await;
+        let (artifact, behind) = self.artifact_as_owned(id, &steady).await?;
+        let made_in = artifact
+            .made_in
+            .as_ref()
+            .ok_or(ConversationError::ArtifactNotFound)?;
+        self.admit_chat_of_link(action, caller, made_in)
+            .await
+            .map_err(|error| match error {
+                ConversationError::NotFound | ConversationError::Deleted => {
+                    ConversationError::ArtifactNotFound
+                }
+                error => error,
+            })?;
+        self.settle(caller, behind, &artifact.owner).await?;
         Ok(ArtifactAdmission { _steady: steady })
     }
 

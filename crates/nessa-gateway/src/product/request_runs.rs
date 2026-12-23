@@ -18,16 +18,17 @@ fn run_method(frame: &RequestFrame) -> &'static str {
     ProductMethod::parse(&frame.method).map_or(UNKNOWN, ProductMethod::as_str)
 }
 
-pub(super) async fn answered(
+pub(super) async fn answered<Answer>(
     run: &Run,
     method: &str,
-    answering: impl Future<Output = OutgoingMessage>,
-) -> OutgoingMessage {
-    let response = carried(run, answering).await;
-    if let Some(code) = refusal(&response) {
+    answering: impl Future<Output = Answer>,
+    message: impl FnOnce(&Answer) -> Option<&OutgoingMessage>,
+) -> Answer {
+    let answer = carried(run, answering).await;
+    if let Some(code) = message(&answer).and_then(refusal) {
         told(run, method, code);
     }
-    response
+    answer
 }
 
 pub(super) fn carried<Work: Future>(
@@ -127,13 +128,13 @@ mod tests {
         let answer = |code: &'static str, fails: bool| {
             let run = runs.begin(None, StartedBy::Request("page.list"));
             async move {
-                answered(&run, "page.list", async {
+                let answering = async {
                     if fails {
                         Run::here().raise_failed(Failure::new("store", "read", "broken"), None);
                     }
                     super::super::socket::failure("1", code)
-                })
-                .await
+                };
+                answered(&run, "page.list", answering, |answer| Some(answer)).await
             }
         };
         refused(&runs, &frame("1", "page.list"), "temporarily_unavailable");

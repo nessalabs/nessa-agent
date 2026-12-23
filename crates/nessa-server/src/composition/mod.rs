@@ -107,6 +107,7 @@ mod voice;
 
 #[cfg(unix)]
 mod cell;
+mod compute;
 mod deployment_command;
 mod deployment_restore;
 mod egress;

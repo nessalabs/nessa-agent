@@ -58,7 +58,7 @@ function chatStarter() {
     packageVersion: "1.0.0",
     entrypoint: "index.html",
     icon: null,
-    requestedCapabilities: ["create", "send", "tabs"],
+    requestedCapabilities: ["chats.change", "workspace.change"],
     views: [{ id: "home", title: "Chat starter", places: ["sidebar", "pane"] }],
     assets: [
       {
