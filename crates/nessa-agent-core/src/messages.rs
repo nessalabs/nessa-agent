@@ -126,7 +126,12 @@ impl<Id: PartialEq> Messages<Id> {
                     };
                 let held = moved_on
                     .is_some_and(|limit| limit.fate.hit_a_limit() && entry.newest > limit.first);
-                (!(behind_a_failure && held)).then_some(Owed {
+                let owing = match owing {
+                    _ if !(behind_a_failure && held) => owing,
+                    _ if entry.fate.is_ended() => return None,
+                    _ => Owing::Ending,
+                };
+                Some(Owed {
                     id: &entry.id,
                     position: entry.newest,
                     owing,

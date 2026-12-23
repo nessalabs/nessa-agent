@@ -169,6 +169,29 @@ fn spec_embed_017_a_waiting_steer_left_behind_is_owed_only_its_ending() {
 }
 
 #[test]
+fn spec_embed_017_a_message_stopped_behind_a_failure_is_owed_its_ending_when_not_sent() {
+    let stopped = Step::StopAsked(Cause::RunnerStopped);
+    for (sent, steps) in [
+        (Sent::Queued, &[stopped][..]),
+        (Sent::IntoRunningTurn, &[Step::NotTaken, stopped]),
+    ] {
+        let passed = session(&[("a", sent, steps), ("b", Sent::Queued, &DONE)]);
+        let held = session(&[("l", Sent::Queued, &ran_into(LIMIT)), ("a", sent, steps)]);
+        for mut messages in [passed, held] {
+            let found = |messages: &Messages<&str>| {
+                let owed = messages.owed(|_| false);
+                owed.iter()
+                    .find(|owed| *owed.id == "a")
+                    .map(|owed| owed.owing)
+            };
+            assert_eq!(found(&messages), Some(Owing::Ending));
+            run(&mut messages, "a", &[Step::Ended(Cause::RunnerStopped)]);
+            assert_eq!(found(&messages), None);
+        }
+    }
+}
+
+#[test]
 fn spec_embed_017_a_steer_left_behind_while_it_was_live_stays_left_behind() {
     let mut messages = session(&[
         (

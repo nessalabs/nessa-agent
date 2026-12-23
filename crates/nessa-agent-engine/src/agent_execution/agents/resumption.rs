@@ -18,6 +18,7 @@
 //! says it is finished.
 #![deny(missing_docs)]
 
+use super::agent::told_two_endings;
 use super::saved_turns::{self, dispatched, ended_owed, stopped_owed};
 use super::scheduling::Scheduler;
 use super::{Agent, AgentError, QueueAdmission};
@@ -28,7 +29,7 @@ use crate::agent_execution::{
         TurnResumptionRecord,
     },
     permissions::ActionContext,
-    providers::ApprovalMode,
+    providers::{ApprovalMode, ExecutionReport},
     sessions::{
         InvocationRecord, InvocationSchedulingEvent, NoteCandidates, SessionSnapshot, StorageError,
     },
@@ -947,16 +948,18 @@ impl Agent {
         let settled = async {
             if let (None, Some(outcome)) = (&record.result, record.agent_outcome()) {
                 let report = record.provider_report.clone();
-                let failure = report.and_then(|report| report.into_result().err());
-                let contradicted = record.events.iter().any(|event| {
-                    matches!(event.update(), ExecutionUpdate::Finished(told) if *told != outcome)
+                let settled = report.map_or(Ok(outcome), ExecutionReport::into_result);
+                let reported = record.events.iter().find_map(|event| match event.update() {
+                    ExecutionUpdate::Finished(reported) => Some(*reported),
+                    _ => None,
                 });
-                let result = match failure {
-                    Some(failure) => Err(failure),
-                    None if contradicted => Err(AgentError::Protocol(
-                        "terminal observation contradicts execution settlement".into(),
-                    )),
-                    None => Ok(outcome),
+                let result = match reported.and_then(|told| told_two_endings(told, &settled)) {
+                    Some(error) => Err(AgentError::ExecutionObservation {
+                        error: Box::new(error),
+                        execution_result: Some(Box::new(settled)),
+                    }
+                    .bounded()),
+                    None => settled,
                 };
                 manager.finish(index, result).await?;
             }

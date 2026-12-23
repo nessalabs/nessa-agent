@@ -297,7 +297,18 @@ async fn spec_embed_018_an_agent_that_gave_two_endings_is_settled_as_a_protocol_
     assert_eq!(bounded(agent.settle_finished_turns()).await, Ok(1));
     let snapshot = storage.snapshot();
     let record = &snapshot.invocations[0];
-    assert!(matches!(record.result, Some(Err(AgentError::Protocol(_)))));
+    let Some(Err(AgentError::ExecutionObservation {
+        error,
+        execution_result,
+    })) = &record.result
+    else {
+        panic!("both endings are kept: {:?}", record.result)
+    };
+    assert!(matches!(**error, AgentError::Protocol(_)));
+    assert_eq!(
+        execution_result.as_deref(),
+        Some(&Ok(ExecutionOutcome::Refused))
+    );
     assert!(record.ending().is_some());
     assert!(agent.owed_turns().await.is_empty());
     assert!(backend.executions.lock().unwrap().is_empty());
@@ -364,5 +375,27 @@ async fn spec_embed_017_a_waiting_steer_left_behind_by_a_later_message_is_only_e
     assert!(matches!(resumed, Ok(Resumed::NotOwed)));
     assert!(storage.snapshot().invocations[1].ending().is_some());
     assert_eq!(backend.executions.lock().unwrap().len(), ran);
+    bounded(agent.close(actor())).await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_embed_017_a_message_stopped_behind_a_failure_and_left_behind_is_ended() {
+    let (agent, storage, _hold) = a_steer_waiting_in_the_queue().await;
+    let mut saved = storage.snapshot();
+    bounded(agent.close(actor())).await.unwrap();
+    let mut stop = prepared_stop(&saved.invocations[1], SchedulingCause::RunnerStopped);
+    let mut event = stop.event().clone();
+    event.actor = None;
+    stop = CancellationDecision::new(event, false);
+    saved.invocations[1].cancellation_delivery = Some(stop.clone());
+    let (agent, _backend, storage) = workflow_from_storage(reopened(saved)).await;
+    let later = bounded(Mode::Queued.start(agent.clone(), request("later"))).await;
+    assert_eq!(later.unwrap(), Ok(ExecutionOutcome::Completed));
+    let steer = agent.owed_turns().await.pop().unwrap();
+    assert_eq!(steer.execution_id().as_str(), "correction");
+    let resumed = bounded(agent.resume_turn(&steer, resumer())).await;
+    assert!(matches!(resumed, Ok(Resumed::NotOwed)));
+    let ended = storage.snapshot().invocations[1].scheduling.last().cloned();
+    assert_eq!(ended.as_ref(), Some(stop.event()));
     bounded(agent.close(actor())).await.unwrap();
 }

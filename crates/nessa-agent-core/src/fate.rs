@@ -289,6 +289,11 @@ impl Fate {
             }
     }
 
+    /// Whether the newest turn's ending is written down.
+    pub(crate) fn is_ended(&self) -> bool {
+        self.turn.end.is_some()
+    }
+
     fn has_ended(&self) -> bool {
         let run_at_once = self.sent == Sent::Immediate;
         self.turn.end.is_some() || (run_at_once && self.turn.result.is_some())
@@ -331,6 +336,7 @@ impl Fate {
         let resume = (!too_late).then_some(Owing::Resume {
             behind_a_failure: false,
         });
+        let ending = Some(Owing::Ending);
         match turn.end {
             Some(Cause::Restart) => resume,
             Some(cause @ (Cause::Failed | Cause::RunnerStopped)) => retry(cause),
@@ -338,9 +344,9 @@ impl Fate {
             None if live => None,
             None if turn.result.is_some() => None,
             None => match turn.stop {
-                None | Some(Cause::Restart) => resume.or(Some(Owing::Ending)),
-                Some(Cause::RunnerStopped) => retry(Cause::RunnerStopped),
-                Some(Cause::Stopped) => Some(Owing::Ending),
+                None | Some(Cause::Restart) => resume.or(ending),
+                Some(Cause::RunnerStopped) => retry(Cause::RunnerStopped).or(ending),
+                Some(Cause::Stopped) => ending,
                 Some(Cause::Failed | Cause::Final) => None,
             },
         }
@@ -418,6 +424,18 @@ impl Fate {
             resumed: kani::any(),
             unsaved: kani::any(),
         }
+    }
+
+    pub(crate) fn never_settled(&self) -> bool {
+        let turn = &self.turn;
+        let waited_or_ran = match self.sent {
+            Sent::Immediate => false,
+            Sent::Queued => true,
+            Sent::IntoRunningTurn => turn.not_taken,
+        };
+        let nothing_known = turn.result.is_none() && turn.end.is_none();
+        let stoppable = !matches!(turn.stop, Some(Cause::Failed | Cause::Final));
+        waited_or_ran && nothing_known && stoppable && !turn.joined
     }
 
     pub(crate) fn is_finished(&self) -> bool {
