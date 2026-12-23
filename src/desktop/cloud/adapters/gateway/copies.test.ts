@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { CopiesErrorCode, NessaRpcError, copiesBounds } from "@nessa/client/internal"
-import { createCopiesApi } from "../../../../../packages/nessa-client/src/presentation/copies-api"
+import { answeringClient, losing, refusing, type Answers } from "@nessa/client/testing"
 import { artifactRefKey, type ArtifactRef } from "../../model/artifact-ref"
 import type { CopiesChange } from "../../model/copies"
 import { CloudRefused } from "../../model/refusal"
@@ -11,7 +11,7 @@ import {
   type TestWeather,
 } from "../../testing/part-contract"
 import { standInWorld } from "../../testing/stand-in-world"
-import { askedAgainMs, gatewayCopies, type CopiesClient } from "./copies"
+import { askedAgainMs, gatewayCopies, type CopiesCalls } from "./copies"
 import { copiesWhenUsed } from "./copies-when-used"
 
 const id = (index: number) => index.toString(16).padStart(32, "0")
@@ -116,17 +116,26 @@ function scriptedGateway(count = 3) {
     asked.push({ method, params })
     if (weather.kind === "slow")
       await new Promise<void>((resolve) => void ports.after(1, resolve))
+    if (weather.kind === "absent") throw refusing("not_available_yet")
     const answer = answers[method]?.(params)
     if (weather.kind === "malformed") return { nonsense: true }
-    if (weather.kind === "lost") throw new Error("the socket closed")
+    if (weather.kind === "lost") throw losing()
     if (weather.kind === "outage")
       throw new NessaRpcError("nessa_cloud_upstream_unavailable", "No.")
     return answer
   }
-  const connect = async (): Promise<CopiesClient> => {
+  const { calls } = answeringClient(
+    Object.fromEntries(
+      Object.keys(answers).map((method) => [
+        method,
+        (params: object) => request(method, params),
+      ]),
+    ) as Answers,
+  )
+  const connect = async (): Promise<CopiesCalls> => {
     if (weather.kind === "offline") throw new Error("not connected")
     if (weather.kind === "refused") throw new CloudRefused(weather.refusal)
-    return weather.kind === "absent" ? {} : { copies: createCopiesApi({ request }) }
+    return calls
   }
   return {
     asked,
@@ -312,10 +321,12 @@ describe("the gateway's copies", () => {
     ["copies_storage_unavailable", "unavailable"],
     ["a_code_from_later", "unanswered"],
   ])("[CLOUDUI-014|test|gateway-refusals] %s is %s", async (code, kind) => {
-    const request = async () => {
-      throw new NessaRpcError(code, "No.", undefined, "R1")
-    }
-    const connect = async () => ({ copies: createCopiesApi({ request }) })
+    const connect = async () =>
+      answeringClient({
+        "copies.status": () => {
+          throw new NessaRpcError(code, "No.", undefined, "R1")
+        },
+      }).calls
     const copies = gatewayCopies({
       connected: connect,
       clientOf: connect,
@@ -329,10 +340,12 @@ describe("the gateway's copies", () => {
 
   it("[CLOUDUI-014|test|gateway-refusals] every code the gateway has is told apart from a lost answer", async () => {
     for (const code of Object.values(CopiesErrorCode)) {
-      const request = async () => {
-        throw new NessaRpcError(code, "No.")
-      }
-      const connect = async () => ({ copies: createCopiesApi({ request }) })
+      const connect = async () =>
+        answeringClient({
+          "copies.status": () => {
+            throw refusing(code)
+          },
+        }).calls
       const copies = gatewayCopies({
         connected: connect,
         clientOf: connect,

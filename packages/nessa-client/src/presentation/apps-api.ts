@@ -1,6 +1,5 @@
 import type { RpcRequester } from "../ports/session-port.js"
 import {
-  bounds,
   ProductMethod,
   type AppRight,
   type AppCatalogueEntry,
@@ -19,15 +18,19 @@ import {
   type AppsPermissionsResult,
   type AppsSetPermissionResult,
   type AppsStopResult,
-  type AppsTransferBeginResult,
   type AppsTrustedResult,
   type AppsUntrustResult,
   type AppsUpdateResult,
   type InstalledApp,
 } from "../generated/product.js"
-import { checkedShape } from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
-import { fromBase64, readTransfer, sha256, toBase64 } from "./transfers.js"
+import {
+  openAppPackage,
+  sendAppPackage,
+  sendAppPage,
+  type CheckedAppPackage,
+} from "./app-packages.js"
+import { transferCalls } from "./transfers.js"
 
 /**
  * The apps the person always allows: every MCP server whose app was answered
@@ -166,14 +169,11 @@ export type AppsApi = {
   stop(appId: string, requestId: string): Promise<number>
 }
 
-/** A package and what the gateway's verifier found in it. */
-export type CheckedAppPackage = {
-  readonly package: AppPackage
-  readonly review: AppReview
-}
-
 export function createAppsApi(port: RpcRequester): AppsApi {
   const session = checkedRequests(port)
+  const transfers = transferCalls(session)
+  const checkedPackage = (answer: unknown) =>
+    openAppPackage(transfers, answer as AppsPackageResult)
   return {
     trusted: async () =>
       ((await session.request(ProductMethod.AppsTrusted, {})) as AppsTrustedResult)
@@ -187,7 +187,6 @@ export function createAppsApi(port: RpcRequester): AppsApi {
       ).applied,
     starter: async (appId, packageVersion, server) =>
       checkedPackage(
-        session,
         await session.request(
           ProductMethod.AppsStarter,
           server === undefined
@@ -196,9 +195,8 @@ export function createAppsApi(port: RpcRequester): AppsApi {
         ),
       ),
     pageStarter: async (appId, packageVersion, page) => {
-      const pageTransfer = await sendTransfer(session, fromBase64(page))
+      const pageTransfer = await sendAppPage(transfers, page)
       return checkedPackage(
-        session,
         await session.request(ProductMethod.AppsStarter, {
           appId,
           packageVersion,
@@ -208,13 +206,13 @@ export function createAppsApi(port: RpcRequester): AppsApi {
     },
     review: async (pkg) =>
       (await session.request(ProductMethod.AppsReview, {
-        transfer: await sendTransfer(session, packageBytes(pkg)),
+        transfer: await sendAppPackage(transfers, pkg),
       })) as AppReview,
     install: async (pkg, reviewedDigest, requestId, setup = {}) =>
       (
         (await session.request(ProductMethod.AppsInstall, {
           requestId,
-          transfer: await sendTransfer(session, packageBytes(pkg)),
+          transfer: await sendAppPackage(transfers, pkg),
           reviewedDigest,
           turnedOff: [...(setup.turnedOff ?? [])],
           mountedSidebar: setup.mountedSidebar ?? false,
@@ -224,10 +222,10 @@ export function createAppsApi(port: RpcRequester): AppsApi {
       const answer = (await session.request(
         ProductMethod.AppsUpdate,
         approval === undefined
-          ? { requestId, transfer: await sendTransfer(session, packageBytes(pkg)) }
+          ? { requestId, transfer: await sendAppPackage(transfers, pkg) }
           : {
               requestId,
-              transfer: await sendTransfer(session, packageBytes(pkg)),
+              transfer: await sendAppPackage(transfers, pkg),
               reviewedDigest: approval.reviewedDigest,
               turnedOff: [...approval.turnedOff],
             },
@@ -241,13 +239,12 @@ export function createAppsApi(port: RpcRequester): AppsApi {
       ((await session.request(ProductMethod.AppsInstalled, {})) as AppsInstalledResult)
         .apps,
     read: async (appId) =>
-      checkedPackage(session, await session.request(ProductMethod.AppsRead, { appId })),
+      checkedPackage(await session.request(ProductMethod.AppsRead, { appId })),
     catalogue: async () =>
       ((await session.request(ProductMethod.AppsCatalogue, {})) as AppsCatalogueResult)
         .entries,
     catalogueRead: async (appId, digest) =>
       checkedPackage(
-        session,
         await session.request(ProductMethod.AppsCatalogueRead, { appId, digest }),
       ),
     uninstall: async (appId, requestId) => {
@@ -261,7 +258,7 @@ export function createAppsApi(port: RpcRequester): AppsApi {
           digest,
           approved: approval.approved,
           ...(approval.approved
-            ? { transfer: await sendTransfer(session, packageBytes(approval.package)) }
+            ? { transfer: await sendAppPackage(transfers, approval.package) }
             : {}),
         })) as AppsApproveVersionResult
       ).changed,
@@ -315,59 +312,4 @@ export function createAppsApi(port: RpcRequester): AppsApi {
         })) as AppsStopResult
       ).stopped,
   }
-}
-
-/**
- * A checked package as the gateway answered it: inline, or held as a
- * transfer of its JSON, read back in parts and checked against its size,
- * SHA-256 and the schema's AppPackage first. Exactly one of the two is there.
- */
-async function checkedPackage(
-  session: RpcRequester,
-  value: unknown,
-): Promise<CheckedAppPackage> {
-  const { package: inline, transfer, review } = value as AppsPackageResult
-  if (!transfer) return { package: inline as AppPackage, review }
-  const bytes = await readTransfer(session, transfer, ProductMethod.AppsTransferRead)
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
-  } catch {
-    throw new Error("Invalid app package response")
-  }
-  return {
-    package: checkedShape("apps.transferRead", parsed, "AppPackage") as AppPackage,
-    review,
-  }
-}
-
-/** The most bytes one part of a transfer carries, as the schema publishes it. */
-export const APP_TRANSFER_PART_BYTES = bounds.maxAppTransferPartBytes
-
-/** A package as a transfer carries it: its JSON. */
-function packageBytes(pkg: AppPackage): Uint8Array<ArrayBuffer> {
-  return new TextEncoder().encode(JSON.stringify(pkg))
-}
-
-async function sendTransfer(
-  session: RpcRequester,
-  bytes: Uint8Array<ArrayBuffer>,
-): Promise<string> {
-  const { transferId } = (await session.request(ProductMethod.AppsTransferBegin, {
-    size: bytes.length,
-    digest: await sha256(bytes),
-  })) as AppsTransferBeginResult
-  let offset = 0
-  do {
-    const part = bytes.subarray(offset, offset + APP_TRANSFER_PART_BYTES)
-    const last = offset + part.length === bytes.length
-    await session.request(ProductMethod.AppsTransferWrite, {
-      transferId,
-      offset,
-      data: toBase64(part),
-      last,
-    })
-    offset += part.length
-  } while (offset < bytes.length)
-  return transferId
 }

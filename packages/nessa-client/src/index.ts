@@ -15,7 +15,7 @@ export {
   type PageReference,
   type PageTheme,
 } from "./protocol/page-messages.js"
-export { refusalCode } from "./application/refusal-code.js"
+export { refusalAmong, refusalCode, refusalDetails } from "./application/refusal-code.js"
 export {
   AgentRuntimeCommandErrorCode,
   AgentRuntimeInvalidReason,
@@ -641,6 +641,7 @@ export type {
   ReplyStyles,
 } from "./generated/product.js"
 export {
+  Agent37ErrorCode,
   BoatErrorCode,
   type BoatStatus,
   type BoatSignInState,

@@ -1,8 +1,9 @@
-import { NessaDocError, type DocsApi } from "@nessa/client/internal"
+import type { DocKeepResult } from "@nessa/client/internal"
 import type { Lock } from "@nessalabs/nessa-sync-web"
 import type { KeptAt, Keeping } from "../../application/kept"
 import { isAccessOver } from "./access-over"
 import type { DocLink } from "./doc-link"
+import type { GatewayDocs } from "./gateway-docs"
 import { UNUSED_NUMBERS } from "./kept-copy"
 
 const FIRST_WAIT_MS = 5_000
@@ -36,7 +37,7 @@ export function createRechecks({
     return records.filter((one) => one.scope === gateway && !held.has(nameOf(one)))
   }
 
-  const ask = async (gateway: string, from: DocsApi, isCurrent: () => boolean) => {
+  const ask = async (gateway: string, from: GatewayDocs, isCurrent: () => boolean) => {
     const secret = await from.personKey()
     if (!isCurrent()) return true
     await keys.keep(gateway, secret)
@@ -48,16 +49,17 @@ export function createRechecks({
     for (const at of theirs) {
       if (!isCurrent()) return true
       const has = numbers.get(nameOf(at)) ?? UNUSED_NUMBERS
+      const missing = Math.max(0, UNUSED_NUMBERS - has)
+      let kept: DocKeepResult
       try {
-        const missing = Math.max(0, UNUSED_NUMBERS - has)
-        const { canWrite, writers } = await from.keep(at.stream, missing)
-        if (!isCurrent()) return true
-        await docs.update(at, { canWrite, numbers: writers })
+        kept = await from.keep(at.stream, missing)
       } catch (cause) {
-        if (!(cause instanceof NessaDocError)) throw cause
         if (!isAccessOver(cause)) isAnswered = false
         else if (isCurrent()) await Promise.all([copies.drop(at, at.key), docs.drop(at)])
+        continue
       }
+      if (!isCurrent()) return true
+      await docs.update(at, { canWrite: kept.canWrite, numbers: kept.writers })
     }
     return isAnswered
   }
@@ -87,7 +89,7 @@ export function createRechecks({
       turn += 1
       return turn
     }
-    const attempt = (from: DocsApi, mine: number, waitMs: number) => {
+    const attempt = (from: GatewayDocs, mine: number, waitMs: number) => {
       const again = () => {
         if (mine !== turn) return
         wait(waitMs, () => attempt(from, mine, Math.min(waitMs * 2, LONGEST_WAIT_MS)))

@@ -110,7 +110,7 @@ Sources:
   Experiments app is built in another repository against today's page client, so
   it is rebuilt in the same step.
 - [ ] `screens` (piece D) Our own screens move, and the class goes. Moved:
-  shares, devices.
+  shares, devices, installed apps, settings (webhooks go with their folder's rewrite).
 
 ## Verification
 

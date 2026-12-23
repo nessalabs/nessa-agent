@@ -1,45 +1,50 @@
-import { NessaVaultError, type VaultApi } from "@nessa/client/internal"
+import { refusalAmong, VaultErrorCode, type ClientGroups } from "@nessa/client/internal"
 import {
   VaultRefusal,
   type VaultFailure,
   type VaultSource,
   type VaultState,
 } from "../application/ports"
-/** Browser development uses its existing authenticated product connection. */
+type Account = ClientGroups["account"]
+
+const vaultRefusal = refusalAmong(VaultErrorCode)
+
 export function gatewayVault(
-  connected: () => Promise<{ readonly vault: VaultApi }>,
+  connected: () => Promise<Pick<ClientGroups, "account">>,
 ): VaultSource {
   async function call<Answer>(
-    ask: (vault: VaultApi) => Promise<Answer>,
+    ask: (account: Account) => Promise<Answer>,
     lost: VaultFailure = "vault_unavailable",
   ): Promise<Answer> {
     try {
-      const { vault } = await connected()
-      return await ask(vault)
+      const { account } = await connected()
+      return await ask(account)
     } catch (cause) {
-      throw new VaultRefusal(
-        cause instanceof NessaVaultError && cause.refusal ? cause.refusal : lost,
-      )
+      throw new VaultRefusal(vaultRefusal(cause) ?? lost)
     }
   }
   const state = async (
-    ask: (vault: VaultApi) => Promise<{ readonly state: VaultState }>,
+    ask: (account: Account) => Promise<{ readonly state: VaultState }>,
     lost?: VaultFailure,
   ) => (await call(ask, lost)).state
   return {
-    status: () => call((vault) => vault.status()),
-    setup: (p) => state((vault) => vault.setup(p)),
-    unlock: (p) => state((vault) => vault.unlock(p)),
-    changePassphrase: (p) =>
-      state((vault) => vault.changePassphrase(p), "vault_change_not_confirmed"),
-    makeRecoveryCode: async () => (await call((vault) => vault.makeRecoveryCode())).code,
+    status: () => call((account) => account.getVaultStatus()),
+    setup: (passphrase) => state((account) => account.createVault({ passphrase })),
+    unlock: (passphrase) => state((account) => account.unlockVault({ passphrase })),
+    changePassphrase: (passphrase) =>
+      state(
+        (account) => account.setVaultPassphrase({ passphrase }),
+        "vault_change_not_confirmed",
+      ),
+    makeRecoveryCode: async () =>
+      (await call((account) => account.createVaultRecoveryCode())).code,
     confirmRecoveryCode: (code) =>
       state(
-        (vault) => vault.confirmRecoveryCode(code),
+        (account) => account.confirmVaultRecoveryCode({ code }),
         "vault_recovery_code_not_confirmed",
       ),
     unlockWithRecoveryCode: (code) =>
-      state((vault) => vault.unlockWithRecoveryCode(code)),
-    lock: () => state((vault) => vault.lock()),
+      state((account) => account.unlockVaultWithRecoveryCode({ code })),
+    lock: () => state((account) => account.lockVault()),
   }
 }

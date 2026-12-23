@@ -10,17 +10,40 @@ import {
   OrgErrorCode,
   ProductMethod,
   productBounds,
-  type OrgApi,
-  type ShareApi,
+  type OrgAttestGatewayParams,
+  type OrgGatewayProofParams,
+  type OrgGatewayProofResult,
+  type OrgKeysResult,
+  type OrgLinkParams,
+  type OrgLinkStatusResult,
+  type OrgStatementResult,
+  type OrgUnlinkResult,
+  type ShareCandidatesResult,
+  type ShareOfferParams,
+  type ShareOfferResult,
+  type ShareOffersResult,
 } from "@nessa/client/internal"
 
 export interface MacClient {
-  readonly org: Pick<OrgApi, "linkStatus" | "link" | "unlink" | "gatewayProof">
+  readonly org: {
+    linkStatus(): Promise<OrgLinkStatusResult>
+    link(params: OrgLinkParams): Promise<OrgLinkStatusResult>
+    unlink(): Promise<OrgUnlinkResult>
+    gatewayProof(params: OrgGatewayProofParams): Promise<OrgGatewayProofResult>
+  }
 }
 
 export interface OrganizationClient {
-  readonly org: Pick<OrgApi, "keys" | "attestGateway">
-  readonly shares: Pick<ShareApi, "sentOffers" | "offer" | "offerRevoke" | "candidates">
+  readonly org: {
+    keys(): Promise<OrgKeysResult>
+    attestGateway(params: OrgAttestGatewayParams): Promise<OrgStatementResult>
+  }
+  readonly shares: {
+    sentOffers(): Promise<ShareOffersResult>
+    offer(params: ShareOfferParams): Promise<ShareOfferResult>
+    offerRevoke(offerId: string): Promise<void>
+    candidates(query?: string): Promise<ShareCandidatesResult>
+  }
   readonly productSession: {
     readonly principalId: string
     readonly methods: readonly string[]

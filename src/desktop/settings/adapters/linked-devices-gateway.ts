@@ -1,29 +1,16 @@
-/**
- * The gateway's linked devices, for Settings: `client.pairing`,
- * `client.credentials` and `client.auth` read into the model's words
- * (`model/linked-devices.ts`). Who may pair is the gateway's to say, by its
- * answers; nothing here reads the credential's grants to decide that. Each
- * pairing refusal is mapped by a total table, so a code the protocol adds is
- * a type error here rather than a sentence nobody wrote.
- *
- * Which credentials are linked devices is `../../adapters/linked-device.ts`,
- * which the share dialog reads too. If the session cannot be read, no device
- * is listed: the session credential must not be offered for revoke.
- */
 import {
-  NessaMutationError,
-  NessaPairingError,
   PairingEnrollee,
   PairingRefusalCode,
   nessaRelay,
-  type AuthApi,
+  refusalCode,
+  type ClientGroups,
   type ConnectionState,
-  type CredentialApi,
-  type CredentialMetadata,
-  type PairingApi,
+  type PairingOwnerStatus,
+  type PairingPendingResult,
+  type PairingTunnelResult,
   type PairingRefusalCode as PairingRefusal,
 } from "@nessa/client/internal"
-import { linkedDeviceOf } from "../../adapters/linked-device"
+import { linkedDevicesOf } from "../../adapters/linked-device"
 import { introducedPhone } from "../../devices/adapters/introduced-phones"
 import {
   DEVICE_KEY_BYTES,
@@ -51,8 +38,6 @@ import type {
   TunnelSaved,
 } from "../model/tunnel"
 
-type OwnerStatus = Awaited<ReturnType<PairingApi["status"]>>
-
 /**
  * Who a code from this window enrolls: the owner's own phone, which then
  * reads and writes every chat as the owner, with no per-chat share. The
@@ -60,11 +45,8 @@ type OwnerStatus = Awaited<ReturnType<PairingApi["status"]>>
  */
 const ENROLLEE = { enrollee: PairingEnrollee.OwnerPhone }
 
-/** What Settings asks of the window's gateway client. */
 export interface LinkedDevicesClient {
-  readonly pairing: PairingApi
-  readonly credentials: CredentialApi
-  readonly auth: AuthApi
+  readonly calls: Pick<ClientGroups, "connection" | "machines" | "organization">
   readonly connectionState: ConnectionState
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
 }
@@ -117,19 +99,15 @@ const pairingFailure: Record<PairingRefusal, FailureKind> = {
   [PairingRefusalCode.TemporarilyUnavailable]: "temporarilyUnavailable",
 }
 
-/** Credential admin codes these methods answer with, beside the session codes. */
-const credentialFailure = {
-  forbidden: "refused",
-  unauthorized: "unauthorized",
-  invalid_request: "invalid",
-  temporarily_unavailable: "temporarilyUnavailable",
+const failures = {
+  ...pairingFailure,
   credential_not_found: "credentialMissing",
   credential_conflict: "conflict",
   credential_capacity: "capacity",
 } as const satisfies Record<string, FailureKind>
 
 /** Total over the protocol's phases, so one it adds does not pass as a phase the window has no row for. */
-function phaseOf(phase: OwnerStatus["phase"]): EnrollmentPhase {
+function phaseOf(phase: PairingOwnerStatus["phase"]): EnrollmentPhase {
   switch (phase) {
     case "available":
     case "claimed":
@@ -146,7 +124,9 @@ function phaseOf(phase: OwnerStatus["phase"]): EnrollmentPhase {
 }
 
 /** Total over the protocol's terminal causes. */
-function terminalOf(cause: NonNullable<OwnerStatus["terminal"]>["cause"]): TerminalCause {
+function terminalOf(
+  cause: NonNullable<PairingOwnerStatus["terminal"]>["cause"],
+): TerminalCause {
   switch (cause) {
     case "expired":
       return "expired"
@@ -165,15 +145,10 @@ function terminalOf(cause: NonNullable<OwnerStatus["terminal"]>["cause"]): Termi
   }
 }
 
-/** What a failed call means to the tab. A code this build does not know is unanswered. */
 export function failureOf(error: unknown): Failure {
-  if (error instanceof NessaPairingError)
-    return { kind: error.refusal ? pairingFailure[error.refusal] : "unanswered" }
-  if (error instanceof NessaMutationError) {
-    const code = error.code
-    if (typeof code === "string" && Object.hasOwn(credentialFailure, code))
-      return { kind: credentialFailure[code as keyof typeof credentialFailure] }
-  }
+  const code = refusalCode(error)
+  if (code !== undefined && Object.hasOwn(failures, code))
+    return { kind: failures[code as keyof typeof failures] }
   return { kind: "unanswered" }
 }
 
@@ -197,9 +172,7 @@ function tunnelFailureOf(failure: string | undefined): TunnelFailure | undefined
   }
 }
 
-type TunnelAnswer = Awaited<ReturnType<PairingApi["tunnel"]>>
-
-function tunnelOf(answer: TunnelAnswer): TunnelRead {
+function tunnelOf(answer: PairingTunnelResult): TunnelRead {
   const failure = tunnelFailureOf(answer.failure)
   return {
     enabled: answer.enabled,
@@ -228,7 +201,7 @@ function bytesOf(hex: string, length: number): number[] | undefined {
   return bytes && bytes.length === length ? bytes : undefined
 }
 
-async function enrollmentOf(status: OwnerStatus): Promise<Enrollment> {
+async function enrollmentOf(status: PairingOwnerStatus): Promise<Enrollment> {
   const claimed = status.claimedDeviceKey
   const fingerprint = claimed
     ? await deviceKeyFingerprint(Uint8Array.from(claimed)).catch(() => undefined)
@@ -254,39 +227,21 @@ async function outcomeOf<T>(run: () => Promise<T>): Promise<Outcome<T>> {
   }
 }
 
-/**
- * Reads linking, what is still unfinished, and the devices. Native linking
- * off and a refused owner are reads that succeeded: they are the state.
- * A session that cannot be read lists no device.
- */
-async function readAll(client: LinkedDevicesClient): Promise<Outcome<ReadValue>> {
-  let pending: Awaited<ReturnType<PairingApi["pending"]>>
+async function readAll({ calls }: LinkedDevicesClient): Promise<Outcome<ReadValue>> {
+  let pending: PairingPendingResult
   try {
-    pending = await client.pairing.pending()
+    pending = await calls.machines.listPairings()
   } catch (error) {
     const failure = failureOf(error)
     if (failure.kind === "notConfigured") return { ok: true, value: { kind: "off" } }
     if (failure.kind === "refused") return { ok: true, value: { kind: "refused" } }
     return { ok: false, failure }
   }
-  let sessionId: string
-  let credentials: CredentialMetadata[]
-  try {
-    const [session, listed] = await Promise.all([
-      client.auth.session(),
-      client.credentials.list(),
-    ])
-    sessionId = session.credentialId
-    credentials = listed.credentials
-  } catch (error) {
-    return { ok: false, failure: failureOf(error) }
-  }
-  const enrollments = await Promise.all(pending.items.map(enrollmentOf))
-  const devices = credentials.flatMap((credential) => {
-    const device = linkedDeviceOf(credential, sessionId)
-    return device ? [device] : []
+  return outcomeOf(async () => {
+    const devices = await linkedDevicesOf(calls)
+    const enrollments = await Promise.all(pending.items.map(enrollmentOf))
+    return { kind: "on", enrollments, devices }
   })
-  return { ok: true, value: { kind: "on", enrollments, devices } }
 }
 
 export function linkedDevicesGateway(options: {
@@ -346,35 +301,38 @@ export function linkedDevicesGateway(options: {
     read: () => client().then(readAll, () => unanswered()),
     create: () =>
       client().then(
-        (current) =>
+        ({ calls }) =>
           outcomeOf(async () => {
-            const created = await current.pairing.create(ENROLLEE)
+            const created = await calls.machines.createPairing(ENROLLEE)
             return { code: created.code, enrollment: await enrollmentOf(created.status) }
           }),
         () => unanswered(),
       ),
     cancel: (invitationId) =>
       client().then(
-        (current) =>
+        ({ calls }) =>
           outcomeOf(async () => {
             const id = bytesOf(invitationId, INVITATION_BYTES)
             if (!id) throw new Error("invitation id")
-            return enrollmentOf(await current.pairing.cancel(id))
+            return enrollmentOf(await calls.machines.cancelPairing({ invitationId: id }))
           }),
         () => unanswered(),
       ),
     async refresh(invitationId) {
-      const current = await client().catch(() => undefined)
-      if (!current) return unanswered()
+      const calls = await client().then(
+        (current) => current.calls,
+        () => undefined,
+      )
+      if (!calls) return unanswered()
       const id = bytesOf(invitationId, INVITATION_BYTES)
       if (!id) return unanswered()
       try {
-        await current.pairing.cancel(id)
+        await calls.machines.cancelPairing({ invitationId: id })
       } catch (error) {
         return { ok: false, failure: failureOf(error) }
       }
       try {
-        const created = await current.pairing.create(ENROLLEE)
+        const created = await calls.machines.createPairing(ENROLLEE)
         return {
           ok: true,
           value: { code: created.code, enrollment: await enrollmentOf(created.status) },
@@ -385,35 +343,39 @@ export function linkedDevicesGateway(options: {
     },
     setLinking: (enabled) =>
       client().then(
-        (current) =>
+        ({ calls }) =>
           outcomeOf(async () => {
-            const changed = await current.pairing.setLinking(enabled)
+            const changed = await calls.machines.setPairingLinking({ enabled })
             return { enabled: changed.enabled, applies: changed.applies }
           }),
         () => unanswered(),
       ),
     tunnel: () =>
       client().then(
-        (current) => outcomeOf(async () => tunnelOf(await current.pairing.tunnel())),
+        ({ calls }) =>
+          outcomeOf(async () => tunnelOf(await calls.machines.getPairingTunnel())),
         () => unanswered(),
       ),
     setTunnel: (change) =>
       client().then(
-        (current) =>
+        ({ calls }) =>
           outcomeOf(async () => {
-            const saved = await current.pairing.setTunnel(change)
+            const saved = await calls.machines.setPairingTunnel(change)
             return { enabled: saved.enabled, mode: saved.mode, applies: saved.applies }
           }),
         () => unanswered(),
       ),
     approve: (invitationId, deviceKey) =>
       client().then(
-        (current) =>
+        ({ calls }) =>
           outcomeOf(async () => {
             const id = bytesOf(invitationId, INVITATION_BYTES)
             const key = bytesOf(deviceKey, DEVICE_KEY_BYTES)
             if (!id || !key) throw new Error("approval id")
-            const approved = await current.pairing.approve(id, key)
+            const approved = await calls.machines.approvePairing({
+              invitationId: id,
+              deviceKey: key,
+            })
             return {
               enrollment: await enrollmentOf(approved.status),
               ...(approved.activationStopped
@@ -425,29 +387,29 @@ export function linkedDevicesGateway(options: {
       ),
     deny: (invitationId) =>
       client().then(
-        (current) =>
+        ({ calls }) =>
           outcomeOf(async () => {
             const id = bytesOf(invitationId, INVITATION_BYTES)
             if (!id) throw new Error("invitation id")
-            return enrollmentOf(await current.pairing.deny(id))
+            return enrollmentOf(await calls.machines.denyPairing({ invitationId: id }))
           }),
         () => unanswered(),
       ),
     status: (invitationId) =>
       client().then(
-        (current) =>
+        ({ calls }) =>
           outcomeOf(async () => {
             const id = bytesOf(invitationId, INVITATION_BYTES)
             if (!id) throw new Error("invitation id")
-            return enrollmentOf(await current.pairing.status(id))
+            return enrollmentOf(await calls.machines.getPairing({ invitationId: id }))
           }),
         () => unanswered(),
       ),
     revoke: (credentialId) =>
       client().then(
-        (current) =>
+        ({ calls }) =>
           outcomeOf(async () => {
-            const revoked = await current.credentials.revoke(credentialId)
+            const revoked = await calls.organization.revokeCredential({ credentialId })
             return { credentialId: revoked.credentialId }
           }),
         () => unanswered(),

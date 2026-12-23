@@ -1,20 +1,14 @@
-/**
- * Launch sources, for Settings › Advanced › Mock agents: the window's client
- * (`client.agents`) read into one switch per agent. The stored choice is the
- * gateway's; the source each agent started from is what this run of the
- * gateway read at its start, so the two differ until Nessa restarts.
- */
 import {
   AgentLaunchSource,
   AgentStartedSource,
-  type AgentsApi,
+  type AgentsListResult,
+  type ClientGroups,
   type ConnectionState,
 } from "@nessa/client/internal"
 import { agentChoices, type AgentId } from "../../../onboarding/model/onboarding"
 
-/** What Settings asks of the window's gateway client. */
 export interface LaunchSourcesClient {
-  readonly agents: Pick<AgentsApi, "list" | "setLaunchSource" | "applyLaunchSources">
+  readonly calls: Pick<ClientGroups, "agents">
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
 }
 
@@ -66,11 +60,7 @@ export function waitsForRestart(row: LaunchSourceRow): boolean {
   return startedMock !== (row.stored === AgentLaunchSource.Mock)
 }
 
-/** The rows, in the gateway's order. `list()` has already checked the result
- * against the protocol, so this only reads it. */
-export function launchSourceRows(
-  listed: Awaited<ReturnType<AgentsApi["list"]>>,
-): readonly LaunchSourceRow[] {
+export function launchSourceRows(listed: AgentsListResult): readonly LaunchSourceRow[] {
   const names = new Map(agentChoices().map((choice) => [choice.id, choice.name]))
   const started = new Map(listed.agents.map((agent) => [agent.agent, agent.launchSource]))
   return listed.launchSources.map((choice) => ({
@@ -99,7 +89,7 @@ export function launchSourcesGateway(options: {
   const agents = () =>
     options.connected().then((client) => {
       watch(client)
-      return client.agents
+      return client.calls.agents
     })
   return {
     onReconnected: (listener) => {
@@ -111,7 +101,7 @@ export function launchSourcesGateway(options: {
     },
     read: async () => {
       try {
-        const listed = await agents().then((api) => api.list())
+        const listed = await agents().then((calls) => calls.list())
         return { ok: true, rows: launchSourceRows(listed) }
       } catch {
         return { ok: false }
@@ -119,8 +109,8 @@ export function launchSourcesGateway(options: {
     },
     set: async (agent, source, requestId) => {
       try {
-        const result = await agents().then((api) =>
-          api.setLaunchSource(agent, source, requestId),
+        const result = await agents().then((calls) =>
+          calls.setLaunchSource({ agent, source }, { requestId }),
         )
         return { ok: true, applied: result.applied }
       } catch {
@@ -129,7 +119,9 @@ export function launchSourcesGateway(options: {
     },
     apply: async (requestId) => {
       try {
-        const result = await agents().then((api) => api.applyLaunchSources(requestId))
+        const result = await agents().then((calls) =>
+          calls.applyLaunchSources({}, { requestId }),
+        )
         return { ok: true, restarting: result.restarting }
       } catch {
         return { ok: false }

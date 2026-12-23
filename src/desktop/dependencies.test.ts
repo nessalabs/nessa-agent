@@ -7,7 +7,6 @@
  * real servers' apps are registered as the views name them.
  */
 import type {
-  AccountKeyApi,
   AgentsApi,
   AttachmentApi,
   AuthApi,
@@ -18,7 +17,7 @@ import type {
   McpServersApi,
   PairingApi,
 } from "@nessa/client/internal"
-import { answeringClient } from "@nessa/client/testing"
+import { answeringClient, losing } from "@nessa/client/testing"
 import { describe, expect, it, vi } from "vitest"
 import type { AgentsDescribeResult } from "@nessa/client/internal"
 import described from "../../protocol/defaults/agents-described.json"
@@ -35,7 +34,11 @@ import { fakeSource } from "./workspace/testing"
 
 /** What a fake client holds for Settings' servers: nothing these tests ask of it. */
 const settingsParts = {
-  calls: answeringClient({}).calls,
+  calls: answeringClient({
+    "agents.describe": () => {
+      throw losing()
+    },
+  }).calls,
   mcpServers: {} as McpServersApi,
   pairing: {} as PairingApi,
   credentials: {} as CredentialApi,
@@ -591,13 +594,17 @@ describe("the window's workspace", () => {
   it("ACCOUNTKEY-005 workspace-switched: approvals stay with the window's own gateway", async () => {
     const local = fakeGateway()
     const remote = fakeGateway()
-    const keyOf = (serverAccess: boolean) => ({
-      accountKey: {
-        status: vi.fn(async () => ({ state: "ready", serverAccess })),
-        approvals: async () => ({ approvals: [] }),
-        approve: vi.fn(async () => ({})),
-      } as unknown as AccountKeyApi,
-    })
+    const keyOf = (serverAccess: boolean) => {
+      const status = { state: "ready" as const, serverAccess }
+      return answeringClient({
+        "agents.describe": () => {
+          throw losing()
+        },
+        "accountKey.status": () => status,
+        "accountKey.approvals": () => ({ approvals: [] }),
+        "accountKey.approve": ({ requestId }) => ({ requestId, status }),
+      })
+    }
     const here = keyOf(false)
     const there = keyOf(true)
     const { gatewayRegistry, activeWorkspace, cloud, ownCloud } =
@@ -605,14 +612,14 @@ describe("the window's workspace", () => {
         gateway: async () => ({
           ...local.client,
           ...settingsParts,
-          ...here,
+          calls: here.calls,
           mcpApps: {} as McpAppsApi,
         }),
         gatewayStore: { read: () => [], write: () => {} },
         connectRemote: async () => ({
           ...remote.client,
           ...settingsParts,
-          ...there,
+          calls: there.calls,
           productSession: { gatewayId: "cloud-1" },
         }),
       })
@@ -628,11 +635,13 @@ describe("the window's workspace", () => {
     expect([cloud?.vaultHere?.(), ownCloud?.vaultHere?.()]).toEqual([false, true])
     await ownCloud?.accountKey?.change("id", {
       kind: "approve",
-      requestId: "a",
-      number: "1",
+      requestId: "a".repeat(32),
+      number: "418207",
     })
-    expect(here.accountKey.approve).toHaveBeenCalledTimes(1)
-    expect(there.accountKey.approve).not.toHaveBeenCalled()
+    const approvals = ({ asked }: typeof here) =>
+      asked.filter(({ method }) => method === "accountKey.approve")
+    expect(approvals(here)).toHaveLength(1)
+    expect(approvals(there)).toEqual([])
     gatewayRegistry.dispose()
   })
 
@@ -660,12 +669,12 @@ describe("the window's workspace", () => {
   it("learns the gateway's agents from the client it connected, without setup asking", async () => {
     const gateway = fakeGateway()
     const answer = {
-      gatewayEpoch: "learns-here",
+      gatewayEpoch: "1".repeat(32),
       snapshotId: 2,
       agents: [{ ...described.agents[0], displayName: "Described here" }],
     }
     learnAgents({
-      gatewayEpoch: "learns-here",
+      gatewayEpoch: "1".repeat(32),
       snapshotId: 1,
       agents: [],
     } as unknown as AgentsDescribeResult)
@@ -677,8 +686,10 @@ describe("the window's workspace", () => {
           ...settingsParts,
           agents: {
             list: () => Promise.resolve(gateway.agentsCatalog),
-            describe: () => Promise.resolve(answer),
           } as unknown as AgentsApi,
+          calls: answeringClient({
+            "agents.describe": () => answer as AgentsDescribeResult,
+          }).calls,
         }),
     })
     expect(agentChoices()).toEqual([])
@@ -690,8 +701,6 @@ describe("the window's workspace", () => {
 
   it("gives Settings the gateway source's own client for its MCP servers, and none without one", async () => {
     const gateway = fakeGateway()
-    const listed = { revision: "r1", servers: [] }
-    const mcpServers = { list: () => Promise.resolve(listed) } as unknown as McpServersApi
     let connects = 0
     const dependencies = createDesktopDependencies({
       gateway: () => {
@@ -700,14 +709,19 @@ describe("the window's workspace", () => {
           ...gateway.client,
           mcpApps: {} as McpAppsApi,
           ...settingsParts,
-          mcpServers,
+          calls: answeringClient({
+            "agents.describe": () => {
+              throw losing()
+            },
+            "mcpServers.list": () => ({ complete: true, revision: "r1", servers: [] }),
+          }).calls,
         })
       },
     })
     await dependencies.workspace.index()
     await expect(dependencies.mcpServers?.list()).resolves.toEqual({
       ok: true,
-      value: listed,
+      value: { revision: "r1", servers: [] },
     })
     // The one client the workspace connected, not a second connection.
     expect(connects).toBe(1)

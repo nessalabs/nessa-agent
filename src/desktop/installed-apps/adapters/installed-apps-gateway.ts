@@ -1,41 +1,24 @@
 import {
-  NessaRpcError,
+  openAppPackage,
+  refusalCode,
+  sendAppPackage,
+  sendAppPage,
   type AppRight,
   type AppCatalogueEntry,
   type AppPackage,
   type AppSetupChoice,
   type AppReview,
-  type AppsApi,
   type AppsIssueCredentialResult,
   type AppsPermissionsResult,
   type AppUpdate,
   type AppUpdateApproval,
   type CheckedAppPackage,
+  type ClientGroups,
   type InstalledApp,
 } from "@nessa/client/internal"
 import { appName } from "../model/app-name"
 
-/** What Settings asks of the window's gateway client. */
-export interface InstalledAppsClient {
-  readonly apps: Pick<
-    AppsApi,
-    | "pageStarter"
-    | "review"
-    | "install"
-    | "update"
-    | "installed"
-    | "read"
-    | "catalogue"
-    | "catalogueRead"
-    | "uninstall"
-    | "setMounted"
-    | "permissions"
-    | "setPermission"
-    | "issueCredential"
-    | "revokeCredentials"
-    | "stop"
-  >
-}
+export type InstalledAppsCalls = Pick<ClientGroups, "plugins">
 
 export interface InstalledAppsGateway {
   pageStarter(
@@ -80,33 +63,86 @@ export interface InstalledAppsGateway {
 }
 
 export function installedAppsGateway(
-  connected: () => Promise<InstalledAppsClient>,
+  connected: () => Promise<InstalledAppsCalls>,
 ): InstalledAppsGateway {
+  const plugins = async () => (await connected()).plugins
   return {
-    pageStarter: async (appId, version, page) =>
-      (await connected()).apps.pageStarter(appId, version, page),
-    review: async (pkg) => (await connected()).apps.review(pkg),
-    install: async (pkg, digest, requestId, setup) =>
-      (await connected()).apps.install(pkg, digest, requestId, setup),
-    update: async (pkg, requestId, approval) =>
-      (await connected()).apps.update(pkg, requestId, approval),
-    installed: async () => (await connected()).apps.installed(),
-    read: async (appId) => (await connected()).apps.read(appId),
-    catalogue: async () => (await connected()).apps.catalogue(),
-    catalogueRead: async (appId, digest) =>
-      (await connected()).apps.catalogueRead(appId, digest),
-    uninstall: async (appId, requestId) =>
-      (await connected()).apps.uninstall(appId, requestId),
+    async pageStarter(appId, packageVersion, page) {
+      const calls = await plugins()
+      const pageTransfer = await sendAppPage(calls, page)
+      return openAppPackage(
+        calls,
+        await calls.createStarter({ appId, packageVersion, pageTransfer }),
+      )
+    },
+    async review(pkg) {
+      const calls = await plugins()
+      return calls.review({ transfer: await sendAppPackage(calls, pkg) })
+    },
+    async install(pkg, reviewedDigest, requestId, setup) {
+      const calls = await plugins()
+      const { app } = await calls.install(
+        {
+          transfer: await sendAppPackage(calls, pkg),
+          reviewedDigest,
+          turnedOff: [...(setup.turnedOff ?? [])],
+          mountedSidebar: setup.mountedSidebar ?? false,
+        },
+        { requestId },
+      )
+      return app
+    },
+    async update(pkg, requestId, approval) {
+      const calls = await plugins()
+      const {
+        app,
+        review,
+        turnedOff = [],
+        added = [],
+      } = await calls.update(
+        {
+          transfer: await sendAppPackage(calls, pkg),
+          ...(approval === undefined
+            ? {}
+            : {
+                reviewedDigest: approval.reviewedDigest,
+                turnedOff: [...approval.turnedOff],
+              }),
+        },
+        { requestId },
+      )
+      return app
+        ? { kind: "updated", app, review }
+        : { kind: "asked", review, turnedOff, added }
+    },
+    installed: async () => (await (await plugins()).list()).apps,
+    async read(appId) {
+      const calls = await plugins()
+      return openAppPackage(calls, await calls.getPackage({ appId }))
+    },
+    catalogue: async () => (await (await plugins()).listCatalog()).entries,
+    async catalogueRead(appId, digest) {
+      const calls = await plugins()
+      return openAppPackage(calls, await calls.getCatalogPackage({ appId, digest }))
+    },
+    async uninstall(appId, requestId) {
+      await (await plugins()).uninstall({ appId }, { requestId })
+    },
     setMounted: async (appId, sidebar, requestId) =>
-      (await connected()).apps.setMounted(appId, sidebar, requestId),
-    permissions: async (appId) => (await connected()).apps.permissions(appId),
+      (await (await plugins()).setPinned({ appId, sidebar }, { requestId })).app,
+    permissions: async (appId) => (await plugins()).getPermissions({ appId }),
     setPermission: async (appId, permission, on, requestId) =>
-      (await connected()).apps.setPermission(appId, permission, on, requestId),
+      (await (await plugins()).setPermission({ appId, permission, on }, { requestId }))
+        .turnedOff,
     issueCredential: async (appId, requestId, digest) =>
-      (await connected()).apps.issueCredential(appId, requestId, digest),
+      (await plugins()).issueCredential(
+        { appId, ...(digest === undefined ? {} : { digest }) },
+        { requestId },
+      ),
     revokeCredentials: async (appId, requestId) =>
-      (await connected()).apps.revokeCredentials(appId, requestId),
-    stop: async (appId, requestId) => (await connected()).apps.stop(appId, requestId),
+      (await (await plugins()).revokeCredentials({ appId }, { requestId })).revoked,
+    stop: async (appId, requestId) =>
+      (await (await plugins()).stopSessions({ appId }, { requestId })).stopped,
   }
 }
 
@@ -124,8 +160,7 @@ export class AppNotPlacedError extends Error {
 export function refusalWords(cause: unknown): string {
   if (cause instanceof AppNotPlacedError)
     return `${appName(cause.appId)} is installed, but this computer couldn’t finish setting it up. Open it from Settings › Plugins to try again.`
-  const code = cause instanceof NessaRpcError ? cause.code : undefined
-  switch (code) {
+  switch (refusalCode(cause)) {
     case "app_package_invalid":
       return "That isn’t a valid app id and version. Use lowercase letters, digits, hyphens and underscores, such as my-notes, and a version such as 1.0.0."
     case "app_package_too_large":
@@ -151,17 +186,15 @@ export function refusalWords(cause: unknown): string {
 }
 
 export function permissionUntouched(cause: unknown): boolean {
+  const code = refusalCode(cause)
   return (
-    cause instanceof NessaRpcError &&
-    ["app_permission_not_requested", "app_not_installed", "forbidden"].includes(
-      cause.code,
-    )
+    code !== undefined &&
+    ["app_permission_not_requested", "app_not_installed", "forbidden"].includes(code)
   )
 }
 
 export function permissionRefusalWords(cause: unknown): string {
-  const code = cause instanceof NessaRpcError ? cause.code : undefined
-  switch (code) {
+  switch (refusalCode(cause)) {
     case "app_permission_not_requested":
       return "It doesn’t ask for this any more."
     case "app_not_installed":
@@ -174,8 +207,7 @@ export function permissionRefusalWords(cause: unknown): string {
 }
 
 export function catalogueUnreadWords(cause: unknown): string {
-  const code = cause instanceof NessaRpcError ? cause.code : undefined
-  switch (code) {
+  switch (refusalCode(cause)) {
     case "forbidden":
       return "Only an administrator can see the plugins you could add."
     case "apps_not_configured":
@@ -186,8 +218,15 @@ export function catalogueUnreadWords(cause: unknown): string {
   }
 }
 
+export function unloadedDetails(cause: unknown): string {
+  return (
+    refusalCode(cause) ??
+    (cause instanceof Error && cause.message ? cause.message : "unavailable")
+  )
+}
+
 export function goneFrom(cause: unknown): boolean {
-  return cause instanceof NessaRpcError && cause.code === "app_not_installed"
+  return refusalCode(cause) === "app_not_installed"
 }
 
 export function addRefusalWords(
@@ -195,8 +234,7 @@ export function addRefusalWords(
   name: string,
   wanted: "added" | "updated",
 ): string {
-  const code = cause instanceof NessaRpcError ? cause.code : undefined
-  switch (code) {
+  switch (refusalCode(cause)) {
     case "app_not_installed":
       return `${name} isn’t offered any more.`
     case "app_blocked":

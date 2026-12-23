@@ -1,5 +1,5 @@
+import { refusalAmong } from "../application/refusal-code.js"
 import type { RpcRequester } from "../ports/session-port.js"
-import { NessaRpcError } from "../ports/rpc-error.js"
 import {
   ModelAccountErrorCode,
   ProductMethod,
@@ -57,11 +57,4 @@ export function createModelAccountApi(port: RpcRequester): ModelAccountApi {
   }
 }
 
-const refusals = new Set<string>(Object.values(ModelAccountErrorCode))
-
-/** The typed reason a model account call was refused, when this build knows it. */
-export function modelAccountRefusal(error: unknown): ModelAccountErrorCode | undefined {
-  return error instanceof NessaRpcError && refusals.has(error.code)
-    ? (error.code as ModelAccountErrorCode)
-    : undefined
-}
+export const modelAccountRefusal = refusalAmong(ModelAccountErrorCode)
