@@ -106,26 +106,22 @@ owns the chart. The desktop approval is
   Required scenarios: a-replay-to-another-key-or-a-malformed-introduction-is-invalid
 - **NDEV-042**: Introductions are audited `phone-introduced` or `phone-introduction-refused` with the cause, with the device `D` as initiator.
   Required scenarios: introductions-are-audited-with-the-device-as-initiator
-- **NDEV-043**: The next sequence number, whether a PUT is needed, and when a failed or old listing is retried (10 minutes, 24 hours) are pure decisions.
-  Required scenarios: sequence-and-refresh-decisions
+- **NDEV-043**: When to say again where this computer is reached is a pure decision: for another sign-in, another name or another address at once, after a failure ten minutes later, and otherwise once a day. The number of what it says is always higher than the last one.
+  Required scenarios: when-to-tell-again-and-with-which-number
 - **NDEV-044**: Signed out, the directory sends nothing.
   Required scenarios: signed-out-the-directory-sends-nothing
-- **NDEV-045**: A signed-in gateway lists one doubly signed record and does not send it again while its content is unchanged.
-  Required scenarios: a-signed-in-gateway-lists-a-doubly-signed-record-once
-- **NDEV-046**: A stale sequence answer is retried once with a sequence after the directory's current one.
-  Required scenarios: a-stale-sequence-is-retried-after-the-current-one
-- **NDEV-047**: With linking off or no relay the Mac is not listed, reports why, and withdraws a stored listing.
-  Required scenarios: linking-off-or-no-relay-is-not-listed-and-withdraws-a-listing
-- **NDEV-048**: Sign-out removes the directory record before the vault forgets the Nessa Cloud connection.
-  Required scenarios: sign-out-removes-the-record-before-the-vault-forgets
-- **NDEV-049**: A removal that fails after three tries within 10 seconds is audited `directory-remove-failed` and sign-out still completes.
-  Required scenarios: a-failed-removal-is-audited-and-sign-out-completes
+- **NDEV-045**: A signed-in computer writes its name and where it is reached, signed with its own key, into the account’s one list of devices. It writes again only when the list says something else, or something it did not sign.
+  Required scenarios: a-signed-in-computer-says-once-where-it-is-reached, a-listing-this-computer-did-not-sign-is-said-again
+- **NDEV-046**: When its row changed meanwhile, the row is read again and written once more.
+  Required scenarios: a-listing-changed-meanwhile-is-read-again
+- **NDEV-047**: With linking off or no relay the list doesn’t say where this computer is reached, and the status says why. The computer stays on the list, because it is signed in.
+  Required scenarios: without-linking-or-a-relay-it-is-not-reached-and-says-why
+- **NDEV-048**: The list is the list of sign-ins, so the end of the sign-in ends the listing too.
+  Required scenarios: signing-out-takes-the-listing-with-it
 - **NDEV-050**: A failed listing is audited `directory-list-failed`, reported `failed`, and retried after 10 minutes.
-  Required scenarios: a-failed-listing-is-audited-and-retried-after-ten-minutes
-- **NDEV-051**: A listing whose `directory-listed` audit fails is not saved to the vault, so it is sent again.
-  Required scenarios: an-unaudited-listing-is-not-remembered
-- **NDEV-052**: The devices client signs each request with the Nessa Cloud gateway key (`x-nessa-device-kind: gateway`, `x-nessa-key` = `A_m`).
-  Required scenarios: the-devices-client-signs-each-request-with-the-gateway-key
+  Required scenarios: a-failed-listing-is-recorded-and-tried-again-after-ten-minutes
+- **NDEV-051**: A listing whose `directory-listed` audit fails is reported `failed` and recorded at the next try.
+  Required scenarios: a-listing-nobody-recorded-is-recorded-later
 - **NDEV-053**: End to end over real native TLS, a phone of the signed-in account introduces itself, the owner hears `pairing.waiting`, approves it with `pairing.approve`, and the phone becomes Active; the audit file records `phone-introduced`.
   Required scenarios: an-account-phone-introduces-itself-and-the-owner-approves-it
 - **NDEV-054**: End to end, a phone of another account is refused `notThisAccount`; a reader session hears no `pairing.waiting` and the owner hears exactly the open introductions.
@@ -154,7 +150,7 @@ owns the chart. The desktop approval is
 - [x] `protocol` Freeze the directory contract, vectors, `Introduce` envelope, `pairing.waiting` and the directory status (NDEV-001 to NDEV-014).
 - [x] `auth` Add the account-introduced record kind, `admit_introduction` and the registry's `IntroductionStore` (NDEV-015 to NDEV-031).
 - [x] `device-pairing` Admit `Introduce` as a first envelope on native TLS, audit it and announce introductions changed (NDEV-032 to NDEV-038).
-- [x] `gateway` Add the Cloud phone verifier and audit, `NessaCloudDirectory` with its signed HTTP client and vault store, `pairing.waiting` and the directory status (NDEV-039 to NDEV-052, NDEV-055).
+- [x] `gateway` Add the Cloud phone verifier and audit, `NessaCloudDirectory` over [the one client](cloud-client.md), `pairing.waiting` and the directory status (NDEV-039 to NDEV-052, NDEV-055).
 - [x] `server` Compose the directory and bind introductions when native pairing is composed (NDEV-053, NDEV-054).
 - [x] `model` Model racing introductions and the `pairing.waiting` forwarder, with negative controls (`AccountIntroducedPhone.tla`, `PairingWaiting.tla`; #2159).
 - [x] `follow-ups` Answer a racing identical ask with its record, retry policy errors in `pairing.waiting` with a growing wait (NDEV-059 to NDEV-061; #2159).

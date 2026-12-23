@@ -210,17 +210,17 @@ async fn spec_ncloud_002_a_vault_that_locked_meanwhile_keeps_nobody_signed_in() 
     assert_eq!(left, Err(CloudError::VaultLocked));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn spec_ncloud_006_a_sign_in_nobody_wants_any_more_is_given_back() {
     let seat = Arc::new(Seat::new());
     let page = seat.asks("owner").await;
-    seat.service.next([Fault::ArrivesLate]);
+    seat.service.next([Fault::None, Fault::Hangs]);
     let answer = seat.answer("maya", &page);
     let finishing = tokio::spawn({
         let seat = seat.clone();
         async move { seat.callbacks.hears(answer).await }
     });
-    while seat.service.sent().is_empty() && !finishing.is_finished() {
+    while seat.service.devices_of("maya").is_empty() {
         tokio::task::yield_now().await;
     }
     let cancelled = seat.connections.cancel_sign_in(caller("owner")).await;
@@ -229,9 +229,13 @@ async fn spec_ncloud_006_a_sign_in_nobody_wants_any_more_is_given_back() {
         CloudStatusView::Disconnected { sign_in: None }
     );
     let _ = finishing.await;
+    while seat.kept.now().to_end().is_empty() && seat.people_at_the_service(&["maya"]) == [1] {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
     seat.connections.ends_what_is_left().await;
+    assert_eq!(seat.people_at_the_service(&["maya"]), [0]);
     assert_eq!(seat.kept.person(), None);
-    assert_eq!(seat.kept.now().to_end(), []);
+    assert!(seat.kept.now().is_empty());
 }
 
 #[tokio::test]

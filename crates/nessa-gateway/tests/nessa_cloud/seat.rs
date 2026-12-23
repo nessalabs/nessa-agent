@@ -92,10 +92,6 @@ impl Kept {
             .map(|current| current.token.account().to_owned())
     }
 
-    pub fn saves_again(&self) {
-        *self.fails_to_save.lock().unwrap() = None;
-    }
-
     pub fn saves_no_more(&self, problem: StoreError) {
         *self.fails_to_save.lock().unwrap() = Some(problem);
     }
