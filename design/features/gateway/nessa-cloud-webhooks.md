@@ -23,22 +23,22 @@ This section is the plan. The rules above describe the code until that step land
 and the ones below then take the place of NCHOOK-001 and of what NCHOOK-002 and 003
 say about sequences, keys and the stream.
 
-- **NCHOOK-004**: The gateway's place is the inbox and the last order it is done with. It is saved in one write with what was set aside and what the person is told is missing, after the turn started and before the webhook is confirmed. An answer that names another inbox starts that one from 0. An answer whose orders have a gap that the service doesn't say it gave up on is refused. A stop at any step loses no webhook.
-  Required scenarios: every-order-of-stops-loses-no-webhook, an-answer-that-skips-or-repeats-is-refused, a-stop-at-every-step, ten-thousand-in-the-local-cloud
+- **NCHOOK-004**: The gateway's place is the inbox and the last order it is done with. It is saved in one write with what was set aside and what the person is told is missing, after the turn started and before the webhook is confirmed. An answer that names another inbox starts that one from 0. Orders the service no longer has, though this place never passed them (a vault put back from an older copy), are told as missing. An answer with a gap or a repeat inside it is refused. A stop at any step loses no webhook.
+  Required scenarios: every-order-of-stops-loses-no-webhook, an-answer-with-a-gap-or-a-repeat-inside-is-refused, a-place-from-an-older-copy-is-made-good, a-stop-at-every-step, ten-thousand-in-the-local-cloud
   Model rules: gateway-webhook-hand-over#NothingGoesMissing, gateway-webhook-hand-over#ThePlaceIsTrue, gateway-webhook-hand-over#OneTurnEach
-- **NCHOOK-005**: The gateway asks when it starts, when the inbox rings, and every five minutes, and goes on until nothing waits. When something can't be done now (the vault is locked, a chat can't be written, no network) it stops there, confirms nothing more, and tries again later.
+- **NCHOOK-005**: The gateway asks when it starts, when the inbox rings, and every five minutes, and goes on until nothing waits. When something can't be done now (the vault is locked, the disk is full, no network) it stops there, confirms nothing more, and tries again later.
   Required scenarios: a-lost-ring-is-made-good, a-locked-vault-holds-everything, a-later-webhook-never-overtakes
 - **NCHOOK-006**: A webhook opens only with this device's own key, for its account, device, address, id and time. One that can't be opened, has no readable content, or came to an address this gateway doesn't know is set aside with its reason and confirmed.
   Required scenarios: a-damaged-webhook-holds-nothing-back, a-webhook-for-another-address-is-set-aside
-- **NCHOOK-007**: Webhooks that Nessa Cloud gave up on after 14 days are shown to the person once, as at most how many and when this gateway found out, so they can ask the sending service.
+- **NCHOOK-007**: Webhooks that Nessa Cloud gave up on after 14 days, or no longer has, are shown to the person once, as at most how many and when this gateway found out, so they can ask the sending service.
   Required scenarios: missed-webhooks-are-told-once
 - **NCHOOK-008**: Making an address keeps its request id first. An answer that was lost, or a stop before the address was saved, leaves no address behind that the person can't see: the kept request finds it, and it is removed. Removing works the same way round: it leaves the list at once and is asked for until the service says it is gone.
   Required scenarios: a-lost-answer-leaves-no-hidden-address, a-removal-is-finished-after-a-stop
 - **NCHOOK-009**: A person can give the sending service's own signing secret, for services that make it themselves (Stripe, Linear, Sentry). Nessa makes one only when none is given. A given secret is never shown again.
   Required scenarios: a-stripe-secret-is-accepted, a-given-secret-is-never-answered
-- **NCHOOK-010**: A webhook starts at most one turn. Its chat is chosen and saved before the first try, and every later try goes to that chat. When the chat's record says a turn was attempted and not whether it began, the webhook is set aside as one that may have started, with its chat, and the next one goes on. A different message under an event id that was used before is set aside too. The turn is found by the sender's event id, or by Nessa Cloud's webhook id when there is none.
-  Required scenarios: a-stop-while-the-turn-starts-holds-nothing-back, the-issue-moves-between-two-tries, a-used-event-id-with-another-message, a-repeat-without-an-event-id
-  Model rules: gateway-webhook-turn#OneTurnInOneChat, gateway-webhook-turn#StartedIsTrue, gateway-webhook-turn#AlwaysAWayOn
+- **NCHOOK-010**: A webhook starts at most one turn. Its chat is chosen and saved before the first try, and every later try goes to that chat. Only a dispatched turn counts as started; a chat that settled without one sets the webhook aside. When the record says a turn was attempted and not whether it began, or the chat is gone or its record can never be read, the webhook is set aside as one that may have started, with its chat, and the next one goes on. A different message under an event id that was used before is set aside too. The turn is found by the sender's event id, or by Nessa Cloud's webhook id when there is none.
+  Required scenarios: a-stop-while-the-turn-starts-holds-nothing-back, a-refused-turn-is-set-aside, a-damaged-chat-record-holds-nothing-back, the-issue-moves-between-two-tries, a-used-event-id-with-another-message, a-repeat-without-an-event-id
+  Model rules: gateway-webhook-turn#OneTurnInOneChat, gateway-webhook-turn#StartedIsTrue, gateway-webhook-turn#AsideIsTrue, gateway-webhook-turn#AlwaysAWayOn
 
 A webhook from Nessa Cloud's GitHub App is signed for an id that the website and the
 gateway both derive from the address: SHA-256 of its secret part, as base64url.

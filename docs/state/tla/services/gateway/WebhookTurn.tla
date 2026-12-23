@@ -9,10 +9,11 @@ KeepTheChat == TRUE
 TryOneChatOnly == TRUE
 SetAsideWhatNobodyKnows == TRUE
 KeepTheAttempt == TRUE
+OnlyDispatchedIsStarted == TRUE
 
 VARIABLES
   route,   \* the chat that works on the issue now
-  open,    \* chats that can take a message
+  open,    \* chats that can take a message and whose record can be read
   chat,    \* the chat the computer saved for this webhook, or 0
   record,  \* what each chat's record of commands says about it
   turns,   \* turns it started in each chat
@@ -27,7 +28,7 @@ TypeOK ==
   /\ route \in Chats
   /\ open \subseteq Chats
   /\ chat \in 0..2
-  /\ record \in [Chats -> {"none", "attempted", "settled"}]
+  /\ record \in [Chats -> {"none", "attempted", "settled", "refused"}]
   /\ turns \in [Chats -> 0..2]
   /\ step \in {"rest", "starting", "started"}
   /\ outcome \in {"open", "started", "aside", "unsure"}
@@ -79,6 +80,13 @@ Settles ==
   /\ step' = "rest"
   /\ UNCHANGED <<route, open, chat, turns, outcome>>
 
+\* The chat may also settle an attempt without a turn.
+SettlesWithoutATurn ==
+  /\ step = "starting"
+  /\ record' = [record EXCEPT ![chat] = "refused"]
+  /\ step' = "rest"
+  /\ UNCHANGED <<route, open, chat, turns, outcome>>
+
 \* A stop, or a start that failed: neither says whether a turn began.
 Stops ==
   /\ step # "rest"
@@ -93,6 +101,14 @@ FindsItStarted ==
   /\ outcome' = "started"
   /\ UNCHANGED <<route, open, chat, record, turns, step>>
 
+FindsItRefused ==
+  /\ Working
+  /\ chat # 0
+  /\ chat \in open
+  /\ record[chat] = "refused"
+  /\ outcome' = IF OnlyDispatchedIsStarted THEN "aside" ELSE "started"
+  /\ UNCHANGED <<route, open, chat, record, turns, step>>
+
 FindsAnAttempt ==
   /\ Working
   /\ SetAsideWhatNobodyKnows
@@ -102,13 +118,14 @@ FindsAnAttempt ==
   /\ outcome' = "unsure"
   /\ UNCHANGED <<route, open, chat, record, turns, step>>
 
-\* A closed chat answers the same whether or not the turn had started.
+\* A chat that is gone, or whose record can't be read, answers the same whether or
+\* not the turn had started.
 IsRefused ==
   /\ Working
   /\ chat # 0
   /\ chat \notin open
   /\ IF TryOneChatOnly \/ chat = Own
-     THEN outcome' = "aside" /\ UNCHANGED chat
+     THEN outcome' = "unsure" /\ UNCHANGED chat
      ELSE chat' = Own /\ UNCHANGED outcome
   /\ UNCHANGED <<route, open, record, turns, step>>
 
@@ -123,12 +140,16 @@ OneTurnInOneChat == turns[1] + turns[2] <= 1
 StartedIsTrue ==
   (outcome = "started" => turns[chat] = 1)
 
+\* What is saved as not started didn't start.
+AsideIsTrue == outcome = "aside" => turns[1] + turns[2] = 0
+
 \* A webhook never holds back the ones after it for good.
 AlwaysAWayOn ==
   Working =>
     \/ ENABLED Picks
     \/ ENABLED Attempts
     \/ ENABLED FindsItStarted
+    \/ ENABLED FindsItRefused
     \/ ENABLED FindsAnAttempt
     \/ ENABLED IsRefused
 
@@ -139,8 +160,10 @@ Next ==
   \/ Attempts
   \/ TurnStarts
   \/ Settles
+  \/ SettlesWithoutATurn
   \/ Stops
   \/ FindsItStarted
+  \/ FindsItRefused
   \/ FindsAnAttempt
   \/ IsRefused
 

@@ -59,7 +59,13 @@ is told is missing.
 
 It can stop at any point. It then asks again from its place, and the webhook it was
 at comes once more. [Starting a webhook's turn](webhook-turn.md) follows why that
-starts no second turn and never holds back the webhooks after it.
+starts no second turn and doesn't hold back the webhooks after it.
+
+A vault that was put back from an older copy holds a place that is too far back. The
+service then has a gap between that place and what it still keeps. The person is told
+about those webhooks as missing too, and the gateway goes on after them. An answer
+that is wrong in itself, with a gap or a repeat inside it, is refused and asked for
+again.
 
 A webhook that can't be opened or used is set aside with the reason. Otherwise it
 would hold back every later one.

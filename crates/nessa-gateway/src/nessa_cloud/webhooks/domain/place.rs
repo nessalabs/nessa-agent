@@ -49,15 +49,13 @@ impl Place {
         if self.inbox() != Some(answer.inbox) {
             return Ok(Found::AnotherInbox(Self::new(answer.inbox.to_owned(), 0)));
         }
-        if !self.could_be_answered_with(answer) {
-            return Err(NotAnAnswer);
-        }
-        if answer.lost_through > self.after {
+        let gone_through = self.gone_through(answer).ok_or(NotAnAnswer)?;
+        if gone_through > self.after {
             return Ok(Found::Missed {
-                place: self.done_with(answer.lost_through),
+                place: self.done_with(gone_through),
                 missed: Missed {
                     first: self.after + 1,
-                    through: answer.lost_through,
+                    through: gone_through,
                 },
             });
         }
@@ -75,16 +73,19 @@ impl Place {
         }
     }
 
-    fn could_be_answered_with(&self, answer: Answer<'_>) -> bool {
+    fn gone_through(&self, answer: Answer<'_>) -> Option<u64> {
         let begins_after = self.after.max(answer.lost_through);
-        let mut before = begins_after;
-        for &order in answer.orders {
+        let Some((&first, rest)) = answer.orders.split_first() else {
+            return (begins_after <= answer.last).then_some(answer.last);
+        };
+        let mut before = first;
+        for &order in rest {
             if order <= before || order - before != 1 {
-                return false;
+                return None;
             }
             before = order;
         }
-        before <= answer.last && (!answer.orders.is_empty() || begins_after == answer.last)
+        (first > begins_after && before <= answer.last).then(|| first - 1)
     }
 }
 
@@ -157,6 +158,11 @@ mod tests {
                 }
                 next.push(world);
             }
+            if self.saved.1 > 0 && self.late_confirm.is_none() {
+                let mut world = self.clone();
+                world.saved.1 -= 1;
+                next.push(world);
+            }
             next
         }
 
@@ -187,7 +193,7 @@ mod tests {
                     Found::Missed { place, missed } => {
                         world.saved = numbered(&place);
                         for order in missed.first..=missed.through {
-                            assert!(order <= world.lost, "{order} still waits");
+                            assert!(!world.waiting.contains(&order), "{order} still waits");
                             world.told.insert((world.inbox, order));
                         }
                         stops.push(world.clone());
@@ -254,7 +260,7 @@ mod tests {
     }
 
     #[test]
-    fn spec_nchook_004_an_answer_that_skips_or_repeats_is_refused() {
+    fn spec_nchook_004_an_answer_with_a_gap_or_a_repeat_inside_is_refused() {
         let place = Place::new("inbox1".to_owned(), 4);
         let answer = |orders, last, lost_through| {
             place.look_at(Answer {
@@ -266,16 +272,21 @@ mod tests {
         };
         assert_eq!(answer(&[5, 6], 9, 0), Ok(Found::Waiting));
         assert_eq!(answer(&[], 4, 0), Ok(Found::NothingMore));
-        assert_eq!(
-            answer(&[7, 8], 9, 6),
-            Ok(Found::Missed {
-                place: Place::new("inbox1".to_owned(), 6),
-                missed: Missed {
-                    first: 5,
-                    through: 6
-                },
-            })
-        );
+        for (orders, last, lost_through, through) in [
+            (&[7, 8][..], 9, 6, 6),
+            (&[7], 9, 0, 6),
+            (&[8], 9, 6, 7),
+            (&[], 9, 0, 9),
+            (&[], 9, 9, 9),
+        ] {
+            assert_eq!(
+                answer(orders, last, lost_through),
+                Ok(Found::Missed {
+                    place: Place::new("inbox1".to_owned(), through),
+                    missed: Missed { first: 5, through },
+                })
+            );
+        }
         assert_eq!(place.done_with(3), place);
         for (orders, last, lost_through) in [
             (&[4, 5][..], 9, 0),
@@ -283,10 +294,8 @@ mod tests {
             (&[5, 5], 9, 0),
             (&[5, 6], 5, 0),
             (&[5], 9, 5),
-            (&[7], 9, 0),
             (&[5, 8], 9, 0),
-            (&[8], 9, 6),
-            (&[], 9, 0),
+            (&[7, 9], 9, 6),
             (&[], 5, 6),
             (&[], 3, 0),
         ] {

@@ -26,6 +26,7 @@ export const probes = [
   without("TryOneChatOnly", "Try the other chat after a refusal", ["OneTurnInOneChat"]),
   without("SetAsideWhatNobodyKnows", "Wait for a turn nobody can confirm", ["AlwaysAWayOn"]),
   without("KeepTheAttempt", "Start a turn without recording the attempt", ["OneTurnInOneChat"]),
+  without("OnlyDispatchedIsStarted", "Count every settled attempt as a turn", ["StartedIsTrue"]),
   reaches("NeverUnsure", "A webhook can be set aside as one that may have started"),
   reaches("NeverStartedAfterAMove", "A webhook can start after its issue moved"),
 ]
