@@ -17,6 +17,21 @@ enum Credential {
 
 struct Credentials(Mutex<Credential>);
 
+impl crate::application::AppHoldings for Credentials {
+    fn holds<'a>(
+        &'a self,
+        app: &'a PrincipalId,
+    ) -> crate::application::ConversationFuture<'a, Vec<AppCapability>> {
+        assert_eq!(app.as_str(), APP);
+        let held = match &*self.0.lock().unwrap() {
+            Credential::Live(capabilities) => Ok(capabilities.iter().collect()),
+            Credential::Gone => Ok(Vec::new()),
+            Credential::Unreadable => Err(ConversationError::Unavailable),
+        };
+        Box::pin(async move { held })
+    }
+}
+
 impl AppReaches for Credentials {
     fn reach(
         &self,
@@ -75,6 +90,7 @@ impl Chats {
             policy(&credentials),
         );
         fixture.service.bind_app_reaches(credentials.clone());
+        fixture.service.bind_app_holdings(credentials.clone());
         Self {
             fixture,
             credentials,
@@ -85,6 +101,7 @@ impl Chats {
         self.fixture.service.shutdown().await.unwrap();
         let fixture = self.fixture.restarted_under(policy(&self.credentials));
         fixture.service.bind_app_reaches(self.credentials.clone());
+        fixture.service.bind_app_holdings(self.credentials.clone());
         Self {
             fixture,
             credentials: self.credentials,
@@ -1111,6 +1128,18 @@ async fn spec_appchats_003_an_agent_in_an_apps_own_chat_keeps_its_tools() {
             .await
             .unwrap();
         chats.starts_a_thread(&id, "steered").await.unwrap();
+        if in_its_project {
+            for (off, left) in [
+                ("no-create", AppCapability::Send),
+                ("no-send", AppCapability::Create),
+            ] {
+                chats.now(Credential::Live(AppCapabilities::new(left, &[])));
+                assert!(matches!(
+                    chats.starts_a_thread(&id, off).await,
+                    Err(ConversationError::NotFound)
+                ));
+            }
+        }
         finish.send(()).unwrap();
     }
 }

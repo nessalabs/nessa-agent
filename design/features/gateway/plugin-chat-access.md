@@ -38,7 +38,9 @@ Sources:
   person, and the plugin is not them. In a chat of the plugin's own, its agent
   keeps them. A chat in the plugin's project is the person's, so there its agent
   keeps what leading other threads takes (start one, tell it, close it, read its
-  turns, keep a plan) and acts as the plugin, never as the person. It does not
+  turns, keep a plan) and acts as the plugin, never as the person. Each of these
+  needs the permission the plugin itself would need for it, read when the agent
+  asks: what a person turned off for a plugin is off for its agent. It does not
   publish a file, ask for more access, or ask through `ask_owner`, whose answer
   would be the plugin's to give. A turn of the person's that a plugin
   steers keeps the tools any turn has, and loses those only a turn the person

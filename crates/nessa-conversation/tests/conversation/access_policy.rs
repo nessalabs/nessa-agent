@@ -989,6 +989,7 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
     );
     let made =
         |deleted| conversation("org", "owner", deleted).in_project_made_for(Some(app.clone()));
+    let needs = std::cell::Cell::new(&[AppCapability::Create][..]);
     let ask = |action,
                chat: &Conversation,
                organization: &OrganizationId,
@@ -1015,12 +1016,32 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
                     asked,
                     current: "auto",
                 }),
+                app_holds: Some(&[AppCapability::Create]),
+                app_needs: needs.get(),
                 ..RequestShape::default()
             },
             target: None,
         })
     };
     let auto = "auto";
+    for off in [
+        &[][..],
+        &[AppCapability::Send],
+        &[AppCapability::Stop],
+        &[AppCapability::Read],
+        &[AppCapability::Create, AppCapability::Send],
+    ] {
+        needs.set(off);
+        assert!(!allowed(&ask(
+            AccessAction::AgentTools,
+            &made(false),
+            &org,
+            &app,
+            true,
+            auto
+        )));
+    }
+    needs.set(&[AppCapability::Create]);
     for (action, rule, only_when_asked) in [
         (AccessAction::AgentTools, "app.agent_tools", true),
         (AccessAction::StartThread, "app.start_thread", true),

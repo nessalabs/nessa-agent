@@ -762,7 +762,10 @@ when {
     resource.madeFor == principal.id &&
     principal.organization == resource.organization &&
     principal.ownerInitiated &&
-    !resource.deleted
+    !resource.deleted &&
+    context has appHolds &&
+    context has appNeeds &&
+    context.appHolds.containsAll(context.appNeeds)
 };
 
 @id("app.start_thread")

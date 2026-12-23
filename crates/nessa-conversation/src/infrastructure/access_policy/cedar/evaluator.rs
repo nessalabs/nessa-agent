@@ -980,6 +980,17 @@ fn context(
             RestrictedExpression::new_set(holds.iter().map(|held| string(held.as_str()))),
         ));
     }
+    if !ask.request.app_needs.is_empty() {
+        pairs.push((
+            "appNeeds".to_owned(),
+            RestrictedExpression::new_set(
+                ask.request
+                    .app_needs
+                    .iter()
+                    .map(|needed| string(needed.as_str())),
+            ),
+        ));
+    }
     if let Some(owner) = ask.request.chat_owner {
         pairs.push((
             "chat".to_owned(),
