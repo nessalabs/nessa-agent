@@ -9,20 +9,16 @@
 //!     '-> TurnResumed audit: Continued { successor } | Exhausted
 //! ```
 //!
-//! The saved history alone decides what is owed. A turn is owed when its last
-//! scheduling edge is a cancellation whose cause leaves work owed
-//! ([`SchedulingCause::leaves_work_owed`]); when a failure ended it and its
-//! retained error is one a retry can fix ([`AgentError::leaves_work_owed`]),
-//! its own failure or the runner's that stopped behind another's; or when it
-//! has no result and is still Queued or Running with nothing in this process
-//! running it. In each case no successor has been saved for it yet. A person's
-//! stop or a session close captured on that unfinished turn is owed only so
-//! the missing scheduling edge can be recorded; it is not continued. Nessa
-//! never re-runs a tool: the successor gives the model a notice and the
+//! The saved history alone decides what is owed, and that rule is not here:
+//! [`saved_turns`](super::saved_turns) reads the records as steps and
+//! [`nessa_agent_core`] answers. This module does what an owed turn needs. One
+//! that only lacks its ending ([`Owing::Ending`]) gets that scheduling edge and
+//! is not continued. Nessa never re-runs a tool: the successor gives the model a notice and the
 //! original request, and the model checks what is done and carries on, or
 //! says it is finished.
 #![deny(missing_docs)]
 
+use super::saved_turns::{self, dispatched, ended_owed, stopped_owed};
 use super::scheduling::Scheduler;
 use super::{Agent, AgentError, QueueAdmission};
 use crate::agent_execution::caller_wake::{contain_caller_wake, CallerWaiter};
@@ -34,14 +30,15 @@ use crate::agent_execution::{
     providers::ApprovalMode,
     sessions::{InvocationRecord, InvocationSchedulingEvent, NoteCandidates, StorageError},
 };
+use nessa_agent_core::fate::Owing;
 use nessa_agent_domain::agent_execution::{
     executions::{
-        ExecutionId, ExecutionOutcome, Initiation, InvocationKind, InvocationStage, Resumption,
-        SchedulingCause, SchedulingInitiator, SchedulingTransition, SubmissionMode,
+        ExecutionId, Initiation, InvocationKind, InvocationStage, Resumption, SchedulingCause,
+        SchedulingInitiator, SchedulingTransition, SubmissionMode,
     },
     prompts::{PromptText, UserMessage},
 };
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::{watch, MutexGuard};
 
@@ -97,6 +94,7 @@ enum OwedDecision {
 struct OwedSettlement {
     record: InvocationRecord,
     cause: SchedulingCause,
+    owing: Owing,
     saved: Result<(), StorageError>,
 }
 
@@ -116,6 +114,15 @@ fn decision_evidence(
     }
 }
 impl OwedTurn {
+    fn of(index: usize, record: &InvocationRecord) -> Self {
+        Self {
+            index,
+            execution_id: record.request.execution_id.clone(),
+            submitted_by: record.actor.clone(),
+            initiation: record.initiation.clone(),
+            dispatched: dispatched(record),
+        }
+    }
     /// The turn that was cut off.
     pub fn execution_id(&self) -> &ExecutionId {
         &self.execution_id
@@ -168,7 +175,16 @@ pub fn resumed_turn_id(
     execution: &ExecutionId,
 ) -> Option<ExecutionId> {
     let positions = positions(history);
-    canonical_successor(history, *positions.get(execution)?, &positions).cloned()
+    canonical_successor(history, *positions.get(execution)?, &positions)
+        .map(|index| history[index].request.execution_id.clone())
+}
+
+/// For each turn of `history`, the place of its canonical successor.
+pub(super) fn canonical_successors(history: &[InvocationRecord]) -> Vec<Option<usize>> {
+    let positions = positions(history);
+    (0..history.len())
+        .map(|index| canonical_successor(history, index, &positions))
+        .collect()
 }
 
 fn positions(history: &[InvocationRecord]) -> HashMap<&ExecutionId, usize> {
@@ -182,24 +198,17 @@ fn positions(history: &[InvocationRecord]) -> HashMap<&ExecutionId, usize> {
 /// The same saved relationship decides observation and owed supersession.
 /// Inferring a cut-off is enough to propose a resume, never to prove that its
 /// successor was admitted: resume records that stop before saving queued work.
-fn canonical_successor<'a>(
-    history: &'a [InvocationRecord],
+fn canonical_successor(
+    history: &[InvocationRecord],
     index: usize,
     positions: &HashMap<&ExecutionId, usize>,
-) -> Option<&'a ExecutionId> {
-    let record = &history[index];
-    let execution = &record.request.execution_id;
-    let next = Resumption::of(execution).successor()?;
-    let successor_index = *positions.get(&next)?;
-    if successor_index <= index {
-        return None;
-    }
-    let Stop::Recorded(edge) = owed(record, false, false, &|_| false, false)? else {
-        return None;
-    };
-    let successor = &history[successor_index];
-    matches_resumption_admission(record, successor, edge.cause)
-        .then_some(&successor.request.execution_id)
+) -> Option<usize> {
+    let source = &history[index];
+    let next = Resumption::of(&source.request.execution_id).successor()?;
+    let successor = *positions.get(&next).filter(|&&place| place > index)?;
+    let edge = source.scheduling.last()?;
+    (ended_owed(source) && matches_resumption_admission(source, &history[successor], edge.cause))
+        .then_some(successor)
 }
 
 fn matches_resumption_admission(
@@ -229,11 +238,9 @@ pub(crate) fn validate_saved_resumption(
         return Ok(());
     }
     if source.is_some_and(|source| {
-        source.submission != SubmissionMode::Immediate
-            && source.scheduling.iter().any(|edge| {
-                recorded_resume_stop(source, edge, false)
-                    && matches_resumption_admission(source, successor, edge.cause)
-            })
+        source.scheduling.iter().enumerate().any(|(at, edge)| {
+            stopped_owed(source, at) && matches_resumption_admission(source, successor, edge.cause)
+        })
     }) {
         Ok(())
     } else {
@@ -249,262 +256,62 @@ pub(crate) fn validate_saved_resumption(
 /// exhausted chain remains owed until the host declines it; a running final
 /// attempt is therefore still an exact Stop target.
 pub fn owed_turn_ids(history: &[InvocationRecord]) -> Vec<ExecutionId> {
-    let read = OwedHistory::new(history, |_| false);
-    (0..history.len())
-        .filter(|index| read.at(*index).is_some())
-        .map(|index| history[index].request.execution_id.clone())
+    saved_turns::owed(history, |_| false)
+        .into_iter()
+        .map(|owed| history[owed.index].request.execution_id.clone())
         .collect()
 }
 
-struct OwedHistory<'a, F> {
-    history: &'a [InvocationRecord],
-    resumed: HashSet<&'a ExecutionId>,
-    newest_final: Option<usize>,
-    newest_message: Option<usize>,
-    usage_limit_hold: Option<usize>,
-    live: F,
-}
-impl<'a, F: Fn(&ExecutionId) -> bool> OwedHistory<'a, F> {
-    fn new(history: &'a [InvocationRecord], live: F) -> Self {
-        let positions = positions(history);
-        let resumed = history
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| canonical_successor(history, *index, &positions).is_some())
-            .map(|(_, record)| &record.request.execution_id)
-            .collect();
-        let newest_final = history
-            .iter()
-            .rposition(|record| ended_for_good(record, &resumed, &live));
-        let usage_limit_hold = newest_final.filter(|&root| {
-            let mut current = root;
-            while let Some(next) = canonical_successor(history, current, &positions)
-                .and_then(|execution| positions.get(execution))
-                .copied()
-            {
-                current = next;
-            }
-            // A continuation keeps the original queue position. Its limit
-            // also holds the tail saved before that successor was admitted.
-            usage_limit_blocks_resume(&history[current])
-        });
-        let newest_message = history.iter().rposition(|record| {
-            record.submission != SubmissionMode::Immediate && record.resumed_from.is_none()
-        });
-        Self {
-            history,
-            resumed,
-            newest_final,
-            newest_message,
-            usage_limit_hold,
-            live,
-        }
-    }
-    fn at(&self, index: usize) -> Option<Stop> {
-        let record = &self.history[index];
-        let retry_moved_past = record.resumed_from.is_some() && self.newest_message > Some(index);
-        owed(
-            record,
-            self.resumed.contains(&record.request.execution_id),
-            self.newest_final > Some(index) || retry_moved_past,
-            &self.live,
-            self.usage_limit_hold.is_some_and(|held| index > held),
-        )
-    }
-    fn turns(&self) -> Vec<OwedTurn> {
-        self.history
-            .iter()
-            .enumerate()
-            .filter_map(|(index, record)| {
-                self.at(index).map(|_| OwedTurn {
-                    index,
-                    execution_id: record.request.execution_id.clone(),
-                    submitted_by: record.actor.clone(),
-                    initiation: record.initiation.clone(),
-                    dispatched: dispatched(record),
-                })
-            })
-            .collect()
-    }
-}
-
-/// How an owed turn stands in saved history.
-enum Stop {
-    /// Its last edge is this owed cancellation, or this failure.
-    Recorded(InvocationSchedulingEvent),
-    /// No result and still Queued or Running: the process that ran it ended.
-    /// Resuming records the cancellation first, with this cause and caller.
-    CutOff { edge: InvocationSchedulingEvent },
-}
-
-/// Whether `record` is owed, and how it stopped. `resumed` means the SDK's
-/// canonical relationship is saved; `superseded` whether a later turn ended
-/// for good or is this process's own work (`OwedHistory`), or, for a successor, whether any
-/// message was saved after it ([`Agent::owed_turns`]); `live` whether this
-/// process admitted or is running `id`. A failure is owed only while nothing
-/// came after it: a person who sent the next message moved on, and so did one
-/// who stopped it.
-fn owed(
-    record: &InvocationRecord,
-    resumed: bool,
-    superseded: bool,
-    live: &impl Fn(&ExecutionId) -> bool,
-    hold_runner_stopped: bool,
-) -> Option<Stop> {
-    let id = &record.request.execution_id;
-    if record.decline.is_some() {
-        return None;
-    }
-    if record.submission == SubmissionMode::Immediate || resumed {
-        return None;
-    }
-    if given_to_a_running_turn(record) {
-        return None;
-    }
-    let last = record.scheduling.last()?;
-    let stop = match last.stage {
+/// The edge that ends an owed turn: the one it stopped at, or for a turn whose
+/// process ended first, a cancellation with the cause and caller of the stop
+/// already captured. Answers whether it still has to be recorded.
+fn owed_edge(record: &InvocationRecord) -> Result<(InvocationSchedulingEvent, bool), AgentError> {
+    let last = record
+        .scheduling
+        .last()
+        .ok_or(AgentError::SubmissionConflict)?;
+    if matches!(
+        last.stage,
         InvocationStage::Cancelled | InvocationStage::Settled
-            if recorded_resume_stop(record, last, superseded) =>
-        {
-            Some(Stop::Recorded(last.clone()))
-        }
-        // Queued or Running here is this process's own work, not owed.
-        InvocationStage::Queued | InvocationStage::Running
-            if record.result.is_none() && !live(id) =>
-        {
-            // A stop already captured keeps its own cause. The host's shutdown
-            // and a retryable runner stop are continued. A person's stop or a
-            // session close is unfinished until its scheduling edge is recorded,
-            // and that edge is the whole decision: nothing continues it.
-            let (cause, actor) = match &record.local_cancellation {
-                Some(stop)
-                    if stop.cause.leaves_work_owed()
-                        || (stop.cause == SchedulingCause::RunnerStopped
-                            && !superseded
-                            && failure_owed(record))
-                        || completes_without_successor(stop.cause) =>
-                {
-                    (stop.cause, stop.actor.clone())
-                }
-                Some(_) => return None,
-                None => (SchedulingCause::Interrupted, None),
-            };
-            let transition = SchedulingTransition::new(
-                last.kind,
-                last.target.clone(),
-                Some(last.stage),
-                InvocationStage::Cancelled,
-                cause,
-                if actor.is_some() {
-                    SchedulingInitiator::Caller
-                } else {
-                    SchedulingInitiator::Automatic
-                },
-            )
-            .ok()?;
-            Some(Stop::CutOff {
-                edge: InvocationSchedulingEvent {
-                    kind: transition.kind(),
-                    target: transition.target().cloned(),
-                    before: transition.before(),
-                    stage: transition.stage(),
-                    cause: transition.cause(),
-                    actor,
-                    steering_failure: None,
-                    at_ms: None,
-                },
-            })
-        }
-        _ => None,
-    };
-    match stop {
-        // The newest turn that ran ended in a usage limit. A turn the runner
-        // stopped behind it is not sent again before that window resets.
-        Some(Stop::Recorded(edge) | Stop::CutOff { edge })
-            if hold_runner_stopped && edge.cause == SchedulingCause::RunnerStopped =>
-        {
-            None
-        }
-        other => other,
+    ) {
+        return Ok((last.clone(), false));
     }
+    let stop = record.local_cancellation.as_ref();
+    let actor = stop.and_then(|stop| stop.actor.clone());
+    let transition = SchedulingTransition::new(
+        last.kind,
+        last.target.clone(),
+        Some(last.stage),
+        InvocationStage::Cancelled,
+        stop.map_or(SchedulingCause::Interrupted, |stop| stop.cause),
+        if actor.is_some() {
+            SchedulingInitiator::Caller
+        } else {
+            SchedulingInitiator::Automatic
+        },
+    )
+    .map_err(|error| AgentError::InvalidInput(error.to_string()))?;
+    Ok((saved_edge(&transition, actor), true))
 }
 
-fn recorded_resume_stop(
-    record: &InvocationRecord,
-    edge: &InvocationSchedulingEvent,
-    superseded: bool,
-) -> bool {
-    (edge.stage == InvocationStage::Cancelled && edge.cause.leaves_work_owed())
-        || (matches!(
-            edge.stage,
-            InvocationStage::Cancelled | InvocationStage::Settled
-        ) && edge.cause.stopped_by_failure()
-            && !superseded
-            && failure_owed(record))
-}
-
-/// Shared saved-history eligibility for an original decline preparation.
-pub(crate) fn decline_stop_is_owed(
-    record: &InvocationRecord,
-    edge: &InvocationSchedulingEvent,
-) -> bool {
-    recorded_resume_stop(record, edge, false)
-}
-
-/// Whether `record` is a turn that moved past every failure before it: one
-/// that ran, however it ended, or that ended for good or this process
-/// admitted (it is not owed and was not resumed). A turn that only waited
-/// behind a failure and was stopped with it has not. A steering message
-/// belongs to the turn it steered, and a successor carries on the host's
-/// resume rather than a person's next step, so neither counts.
-fn ended_for_good(
-    record: &InvocationRecord,
-    resumed: &HashSet<&ExecutionId>,
-    live: &impl Fn(&ExecutionId) -> bool,
-) -> bool {
-    record.submission != SubmissionMode::Immediate
-        && record.resumed_from.is_none()
-        && (dispatched(record)
-            || (!resumed.contains(&record.request.execution_id)
-                && owed(record, false, false, live, false).is_none()))
-}
-
-/// Whether a turn that a failure ended still owes its work: no stop but the
-/// runner's was asked for it, and it has no result, or a cancelled one, or
-/// an error a retry can fix ([`AgentError::leaves_work_owed`]). A turn the
-/// provider finished or refused, and one a person stopped, is not owed.
-fn usage_limit_blocks_resume(record: &InvocationRecord) -> bool {
-    record.result.as_ref().is_some_and(|result| {
-        result
-            .as_ref()
-            .is_err_and(AgentError::blocks_immediate_resume)
-    })
-}
-
-fn failure_owed(record: &InvocationRecord) -> bool {
-    let stopped_by_others = record
-        .local_cancellation
-        .as_ref()
-        .is_some_and(|stop| stop.cause != SchedulingCause::RunnerStopped);
-    !stopped_by_others
-        && match &record.result {
-            None | Some(Ok(ExecutionOutcome::Cancelled)) => true,
-            Some(Ok(_)) => false,
-            Some(Err(error)) => error.leaves_work_owed(),
-        }
+fn saved_edge(
+    transition: &SchedulingTransition,
+    actor: Option<ActionContext>,
+) -> InvocationSchedulingEvent {
+    InvocationSchedulingEvent {
+        kind: transition.kind(),
+        target: transition.target().cloned(),
+        before: transition.before(),
+        stage: transition.stage(),
+        cause: transition.cause(),
+        actor,
+        steering_failure: None,
+        at_ms: None,
+    }
 }
 
 /// The host's decision not to resume a turn whose last edge is `owed`, an
 /// owed cancellation or a failure a retry can fix, made by `actor`.
-/// A captured stop that ends the turn. Recording its scheduling edge finishes
-/// it. A successor would undo the stop.
-fn completes_without_successor(cause: SchedulingCause) -> bool {
-    matches!(
-        cause,
-        SchedulingCause::TurnStopped | SchedulingCause::SessionClosed
-    )
-}
-
 fn not_resumed(
     owed: &InvocationSchedulingEvent,
     actor: ActionContext,
@@ -518,36 +325,7 @@ fn not_resumed(
         SchedulingInitiator::Caller,
     )
     .map_err(|error| AgentError::InvalidInput(error.to_string()))?;
-    Ok(InvocationSchedulingEvent {
-        kind: transition.kind(),
-        target: transition.target().cloned(),
-        before: transition.before(),
-        stage: transition.stage(),
-        cause: transition.cause(),
-        actor: Some(actor),
-        steering_failure: None,
-        at_ms: None,
-    })
-}
-
-/// A message steered into a running turn that never ran as a turn of its
-/// own. The agent may hold it whatever its record says, so it is never sent
-/// again (MIDTURN-007). One that fell back to the queue and then ran is a
-/// turn like any other.
-fn given_to_a_running_turn(record: &InvocationRecord) -> bool {
-    record.submission == SubmissionMode::Steering
-        && record
-            .scheduling
-            .first()
-            .is_some_and(|edge| edge.target.is_some())
-        && !dispatched(record)
-}
-
-fn dispatched(record: &InvocationRecord) -> bool {
-    record
-        .scheduling
-        .iter()
-        .any(|edge| edge.stage == InvocationStage::Running)
+    Ok(saved_edge(&transition, Some(actor)))
 }
 
 /// The notices a successor's text may open with, and whether each says the
@@ -648,7 +426,12 @@ impl Agent {
         let live = |id: &ExecutionId| scheduler.has_receipt(id) || active.as_ref() == Some(id);
         self.inner
             .manager
-            .read_invocations(|history| OwedHistory::new(history, live).turns())
+            .read_invocations(|history| {
+                saved_turns::owed(history, live)
+                    .into_iter()
+                    .map(|owed| OwedTurn::of(owed.index, &history[owed.index]))
+                    .collect()
+            })
             .await
     }
 
@@ -725,6 +508,7 @@ impl Agent {
             OwedSettlement {
                 record,
                 cause,
+                owing,
                 saved,
             },
             scheduler,
@@ -734,7 +518,7 @@ impl Agent {
         };
         drop(scheduler);
         saved.map_err(AgentError::Storage)?;
-        if completes_without_successor(cause) {
+        if owing == Owing::Ending {
             return Ok(Resumed::NotOwed);
         }
         // Settlement released the scheduler. A decline already in flight has
@@ -906,7 +690,7 @@ impl Agent {
                     .await
                     .or(edge)
                     .ok_or(AgentError::SubmissionConflict)?;
-                if completes_without_successor(edge.cause) {
+                if settlement.owing == Owing::Ending {
                     return Ok(());
                 }
                 (not_resumed(&edge, actor)?, scheduler)
@@ -917,13 +701,13 @@ impl Agent {
             .manager
             .read_invocations(|history| {
                 let record = &history[turn.index];
+                let live = |id: &ExecutionId| {
+                    scheduler.has_receipt(id) || self.inner.lifecycle.active().as_ref() == Some(id)
+                };
                 record.decline.is_some()
-                    || OwedHistory::new(history, |id| {
-                        scheduler.has_receipt(id)
-                            || self.inner.lifecycle.active().as_ref() == Some(id)
-                    })
-                    .at(turn.index)
-                    .is_some()
+                    || saved_turns::owed(history, live)
+                        .iter()
+                        .any(|owed| owed.index == turn.index)
             })
             .await;
         if !still_owned {
@@ -1013,13 +797,7 @@ impl Agent {
                             .filter(|decision| !decision.acknowledged())
                             .map(|decision| {
                                 (
-                                    OwedTurn {
-                                        index,
-                                        execution_id: record.request.execution_id.clone(),
-                                        submitted_by: record.actor.clone(),
-                                        initiation: record.initiation.clone(),
-                                        dispatched: dispatched(record),
-                                    },
+                                    OwedTurn::of(index, record),
                                     decision
                                         .event()
                                         .actor
@@ -1074,11 +852,15 @@ impl Agent {
             .inner
             .manager
             .read_invocations(|history| {
-                let read = OwedHistory::new(history, live);
                 let found = history
                     .get(turn.index)
                     .filter(|record| record.request.execution_id == turn.execution_id)
-                    .and_then(|record| read.at(turn.index).map(|stop| (record.clone(), stop)));
+                    .and_then(|record| {
+                        saved_turns::owed(history, live)
+                            .into_iter()
+                            .find(|owed| owed.index == turn.index)
+                            .map(|owed| (record.clone(), owed.owing))
+                    });
                 if found.is_some()
                     && resuming
                     && end.is_none()
@@ -1098,20 +880,17 @@ impl Agent {
                 Ok(found)
             })
             .await?;
-        let Some((record, stop)) = found else {
+        let Some((record, owing)) = found else {
             return Ok(None);
         };
-        let owed_edge = match stop {
-            Stop::Recorded(edge) => edge,
-            Stop::CutOff { edge } => {
-                self.inner
-                    .manager
-                    .record_scheduling(turn.index, edge.clone())
-                    .await
-                    .map_err(AgentError::Storage)?;
-                edge
-            }
-        };
+        let (owed_edge, unrecorded) = owed_edge(&record)?;
+        if unrecorded {
+            self.inner
+                .manager
+                .record_scheduling(turn.index, owed_edge.clone())
+                .await
+                .map_err(AgentError::Storage)?;
+        }
         let saved = if let Some(actor) = end {
             self.inner
                 .manager
@@ -1126,6 +905,7 @@ impl Agent {
             OwedSettlement {
                 record,
                 cause: owed_edge.cause,
+                owing,
                 saved,
             },
             scheduler,
