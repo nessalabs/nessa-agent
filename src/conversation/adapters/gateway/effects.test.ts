@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import {
   prepareSubmission,
   executionTargets,
@@ -1143,7 +1144,7 @@ it.each([
           "action",
           "execution",
           // The message names another code: only the typed one is read.
-          new NessaRpcError(code, "temporarily_unavailable"),
+          new NessaRpcError(code, "temporarily_unavailable", undefined, undefined, "no"),
           () => Promise.reject(new Error("unused")),
         ),
       )
@@ -1228,13 +1229,13 @@ it("passes an uncertain send failure on untouched: a lost answer is not a refusa
   expect(error).toBe(lost)
 })
 
-const controlError = (code: string) =>
+const controlError = (code: string, applied: "no" | "unknown") =>
   new NessaConversationControlError(
     "00000000-0000-4000-8000-000000000001",
     "action",
     undefined,
     // The message names another code: only the typed one is read.
-    new NessaRpcError(code, "temporarily_unavailable"),
+    new NessaRpcError(code, "temporarily_unavailable", undefined, undefined, applied),
   )
 
 /** A permission answer the gateway failed, reporting what became of the review. */
@@ -1243,7 +1244,13 @@ const answerError = (code: string, selectionState: string) =>
     "00000000-0000-4000-8000-000000000001",
     "action",
     "execution",
-    new NessaRpcError(code, "temporarily_unavailable", { selectionState }),
+    new NessaRpcError(
+      code,
+      "temporarily_unavailable",
+      { selectionState },
+      undefined,
+      selectionState === "pending" ? "no" : "unknown",
+    ),
     true,
   )
 
@@ -1282,7 +1289,8 @@ it.each([
 ] as const)(
   "turns the gateway's control failure %s into the panel's own word for it, with its outcome",
   async (code, reason, outcome, message) => {
-    const refuse = () => Promise.reject(controlError(code))
+    const refuse = () =>
+      Promise.reject(controlError(code, outcome === "refused" ? "no" : "unknown"))
     const effects = effectsOf(
       () =>
         ({
@@ -1331,7 +1339,7 @@ it("keeps a cleanup failure's reason even though the close itself may have appli
   // refusal: the close happened and only its release of the uploads did not,
   // so the client leaves it uncertain. The reason still has to reach the panel
   // — which is why a control is translated regardless of that verdict.
-  const uncertain = controlError("attachment_cleanup_unavailable")
+  const uncertain = controlError("attachment_cleanup_unavailable", "unknown")
   expect(uncertain.uncertain).toBe(true)
   const effects = effectsOf(
     () =>
@@ -1393,24 +1401,25 @@ it("leaves a review whose state the gateway could not prove genuinely unknown", 
   expect(await answering(unproven).catch((error: unknown) => error)).toBe(unproven)
 })
 
-it("gives every code the client decides before admission a word of its own", async () => {
-  // The store no longer reads the client's `uncertain` for a message: it takes
-  // a typed refusal to mean the draft comes back, and nothing else. That rests
-  // on this adapter answering with one for every code the client decides that
-  // way, so the two sets are checked against each other rather than assumed.
-  // A code added to the client's pre-admission list without a word here fails.
-  for (const code of Object.values(ConversationErrorCode)) {
-    // The `mcp_` codes answer only an MCP App's own calls (`mcp.*`), which
-    // this adapter never sends: no conversation command meets them.
+it("gives every code the gateway refuses before a message's work a word of its own", async () => {
+  const timing = readFileSync(
+    "crates/nessa-conversation/src/application/error_timing.rs",
+    "utf8",
+  )
+  const before = timing.slice(timing.indexOf("match code {"), timing.indexOf("=> true"))
+  const codes = [...before.matchAll(/Code::(\w+)/gu)].map(([, name]) => name!)
+  expect(codes.length).toBeGreaterThan(40)
+  for (const name of codes) {
+    const code = ConversationErrorCode[name as keyof typeof ConversationErrorCode]
+    expect(code, name).toBeDefined()
     if (code.startsWith("mcp_")) continue
     const rejection = new NessaConversationMutationError(
       "00000000-0000-4000-8000-000000000001",
       "action",
       "execution",
-      new NessaRpcError(code, code),
+      new NessaRpcError(code, code, undefined, undefined, "no"),
       () => Promise.reject(new Error("unused")),
     )
-    if (rejection.uncertain) continue
     const effects = effectsOf(
       () =>
         ({
@@ -1438,7 +1447,7 @@ it("gives every code the client decides before admission a word of its own", asy
 })
 
 it("passes a control failure this build has no word for on untouched", async () => {
-  const unknown = controlError("quantum_flux")
+  const unknown = controlError("quantum_flux", "unknown")
   expect(unknown.code).toBeUndefined()
   const effects = effectsOf(
     () =>
@@ -1462,7 +1471,13 @@ it("refuses an unopenable conversation in the panel's words, once, for every wai
         "00000000-0000-4000-8000-000000000001",
         "action",
         undefined,
-        new NessaRpcError("agent_startup_deadline", "agent_startup_deadline"),
+        new NessaRpcError(
+          "agent_startup_deadline",
+          "agent_startup_deadline",
+          undefined,
+          undefined,
+          "no",
+        ),
         () => Promise.reject(new Error("unused")),
       ),
     ),

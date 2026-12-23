@@ -35,7 +35,7 @@ modelCheck:
 ---
 # Wire requests and command uncertainty
 
-The client sends a request and waits for a reply. If the connection closes first, Nessa may already have accepted or acted on the request. The client reports that the outcome is unknown.
+The client sends a request and waits for a reply. If the connection closes first, Nessa may already have accepted or acted on the request. The client reports that the outcome is unknown. A refusal is certain only when the gateway says so (`applied: "no"`), and speaks of its own try: after a try that may have happened, a later "no" leaves the outcome unknown ([CALL-011](../../../../design/features/client/calls.md)).
 
 An explicit retry of conversation creation or a queued message keeps the original ID and content. It can recover the original answer instead of doing the work twice. The durable Stop command also has an exact request/turn binding and read-only receipt lookup. A settled retry returns its original outcome; an attempted Stop without a terminal receipt remains interrupted and is not cancelled again. Reorder, approval answers, app tool calls and one-use downloads need different recovery: read the current state before taking another action. Reconnecting does not replay these commands. Every API object uses this path today. [Typed requests](call.md) repeat by the contract instead, and the API objects move to them group by group.
 
@@ -43,9 +43,9 @@ An explicit retry of conversation creation or a queued message keeps the origina
 stateDiagram-v2
     [*] --> Waiting: Send exact command on current transport
     Waiting --> Acknowledged: Validate exact successful reply
-    Waiting --> Refused: Trustworthy typed pre-dispatch refusal
+    Waiting --> Refused: The gateway says nothing happened, and no earlier try is in doubt
     Waiting --> OutcomeUnknown: Timeout, connection loss or untrusted reply
-    Waiting --> OutcomeUnknown: Error after possible dispatch
+    Waiting --> OutcomeUnknown: The gateway cannot say, or an earlier try is in doubt
     OutcomeUnknown --> Waiting: Recoverable create or submit / explicit retry original IDs and content
     OutcomeUnknown --> ReceiptLookup: Durable Stop / read exact original binding
     ReceiptLookup --> Reconciled: Settled receipt or interrupted original attempt
