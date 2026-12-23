@@ -22,6 +22,10 @@ class Transport implements SessionTransport {
   listeners = new Set<(error: NessaConnectionClosedError) => void>()
   events = new Map<string, Set<(value: unknown) => void>>()
   request = vi.fn(async () => "ok")
+  send = vi.fn(() => ({ runId: "run", forget() {} }))
+  get isOpen() {
+    return !this.termination
+  }
   onClose(handler: (error: NessaConnectionClosedError) => void) {
     this.listeners.add(handler)
     return () => {

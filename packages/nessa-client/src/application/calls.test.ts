@@ -1,0 +1,550 @@
+import { readdirSync, readFileSync } from "node:fs"
+import { describe, expect, it, vi } from "vitest"
+import type { MethodTable } from "../domain/method-rules.js"
+import { MAX_SENDS } from "../domain/model/call.js"
+import { NessaRequestTooLargeError } from "../ports/request-too-large-error.js"
+import { RetryableConnectError } from "../ports/retryable-connect-error.js"
+import type { ProductMethods } from "../generated/product-methods.js"
+import type { CallOptions, Requester } from "../ports/requester.js"
+import { countedIds } from "../ports/testing/counted-ids.js"
+import { FakeConnection, home } from "../ports/testing/fake-connection.js"
+import { ManualClock } from "../ports/testing/manual-clock.js"
+import { CallFailed, Refusal, refusalTest } from "./call-errors.js"
+import { Calls } from "./calls.js"
+
+type Sample = {
+  "group.read": { params: { groupId: string }; result: { name: string } }
+  "group.rename": {
+    params: { groupId: string; name: string; requestId: string }
+    result: { revision: number }
+    errors: "name_taken" | "group_not_found"
+  }
+  "group.leave": { params: { groupId: string }; result: Record<string, never> }
+  "group.count": { params: Record<string, never>; result: number }
+}
+type Shared = "forbidden" | "temporarily_unavailable"
+
+const rules: MethodTable = {
+  "group.read": { changes: false, repeat: "safe", requestId: false },
+  "group.rename": {
+    changes: true,
+    repeat: "remembered",
+    requestId: true,
+    errors: ["name_taken", "group_not_found"],
+  },
+  "group.leave": { changes: true, repeat: "once", requestId: false },
+}
+const isRefusal = refusalTest<Sample, Shared>()
+const TIME_LIMIT = 1_000
+
+function client(connection = new FakeConnection()) {
+  const clock = new ManualClock()
+  const calls = new Calls<Sample>({
+    connection,
+    clock,
+    ids: countedIds(),
+    rules,
+    sharedRefusals: ["forbidden", "temporarily_unavailable"],
+    timeoutMs: TIME_LIMIT,
+    readAnswer: (_method, payload) => {
+      if (payload === "garbled") throw new TypeError("not an answer")
+      return payload
+    },
+  })
+  const rename = (options?: CallOptions) =>
+    calls.request("group.rename", { groupId: "g", name: "New" }, options)
+  const leave = (options?: CallOptions) =>
+    calls.request("group.leave", { groupId: "g" }, options)
+  const nothingLeft = () => {
+    expect(clock.waiting).toBe(0)
+    expect(connection.watchers.size).toBe(0)
+  }
+  return { connection, clock, calls, rename, leave, nothingLeft }
+}
+
+const failure = async (call: Promise<unknown>) => {
+  const error = await call.then(
+    () => undefined,
+    (thrown: unknown) => thrown,
+  )
+  if (!(error instanceof CallFailed))
+    throw new Error("the call did not fail", { cause: error })
+  return error
+}
+const refusal = async (call: Promise<unknown>) => {
+  const error = await call.then(
+    () => undefined,
+    (thrown: unknown) => thrown,
+  )
+  if (!(error instanceof Refusal))
+    throw new Error("the call was not refused", { cause: error })
+  return error
+}
+
+function watchedSignal() {
+  const stop = new AbortController()
+  let listening = 0
+  const add = stop.signal.addEventListener.bind(stop.signal)
+  const remove = stop.signal.removeEventListener.bind(stop.signal)
+  vi.spyOn(stop.signal, "addEventListener").mockImplementation(
+    (...given: Parameters<typeof add>) => {
+      listening += 1
+      add(...given)
+    },
+  )
+  vi.spyOn(stop.signal, "removeEventListener").mockImplementation(
+    (...given: Parameters<typeof remove>) => {
+      listening -= 1
+      remove(...given)
+    },
+  )
+  return { stop, signal: stop.signal, listening: () => listening }
+}
+
+const elsewhere = { ...home, gatewayId: "another" }
+
+describe("a call over a connection that can be lost", () => {
+  it("answers with what the gateway said and leaves nothing behind", async () => {
+    const { connection, calls, nothingLeft } = client()
+    const asked = calls.request("group.read", { groupId: "g" })
+    expect(connection.sends).toMatchObject([
+      { method: "group.read", params: { groupId: "g" } },
+    ])
+    connection.answer({ name: "Group" })
+    await expect(asked).resolves.toEqual({ name: "Group" })
+    nothingLeft()
+  })
+
+  it("[CALL-005|test|repeats-with-the-same-id] sends the same request again on the next connection", async () => {
+    const { connection, rename, nothingLeft } = client()
+    const renamed = rename()
+    connection.become("not_connected")
+    connection.lose()
+    expect(connection.sends).toHaveLength(1)
+    connection.become({ ...home })
+    expect(connection.sends).toHaveLength(2)
+    expect(connection.sends[1].params).toEqual({
+      groupId: "g",
+      name: "New",
+      requestId: "request-1",
+    })
+    expect(connection.sends[1].params).toEqual(connection.sends[0].params)
+    connection.answer({ revision: 2 })
+    await expect(renamed).resolves.toEqual({ revision: 2 })
+    nothingLeft()
+  })
+
+  it("repeats at once when the next connection is up before the loss is heard", async () => {
+    const { connection, rename, nothingLeft } = client()
+    const renamed = rename()
+    connection.become("not_connected")
+    connection.become(home)
+    expect(connection.sends).toHaveLength(1)
+    connection.lose()
+    expect(connection.sends).toHaveLength(2)
+    connection.answer({ revision: 2 })
+    await expect(renamed).resolves.toEqual({ revision: 2 })
+    nothingLeft()
+  })
+
+  it("[CALL-005|test|uses-the-callers-id] keeps the id the caller chose", async () => {
+    const { connection, rename } = client()
+    const renamed = rename({ requestId: "mine" })
+    expect(connection.sends[0].params).toMatchObject({ requestId: "mine" })
+    connection.answer({ revision: 1 })
+    await renamed
+  })
+
+  it("sends no request id with a method that takes none", async () => {
+    const { connection, leave } = client()
+    const left = leave({ requestId: "mine" })
+    expect(connection.sends[0].params).toEqual({ groupId: "g" })
+    connection.answer({})
+    await left
+  })
+
+  it("[CALL-005|test|once-is-not-repeated] fails after one loss when a repeat could do it twice", async () => {
+    const { connection, leave, nothingLeft } = client()
+    const left = leave()
+    connection.lose()
+    expect(await failure(left)).toMatchObject({
+      reason: "lost",
+      applied: "unknown",
+      runId: "run-1",
+      method: "group.leave",
+    })
+    expect(connection.sends).toHaveLength(1)
+    nothingLeft()
+  })
+
+  it("[CALL-005|test|no-contract-entry] sends a method without rules once and says it may have happened", async () => {
+    const { connection, calls } = client()
+    const counted = calls.request("group.count", {}, { requestId: "mine" })
+    expect(connection.sends[0].params).toEqual({})
+    connection.lose()
+    expect(await failure(counted)).toMatchObject({ reason: "lost", applied: "unknown" })
+    expect(connection.sends).toHaveLength(1)
+  })
+
+  it("stops repeating at the bound", async () => {
+    const { connection, rename, nothingLeft } = client()
+    const renamed = rename()
+    for (let send = 1; send <= MAX_SENDS; send++) connection.lose(send)
+    expect(await failure(renamed)).toMatchObject({ reason: "lost", applied: "unknown" })
+    expect(connection.sends).toHaveLength(MAX_SENDS)
+    nothingLeft()
+  })
+
+  it("[CALL-005|test|cancel-before-sending] sends nothing when already cancelled", async () => {
+    const { connection, rename, nothingLeft } = client()
+    const reason = new Error("changed my mind")
+    const failed = await failure(rename({ signal: AbortSignal.abort(reason) }))
+    expect(failed).toMatchObject({ reason: "cancelled", applied: "no", cause: reason })
+    expect(connection.sends).toHaveLength(0)
+    nothingLeft()
+  })
+
+  it("[CALL-005|test|cancel-while-sent] ends once, and a later answer changes nothing", async () => {
+    const { connection, rename, nothingLeft } = client()
+    const { stop, signal, listening } = watchedSignal()
+    const renamed = rename({ signal })
+    stop.abort()
+    connection.answer({ revision: 2 })
+    expect(await failure(renamed)).toMatchObject({
+      reason: "cancelled",
+      applied: "unknown",
+    })
+    expect(connection.sends[0].forgotten).toBe(true)
+    expect(listening()).toBe(0)
+    nothingLeft()
+  })
+
+  it("[CALL-005|test|cancel-while-waiting] sends nothing more", async () => {
+    const { connection, rename, nothingLeft } = client()
+    const stop = new AbortController()
+    const renamed = rename({ signal: stop.signal })
+    connection.become("not_connected")
+    connection.lose()
+    stop.abort()
+    connection.become(home)
+    expect(await failure(renamed)).toMatchObject({
+      reason: "cancelled",
+      applied: "unknown",
+    })
+    expect(connection.sends).toHaveLength(1)
+    nothingLeft()
+  })
+
+  it("[CALL-005|test|time-limit-covers-repeats] counts waiting and repeating as one", async () => {
+    const { connection, clock, rename, nothingLeft } = client()
+    const renamed = rename()
+    await clock.advance(400)
+    connection.become("not_connected")
+    connection.lose()
+    await clock.advance(400)
+    connection.become(home)
+    expect(connection.sends).toHaveLength(2)
+    const failed = failure(renamed)
+    await clock.advance(199)
+    expect(clock.waiting).toBe(1)
+    await clock.advance(1)
+    expect(await failed).toMatchObject({
+      reason: "timed_out",
+      applied: "unknown",
+      runId: "run-2",
+    })
+    nothingLeft()
+  })
+
+  it("takes the caller's own time limit, however long", async () => {
+    const { clock, calls, nothingLeft } = client()
+    const soon = failure(calls.request("group.read", { groupId: "g" }, { timeoutMs: 5 }))
+    await clock.advance(5)
+    expect(await soon).toMatchObject({ reason: "timed_out", applied: "no" })
+    const long = failure(
+      calls.request("group.read", { groupId: "g" }, { timeoutMs: Infinity }),
+    )
+    await clock.advance(2 ** 31 - 2)
+    expect(clock.waiting).toBe(1)
+    await clock.advance(1)
+    await long
+    nothingLeft()
+  })
+
+  it.each([
+    ["gateway", elsewhere],
+    ["organization", { ...home, organizationId: "another" }],
+    ["person", { ...home, principalId: "another" }],
+  ])(
+    "[CALL-005|test|another-gateway] never repeats to another %s",
+    async (_what, peer) => {
+      const { connection, rename, nothingLeft } = client()
+      const renamed = rename()
+      connection.become("not_connected")
+      connection.lose()
+      connection.become(peer)
+      expect(await failure(renamed)).toMatchObject({ reason: "lost", applied: "unknown" })
+      expect(connection.sends).toHaveLength(1)
+      nothingLeft()
+    },
+  )
+
+  it("[CALL-005|test|closed-for-good] stops waiting when nothing will connect again", async () => {
+    const { connection, rename, nothingLeft } = client()
+    const renamed = rename()
+    connection.become("not_connected")
+    connection.lose()
+    connection.become("closed")
+    expect(await failure(renamed)).toMatchObject({ reason: "lost", applied: "unknown" })
+    nothingLeft()
+  })
+
+  it.each(["not_connected", "closed"] as const)(
+    "[CALL-005|test|not-connected] fails at once when the connection is %s",
+    async (status) => {
+      const { connection, rename, nothingLeft } = client(new FakeConnection(status))
+      const failed = await failure(rename())
+      expect(failed).toMatchObject({ reason: "not_connected", applied: "no" })
+      expect(failed.runId).toBeUndefined()
+      expect(connection.sends).toHaveLength(0)
+      nothingLeft()
+    },
+  )
+
+  it("fails with no when the first send never left", async () => {
+    const { connection, rename, nothingLeft } = client()
+    const error = new RetryableConnectError("closing")
+    connection.nextSend = { type: "not_sent", reason: "not_connected", error }
+    expect(await failure(rename())).toMatchObject({
+      reason: "not_connected",
+      applied: "no",
+      cause: error,
+    })
+    nothingLeft()
+  })
+
+  it("repeats again when a repeat never left", async () => {
+    const { connection, rename, nothingLeft } = client()
+    const renamed = rename()
+    connection.nextSend = {
+      type: "not_sent",
+      reason: "not_connected",
+      error: new RetryableConnectError("closing"),
+    }
+    connection.lose()
+    expect(connection.sends).toHaveLength(3)
+    connection.answer({ revision: 2 })
+    await expect(renamed).resolves.toEqual({ revision: 2 })
+    nothingLeft()
+  })
+
+  it("names and forgets the last send, also after one that never left", async () => {
+    const { connection, rename } = client()
+    const stop = new AbortController()
+    const renamed = rename({ signal: stop.signal })
+    connection.nextSend = {
+      type: "not_sent",
+      reason: "not_connected",
+      error: new RetryableConnectError("closing"),
+    }
+    connection.lose()
+    stop.abort()
+    expect((await failure(renamed)).runId).toBe("run-3")
+    expect(connection.sends.map((send) => send.forgotten)).toEqual([false, false, true])
+  })
+
+  it("[CALL-005|test|leaves-nothing-behind] gives back everything when a request can't be written", async () => {
+    const { connection, rename, nothingLeft } = client()
+    const { signal, listening } = watchedSignal()
+    const error = new TypeError("cyclic")
+    connection.nextSend = error
+    await expect(rename({ signal })).rejects.toBe(error)
+    expect(listening()).toBe(0)
+    nothingLeft()
+  })
+
+  it("ignores what an earlier send still has to say", async () => {
+    const { connection, rename } = client()
+    const renamed = rename()
+    connection.lose(1)
+    connection.answer({ revision: 1 }, 1)
+    connection.refuse("name_taken", {}, 1)
+    connection.answer({ revision: 2 }, 2)
+    await expect(renamed).resolves.toEqual({ revision: 2 })
+  })
+
+  it("is the only file that sends a call again", () => {
+    const root = new URL("..", import.meta.url)
+    const users = readdirSync(root, { recursive: true, encoding: "utf8" })
+      .filter((name) => /\.ts$/u.test(name) && !/\.test\.ts$/u.test(name))
+      .filter((name) =>
+        /\bstepCall[<(]|\bsender\.send\(/u.test(
+          readFileSync(new URL(name, root), "utf8"),
+        ),
+      )
+    expect(users.sort()).toEqual(["application/calls.ts", "domain/model/call.ts"])
+  })
+})
+
+describe("the two errors", () => {
+  it("[CALL-006|test|refusal-carries-its-facts] says why, whether it happened, and where to look", async () => {
+    const { connection, rename, nothingLeft } = client()
+    const renamed = rename()
+    connection.refuse("name_taken", { applied: "no", details: { name: "New" } })
+    const refused = await refusal(renamed)
+    expect(refused).toMatchObject({
+      name: "Refusal",
+      method: "group.rename",
+      code: "name_taken",
+      message: "refused: name_taken",
+      applied: "no",
+      details: { name: "New" },
+      runId: "run-1",
+    })
+    nothingLeft()
+  })
+
+  it.each([
+    ["a change the gateway says nothing about", "group.rename", undefined, "unknown"],
+    ["a change that may have happened", "group.rename", "unknown", "unknown"],
+    ["a change that did not happen", "group.rename", "no", "no"],
+    ["a read", "group.read", undefined, "no"],
+  ] as const)("says for %s whether it happened", async (_what, method, applied, told) => {
+    const { connection, calls } = client()
+    const asked =
+      method === "group.rename"
+        ? calls.request(method, { groupId: "g", name: "New" })
+        : calls.request(method, { groupId: "g" })
+    connection.refuse("forbidden", { applied })
+    expect((await refusal(asked)).applied).toBe(told)
+  })
+
+  it("doubts a refused repeat, because the first send may have done it", async () => {
+    const { connection, rename } = client()
+    const renamed = rename()
+    connection.lose()
+    connection.refuse("name_taken", { applied: "no" })
+    expect(await refusal(renamed)).toMatchObject({ applied: "unknown", runId: "run-2" })
+  })
+
+  it("[CALL-006|test|failure-says-why] names the method and keeps the cause", async () => {
+    const { connection, leave } = client()
+    const left = leave()
+    connection.lose()
+    const failed = await failure(left)
+    expect(failed.name).toBe("CallFailed")
+    expect(failed.message).toBe("group.leave failed (lost)")
+    expect(failed.cause).toMatchObject({ name: "NessaConnectionClosedError" })
+  })
+
+  it("[CALL-006|test|is-refusal-narrows] tells a refusal of the method named from anything else", async () => {
+    const { connection, rename, leave } = client()
+    const renamed = rename()
+    connection.refuse("name_taken")
+    const refused = await refusal(renamed)
+    expect(isRefusal(refused, "group.rename")).toBe(true)
+    expect(isRefusal(refused, "group.leave")).toBe(false)
+    const left = leave()
+    connection.lose()
+    expect(isRefusal(await failure(left), "group.leave")).toBe(false)
+    expect(isRefusal(new Error("name_taken"), "group.rename")).toBe(false)
+    expect(isRefusal(undefined, "group.rename")).toBe(false)
+  })
+
+  it("[CALL-006|test|unknown-code] keeps a code the contract doesn't name out of the narrowing", async () => {
+    const { connection, rename, leave } = client()
+    const renamed = rename()
+    connection.refuse("something_new")
+    const refused = await refusal(renamed)
+    expect(refused.code).toBe("something_new")
+    expect(isRefusal(refused, "group.rename")).toBe(false)
+    const shared = rename()
+    connection.refuse("forbidden")
+    expect(isRefusal(await refusal(shared), "group.rename")).toBe(true)
+    const left = leave()
+    connection.refuse("something_new")
+    expect(isRefusal(await refusal(left), "group.leave")).toBe(true)
+  })
+
+  it("[CALL-006|test|unreadable-answer] says an answer it can't read may stand for work done", async () => {
+    const { connection, rename, calls } = client()
+    const renamed = rename()
+    connection.answer("garbled")
+    const failed = await failure(renamed)
+    expect(failed).toMatchObject({ reason: "unreadable", applied: "unknown" })
+    expect(failed.cause).toBeInstanceOf(TypeError)
+    const read = calls.request("group.read", { groupId: "g" })
+    connection.answer("garbled")
+    expect(await failure(read)).toMatchObject({ reason: "unreadable", applied: "no" })
+  })
+
+  it("[CALL-006|test|too-large] says a request over the limit did nothing", async () => {
+    const { connection, rename } = client()
+    const error = new NessaRequestTooLargeError("group.rename", 70_000)
+    connection.nextSend = { type: "not_sent", reason: "too_large", error }
+    expect(await failure(rename())).toMatchObject({
+      reason: "too_large",
+      applied: "no",
+      cause: error,
+    })
+  })
+})
+
+describe("the gateway's own methods", () => {
+  const product = undefined as unknown as Requester<ProductMethods>
+  const typed = (_check: () => unknown) => expect(true).toBe(true)
+
+  it("take and answer what the contract says", () => {
+    typed(async () => {
+      const { groups, revision } = await product.request("group.list", {})
+      return product.request("group.rename", {
+        groupId: groups[0].id,
+        name: "New",
+        revision,
+      })
+    })
+    // @ts-expect-error: no such field
+    typed(() => product.request("group.list", { all: true }))
+    // @ts-expect-error: no such method
+    typed(() => product.request("group.paint", {}))
+  })
+})
+
+describe("what doesn't compile", () => {
+  const { calls } = client(new FakeConnection("closed"))
+  const typed = (_check: () => unknown) => expect(true).toBe(true)
+
+  it("[CALL-007|test|wrong-method] a method the contract doesn't have", () => {
+    // @ts-expect-error: unknown method
+    typed(() => calls.request("group.paint", {}))
+  })
+
+  it("[CALL-007|test|wrong-field] a field that is missing, misspelled or of another type", () => {
+    // @ts-expect-error: missing field
+    typed(() => calls.request("group.read", {}))
+    // @ts-expect-error: wrong type
+    typed(() => calls.request("group.read", { groupId: 1 }))
+    // @ts-expect-error: misspelled field
+    typed(() => calls.request("group.read", { groupId: "g", grupId: "g" }))
+    typed(() =>
+      // @ts-expect-error: the id goes in the options
+      calls.request("group.rename", { groupId: "g", name: "New", requestId: "mine" }),
+    )
+    typed(async () => {
+      const { name } = await calls.request("group.read", { groupId: "g" })
+      // @ts-expect-error: name is text
+      const revision: number = name
+      return revision
+    })
+  })
+
+  it("[CALL-007|test|wrong-code] a code the method can't give", () => {
+    typed(() => {
+      const error: unknown = undefined
+      if (!isRefusal(error, "group.rename")) return
+      if (error.code === "name_taken" || error.code === "forbidden") return
+      // @ts-expect-error: not a code of this method
+      return error.code === "issue_not_found"
+    })
+  })
+})

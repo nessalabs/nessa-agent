@@ -371,6 +371,13 @@ The server authorizes every operation using current state.
 `NessaProtocolCompatibilityError` reports incompatible version ranges before any
 credential is sent. Transport errors do not imply a mutation was rolled back.
 
+A typed request ends in one of two errors. `Refusal` means the gateway said no, with
+its `code`, `details` and `runId`. `CallFailed` means there was no answer, with a
+`reason`. Both have `applied`: `no` means nothing happened, and `unknown` means it may
+have, so read the current state before doing it again. `isRefusal(error, "group.rename")`
+tells whether that method was refused with a code the contract names. The API objects
+still throw their own errors until they move to typed requests.
+
 ## Agent conversations
 
 ```ts

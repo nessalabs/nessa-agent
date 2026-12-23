@@ -8,12 +8,13 @@ import {
 } from "../protocol/index.js"
 import { buildRequestFrame } from "../protocol/encode.js"
 import type { Clock } from "../ports/clock.js"
+import type { SendNews, Sent } from "../ports/connection.js"
 import type { Wire } from "../ports/wire.js"
 import { NessaRequestTooLargeError } from "../ports/request-too-large-error.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import type { Applied } from "../domain/model/call.js"
-import type { RequestDeadline } from "../ports/session-port.js"
+import type { RequestDeadline, SessionTransport } from "../ports/session-port.js"
 import { bounds, ProductEvent, ProductMethod } from "../generated/product.js"
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
@@ -55,16 +56,14 @@ function appliedOf(said: unknown): Applied | undefined {
 
 type PendingRequest = {
   method: string
-  resolve: (payload: unknown) => void
-  reject: (error: Error) => void
-  stopTimer: () => void
+  hear: (news: SendNews) => void
 }
 
 /**
  * WebSocket transport: correlates req/res pairs and dispatches events.
  * Repository layer — knows wire I/O, not connect policy or public API shape.
  */
-export class WireSession {
+export class WireSession implements SessionTransport {
   private readonly pending = new Map<string, PendingRequest>()
   private readonly eventListeners = new Map<
     string,
@@ -91,6 +90,10 @@ export class WireSession {
     })
   }
 
+  get isOpen(): boolean {
+    return !this.closedError && this.wire.isOpen
+  }
+
   get termination(): NessaConnectionClosedError | undefined {
     return this.closedError
   }
@@ -103,47 +106,54 @@ export class WireSession {
    * very operations they raised it for.
    */
   request(method: string, params: unknown, deadline?: RequestDeadline): Promise<unknown> {
-    const timeoutMs = boundedTimeout(this.requestTimeoutMs, deadline)
-    if (this.closedError) return Promise.reject(this.closedError)
-    if (!this.wire.isOpen) {
-      return Promise.reject(new RetryableConnectError("WebSocket is not open"))
-    }
-
-    const id = this.newRunId()
-    const text = encodeWireMessage(buildRequestFrame(id, method, params))
-    // The gateway closes the socket on a message past its limit rather than
-    // answering it: such a request is refused here, before anything is sent.
-    const bytes = utf8.encode(text).byteLength
-    if (bytes > bounds.maxRequestFrameBytes)
-      return Promise.reject(new NessaRequestTooLargeError(method, bytes))
-
     return new Promise((resolve, reject) => {
-      const stopTimer = this.clock.after(timeoutMs, () => {
-        if (!this.pending.delete(id)) return
-        reject(new RetryableConnectError(`request timeout: ${method}`, id))
-      })
-
-      this.pending.set(id, {
-        method,
-        resolve: (payload) => {
-          stopTimer()
-          resolve(payload)
-        },
-        reject: (error) => {
-          stopTimer()
-          reject(error)
-        },
-        stopTimer,
-      })
-
-      try {
-        this.wire.send(text)
-      } catch {
+      let stopTimer = () => {}
+      let settled = false
+      const sent = this.send(method, params, (news) => {
+        settled = true
         stopTimer()
-        this.pending.delete(id)
-        reject(new RetryableConnectError("WebSocket send failed"))
-      }
+        if (news.type === "answered") resolve(news.payload)
+        else reject(news.error)
+      })
+      if (settled) return
+      stopTimer = this.clock.after(
+        boundedTimeout(this.requestTimeoutMs, deadline),
+        () => {
+          sent.forget()
+          reject(new RetryableConnectError(`request timeout: ${method}`, sent.runId))
+        },
+      )
     })
+  }
+
+  send(method: string, params: unknown, hear: (news: SendNews) => void): Sent {
+    const runId = this.newRunId()
+    const sent = { runId, forget: () => void this.pending.delete(runId) }
+    const notConnected = (error: NessaConnectionClosedError | RetryableConnectError) =>
+      hear({ type: "not_sent", reason: "not_connected", error })
+    if (this.closedError) {
+      notConnected(this.closedError)
+      return sent
+    }
+    if (!this.isOpen) {
+      notConnected(new RetryableConnectError("WebSocket is not open"))
+      return sent
+    }
+    const text = encodeWireMessage(buildRequestFrame(runId, method, params))
+    const bytes = utf8.encode(text).byteLength
+    if (bytes > bounds.maxRequestFrameBytes) {
+      const error = new NessaRequestTooLargeError(method, bytes)
+      hear({ type: "not_sent", reason: "too_large", error })
+      return sent
+    }
+    this.pending.set(runId, { method, hear })
+    try {
+      this.wire.send(text)
+    } catch {
+      if (this.pending.delete(runId))
+        notConnected(new RetryableConnectError("WebSocket send failed"))
+    }
+    return sent
   }
 
   /**
@@ -194,24 +204,24 @@ export class WireSession {
     if (!pending) return
 
     this.pending.delete(frame.id)
-    pending.stopTimer()
     if (frame.ok) {
-      pending.resolve(frame.payload)
+      pending.hear({ type: "answered", payload: frame.payload })
       return
     }
 
     const error = frame.error as
       | { code?: string; message?: string; details?: unknown; applied?: unknown }
       | undefined
-    pending.reject(
-      new NessaRpcError(
+    pending.hear({
+      type: "refused",
+      error: new NessaRpcError(
         error?.code ?? "request_failed",
         error?.message ?? "request failed",
         error?.details,
         frame.id,
         appliedOf(error?.applied),
       ),
-    )
+    })
   }
 
   close(): void {
@@ -273,9 +283,8 @@ export class WireSession {
     this.eventListeners.clear()
     this.closeListeners.clear()
     for (const [id, pending] of this.pending) {
-      pending.stopTimer()
-      pending.reject(new NessaConnectionClosedError(code, reason))
       this.pending.delete(id)
+      pending.hear({ type: "lost", error: new NessaConnectionClosedError(code, reason) })
     }
     // Finish internal cleanup first. Consumer callbacks cannot keep other
     // requests or close observers alive, even if they throw or close again.

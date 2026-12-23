@@ -2,13 +2,16 @@
 id: "client-call"
 title: "One call across a lost connection"
 kind: "statechart"
-status: "proposed"
+status: "implemented"
 summary: "A call tells its caller one thing, repeats only when the contract
   allows, and says whether the work may have been done."
 parent: "client"
 sources:
   - "packages/nessa-client/src/domain/model/call.ts"
   - "packages/nessa-client/src/domain/model/call.test.ts"
+  - "packages/nessa-client/src/application/calls.ts"
+  - "packages/nessa-client/src/application/calls.test.ts"
+  - "packages/nessa-client/src/application/calls-connection.test.ts"
   - "packages/nessa-client/src/application/managed-session.ts"
   - "packages/nessa-client/src/transport/wire-session.ts"
 diagramLinks: {}
@@ -63,6 +66,15 @@ stateDiagram-v2
         cancels and timers do nothing.
     end note
 ```
+
+## Who does what
+
+`domain/model/call.ts` decides, and `application/calls.ts` carries it out: it sends, listens, keeps the time limit and gives everything back when the call ends. It is the only file that sends a request again. It looks at the managed connection through the `Connection` port, and a wire session does the sending and matches answers to sends.
+
+Two things around the model:
+
+- A method the contract has no entry for counts as `once` and as changing something. The contract has no entries yet, so nothing is repeated until they arrive.
+- A request that can't be written as JSON is a mistake in the caller's code. The call ends, and the caller gets that error as it is.
 
 ## Events and order
 

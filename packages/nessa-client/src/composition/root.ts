@@ -12,6 +12,9 @@ import {
   runProductHandshake,
   waitForSessionChallenge,
 } from "../application/product-connect-flow.js"
+import { sharedRefusals, type ProductMethods } from "../generated/product-methods.js"
+import { checkedAnswer } from "../protocol/product-shape.js"
+import { Calls } from "../application/calls.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
 import { attachmentUploadUrl } from "../application/attachment-upload.js"
 import type { AttachmentUploadRequest } from "../ports/attachment-upload.js"
@@ -147,6 +150,15 @@ export async function establishManagedSession(
     managed,
     profile: initial.session.profile,
     newRequestId: systemIds.requestId,
+    requester: new Calls<ProductMethods>({
+      connection: managed,
+      clock: systemClock,
+      ids: systemIds,
+      rules: {},
+      sharedRefusals,
+      timeoutMs: config.requestTimeoutMs,
+      readAnswer: checkedAnswer,
+    }),
     // Uploads go to the gateway this session is connected to, and nowhere a
     // caller names later. `fetch` is looked up per request, so a runtime
     // without one fails at the upload, as a typed `unreachable`.

@@ -5,11 +5,11 @@ import type {
   RpcRequester,
   SessionTransport,
 } from "../ports/session-port.js"
+import type { Connection, Link } from "../ports/connection.js"
 import type { NessaClientConfig } from "./client-config.js"
 import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import { isRetryableConnectionError } from "./connect-retry.js"
 
-/** Client lifecycle snapshot. Narrow on status: connected permits RPCs, reconnecting exposes the attempt and the error that began recovery, and closed exposes the final error. Recovery never replays RPCs. */
 export type ConnectionState =
   | { status: "connected" }
   | { status: "reconnecting"; attempt: number; error: NessaConnectionClosedError }
@@ -55,7 +55,7 @@ type EventRegistration = {
 }
 
 /** Owns transport replacement and persistent subscriptions; dependencies are injected. */
-export class ManagedSession implements RpcRequester {
+export class ManagedSession implements RpcRequester, Connection {
   private current: ConnectedSession | undefined
   private readonly lifetime = new AbortController()
   private readonly events = new Set<EventRegistration>()
@@ -85,6 +85,17 @@ export class ManagedSession implements RpcRequester {
   }
   get url(): string | undefined {
     return this.current?.url
+  }
+
+  look(): Link {
+    if (this.value.status === "closed") return { status: "closed" }
+    if (!this.current?.wire.isOpen) return { status: "not_connected" }
+    const { ready, wire } = this.current
+    return { status: "connected", peer: ready, sender: wire }
+  }
+
+  onChange(handler: () => void): () => void {
+    return this.onState(() => handler())
   }
 
   /**

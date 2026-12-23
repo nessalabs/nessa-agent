@@ -283,7 +283,7 @@ it.each([
     try {
       let deliver = (_event: { data: string }) => {}
       let id = ""
-      const session = new WireSession({
+      const socket = {
         readyState: 1,
         close() {},
         send: (text: string) => {
@@ -292,7 +292,11 @@ it.each([
         addEventListener: (type: string, listener: typeof deliver) => {
           if (type === "message") deliver = listener
         },
-      } as unknown as WebSocket)
+      } as unknown as WebSocket
+      const session = new WireSession(new WebSocketWire(socket, systemClock), {
+        clock: systemClock,
+        newRunId: counted(),
+      })
       const refused = session.request("group.rename", {}).catch((error: unknown) => error)
       const error = { code: "name_taken", message: "taken", applied: said, hint: "later" }
       deliver({ data: JSON.stringify({ type: "res", id, ok: false, error }) })

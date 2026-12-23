@@ -80,13 +80,13 @@ Sources:
 - [x] `ports` `Wire`, `Clock` and `Ids`, with the shared tests. Hosted sign-in,
   guest reach and review details still read their own timers. They move with the
   groups.
-- [ ] `requester` (needs the table from piece C) Requests typed by the contract, and the two errors.
-- [ ] `repeat` Repeats by the contract's `repeat`. Update what promises that
-  nothing is ever repeated: the connection and commands state pages, the client
-  README, `managed-session.ts`, `options.ts`, `nessa-client.ts`, and the state
-  page on authenticating and reconnecting a surface session. The comments in the
-  older groups stay true until those groups are replaced. Add a check
-  that only one file may repeat a call.
+- [x] `requester` Requests typed by the contract, and the two errors.
+- [x] `repeat` Repeats by the contract's `repeat`, with a check that only one file
+  may send again. The rules table is empty until piece C fills it.
+- [ ] `groups` (piece K) The API objects use typed requests. With each group,
+  update what says nothing is ever repeated: the commands state page, the client
+  README, `options.ts`, `nessa-client.ts`, and the state page on authenticating and
+  reconnecting a surface session.
 - [ ] `entrances` The four entrances and the size check.
 
 ## Verification
