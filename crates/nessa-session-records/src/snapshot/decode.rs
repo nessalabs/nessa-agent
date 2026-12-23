@@ -5,7 +5,7 @@
 //! and diagnostic trees.
 mod reader;
 mod shape;
-use nessa_agent_engine::agent_execution::{agents::DiagnosticTreeLimits, sessions::StorageError};
+use nessa_agent_ports::agent_execution::{agents::DiagnosticTreeLimits, sessions::StorageError};
 use reader::TokenReader;
 use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use shape::{Shape, ERROR_BYTES, KEY_BYTES};
@@ -527,7 +527,7 @@ impl VersionSeed {
 mod storage_tree_tests {
     use super::*;
     use crate::snapshot::errors::{SavedError, StorageFailure};
-    use nessa_agent_engine::agent_execution::{agents::AgentError, sessions::QueueHistoryRecord};
+    use nessa_agent_ports::agent_execution::{agents::AgentError, sessions::QueueHistoryRecord};
 
     #[test]
     fn snapshot_preflight_takes_turns_and_queue_facts_past_any_fixed_count() {
@@ -554,7 +554,7 @@ mod storage_tree_tests {
     }
     #[test]
     fn errors_that_carry_a_provider_diagnostic_pass_the_journal_shape() {
-        use nessa_agent_engine::agent_execution::agents::ProviderDiagnostic;
+        use nessa_agent_ports::agent_execution::agents::ProviderDiagnostic;
         for diagnostic in [None, Some(ProviderDiagnostic::new("restore failed"))] {
             for error in [
                 AgentError::AuthenticationRequired {
@@ -579,7 +579,7 @@ mod storage_tree_tests {
     }
     #[test]
     fn an_agent_that_exited_at_start_passes_the_journal_shape() {
-        use nessa_agent_engine::agent_execution::agents::AgentExit;
+        use nessa_agent_ports::agent_execution::agents::AgentExit;
         for exit in [
             AgentExit {
                 code: Some(3),

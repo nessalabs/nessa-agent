@@ -15,7 +15,7 @@ pub(crate) mod tools;
 use super::{discovery::Profile, Vendor};
 use crate::executions::usage_limit::UsageLimitFrame;
 use crate::wire::ErrorReading;
-use nessa_agent_engine::agent_execution::agents::{AgentError, UsageLimit};
+use nessa_agent_ports::agent_execution::agents::{AgentError, UsageLimit};
 use serde_json::Value;
 
 /// Claude's wire: its own sign-in and usage-limit reports.

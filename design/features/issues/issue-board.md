@@ -23,8 +23,7 @@ from the parent's own tally, including children closed long ago, which stay
 off the board (issues-sub-issues:
 `docs/state/services/desktop/workspace/issues-sub-issues.md`). The sidebar
 shows Tasks with the open count of every project, and lists the projects
-without counts (issues-counts:
-`docs/state/services/desktop/workspace/issues-counts.md`).
+without counts (issues-view, rule 7).
 
 ## Requirements
 

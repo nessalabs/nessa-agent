@@ -1,5 +1,5 @@
 use crate::read_only_sync::application::{CacheError, CachePolicy, CachedProgress};
-use nessa_agent_engine::agent_execution::sessions::CommittedTranscript;
+use nessa_agent_ports::agent_execution::sessions::CommittedTranscript;
 use nessa_local_database::rusqlite::{
     params, Connection, Error, ErrorCode, OptionalExtension, Row,
 };

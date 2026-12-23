@@ -1,9 +1,9 @@
 //! Bounds retained decoded events across every process generation of one attachment.
 //! A dequeue transfers ownership to the consumer and releases its queue charge.
-use nessa_agent_engine::agent_execution::executions::ExecutionEvent;
-use nessa_agent_engine::agent_execution::sessions::MessageCommitClock;
+use nessa_agent_ports::agent_execution::executions::ExecutionEvent;
+use nessa_agent_ports::agent_execution::sessions::MessageCommitClock;
 #[cfg(test)]
-use nessa_agent_engine::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use std::{future::Future, mem::size_of, sync::Arc};
 use tokio::sync::{mpsc, OwnedSemaphorePermit, Semaphore};
 

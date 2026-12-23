@@ -53,7 +53,7 @@ richer than the usual "turn started, tool started" sketch in places and thinner 
 | `ReviewDeclined(ReviewDeclineObservation)` | `SessionClosed`, `Cancelled`, `Answered`, `ReviewDeclined` |
 | `Finished(ExecutionOutcome)` terminal | |
 
-Sources: `crates/nessa-agent-engine/src/agent_execution/executions/events.rs:170-198`,
+Sources: `crates/nessa-agent-ports/src/agent_execution/executions/events.rs:170-198`,
 `executions/audit.rs:460-499`.
 
 Facts that matter for the design:

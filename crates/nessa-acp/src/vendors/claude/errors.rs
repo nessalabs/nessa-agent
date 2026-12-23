@@ -7,7 +7,7 @@
 //! the Agent SDK, which a usage limit on the same turn is merged with.
 
 use crate::executions::usage_limit::{ObservedRateLimit, UsageLimitFrame};
-use nessa_agent_engine::agent_execution::agents::{
+use nessa_agent_ports::agent_execution::agents::{
     ProviderDiagnostic, UsageLimit, UsageLimitKind, UsageLimitProvider,
 };
 use serde_json::Value;

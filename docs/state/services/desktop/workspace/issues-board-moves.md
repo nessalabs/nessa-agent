@@ -47,7 +47,7 @@ copy itself is not touched.
   hand-off.
 - **No drags while the copy is not live.** While the board is loading, away
   or being replaced, its cards cannot be dragged
-  ([store history](issues-store-history.md)).
+  ([the slice's rules](issues-view.md#the-rules-the-slice-keeps)).
 
 Which moves the person may make, by column, is the drag table in the
 desktop contract. A column the person may not drop on refuses during the drag
@@ -73,7 +73,7 @@ sequenceDiagram
     B->>S: move 5 from version 3
     S-->>B: card 5 drawn in Backlog, not draggable
     S->>G: issue.setStatus(5, version 3, park)
-    G-)S: issue.changed with 5 at a newer number
+    G-)S: the follow brings 5 at a newer number
     G-->>S: answer, 5 at version 4
     S-->>B: pending move cleared, card 5 from the copy
     G-)S: frame, 5 has a new comment
@@ -94,8 +94,8 @@ its card (`PendingIsShown`). It checks that the peek never goes back
 (`PeekNeverBackwards`), and that while live it is as new as its card or a
 read of it is out (`PeekFollows`).
 
-It leaves out reopening the feed after the drop (the
-[feed](issues-view.md) model), the store's history, which moves are allowed
+It leaves out following again after the drop (the
+[follow](../../gateway/follow.md) model), the store's history, which moves are allowed
 from which column, and how the board draws. The model checks design safety on
 a finite state space, not the TypeScript. The negative controls are in
 [issues-desktop.mjs](../../../../../scripts/state-docs/probes/issues-desktop.mjs).

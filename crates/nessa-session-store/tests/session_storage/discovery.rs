@@ -5,7 +5,7 @@ use super::opened;
 use nessa_agent_domain::agent_execution::sessions::{
     ExecutionSessionId, ProviderContext, SessionId,
 };
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     providers::ProviderIdentity,
     sessions::{SessionChange, SessionSaveUnit, SessionSnapshot, SessionStorage},
 };

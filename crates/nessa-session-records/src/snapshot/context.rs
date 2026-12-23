@@ -1,7 +1,7 @@
 //! One wire mapping for the retained native context and its admission boundary.
 use super::tools::corrupt;
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
-use nessa_agent_engine::agent_execution::sessions::{ProviderContext, StorageError};
+use nessa_agent_ports::agent_execution::sessions::{ProviderContext, StorageError};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
@@ -35,12 +35,12 @@ mod tests {
         decode::preflight_semantic_batch,
         semantic::{decode_batch, encode_batch},
     };
-    use nessa_agent_engine::agent_execution::{
+    use nessa_agent_ports::agent_execution::{
         agents::AgentError,
         sessions::{records::fold_changes, SessionChange},
     };
 
-    fn completed_history() -> nessa_agent_engine::agent_execution::sessions::SessionSnapshot {
+    fn completed_history() -> nessa_agent_ports::agent_execution::sessions::SessionSnapshot {
         let mut snapshot = history_fixture(2);
         for invocation in &mut snapshot.invocations {
             invocation.result = Some(Err(AgentError::InvalidInput("fixture refusal".into())));

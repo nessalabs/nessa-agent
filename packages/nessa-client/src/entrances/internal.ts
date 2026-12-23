@@ -33,15 +33,11 @@ export {
   type IssueApi,
   type IssueSlotOpened,
   type IssueSlotRead,
-  type IssueChangesFrame,
-  type IssueFeedHandlers,
-  type IssueSourceFrame,
-  type IssueCountsFrame,
-  type IssueGithubFrame,
-  type IssueFeedSubscription,
+  type IssuesFollowed,
 } from "../presentation/index.js"
 export {
   pageMessages,
+  pageSessionClosed,
   pageTokensCss,
   pageTokensStyleId,
   type PageHostContext,
@@ -261,3 +257,4 @@ export type {
   PairingPendingResult,
   ShareOffersResult,
 } from "../generated/product.js"
+export { FOLLOW_STEADY_MS } from "../domain/model/follow.js"

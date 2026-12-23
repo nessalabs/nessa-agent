@@ -14,8 +14,8 @@
 use super::support::*;
 use crate::process::ProcessScope;
 use nessa_agent_domain::agent_execution::tools::ToolContent;
-use nessa_agent_engine::agent_execution::agents::AgentExit;
-use nessa_agent_engine::model_metadata_json::load_catalog;
+use nessa_agent_ports::agent_execution::agents::AgentExit;
+use nessa_agent_ports::model_metadata_json::load_catalog;
 use std::{fs::File, path::PathBuf, time::Duration};
 use tokio::{io::AsyncReadExt, process::ChildStdout, time::timeout};
 

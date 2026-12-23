@@ -9,7 +9,7 @@
 use crate::json_rpc::protocol;
 use nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities;
 use nessa_agent_domain::model_metadata::value_objects::{EffortLevel, OfferedEffortLevels};
-use nessa_agent_engine::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use serde_json::Value;
 
 /// The ACP config option category for reasoning effort.

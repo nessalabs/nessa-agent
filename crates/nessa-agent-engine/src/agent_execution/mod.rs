@@ -17,17 +17,12 @@
 //! Agent still schedules only its own conversation.
 
 pub mod agents;
-#[doc(hidden)]
-pub mod caller_wake;
 pub mod commands;
 pub mod executions;
 pub mod hooks;
-pub mod mcp_servers;
-pub mod permissions;
-#[doc(hidden)]
-pub mod provider_fields;
-pub mod providers;
 pub mod sessions;
 pub mod subagents;
-pub mod tools;
-pub mod traces;
+
+#[doc(hidden)]
+pub use nessa_agent_ports::agent_execution::{caller_wake, provider_fields};
+pub use nessa_agent_ports::agent_execution::{mcp_servers, permissions, providers, tools, traces};

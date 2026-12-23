@@ -9,7 +9,7 @@ use crate::json_rpc::{protocol, success, RpcId};
 use nessa_agent_domain::agent_execution::questions::{
     AcceptedAnswer, AgentQuestion, AnswerOption, AnswerShape, Question,
 };
-use nessa_agent_engine::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 

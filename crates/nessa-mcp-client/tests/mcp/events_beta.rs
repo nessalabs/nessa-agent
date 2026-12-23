@@ -1,7 +1,7 @@
 //! Direct tests through the opt-in SDK entry and its injected HTTP boundary.
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
-use nessa_agent_engine::clock::RuntimeClock;
+use nessa_agent_ports::clock::RuntimeClock;
 use nessa_mcp_client::{
     Bearer, ExperimentalEventsError, HttpBody, HttpChunks, HttpExchange, HttpFailure, HttpRequest,
     HttpResponse, McpError, McpOwner, McpServers, NoAuthorization, RemoteAuthorization,

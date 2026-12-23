@@ -1,10 +1,6 @@
 {
   "includes": [
     {
-      "from": "crates/nessa-agent-engine/tests/support/in_memory_storage.rs",
-      "to": "crates/nessa-session-store/src/memory.rs"
-    },
-    {
       "from": "crates/nessa-conversation/src/lib.rs",
       "to": "crates/nessa-conversation-stores/src/shared.rs",
       "modules": [

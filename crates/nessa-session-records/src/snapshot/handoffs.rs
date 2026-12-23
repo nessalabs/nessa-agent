@@ -13,7 +13,7 @@ use nessa_agent_domain::agent_execution::{
     prompts::{CarriedHistory, CarriedTurn},
     sessions::SessionId,
 };
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     HandoffId, HandoffKind, HandoffRecord, StorageError,
 };
 use nessa_types::app_identity::ExtensionAppId;
@@ -173,7 +173,7 @@ mod tests {
         decode::preflight_checkpoint,
         semantic::{decode_batch, encode_batch},
     };
-    use nessa_agent_engine::agent_execution::{
+    use nessa_agent_ports::agent_execution::{
         permissions::ActionContext,
         providers::ProviderIdentity,
         sessions::{ProviderContext, SessionChange, SessionSnapshot},

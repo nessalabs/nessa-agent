@@ -8,7 +8,7 @@ use super::{
 };
 use event_stream::{Cursor, EventRuntime, NewEvent, StreamKey};
 use nessa_agent_domain::agent_execution::sessions::{ProviderContext, SessionId};
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     records::{continuation::Continuation, AppliedUnits, FactKey, FactKind},
     SessionChange, SessionLoad, SessionLoadState, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit, SessionSnapshot, StorageError,
@@ -593,7 +593,7 @@ mod tests {
         StreamId, SubscriptionOptions,
     };
     use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
-    use nessa_agent_engine::agent_execution::{
+    use nessa_agent_ports::agent_execution::{
         providers::ProviderIdentity,
         sessions::{records, SessionChange},
     };

@@ -10,7 +10,7 @@ use event_stream::{
     LifecycleRequest, NewEvent, PageLimits, Payload, SchemaId, SchemaRef, StreamId, StreamKey,
 };
 use nessa_agent_domain::agent_execution::{executions::ExecutionId, sessions::SessionId};
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     commands::{
         CreationBinding, CreationFuture, CreationReceipt, CreationStage, CreationStorage,
         CreationStorageError, CreationStorageLease, CreationTaskFault, MutationBinding,

@@ -1,7 +1,7 @@
 //! Codex's selections are checked for the right thing at the right moment, and
 //! an ambiguous configuration identity fails before any value is trusted.
 use super::verify_config;
-use nessa_agent_engine::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use serde_json::{json, Value};
 
 const MODE: &str = "read-only";
