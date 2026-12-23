@@ -29,8 +29,10 @@ pub(super) fn refused<E: FromSettings>(error: McpServerSettingsError) -> Refused
 
 fn may_have_happened(error: &McpServerSettingsError) -> bool {
     match error {
-        McpServerSettingsError::StorageUnavailable { applied }
-        | McpServerSettingsError::AuditUnavailable { applied, .. } => *applied,
+        McpServerSettingsError::StorageUnavailable { applied } => *applied,
+        McpServerSettingsError::AuditUnavailable { applied, cause } => {
+            *applied || cause.as_deref().is_some_and(may_have_happened)
+        }
         McpServerSettingsError::AuthorizationHeld => true,
         McpServerSettingsError::Inspect(failure) => {
             failure.started()

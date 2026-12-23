@@ -433,6 +433,18 @@ async fn spec_workarea_009_a_refusal_says_whether_it_may_have_happened() {
         (lost(false, None), &inspect[..], "audit_unavailable", No),
         (lost(true, None), &inspect[..], "audit_unavailable", Unknown),
         (
+            lost(false, Some(Why::Inspect(InspectFailure::Unreachable))),
+            &inspect[..],
+            "audit_unavailable",
+            Unknown,
+        ),
+        (
+            lost(false, Some(Why::Inspect(InspectFailure::SessionCollision))),
+            &inspect[..],
+            "audit_unavailable",
+            Unknown,
+        ),
+        (
             Why::Inspect(InspectFailure::StartFailed),
             &inspect[..],
             "mcp_server_start_failed",
