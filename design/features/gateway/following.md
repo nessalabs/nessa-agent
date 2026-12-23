@@ -1,0 +1,262 @@
+# Following changes
+
+## User intent
+
+Saurav, 2026-12-23, on the client and server SDKs: "build this safely the goal is
+to maximally cover this decrease our build times and blat raidus for any change".
+Following is piece W of that work (nessa-agent#2634).
+
+A screen or a plugin that shows a chat, a list or an artifact wants its changes, in
+order, for as long as it is on screen. Today it also has to notice a lost
+connection, open again, remember where it was, and start over when the gateway no
+longer has that place. Four screens each do this in their own way. After this, a
+caller writes a loop and does none of it:
+
+```ts
+for await (const { start, changes } of client.issues.follow({ project }, { signal })) {
+  if (start) board.clear()
+  board.apply(changes)
+}
+```
+
+## Observations and assumptions
+
+- One WebSocket delivers messages in order, both ways, until it is lost. A lost one
+  loses what was on its way.
+- The gateway can restart and forget every follow. What it stored stays.
+- A store can be recreated or restored, and old changes can be trimmed, so a place can
+  stop counting. A restored store gets a new name, which `renew_incarnation` does for
+  issues today.
+- What a caller may read of a thing can change, such as a project shared with them.
+- A followed thing is one of two kinds. A log (issues, grants, a chat's events) has
+  stored changes, each with a place. A picture (a chat's view, the agents, one
+  artifact) only has a newest state, so one change can stand for many.
+- A log can also tell facts that no stored change records, such as which chats run.
+- A caller can be slower than the changes, or stop asking altogether.
+- Access can end at any time.
+
+## Decisions
+
+- **One rule for every interruption.** What arrived stays in order after the last
+  change the caller took. When that is used up, the follow opens again after it.
+  Lost connection, slow caller and a gateway that let go share this one path, so it
+  runs often and is tested once.
+- **The source makes the place and is the only one that reads it.** A place is a
+  short opaque text that comes with each change. An unknown, foreign or forgotten
+  place is not an error: the source sends a fresh start.
+- **The client numbers each open.** Changes that come before the answer already have
+  an owner, and an open can be stopped before it is answered. This removes the
+  client's store of unclaimed frames and its queue of opens for one thing.
+- **A place counts for one history and one reach.** The source puts both in it: the
+  store's name and what the caller may read. When either is different, the caller gets
+  a fresh start. So a project shared with someone later brings its older issues too.
+- **A log always starts with a place.** Its first answer is a start, also when that is
+  empty. Otherwise a caller that never got a change would open at the newest one again
+  after a lost connection, and miss what came between.
+- **A place grants nothing.** It comes from outside. The gateway limits its size and
+  asks who may read at every open and around every read.
+- **Everything a follow tells has a place, or is told whole at each open and in each
+  fresh start**, before the part without `more`. The caller no longer sees a reconnect,
+  so nothing may be lost in one. This holds for running and shared chats, and for an
+  issue's source and counts. GitHub work has no whole state here. It is a notice to read
+  again, so one notice for all of it comes at each open and start.
+- **A picture has no place.** It is sent whole at each open and replaces what waits.
+- **The loop puts a start together, not the caller.** It yields `{ start, changes }`.
+  `start` means: drop what you hold. A caller that has shown a whole start gets the
+  next one in one piece. A first start comes in parts, newest first, so a list appears
+  from its first frame, and the state stays `opening` until it is complete.
+- **An abort ends the loop quietly.** The caller asked for it, so nothing is thrown, and
+  nothing is yielded after it. Only a first start can be half shown then, and the state
+  said `opening`: the caller has part of a list it never had whole. A later start that is
+  not complete is dropped before the caller saw any of it, so it keeps what it had. A
+  caller that must tell an abort from an ending reads its own `signal`.
+- **A start is sent by the source, not fetched by the caller.** The board's paging and
+  `grants.page` go. `issue.page` also reads the tasks inside a task, which is no
+  follow: that becomes a plain `issues.children` read.
+- **A follow tells its state.** `onState` gives `opening`, `live`, `catching up` or
+  `waiting`, with the code when the gateway gave one. Screens show from it what they
+  show today, such as "Trying again" or a board that refuses drags.
+- **An open is answered at once, before any read.** It only says that the open is well
+  formed and within the limit. It takes no request slot, and neither does a stop, so many
+  follows can open together after a lost connection. Their reads
+  take turns: each connection runs at most 4 at once, so 64 follows do not reach the
+  stores together.
+- **The gateway says whether to come back.** Everything after the answer arrives as
+  `follows.ended`. `again` is true for what may pass, such as a busy store or a full
+  queue, so the client has no list of codes. Only the client tries again; the gateway's
+  own tries go. A refusal is an ending without `again`: access that ended, something
+  deleted, `not_supported` for what was never set up, and `too_large` for a change that
+  fits no frame. The loop throws only those, and an open that was turned down.
+- **An ending always arrives.** `follows.ended` and the answers to opens and stops are
+  written by a deadline, or the gateway closes the socket, as it does today. Otherwise a
+  caller could stay `live` on a follow that is gone.
+- **Access that ends is noticed within a minute,** also when nothing changes.
+- **Two followers of one thing are two follows.** Each has its own place, and the
+  client no longer needs a hub to share one. A connection has 64, whatever they
+  follow. One more is refused with `too_many_follows`, which is thrown. The desktop
+  can reach 23 today, where each kind meets its own limit: 8 chats, which it keeps open
+  on purpose, 2 chat lists, the agents, 4 issue feeds and 8 artifacts. 64 leaves clear
+  room above that. The desktop goes on closing the oldest of its 8 chats, and follows
+  only the artifacts on screen.
+- **A change that was not written ends the follow with `again`.** The gateway never
+  goes on past one, because when it was the newest, nothing later would show the loss.
+- **Live docs are not a source.** `doc.*` is a two-way connection with its own log,
+  places and catching up, owned by the sync engine. A second owner would be a copy.
+
+## On the wire
+
+| Message | Fields |
+|---|---|
+| `issues.follow`, `sessions.follow`, `sessions.followView`, `sessions.followList`, `grants.follow`, `artifacts.follow`, `agents.follow` | `followId`, `after?`, and what to follow. Answers at once |
+| `follows.stop` | `followId`. Always answers; stopping twice is fine |
+| `follows.changed` | `followId`, `place?`, `whole?`, `more?`, `change` |
+| `follows.ended` | `followId`, `again`, and `refusal` when the caller may not go on |
+
+`whole` marks the first part of a fresh start. `more` says that the source had more to
+tell when it read this part, so a start is complete at the first part without it.
+A `followId` counts in its own connection only. The gateway limits its length and
+refuses one that is in use. The contract names each follow method's type of change.
+
+A change does not name the one before it. Messages of one connection arrive in order
+or not at all, and such a check would miss the loss of the newest one.
+
+## What the gateway asks of a source
+
+```rust
+#[async_trait]
+pub trait Followed: Send {
+    type Change: Serialize + Send;
+    async fn changed(&mut self) -> Woken;
+    async fn read(&mut self, caller: &Caller, after: Option<&Place>) -> Result<Read<Self::Change>, NotRead>;
+}
+```
+
+`read` answers parts: for each the change, its place, `whole` and `more`. With them comes
+`look_again`, a time until the next read for facts nobody announces, a minute at most.
+A picture or a fact without a place that equals the last one written is not sent again. A read may also renew
+what the source watches, as the list does when a person joins a group.
+
+The engine owns the rest once: the request slot, asking who may read before and
+after, one change on its way, the time limit for writing it, the timer for
+`look_again`, the pause that gathers a list's changes, the frame's size and the end. A
+source has no socket and no clock. That a focused window keeps a live route to a
+peer's chat stays with the window's focus owner, which already counts who shows what.
+
+| Followed thing | Kind | Where it is today |
+|---|---|---|
+| The agents | picture | `target.rs` |
+| One artifact | picture | `artifacts.rs` |
+| Issues of a project, or of all | log, plus source, counts and GitHub work | `issues.rs` |
+| Grants of a paired gateway | log | `grants.rs` |
+| The chat list | log of rows, plus running chats and shared chats | `list_feed.rs` |
+| A chat's view | picture | `target.rs` |
+| A chat's events | log | `events.rs` |
+
+What each keeps, moves or drops:
+
+- **Issues.** What to follow includes how far back closed tasks go (`closedSince`), so
+  a start does not send every closed task there is. Counts are read again every
+  minute through `look_again`.
+- **The chat list.** A place names a mark for each catalogue the person reads, so a
+  different set of catalogues is a fresh start. A paired reader, who is told only what
+  a policy allows, gets no places: each open is a fresh start, as today.
+- **A chat's view.** It no longer carries `artifact.changed`. An open artifact has its
+  own follow.
+- **A chat's events.** Without `after`, a follow begins with an empty start at
+  the newest event. `from:
+  "first"` replaces `replay: true`, and `kinds` stays. `from` counts only while the caller has no place. When the place stops counting,
+  the start is empty, so a caller that must not miss an event learns that it did.
+- **Grants.** `livePage` in today's answer chooses a way to read records. It is no
+  part of following and becomes a feature the gateway names when it connects.
+
+## States and order
+
+| State | Input | Then |
+|---|---|---|
+| Opening, live | A change | It waits for the caller |
+| Opening, live | A fresh start or a picture | It replaces what waits |
+| Live | No room for another change | Stop; catch up |
+| Opening | No answer in time | Stop; catch up, after a pause |
+| Opening, live | Ended, with `again` | Catch up, after a pause |
+| Opening, live | A refusal | The caller takes what waits, then it is thrown |
+| Opening, live, catching up | Connection lost | Wait for it; what waits can still be taken |
+| Catching up | Nothing waits any more, connected | Open after the last change taken |
+| Any | The caller leaves, or its signal aborts | What waits is dropped; stop on the gateway |
+| Any | A frame with another number | Dropped |
+
+The pause doubles from 250 ms to 10 s and starts over once a follow has been live for
+10 s. There is none after a slow caller, who sets the pace. Reconnecting belongs to
+the connection, not to a follow.
+
+Room is 16 changes, and a start counts once however many parts it has. The caller holds
+all of a start in the end, so the memory for it is what showing the thing takes anyway.
+
+## What this replaces
+
+Each page below stays the owner until its source moves. The change that moves it
+retires the page and its model, or cuts them down to what is left.
+
+| Page | When | What is left |
+|---|---|---|
+| `artifact-follow` | Artifacts move | Nothing |
+| `client-event-registration`, the opens and unclaimed frames of `client-subscriptions` | The last source moves | What a connection does |
+| `desktop-workspace-issues-view`, `desktop-workspace-issues-store-history`, `desktop-workspace-issues-counts` | Issues move | The board: what it paints, and moves made while it waits |
+| `gateway-list-feed` | The list moves | Which rows a read tells |
+| `ListFirstRows` | The list moves | That a list appears from its first frame |
+| [Record subscriptions](../../../docs/design/record-subscriptions.md) | With each source | What a chat's view holds |
+
+## Requirements
+
+- **FOLLOW-001** [model]: Across lost connections, slow callers, forgotten changes, replaced stores and lost access, a caller gets every change once and in order from the last one it took, or one fresh start when that place no longer counts; no more waits than there is room for, and once things calm down it holds the newest change or was refused.
+  Model rules: gateway-follow#NoGapAndNoRepeat, gateway-follow#NothingLost, gateway-follow#OneStartPerLoss, gateway-follow#Bounded, gateway-follow#NeverStuck
+  Tier: pr
+- **FOLLOW-002** [model]: Nothing is read for a caller after its access was taken away, only a refusal is thrown, and it is thrown after the caller took what came before it.
+  Model rules: gateway-follow#NothingReadAfterRevoke, gateway-follow#OnlyARefusalIsThrown, gateway-follow#ThrowsLast
+  Tier: pr
+- **FOLLOW-003** [model]: A fresh start sent in parts while its rows change, also across a cut, is complete only when it adds up to what is stored at one moment, and a caller that has shown a whole start never shows part of a later one.
+  Model rules: gateway-follow-start#AStartIsOneMoment, gateway-follow-start#ShowsHalfOnlyAtFirst, gateway-follow-start#NothingMadeUp, gateway-follow-start#NeverStuck
+  Tier: pr
+- **FOLLOW-004** [model]: Follows on one connection, also of one thing, stay apart: each caller takes only its own changes, a stop frees its place before the next open needs it, and the gateway follows nothing for an open that was given up.
+  Model rules: gateway-follow-places#ServesWhatIsFollowed, gateway-follow-places#AlwaysAPlace, gateway-follow-places#OnlyMyChanges
+  Tier: pr
+- **FOLLOW-005** [model]: The gateway misses no change between watching and reading, lets a follow go when a change could not be written, drops what it read when access ended meanwhile, and notices ended access on a quiet follow.
+  Model rules: gateway-follow-batch#NothingMissed, gateway-follow-batch#NothingReadAfterRevoke, gateway-follow-batch#NeverStuck
+  Tier: pr
+- **FOLLOW-006** [model]: A fact that has no place, such as a running chat, is told whole on every open and in every fresh start, so a change made while the caller was away is not missed.
+  Model rules: gateway-follow-live#NeverAhead, gateway-follow-live#NeverStuck
+  Tier: pr
+
+The checker also holds each model's `Arrives`, which rules out going round without end. It
+is not cited above, because the checker cannot show a broken version of such a rule.
+
+The rules below get their numbers with the code that proves them.
+
+| Comes with | Rule | Check |
+|---|---|---|
+| Client | Every state of the pure follow, explored in full, keeps the model's rules, and TLC's traces replay on it | `model/**` reachability, trace replay |
+| Client | Leaving the loop, `return`, `throw` and the signal each stop once, also before the answer | Fake wire |
+| Client | An abort during a first start, during a later start and between changes ends the loop without throwing, yields nothing more, and leaves what a whole start gave | Fake wire |
+| Client | The state it tells is `live` only after a complete start | Fake wire |
+| Client | An open whose answer never comes is given up with the call's time limit and tried again | Fake wire and clock |
+| Gateway | The pure engine keeps the model's rules for any source | Kani, trace replay |
+| Gateway | Every source passes one set of tests: watch before read, go on from its own place, a place of another store or another reach, or newer than the newest change, starts afresh, a cut start converges, a closed source | Shared source tests, on a fake and each real one |
+| Gateway | A change too large for a frame ends the follow with `too_large` | Engine test |
+| Both | Gateway restarts and cut connections while chats run: every follower ends with exactly the stored records, and never more than 16 wait | Evaluation suite, seeded |
+
+## Order of the work
+
+1. These models and this contract.
+2. The pure follow in the client, then `follow` over it with a fake wire.
+3. The engine and `Followed` in the gateway, with the fake source and its tests.
+4. One source at a time, each with:
+   - a new name for its store on restore, or a test that it has one. Only issues do this
+     today; a chat's events are restored with their old name;
+   - its reads, with the index they use and their `O(...)`. Issues need changes within a
+     bound, newest first. The chat list reads all catalogues once for a start, as today,
+     and gives no place until its last part, in the order the list is shown.
+
+   The order is: agents, one artifact, issues, grants, the chat list, a chat's
+   view, a chat's events. Each moves its callers and deletes its old methods in one
+   change, the phone's and the paired gateway's Rust reader included. The last two
+   come after the session record reader has its own crate (piece R).
+5. The evaluation scenario runs from the first source on.
