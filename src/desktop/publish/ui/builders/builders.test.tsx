@@ -191,6 +191,7 @@ describe("the two-changes box", () => {
     const gateway = pageGateway(publish, [trip], testNow)
     const source = gatewayPublish({
       clientOf: async () => gateway.client,
+      library: gateway.library,
       chats: gateway.chats,
       now: () => testNow,
       changes: [publish.follow],
