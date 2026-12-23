@@ -313,6 +313,7 @@ pub fn artifact_view(artifact: &Artifact, version: &ArtifactVersion) -> Conversa
         recorded_at: version.recorded_at_ms,
         execution_id,
         name: artifact.name.as_str().into(),
+        title: artifact.title().map(|title| title.as_str().into()),
         digest: version.file.digest().to_string(),
         mime_type: version.file.media_type().as_str().into(),
         size: version.file.size(),

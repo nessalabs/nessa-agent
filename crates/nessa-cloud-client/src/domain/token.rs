@@ -7,6 +7,7 @@ use zeroize::Zeroizing;
 const RENEW_AFTER_MS: u64 = 30 * 24 * 60 * 60 * 1_000;
 const SIGNATURE_LETTERS: usize = 86;
 const MOST_CLAIMS_LETTERS: usize = 2_731;
+const MOST_ID_BYTES: usize = 128;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TokenProblem;
@@ -37,6 +38,10 @@ impl DeviceToken {
         }
         exactly(signature)?;
         let claims = claims_of(&exactly(claims)?).ok_or(TokenProblem)?;
+        let ids = [&claims.account, &claims.device, &claims.sign_in];
+        if !ids.into_iter().all(|id| is_id(id)) {
+            return Err(TokenProblem);
+        }
         Ok(Self { text, claims })
     }
 
@@ -69,6 +74,11 @@ impl DeviceToken {
             && self.device() == other.device()
             && self.sign_in() == other.sign_in()
     }
+}
+
+fn is_id(text: &str) -> bool {
+    let fits = !text.is_empty() && text.len() <= MOST_ID_BYTES;
+    fits && text.bytes().all(|byte| byte.is_ascii_graphic())
 }
 
 fn exactly(text: &str) -> Result<Vec<u8>, TokenProblem> {

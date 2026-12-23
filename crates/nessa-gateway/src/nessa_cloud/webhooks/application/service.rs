@@ -3,16 +3,18 @@ use std::sync::{Arc, Mutex as StdMutex, Weak};
 use std::time::Duration;
 
 use base64::Engine as _;
-use nessa_account_key::application::{Over, Pass};
+use nessa_account_key::application::{Holding, Over, Pass};
 use nessa_auth::application::ports::Clock;
 use tokio::sync::Notify;
 use zeroize::Zeroizing;
 
 use crate::nessa_cloud::application::{
     CloudAccess, CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller,
-    CloudConnectionWatcher, CloudError, HeldConnection, HeldConnections, StoreError,
+    CloudConnectionWatcher, CloudError, HeldConnections, StoreError,
 };
-use crate::nessa_cloud::domain::MAX_EXPIRES_AT_SECONDS;
+use crate::nessa_cloud::domain::{
+    AdmissionToken, CloudTier, GatewayPublicKey, MAX_EXPIRES_AT_SECONDS,
+};
 use crate::nessa_cloud::webhooks::domain::{
     DeadLetterEntry, DeadLetterReason, HookCreator, HookId, HookLabel, HookProblem, HookProvider,
     HookRecord, HooksStateSnapshot, HooksStreamState, InboxKeyRing, QuotaSummary, TurnBudget,
@@ -61,6 +63,22 @@ pub struct CreatedHookView {
     pub signature_header: &'static str,
 }
 
+#[derive(Clone, Debug)]
+struct HooksConnection {
+    account: String,
+    hooks_url: String,
+    admission_token: AdmissionToken,
+    expires_at_seconds: u64,
+    tier: CloudTier,
+    gateway_key: GatewayPublicKey,
+}
+
+#[derive(Clone, Debug)]
+struct HeldConnection {
+    holding: Arc<Holding>,
+    connection: HooksConnection,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ActiveHooksOwner {
     sign_in: u64,
@@ -74,8 +92,8 @@ impl ActiveHooksOwner {
         Self {
             sign_in: held.holding.pass().number(),
             generation: held.holding.generation(),
-            user_id: held.connection.account().user_id().to_owned(),
-            hooks_url: held.connection.hooks_url().to_owned(),
+            user_id: held.connection.account.clone(),
+            hooks_url: held.connection.hooks_url.clone(),
         }
     }
 }
@@ -188,7 +206,7 @@ impl NessaCloudWebhooks {
             self.stop_worker();
             return Ok(HooksListView::Locked);
         };
-        let held = match self.connections.holds().await {
+        let held = match self.held_connection().await {
             Ok(Some(held)) if held.holding.generation() == generation => held,
             Ok(Some(_)) | Err(CloudError::VaultLocked) => {
                 self.stop_worker();
@@ -234,7 +252,7 @@ impl NessaCloudWebhooks {
         let held = self.active_connection_in(generation).await?;
         let owner = ActiveHooksOwner::of(&held);
         let now_seconds = (self.clock.unix_milliseconds() / 1000).max(1);
-        if held.connection.account().expires_at_seconds() <= now_seconds {
+        if held.connection.expires_at_seconds <= now_seconds {
             return Err(WebhooksError::TokenExpired);
         }
 
@@ -300,9 +318,9 @@ impl NessaCloudWebhooks {
         let remote = match self
             .control
             .register_hook(
-                held.connection.hooks_url(),
+                &held.connection.hooks_url,
                 &keys.current().public_key_hex(),
-                held.connection.admission_token(),
+                &held.connection.admission_token,
                 provider.required_signature_header(),
             )
             .await
@@ -325,7 +343,7 @@ impl NessaCloudWebhooks {
         if let Err(err) = still_here(&held) {
             let _ = self
                 .control
-                .revoke_hook(held.connection.hooks_url(), &remote.hook_id)
+                .revoke_hook(&held.connection.hooks_url, &remote.hook_id)
                 .await;
             let cause = if err == WebhooksError::VaultLocked {
                 "vault_locked"
@@ -359,7 +377,7 @@ impl NessaCloudWebhooks {
             Err(problem) => {
                 let _ = self
                     .control
-                    .revoke_hook(held.connection.hooks_url(), &remote.hook_id)
+                    .revoke_hook(&held.connection.hooks_url, &remote.hook_id)
                     .await;
                 self.audit_create_failed(
                     &operation_id,
@@ -378,7 +396,7 @@ impl NessaCloudWebhooks {
         if let Err(problem) = current_state.add_hook(record.clone()) {
             let _ = self
                 .control
-                .revoke_hook(held.connection.hooks_url(), &remote.hook_id)
+                .revoke_hook(&held.connection.hooks_url, &remote.hook_id)
                 .await;
             self.audit_create_failed(
                 &operation_id,
@@ -394,7 +412,7 @@ impl NessaCloudWebhooks {
         if let Err(store_err) = self.store.save_state(generation, &current_state).await {
             let _ = self
                 .control
-                .revoke_hook(held.connection.hooks_url(), &remote.hook_id)
+                .revoke_hook(&held.connection.hooks_url, &remote.hook_id)
                 .await;
             self.audit_create_failed(
                 &operation_id,
@@ -424,7 +442,7 @@ impl NessaCloudWebhooks {
             let _ = self.store.save_state(generation, &prior_state).await;
             let _ = self
                 .control
-                .revoke_hook(held.connection.hooks_url(), &remote.hook_id)
+                .revoke_hook(&held.connection.hooks_url, &remote.hook_id)
                 .await;
             return Err(WebhooksError::AuditUnavailable);
         }
@@ -490,7 +508,7 @@ impl NessaCloudWebhooks {
 
         let revoking = self
             .control
-            .revoke_hook(held.connection.hooks_url(), &hook_id);
+            .revoke_hook(&held.connection.hooks_url, &hook_id);
         let refused = match held.holding.while_it_lasts(revoking).await {
             Ok(Ok(())) => None,
             Ok(Err(refused)) => Some((control_error_slug(refused), map_control_error(refused))),
@@ -557,13 +575,11 @@ impl NessaCloudWebhooks {
     pub async fn quota(&self) -> Result<QuotaSummary, WebhooksError> {
         let generation = self.access.generation().ok_or(WebhooksError::VaultLocked)?;
         let held = self.active_connection_in(generation).await?;
-        let result = self.control.fetch_quota(held.connection.hooks_url()).await;
+        let result = self.control.fetch_quota(&held.connection.hooks_url).await;
         still_here(&held)?;
         match result {
             Ok(Some(summary)) => Ok(summary),
-            Ok(None) => Ok(QuotaSummary::default_for_tier(
-                held.connection.account().tier(),
-            )),
+            Ok(None) => Ok(QuotaSummary::default_for_tier(held.connection.tier)),
             Err(err) => Err(map_control_error(err)),
         }
     }
@@ -687,8 +703,12 @@ impl NessaCloudWebhooks {
         Ok(state)
     }
 
+    async fn held_connection(&self) -> Result<Option<HeldConnection>, CloudError> {
+        self.connections.holds().await.map(|_| None)
+    }
+
     async fn active_connection_in(&self, generation: u64) -> Result<HeldConnection, WebhooksError> {
-        match self.connections.holds().await {
+        match self.held_connection().await {
             Ok(Some(held)) if held.holding.generation() == generation => Ok(held),
             Ok(Some(_)) | Err(CloudError::VaultLocked) => Err(WebhooksError::VaultLocked),
             Ok(None) => Err(WebhooksError::NotConnected),
@@ -900,7 +920,7 @@ impl NessaCloudWebhooks {
 
     async fn stream_prerequisite(&self) -> Option<(ActiveHooksOwner, Pass, u64)> {
         let generation = self.access.generation()?;
-        let held = self.connections.holds().await.ok()??;
+        let held = self.held_connection().await.ok()??;
         if held.holding.generation() != generation {
             return None;
         }
@@ -970,7 +990,7 @@ impl NessaCloudWebhooks {
         let decrypted =
             match self
                 .crypto
-                .open_envelope(&keys, held.connection.gateway_key(), &delivery)
+                .open_envelope(&keys, held.connection.gateway_key, &delivery)
             {
                 Ok(request) => request,
                 Err(EnvelopeOpenError::UnknownKey) => {

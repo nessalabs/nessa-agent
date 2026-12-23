@@ -31,7 +31,6 @@
   "x-subscriptionLimits": {
     "conversationTargets": 8,
     "listTargets": 2,
-    "grantTargets": 1,
     "deliveryTimeoutMs": 10000
   },
   "x-followLimits": { "follows": 64, "readsAtOnce": 4, "askAgainMs": 60000 },
@@ -1610,7 +1609,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 456,
+          "maxItems": 454,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -3352,6 +3351,13 @@
           "x-utf8MaxBytes": 255,
           "description": "The file name its newest version was published under."
         },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "The title its newest version's first heading gives it, as plain text. Absent when its title is its name: nobody wrote a heading, or someone gave it the name."
+        },
         "mimeType": {
           "type": "string",
           "minLength": 3,
@@ -3530,7 +3536,7 @@
     "ArtifactVersionsParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "List every version of one artifact.",
+      "description": "List the versions of one artifact, a page at a time.",
       "properties": {
         "conversationId": {
           "type": "string",
@@ -3539,23 +3545,29 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out."
         },
-        "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." }
+        "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
+        "after": {
+          "$ref": "#/$defs/ArtifactVersion",
+          "description": "Start after this version: the last one of the page before. Absent, start at the first."
+        }
       },
       "required": ["artifactId"]
     },
     "ArtifactVersionsResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Every version of the artifact, oldest first.",
+      "description": "One page of the versions of the artifact, oldest first.",
       "properties": {
         "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
         "versions": {
           "type": "array",
-          "minItems": 1,
           "maxItems": 200,
-          "x-whole": "crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/artifact_ask.rs#MAX_VERSIONS",
           "items": { "$ref": "#/$defs/ConversationArtifact" },
-          "description": "Its versions, oldest first; versions are dense (1, 2, 3...)."
+          "description": "This page's versions, oldest first; versions are dense (1, 2, 3...). Empty only when no version is later than after."
+        },
+        "more": {
+          "type": "boolean",
+          "description": "Whether later versions remain: ask again with after set to the last version here. A page has the name and title of its own moment, so after a rename only the last page's are current."
         },
         "change": {
           "type": "integer",
@@ -3563,7 +3575,7 @@
           "description": "The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
         }
       },
-      "required": ["artifactId", "versions", "change"]
+      "required": ["artifactId", "versions", "more", "change"]
     },
     "ArtifactUpload": {
       "type": "object",
@@ -6319,6 +6331,13 @@
           "maxLength": 255,
           "x-utf8MaxBytes": 255,
           "description": "The file name it was published under, for people only: it names no place on any machine. Which names are valid is the SDK's rule (ArtifactName: no `/` and no control character); only its byte bound is repeated here."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "The title its newest version's first heading gives it, as plain text. Absent when its title is its name: nobody wrote a heading, or someone gave it the name."
         },
         "digest": {
           "type": "string",
@@ -15945,7 +15964,7 @@
           "items": { "type": "integer", "minimum": 0, "maximum": 255 },
           "minItems": 32,
           "maxItems": 32,
-          "description": "The phone's Nessa Cloud account key the issuer attested, as its bytes. Approval names claimedDeviceKey, never this key."
+          "description": "The phone's Nessa Cloud key, as its bytes: the one its phone token names, or the signing key the account's device list names for it. Approval names claimedDeviceKey, never this key."
         }
       },
       "description": "How a phone signed in to Nessa Cloud introduced itself."
@@ -17649,102 +17668,28 @@
       "required": ["subscriptionId", "reason"],
       "description": "The subscription's one terminal frame. Nothing of it follows."
     },
-    "GrantStreamCursor": {
+    "GrantsFollowParams": {
       "type": "object",
       "additionalProperties": false,
+      "required": ["followId"],
       "properties": {
-        "incarnation": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "description": "This receiver's grant log incarnation. A different one replaces the set. The empty log's incarnation is none."
-        },
-        "position": {
-          "type": "string",
-          "pattern": "^(0|[1-9][0-9]{0,19})$",
-          "maxLength": 20,
-          "description": "Decimal position in this receiver's grant log. Compare positions only within one incarnation."
-        }
-      },
-      "required": ["incarnation", "position"],
-      "description": "Where in this receiver's grant log a frame was read."
-    },
-    "GrantsSubscribeParams": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
+        "followId": { "$ref": "#/$defs/FollowId" },
         "after": {
-          "$ref": "#/$defs/GrantStreamCursor",
-          "description": "The cursor of the last complete grant frame this client applied. No record behind it in the same incarnation is sent."
-        },
-        "requestLivePage": {
-          "type": "boolean",
-          "description": "Ask whether this native gateway offers desktop LivePage to this enrolled peer. Absent preserves the ordinary subscription reply."
+          "$ref": "#/$defs/FollowPlace",
+          "description": "The place of the last change taken. Without it, or when it no longer counts, the follow begins with a fresh start."
         }
       },
-      "required": [],
-      "description": "Follow this receiver's grants. The reply comes after the first read, then grants.changed until grants.subscriptionEnded or grants.unsubscribe. One per connection."
+      "description": "Follow what is shared with this paired gateway. A fresh start has each session shared with it now; then each grant that is given, changed or taken away. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended."
     },
-    "GrantsSubscribeResult": {
+    "GrantHeld": {
       "type": "object",
       "additionalProperties": false,
+      "required": ["capabilities", "policyRevision"],
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
-        "livePage": {
-          "type": "boolean",
-          "description": "When requested, whether the authenticated native peer can attempt desktop LivePage. The selected record binding still requires its own current admission."
-        }
-      },
-      "required": ["subscriptionId"],
-      "description": "The admitted grant subscription on this connection."
-    },
-    "GrantsPageParams": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
-        "snapshotId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 20,
-          "pattern": "^[1-9][0-9]{0,19}$",
-          "description": "The snapshot the incomplete frame named."
-        },
-        "after": {
-          "$ref": "#/$defs/GrantStreamCursor",
-          "description": "The same after the subscription was opened with. An incomplete frame does not advance it."
-        }
-      },
-      "required": ["subscriptionId", "snapshotId"],
-      "description": "Continue one incomplete grant snapshot. A grant change since that snapshot replaces it."
-    },
-    "GrantsUnsubscribeParams": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" }
-      },
-      "required": ["subscriptionId"],
-      "description": "Stop the grant subscription on this connection. A frame already being written may arrive before the reply; none arrives after it."
-    },
-    "GrantFrameEntry": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "conversationId": {
-          "type": "string",
-          "minLength": 36,
-          "maxLength": 36,
-          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-        },
-        "absent": {
-          "type": "boolean",
-          "description": "True when this commit removed the grant. A tombstone. The stored capabilities are absent."
-        },
         "capabilities": {
           "type": "string",
-          "enum": ["read", "comment", "use"],
-          "description": "The capabilities that commit stored. Absent on a tombstone."
+          "enum": ["read", "read+comment", "read+comment+drive"],
+          "description": "What the grant allows."
         },
         "policyRevision": {
           "type": "string",
@@ -17753,38 +17698,25 @@
           "description": "The grant epoch that commit stored."
         }
       },
-      "required": ["conversationId", "absent"],
-      "description": "One grant commit for this receiver: added, revoked, or its epoch changed."
+      "description": "A grant as it is stored."
     },
-    "GrantsChanged": {
+    "GrantFollowed": {
       "type": "object",
       "additionalProperties": false,
+      "required": ["conversationId"],
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
-        "cursor": { "$ref": "#/$defs/GrantStreamCursor" },
-        "complete": {
-          "type": "boolean",
-          "description": "False when this frame is a prefix cut on a grant boundary. It does not advance after."
-        },
-        "replaces": {
-          "type": "boolean",
-          "description": "True when this frame, with the pages of its snapshot, replaces the set. False when it continues the log."
-        },
-        "snapshotId": {
+        "conversationId": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 20,
-          "pattern": "^[1-9][0-9]{0,19}$",
-          "description": "Set on an incomplete frame. grants.page names it, with the same after."
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
         },
-        "grants": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/GrantFrameEntry" },
-          "description": "The commits in this frame, in log order. A complete snapshot's pages together are the set."
+        "grant": {
+          "$ref": "#/$defs/GrantHeld",
+          "description": "The grant as it stands. Absent when it was taken away."
         }
       },
-      "required": ["subscriptionId", "cursor", "complete", "replaces", "grants"],
-      "description": "This receiver's grant commits since after, or a replacement of the set. Apply a complete frame. Stage an incomplete one."
+      "description": "One session whose grant to this gateway was given, changed or taken away."
     },
     "ConversationSubscriptionErrorCode": {
       "type": "string",
@@ -17792,11 +17724,9 @@
         "subscription_capacity",
         "subscription_duplicate",
         "unknown_subscription",
-        "cursor_ahead",
-        "incarnation_changed",
-        "grant_log_floor"
+        "cursor_ahead"
       ],
-      "description": "Refusals of subscribe and unsubscribe beside the conversation error codes a refused first read carries. subscription_capacity: the connection's published limit is full. subscription_duplicate: this connection already follows that target. unknown_subscription: no such live subscription on this connection. cursor_ahead: after names a position past the stored history. incarnation_changed: after names another grant-log incarnation. grant_log_floor: after is older than the oldest retained grant-log record."
+      "description": "Refusals of subscribe and unsubscribe beside the conversation error codes a refused first read carries. subscription_capacity: the connection's published limit is full. subscription_duplicate: this connection already follows that target. unknown_subscription: no such live subscription on this connection. cursor_ahead: after names a position past the stored history."
     },
     "ConversationMessageDelivery": {
       "type": "string",
@@ -27194,27 +27124,10 @@
         }
       }
     },
-    "NessaCloudProvider": {
-      "type": "string",
-      "enum": ["google", "apple", "github", "email"],
-      "description": "The authentication provider hint chosen in the Nessa sign-in modal."
-    },
     "NessaCloudTier": {
       "type": "string",
       "enum": ["free", "pro", "max", "custom"],
-      "description": "The Nessa Cloud account plan tier carried in the signed admission token."
-    },
-    "NessaCloudSignInParams": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [],
-      "properties": {
-        "provider": {
-          "$ref": "#/$defs/NessaCloudProvider",
-          "description": "Optional provider hint passed to cloud.nessalabs.ai/desktop/enroll."
-        }
-      },
-      "description": "Start a Nessa Cloud sign-in attempt on a local loopback callback."
+      "description": "The plan of a Nessa Cloud account."
     },
     "NessaCloudErrorCode": {
       "type": "string",
@@ -27231,41 +27144,31 @@
     "NessaCloudAccount": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["userId", "tier", "expiresAt"],
+      "required": ["account"],
       "properties": {
-        "userId": {
+        "account": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
           "x-utf8MaxBytes": 128,
-          "description": "Stable Nessa Cloud user identifier from the signed admission token."
+          "description": "The account's id at Nessa Cloud."
         },
-        "username": {
+        "name": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 64,
-          "x-utf8MaxBytes": 64,
-          "description": "Optional Nessa Cloud handle."
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The person's name, when they gave one."
         },
         "email": {
           "type": "string",
           "minLength": 1,
           "maxLength": 320,
           "x-utf8MaxBytes": 320,
-          "description": "Optional primary email address shown in Settings."
-        },
-        "tier": {
-          "$ref": "#/$defs/NessaCloudTier",
-          "description": "Plan tier from the signed admission token."
-        },
-        "expiresAt": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991,
-          "description": "Unix timestamp in seconds when the saved admission token expires."
+          "description": "The person's email address, when Nessa Cloud knows it."
         }
       },
-      "description": "Secret-free Nessa Cloud account summary."
+      "description": "Whose Nessa Cloud account this gateway is signed in to. Holds no secret."
     },
     "NessaCloudSignInCause": {
       "type": "string",
@@ -27274,10 +27177,12 @@
         "expired",
         "rejected",
         "vault_locked",
+        "nessa_cloud_unreachable",
+        "signed_out_by_nessa_cloud",
         "nessa_cloud_storage_unavailable",
         "nessa_cloud_audit_unavailable"
       ],
-      "description": "Why the last Nessa Cloud sign-in attempt ended without saving a connection."
+      "description": "Why the last Nessa Cloud sign-in attempt ended without saving a connection, or signed_out_by_nessa_cloud when the account removed this gateway."
     },
     "NessaCloudSignInState": {
       "type": "object",
@@ -27294,11 +27199,7 @@
           "minLength": 1,
           "maxLength": 4096,
           "x-utf8MaxBytes": 4096,
-          "description": "While waiting, and only for the person who started it: the Nessa Cloud enrollment URL to open in the external browser."
-        },
-        "provider": {
-          "$ref": "#/$defs/NessaCloudProvider",
-          "description": "While waiting: the provider chosen in the Nessa sign-in modal, when one was selected."
+          "description": "While waiting, and only for the person who started it: the Nessa Cloud sign-in page to open in the external browser."
         },
         "cause": {
           "$ref": "#/$defs/NessaCloudSignInCause",
@@ -30687,6 +30588,10 @@
           "$ref": "#/$defs/ListCursor",
           "description": "Present when later rows may remain: pass it as cursor for the next page.",
           "x-continues": "approvals"
+        },
+        "numberPending": {
+          "type": "boolean",
+          "description": "Present and true while a device asks and its number can't be shown yet. Ask again soon: the request is listed once the number is known."
         }
       },
       "required": ["approvals"],
@@ -31009,6 +30914,17 @@
           "x-utf8MaxBytes": 128,
           "description": "The Nessa Cloud account these numbers belong to, as nessaCloud.status names it."
         },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The name in the account's public addresses. Absent when it has none, or when it could not be read; needsUsername says which."
+        },
+        "needsUsername": {
+          "type": "boolean",
+          "description": "true only when the account surely has no username, which a public page needs."
+        },
         "tier": {
           "$ref": "#/$defs/NessaCloudTier",
           "description": "The account's plan."
@@ -31026,9 +30942,9 @@
           "$ref": "#/$defs/CloudUsageAmount",
           "description": "Seconds people used the account's apps together this month."
         },
-        "copiedBytes": {
+        "storedBytes": {
           "$ref": "#/$defs/CloudUsageAmount",
-          "description": "Bytes of copies kept."
+          "description": "Bytes kept, in pages and copies together."
         },
         "publishesToday": {
           "$ref": "#/$defs/CloudUsageAmount",
@@ -31055,11 +30971,12 @@
       },
       "required": [
         "account",
+        "needsUsername",
         "tier",
         "publishing",
         "pages",
         "liveSeconds",
-        "copiedBytes",
+        "storedBytes",
         "publishesToday",
         "liveBytes",
         "pageBytes",

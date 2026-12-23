@@ -12,6 +12,7 @@ sources:
   - "crates/nessa-conversation/tests/conversation/mutation_commands.rs"
   - "packages/nessa-client/src/application/conversation-mutation-error.ts"
   - "packages/nessa-client/src/presentation/conversation-api.ts"
+  - "packages/nessa-client/src/application/client-chat.ts"
   - "packages/nessa-client/src/presentation/conversation-api.test.ts"
   - "packages/nessa-client/src/transport/wire-session-lifecycle.test.ts"
 diagramLinks: {}
@@ -37,7 +38,7 @@ modelCheck:
 
 The client sends a request and waits for a reply. If the connection closes first, Nessa may already have accepted or acted on the request. The client reports that the outcome is unknown. A refusal is certain only when the gateway says so (`applied: "no"`), and speaks of its own try: after a try that may have happened, a later "no" leaves the outcome unknown ([CALL-011](../../../../design/features/client/calls.md)).
 
-An explicit retry of conversation creation or a queued message keeps the original ID and content. It can recover the original answer instead of doing the work twice. The durable Stop command also has an exact request/turn binding and read-only receipt lookup. A settled retry returns its original outcome; an attempted Stop without a terminal receipt remains interrupted and is not cancelled again. Reorder, approval answers, app tool calls and one-use downloads need different recovery: read the current state before taking another action. Reconnecting does not replay these commands. Every API object uses this path today. [Typed requests](call.md) repeat by the contract instead, and the API objects move to them group by group.
+An explicit retry of conversation creation or a queued message keeps the original ID and content. It can recover the original answer instead of doing the work twice. The durable Stop command also has an exact request/turn binding and read-only receipt lookup. A settled retry returns its original outcome; an attempted Stop without a terminal receipt remains interrupted and is not cancelled again. Reorder, approval answers, app tool calls and one-use downloads need different recovery: read the current state before taking another action. Reconnecting does not replay these commands. Every API object uses this path today. [Typed requests](call.md) repeat by the contract instead, and the API objects move to them group by group. `client.chat` makes typed requests for a chat, and keeps the rule about an earlier try for a message, a model or agent choice and a note.
 
 ```mermaid
 stateDiagram-v2

@@ -2,6 +2,7 @@ use super::{
     access::{Also, SessionAccess},
     agents::Agents,
     artifact::OneArtifact,
+    grants::Grants,
     issues::Issues,
     outlet::{SocketWriter, WRITE_TIMEOUT},
 };
@@ -18,8 +19,8 @@ use nessa_gateway_follows::{Followed, Follows, GatewayName, Limits, NotOpened, O
 use nessa_product_values::{ErrorCode, SharedRefusal};
 use nessa_protocol::product::generated::{
     product_method, AgentsFollowParams, ArtifactFollowParams, EmptyResult, FollowErrorCode,
-    FollowsStopParams, IssueFollowParams, FOLLOW_ASK_AGAIN_MS, MAX_CONNECTION_FOLLOWS,
-    MAX_CONNECTION_FOLLOW_READS,
+    FollowsStopParams, GrantsFollowParams, IssueFollowParams, FOLLOW_ASK_AGAIN_MS,
+    MAX_CONNECTION_FOLLOWS, MAX_CONNECTION_FOLLOW_READS,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock;
@@ -56,6 +57,7 @@ impl ConnectionFollows {
             method,
             product_method::AGENTS_FOLLOW
                 | product_method::ARTIFACT_FOLLOW
+                | product_method::GRANTS_FOLLOW
                 | product_method::ISSUE_FOLLOW
                 | product_method::FOLLOWS_STOP
         )
@@ -111,6 +113,14 @@ impl ConnectionFollows {
             let source = OneArtifact::new(state, artifact);
             let access = access(product_method::ARTIFACT_FOLLOW, Also::OwnSession);
             return self.open(follow.follow_id, None, source, access);
+        }
+        if frame.method == product_method::GRANTS_FOLLOW {
+            if frame.params.get("after").is_some_and(|sent| sent.is_null()) {
+                return Err(SharedRefusal::InvalidRequest.code());
+            }
+            let follow: GrantsFollowParams = params(frame)?;
+            let access = access(product_method::GRANTS_FOLLOW, Also::Nothing);
+            return self.open(follow.follow_id, follow.after, Grants::new(state), access);
         }
         if frame.method == product_method::ISSUE_FOLLOW {
             let options = ["projectId", "owner", "after", "closedSince"];

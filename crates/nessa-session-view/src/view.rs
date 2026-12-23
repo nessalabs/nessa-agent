@@ -2150,6 +2150,8 @@ pub struct ConversationArtifact {
     pub execution_id: Option<String>,
     /// The name it was published under, for people only.
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     /// SHA-256 of its bytes: `sha256:` and 64 lowercase hexadecimal digits.
     pub digest: String,
     /// What it was declared as.

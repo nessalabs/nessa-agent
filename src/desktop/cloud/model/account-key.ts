@@ -30,6 +30,7 @@ export type AccountKeyStanding =
       readonly kind: "open"
       readonly servers: ServerAccess
       readonly requests: readonly KeyRequest[]
+      readonly numberPending?: true
       readonly codeWaits?: true
     }
   | { readonly kind: "replaced"; readonly version: number }

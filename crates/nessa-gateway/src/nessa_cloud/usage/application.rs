@@ -1,11 +1,10 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_account_key::application::Over;
-use nessa_cloud_contract::AccountUsage;
+use nessa_account_key::application::{Holding, Over};
+use nessa_cloud_contract::Account;
 
 use crate::nessa_cloud::application::{CloudError, HeldConnections};
-use crate::nessa_cloud::domain::AccountToken;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UsageRefusal {
@@ -16,7 +15,7 @@ pub enum UsageRefusal {
 
 #[async_trait]
 pub trait UsageService: Send + Sync {
-    async fn usage(&self, token: &AccountToken) -> Result<AccountUsage, UsageRefusal>;
+    async fn account(&self, holding: &Arc<Holding>) -> Result<Account, UsageRefusal>;
 }
 
 pub struct CloudUsageReader {
@@ -39,22 +38,19 @@ impl CloudUsageReader {
         }
     }
 
-    pub async fn read(&self) -> Result<AccountUsage, UsageRefusal> {
+    pub async fn read(&self) -> Result<Account, UsageRefusal> {
         let held = self.connections.holds().await;
-        let held = held
+        let holding = held
             .map_err(|problem| match problem {
                 CloudError::VaultLocked => UsageRefusal::VaultLocked,
                 _ => UsageRefusal::Unavailable,
             })?
             .ok_or(UsageRefusal::NotConnected)?;
-        let access = held.connection.account_access();
-        let access = access.ok_or(UsageRefusal::NotConnected)?;
-        let asking = self.service.usage(&access.token);
-        let usage = held.holding.while_it_lasts(asking).await.map_err(over)?;
-        held.holding.may_go_on().map_err(over)?;
-        usage.and_then(|usage| {
-            (usage.account == access.account)
-                .then_some(usage)
+        let read = self.service.account(&holding).await;
+        holding.may_go_on().map_err(over)?;
+        read.and_then(|account| {
+            (account.account == holding.pass().session().account)
+                .then_some(account)
                 .ok_or(UsageRefusal::Unavailable)
         })
     }

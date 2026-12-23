@@ -159,7 +159,7 @@ impl CloudRequest {
         &self.target
     }
 
-    pub(crate) fn body(&self) -> &Bytes {
+    pub fn body(&self) -> &Bytes {
         &self.body
     }
 

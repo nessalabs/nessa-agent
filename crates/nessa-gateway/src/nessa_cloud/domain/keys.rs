@@ -1,7 +1,5 @@
 use std::fmt;
 
-use sha2::{Digest as _, Sha256};
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyProblem {
     Length,
@@ -26,14 +24,6 @@ impl GatewayPublicKey {
 
     pub fn to_hex(&self) -> String {
         encode_lower_hex(&self.0)
-    }
-
-    pub fn device_id(&self) -> String {
-        let digest = Sha256::new()
-            .chain_update(b"nessa-cloud-device-v1\0")
-            .chain_update(self.0)
-            .finalize();
-        format!("device_{}", encode_lower_hex(&digest[..16]))
     }
 }
 

@@ -32,14 +32,9 @@ export class PretendCopiesService {
   private readonly owner: string
   private shelf: Shelf | undefined
   private readonly kept = new Map<string, KeptCopy>()
-  private token = ""
 
   constructor(owner: string) {
     this.owner = owner
-  }
-
-  accepts(token: string): void {
-    this.token = token
   }
 
   get isOpen(): boolean {
@@ -70,11 +65,6 @@ export class PretendCopiesService {
     this.calls.push(`${req.method} ${path}`)
     if (this.isAway) {
       this.refuses(res, 503, "temporarily_unavailable")
-    } else if (
-      this.token === "" ||
-      req.headers.authorization !== `Bearer ${this.token}`
-    ) {
-      this.refuses(res, 401, "sign_in_required")
     } else if (req.method === "POST" || req.method === "PUT") {
       const chunks: Buffer[] = []
       req.on("data", (chunk: Buffer) => chunks.push(chunk))

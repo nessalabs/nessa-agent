@@ -167,6 +167,17 @@ pub(super) enum WireRequest<'a> {
         issued_at_ms: u64,
         signature: Cow<'a, [u8]>,
     },
+    #[serde(rename_all = "camelCase")]
+    IntroduceDevice {
+        attempt: [u8; AttemptId::LENGTH],
+        account: Cow<'a, str>,
+        device: Cow<'a, str>,
+        sign_in: Cow<'a, str>,
+        device_name: Cow<'a, str>,
+        platform: Cow<'a, str>,
+        issued_at_ms: u64,
+        signature: Cow<'a, [u8]>,
+    },
 }
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]

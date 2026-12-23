@@ -30,7 +30,7 @@ pub use announcement::{
 };
 pub use cleanup::{CleanupError, SettleCleanup};
 pub use introduction::{
-    IntroducePhone, IntroductionAnswer, IntroductionAudit, IntroductionAuditOutcome,
+    IntroducePhone, Introducing, IntroductionAnswer, IntroductionAudit, IntroductionAuditOutcome,
     IntroductionAuditRecord, IntroductionAuditUnavailable, IntroductionVerifier,
 };
 pub use linking::{

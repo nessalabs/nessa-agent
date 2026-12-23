@@ -4,7 +4,7 @@ use super::{
     state::ProductRouteState,
 };
 use crate::nessa_cloud::usage::UsageRefusal;
-use nessa_cloud_contract::{AccountUsage, FeatureState, Plan, UsedAmount};
+use nessa_cloud_contract::{Account, Plan};
 use nessa_protocol::product::generated::{
     CloudUsage, CloudUsageAmount, CloudUsageErrorCode, NessaCloudTier,
 };
@@ -20,7 +20,7 @@ pub(super) async fn dispatch(state: &ProductRouteState, frame: RequestFrame) -> 
         return refused(CloudUsageErrorCode::NessaCloudNotConfigured);
     };
     match reader.read().await {
-        Ok(usage) => match to_wire(usage) {
+        Ok(account) => match to_wire(account) {
             Some(usage) => success(&frame.id, &usage),
             None => refused(CloudUsageErrorCode::NessaCloudUpstreamUnavailable),
         },
@@ -32,42 +32,43 @@ pub(super) async fn dispatch(state: &ProductRouteState, frame: RequestFrame) -> 
     }
 }
 
-fn to_wire(usage: AccountUsage) -> Option<CloudUsage> {
-    let AccountUsage {
+fn to_wire(account: Account) -> Option<CloudUsage> {
+    let Account {
         account,
+        username,
+        needs_username,
         plan,
-        limits,
-        features,
+        tier,
+        guards,
         used,
+        on,
         read_at_ms,
         ..
-    } = usage;
+    } = account;
     Some(CloudUsage {
         account,
+        username,
+        needs_username,
         tier: match plan {
             Plan::Free => NessaCloudTier::Free,
             Plan::Pro => NessaCloudTier::Pro,
             Plan::Max => NessaCloudTier::Max,
             Plan::Custom => NessaCloudTier::Custom,
         },
-        publishing: match features.publishing {
-            FeatureState::On => "allowed",
-            FeatureState::PausedForAccount | FeatureState::PausedForEveryone => "paused",
-        }
-        .into(),
-        pages: amount(&used.published_pages, limits.published_pages)?,
-        live_seconds: amount(&used.live_seconds_per_month, limits.live_seconds_per_month)?,
-        copied_bytes: amount(&used.copy_bytes, limits.copy_bytes)?,
-        publishes_today: amount(&used.publishes_per_day, limits.publishes_per_day)?,
-        live_bytes: carried(limits.live_bytes)?,
-        page_bytes: carried(limits.page_bytes)?,
+        publishing: if on.publishing { "allowed" } else { "paused" }.into(),
+        pages: amount(used.pages, tier.pages)?,
+        live_seconds: amount(used.live_seconds_this_month, guards.live_seconds_per_month)?,
+        stored_bytes: amount(used.stored_bytes, tier.stored_bytes)?,
+        publishes_today: amount(used.publishes_today, guards.publishes_per_day)?,
+        live_bytes: carried(guards.live_bytes)?,
+        page_bytes: carried(guards.page_bytes)?,
         read_at: carried(read_at_ms)?,
     })
 }
 
-fn amount(used: &UsedAmount, limit: u64) -> Option<CloudUsageAmount> {
+fn amount(used: u64, limit: u64) -> Option<CloudUsageAmount> {
     Some(CloudUsageAmount {
-        used: carried(used.used)?,
+        used: carried(used)?,
         limit: Some(carried(limit)?),
     })
 }
