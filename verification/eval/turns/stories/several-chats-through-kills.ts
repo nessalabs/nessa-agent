@@ -5,6 +5,7 @@ import { libraryRows } from "../../desktop/library.ts"
 import { chatRow } from "../../desktop/pages/rows.ts"
 import { end, publish, say, writeFile } from "../../desktop/steps/artifacts.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { realTimer } from "../../src/time.ts"
 import { isEnded } from "../turns.ts"
 import {
   checkWholeChats,
@@ -21,7 +22,10 @@ const MESSAGES = 4
 const STEP_MS = 30_000
 const SETTLE_MS = 60_000
 
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
+async function pause(ms: number, abort: AbortSignal): Promise<void> {
+  await realTimer().sleep(ms, abort)
+  abort.throwIfAborted()
+}
 
 function chances(seed: number): () => number {
   let state = seed % 2147483648
@@ -104,10 +108,12 @@ export default story(
         ],
       })
       scripts.push(script)
+      const failed = new AbortController()
+      const stop = AbortSignal.any([abort, failed.signal])
       const killed = (async () => {
-        await pause(chance() * 2_500)
+        await pause(chance() * 2_500, stop)
         await world.faults.kill("gateway", "SIGKILL")
-        await pause(chance() * 2_000)
+        await pause(chance() * 2_000, stop)
         await world.faults.restart("gateway")
       })()
       const typed = (async () => {
@@ -118,10 +124,16 @@ export default story(
           }
           await sendInWindow(page, next)
           sent.push(next)
-          await pause(chance() * 400)
+          await pause(chance() * 400, stop)
         }
       })()
-      await Promise.all([killed, typed])
+      try {
+        await Promise.all([killed, typed])
+      } catch (error) {
+        failed.abort(error)
+        await Promise.allSettled([killed, typed])
+        throw error
+      }
 
       owner = await people.owner.app()
       const views = await waitFor(

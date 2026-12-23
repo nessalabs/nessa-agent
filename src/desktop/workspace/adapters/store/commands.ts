@@ -132,6 +132,7 @@ export {
   retryOpening,
   retryReview,
   sendMessage,
+  sendWaits,
   sendWaitingMessage,
   commentOn,
   signInToProvider,

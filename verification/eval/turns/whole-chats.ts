@@ -23,7 +23,7 @@ type Frame = {
   readonly method?: string
   readonly params?: {
     readonly sessionId?: string
-    readonly prompt?: readonly { readonly text?: string }[]
+    readonly prompt?: readonly { readonly type?: string; readonly text?: string }[]
     readonly update?: {
       readonly sessionUpdate?: string
       readonly toolCallId?: string
@@ -45,7 +45,7 @@ export function scriptsPlayed(
     if (method === "session/prompt")
       prompts.set(
         params.sessionId,
-        (params.prompt ?? []).map((block) => block.text ?? "").join("\n"),
+        (params.prompt ?? []).findLast(({ type }) => type === "text")?.text ?? "",
       )
     const { sessionUpdate, toolCallId, status, rawInput } = params.update ?? {}
     if (!toolCallId) continue
@@ -92,7 +92,8 @@ export function checkWholeChats(
     const calls = played.filter((each) => each.script === script)
     assert.ok(calls.length <= 1, `${script} was played once`)
     const [call] = calls
-    const origin = sent.find((each) => call?.prompt.includes(promptOf(each)))
+    const origin = sent.find((each) => call?.prompt === promptOf(each))
+    if (call) assert.ok(origin, `${script} was played for a message that was sent`)
     const files = [...chats].flatMap(([chat, { artifacts }]) =>
       (artifacts ?? []).filter(({ name }) => name === fileOf(script)).map(() => chat),
     )

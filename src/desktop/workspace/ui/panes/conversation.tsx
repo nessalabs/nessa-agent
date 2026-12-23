@@ -37,6 +37,7 @@ import { useComposerAccess } from "./composer-access"
 import { useComposerImages } from "./composer-images"
 import { useComposerQuotes } from "./composer-quotes"
 import { useComposerProfile } from "./composer-profile"
+import { useSendWaits } from "../use-send-waits"
 import { ChatTray } from "../tray/chat-tray"
 import { PlanSightingProvider } from "../transcript/plan-in-chat"
 import "./conversation.css"
@@ -126,6 +127,7 @@ export const PaneHome = memo(function PaneHome({
   const images = useComposerImages(sessionId)
   const voice = useComposerVoice(sessionId)
   const quotes = useComposerQuotes(sessionId)
+  const sendHeld = useSendWaits(sessionId)
   const sendHome = () =>
     onSend(sessionId, {
       draft,
@@ -139,7 +141,7 @@ export const PaneHome = memo(function PaneHome({
       model={model}
       models={models}
       profile={profile}
-      onSend={sendHome}
+      onSend={sendHeld ? undefined : sendHome}
       onModelChange={changeModel}
       access={access}
       images={images}
@@ -257,6 +259,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
   )
   const modelBusy = useRememberedValue(sessionId, modelBusyLive)
   const modelNote = modelPickerNote(modelChoice, modelControl, modelBusy, models)
+  const sendHeld = useSendWaits(sessionId)
   const sendDraft = () =>
     send({
       draft,
@@ -277,7 +280,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         onModelChange={changeModel}
         modelDisabled={modelRequest}
         modelNote={modelNote}
-        onSend={modelBusy ? undefined : sendDraft}
+        onSend={sendHeld ? undefined : sendDraft}
         profile={profile}
         onStop={stop}
         voice={voice}
@@ -309,6 +312,7 @@ function GuestFoot({
   const { send } = useComposerActions(sessionId)
   const { draft, onTextChange } = useComposerText(sessionId)
   const [refused, setRefused] = useState(false)
+  const sendHeld = useSendWaits(sessionId)
   const away = useAway(sessionId)
   const ownerName = useOwnerName(sessionId)
   if (viewer === "ended")
@@ -347,14 +351,18 @@ function GuestFoot({
         model={undefined}
         models={noModels}
         settings={false}
-        onSend={() => {
-          setRefused(false)
-          if (given.send) send({ draft, imageIds: [] })
-          else
-            void dispatch(commentOn({ sessionId, draft })).then((outcome) =>
-              setRefused(outcome !== "sent"),
-            )
-        }}
+        onSend={
+          given.send && sendHeld
+            ? undefined
+            : () => {
+                setRefused(false)
+                if (given.send) send({ draft, imageIds: [] })
+                else
+                  void dispatch(commentOn({ sessionId, draft })).then((outcome) =>
+                    setRefused(outcome !== "sent"),
+                  )
+              }
+        }
         placeholder={given.comment ? "Comment…" : "Reply…"}
       />
     </>

@@ -91,4 +91,42 @@ describe("whole chats", () => {
     assert.deepEqual(scriptsPlayed(frames, ["f0"]), [{ ...PLAYED, published: false }])
     assert.deepEqual(scriptsPlayed([...frames, done], ["f0"]), [PLAYED])
   })
+  test("a script belongs to the message being answered, not to the history before it", () => {
+    const text = (words: string) => ({ type: "text", text: words })
+    const frames = [
+      {
+        method: "session/prompt",
+        params: {
+          sessionId: "x",
+          prompt: [text("Earlier: Prompt old."), text("Prompt m0.")],
+        },
+      },
+      {
+        method: "session/update",
+        params: {
+          sessionId: "x",
+          update: {
+            sessionUpdate: "tool_call",
+            toolCallId: "c",
+            status: "completed",
+            rawInput: { path: "outputs/f0.md" },
+          },
+        },
+      },
+    ].map((frame) => ({ seq: 1, direction: "sent" as const, frame }))
+    const played = scriptsPlayed(frames, ["f0"])
+    assert.deepEqual(played, [PLAYED])
+    checkWholeChats(
+      new Map([["a", chat([turn("0", "Prompt old."), answered], ["f0.md"])]]),
+      [{ chat: "a", name: "old" }, SENT],
+      ["f0"],
+      played,
+    )
+  })
+  test("negative control: a script played for no message that was sent is caught", () => {
+    assert.throws(
+      () => check(chat([answered], ["f0.md"]), chat([]), [{ ...PLAYED, prompt: "" }]),
+      assert.AssertionError,
+    )
+  })
 })
