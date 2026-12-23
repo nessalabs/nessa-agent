@@ -44,6 +44,7 @@ const settingsParts = {
   devices: {} as import("@nessa/client").DevicesApi,
   boat: {} as import("@nessa/client").BoatApi,
   agent37: {} as import("@nessa/client").Agent37Api,
+  compute: {} as import("@nessa/client").ComputeApi,
   cloud: {} as import("@nessa/client").CloudApi,
   remote: {} as import("@nessa/client").RemoteApi,
   replyStyle: {} as import("@nessa/client").ReplyStyleApi,

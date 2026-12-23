@@ -1,6 +1,7 @@
 import {
   Agent37Provider,
   BoatProvider,
+  RentedMachinesProvider,
   ReplyStyleProvider,
 } from "./settings/ui/settings-wiring"
 import { hostGrants } from "./permissions/adapters/host-grants"
@@ -744,20 +745,26 @@ function startWindow(
                                                                                                     windowZoom
                                                                                                   }
                                                                                                 >
-                                                                                                  <DesktopWindow
-                                                                                                    hostKind={
-                                                                                                      host.kind
+                                                                                                  <RentedMachinesProvider
+                                                                                                    gateway={
+                                                                                                      dependencies.rentedMachines
                                                                                                     }
-                                                                                                    browserSurface={
-                                                                                                      host.kind ===
-                                                                                                      "browser"
-                                                                                                    }
-                                                                                                    inspectable={
-                                                                                                      import.meta
-                                                                                                        .env
-                                                                                                        .DEV
-                                                                                                    }
-                                                                                                  />
+                                                                                                  >
+                                                                                                    <DesktopWindow
+                                                                                                      hostKind={
+                                                                                                        host.kind
+                                                                                                      }
+                                                                                                      browserSurface={
+                                                                                                        host.kind ===
+                                                                                                        "browser"
+                                                                                                      }
+                                                                                                      inspectable={
+                                                                                                        import.meta
+                                                                                                          .env
+                                                                                                          .DEV
+                                                                                                      }
+                                                                                                    />
+                                                                                                  </RentedMachinesProvider>
                                                                                                 </WindowZoomProvider>
                                                                                               </CodeBlockProvider>
                                                                                             </TooltipProvider>
