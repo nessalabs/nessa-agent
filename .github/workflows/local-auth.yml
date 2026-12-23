@@ -261,6 +261,10 @@ jobs:
         if: ${{ !cancelled() }}
       - run: cargo clippy -p nessa-compute -p nessa-lambda-client --all-targets -- -D warnings
         if: ${{ !cancelled() }}
+      - run: node scripts/rust-packages.mjs linux cargo test CRATES
+        if: ${{ !cancelled() }}
+      - run: node scripts/rust-packages.mjs linux cargo clippy CRATES --all-targets -- -D warnings
+        if: ${{ !cancelled() }}
       - run: cargo test -p nessa-aws-setup
         if: ${{ !cancelled() }}
       - run: cargo clippy -p nessa-aws-setup --all-targets -- -D warnings
