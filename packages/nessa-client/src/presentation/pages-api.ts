@@ -50,11 +50,7 @@ import {
   type PageVisitsParams,
   type PageVisitsResult,
 } from "../generated/product.js"
-import {
-  fitsProductShape,
-  NessaAnswerShapeError,
-  productShape,
-} from "../protocol/product-shape.js"
+import { NessaAnswerShapeError, productShape } from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
 
 export type PagesApi = {

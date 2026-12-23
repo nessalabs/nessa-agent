@@ -35,7 +35,6 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "conversation.setModel": 363_000 + travelMs,
     "conversation.switchAgent": 363_000 + travelMs,
     "conversation.subscribe": 45_000,
-    "conversation.followList": 45_000,
     "credential.issue": 45_000,
     "conversation.subscribeEvents": 45_000,
     "conversation.peek": 45_000,

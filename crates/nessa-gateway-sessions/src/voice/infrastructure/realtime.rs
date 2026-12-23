@@ -87,7 +87,6 @@ pub struct RealtimeHttps {
 }
 
 impl RealtimeHttps {
-    /// `None` when no HTTP client can be built on this machine.
     pub fn new(endpoint: RealtimeEndpoint, https: reqwest::ClientBuilder) -> Option<Self> {
         https
             .connect_timeout(CONNECT_TIMEOUT)

@@ -87,7 +87,8 @@ export async function connectDevSession(
     },
   })
   try {
-    const health = (await client.calls.connection.getGatewayHealth()) as ServerHealthResult
+    const health =
+      (await client.calls.connection.getGatewayHealth()) as ServerHealthResult
     return { client, hello: client.productSession, health }
   } catch (error) {
     client.close()

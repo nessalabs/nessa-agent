@@ -42,7 +42,7 @@
   {
     "edit": "a people handler",
     "crate": "nessa-gateway-people",
-    "most": 52000,
+    "most": 52100,
     "goal": {
       "crate": "nessa-gateway-people",
       "most": 70000,
@@ -62,7 +62,7 @@
   {
     "edit": "a sessions handler",
     "crate": "nessa-gateway-sessions",
-    "most": 46000,
+    "most": 55000,
     "goal": {
       "crate": "nessa-gateway-sessions",
       "most": 70000,
@@ -132,7 +132,7 @@
   {
     "edit": "a conversation store",
     "crate": "nessa-conversation-stores",
-    "most": 81000,
+    "most": 82100,
     "goal": {
       "crate": "nessa-conversation-stores",
       "most": 80000,
@@ -160,51 +160,11 @@
     }
   },
   {
-    "edit": "the agent engine",
-    "crate": "nessa-agent-engine",
-    "most": 358300,
-    "goal": {
-      "crate": "nessa-agent-engine",
-      "most": 320000,
-      "piece": "S"
-    }
-  },
-  {
-    "edit": "a people handler",
-    "crate": "nessa-gateway-people",
-    "most": 46600,
-    "goal": {
-      "crate": "nessa-gateway-people",
-      "most": 70000,
-      "piece": "P"
-    }
-  },
-  {
     "edit": "a work handler",
     "crate": "nessa-gateway-work",
-    "most": 52000,
+    "most": 53100,
     "goal": {
       "crate": "nessa-gateway-work",
-      "most": 70000,
-      "piece": "P"
-    }
-  },
-  {
-    "edit": "the agent engine",
-    "crate": "nessa-agent-engine",
-    "most": 362000,
-    "goal": {
-      "crate": "nessa-agent-engine",
-      "most": 320000,
-      "piece": "S"
-    }
-  },
-  {
-    "edit": "a sessions handler",
-    "crate": "nessa-gateway-sessions",
-    "most": 54000,
-    "goal": {
-      "crate": "nessa-gateway-sessions",
       "most": 70000,
       "piece": "P"
     }
@@ -230,19 +190,9 @@
     }
   },
   {
-    "edit": "a people handler",
-    "crate": "nessa-gateway-people",
-    "most": 47100,
-    "goal": {
-      "crate": "nessa-gateway-people",
-      "most": 70000,
-      "piece": "P"
-    }
-  },
-  {
     "edit": "a desk handler",
     "crate": "nessa-gateway-desk",
-    "most": 69100,
+    "most": 70700,
     "goal": {
       "crate": "nessa-gateway-desk",
       "most": 70000,

@@ -22,7 +22,8 @@ export default story(
     )
 
     const client = await people.owner.client()
-    const health = (await client.calls.connection.getGatewayHealth()) as ServerHealthResult
+    const health =
+      (await client.calls.connection.getGatewayHealth()) as ServerHealthResult
     assert.equal(health.ok, true)
 
     const session = await client.calls.connection.get()
