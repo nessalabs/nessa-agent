@@ -26,11 +26,24 @@ use zeroize::Zeroizing;
 const KEY: &str = "lambda-route-key";
 
 #[derive(Default)]
-struct Entry(Mutex<Option<Vec<u8>>>, Mutex<Option<SecretUnavailable>>);
+struct Entry(
+    Mutex<Option<Vec<u8>>>,
+    Mutex<Option<SecretUnavailable>>,
+    Mutex<Option<SecretUnavailable>>,
+);
 
 impl Entry {
     fn fails(&self, problem: SecretUnavailable) {
         *self.1.lock().unwrap() = Some(problem);
+    }
+
+    fn fails_after_a_change(&self, problem: SecretUnavailable) {
+        *self.2.lock().unwrap() = Some(problem);
+    }
+
+    fn changed(&self) {
+        let next = self.2.lock().unwrap().take();
+        *self.1.lock().unwrap() = next;
     }
 
     fn works(&self) {
@@ -50,11 +63,13 @@ impl SecretStore for Entry {
     fn write(&self, bytes: &[u8]) -> Result<(), SecretUnavailable> {
         self.answers()?;
         *self.0.lock().unwrap() = Some(bytes.to_vec());
+        self.changed();
         Ok(())
     }
     fn delete(&self) -> Result<(), SecretUnavailable> {
         self.answers()?;
         *self.0.lock().unwrap() = None;
+        self.changed();
         Ok(())
     }
 }
@@ -283,7 +298,7 @@ async fn spec_compute_020_a_group_is_rented_used_and_given_back() {
         json!({ "cloud": "lambda", "group": "g", "machine": 5, "script": "true", "seconds": 5 });
     assert_eq!(
         rented.ask::<ComputeRun>(nobody).await,
-        nothing("compute_not_found")
+        unknown("compute_not_found")
     );
 
     let stopped = rented.ok::<ComputeStop>(group.clone()).await;
@@ -376,7 +391,7 @@ async fn spec_compute_020_an_account_whose_vault_fails_may_have_changed() {
     let locked = rented.ask::<ComputeStart>(start()).await;
     assert_eq!(locked, nothing("vault_locked"));
     let locked = rented.ask::<ComputeConnect>(key()).await;
-    assert_eq!(locked, unknown("vault_locked"));
+    assert_eq!(locked, nothing("vault_locked"));
     rented.entry.fails(SecretUnavailable::Unavailable);
     let lost = rented.ask::<ComputeDisconnect>(lambda()).await;
     assert_eq!(lost, unknown("compute_storage_unavailable"));
@@ -388,4 +403,54 @@ async fn spec_compute_020_an_account_whose_vault_fails_may_have_changed() {
         .ask::<ComputeOffers>(json!({ "cloud": "modal" }))
         .await;
     assert_eq!(modal, nothing("compute_not_configured"));
+}
+
+#[tokio::test]
+async fn spec_compute_020_an_account_that_changed_but_cannot_be_read_may_have_changed() {
+    let rented = rented();
+    rented.entry.fails_after_a_change(SecretUnavailable::Locked);
+    let key = json!({ "cloud": "lambda", "key": KEY });
+    let unread = rented.ask::<ComputeConnect>(key).await;
+    assert_eq!(unread, unknown("vault_locked"));
+    rented.entry.works();
+    rented.entry.fails_after_a_change(SecretUnavailable::Locked);
+    let lambda = json!({ "cloud": "lambda" });
+    let unread = rented.ask::<ComputeDisconnect>(lambda).await;
+    assert_eq!(unread, unknown("vault_locked"));
+}
+
+#[tokio::test]
+async fn spec_compute_020_what_a_provider_was_asked_to_do_may_have_happened() {
+    let rented = rented();
+    rented.connect().await;
+    let group = || json!({ "cloud": "lambda", "group": "g" });
+    let script = || on_first(json!({ "script": "true", "seconds": 5 }));
+    let job = || on_first(json!({ "job": "a", "script": "true" }));
+    let fails = |more: usize, error: ComputeError| {
+        let call = rented.provider.calls().len() + more;
+        rented.provider.fail(call, Fault::Before(error));
+    };
+    fails(2, Refusal::Quota.into());
+    let refused = rented.ask::<ComputeStart>(start()).await;
+    assert_eq!(refused, unknown("compute_quota"));
+    rented.ok::<ComputeStart>(start()).await;
+    let larger =
+        json!({ "cloud": "lambda", "group": "g", "size": 2, "shape": SHAPE, "seconds": 600 });
+    let differs = rented.ask::<ComputeStart>(larger).await;
+    assert_eq!(differs, nothing("compute_group_differs"));
+    let short = json!({ "cloud": "lambda", "group": "h", "size": 1, "shape": SHAPE, "seconds": 1 });
+    let short = rented.ask::<ComputeStart>(short).await;
+    assert_eq!(short, nothing("compute_out_of_bounds"));
+    let other = json!({ "cloud": "lambda", "group": "h", "size": 1, "shape": "x", "seconds": 600 });
+    let other = rented.ask::<ComputeStart>(other).await;
+    assert_eq!(other, nothing("compute_shape_not_offered"));
+    fails(1, ComputeError::NotFound);
+    let refused = rented.ask::<ComputeRun>(script()).await;
+    assert_eq!(refused, unknown("compute_not_found"));
+    fails(1, Refusal::Quota.into());
+    let refused = rented.ask::<ComputeStartJob>(job()).await;
+    assert_eq!(refused, unknown("compute_quota"));
+    fails(1, Refusal::KeyRefused.into());
+    let refused = rented.ask::<ComputeStop>(group()).await;
+    assert_eq!(refused, unknown("compute_key_refused"));
 }

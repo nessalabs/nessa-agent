@@ -249,10 +249,11 @@ impl ComputeDesk {
             }
             Err(problem) => Err(problem.into()),
         };
-        if kept.is_err() {
-            desk.forget().await?;
+        match kept {
+            Err(DeskError::VaultLocked) => kept,
+            Err(_) if desk.forget().await.is_err() => Err(DeskError::StorageUnavailable),
+            kept => kept,
         }
-        kept
     }
 
     pub async fn disconnect(

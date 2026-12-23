@@ -1951,7 +1951,7 @@ pub enum ComputeStartError {
     ComputeAccountRefused(dto::ComputeReasonDetails),
     ComputeGroupDiffers,
     ComputeKeyRefused,
-    ComputeLeftRunning,
+    ComputeLeftRunning(dto::ComputeReasonDetails),
     ComputeNoRoom,
     ComputeNotConfigured,
     ComputeNotConnected,
@@ -1972,7 +1972,7 @@ impl ErrorCode for ComputeStartError {
             Self::ComputeAccountRefused(_) => "compute_account_refused",
             Self::ComputeGroupDiffers => "compute_group_differs",
             Self::ComputeKeyRefused => "compute_key_refused",
-            Self::ComputeLeftRunning => "compute_left_running",
+            Self::ComputeLeftRunning(_) => "compute_left_running",
             Self::ComputeNoRoom => "compute_no_room",
             Self::ComputeNotConfigured => "compute_not_configured",
             Self::ComputeNotConnected => "compute_not_connected",
@@ -1991,6 +1991,7 @@ impl ErrorCode for ComputeStartError {
     fn details(&self) -> Option<Value> {
         match self {
             Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeLeftRunning(details) => Some(json!(details)),
             Self::ComputeRejected(details) => Some(json!(details)),
             Self::ComputeUnavailable(details) => Some(json!(details)),
             Self::ComputeUncertain(details) => Some(json!(details)),

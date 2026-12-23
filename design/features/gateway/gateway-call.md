@@ -226,8 +226,10 @@ no area sets up fails the test that composes a real server.
   fails in a way that only making a box can, the answer is `temporarily_unavailable`.
 - `compute.*`: a refusal whose cause is the provider's own words now holds them as
   `reason` in its details. They used to be in the message, which is now only the code.
-  Settings reads them there. A change that couldn't be recorded, or an account that couldn't
-  be saved or forgotten, says that it may have happened.
+  Settings reads them there. A size, time or script outside the limits is told by its code alone. Once a provider was
+  asked to start, stop or run something, its refusal says that it may have happened, because
+  a part of it can have. So does a change that couldn't be recorded, and an account that
+  couldn't be saved or forgotten.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review

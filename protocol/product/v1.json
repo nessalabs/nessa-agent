@@ -31125,12 +31125,12 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["reason"],
-      "description": "Attached to a refusal coded compute_account_refused, compute_rejected, compute_unavailable or compute_uncertain.",
+      "description": "Attached to a refusal coded compute_account_refused, compute_rejected, compute_unavailable, compute_uncertain or compute_left_running.",
       "properties": {
         "reason": {
           "type": "string",
           "maxLength": 2400,
-          "description": "Why, in the provider's own words where it gave any. At most 600 characters."
+          "description": "Why, in the provider's own words where it gave any; for compute_left_running, why the start failed and why its machines may still run. At most 600 characters."
         }
       }
     },

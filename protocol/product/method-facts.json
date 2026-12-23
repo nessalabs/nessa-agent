@@ -6,7 +6,8 @@
     "compute_account_refused": { "shape": "ComputeReasonDetails", "always": true },
     "compute_rejected": { "shape": "ComputeReasonDetails", "always": true },
     "compute_unavailable": { "shape": "ComputeReasonDetails", "always": true },
-    "compute_uncertain": { "shape": "ComputeReasonDetails", "always": true }
+    "compute_uncertain": { "shape": "ComputeReasonDetails", "always": true },
+    "compute_left_running": { "shape": "ComputeReasonDetails", "always": true }
   },
   "methods": {
     "session.authenticate": { "changes": true, "repeat": "once" },

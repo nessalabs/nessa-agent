@@ -30,6 +30,22 @@ fn perhaps_done(error: &DeskError) -> bool {
     }
 }
 
+fn perhaps_sent(error: &DeskError) -> bool {
+    match error {
+        DeskError::Compute(ComputeError::Refused(refusal)) => !matches!(
+            refusal,
+            Refusal::ShapeNotOffered
+                | Refusal::GroupSize
+                | Refusal::Time
+                | Refusal::TooLarge
+                | Refusal::GroupDiffers
+                | Refusal::JobDiffers
+        ),
+        DeskError::Compute(_) => true,
+        _ => false,
+    }
+}
+
 fn perhaps(error: &ComputeError) -> bool {
     match error {
         ComputeError::Uncertain(_) | ComputeError::LeftRunning { .. } => true,
@@ -39,15 +55,19 @@ fn perhaps(error: &ComputeError) -> bool {
 }
 
 macro_rules! from_desk {
-    ($($error:ident { $($code:ident)* } with_reason { $($told:ident)* })*) => {$(
+    ($($error:ident by $perhaps:ident {
+        $($code:ident)*
+    } with_reason { $($told:ident)* } never { $($never:ident)* })*) => {$(
         impl From<DeskError> for Refused<$error> {
             fn from(error: DeskError) -> Self {
                 let because = match code(&error) {
                     $(ComputeErrorCode::$code => $error::$code,)*
                     $(ComputeErrorCode::$told => $error::$told(reason(&error)),)*
-                    _ => return Self::UnknownShared(SharedRefusal::Unavailable),
+                    $(ComputeErrorCode::$never)|* => {
+                        return Self::UnknownShared(SharedRefusal::Unavailable)
+                    }
                 };
-                if perhaps_done(&error) {
+                if $perhaps(&error) {
                     Self::Unknown(because)
                 } else {
                     Self::Because(because)
@@ -64,45 +84,97 @@ macro_rules! from_desk {
 }
 
 from_desk! {
-    ComputeAccountsError {
+    ComputeAccountsError by perhaps_done {
         VaultLocked ComputeStorageUnavailable
-    } with_reason {  }
-    ComputeConnectError {
+    } with_reason {
+
+    } never {
+        ComputeNotConfigured ComputeNotConnected ComputeAlreadyConnected ComputeInUse ComputeKeyRefused ComputeAccountRefused ComputeQuota ComputeNoRoom ComputeShapeNotOffered ComputeOutOfBounds ComputeGroupDiffers ComputeJobDiffers ComputeRejected ComputeNotFound ComputeUnavailable ComputeUncertain ComputeLeftRunning ComputeUnrecorded
+    }
+    ComputeConnectError by perhaps_done {
         ComputeNotConfigured VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound ComputeAlreadyConnected ComputeInUse ComputeUnrecorded
-    } with_reason { ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain }
-    ComputeDisconnectError {
+    } with_reason {
+        ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
+    } never {
+        ComputeNotConnected ComputeShapeNotOffered ComputeOutOfBounds ComputeGroupDiffers ComputeJobDiffers ComputeLeftRunning
+    }
+    ComputeDisconnectError by perhaps_done {
         ComputeNotConfigured VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound ComputeInUse ComputeUnrecorded
-    } with_reason { ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain }
-    ComputeOffersError {
+    } with_reason {
+        ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
+    } never {
+        ComputeNotConnected ComputeAlreadyConnected ComputeShapeNotOffered ComputeOutOfBounds ComputeGroupDiffers ComputeJobDiffers ComputeLeftRunning
+    }
+    ComputeOffersError by perhaps_done {
         ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound
-    } with_reason { ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain }
-    ComputeGroupsError {
+    } with_reason {
+        ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
+    } never {
+        ComputeAlreadyConnected ComputeInUse ComputeShapeNotOffered ComputeOutOfBounds ComputeGroupDiffers ComputeJobDiffers ComputeLeftRunning ComputeUnrecorded
+    }
+    ComputeGroupsError by perhaps_done {
         ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound
-    } with_reason { ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain }
-    ComputeGroupError {
+    } with_reason {
+        ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
+    } never {
+        ComputeAlreadyConnected ComputeInUse ComputeShapeNotOffered ComputeOutOfBounds ComputeGroupDiffers ComputeJobDiffers ComputeLeftRunning ComputeUnrecorded
+    }
+    ComputeGroupError by perhaps_done {
         ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound
-    } with_reason { ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain }
-    ComputeAddressesError {
+    } with_reason {
+        ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
+    } never {
+        ComputeAlreadyConnected ComputeInUse ComputeShapeNotOffered ComputeOutOfBounds ComputeGroupDiffers ComputeJobDiffers ComputeLeftRunning ComputeUnrecorded
+    }
+    ComputeAddressesError by perhaps_done {
         ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound
-    } with_reason { ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain }
-    ComputeStartError {
-        ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound ComputeShapeNotOffered ComputeOutOfBounds ComputeGroupDiffers ComputeUnrecorded ComputeLeftRunning
-    } with_reason { ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain }
-    ComputeStopError {
+    } with_reason {
+        ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
+    } never {
+        ComputeAlreadyConnected ComputeInUse ComputeShapeNotOffered ComputeOutOfBounds ComputeGroupDiffers ComputeJobDiffers ComputeLeftRunning ComputeUnrecorded
+    }
+    ComputeStartError by perhaps_sent {
+        ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound ComputeShapeNotOffered ComputeOutOfBounds ComputeGroupDiffers ComputeUnrecorded
+    } with_reason {
+        ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain ComputeLeftRunning
+    } never {
+        ComputeAlreadyConnected ComputeInUse ComputeJobDiffers
+    }
+    ComputeStopError by perhaps_sent {
         ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound ComputeUnrecorded
-    } with_reason { ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain }
-    ComputeRunError {
+    } with_reason {
+        ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
+    } never {
+        ComputeAlreadyConnected ComputeInUse ComputeShapeNotOffered ComputeOutOfBounds ComputeGroupDiffers ComputeJobDiffers ComputeLeftRunning
+    }
+    ComputeRunError by perhaps_sent {
         ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound ComputeOutOfBounds ComputeUnrecorded
-    } with_reason { ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain }
-    ComputeStartJobError {
+    } with_reason {
+        ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
+    } never {
+        ComputeAlreadyConnected ComputeInUse ComputeShapeNotOffered ComputeGroupDiffers ComputeJobDiffers ComputeLeftRunning
+    }
+    ComputeStartJobError by perhaps_sent {
         ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound ComputeOutOfBounds ComputeJobDiffers ComputeUnrecorded
-    } with_reason { ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain }
-    ComputeReadJobError {
+    } with_reason {
+        ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
+    } never {
+        ComputeAlreadyConnected ComputeInUse ComputeShapeNotOffered ComputeGroupDiffers ComputeLeftRunning
+    }
+    ComputeReadJobError by perhaps_done {
         ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound ComputeOutOfBounds
-    } with_reason { ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain }
-    ComputeStopJobError {
+    } with_reason {
+        ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
+    } never {
+        ComputeAlreadyConnected ComputeInUse ComputeShapeNotOffered ComputeGroupDiffers ComputeJobDiffers ComputeLeftRunning ComputeUnrecorded
+    }
+    ComputeStopJobError by perhaps_sent {
         ComputeNotConfigured ComputeNotConnected VaultLocked ComputeStorageUnavailable ComputeKeyRefused ComputeQuota ComputeNoRoom ComputeNotFound ComputeOutOfBounds ComputeUnrecorded
-    } with_reason { ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain }
+    } with_reason {
+        ComputeAccountRefused ComputeRejected ComputeUnavailable ComputeUncertain
+    } never {
+        ComputeAlreadyConnected ComputeInUse ComputeShapeNotOffered ComputeGroupDiffers ComputeJobDiffers ComputeLeftRunning
+    }
 }
 
 fn said(error: &ComputeError) -> String {

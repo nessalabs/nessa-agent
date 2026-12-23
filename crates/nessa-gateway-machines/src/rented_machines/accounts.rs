@@ -56,7 +56,7 @@ impl Handle<ComputeConnect> for RentedMachinesArea {
         let by = caller.principal().as_str();
         let connected = self.desk.connect(cloud, offered, by).await;
         connected.map_err(|error| match error {
-            DeskError::VaultLocked | DeskError::StorageUnavailable => already_changed(error.into()),
+            DeskError::StorageUnavailable => already_changed(error.into()),
             error => error.into(),
         })?;
         let now = self.accounts().await;
@@ -78,7 +78,7 @@ impl Handle<ComputeDisconnect> for RentedMachinesArea {
             .disconnect(cloud_of(params.cloud), leave_machines, by)
             .await;
         left.map_err(|error| match error {
-            DeskError::VaultLocked | DeskError::StorageUnavailable => already_changed(error.into()),
+            DeskError::StorageUnavailable => already_changed(error.into()),
             error => error.into(),
         })?;
         let now = self.accounts().await;
