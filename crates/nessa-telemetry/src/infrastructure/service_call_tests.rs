@@ -138,3 +138,30 @@ async fn spec_devrun_003_a_call_its_caller_gave_up_on_is_a_failure_once_it_took_
     assert_eq!(told, [failed("service_failed").status(503)]);
     assert_eq!(wanted_no_more, []);
 }
+
+#[tokio::test]
+async fn an_upgraded_connection_is_no_failure_and_a_refused_one_is() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    for (answer, upgrades) in [
+        (
+            "HTTP/1.1 101 Switching Protocols\r\nconnection: upgrade\r\nupgrade: websocket\r\n\r\n",
+            true,
+        ),
+        ("HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n", false),
+    ] {
+        let kept = Kept::default();
+        let telemetry = Telemetry::new(vec![Box::new(kept.clone())], 8).unwrap();
+        let run = Runs::new(telemetry.clone()).begin(RunId::read(RUN), StartedBy::Work("sync"));
+        let (base, _) = answering_then(answer, true).await;
+        let request = reqwest::Client::new()
+            .get(base)
+            .header("connection", "upgrade")
+            .header("upgrade", "websocket");
+        let upgraded = run
+            .carry(async { send_to("pages", request).await.unwrap().upgrade().await })
+            .await;
+        assert_eq!(upgraded.is_ok(), upgrades);
+        assert!(telemetry.flush(Duration::from_secs(10)));
+        assert_eq!(kept.0.lock().unwrap().len(), usize::from(!upgrades));
+    }
+}
