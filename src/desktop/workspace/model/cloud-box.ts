@@ -61,10 +61,11 @@ export function recordedStateOf(state: CloudBoxState): CloudBoxRecordedState {
 export type CloudBoxAction = "tryAgain" | "connect" | "delete" | "takeOff"
 
 const MAY_EXIST = "A machine may exist and cost money."
+const STILL_RUNS = " It may still run and cost money."
 const ASKING = `No clear answer yet. ${MAY_EXIST}`
 
 function costs(box: CloudBox): string {
-  return box.mayRun ? " It may still run and cost money." : ""
+  return box.mayRun ? STILL_RUNS : ""
 }
 
 function refusedNote(box: CloudBox, cloud: string): string | undefined {
@@ -123,10 +124,10 @@ export function connectedBoxDetail(
   note: string | undefined,
 ): string {
   const vague = detail === GONE_DETAIL || detail === REFUSED_BY_CLOUD_DETAIL
-  const repeats = note === ASKING && detail?.includes(MAY_EXIST)
-  return [note && vague ? undefined : detail, repeats ? undefined : note]
-    .filter(Boolean)
-    .join(" ")
+  const said = detail?.includes(MAY_EXIST)
+    ? note?.replace(ASKING, "").replace(STILL_RUNS, "")
+    : note
+  return [note && vague ? undefined : detail, said].filter(Boolean).join(" ")
 }
 
 export function cloudBoxActions(box: CloudBox): readonly CloudBoxAction[] {

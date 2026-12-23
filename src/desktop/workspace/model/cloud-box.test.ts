@@ -139,6 +139,14 @@ describe("spec_boxmachine_009 the words for a refusal", () => {
     expect(failure).toContain("cost money")
     expect(connectedBoxDetail(failure, asking)).toBe(failure)
     expect(connectedBoxDetail("Offline.", asking)).toBe(`Offline. ${asking}`)
+    for (const state of states)
+      for (const onAnotherAccount of [false, true]) {
+        const said = connectedBoxDetail(
+          failure,
+          cloudBoxNote({ ...box, state, onAnotherAccount, mayRun: true }, "Boat"),
+        )
+        expect(said.match(/cost money/g), state).toHaveLength(1)
+      }
   })
 
   it("has no words for what isn't a refusal", () => {
