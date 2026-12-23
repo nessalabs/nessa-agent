@@ -13,13 +13,17 @@ Nobody has an older version of Nessa to keep working (Saurav, 2026-12-22).
 
 - **BOXMACHINE-001**: A box saves its key before it asks the cloud, and is on the list from then on. A new key is taken only after the old one was given up. A second machine under a box's key, made by a request that arrived late, is told on that box.
   Model rules: gateway-cloud-box-machine#NothingCostsUnseen, gateway-cloud-box-machine#ExtraIsTold
+  Proof: `proof_boxmachine_001`
 - **BOXMACHINE-002**: The cloud's good answer is saved before the machine is used. A machine that was used is deleted only when the person asks for it. One that never had a good answer saved is given up only after a refusal that doesn't pass, or when several machines carry its key.
   Only the machine whose id was saved is used as the box, never another one with its key.
   Model rules: gateway-cloud-box-machine#UsedOnlyAfterSaved, gateway-cloud-box-machine#SameMachine, gateway-cloud-box-machine#WorkGoesOnlyWhenAsked
+  Proof: `proof_boxmachine_002`
 - **BOXMACHINE-003**: A box says that it is being removed before its key is given up, and goes on with the removal after a restart. It is said to be gone only when its own account answered that nothing has the key.
   Model rules: gateway-cloud-box-machine#GoneIsTrue, gateway-cloud-box-machine#GivenUpIsSaidFirst, gateway-cloud-box-machine#RemovingGoesOn
+  Proof: `proof_boxmachine_003`
 - **BOXMACHINE-004**: One place per cloud account lists its machines, and deletes those whose key was given up, however long ago. It touches no other machine.
   Model rules: gateway-cloud-box-machine#GivenUpIsSwept, gateway-cloud-box-machine#OthersUntouched
+  Proof: `proof_boxmachine_004`
 
 ## Rules that come with the code
 
@@ -87,6 +91,7 @@ deletes one.
 | Fact | Owner |
 |---|---|
 | What a box is, its key and what was saved about its machine | the box's record, one file per box |
+| What an answer of the cloud means for the box, and whose a machine on the account is | `nessa-cloud-box-core` |
 | The rules of keys, asking again and finding machines | `CloudMachines` in workspace-sdk |
 | Which keys were given up | [`nessa-machine-keys`](machine-keys.md) |
 | What a cloud can do | its adapter's `limits()` |
@@ -97,6 +102,7 @@ deletes one.
 
 - [x] `model` The box's machine as states, checked with controls.
 - [x] `keys` The durable store of given-up keys, shared with team clouds.
+- [x] `core` What each answer means for a box, and whose each machine is, decided with no I/O in `nessa-cloud-box-core` and proven with Kani. The proofs cover the decision. That it is saved and carried out in the right order is the model's and the step's tests' to show.
 - [ ] `one-way` One adapter over `IMachines` for Boat and Agent37, the box's account, and the record of removals. The `Provider` port loses its ways to make a machine. Waits for the machines area to have its own crate. Not merged before `sweep` is, because the old boxes leave the list here and are shown again there.
 - [ ] `errors` The states, codes and words.
 - [ ] `limits` What a cloud can do decides what is offered.

@@ -4439,6 +4439,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-cloud-box-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-cloud-client"
 version = "0.1.0"
 dependencies = [

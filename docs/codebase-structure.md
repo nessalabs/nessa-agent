@@ -3465,6 +3465,11 @@ of cloud machines were given up, in SQLite on one computer and Postgres for a
 team. It is the `IRetiredKeys` that workspace-sdk's `CloudMachines` asks. Its
 rules are [keys of machines that were given up](../design/features/gateway/machine-keys.md).
 
+[`nessa-cloud-box-core`](../crates/nessa-cloud-box-core/src/lib.rs) decides, with
+no I/O, what each answer of the cloud means for a Cloud Box (`life.rs`), and
+whose each machine on an account is (`whose.rs`). Its rules are
+[the machines of Cloud Boxes](../design/features/gateway/cloud-box-machines.md).
+
 ## Cloud copies
 
 A computer's encrypted copies in Nessa Cloud are made, removed and read by
