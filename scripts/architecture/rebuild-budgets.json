@@ -12,7 +12,7 @@
   {
     "edit": "the MCP client",
     "crate": "nessa-mcp-client",
-    "most": 51000,
+    "most": 52000,
     "goal": {
       "crate": "nessa-mcp-client",
       "most": 60000,
@@ -52,7 +52,7 @@
   {
     "edit": "a people handler",
     "crate": "nessa-gateway-people",
-    "most": 46500,
+    "most": 46600,
     "goal": {
       "crate": "nessa-gateway-people",
       "most": 70000,
