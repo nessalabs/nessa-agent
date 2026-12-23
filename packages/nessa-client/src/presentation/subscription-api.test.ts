@@ -231,6 +231,7 @@ describe("subscription API", () => {
       subscriptionLimits.conversationTargets +
         subscriptionLimits.listTargets +
         subscriptionLimits.issueTargets +
+        subscriptionLimits.artifactTargets +
         2;
       count++
     ) {
@@ -694,6 +695,29 @@ describe("subscription API", () => {
     expect(await first).toMatchObject({ name: "AbortError" })
   })
 
+  it("follows one artifact from where it stands, once at a time, until it is closed or ended", async () => {
+    const artifactId = "a".repeat(32)
+    const wire = port(() => ({ subscriptionId: "7", artifactId, change: 4 }))
+    const api = createSubscriptionApi(wire.session)
+    const ended = vi.fn()
+    const followed = await api.artifact(artifactId, { ended })
+    expect(followed).toMatchObject({ id: "7", change: 4 })
+    expect(wire.request).toHaveBeenCalledWith(
+      ProductMethod.ArtifactSubscribe,
+      { artifactId },
+      { atLeastMs: passiveReadTiming.minRequestTimeoutMs },
+    )
+    await followed.close()
+    expect(wire.request).toHaveBeenLastCalledWith(ProductMethod.ArtifactUnsubscribe, {
+      subscriptionId: "7",
+    })
+    expect(ended).not.toHaveBeenCalled()
+
+    await api.artifact(artifactId, { ended })
+    const end = { reason: "refused", code: "artifact_not_found" }
+    wire.emit(ProductEvent.ConversationSubscriptionEnded, { subscriptionId: "7", ...end })
+    expect(ended).toHaveBeenCalledExactlyOnceWith(end)
+  })
   it("closes a subscription when its signal is aborted after the answer", async () => {
     const wire = port()
     const stopped = new AbortController()

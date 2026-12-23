@@ -1,4 +1,9 @@
-import type { ArtifactChange, ArtifactComment, ArtifactThreadEdit, ArtifactVersion } from "./artifacts"
+import type {
+  ArtifactChange,
+  ArtifactComment,
+  ArtifactThreadEdit,
+  ArtifactVersion,
+} from "./artifacts"
 
 export interface ArtifactShown {
   readonly versionChange: number
@@ -56,7 +61,10 @@ export function applyArtifactNews(
 
 export function artifactReadsWanted(
   shown: ArtifactShown,
-  announced: { readonly kind: Exclude<ArtifactChange["kind"], "removed">; readonly change: number },
+  announced: {
+    readonly kind: Exclude<ArtifactChange["kind"], "removed">
+    readonly change: number
+  },
 ): { readonly version: boolean; readonly comments: boolean } {
   if (shown.gone) return { version: false, comments: false }
   return {
