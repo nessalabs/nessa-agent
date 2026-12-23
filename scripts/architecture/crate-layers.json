@@ -547,12 +547,17 @@
     },
     {
       "from": "nessa-artifacts",
-      "to": "nessa-protocol",
-      "piece": "C"
+      "to": "nessa-agent-engine",
+      "piece": "S"
     },
     {
       "from": "nessa-artifacts",
-      "to": "nessa-sdk",
+      "to": "nessa-protocol",
+      "piece": "C"
+    },
+    {
+      "from": "nessa-attachments",
+      "to": "nessa-agent-engine",
       "piece": "S"
     },
     {
@@ -561,13 +566,8 @@
       "piece": "C"
     },
     {
-      "from": "nessa-attachments",
-      "to": "nessa-sdk",
-      "piece": "S"
-    },
-    {
       "from": "nessa-catalog",
-      "to": "nessa-sdk",
+      "to": "nessa-agent-engine",
       "piece": "S"
     },
     {
@@ -612,7 +612,7 @@
     },
     {
       "from": "nessa-docs",
-      "to": "nessa-sdk",
+      "to": "nessa-agent-engine",
       "piece": "S"
     },
     {
@@ -862,7 +862,7 @@
     },
     {
       "from": "nessa-projection",
-      "to": "nessa-sdk",
+      "to": "nessa-agent-engine",
       "piece": "S"
     },
     {
