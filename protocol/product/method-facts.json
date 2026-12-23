@@ -517,12 +517,44 @@
     "share.received": { "changes": false, "repeat": "safe" },
     "share.chats": { "changes": false, "repeat": "safe" },
     "share.candidates": { "changes": false, "repeat": "safe" },
-    "org.keys": { "changes": false, "repeat": "safe" },
-    "org.attestGateway": { "changes": true, "repeat": "once" },
-    "org.attestSession": { "changes": true, "repeat": "once" },
-    "share.offer": { "changes": true, "repeat": "once" },
-    "share.offerRevoke": { "changes": true, "repeat": "safe", "ends": "offerId" },
-    "share.offers": { "changes": false, "repeat": "safe" },
+    "org.keys": { "changes": false, "repeat": "safe", "errors": [] },
+    "org.attestGateway": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "gateway_proof_invalid",
+        "not_a_member",
+        "offer_capacity",
+        "org_unavailable"
+      ]
+    },
+    "org.attestSession": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["no_offer", "not_a_member", "offer_capacity", "org_unavailable"]
+    },
+    "share.offer": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "not_a_member",
+        "not_registered",
+        "offer_capacity",
+        "org_unavailable",
+        "subject_not_found"
+      ]
+    },
+    "share.offerRevoke": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "offerId",
+      "errors": ["not_a_member", "offer_capacity", "offer_not_found", "org_unavailable"]
+    },
+    "share.offers": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["not_a_member", "org_unavailable"]
+    },
     "org.link": { "changes": true, "repeat": "once" },
     "org.gatewayProof": { "changes": true, "repeat": "once" },
     "org.unlink": { "changes": true, "repeat": "once" },
