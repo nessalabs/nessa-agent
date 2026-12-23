@@ -192,13 +192,15 @@ async fn spec_artstore_029_an_artifact_no_one_can_name_is_refused_at_once() {
 }
 
 #[tokio::test]
-async fn spec_artstore_029_a_gateway_that_keeps_no_artifacts_says_when_to_ask_again() {
+async fn spec_artstore_029_a_gateway_that_keeps_no_artifacts_says_so_for_good() {
     let inner = SubscriptionFixture::new().await;
+    grants(&inner.authority, &["conversation.read"]);
     let mut client = inner.connect();
     let artifact = ArtifactId::from_bytes([7; 16]).to_string();
     client.follow_artifact("plan", &artifact).await;
-    let told = client.told("plan").await;
-    assert_eq!(told["event"], "follows.ended", "{told}");
-    assert_eq!(told["payload"]["again"], true, "{told}");
+    assert_eq!(
+        refusal(&client.told("plan").await),
+        "temporarily_unavailable"
+    );
     client.close().await;
 }

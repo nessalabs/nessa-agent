@@ -130,7 +130,6 @@ models link back to the source that owns those decisions.
 - [Facts that have no place](follow-live.md) (proposed)
 - [Several follows on one connection](follow-places.md) (proposed)
 - [Read, ask and send one change](follow-batch.md) (proposed)
-- [A window follows one artifact](artifact-follow.md)
 - [Repeat deletions after a restore](artifact-restore.md) (proposed)
 - [Order the Library by when each artifact was last opened or published](artifact-recents.md)
 - [Settle a model change before an agent opens](model-change-settle.md)

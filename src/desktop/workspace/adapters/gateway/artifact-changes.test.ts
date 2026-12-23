@@ -138,7 +138,7 @@ describe("an artifact followed by itself", () => {
 
   it("[ARTIFACT-023|test|heard-through-its-chat] a guest, who may not follow it, still hears what its chat tells and does not ask again", async () => {
     const { hub, opened, waits, answers } = gateway()
-    answers(refuses("forbidden"))
+    answers(refuses("conversations_not_configured"))
     const gatewayId = "guest:k.1"
     const heard: ArtifactChange[] = []
     const key = artifactIn(qualifyEntityId(gatewayId, conversationId), artifactId)

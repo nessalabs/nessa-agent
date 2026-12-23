@@ -37,11 +37,8 @@ export function artifactChangeOf(
     : { kind: "changed", key, change }
 }
 
-const isGone = (code: string | undefined) => code === "artifact_not_found"
-const notFollowable: ReadonlySet<string | undefined> = new Set([
-  "forbidden",
-  "invalid_request",
-])
+const gone = "artifact_not_found"
+const full = "follow_limit_reached"
 
 export function artifactChangeHub(ports: ArtifactFollowPorts): ArtifactChangeHub {
   const listeners = new Map<string, Set<Listener>>()
@@ -57,10 +54,12 @@ export function artifactChangeHub(ports: ArtifactFollowPorts): ArtifactChangeHub
     const { signal } = given
     let wait = ports.retryMs
     let stopWaiting: (() => void) | undefined
-    const ended = (code: string | undefined) => {
+    const ended = (cause: unknown) => {
       if (signal.aborted) return
-      if (isGone(code)) return tell({ kind: "removed", key })
-      if (notFollowable.has(code)) return
+      if (cause instanceof Refusal && cause.code !== full) {
+        if (cause.code === gone) tell({ kind: "removed", key })
+        return
+      }
       stopWaiting = ports.after(wait, () => void begin())
       wait = Math.min(wait * 2, longestFollowWaitMs)
     }
@@ -73,7 +72,7 @@ export function artifactChangeHub(ports: ArtifactFollowPorts): ArtifactChangeHub
           for (const { change } of changes) tell({ kind: "changed", key, change })
         }
       } catch (cause) {
-        ended(cause instanceof Refusal ? cause.code : undefined)
+        ended(cause)
       }
     }
     void begin()

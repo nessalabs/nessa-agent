@@ -112,9 +112,8 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
 - **Two followers of one thing are two follows.** Each has its own place, and the
   client no longer needs a hub to share one. A connection has 64, whatever they
   follow. One more is refused with `follow_limit_reached`, which is thrown. The desktop
-  can reach 23 today, where each kind meets its own limit: 8 chats, which it keeps open
-  on purpose, 2 chat lists, the agents, 4 issue feeds and 8 artifacts. 64 leaves clear
-  room above that. The desktop goes on closing the oldest of its 8 chats, and follows
+  can reach 15 beside its artifacts: 8 chats, which it keeps open on purpose, 2 chat
+  lists, the agents and 4 issue feeds. 64 leaves clear room above that. The desktop goes on closing the oldest of its 8 chats, and follows
   only the artifacts on screen.
 - **A change that was not written ends the follow with `again`.** The gateway never
   goes on past one, because when it was the newest, nothing later would show the loss.
@@ -125,7 +124,7 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
 
 | Message | Fields |
 |---|---|
-| `issues.follow`, `sessions.follow`, `sessions.followView`, `sessions.followList`, `grants.follow`, `artifacts.follow`, `agents.follow` | `followId`, `after?`, and what to follow. Answers at once |
+| `issues.follow`, `sessions.follow`, `sessions.followView`, `sessions.followList`, `grants.follow`, `artifact.follow`, `agents.follow` | `followId`, `after?`, and what to follow. Answers at once |
 | `follows.stop` | `followId`. Always answers; stopping twice is fine |
 | `follows.changed` | `followId`, `place?`, `whole?`, `more?`, `change?` |
 | `follows.ended` | `followId`, `again`, and `refusal` when the caller may not go on |
@@ -250,7 +249,6 @@ retires the page and its model, or cuts them down to what is left.
 
 | Page | When | What is left |
 |---|---|---|
-| `artifact-follow` | Artifacts move | Nothing |
 | `client-event-registration`, the opens and unclaimed frames of `client-subscriptions` | The last source moves | What a connection does |
 | `desktop-workspace-issues-view`, `desktop-workspace-issues-store-history`, `desktop-workspace-issues-counts` | Issues move | The board: what it paints, and moves made while it waits |
 | `gateway-list-feed` | The list moves | Which rows a read tells |

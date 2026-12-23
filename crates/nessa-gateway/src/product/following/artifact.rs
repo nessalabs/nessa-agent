@@ -65,7 +65,8 @@ impl Followed for OneArtifact {
         session: &AuthenticatedSession,
         _: Option<&Place>,
     ) -> Result<Read<ArtifactFollowed>, NotRead> {
-        let kept = self.kept.as_ref().map_err(|code| not_read(*code))?;
+        let kept = self.kept.as_ref();
+        let kept = kept.map_err(|code| NotRead::Refused(refusal(*code)))?;
         let _turn = request_turn(&self.state).await?;
         let caller = caller(session, product_method::ARTIFACT_FOLLOW.to_owned());
         let read = kept.service.readable_artifact(&caller, self.artifact).await;
@@ -83,14 +84,17 @@ impl Followed for OneArtifact {
 }
 
 fn not_read(code: ConversationErrorCode) -> NotRead {
-    let refusal = Refusal {
+    match code {
+        ConversationErrorCode::ArtifactNotFound | ConversationErrorCode::InvalidRequest => {
+            NotRead::Refused(refusal(code))
+        }
+        _ => NotRead::Again(Some(refusal(code))),
+    }
+}
+
+fn refusal(code: ConversationErrorCode) -> Refusal {
+    Refusal {
         code: code.as_str(),
         details: None,
-    };
-    match code {
-        ConversationErrorCode::ArtifactNotFound
-        | ConversationErrorCode::InvalidRequest
-        | ConversationErrorCode::ConversationsNotConfigured => NotRead::Refused(refusal),
-        _ => NotRead::Again(Some(refusal)),
     }
 }

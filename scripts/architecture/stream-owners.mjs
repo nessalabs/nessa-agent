@@ -130,7 +130,7 @@ export const streamOwners = [
       "src/desktop/": "src/desktop/workspace/adapters/gateway/artifact-changes.ts",
       "src/": null,
     },
-    fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
+    fakes: [],
     patterns: [/\bartifacts\s*\??\.\s*follow\s*\(/, /["'`]artifact\.follow["'`]/],
   },
   {
@@ -153,16 +153,12 @@ export const streamOwners = [
       "src/desktop/": [
         "src/desktop/workspace/adapters/gateway/gateway-source.ts",
         "src/desktop/issues/adapters/gateway/issue-gateway.ts",
-        "src/desktop/workspace/adapters/gateway/artifact-changes.ts",
       ],
-      "src/": [
-        "src/conversation/adapters/gateway/effects.ts",
-        "src/panel/adapters/agent-choices.ts",
-      ],
+      "src/": ["src/conversation/adapters/gateway/effects.ts"],
     },
     fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
     patterns: [
-      /(?<!\bthis)\.\s*subscriptions\s*(?:\??\.\s*(?:view|list|events|agents|issues|artifact)\b|[;\n),]|$)/,
+      /(?<!\bthis)\.\s*subscriptions\s*(?:\??\.\s*(?:view|list|events|issues)\b|[;\n),]|$)/,
       /\bSubscriptionApi\b/,
       /\{[^}]*\bsubscriptions\b[^}]*\}\s*=/,
     ],
