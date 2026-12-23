@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { crateIncludeFailures, crateIncludes, filesThatUse } from "./crate-includes.mjs"
 
-const crates = ["crates/chats", "crates/stores", "crates/other", "host"]
+const crates = ["crates/chat", "crates/chats", "crates/stores", "crates/other", "host"]
 const from = "crates/chats/src/lib.rs"
 const to = "crates/stores/src/shared.rs"
 const path = '"../../stores/src/shared.rs"'
@@ -27,6 +27,20 @@ test("[BORDER-009] a file of another crate is found however it is taken in", () 
       `mod inner {\n  #[path = "../../../../stores/src/shared.rs"]\n  mod stores;\n}\n`,
       "crates/chats/src/work.rs",
     ],
+    [
+      `mod inner {\n  #[path = "../../../stores/src/shared.rs"]\n  mod stores;\n}\n`,
+      "crates/chats/tests/a.rs",
+    ],
+    [
+      `mod inner {\n  #[path = "../../../../stores/src/shared.rs"]\n  mod stores;\n}\n`,
+      "crates/chats/src/bin/a.rs",
+    ],
+    [
+      `mod work {\n  #[path = "../work/../../../stores/src/shared.rs"]\n  mod stores;\n}\n`,
+    ],
+    [`include!(concat!("../../", "stores/src/shared.rs"));\n`],
+    [`include!(concat!(env!("CARGO_MANIFEST_DIR"), "/..", "/stores/src/shared.rs"));\n`],
+    [`#[path = "../../chat/src/x.rs"]\nmod x;\n`, from, "crates/chat/src/x.rs"],
     [`include!(${path});\n`],
     [`include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../stores/src/shared.rs"));\n`],
     [
@@ -37,7 +51,13 @@ test("[BORDER-009] a file of another crate is found however it is taken in", () 
     [`#[path = "../../crates/stores/src/shared.rs"]\nmod stores;\n`, "host/src/lib.rs"],
   ])
     assert.deepEqual(
-      crateIncludes([[at, text]], crates).map((include) => include.to),
+      crateIncludes(
+        [
+          [at, text],
+          [found, ""],
+        ],
+        crates,
+      ).map((include) => include.to),
       [found],
       text,
     )
@@ -46,7 +66,7 @@ test("[BORDER-009] a file of another crate is found however it is taken in", () 
     'mod tests {\n  #[path = "../../tests/support.rs"]\n  mod support;\n}\n',
     '#[path = "../../../verification/golden.rs"]\nmod golden;\n',
     'include!("tables.rs");\n',
-    'include!(concat!(env!("OUT_DIR"), "/../../stores/src/x.rs"));\n',
+    'include!(concat!(env!("OUT_DIR"), "/../stores/src/shared.rs"));\n',
     `// include!(${path});\n`,
     `/*\n${line}*/\n`,
     `const TEXT: &str = r#"\n${line}"#;\n`,
@@ -64,7 +84,10 @@ test("[BORDER-009] it is refused unless it is listed, once, and only for tests",
     `#[cfg(test)]\n/// words\n#[allow(\n    dead_code,\n)]\n${line}`,
     `#[cfg_attr(test, path = ${path})]\nmod stores;\n`,
     `#[cfg(test)]\ninclude!(${path});\n`,
-    `#[cfg(test)]\nmod inner {\n  include!(${path});\n}\n`,
+    `#[cfg(test)]\npub(crate) mod inner {\n  include!(${path});\n}\n`,
+    `#[cfg(test)]\nconst X: u8 = include!(${path});\n`,
+    `#[cfg(test)]\nfn words() {\n  include!(${path})\n}\n`,
+    `#![cfg(test)]\n${line}`,
   ])
     assert.deepEqual(failuresOf([[from, text]], one), [], text)
   for (const text of [
@@ -73,6 +96,7 @@ test("[BORDER-009] it is refused unless it is listed, once, and only for tests",
     `#[cfg(not(test))]\n${line}`,
     `#[cfg_attr(unix, path = ${path})]\nmod stores;\n`,
     `#[cfg(test)]\nmod inner {}\n${line}`,
+    `#[cfg(test)]\nmod inner;\n${line}`,
   ])
     only(failuresOf([[from, text]], one), /without #\[cfg\(test\)\]/)
   only(failuresOf([[from, gated + gated]], one), /2 times, not once/)
@@ -118,5 +142,7 @@ test("[BORDER-010] the files that lean on it are counted, and the count only fal
   only(failuresOf(sources, table(4), table(3)), /the base has 3/)
   only(failuresOf(sources, table(2, ["infrastructure"]), table(3)), /the base has 3/)
   only(failuresOf(sources, one, table(4)), /keep them/)
+  const moved = { ...table(3).includes[0], from: "crates/chats/src/own.rs" }
+  only(failuresOf(sources, table(4), { includes: [moved] }), /the base has 3/)
   only(failuresOf([[from, gated]], table(0)), /nothing uses .* remove it/)
 })

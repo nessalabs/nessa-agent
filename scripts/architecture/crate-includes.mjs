@@ -30,26 +30,26 @@ function attributeRuns(masked) {
   for (let match; (match = start.exec(masked));) {
     const attributes = []
     let at = match.index
-    let end = at
     while (masked.startsWith("#[", at)) {
-      end = closing(masked, at + 1)
+      const end = closing(masked, at + 1)
       attributes.push([at, end])
-      at = end + /^\s*/.exec(masked.slice(end, end + 4096))[0].length
+      start.lastIndex = end
+      at = end
+      while (/\s/.test(masked[at] ?? "")) at += 1
     }
-    runs.push({ attributes, next: at, test: hasTestCfg(masked.slice(match.index, end)) })
-    start.lastIndex = end
+    const body = at + masked.slice(at).search(/[{;]/)
+    const itemEnd = masked[body] === "{" ? closing(masked, body) : body
+    const test = hasTestCfg(masked.slice(match.index, start.lastIndex))
+    runs.push({ attributes, start: match.index, itemEnd, test })
   }
   return runs
 }
 
-function inlineModules(masked, runs) {
-  return [...masked.matchAll(/(?:\bpub(?:\([^)]*\))?\s+)?\bmod\s+(\w+)\s*\{/g)].map(
-    (match) => {
-      const open = match.index + match[0].length - 1
-      const test = runs.some((run) => run.next === match.index && run.test)
-      return { name: match[1], open, end: closing(masked, open), test }
-    },
-  )
+function inlineModules(masked) {
+  return [...masked.matchAll(/\bmod\s+(\w+)\s*\{/g)].map((match) => {
+    const open = match.index + match[0].length - 1
+    return { name: match[1], open, end: closing(masked, open) }
+  })
 }
 
 function pathOf(masked, source, [start, end]) {
@@ -65,46 +65,49 @@ function includesOf(from, source, crate) {
   if (!/\bpath\s*=|\binclude!/.test(source)) return []
   const masked = maskRustNonCode(source)
   const runs = attributeRuns(masked)
-  const modules = inlineModules(masked, runs)
+  const modules = inlineModules(masked)
   const folder = posix.dirname(from)
-  const stem = posix.basename(from, ".rs")
-  const owned = ["mod", "lib", "main"].includes(stem) ? folder : posix.join(folder, stem)
-  const place = (at) => modules.filter((module) => module.open < at && at < module.end)
+  const wholeFile = /^\s*#!\[\s*cfg\s*\(\s*test\s*\)\s*\]/m.test(masked)
+  const tested = (at) =>
+    wholeFile || runs.some((run) => run.test && run.start <= at && at <= run.itemEnd)
   const found = []
   for (const run of runs)
     for (const attribute of run.attributes) {
       const path = pathOf(masked, source, attribute)
       if (path?.target === undefined) continue
-      const around = place(attribute[0])
-      const base = around.length
-        ? posix.join(owned, ...around.map((module) => module.name))
-        : folder
-      const test = path.test || run.test || around.some((module) => module.test)
-      found.push({ to: posix.join(base, path.target), test })
+      const inside = modules
+        .filter((module) => module.open < attribute[0] && attribute[0] < module.end)
+        .map((module) => module.name)
+      const folders = inside.length
+        ? [folder, posix.join(folder, posix.basename(from, ".rs"))]
+        : [folder]
+      found.push({
+        places: folders.map((base) => posix.join(base, ...inside, path.target)),
+        test: path.test || tested(attribute[0]),
+      })
     }
   for (const match of masked.matchAll(/\binclude!\s*[([{]/g)) {
     const open = match.index + match[0].length - 1
     const [first, ...rest] = literals(source.slice(open, closing(masked, open)))
     if (first === undefined || first === "OUT_DIR") continue
-    const to =
+    const place =
       first === "CARGO_MANIFEST_DIR"
         ? posix.join(crate, rest.join(""))
         : posix.join(folder, [first, ...rest].join(""))
-    const test =
-      runs.some((run) => run.next === match.index && run.test) ||
-      place(match.index).some((module) => module.test)
-    found.push({ to, test })
+    found.push({ places: [place], test: tested(match.index) })
   }
   return found
 }
 
 export function crateIncludes(sources, crates) {
   const found = []
+  const known = new Map(sources)
   for (const [from, source] of sources) {
     const crate = crateOf(from, crates)
     if (crate === null) continue
     const tested = /^\/(?:tests|benches)\//.test(from.slice(crate.length))
-    for (const { to, test } of includesOf(from, source, crate)) {
+    for (const { places, test } of includesOf(from, source, crate)) {
+      const to = places.find((place) => known.has(place)) ?? places[0]
       const other = crateOf(to, crates)
       if (other === null || other === crate) continue
       found.push({ from, to, testOnly: tested || test })
@@ -145,6 +148,18 @@ export function filesThatUse(sources, { from, modules }, crates) {
   return [...sources].filter(
     ([path, text]) => crateOf(path, crates) === crate && names(text, modules),
   ).length
+}
+
+function countedBefore(entry, listed, crates, base) {
+  const counted = (base?.includes ?? []).filter((other) => other.modules)
+  const sameCrates = (other) =>
+    ["from", "to"].every(
+      (end) => crateOf(other[end], crates) === crateOf(entry[end], crates),
+    )
+  return (
+    counted.find((other) => includeKey(other) === includeKey(entry)) ??
+    counted.find((other) => !listed.has(includeKey(other)) && sameCrates(other))
+  )
 }
 
 function countFailures(sources, entry, crates, before) {
@@ -191,9 +206,7 @@ export function crateIncludeFailures(sources, table, crates, base = null) {
         `${CRATE_INCLUDES}: ${includeKey(entry)} is in the source ${found} times, not once${found === 0 ? "; take it off" : ""}`,
       )
     else {
-      const before = base?.includes.find(
-        (other) => other.modules && includeKey(other) === includeKey(entry),
-      )
+      const before = countedBefore(entry, listed, crates, base)
       if (entry.modules || before)
         failures.push(...countFailures(sources, entry, crates, before))
     }
