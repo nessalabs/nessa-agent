@@ -261,6 +261,10 @@ impl NativeCloudComputer {
     }
 }
 
+fn service_address(defaults: &NessaCloudDefaults) -> Result<ServiceAddress, NativeCloudError> {
+    ServiceAddress::read(defaults.service_url.as_str()).map_err(|_| NativeCloudError::InvalidAnswer)
+}
+
 /// The phone's Nessa Cloud account.
 #[derive(uniffi::Object)]
 pub struct NativeNessaCloud {
@@ -285,7 +289,7 @@ impl NativeNessaCloud {
             Some(json) => NessaCloudDefaults::parse(json.as_bytes()).map_err(|_| invalid)?,
             None => NessaCloudDefaults::released(),
         };
-        let address = ServiceAddress::read(defaults.pages_url.as_str()).map_err(|_| invalid)?;
+        let address = service_address(&defaults)?;
         let transport = HttpTransport::new("Nessa").map_err(|_| NativeCloudError::Unavailable)?;
         let cloud = CloudClient::builder(address, transport)
             .build()
