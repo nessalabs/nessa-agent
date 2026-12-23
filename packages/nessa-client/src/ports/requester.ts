@@ -1,13 +1,11 @@
-type WithoutRequestId<Params> = Params extends unknown
-  ? "requestId" extends keyof Params
-    ? Omit<Params, "requestId">
-    : Params
-  : never
+type Without<Shape, Key extends string> = Shape extends unknown ? Omit<Shape, Key> : never
 
 export type ParamsOf<Methods, M extends keyof Methods> = Methods[M] extends {
   params: infer Params
 }
-  ? WithoutRequestId<Params>
+  ? Methods[M] extends { requestId: true }
+    ? Without<Params, "requestId">
+    : Params
   : never
 
 export type ResultOf<Methods, M extends keyof Methods> = Methods[M] extends {
@@ -22,10 +20,16 @@ export type CallOptions = {
   timeoutMs?: number
 }
 
+export type OptionsOf<Methods, M extends keyof Methods> = Methods[M] extends {
+  requestId: true
+}
+  ? CallOptions
+  : Omit<CallOptions, "requestId"> & { requestId?: never }
+
 export interface Requester<Methods> {
   request<M extends keyof Methods & string>(
     method: M,
     params: ParamsOf<Methods, M>,
-    options?: CallOptions,
+    options?: OptionsOf<Methods, M>,
   ): Promise<ResultOf<Methods, M>>
 }

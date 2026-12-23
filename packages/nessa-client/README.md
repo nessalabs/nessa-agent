@@ -367,16 +367,10 @@ requests, and releases subscriptions. It is safe to call repeatedly.
 - `client.credentials.revoke(credentialId, requestId?)` revokes a credential.
 
 The server authorizes every operation using current state.
-`NessaRpcError` carries server RPC rejection details;
+`NessaRpcError` carries server RPC rejection details, and `applied` when the gateway says
+whether the request happened: `no`, or `unknown` when it may have;
 `NessaProtocolCompatibilityError` reports incompatible version ranges before any
 credential is sent. Transport errors do not imply a mutation was rolled back.
-
-A typed request ends in one of two errors. `Refusal` means the gateway said no, with
-its `code`, `details` and `runId`. `CallFailed` means there was no answer, with a
-`reason`. Both have `applied`: `no` means nothing happened, and `unknown` means it may
-have, so read the current state before doing it again. `isRefusal(error, "group.rename")`
-tells whether that method was refused with a code the contract names. The API objects
-still throw their own errors until they move to typed requests.
 
 ## Agent conversations
 

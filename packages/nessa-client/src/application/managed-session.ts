@@ -10,6 +10,7 @@ import type { NessaClientConfig } from "./client-config.js"
 import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import { isRetryableConnectionError } from "./connect-retry.js"
 
+/** Client lifecycle snapshot. Narrow on status: connected permits RPCs, reconnecting exposes the attempt and the error that began recovery, and closed exposes the final error. Recovery never replays RPCs. */
 export type ConnectionState =
   | { status: "connected" }
   | { status: "reconnecting"; attempt: number; error: NessaConnectionClosedError }

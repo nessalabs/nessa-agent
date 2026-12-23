@@ -21,6 +21,7 @@ export class FakeConnection implements Connection {
   readonly sends: FakeSend[] = []
   readonly watchers = new Set<() => void>()
   nextSend: SendNews | Error | undefined
+  during = () => {}
   private peer: Peer | "not_connected" | "closed"
 
   constructor(peer: Peer | "not_connected" | "closed" = home) {
@@ -47,6 +48,7 @@ export class FakeConnection implements Connection {
             forgotten: false,
           }
           this.sends.push(send)
+          this.during()
           if (instead) hear(instead)
           return {
             runId: send.runId,
@@ -60,9 +62,10 @@ export class FakeConnection implements Connection {
   }
 
   onChange(handler: () => void): () => void {
-    this.watchers.add(handler)
+    const watcher = () => handler()
+    this.watchers.add(watcher)
     return () => {
-      this.watchers.delete(handler)
+      this.watchers.delete(watcher)
     }
   }
 

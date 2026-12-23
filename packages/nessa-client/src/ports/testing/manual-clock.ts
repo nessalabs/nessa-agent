@@ -11,7 +11,7 @@ export class ManualClock implements Clock {
   }
 
   after(ms: number, elapsed: () => void): () => void {
-    const timer = { at: this.now + ms, elapsed }
+    const timer = { at: this.now + (ms > 0 ? ms : 0), elapsed }
     this.timers.add(timer)
     return () => {
       this.timers.delete(timer)

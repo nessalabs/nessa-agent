@@ -16,6 +16,7 @@ type Sample = {
   "group.read": { params: { groupId: string }; result: { name: string } }
   "group.rename": {
     params: { groupId: string; name: string; requestId: string }
+    requestId: true
     result: { revision: number }
     errors: "name_taken" | "group_not_found"
   }
@@ -350,7 +351,7 @@ describe("a call over a connection that can be lost", () => {
     connection.lose()
     stop.abort()
     expect((await failure(renamed)).runId).toBe("run-3")
-    expect(connection.sends.map((send) => send.forgotten)).toEqual([false, false, true])
+    expect(connection.sends.map((send) => send.forgotten)).toEqual([false, true, true])
   })
 
   it("[CALL-005|test|leaves-nothing-behind] gives back everything when a request can't be written", async () => {
@@ -360,6 +361,44 @@ describe("a call over a connection that can be lost", () => {
     connection.nextSend = error
     await expect(rename({ signal })).rejects.toBe(error)
     expect(listening()).toBe(0)
+    nothingLeft()
+  })
+
+  it("sends what it was given, whatever the caller changes afterwards", async () => {
+    const { connection, calls, nothingLeft } = client()
+    const params = { groupId: "g", names: ["a"] }
+    const asked = calls.request("group.read", params)
+    params.names.push("b")
+    Object.assign(params, { groupId: params })
+    connection.lose()
+    expect(connection.sends.map((send) => send.params)).toEqual([
+      { groupId: "g", names: ["a"] },
+      { groupId: "g", names: ["a"] },
+    ])
+    connection.answer({ name: "Team" })
+    await expect(asked).resolves.toEqual({ name: "Team" })
+    nothingLeft()
+  })
+
+  it.each([0, -5, Number.NaN, -Infinity])(
+    "sends nothing with a time limit of %s",
+    async (timeoutMs) => {
+      const { connection, rename, nothingLeft } = client()
+      await expect(rename({ timeoutMs })).rejects.toBeInstanceOf(RangeError)
+      expect(connection.sends).toEqual([])
+      nothingLeft()
+    },
+  )
+
+  it("forgets a send during which the caller cancelled", async () => {
+    const { connection, leave, nothingLeft } = client()
+    const stop = new AbortController()
+    connection.during = () => stop.abort()
+    expect(await failure(leave({ signal: stop.signal }))).toMatchObject({
+      reason: "cancelled",
+      applied: "unknown",
+    })
+    expect(connection.sends[0].forgotten).toBe(true)
     nothingLeft()
   })
 
@@ -373,16 +412,17 @@ describe("a call over a connection that can be lost", () => {
     await expect(renamed).resolves.toEqual({ revision: 2 })
   })
 
-  it("is the only file that sends a call again", () => {
+  it("is the only file outside the wire session that sends", () => {
     const root = new URL("..", import.meta.url)
     const users = readdirSync(root, { recursive: true, encoding: "utf8" })
       .filter((name) => /\.ts$/u.test(name) && !/\.test\.ts$/u.test(name))
-      .filter((name) =>
-        /\bstepCall[<(]|\bsender\.send\(/u.test(
-          readFileSync(new URL(name, root), "utf8"),
-        ),
-      )
-    expect(users.sort()).toEqual(["application/calls.ts", "domain/model/call.ts"])
+      .filter((name) => !name.startsWith("ports/testing/"))
+      .filter((name) => /\.send\(/u.test(readFileSync(new URL(name, root), "utf8")))
+    expect(users.sort()).toEqual([
+      "application/calls.ts",
+      "transport/web-socket-wire.ts",
+      "transport/wire-session.ts",
+    ])
   })
 })
 
@@ -493,6 +533,28 @@ describe("the two errors", () => {
 describe("the gateway's own methods", () => {
   const product = undefined as unknown as Requester<ProductMethods>
   const typed = (_check: () => unknown) => expect(true).toBe(true)
+
+  it("take a request id that names something else as a field", () => {
+    typed(() =>
+      product.request("conversation.messageStatus", {
+        conversationId: "c",
+        requestId: "earlier",
+      }),
+    )
+    // @ts-expect-error: the id to look up is missing
+    typed(() => product.request("conversation.messageStatus", { conversationId: "c" }))
+    typed(() =>
+      product.request(
+        "conversation.messageStatus",
+        { conversationId: "c", requestId: "earlier" },
+        // @ts-expect-error: this method has no id of its own
+        { requestId: "mine" },
+      ),
+    )
+    typed(() =>
+      product.request("phone.status", { requestId: [1, 2], originalDigest: [3] }),
+    )
+  })
 
   it("take and answer what the contract says", () => {
     typed(async () => {

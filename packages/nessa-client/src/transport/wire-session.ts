@@ -54,6 +54,15 @@ function appliedOf(said: unknown): Applied | undefined {
   return said === "no" ? "no" : "unknown"
 }
 
+const LARGE_ANSWERS: ReadonlySet<string> = new Set([
+  ProductMethod.ConversationRecordsHead,
+  ProductMethod.ConversationRecordsPage,
+  ProductMethod.ConversationCatalogueHead,
+  ProductMethod.ConversationCatalogueManifest,
+  ProductMethod.ConversationCatalogueResolve,
+])
+const MAX_FORGOTTEN_READS = 256
+
 type PendingRequest = {
   method: string
   hear: (news: SendNews) => void
@@ -65,6 +74,7 @@ type PendingRequest = {
  */
 export class WireSession implements SessionTransport {
   private readonly pending = new Map<string, PendingRequest>()
+  private readonly forgottenReads = new Set<string>()
   private readonly eventListeners = new Map<
     string,
     Map<(payload: unknown) => void, symbol>
@@ -128,7 +138,7 @@ export class WireSession implements SessionTransport {
 
   send(method: string, params: unknown, hear: (news: SendNews) => void): Sent {
     const runId = this.newRunId()
-    const sent = { runId, forget: () => void this.pending.delete(runId) }
+    const sent = { runId, forget: () => this.forget(runId) }
     const notConnected = (error: NessaConnectionClosedError | RetryableConnectError) =>
       hear({ type: "not_sent", reason: "not_connected", error })
     if (this.closedError) {
@@ -154,6 +164,25 @@ export class WireSession implements SessionTransport {
         notConnected(new RetryableConnectError("WebSocket send failed"))
     }
     return sent
+  }
+
+  private forget(runId: string): void {
+    const pending = this.pending.get(runId)
+    if (!pending) return
+    this.pending.delete(runId)
+    if (!LARGE_ANSWERS.has(pending.method)) return
+    this.forgottenReads.add(runId)
+    if (this.forgottenReads.size <= MAX_FORGOTTEN_READS) return
+    const [oldest] = this.forgottenReads
+    this.forgottenReads.delete(oldest)
+  }
+
+  private tell(pending: PendingRequest, news: SendNews): void {
+    try {
+      pending.hear(news)
+    } catch {
+      return
+    }
   }
 
   /**
@@ -200,19 +229,20 @@ export class WireSession implements SessionTransport {
 
     if (!isResponseFrame(frame)) return
 
+    this.forgottenReads.delete(frame.id)
     const pending = this.pending.get(frame.id)
     if (!pending) return
 
     this.pending.delete(frame.id)
     if (frame.ok) {
-      pending.hear({ type: "answered", payload: frame.payload })
+      this.tell(pending, { type: "answered", payload: frame.payload })
       return
     }
 
     const error = frame.error as
       | { code?: string; message?: string; details?: unknown; applied?: unknown }
       | undefined
-    pending.hear({
+    this.tell(pending, {
       type: "refused",
       error: new NessaRpcError(
         error?.code ?? "request_failed",
@@ -239,21 +269,18 @@ export class WireSession implements SessionTransport {
     const frame = parseWireMessage(raw)
     if (!frame) return
     if (wireBytes > bounds.maxOrdinaryResponseBytes) {
-      const pending = isResponseFrame(frame) ? this.pending.get(frame.id) : undefined
-      if (
-        !pending ||
-        (pending.method !== ProductMethod.ConversationRecordsHead &&
-          pending.method !== ProductMethod.ConversationRecordsPage &&
-          pending.method !== ProductMethod.ConversationCatalogueHead &&
-          pending.method !== ProductMethod.ConversationCatalogueManifest &&
-          pending.method !== ProductMethod.ConversationCatalogueResolve)
-      ) {
+      if (!isResponseFrame(frame) || !this.mayBeLarge(frame.id)) {
         this.handleClose(1009, "unrelated response exceeds product byte bound")
         this.wire.close()
         return
       }
     }
     this.dispatchFrame(frame)
+  }
+
+  private mayBeLarge(runId: string): boolean {
+    const pending = this.pending.get(runId)
+    return pending ? LARGE_ANSWERS.has(pending.method) : this.forgottenReads.has(runId)
   }
 
   private dispatchEvent(event: string, payload: unknown): void {
@@ -282,9 +309,13 @@ export class WireSession implements SessionTransport {
     const observers = [...this.closeListeners]
     this.eventListeners.clear()
     this.closeListeners.clear()
+    this.forgottenReads.clear()
     for (const [id, pending] of this.pending) {
       this.pending.delete(id)
-      pending.hear({ type: "lost", error: new NessaConnectionClosedError(code, reason) })
+      this.tell(pending, {
+        type: "lost",
+        error: new NessaConnectionClosedError(code, reason),
+      })
     }
     // Finish internal cleanup first. Consumer callbacks cannot keep other
     // requests or close observers alive, even if they throw or close again.

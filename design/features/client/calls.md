@@ -82,7 +82,8 @@ Sources:
   groups.
 - [x] `requester` Requests typed by the contract, and the two errors.
 - [x] `repeat` Repeats by the contract's `repeat`, with a check that only one file
-  may send again. The rules table is empty until piece C fills it.
+  outside the wire session sends. The rules table is empty until piece C fills it,
+  and until then no method has a request ID of its own in the types either.
 - [ ] `groups` (piece K) The API objects use typed requests. With each group,
   update what says nothing is ever repeated: the commands state page, the client
   README, `options.ts`, `nessa-client.ts`, and the state page on authenticating and

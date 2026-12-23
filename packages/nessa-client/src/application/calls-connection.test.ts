@@ -11,7 +11,11 @@ import { ManagedSession, type ConnectedSession } from "./managed-session.js"
 import { wait } from "./wait.js"
 
 type Methods = {
-  "group.rename": { params: { name: string; requestId: string }; result: unknown }
+  "group.rename": {
+    params: { name: string; requestId: string }
+    requestId: true
+    result: unknown
+  }
 }
 type Request = { id: string; method: string; params: { requestId: string } }
 
@@ -92,6 +96,33 @@ it("repeats a call on the connection that replaces the lost one", async () => {
   )
   await expect(renamed).resolves.toEqual({ ok: 1 })
   expect(clock.waiting).toBe(0)
+})
+
+it("watches the connection once at a time, and not at all when done", async () => {
+  const { session, wires, rename, reconnected, asked } = fixture()
+  const onChange = session.onChange.bind(session)
+  let watching = 0
+  session.onChange = (handler) => {
+    watching += 1
+    const stop = onChange(handler)
+    let stopped = false
+    return () => {
+      if (!stopped) watching -= 1
+      stopped = true
+      stop()
+    }
+  }
+  const renamed = rename()
+  for (const lost of [0, 1]) {
+    wires[lost].drop()
+    expect(watching).toBe(1)
+    await reconnected()
+    expect(watching).toBe(0)
+  }
+  const { id } = asked(2)[0]
+  wires[2].say(JSON.stringify({ type: "res", id, ok: true, payload: {} }))
+  await expect(renamed).resolves.toEqual({})
+  expect(watching).toBe(0)
 })
 
 it("fails when the connection that comes back is another person's", async () => {

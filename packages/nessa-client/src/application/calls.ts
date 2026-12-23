@@ -41,6 +41,13 @@ const samePeer = (first: Peer, now: Peer) =>
   first.organizationId === now.organizationId &&
   first.principalId === now.principalId
 
+const asSent = (params: unknown): unknown => JSON.parse(JSON.stringify(params))
+
+function timeLimit(ms: number): number {
+  if (!(ms > 0)) throw new RangeError("timeoutMs must be more than 0 milliseconds")
+  return Math.min(ms, longestTimerMs)
+}
+
 export class Calls<Methods> implements Requester<Methods> {
   constructor(private readonly parts: CallParts) {}
 
@@ -83,11 +90,12 @@ class Call {
     private readonly reject: (error: unknown) => void,
   ) {
     this.rules = methodRules(parts.rules, method)
-    this.params = this.rules.requestId
+    const asked = this.rules.requestId
       ? { ...(params as object), requestId: options.requestId ?? parts.ids.requestId() }
       : params
+    this.params = this.rules.repeat === "once" ? asked : asSent(asked)
     this.signal = options.signal
-    this.timeoutMs = Math.min(options.timeoutMs ?? parts.timeoutMs, longestTimerMs)
+    this.timeoutMs = timeLimit(options.timeoutMs ?? parts.timeoutMs)
     this.state = newCall({
       changes: this.rules.changes,
       repeat: this.rules.repeat,
@@ -140,7 +148,7 @@ class Call {
       this.reject(cause)
       return
     }
-    if (this.state.phase !== "sent" || this.state.sends !== send) return
+    if (this.state.phase !== "sent" || this.state.sends !== send) return sent.forget()
     this.sent = sent
     this.runId = sent.runId
   }
