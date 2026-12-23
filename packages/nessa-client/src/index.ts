@@ -1,21 +1,11 @@
-/**
- * @nessa/client — typed WebSocket SDK for the Nessa Server Client API.
- *
- * ```text
- *                    connectClient (composition)
- *                           │
- *           ┌───────────────┼───────────────┐
- *           │               │               │
- *    presentation      application     transport
- *    (NessaClient)     (handshake)     (WireSession)
- *           │               │               │
- *           └───────────────┴───────────────┘
- *                           │
- *                      protocol (typed frames)
- * ```
- */
 export {
   NessaClient,
+  guestReaches,
+  guestReachPorts,
+  type GuestReachOptions,
+} from "./entrances/nessa-client.js"
+export {
+  type GatewayClient,
   createSubscriptionGate,
   createConversationReadTools,
   type ConversationReadToolDescriptor,
@@ -43,7 +33,6 @@ export {
   type AgentsApi,
   type AgentAccountsApi,
   type RecordReadApi,
-  type AgentsSubscriptionHandlers,
   type ArtifactSubscription,
   type ArtifactSubscriptionHandlers,
   type ListSubscriptionHandlers,
@@ -283,7 +272,6 @@ export {
   NessaCredentialUnavailableError,
   type CredentialSource,
 } from "./ports/credential-source.js"
-export { LocalFileCredentialSource } from "./transport/local-credential-source.js"
 export {
   HostedSignIn,
   HostedSignInError,
@@ -488,6 +476,9 @@ export type {
   McpServersWriteResult,
 } from "./generated/product.js"
 export { CallFailed, Refusal } from "./application/call-errors.js"
+export { following, type Following, type FollowOptions } from "./application/following.js"
+export type { FollowHeard, FollowLink, LinkHeard } from "./ports/follow-link.js"
+export type { FollowState, Taken } from "./domain/model/follow.js"
 export { isRefusal } from "./application/product-refusal.js"
 export type { Applied, CallFailure } from "./domain/model/call.js"
 export type { CallOptions, Requester } from "./ports/requester.js"
@@ -853,11 +844,6 @@ export { type ShareApi, shareRefusal } from "./presentation/share-api.js"
 export { type OrgApi, orgRefusal, orgLinkRefusal } from "./presentation/org-api.js"
 export { type EnterpriseApi, enterpriseRefusal } from "./presentation/enterprise-api.js"
 export { type GuestApi, guestDialRefusal } from "./presentation/guest-api.js"
-export {
-  guestReaches,
-  guestReachPorts,
-  type GuestReachOptions,
-} from "./presentation/guest-reach.js"
 export {
   GuestReaches,
   guestReachOutcome,

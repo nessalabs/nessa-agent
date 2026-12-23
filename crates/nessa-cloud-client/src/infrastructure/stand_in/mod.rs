@@ -1,4 +1,5 @@
 mod faults;
+mod lines;
 mod service;
 mod sign_in;
 

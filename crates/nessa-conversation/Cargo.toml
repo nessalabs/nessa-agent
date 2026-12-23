@@ -42,6 +42,7 @@ nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-vault = { path = "../nessa-vault" }
 async-trait = "0.1"
 base64 = "0.22"
+jsonschema = { version = "0.60.2", default-features = false }
 getrandom = "0.3"
 futures-util = "0.3"
 minisign-verify = "0.2"

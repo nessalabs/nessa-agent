@@ -76,7 +76,7 @@ past filtered facts. Cursors are opaque and belong to this conversation and stre
 incarnation; preserve them unchanged. A subscription opens no agent. Each iterator
 retains at most 16 batches while waiting for its single async consumer. All unanswered
 opens on a connection share a separate 16-batch buffer and an identity bound derived
-from the published conversation/list target limits plus the single agent catalogue.
+from the published limits of conversation, list, issue and artifact targets.
 Early semantic frames are validated before retention. An invalid early frame or
 buffer overflow ends every affected open explicitly and closes each actual handle
 when its reply arrives; an unanswered open cannot yet attribute unknown identities.
@@ -119,8 +119,13 @@ The linked tests force each ordering using controlled callbacks or requests.
 ## Connect
 
 Initialize local access and provision the surface using the repository's
-[local-auth guide](../../docs/guides/local-auth.md). Node automatically loads its
-assigned private `auth/surfaces/<client.id>.token` when `auth` is omitted. The desktop
+[local-auth guide](../../docs/guides/local-auth.md). In Node, import from
+`@nessa/client/node`: its `NessaClient` loads the assigned private
+`auth/surfaces/<client.id>.token` when `auth` is omitted, and finds the local
+gateway when `url` is. Pass your own `credentialSource` or `endpointSource` to
+replace either. `@nessa/client` itself reads no files and runs in any host.
+A plugin's own server is already given the Node client under the name
+`@nessa/client`. The desktop
 panel uses injected native endpoint and credential sources. Before loading a
 credential, both hosts read the stage and instance's private
 `logs/gateway-endpoint.json` publication and require its process identity to agree
@@ -151,7 +156,7 @@ handle-relative storage adapter.
 import {
   NessaClient, NessaClientConfig, ConnectionProfile,
   ClientRole, SurfaceKind, ClientPlatform, Stage,
-} from "@nessa/client"
+} from "@nessa/client/node"
 
 async function run() {
   const client = await NessaClient.connect({
@@ -240,7 +245,7 @@ The module map is `src/presentation/conversation-read-tools.ts` (descriptors,
 argument boundary and dispatch), `src/protocol/conversation-validate.ts` (published
 conversation UUID rule), and `src/presentation/conversation-api.ts` (existing typed
 API). Synthetic boundary tests live alongside the adapter;
-`src/composition/conversation-read-tools.test.ts` exercises the authenticated socket
+`src/entrances/conversation-read-tools.test.ts` exercises the authenticated socket
 composition. Package and presentation entry points export the optional factory.
 
 ## In a plugin's page
@@ -328,7 +333,7 @@ pushes nothing to a plugin's session. Read
 again to see what changed. `stopThread` needs an `executionId` in a page, because
 finding the running turn uses `conversation.peek`, which no plugin may call yet.
 
-`src/composition/page.test.ts` checks these orderings:
+`src/entrances/page-client.test.ts` checks these orderings:
 
 | Ordering | Result |
 | --- | --- |
@@ -774,8 +779,8 @@ pnpm client:docs:check
 The first command exports a standalone, searchable HTML reference to
 `docs/generated/client-api/index.html`. Copy or zip that entire directory to share
 it or host it as static files. The second exports TypeDoc's machine-readable API
-model to `docs/generated/client-api.json`. Both commands regenerate protocol declarations first, then generate documentation from the public
-entry point and JSDoc, using `typedoc.client.json`; generated output is ignored by
+model to `docs/generated/client-api.json`. Both commands regenerate protocol declarations first, then generate documentation from the package and
+Node entry points and JSDoc, using `typedoc.client.json`; generated output is ignored by
 git. No hosted service is required. Regenerate after SDK changes.
 
 Maintain explanations alongside the implementation: JSDoc on SDK classes, methods,

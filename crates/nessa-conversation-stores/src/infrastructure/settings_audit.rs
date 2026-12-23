@@ -3,7 +3,7 @@
 //! record, named by its operation and step, written once and synced, as the
 //! approval-mode audit beside it is. A change's records share its operation
 //! id; between changes the only order is `observedAtMs`, on the wall clock.
-use super::mode_audit::write_once;
+use super::mode_audit::write_telling;
 use crate::application::{
     ConversationError, ConversationFuture, HomeAt, SettingsAudit, SettingsAuditRecord,
     SettingsChange, SettingsOutcome,
@@ -11,6 +11,7 @@ use crate::application::{
 use crate::domain::ReplyStyle;
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::create_directory;
+use nessa_telemetry::Fact;
 use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Arc};
 
@@ -148,6 +149,30 @@ pub fn stored(record: &SettingsAuditRecord) -> Value {
     })
 }
 
+fn fact(record: &SettingsAuditRecord) -> Fact {
+    let name = match record.outcome {
+        SettingsOutcome::Requested => "settings.change_requested",
+        SettingsOutcome::Applied { changed: true, .. } => "settings.changed",
+        SettingsOutcome::Applied { changed: false, .. } => "settings.unchanged",
+        SettingsOutcome::Failed => "settings.change_failed",
+    };
+    let (setting, channel) = match &record.change {
+        SettingsChange::AppUntrust { .. } => ("app_untrust", None),
+        SettingsChange::ChannelCoordinator { channel, .. } => {
+            ("channel_coordinator", Some(channel))
+        }
+        SettingsChange::ChannelDefaults { channel, .. } => ("channel_defaults", Some(channel)),
+        SettingsChange::ReplyStyle { channel, .. } => ("reply_style", channel.as_ref()),
+        SettingsChange::ChannelMade { channel, .. } => ("channel_made", Some(channel)),
+        SettingsChange::ChannelFolderCopied { channel } => ("channel_folder_copied", Some(channel)),
+        SettingsChange::ChannelHome { channel, .. } => ("channel_home", Some(channel)),
+    };
+    Fact::new(name)
+        .word("setting", setting)
+        .id_some("channel", channel.map(|channel| channel.as_str()))
+        .id("request", &record.operation_id)
+}
+
 impl SettingsAudit for DurableSettingsAudit {
     fn record(&self, record: SettingsAuditRecord) -> ConversationFuture<'_, ()> {
         let mut value = stored(&record);
@@ -161,7 +186,8 @@ impl SettingsAudit for DurableSettingsAudit {
             // When this adapter observed the step, not when the change took effect.
             fields.insert("observedAtMs".into(), json!(self.clock.unix_milliseconds()));
         }
-        Box::pin(write_once(self.directory.clone(), id, value))
+        let fact = fact(&record);
+        Box::pin(write_telling(self.directory.clone(), id, value, fact))
     }
 }
 

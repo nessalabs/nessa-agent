@@ -68,8 +68,8 @@ absolute instant.
 
 `leaves_work_owed` is false for every `UsageLimitReached`. That stops the
 failed turn itself, and only when its saved result is that error. A turn the
-runner stopped behind it has no result of its own, so `failure_owed` would
-still resume it and spend a prompt on the same window. The resumption scan
+runner stopped behind it has no result of its own, so by itself it would
+still be resumed and spend a prompt on the same window. `nessa-agent-core`
 is the one owner of that decision: when the newest turn that actually ran
 ended in a blocking usage limit, a later `RunnerStopped` turn is not owed.
 A restart cut-off (`Interrupted` / `Suspended`) whose result is not yet that

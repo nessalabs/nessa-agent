@@ -17,7 +17,7 @@ are already implemented.
 
 [examples/outside](examples/outside) is a Cargo project of its own, outside the
 workspace. It uses nessa-sdk the way somebody else would: by path, with none of
-our other crates and no feature. `just outside-example` builds it from nothing,
+our other crates and the features a plain dependency turns on. `just outside-example` builds it from nothing,
 runs it twice on one records folder, and prints how many crates were built and how
 long that took. CI does the same for every change that reaches nessa-sdk. It takes
 its versions from the workspace's `Cargo.lock`, so it keeps no lock file.
@@ -26,6 +26,22 @@ Today it opens saved sessions and shows that a session has one owner at a time. 
 can't start an agent yet: a model is made from an `AgentRegistry`, which only
 nessa-types has. The [agent API plan](../../design/features/agents/agent-api.md)
 closes that gap with EMBED-011, and the example then holds a conversation.
+
+## Cargo features
+
+The rules and the engine are always there. Each adapter is a feature of its own.
+All three are on unless you say `default-features = false`.
+
+| Feature | Brings |
+| --- | --- |
+| `acp` | Agent programs over the Agent Client Protocol: `infrastructure::acp`, `infrastructure::harness_process` and `infrastructure::workspace_paths`. |
+| `mcp` | The MCP client: `infrastructure::mcp`. |
+| `sessions` | Saved sessions in SQLite files or in memory: `infrastructure::session_storage`. |
+| `postgres` | Saved sessions in Postgres. Turns on `sessions`. |
+
+`test-support` is for our own tests. A store of your own implements the engine's
+traits and needs none of these. `pnpm sdk:features:check` compiles the crate with
+none, with each alone, and the examples that need none.
 
 ## Model data
 
@@ -206,6 +222,7 @@ nessa-sdk ──▶ nessa-acp ───────────┐
     ├───────▶ nessa-mcp-client ────┤
     ├───────▶ nessa-session-store ─┼──▶ nessa-agent-engine ──▶ nessa-agent-domain
     └──────────────────────────────┘
+nessa-mcp-client ──▶ nessa-mcp-protocol ──▶ nessa-agent-domain
 ```
 
 Arrows mean "depends on". No adapter depends on another. What two of them need

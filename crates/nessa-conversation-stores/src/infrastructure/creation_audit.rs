@@ -1,10 +1,12 @@
 //! Durable conversation-creation evidence, committed before creation is acknowledged.
 use super::audit_diagnostics::{observe_io, unavailable};
+use super::evidence_record::told_id;
 use crate::application::{
     ConversationCreationAudit, ConversationCreationAuditRecord, ConversationCreationCause,
     ConversationError, ConversationFuture, ConversationOwnershipState,
 };
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
+use nessa_telemetry::{Fact, Run};
 use serde_json::json;
 use std::{
     io::{Read, Write},
@@ -53,8 +55,9 @@ impl ConversationCreationAudit for DurableConversationCreationAudit {
             "observedAtMs": record.observed_at_ms,
         });
         let directory = self.directory.clone();
+        let fact = fact(&record);
         Box::pin(async move {
-            nessa_telemetry::blocking(move || {
+            let new = nessa_telemetry::blocking(move || {
                 let _span = tracing::error_span!("creation_audit", record_id = %id).entered();
                 let destination = directory.join(format!("{id}.json"));
                 if initial {
@@ -80,10 +83,13 @@ impl ConversationCreationAudit for DurableConversationCreationAudit {
                             if stored != expected {
                                 return Err(failure("existing_record_mismatch"));
                             }
-                            return creation_io("sync_directory", sync_directory(&directory));
+                            creation_io("sync_directory", sync_directory(&directory))?;
+                            return Ok(false);
                         }
                         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                        Err(error) => return creation_io("open_existing", Err(error)),
+                        Err(error) => {
+                            return creation_io("open_existing", Err(error)).map(|()| false)
+                        }
                     }
                 }
                 let mut file = creation_io("create_temp", PrivateTempFile::new_in(&directory))?;
@@ -91,10 +97,15 @@ impl ConversationCreationAudit for DurableConversationCreationAudit {
                 creation_io("write_newline", file.as_file_mut().write_all(b"\n"))?;
                 creation_io("sync_file", file.as_file().sync_all())?;
                 creation_io("persist", file.persist(&destination))?;
-                creation_io("sync_directory", sync_directory(&directory))
+                creation_io("sync_directory", sync_directory(&directory))?;
+                Ok(true)
             })
             .await
-            .map_err(|_| failure("worker"))?
+            .map_err(|_| failure("worker"))??;
+            if new {
+                Run::here().raise(fact);
+            }
+            Ok(())
         })
     }
 }
@@ -115,6 +126,16 @@ fn encoding_failure(error: serde_json::Error) -> ConversationError {
     } else {
         failure("encode")
     }
+}
+
+fn fact(record: &ConversationCreationAuditRecord) -> Fact {
+    let name = match record.cause {
+        ConversationCreationCause::CallerRequested => "conversation.created",
+        ConversationCreationCause::IdempotentReopen => "conversation.reopened",
+    };
+    Fact::new(name)
+        .id("conversation", &record.conversation_id.to_string())
+        .id("request", &told_id(&record.correlation_id))
 }
 
 fn ownership(value: ConversationOwnershipState) -> &'static str {
@@ -156,6 +177,34 @@ mod tests {
             requested_at_ms: 100,
             observed_at_ms,
         }
+    }
+
+    #[tokio::test]
+    async fn spec_devrun_010_a_conversation_is_told_as_made_once_and_as_opened_again_each_time() {
+        let root = tempfile::tempdir().unwrap();
+        let audit = DurableConversationCreationAudit::new(root.path().join("creation")).unwrap();
+        let reopened = ConversationCreationAuditRecord {
+            before: ConversationOwnershipState::Owned,
+            cause: ConversationCreationCause::IdempotentReopen,
+            correlation_id: "create-2".into(),
+            ..creation(130)
+        };
+
+        let told = crate::told_facts::told_in(async {
+            audit.record(creation(110)).await.unwrap();
+            audit.record(creation(120)).await.unwrap();
+            audit.record(reopened).await.unwrap();
+        })
+        .await;
+
+        let conversation = "conversation=00000000-0000-4000-8000-000000000001";
+        assert_eq!(
+            told,
+            [
+                format!("conversation.created {conversation} request=create-1"),
+                format!("conversation.reopened {conversation} request=create-2"),
+            ]
+        );
     }
 
     #[tokio::test]

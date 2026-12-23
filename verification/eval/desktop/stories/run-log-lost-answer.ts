@@ -24,6 +24,7 @@ type Line = {
   readonly event: string
   readonly part?: string
   readonly step?: string
+  readonly details?: { readonly conversation?: string }
   readonly before?: readonly (readonly [number, string])[]
 }
 
@@ -106,6 +107,33 @@ export default story(
       assert.equal(failed?.step, "POST /pages/*/switch")
       const before = failed?.before?.map(([, step]) => step) ?? []
       assert.ok(before.includes("nessa-pages POST /pages"), before.join())
+
+      await client.conversation.delete(chat)
+      const told = await waitFor(
+        () =>
+          readFileSync(path, "utf8")
+            .trimEnd()
+            .split("\n")
+            .map((line) => JSON.parse(line) as Line)
+            .filter(({ details }) => details?.conversation === chat),
+        (found) => found.some(({ event }) => event === "conversation.deleted"),
+        abort,
+        "the end of the chat to be in the records",
+      )
+      const events = told.map(({ event }) => event)
+      assert.ok(events.includes("conversation.agent_started"), events.join())
+      const by = (event: string) =>
+        told.filter((line) => line.event === event).map((line) => line.by)
+      assert.deepEqual(by("conversation.created"), ["conversation.create"])
+      assert.deepEqual(by("conversation.deleted"), ["conversation.delete"])
+      assert.deepEqual(by("turn.admitted"), ["turn", "turn"])
+      assert.deepEqual(by("turn.requested"), ["conversation.send", "conversation.send"])
+      const asked = told.filter(({ event }) => event === "turn.admitted")
+      const done = told.filter(({ event }) => event === "turn.finished")
+      assert.deepEqual(
+        done.map(({ run }) => run),
+        asked.map(({ run }) => run),
+      )
 
       await owner.agents.setNativeHooks("codex", false, "own-hooks-off")
       const hooks = await waitFor(

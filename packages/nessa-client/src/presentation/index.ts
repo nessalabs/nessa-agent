@@ -17,7 +17,7 @@
  * conversation-read-tools.test.ts checks that boundary with substituted APIs.
  * ```
  */
-export { NessaClient } from "./nessa-client.js"
+export { GatewayClient } from "./gateway-client.js"
 export type { AuthApi } from "./auth-api.js"
 export type {
   CredentialApi,
@@ -77,7 +77,6 @@ export {
   type SubscriptionGate,
 } from "./subscription-gate.js"
 export type {
-  AgentsSubscriptionHandlers,
   ArtifactSubscription,
   ArtifactSubscriptionHandlers,
   ListSubscriptionHandlers,

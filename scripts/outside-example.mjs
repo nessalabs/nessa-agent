@@ -30,13 +30,23 @@ export function outsiderFailures({ packages, resolve }) {
     failures.push(
       `${EXAMPLE}/Cargo.toml: it does not name ${PUBLIC}, so it shows nothing`,
     )
-  const features = resolve.nodes
-    .filter((node) => byId.get(node.id).name === PUBLIC)
-    .flatMap((node) => node.features)
-    .filter((feature) => feature !== "default")
+  const sdk = resolve.nodes.filter((node) => byId.get(node.id).name === PUBLIC)
+  if (
+    sdk.some(
+      ({ id, features }) =>
+        byId.get(id).features?.default && !features.includes("default"),
+    )
+  )
+    failures.push(
+      `${EXAMPLE}/Cargo.toml: it turns off the default features of ${PUBLIC}. The example shows what a plain dependency gives`,
+    )
+  const features = sdk.flatMap((node) => {
+    const usual = byId.get(node.id).features?.default ?? []
+    return node.features.filter((name) => name !== "default" && !usual.includes(name))
+  })
   if (features.length > 0)
     failures.push(
-      `${EXAMPLE}/Cargo.toml: it turns on ${features.join(", ")} of ${PUBLIC}. The example shows what works without features`,
+      `${EXAMPLE}/Cargo.toml: it turns on ${features.join(", ")} of ${PUBLIC}. The example shows what a plain dependency gives`,
     )
   return failures
 }

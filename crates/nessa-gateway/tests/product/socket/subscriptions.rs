@@ -20,7 +20,7 @@ use conversation_support::{
     RecordingModeExecutionAudit, TestClock, DELETION_BUDGETS,
 };
 use nessa_protocol::product::generated::{
-    AgentsListResult, AgentsListed, MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_SHARE_PAGE,
+    AgentsListResult, MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_SHARE_PAGE,
     SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
 };
 use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
@@ -51,6 +51,9 @@ mod provider_probe;
 
 #[path = "subscriptions/guests.rs"]
 mod guests;
+
+#[path = "following/agents.rs"]
+mod following_agents;
 
 /// A socket whose writes the test can hold: while the gate is shut, a flush
 /// does not finish, so the connection's one writer is stuck on that frame.
@@ -1384,6 +1387,26 @@ async fn no_frame_follows_an_unsubscribe_reply() {
     let (again, _) = client.reply("again").await;
     assert_eq!(again["error"]["code"], "unknown_subscription");
     assert_eq!(again["error"]["applied"], "no");
+    client.close().await;
+}
+
+#[tokio::test]
+async fn each_unsubscribe_stops_only_its_own_kind() {
+    let fixture = SubscriptionFixture::new().await;
+    let mut client = fixture.connect();
+    let id = client.subscribe("subscribe", &fixture.id).await;
+    client.next().await;
+    for (method, stops) in [
+        ("issue.unsubscribe", false),
+        ("conversation.unsubscribe", true),
+    ] {
+        client.send(method, method, json!({"subscriptionId": id}));
+        let (reply, _) = client.reply(method).await;
+        assert_eq!(reply["ok"], stops, "{reply}");
+        if !stops {
+            assert_eq!(reply["error"]["code"], "unknown_subscription", "{reply}");
+        }
+    }
     client.close().await;
 }
 
@@ -4975,384 +4998,6 @@ async fn retained_stopping_publication_refuses_wire_and_subscription_until_clean
         client.close().await;
         fixture.service.shutdown().await.unwrap();
     }
-}
-
-/// A gateway with a native hooks choice the test switches, the agent
-/// catalog's one change source (each command moves its count, whatever it
-/// changed). Composed beside a conversation service, so the conversation
-/// catalogue's head and list can be watched not to move.
-struct CatalogFixture {
-    inner: SubscriptionFixture,
-    hooks: Arc<crate::agents::infrastructure::NativeHooksPreferences>,
-    _hooks_directory: TempDir,
-}
-
-impl CatalogFixture {
-    async fn new() -> Self {
-        let mut inner = SubscriptionFixture::new().await;
-        let hooks_directory = tempfile::tempdir().unwrap();
-        let hooks = crate::agents::infrastructure::NativeHooksPreferences::open(
-            hooks_directory.path().join("hooks"),
-            Arc::new(TestClock),
-        )
-        .unwrap();
-        inner.state = inner.state.clone().with_native_hooks(hooks.clone());
-        let fixture = Self {
-            inner,
-            hooks,
-            _hooks_directory: hooks_directory,
-        };
-        fixture.change(false, "fixture-off").await;
-        fixture
-    }
-
-    /// Claude's native hooks switched on or off, by one command.
-    async fn switch(&self, on: bool) {
-        self.change(on, &format!("request-{on}")).await;
-    }
-
-    async fn change(&self, on: bool, request_id: &str) {
-        self.hooks
-            .set(crate::agents::application::NativeHooksChange {
-                agent: crate::agents::application::NativeHooksAgent::named("claude").unwrap(),
-                enabled: on,
-                request_id: request_id.to_owned(),
-                organization_id: "organization".into(),
-                principal_id: "principal".into(),
-                surface_id: "surface".into(),
-                caller_kind: "user".into(),
-            })
-            .await
-            .unwrap();
-    }
-
-    fn connect(&self) -> Client {
-        self.inner.connect()
-    }
-
-    /// Subscribe to the agent catalog; its id and its first frame.
-    async fn subscribe(&self, client: &mut Client, request: &str) -> (String, Value) {
-        client.send(request, "agents.subscribe", json!({}));
-        let (reply, before) = client.reply(request).await;
-        assert_eq!(reply["ok"], true, "{reply}");
-        let id = reply["payload"]["subscriptionId"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        assert!(
-            before
-                .iter()
-                .all(|frame| frame["payload"]["subscriptionId"] != id.as_str()),
-            "nothing of it before the reply: {before:?}"
-        );
-        let first = client.until(&id, |_| true).await.remove(0);
-        (id, first)
-    }
-}
-
-/// Claude's native hooks choice as a catalog frame names it.
-fn claude_hooks(frame: &Value) -> String {
-    assert_eq!(frame["event"], "agents.listed", "{frame}");
-    frame["payload"]["catalog"]["nativeHooks"]["claude"]
-        .as_str()
-        .unwrap()
-        .to_owned()
-}
-
-/// Rows AC1 and AC2 (`docs/design/record-subscriptions.md`): the catalog is
-/// sent after the reply, then again each time the native hooks choice
-/// changes, the same catalog `agents.list` answers then; a command that
-/// leaves it as it was sends nothing.
-#[tokio::test]
-async fn the_agent_catalog_is_sent_again_only_when_it_changes() {
-    let fixture = CatalogFixture::new().await;
-    let mut client = fixture.connect();
-    let (id, first) = fixture.subscribe(&mut client, "agents").await;
-    assert_eq!(claude_hooks(&first), "off");
-    fixture.switch(true).await;
-    let on = client.until(&id, |_| true).await.remove(0);
-    assert_eq!(claude_hooks(&on), "on");
-    let read = fixture.inner.call("agents.list", json!({})).await;
-    assert_eq!(read["payload"], on["payload"]["catalog"]);
-    // The same choice again moves the count and changes nothing.
-    fixture.switch(true).await;
-    client.quiet(&id).await;
-    fixture.switch(false).await;
-    let off = client.until(&id, |_| true).await.remove(0);
-    assert_eq!(claude_hooks(&off), "off");
-    client.close().await;
-}
-
-/// Row E1: `session.challenge` is the socket's event 1, and every event
-/// after it, a waiting-review snapshot or a subscription frame alike, takes
-/// the next number of the socket's one numbering in the order the writer
-/// sends it, so one socket never repeats a number.
-#[tokio::test]
-async fn review_snapshots_and_subscription_frames_continue_one_socket_numbering() {
-    let fixture = SubscriptionFixture::new().await;
-    let (_rules, board) = open_rules();
-    let mut client = connect(
-        fixture.state.clone().with_permission_rules(board.clone()),
-        &fixture.session,
-    );
-    let snapshot = client.next().await;
-    assert_eq!(
-        snapshot["event"],
-        product_event::PERMISSION_REVIEW_WAITING,
-        "{snapshot}"
-    );
-    assert_eq!(snapshot["seq"], CHALLENGE_EVENT_SEQUENCE + 1, "{snapshot}");
-    client.send("agents", "agents.subscribe", json!({}));
-    let (reply, before) = client.reply("agents").await;
-    assert_eq!(reply["ok"], true, "{reply}");
-    assert!(before.is_empty(), "{before:?}");
-    let id = reply["payload"]["subscriptionId"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let catalog = client.until(&id, |_| true).await.remove(0);
-    assert_eq!(catalog["seq"], CHALLENGE_EVENT_SEQUENCE + 2, "{catalog}");
-    // A change of the waiting set is the next event after the frame.
-    board.waiting(&ReviewNotice {
-        conversation_id: fixture.id.to_string(),
-        execution_id: ExecutionId::new("turn").unwrap(),
-        permission_id: PermissionId::new("waiting").unwrap(),
-        tool: "Bash".into(),
-    });
-    let changed = client.next().await;
-    assert_eq!(
-        changed["event"],
-        product_event::PERMISSION_REVIEW_WAITING,
-        "{changed}"
-    );
-    assert_eq!(changed["seq"], CHALLENGE_EVENT_SEQUENCE + 3, "{changed}");
-    client.close().await;
-}
-
-/// Row AC1 on a gateway with no native hooks choice: nothing changes its
-/// catalog after startup, so the first frame is the only one, and the
-/// subscription stays open until stopped.
-#[tokio::test]
-async fn a_gateway_with_no_hooks_choice_sends_its_catalog_once() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    client.send("agents", "agents.subscribe", json!({}));
-    let (reply, _) = client.reply("agents").await;
-    let id = reply["payload"]["subscriptionId"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let first = client.until(&id, |_| true).await.remove(0);
-    assert_eq!(first["event"], "agents.listed", "{first}");
-    client.quiet(&id).await;
-    client.send("stop", "agents.unsubscribe", json!({"subscriptionId": id}));
-    assert_eq!(client.reply("stop").await.0["ok"], true);
-    client.close().await;
-}
-
-/// Rows S8 and AC3 exercise their shared subscription loop. Durable view
-/// replay/cursors stay covered by S7; no physical I/O races the delivery
-/// deadline while this test holds the writer (#935).
-#[tokio::test]
-async fn changes_while_a_catalog_frame_waits_collapse_into_one_frame() {
-    let fixture = CatalogFixture::new().await;
-    let mut client = fixture.connect();
-    let (id, _) = fixture.subscribe(&mut client, "agents").await;
-    // All real fixture/authentication/storage setup is complete. The held
-    // phase holds the actual in-memory socket's writer.
-    tokio::time::pause();
-    fixture.inner.stall(&mut client).await;
-    fixture.switch(true).await;
-    // With the clock paused, a sleep ends only once every task is idle: the
-    // shared loop has read the changed catalog and offers its frame to the
-    // held writer, so the commands after it overlap an actual pending offer.
-    tokio::time::sleep(Duration::from_millis(1)).await;
-    for on in [false, true, false, true, false] {
-        fixture.switch(on).await;
-    }
-    client.gate.open();
-    let frames = client
-        .until(&id, |frame| claude_hooks(frame) == "off")
-        .await;
-    assert_eq!(frames.len(), 2, "the held frame and one latest frame: {frames:?}");
-    assert_eq!(claude_hooks(&frames[0]), "on");
-    tokio::time::resume();
-    client.quiet(&id).await;
-    client.close().await;
-}
-
-/// Row AC4 (row H9's fact kept apart): a catalog change moves neither the
-/// conversation catalogue's head nor its list.
-#[tokio::test]
-async fn an_agent_catalog_change_never_moves_the_conversation_catalogue() {
-    let fixture = CatalogFixture::new().await;
-    let owner = caller(&fixture.inner.session, String::new());
-    let head = || async {
-        use crate::conversation::application::ConversationCatalogue;
-        fixture
-            .inner
-            .metadata
-            .head(
-                &owner.owner(),
-                &crate::conversation::application::Reader::Owner,
-            )
-            .await
-            .unwrap()
-            .revision
-    };
-    let before = head().await;
-    let mut client = fixture.connect();
-    client.send("list", "conversation.subscribeList", json!({}));
-    let (reply, _) = client.reply("list").await;
-    let list = reply["payload"]["subscriptionId"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    client.until(&list, |_| true).await;
-    let (agents, _) = fixture.subscribe(&mut client, "agents").await;
-    fixture.switch(true).await;
-    client
-        .until(&agents, |frame| claude_hooks(frame) == "on")
-        .await;
-    fixture.switch(false).await;
-    client
-        .until(&agents, |frame| claude_hooks(frame) == "off")
-        .await;
-    client.quiet(&list).await;
-    assert_eq!(head().await, before);
-    client.close().await;
-}
-
-/// Row AC5: the agent catalog is one target, so a connection follows it
-/// once; what the subscription held goes with its socket.
-#[tokio::test]
-async fn a_second_agent_catalog_subscription_is_a_duplicate() {
-    let fixture = CatalogFixture::new().await;
-    // What the gateway's own state holds; the socket's copies of that state
-    // and the subscription's wake source are counted on top while it is open.
-    let held = fixture.hooks.readers();
-    let mut client = fixture.connect();
-    fixture.subscribe(&mut client, "agents").await;
-    client.send("again", "agents.subscribe", json!({}));
-    let (reply, _) = client.reply("again").await;
-    assert_eq!(reply["error"]["code"], "subscription_duplicate", "{reply}");
-    assert_eq!(reply["error"]["applied"], "no");
-    client.close().await;
-    timeout(EXPECTED, async {
-        while fixture.hooks.readers() != held {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("the subscription's wake source goes with its socket");
-}
-
-/// Row AC6: following the agent catalog asks what `agents.list` asks, the
-/// gateway's read grant, and nothing a paired reader's credential holds; a
-/// grant lost while it is followed ends it before its next read.
-#[tokio::test]
-async fn following_the_agent_catalog_is_admitted_as_reading_it_is() {
-    let fixture = CatalogFixture::new().await;
-    for (actions, allowed) in [
-        (&["server.read"][..], true),
-        (&["conversation.write"][..], false),
-        // What a paired reader's credential holds.
-        (&["conversation.read"][..], false),
-    ] {
-        grants(&fixture.inner.authority, actions);
-        let read = fixture.inner.call("agents.list", json!({})).await;
-        let mut client = fixture.connect();
-        client.send("agents", "agents.subscribe", json!({}));
-        let (reply, _) = client.reply("agents").await;
-        assert_eq!(read["ok"], allowed, "{actions:?} {read}");
-        assert_eq!(reply["ok"], allowed, "{actions:?} {reply}");
-        if !allowed {
-            assert_eq!(read["error"]["code"], "forbidden");
-            assert_eq!(reply["error"]["code"], "forbidden");
-        }
-        client.close().await;
-    }
-    grants(&fixture.inner.authority, &["server.read"]);
-    let mut client = fixture.connect();
-    let (id, _) = fixture.subscribe(&mut client, "agents").await;
-    grants(&fixture.inner.authority, &["conversation.write"]);
-    fixture.switch(true).await;
-    let ended = client.until(&id, |_| true).await.remove(0);
-    assert_eq!(ended["event"], "conversation.subscriptionEnded", "{ended}");
-    assert_eq!(ended["payload"]["reason"], "refused");
-    assert_eq!(ended["payload"]["code"], "forbidden");
-    client.close().await;
-}
-
-/// Row AC7: `agents.unsubscribe` stops the catalog's subscription, asking
-/// the same grant, and nothing of it follows the reply; each unsubscribe
-/// stops only what the subscribe beside it made.
-#[tokio::test]
-async fn each_unsubscribe_stops_only_its_own_kind() {
-    let fixture = CatalogFixture::new().await;
-    let mut client = fixture.connect();
-    let (agents, _) = fixture.subscribe(&mut client, "agents").await;
-    client.send("list", "conversation.subscribeList", json!({}));
-    let (reply, _) = client.reply("list").await;
-    let list = reply["payload"]["subscriptionId"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    for (method, id) in [
-        ("conversation.unsubscribe", &agents),
-        ("agents.unsubscribe", &list),
-    ] {
-        client.send("wrong", method, json!({"subscriptionId": id}));
-        let (reply, _) = client.reply("wrong").await;
-        assert_eq!(reply["error"]["code"], "unknown_subscription", "{method}");
-    }
-    // A credential that may read the catalog and write nothing stops it.
-    grants(&fixture.inner.authority, &["server.read"]);
-    client.send(
-        "stop",
-        "agents.unsubscribe",
-        json!({"subscriptionId": agents}),
-    );
-    let (reply, _) = client.reply("stop").await;
-    assert_eq!(
-        reply["payload"]["subscriptionId"],
-        agents.as_str(),
-        "{reply}"
-    );
-    fixture.switch(true).await;
-    client.quiet(&agents).await;
-    client.close().await;
-}
-
-/// Row AC1: a catalog frame is the generated `AgentsListed`.
-#[tokio::test]
-async fn an_agent_catalog_frame_is_the_generated_shape() {
-    let fixture = CatalogFixture::new().await;
-    let mut client = fixture.connect();
-    let (id, first) = fixture.subscribe(&mut client, "agents").await;
-    let frame: AgentsListed = serde_json::from_value(first["payload"].clone()).unwrap();
-    assert_eq!(frame.subscription_id, id);
-    assert_eq!(
-        serde_json::to_value(&frame.catalog).unwrap(),
-        first["payload"]["catalog"]
-    );
-    client.close().await;
-}
-
-/// Row AC9: a native hooks command sends the catalog again, with the choice
-/// `agents.list` answers then.
-#[tokio::test]
-async fn the_agent_catalog_is_sent_again_when_the_hooks_choice_changes() {
-    let fixture = CatalogFixture::new().await;
-    let mut client = fixture.connect();
-    let (id, first) = fixture.subscribe(&mut client, "agents").await;
-    assert_eq!(first["payload"]["catalog"]["nativeHooks"]["claude"], "off");
-    fixture.switch(true).await;
-    let changed = client.until(&id, |_| true).await.remove(0);
-    assert_eq!(changed["payload"]["catalog"]["nativeHooks"]["claude"], "on");
-    let read = fixture.inner.call("agents.list", json!({})).await;
-    assert_eq!(read["payload"], changed["payload"]["catalog"]);
-    client.close().await;
 }
 
 /// `conversation.message` params leaving `text` for the next turn.

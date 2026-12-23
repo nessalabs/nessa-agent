@@ -113,7 +113,11 @@ test("the issue feed and the agent catalogue have one owner per window", () => {
     streamOwnerViolations("src/panel/adapters/issues.ts", issues).join("\n"),
     /issue feed, which no module of this window opens yet/,
   )
-  for (const code of ["now.subscriptions.agents(h)", "await c.agents.list()"])
+  for (const code of [
+    "c?.agents.follow({ signal })",
+    'call("agents.follow")',
+    "await c.agents.list()",
+  ])
     assert.match(
       streamOwnerViolations("src/desktop/models/agents.ts", code).join("\n"),
       /agent catalogue, which src\/desktop\/workspace\/adapters\/gateway\/gateway-source\.ts already owns/,
@@ -167,7 +171,7 @@ test("store subscriptions and code outside src are not gateway streams", () => {
     ["src/desktop/voice/adapters/calls.ts", "for (const s of this.subscriptions) s()"],
     ["src/desktop/voice/adapters/calls.ts", "return this.subscriptions\n"],
     [
-      "packages/nessa-client/src/presentation/nessa-client.ts",
+      "packages/nessa-client/src/presentation/gateway-client.ts",
       "openThreadSubscription(s, id)",
     ],
   ])

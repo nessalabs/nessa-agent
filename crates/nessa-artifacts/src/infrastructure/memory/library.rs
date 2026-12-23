@@ -5,7 +5,7 @@ use crate::application::{
 };
 use crate::domain::{FoldedName, Refusal};
 use nessa_agent_engine::agent_execution::sessions::ArtifactId;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use std::collections::{HashMap, HashSet};
 
 impl State {

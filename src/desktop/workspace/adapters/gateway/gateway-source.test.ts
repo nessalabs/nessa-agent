@@ -306,7 +306,6 @@ describe("the index and the list subscription", () => {
 
   it("L15: rows in many channels read the channels once on load", async () => {
     const { gateway, source, updates, follow } = started()
-    follow()
     for (const name of ["one", "two", "three"])
       await gateway.client.channels.create({
         requestId: name,
@@ -317,6 +316,7 @@ describe("the index and the list subscription", () => {
     gateway.channels.forEach(({ channel }, at) =>
       gateway.rows.set(`c${at}`, { ...row(`c${at}`), channelId: channel.channelId }),
     )
+    follow()
     const index = await source.index()
     expect(index.sessions).toHaveLength(3)
     expect(gateway.count("listChannels")).toBe(1)
@@ -704,14 +704,14 @@ describe("the index and the list subscription", () => {
     expect(gateway.count("subscribeList")).toBe(1)
   })
 
-  it("D1: a listener opens one list subscription and one agents subscription, and nothing is asked on a timer", async () => {
+  it("D1: a listener opens one list subscription and one follow of the agents, and nothing is asked on a timer", async () => {
     const { gateway, follow, advance } = started()
     gateway.rows.set(conversationA, row(conversationA))
     follow()
     await advance(timing.callMs * 3)
-    expect(gateway.calls.map((call) => call.method)).toEqual([
+    expect(gateway.calls.map((call) => call.method).sort()).toEqual([
+      "followAgents",
       "subscribeList",
-      "subscribeAgents",
     ])
   })
 
@@ -1795,8 +1795,9 @@ describe("conversations", () => {
     listHeld.resolve()
     viewHeld.resolve()
     await flush()
-    expect(gateway.count("unsubscribe")).toBe(3)
-    expect(gateway.count("subscribeAgents")).toBe(2)
+    expect(gateway.count("unsubscribe")).toBe(2)
+    expect(gateway.count("followAgents")).toBe(2)
+    expect(gateway.followedAgents()).toBe(1)
     expect(gateway.count("subscribeList")).toBe(2)
     expect(subscribesOf(gateway, conversationA)).toHaveLength(2)
     expect(gateway.live("list")).toBe(1)
@@ -2872,18 +2873,27 @@ describe("CATALOG-020: the models the gateway lists, followed", () => {
     expect(claudeModels(heard)).toContain("claude-held")
   })
 
-  it("opens the agents subscription again at once when it falls behind", async () => {
-    const { gateway, source, updates, follow } = started()
+  it("follows the agents again after the gateway let go, and after a refusal on the retry clock", async () => {
+    quiet()
+    const { gateway, source, updates, follow, advance } = started()
     gateway.agentsCatalog = listing(1)
-    follow()
+    const stop = follow()
     await source.index()
     await flush()
-    gateway.end("agents", { reason: "lagging" })
+    gateway.endAgents(true)
     await flush()
-    expect(gateway.count("subscribeAgents")).toBe(2)
+    expect(gateway.count("followAgents")).toBe(2)
     gateway.agentsCatalog = listing(2, ["claude-after"])
     await flush()
     expect(claudeModels(updates)).toContain("claude-after")
+    gateway.endAgents(false)
+    await flush()
+    expect(gateway.followedAgents()).toBe(0)
+    await advance(timing.retryMs)
+    expect(gateway.followedAgents()).toBe(1)
+    stop()
+    await flush()
+    expect(gateway.followedAgents()).toBe(0)
   })
 })
 
@@ -2968,7 +2978,8 @@ describe("the connection", () => {
     source.dispose()
     await flush()
     expect(gateway.closed()).toBe(true)
-    expect(gateway.count("unsubscribe")).toBe(3)
+    expect(gateway.count("unsubscribe")).toBe(2)
+    expect(gateway.followedAgents()).toBe(0)
     await expect(source.index()).rejects.toMatchObject({ reason: "unavailable" })
     const said = updates.length
     gateway.views.set(conversationA, view(conversationA, { revision: "later" }))

@@ -17,8 +17,8 @@ impl AccountPageKeys {
         Self { keys }
     }
 
-    fn order(&self, by: Initiator) -> Result<Order, KeyProblem> {
-        self.keys.admits(by).map_err(problem)
+    async fn order(&self, by: Initiator) -> Result<Order, KeyProblem> {
+        self.keys.admits(by).await.map_err(problem)
     }
 }
 
@@ -40,13 +40,13 @@ fn problem(problem: AccountKeyProblem) -> KeyProblem {
 #[async_trait]
 impl PageKeys for AccountPageKeys {
     async fn key_for(&self, key: &str) -> Result<KeySecret, KeyProblem> {
-        let by = self.order(Initiator::Upkeep)?;
+        let by = self.order(Initiator::Upkeep).await?;
         let found = self.keys.artifact_key_for(by, key, KeyUse::Page).await;
         found.map_err(problem)
     }
 
     async fn open(&self, key: &KeyRef) -> Result<KeySecret, KeyProblem> {
-        let order = self.order(Initiator::Upkeep)?;
+        let order = self.order(Initiator::Upkeep).await?;
         self.open_of(&order.session().account, key).await
     }
 
@@ -67,7 +67,7 @@ impl PageKeys for AccountPageKeys {
     }
 
     async fn share(&self, key: &str, account: &str) -> Result<(), KeyProblem> {
-        let by = self.order(Initiator::Upkeep)?;
+        let by = self.order(Initiator::Upkeep).await?;
         let shared = self.keys.share_artifact_key(by, key, account);
         shared.await.map_err(problem)
     }
@@ -78,7 +78,7 @@ impl PageKeys for AccountPageKeys {
         key: &str,
         account: &str,
     ) -> Result<(), KeyProblem> {
-        let by = self.order(by)?;
+        let by = self.order(by).await?;
         let stopped = self.keys.stop_sharing_artifact_key(by, key, account);
         stopped.await.map_err(problem)
     }

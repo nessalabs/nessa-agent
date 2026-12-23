@@ -5,7 +5,7 @@ use nessa_agent_domain::{
     common::value_objects::{ImageMediaType, Sha256Digest},
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 
 const CONVERSATION: &str = "00000000-0000-4000-8000-0000000000a1";
 const OTHER_CONVERSATION: &str = "00000000-0000-4000-8000-0000000000a2";

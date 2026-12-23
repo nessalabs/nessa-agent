@@ -5,14 +5,14 @@ export class NessaRpcError extends Error {
   readonly code: string
   readonly details: unknown | undefined
   readonly runId: string | undefined
-  readonly applied: Applied | undefined
+  readonly applied: Applied
 
   constructor(
     code: string,
     message: string,
     details?: unknown,
     runId?: string,
-    applied?: Applied,
+    applied: Applied = "unknown",
   ) {
     super(message)
     this.name = "NessaRpcError"

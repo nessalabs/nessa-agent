@@ -39,6 +39,10 @@ pub enum WireProblem {
 
 #[async_trait]
 pub trait PagesWire: Send + Sync {
+    async fn for_one_sign_in(&self) -> Option<Arc<dyn PagesWire>> {
+        None
+    }
+
     async fn account(&self) -> Option<String>;
 
     async fn send(&self, request: WireRequest) -> Result<WireAnswer, WireProblem>;
@@ -164,6 +168,11 @@ impl WirePages {
 
 #[async_trait]
 impl Pages for WirePages {
+    async fn for_one_sign_in(&self) -> Option<Arc<dyn Pages>> {
+        let wire = self.wire.for_one_sign_in().await?;
+        Some(Arc::new(Self::new(wire)))
+    }
+
     async fn account(&self) -> Option<String> {
         self.wire.account().await
     }

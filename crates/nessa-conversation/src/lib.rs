@@ -37,6 +37,7 @@
 //! gateway starts.
 pub mod application;
 pub mod attachments;
+pub mod changes_wire;
 pub mod desktop_runtime;
 pub mod domain;
 pub mod for_stores;

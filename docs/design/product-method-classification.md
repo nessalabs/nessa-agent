@@ -174,8 +174,8 @@ as described above; unknown names are absent and retain Requests/Ordinary refusa
 | `attachment.write` | `attachment::dispatch_write` | Ordinary | Requests | Manifest |
 | `agents.list` | `socket` | Ordinary | Requests | Manifest |
 | `agents.setNativeHooks` | `socket` | Ordinary | Requests | Manifest |
-| `agents.subscribe` | `subscription` | Ordinary | ConnectionOwned | FollowAgents |
-| `agents.unsubscribe` | `subscription` | Ordinary | ConnectionOwned | UnsubscribeAgents |
+| `agents.follow` | `following` | Ordinary | ConnectionOwned | FollowAgents |
+| `follows.stop` | `following` | Ordinary | ConnectionOwned | StopFollowing |
 | `conversation.setApprovalMode` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
 | `conversation.switchAgent` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
 | `conversation.fork` | `conversation` | Ordinary | Requests | Request(CatalogueWrite), then Act on the source (its owner only) |

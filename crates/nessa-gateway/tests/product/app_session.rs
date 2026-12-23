@@ -44,7 +44,7 @@ fn spec_appright_001_what_is_the_persons_alone_has_no_right() {
         "channel.setHome",
         "channel.folderSeed",
         "rule.change",
-        "agents.subscribe",
+        "agents.follow",
         "agentAccount.list",
         "agentAccount.setKey",
         "modelAccount.setKey",
