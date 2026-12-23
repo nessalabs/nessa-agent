@@ -7,6 +7,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../clock"
 import type { AwsSetupView } from "@nessa/client/internal"
+import type { IntroducedPhone } from "../model/introduced-phones"
 import type { AwsSetupGateway } from "../adapters/aws-setup-gateway"
 import type { DevicesGateway, DevicesRead } from "../adapters/devices-gateway"
 import { DevicesProvider } from "./devices-context"
@@ -326,6 +327,41 @@ it("reads again every poll while open", async () => {
   expect(calls.filter((call) => call === "list")).toHaveLength(1)
   await act(async () => vi.advanceTimersByTime(5_000))
   expect(calls.filter((call) => call === "list")).toHaveLength(2)
+  await act(async () => root.unmount())
+})
+
+it("keeps what a later read and a push said when an earlier read answers last", async () => {
+  const phone: IntroducedPhone = {
+    invitationId: "i",
+    deviceKey: "k",
+    deviceName: "Mira’s iPhone",
+    platform: "iPhone",
+    fingerprint: "f",
+    shortFingerprint: "f",
+    requestedAtMs: 1,
+    expiresAtMs: 2_000_000,
+  }
+  type Answered = Awaited<ReturnType<DevicesGateway["introduced"]>>
+  const answers: ((read: Answered) => void)[] = []
+  let push: (phones: readonly IntroducedPhone[]) => void = () => {}
+  const { gateway } = fakeGateway({
+    introduced: () => new Promise((resolve) => answers.push(resolve)),
+    onWaiting: (listener) => {
+      push = listener
+      return () => {}
+    },
+  })
+  const { host, root } = await mount(gateway)
+  await act(async () => vi.advanceTimersByTime(5_000))
+  await act(async () => answers[1]?.({ ok: true, value: [] }))
+  await act(async () => answers[0]?.({ ok: true, value: [phone] }))
+  expect(host.textContent).not.toContain("Mira’s iPhone")
+  await act(async () => vi.advanceTimersByTime(5_000))
+  await act(async () => push([]))
+  await act(async () => answers[2]?.({ ok: true, value: [phone] }))
+  expect(host.textContent).not.toContain("Mira’s iPhone")
+  await act(async () => push([phone]))
+  expect(host.textContent).toContain("Mira’s iPhone")
   await act(async () => root.unmount())
 })
 

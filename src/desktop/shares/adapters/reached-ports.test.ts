@@ -105,4 +105,23 @@ describe("the reaches over the window's clients", () => {
     run.notify()
     expect(heard).toBe(1)
   })
+
+  it("reads what a reached gateway shares over a session the reach alone can end", async () => {
+    const { ports } = clients()
+    const { calls, asked } = answeringClient({
+      "share.received": () => ({ shares: [], serverNowMs: 3 }),
+      "share.chats": () => ({ chats: [], complete: true }),
+    })
+    let closed = 0
+    const session = { calls, close: () => (closed += 1) } as unknown as NessaClient
+    const lent = ports.lend(session)
+    lent.close()
+    expect(closed).toBe(0)
+    expect(await ports.received(lent, 1)).toEqual({ shares: [], nowMs: 3 })
+    expect(await ports.chats(lent, "p")).toEqual({ rows: [], complete: true })
+    expect(asked).toEqual([
+      { method: "share.received", params: {} },
+      { method: "share.chats", params: { channelId: "p" } },
+    ])
+  })
 })

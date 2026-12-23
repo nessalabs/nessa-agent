@@ -61,7 +61,8 @@ export function answeringClient(answers: Answers): AnsweringClient {
             if (error instanceof NessaRpcError) return hear({ type: "refused", error })
             if (error instanceof NessaConnectionClosedError)
               return hear({ type: "lost", error })
-            throw error
+            const failed = new NessaRpcError("test_answer_failed", String(error))
+            hear({ type: "refused", error: failed })
           },
         )
       return { runId: `run-${asked.length}`, forget: () => {} }

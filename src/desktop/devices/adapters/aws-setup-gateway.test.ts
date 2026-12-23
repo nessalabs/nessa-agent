@@ -57,6 +57,15 @@ it("names the setup and the attempt a press was made on", async () => {
   ])
 })
 
+it("reads the profiles on the gateway's computer", async () => {
+  const read = {
+    profiles: [{ name: "work", kind: "singleSignOn" as const }],
+    truncated: false,
+  }
+  const { gateway } = aws({ "cloud.aws.profiles": () => read })
+  expect(await gateway.profiles()).toEqual({ ok: true, value: read })
+})
+
 it("reads no open setup as none", async () => {
   const { gateway } = aws({ "cloud.aws.read": () => ({}) })
   expect(await gateway.read()).toEqual({ ok: true, value: undefined })

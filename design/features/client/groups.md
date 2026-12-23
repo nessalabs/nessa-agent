@@ -79,7 +79,7 @@ Sources:
   Required scenarios: exactly-the-plugin-list, wrong-plugin-call
 - **GROUPS-007**: An answer that breaks its method's rule, or names a request id other than the one sent, never reaches the caller. A method's rule says which fields must agree with each other and which must be the ones asked for; a method without a rule is held to its schema and request id alone. The call ends as an answer that cannot be read, and it is reported once by method and what is wrong, never with what it held. A reader that turns an answer into bytes reads it through the same rule function, so the rule still has one owner.
   Required scenarios: answer-as-sent, fields-that-disagree, another-request, every-rule-shown, as-it-was-sent, class-and-groups-share
-- **GROUPS-008**: A test's client sends, checks, reads and refuses as the real one does. It takes no answer the contract does not allow, and says which call it was not told to answer. Only tests import it.
+- **GROUPS-008**: A test's client sends, checks, reads and refuses as the real one does on a connection that comes back at once. It takes no answer the contract does not allow, and says which call it was not told to answer. Only tests import it (CALL-010).
   Required scenarios: as-the-real-one, answers-the-contract
 
 ## How a screen uses the calls
@@ -93,8 +93,9 @@ Sources:
 - Connection state and events stay on today's class until following moves.
 - A test of an adapter answers methods with `answeringClient` from
   `@nessa/client/testing`.
-- A call made while the window connects again waits for the connection, up to its
-  time limit. Today's class refuses it at once.
+- What a call does when the connection drops is in [calls](calls.md): a read that
+  was in flight can now answer up to its time limit later, so a view that reads
+  again and again takes answers in the order it asked.
 
 ## Plan
 

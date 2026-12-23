@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest"
 import type { NessaClient } from "@nessa/client/internal"
+import { answeringClient } from "@nessa/client/testing"
 import { gatewayInvitation, gatewayPairing } from "./gateway-pairing"
 
 const identity = { gatewayId: "gateway", organizationId: "org", audienceId: "gateway" }
@@ -104,10 +105,10 @@ it("keeps an unconfirmed mutation un-replayed and supports canonical recovery", 
     "lost reply",
   )
   await scope.pairing.pending()
-  expect(f.pairing.createPairing).toHaveBeenCalledExactlyOnceWith({
-    enrollee: "gateway",
-    samePerson: false,
-  })
+  expect(f.pairing.createPairing).toHaveBeenCalledExactlyOnceWith(
+    { enrollee: "gateway", samePerson: false },
+    { signal: expect.any(AbortSignal) },
+  )
   expect(f.pairing.listPairings).toHaveBeenCalledOnce()
   scope.close()
 })
@@ -218,16 +219,45 @@ it("retires an owned result when abort lands between promise resolution and the 
   expect(f.pairing.createPairing).not.toHaveBeenCalled()
 })
 
+it("ends what was asked with the scope, so nothing is asked again after the page is left", async () => {
+  const f = fixture()
+  const lost = answeringClient({
+    "pairing.cancel": () => new Promise(() => {}),
+    "pairing.status": () => new Promise(() => {}),
+  })
+  f.connected.mockResolvedValue({ calls: lost.calls } as never)
+  const abort = new AbortController()
+  const scope = await f.gateway.open(undefined, abort.signal)
+  const id = Array.from({ length: 16 }, () => 1)
+  const cancelled = scope.pairing.cancel(id)
+  const read = scope.pairing.status(id)
+  abort.abort()
+  await expect(cancelled).rejects.toMatchObject({ reason: "cancelled" })
+  await expect(read).rejects.toMatchObject({ reason: "cancelled" })
+  expect(lost.asked).toEqual([
+    { method: "pairing.cancel", params: { invitationId: id } },
+    { method: "pairing.status", params: { invitationId: id } },
+  ])
+})
+
 it("passes each press on one invitation to the gateway that opened it", async () => {
   const f = fixture()
-  const scope = await f.gateway.open(undefined, new AbortController().signal)
+  const { signal } = new AbortController()
+  const scope = await f.gateway.open(undefined, signal)
   await scope.pairing.status([1])
   await scope.pairing.approve([1], [2])
   await scope.pairing.cancel([1])
-  expect(f.pairing.getPairing).toHaveBeenCalledExactlyOnceWith({ invitationId: [1] })
-  expect(f.pairing.approvePairing).toHaveBeenCalledExactlyOnceWith({
-    invitationId: [1],
-    deviceKey: [2],
-  })
-  expect(f.pairing.cancelPairing).toHaveBeenCalledExactlyOnceWith({ invitationId: [1] })
+  const options = { signal }
+  expect(f.pairing.getPairing).toHaveBeenCalledExactlyOnceWith(
+    { invitationId: [1] },
+    options,
+  )
+  expect(f.pairing.approvePairing).toHaveBeenCalledExactlyOnceWith(
+    { invitationId: [1], deviceKey: [2] },
+    options,
+  )
+  expect(f.pairing.cancelPairing).toHaveBeenCalledExactlyOnceWith(
+    { invitationId: [1] },
+    options,
+  )
 })

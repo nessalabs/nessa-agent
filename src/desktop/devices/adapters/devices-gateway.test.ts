@@ -93,6 +93,13 @@ describe("devicesGateway list", () => {
     expect(await failing.gateway.list()).toEqual({ ok: false })
   })
 
+  it("reads whether the cloud is connected", async () => {
+    const { gateway } = reading({
+      "boat.status": () => ({ state: "disconnected" }),
+    })
+    expect(await gateway.cloud()).toEqual({ ok: true, value: "disconnected" })
+  })
+
   it("lists every page of linked devices, without the window's own and the revoked", async () => {
     const { gateway, asked } = reading({
       "auth.session": () => session,

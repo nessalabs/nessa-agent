@@ -53,6 +53,7 @@ import "./devices.css"
 import { BackButton } from "./back-button"
 import { DevicesGatewayContext as Gateway } from "./devices-context"
 import { AddSshHost, SshHostPage, sshHostStatus, useSshHosts } from "./ssh-hosts"
+import { newestRead } from "../model/newest-read"
 import {
   useActiveWorkspace,
   useActiveWorkspaceController,
@@ -84,7 +85,10 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
       return
     }
     let live = true
+    const reads = newestRead()
+    let heard = 0
     const load = async () => {
+      const turn = reads.ask()
       const [list, cloud, linked, introduced, aws] = await Promise.all([
         gateway.list(),
         gateway.cloud(),
@@ -92,13 +96,13 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
         gateway.introduced(),
         gateway.awsSetup?.read(),
       ])
-      if (!live) return
+      if (!live || !reads.take(turn)) return
       setRead((last) => ({
         // A list that could not read the hub this time keeps the last one.
         hub: list.ok && list.value.hub ? hubCard(list.value.hub) : (last.hub ?? null),
         cloud: cloud.ok ? cloud.value : null,
         linked: linked.ok ? linked.value : null,
-        introduced: introduced.ok ? introduced.value : last.introduced,
+        introduced: introduced.ok && turn > heard ? introduced.value : last.introduced,
         listening: list.ok ? list.value.listening : last.listening,
         aws: aws === undefined ? undefined : aws.ok ? aws.value : last.aws,
         unreachable: !list.ok,
@@ -107,7 +111,9 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
     loadRef.current = () => void load()
     void load()
     const stopWaiting = gateway.onWaiting((introduced) => {
-      if (live) setRead((last) => ({ ...last, introduced }))
+      if (!live) return
+      heard = reads.ask()
+      setRead((last) => ({ ...last, introduced }))
     })
     return () => {
       live = false

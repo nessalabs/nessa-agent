@@ -46,3 +46,26 @@ it("[GROUPS-008|test|answers-the-contract] does not take an answer the gateway c
     "The test answers no share.offers",
   )
 })
+
+it("[GROUPS-008|test|answers-the-contract] ends a call whose answer failed, and asks a lost read again", async () => {
+  let reads = 0
+  const { calls, asked } = answeringClient({
+    "share.offers": () => {
+      throw new Error("a mistake in the test")
+    },
+    "share.list": () => {
+      reads += 1
+      if (reads === 1) throw losing()
+      return { shares: [], serverNowMs: 1 }
+    },
+  })
+  await expect(calls.sharing.listShareOffers()).rejects.toMatchObject({
+    code: "test_answer_failed",
+  })
+  await calls.sharing.listShares({ resource: share.resource })
+  expect(asked.map(({ method }) => method)).toEqual([
+    "share.offers",
+    "share.list",
+    "share.list",
+  ])
+})

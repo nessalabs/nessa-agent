@@ -148,19 +148,20 @@ export function gatewayPairing(options: {
           if (!machines) throw new DOMException("Pairing closed", "AbortError")
           return call(machines)
         }
-        // No general client or credential reaches React. Do not automatically
-        // replay a mutation: a lost answer is resolved with pending/status.
         return {
           close,
           pairing: {
-            create: (params) => run((machines) => machines.createPairing(params)),
-            pending: () => run((machines) => machines.listPairings()),
+            create: (params) =>
+              run((machines) => machines.createPairing(params, { signal })),
+            pending: () => run((machines) => machines.listPairings({}, { signal })),
             status: (invitationId) =>
-              run((machines) => machines.getPairing({ invitationId })),
+              run((machines) => machines.getPairing({ invitationId }, { signal })),
             approve: (invitationId, deviceKey) =>
-              run((machines) => machines.approvePairing({ invitationId, deviceKey })),
+              run((machines) =>
+                machines.approvePairing({ invitationId, deviceKey }, { signal }),
+              ),
             cancel: (invitationId) =>
-              run((machines) => machines.cancelPairing({ invitationId })),
+              run((machines) => machines.cancelPairing({ invitationId }, { signal })),
           },
         }
       } catch (error) {
