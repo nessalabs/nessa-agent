@@ -187,3 +187,4 @@ pub(crate) use root::cleanup_product;
 mod vault;
 
 mod vault_session;
+mod work_area;

@@ -30,7 +30,7 @@ owns which crate may name which.
 - **WORKAREA-006**: A folder change that ended without the Library's own answer says that it may have happened, also when it is not sure that it did not. Asked again with the same request, it gets the answer of the first time and is made once.
   Required scenarios: lost-answer, store-away, a-list-changes-nothing
 - **WORKAREA-007**: Every folder method first asks the area's door whether this caller may use the Library. A caller it refuses reaches nothing. A change is made as the caller, under the request's id.
-  Required scenarios: the-door-refuses, as-the-caller
+  Required scenarios: the-door-refuses, as-the-caller, a-paired-device-through-the-real-gate, no-library
 
 ## Plan
 
@@ -39,7 +39,7 @@ owns which crate may name which.
 | Use cases of plugins, and the ports `AppStore`, `AppsAudit`, `AppCredentialAuthority`, `AppConversations`, `AppProjects` | `nessa-installed-apps` | use cases |
 | The plugins' store and audit | `nessa-gateway-work` | adapters |
 | Handlers of `folder.*`, and their port `Library` | `nessa-gateway-work/src/folders` | adapters |
-| Putting them together | `nessa-server/src/composition/installed_apps.rs` | composition |
+| Putting them together | `nessa-server/src/composition/installed_apps.rs` and `work_area.rs` | composition |
 
 The store is synchronous, so its port has two parts: the work itself, and
 `runner`, which says how that work leaves the async threads. `HeldStore` owns
@@ -53,14 +53,13 @@ place is in `nessa-conversation/src/library_wire.rs`, because the methods of
 artifacts, still in the gateway, need it too.
 
 The door is a port of its own, because the way in admits a paired device to a
-read as its owner. That it is paired is known to the gateway's receiver bindings,
-which `library_reader` asks today.
+read as its owner. That it is paired is known to the gateway's receiver bindings.
+`WhoseLibrary` in `nessa-gateway/src/product/library_door.rs` asks them, with the
+same check the methods of artifacts use, and `nessa-server` hands it to the area.
 
-Nobody reaches the folder handlers yet. The gateway answers these methods itself
-until [the one way in](gateway-call.md) hands them over, and the change that
-does so removes the gateway's own copy, brings the real door, and tests it with
-a paired device through the real gate. A gateway without conversations will then answer
-`unknown_method`, where it says `conversations_not_configured` today.
+A gateway without conversations has no Library, so after the door each method
+answers `unknown_method`: this gateway does not offer it. The methods of artifacts still say
+`conversations_not_configured` there.
 
 What still sits in `nessa-gateway`, and why:
 
@@ -86,5 +85,6 @@ What still sits in `nessa-gateway`, and why:
 - WORKAREA-004 to 007: tests named `spec_workarea_<number>_…` in
   `crates/nessa-gateway-work/tests/folders.rs`. They ask through the way in, over the
   real conversation service with its records in memory, and over a stand-in for
-  what that service can't be made to say. That a repeat is remembered in the SQL
+  what that service can't be made to say. The paired device asks the gateway's own
+  gate, in `crates/nessa-gateway/tests/product/socket/subscriptions/artifacts.rs`. That a repeat is remembered in the SQL
   store too is `spec_folder_004_every_folder_change_sent_again_gets_its_first_answer`.

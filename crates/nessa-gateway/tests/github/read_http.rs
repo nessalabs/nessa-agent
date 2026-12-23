@@ -1,6 +1,7 @@
 //! Real loopback HTTP cancellation, with a synthetic token and no provider traffic.
 use super::*;
-use crate::github::infrastructure::{GithubApp, GithubHttps};
+use crate::github::infrastructure::GithubApp;
+use nessa_github_https::GithubHttps;
 use tokio::io::AsyncReadExt;
 
 #[tokio::test]

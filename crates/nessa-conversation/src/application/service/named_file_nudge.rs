@@ -1,5 +1,7 @@
 use super::mutation::SubmissionPermit;
-use super::settled_turns::{in_record, invocation, Found, SETTLING_LOOKS, SETTLING_LOOK_DELAY};
+use super::settled_turns::{
+    in_record, invocation, Found, SettledHistory, SETTLING_LOOKS, SETTLING_LOOK_DELAY,
+};
 use super::{
     load_conversation, ConversationCaller, ConversationFolder, ConversationService, SubmissionMode,
     SubmittedMessage, TurnOrigin, Writer,
@@ -36,7 +38,7 @@ const MAX_EARLIER_PATHS: usize = 1024;
 
 struct SettledChain {
     records: Vec<InvocationRecord>,
-    history: Vec<InvocationRecord>,
+    history: SettledHistory,
     earlier: usize,
     outcome: &'static str,
     reply: Option<String>,

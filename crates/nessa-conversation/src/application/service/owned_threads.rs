@@ -1019,7 +1019,7 @@ impl Resources {
                                 .decline
                                 .as_ref()
                                 .is_some_and(|decision| !decision.acknowledged())
-                    }) || !owed_turn_ids(&snapshot.invocations).is_empty()
+                    }) || !owed_turn_ids(snapshot).is_empty()
                 });
             if !has_decline {
                 let acknowledged = self.sdk_cleanup_acknowledged(service, acquisition).await?;

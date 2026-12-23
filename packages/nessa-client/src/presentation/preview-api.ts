@@ -7,21 +7,11 @@ export function createPreviewApi(port: RpcRequester) {
   const session = checkedRequests(port)
   return {
     async open(conversationId: string, port: number): Promise<string> {
-      const value = await session.request(ProductMethod.PreviewOpen, {
+      const { ticket } = (await session.request(ProductMethod.PreviewOpen, {
         conversationId,
         port,
-      })
-      if (
-        typeof value !== "object" ||
-        value === null ||
-        !Object.hasOwn(value, "ticket") ||
-        !("ticket" in value) ||
-        typeof value.ticket !== "string" ||
-        !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value.ticket)
-      ) {
-        throw new Error("Invalid gateway preview ticket")
-      }
-      return value.ticket
+      })) as { ticket: string }
+      return ticket
     },
   }
 }

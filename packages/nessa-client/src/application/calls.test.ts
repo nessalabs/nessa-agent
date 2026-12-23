@@ -40,7 +40,12 @@ const isRefusal = refusalTest<Sample, Shared>()
 const TIME_LIMIT = 1_000
 const waits: Record<string, number> = { "group.count": 5_000, "group.leave": 10 }
 
-function client(connection = new FakeConnection()) {
+const readable = (_method: string, payload: unknown, _sent: unknown) => {
+  if (payload === "garbled") throw new TypeError("not an answer")
+  return payload
+}
+
+function client(connection = new FakeConnection(), readAnswer = readable) {
   const clock = new ManualClock()
   const calls = new Calls<Sample>({
     connection,
@@ -50,10 +55,7 @@ function client(connection = new FakeConnection()) {
     sharedRefusals: ["forbidden", "temporarily_unavailable"],
     timeoutMs: TIME_LIMIT,
     longestWait: (method) => waits[method],
-    readAnswer: (_method, payload) => {
-      if (payload === "garbled") throw new TypeError("not an answer")
-      return payload
-    },
+    readAnswer,
   })
   const rename = (options?: CallOptions) =>
     calls.request("group.rename", { groupId: "g", name: "New" }, options)
@@ -553,6 +555,18 @@ describe("the two errors", () => {
     const read = calls.request("group.read", { groupId: "g" })
     connection.answer("garbled")
     expect(await failure(read)).toMatchObject({ reason: "unreadable", applied: "no" })
+  })
+
+  it("[GROUPS-007|test|as-it-was-sent] reads an answer beside what was sent, whatever the caller did since", async () => {
+    const connection = new FakeConnection()
+    const read = vi.fn((_method: string, payload: unknown, _sent: unknown) => payload)
+    const { calls } = client(connection, read)
+    const params = { groupId: "g" }
+    const left = calls.request("group.leave", params)
+    params.groupId = "another"
+    connection.answer({})
+    await left
+    expect(read).toHaveBeenCalledExactlyOnceWith("group.leave", {}, { groupId: "g" })
   })
 
   it("[CALL-006|test|too-large] says a request over the limit did nothing", async () => {

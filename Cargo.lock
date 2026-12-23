@@ -4858,9 +4858,6 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "cedar-policy",
- "core-foundation 0.10.1",
- "core-foundation-sys",
- "dbus-secret-service",
  "dunce",
  "flate2",
  "fs2",
@@ -4869,11 +4866,9 @@ dependencies = [
  "hex",
  "hmac 0.12.1",
  "http-body-util",
- "httpdate",
  "hyper-util",
  "image",
  "jsonschema",
- "keyring",
  "libc",
  "mdns-sd",
  "nessa-account-key",
@@ -4910,12 +4905,15 @@ dependencies = [
  "nessa-gateway-people",
  "nessa-gateway-sessions",
  "nessa-gateway-work",
+ "nessa-github",
+ "nessa-github-https",
  "nessa-host-core",
  "nessa-hpke",
  "nessa-https-archives",
  "nessa-images",
  "nessa-installed-apps",
  "nessa-issues",
+ "nessa-keychain",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-login-shell",
@@ -4951,7 +4949,6 @@ dependencies = [
  "rustls-webpki",
  "ruzstd",
  "security-framework",
- "security-framework-sys",
  "serde",
  "serde_json",
  "serde_path_to_error",
@@ -5134,6 +5131,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-github"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "url",
+ "zeroize",
+]
+
+[[package]]
+name = "nessa-github-https"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "httpdate",
+ "nessa-github",
+ "nessa-https-archives",
+ "nessa-protocol",
+ "reqwest 0.13.4",
+ "serde",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "nessa-github-provider"
 version = "0.1.0"
 dependencies = [
@@ -5143,7 +5166,8 @@ dependencies = [
  "fs2",
  "httpdate",
  "jsonschema",
- "nessa-gateway",
+ "nessa-github",
+ "nessa-github-https",
  "nessa-local-storage",
  "nessa-mcp-protocol",
  "nessa-timer",
@@ -5237,6 +5261,22 @@ dependencies = [
 [[package]]
 name = "nessa-issues-core"
 version = "0.1.0"
+
+[[package]]
+name = "nessa-keychain"
+version = "0.1.0"
+dependencies = [
+ "core-foundation 0.10.1",
+ "core-foundation-sys",
+ "dbus-secret-service",
+ "keyring",
+ "nessa-vault",
+ "security-framework",
+ "security-framework-sys",
+ "sha2 0.10.9",
+ "tempfile",
+ "zeroize",
+]
 
 [[package]]
 name = "nessa-kms-aws"
@@ -5748,12 +5788,14 @@ dependencies = [
  "nessa-gateway-people",
  "nessa-gateway-sessions",
  "nessa-gateway-work",
+ "nessa-github-https",
  "nessa-github-provider",
  "nessa-host-core",
  "nessa-https-archives",
  "nessa-images",
  "nessa-installed-apps",
  "nessa-issues",
+ "nessa-keychain",
  "nessa-kms-aws",
  "nessa-lambda-client",
  "nessa-local-database",
@@ -5762,6 +5804,7 @@ dependencies = [
  "nessa-model-egress",
  "nessa-peer-gateways",
  "nessa-postgres",
+ "nessa-product-values",
  "nessa-projection",
  "nessa-protocol",
  "nessa-publish",

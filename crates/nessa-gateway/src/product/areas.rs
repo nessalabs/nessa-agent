@@ -55,6 +55,11 @@ answered_by_areas! {
     ConversationRevokePermissionRule
     ReplyStyleRead
     ReplyStyleSet
+    FolderList
+    FolderCreate
+    FolderRename
+    FolderMove
+    FolderDelete
     OwnerChoices
     OwnerPeople
     PersonRename

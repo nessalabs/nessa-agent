@@ -1613,6 +1613,8 @@ pub(super) async fn product_state(
     }
     let sessions = super::sessions_area::sessions(&product);
     product = product.with_areas(sessions);
+    let work = super::work_area::work(&product);
+    product = product.with_areas(work);
     // The auth directory's parent is the stage namespace. Timings sit in its
     // logs folder, the same place `nessa doctor` reads, and stay on this machine.
     if let Some(namespace) = directory.parent() {

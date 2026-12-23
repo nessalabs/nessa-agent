@@ -20,13 +20,13 @@ nessa-session-view = { path = "../nessa-session-view" }
 nessa-host-core = { path = "../nessa-host-core" }
 nessa-gateway-desk = { path = "../nessa-gateway-desk" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
+nessa-github = { path = "../nessa-github" }
 nessa-gateway-follows = { path = "../nessa-gateway-follows" }
 nessa-login-shell = { path = "../nessa-login-shell" }
 # Sets the in-memory credential store in a saved Codex key's home config by
 # TOML key, wherever and however the existing file spells it.
 toml_edit = { version = "=0.25.13", default-features = false, features = ["parse", "display"] }
 tempfile = "3"
-httpdate = "=1.0.3"
 nessa-vault = { path = "../nessa-vault" }
 nessa-builders = { path = "../nessa-builders" }
 nessa-account-key = { path = "../nessa-account-key" }
@@ -87,7 +87,6 @@ nessa-installed-apps = { path = "../nessa-installed-apps" }
 nessa-types = { path = "../nessa-types" }
 nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
 zeroize = "=1.9.0"
-keyring = { version = "=3.6.3", default-features = false, features = ["windows-native"] }
 fs2 = "0.4"
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-gateway-endpoint = { path = "../nessa-gateway-endpoint" }
@@ -145,25 +144,20 @@ sysinfo = { version = "0.33", default-features = false, features = ["disk", "sys
 regex = "1"
 jsonschema = { version = "0.60.2", default-features = false }
 
-[target.'cfg(target_os = "linux")'.dependencies]
-# Use encrypted Secret Service sessions with interaction explicitly disabled.
-dbus-secret-service = { version = "=4.1.0", default-features = false, features = ["crypto-rust", "vendored"] }
-
 [target.'cfg(unix)'.dependencies]
 workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9968e07bf6b168fcdd3fedee890e09057821f0" }
 # Opening the gateway log without following a link where it should be.
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-# Nessa-owned agent API keys live in the login keychain. This crate is already
-# in the desktop dependency graph; naming it here exposes the typed Security
-# framework API without putting a secret in a subprocess argument.
-core-foundation = "0.10"
-core-foundation-sys = "0.8"
+nessa-keychain = { path = "../nessa-keychain" }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
 security-framework = "3.7"
-security-framework-sys = "2.17"
 
 [dev-dependencies]
+nessa-github-https = { path = "../nessa-github-https" }
+nessa-keychain = { path = "../nessa-keychain" }
 nessa-mcp-client = { path = "../nessa-mcp-client" }
 nessa-apps-core = { path = "../nessa-apps-core" }
 nessa-gateway-work = { path = "../nessa-gateway-work" }

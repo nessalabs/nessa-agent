@@ -12,6 +12,7 @@ sources:
   - crates/nessa-gateway/src/product/pairing_waiting.rs
   - crates/nessa-gateway/src/product/pairing.rs
   - crates/nessa-gateway/src/product/socket.rs
+  - crates/nessa-gateway/src/product/socket/forwarding.rs
   - crates/nessa-gateway/src/product/owner_phone.rs
   - docs/state/tla/services/gateway/PairingWaiting.tla
 model:

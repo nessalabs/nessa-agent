@@ -10,7 +10,7 @@ use nessa_agent_engine::agent_execution::permissions::{
     PermissionCancellation,
 };
 use nessa_agent_engine::agent_execution::{
-    agents::{owed_turn_ids, resumed_request, AgentError, UsageLimit, UsageLimitRecovery},
+    agents::{resumable_turn_ids, resumed_request, AgentError, UsageLimit, UsageLimitRecovery},
     executions::{ExecutionEvent, ExecutionUpdate, SubmissionMode},
     sessions::{
         CommittedSession, CommittedStatus, CurrentLease, CurrentLeaseState, InvocationRecord,
@@ -1161,12 +1161,8 @@ impl Projection {
         projection
     }
 
-    /// Mark each ended turn the gateway will send again: its history still
-    /// owes the work ([`owed_turn_ids`], the same rule the resume reads) and
-    /// its chain has a successor left. A usage limit holds its turn for the
-    /// reset instead, and a turn still running is a Stop target, not a retry.
     fn mark_owed_retries(&mut self, snapshot: &SessionSnapshot) {
-        let owed: HashSet<String> = owed_turn_ids(&snapshot.invocations)
+        let owed: HashSet<String> = resumable_turn_ids(snapshot)
             .into_iter()
             .filter(|id| Resumption::of(id).successor().is_some())
             .map(|id| id.as_str().to_owned())
