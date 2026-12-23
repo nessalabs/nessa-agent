@@ -130,6 +130,10 @@ async fn told<H: SourceHarness>(harness: &H, source: &mut H::Source, after: Opti
         if let (true, Some((_, last))) = (seen.rows.len() > before, seen.rows.last_mut()) {
             last.clone_from(&place);
         }
+        assert!(
+            seen.starts || seen.rows.iter().all(|(_, place)| place.is_some()),
+            "a change after a place has its own, or a lost connection repeats it"
+        );
         seen.place = place;
         if !reads_on {
             return seen;

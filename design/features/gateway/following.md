@@ -162,7 +162,8 @@ gets a start, never an error.
 a wrong `whole` or `more`:
 
 - `start`: what the caller holds no longer counts.
-- `changes`, each with its place when a caller can go on from there.
+- `changes`, each with its place. Only in a start may one have none, when a caller can't
+  go on from there.
 - `then`: read on from a place at once, or rest. A rest has the newest place, every fact no
   stored change records, and `look_again`, a time until the next read for facts nobody
   announces. Each fact is one whole answer, such as every running chat, also when there
