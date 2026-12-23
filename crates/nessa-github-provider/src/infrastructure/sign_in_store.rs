@@ -1,8 +1,9 @@
 use crate::application::sign_in::{Generation, SignInState, SignInStore, StoreFailed};
 use fs2::FileExt;
 use nessa_gateway::github::domain::{AccessToken, GithubAccount, GithubSignIn};
-use nessa_gateway::secrets::{KeychainSecret, SecretStore};
+use nessa_gateway::secrets::KeychainSecret;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
+use nessa_vault::application::SecretStore;
 use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::io::{Read, Write};
@@ -166,7 +167,7 @@ impl SignInStore for KeychainSignIns {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_gateway::secrets::SecretUnavailable;
+    use nessa_vault::application::SecretUnavailable;
     use std::sync::Mutex;
 
     #[derive(Default)]

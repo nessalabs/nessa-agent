@@ -3,7 +3,6 @@ use super::ports::{
     ReadyFailure, Registry, RegistryFailure, Target, Waits,
 };
 use super::Receipt;
-use crate::host_install::application::wire::Wire;
 use nessa_host_core::client::{
     newer, Cause, Event, GatewayId, Next, Operation, Phase, Platform, ProbeReading, Registered,
     StatusReading,
@@ -512,7 +511,7 @@ pub fn install(
                 json!({
                     "outcome": "done",
                     "version": name.version(),
-                    "installed": name.wire(),
+                    "installed": name.as_str(),
                     "gatewayId": operation.pin().map(GatewayId::as_str),
                     "buildVersion": operation.confirmed().map(|c| c.build_version.clone()),
                     "id": row.map(|row| row.id.clone()),

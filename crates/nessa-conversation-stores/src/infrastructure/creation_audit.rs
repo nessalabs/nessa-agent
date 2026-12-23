@@ -190,7 +190,7 @@ mod tests {
             ..creation(130)
         };
 
-        let told = crate::told_facts::told_in(async {
+        let told = nessa_telemetry::testing::told_lines_in(async {
             audit.record(creation(110)).await.unwrap();
             audit.record(creation(120)).await.unwrap();
             audit.record(reopened).await.unwrap();

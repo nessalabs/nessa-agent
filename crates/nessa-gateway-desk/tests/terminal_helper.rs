@@ -1,7 +1,7 @@
 #![cfg(unix)]
 
-use nessa_gateway::terminal::ipc::{self, HelperMessage};
-use nessa_gateway::terminal::{
+use nessa_gateway_desk::terminal::ipc::{self, HelperMessage};
+use nessa_gateway_desk::terminal::{
     FileResumeStore, GridSize, HelperChild, HelperSpawn, HelperSpawner, OpenRequest, PendingEntry,
     ResumeAudit, ResumeCause, ResumeFact, ResumeParts, ResumePending, ResumeSettings, ResumeStore,
     SupervisedEngine, SystemProcesses, SystemTerminalClock, TerminalEngine, TerminalError,
@@ -46,7 +46,7 @@ fn request(dir: &Path, id: &str) -> OpenRequest {
 }
 
 async fn output_containing(
-    signals: &mut nessa_gateway::terminal::TerminalSignals,
+    signals: &mut nessa_gateway_desk::terminal::TerminalSignals,
     text: &str,
 ) -> String {
     let deadline = Instant::now() + Duration::from_secs(30);
@@ -639,7 +639,7 @@ fn percentile(samples: &[u128], pct: usize) -> u128 {
 #[cfg(feature = "terminal-engine")]
 #[test]
 fn a_detached_native_clear_survives_adoption_and_cold_restart() {
-    use nessa_gateway::terminal::{Processes, ResumeRule, RuleAction, SystemTerminalHost};
+    use nessa_gateway_desk::terminal::{Processes, ResumeRule, RuleAction, SystemTerminalHost};
     use std::io::Read;
     use std::net::Shutdown;
 

@@ -17,7 +17,7 @@ use super::application::{
     DeskError, Initiator, OfferedKey,
 };
 use super::infrastructure::DurableComputeAudit;
-use crate::secrets::{SecretStore, SecretUnavailable};
+use nessa_vault::application::{SecretStore, SecretUnavailable};
 
 const CLOUD: ComputeCloud = ComputeCloud::Lambda;
 const BY: &str = "owner";

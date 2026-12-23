@@ -1,12 +1,16 @@
 //! Receipt capability agreement; these tests assert no persistence outcome.
 use super::*;
-use nessa_sync::replication::domain::Id;
 
 fn snapshot(session: &str, incarnation: [u8; 16], revision: u64) -> SessionSaveGeneration {
     SessionSaveGeneration::snapshot(SessionId::new(session).unwrap(), incarnation, revision)
 }
 fn record(base: u64, generation: u64) -> SessionSaveGeneration {
-    SessionSaveGeneration::record(Id::new("conversation").unwrap(), [1; 16], base, generation)
+    SessionSaveGeneration::record(
+        SessionId::new("conversation").unwrap(),
+        [1; 16],
+        base,
+        generation,
+    )
 }
 
 #[test]
@@ -35,7 +39,7 @@ fn record_receipt_cannot_skip_generation_or_cross_reset_incarnation() {
     assert_eq!((original.base(), original.generation()), (8, 3));
     assert!(SessionSaveReceipt::new(original.clone(), record(10, 5), 1, [3; 32]).is_err());
     let replacement =
-        SessionSaveGeneration::record(Id::new("conversation").unwrap(), [2; 16], 10, 4);
+        SessionSaveGeneration::record(SessionId::new("conversation").unwrap(), [2; 16], 10, 4);
     assert!(SessionSaveReceipt::new(original, replacement, 1, [3; 32]).is_err());
     assert!(SessionSaveReceipt::new(record(8, u64::MAX), record(10, 0), 1, [3; 32]).is_err());
 }
