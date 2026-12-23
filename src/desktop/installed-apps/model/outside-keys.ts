@@ -109,12 +109,15 @@ export function grantsFor(
 export interface OutsideKey {
   readonly credentialId: string
   readonly name: string
-  readonly scope: OutsideScope | "other"
+  readonly scope: OutsideScope | "other" | "outdated"
   readonly issuedAt: number
 }
 
 /** The live outside keys in a credential list, newest first. */
-export function outsideKeysOf(credentials: readonly ListedCredential[]): OutsideKey[] {
+export function outsideKeysOf(
+  credentials: readonly ListedCredential[],
+  outdated: ReadonlySet<string>,
+): OutsideKey[] {
   return credentials
     .filter(
       (credential) =>
@@ -127,9 +130,11 @@ export function outsideKeysOf(credentials: readonly ListedCredential[]): Outside
         .map((grant) => grant.action)
         .sort()
         .join(" ")
-      const scope =
-        OUTSIDE_SCOPES.find((each) => [...ACTIONS[each]].sort().join(" ") === actions) ??
-        "other"
+      const scope = outdated.has(credential.id)
+        ? "outdated"
+        : (OUTSIDE_SCOPES.find(
+            (each) => [...ACTIONS[each]].sort().join(" ") === actions,
+          ) ?? "other")
       return {
         credentialId: credential.id,
         name: at < 0 ? "" : rest.slice(at + 1),

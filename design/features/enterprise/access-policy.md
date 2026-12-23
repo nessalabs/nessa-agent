@@ -65,7 +65,7 @@ Sources, each quoted where a rule below rests on it:
 - **AUTHZ-008**: A credential that does all of a person's own reading and work holds every one of those permissions: the owner's, the desktop window's, `nessa mcp`'s, a hosted person's and an outside app's key for chats. The owner's phone holds only what the methods its app may call ask for, and any other paired device only what a paired reader may call.
   Required scenarios: holds-all-work, a-first-sign-in-holds-all-work, phone-holds-what-it-calls, a-person-holds-only-listed-permissions, a-pairing-is-read-back-with-what-it-gave, an-old-phone-is-no-share-target
 - **AUTHZ-009**: A permission the gateway does not know allows nothing, is said once in its log and never stops it from starting. The gateway names, in the list of credentials, each one to make again: one with no permission it knows, or a paired device that no longer holds what its pairing gave. Such a device is refused at sign-in, still belongs to the person it was linked to until it is removed, and can be paired again.
-  Required scenarios: a-word-is-known-when-someone-may-be-given-it, every-kind-and-path-is-asked, a-credential-with-an-unknown-word-loads-and-recovers, a-phone-whose-signed-words-changed-loads-and-is-refused, a-webhook-with-an-unknown-word-loads-and-can-be-removed, a-linked-gateway-with-an-unknown-word-keeps-its-link, made-again-is-listed
+  Required scenarios: a-word-is-known-when-someone-may-be-given-it, every-kind-and-path-is-asked, a-credential-with-an-unknown-word-loads-and-recovers, a-phone-whose-signed-words-changed-loads-and-is-refused, a-webhook-with-an-unknown-word-loads-and-can-be-removed, a-linked-gateway-with-an-unknown-word-keeps-its-link, a-window-joins-a-panel-with-an-unknown-word-without-it, made-again-is-listed
 
 ### One permission for each thing, in place of three
 
@@ -133,7 +133,9 @@ and a registry may have been written by a later Nessa. The rule for that does no
 word. A permission is known when the policy lets some kind of holder have it by some
 path. A stored credential with an unknown one is kept as it is and the word allows
 nothing, because every policy that allows something names what it allows. The gateway says
-once, when it opens the registry, which words it does not know. The registry opens, so the
+once, when it opens the registry, which credentials still in use hold such a word, and
+which word. A window joins the panel's credential with the words that are known, and is
+refused when none is. The registry opens, so the
 owner can sign in with the credential file and hand out what is missing. A new credential
 with an unknown word is refused, as before, and so is a known permission in the hands of
 someone who may not hold it, which means the registry was changed by something else.
@@ -142,7 +144,13 @@ A pairing says what it gave, and an owner's phone signed it. When that is not wh
 credential holds, or the signature no longer fits, the device is not let in and is paired
 again. The record still opens, so the owner can see the device and remove it. The gateway
 decides both and tells a window which credentials to make again (`outdated` in
-`credential.list`), so no window compares words to find out.
+`credential.list`), so no window compares words to find out. Settings says so beside a
+linked device and beside a key for an outside app.
+
+A person of a hosted gateway who signed in there before a word changed keeps that
+credential: signing in again finds it and does not make another, and there is no owner's
+file on such a gateway to start from. That gateway's registry is reset, the project's rule
+for old stores in alpha.
 
 ```mermaid
 sequenceDiagram

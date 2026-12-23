@@ -121,6 +121,38 @@ fn issuing_purpose_is_bound_to_the_existing_receipt_across_restart() {
     }
 }
 
+#[derive(Clone, Default)]
+struct Warnings(Arc<Mutex<Vec<String>>>);
+
+impl tracing::Subscriber for Warnings {
+    fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
+        *metadata.level() == tracing::Level::WARN
+    }
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn event(&self, event: &tracing::Event<'_>) {
+        let mut said = String::new();
+        event.record(
+            &mut |field: &tracing::field::Field, value: &dyn std::fmt::Debug| {
+                said.push_str(&format!("{field}={value:?} "));
+            },
+        );
+        self.0.lock().unwrap().push(said);
+    }
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+fn warnings<T>(run: impl FnOnce() -> T) -> (T, Vec<String>) {
+    let warnings = Warnings::default();
+    let value = tracing::subscriber::with_default(warnings.clone(), run);
+    let said = warnings.0.lock().unwrap().clone();
+    (value, said)
+}
+
 #[test]
 fn spec_authz_009_a_webhook_with_an_unknown_word_loads_and_can_be_removed() {
     let root = tempfile::tempdir().unwrap();
@@ -144,7 +176,9 @@ fn spec_authz_009_a_webhook_with_an_unknown_word_loads_and_can_be_removed() {
     with_word("sessions.read");
     assert!(open_store(&path).is_err());
     with_word("nobody.used");
-    let store = open_store(&path).unwrap();
+    let (store, said) = warnings(|| open_store(&path).unwrap());
+    assert_eq!(said.len(), 1);
+    assert!(said[0].contains("webhook-credential") && said[0].contains("nobody.used"));
     let request = ListCredentialsRequest {
         organization_id: "org-1".into(),
     };
@@ -166,5 +200,5 @@ fn spec_authz_009_a_webhook_with_an_unknown_word_loads_and_can_be_removed() {
         })
         .unwrap();
     drop(store);
-    open_store(&path).unwrap();
+    assert!(warnings(|| open_store(&path).unwrap()).1.is_empty());
 }

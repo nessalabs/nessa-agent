@@ -1000,6 +1000,7 @@ impl LocalCredentialStore {
                 current,
                 &request,
                 window,
+                &KnownWords::new(self.grants.as_ref()),
                 self.config.max_credentials,
                 self.config.max_receipts,
             )?;
@@ -2712,13 +2713,6 @@ fn principal_id_matches_kind(principal: &PrincipalInputDto) -> bool {
             == (principal.kind == PrincipalKindDto::Gateway)
 }
 
-/// What a credential's principal kind allows, held for every credential the
-/// registry keeps. A gateway principal is a paired peer: its credential is
-/// bound to the key it pinned by pairing (never a bearer secret) and its
-/// membership is a member's. Which grants each kind may hold is
-/// `validate_grants`'s check, through `GrantPolicyEvaluator::may_hold`. A
-/// pairing-bound credential names a gateway principal exactly when its
-/// enrollment's class is a peer's.
 fn validate_principal_kind(
     registry: &Registry,
     credential: &StoredCredential,
@@ -2963,6 +2957,18 @@ impl<'a> KnownWords<'a> {
             .entry(grant.action().as_str().to_owned())
             .or_insert_with(|| self.grants.knows(grant) == Ok(false))
     }
+
+    fn unknown_in(
+        &self,
+        metadata: &CredentialMetadataDto,
+    ) -> Result<BTreeSet<String>, LocalStoreError> {
+        Ok(domain_credential(metadata)?
+            .grants()
+            .iter()
+            .filter(|grant| self.lacks(grant))
+            .map(|grant| grant.action().as_str().to_owned())
+            .collect())
+    }
 }
 
 fn is_outdated(registry: &Registry, entry: &StoredCredential, known: &KnownWords) -> bool {
@@ -3005,25 +3011,21 @@ fn validate_stored_grants(
 }
 
 fn warn_of_unknown_permissions(registry: &Registry, grants: &dyn GrantPolicyEvaluator) {
-    let unknown = unknown_permissions(registry, grants);
-    if !unknown.is_empty() {
+    let known = KnownWords::new(grants);
+    let holders: BTreeMap<&str, BTreeSet<String>> = registry
+        .credentials
+        .iter()
+        .map(|entry| &entry.metadata)
+        .filter(|metadata| metadata.revoked_at.is_none())
+        .filter_map(|metadata| Some((metadata.id.as_str(), known.unknown_in(metadata).ok()?)))
+        .filter(|(_, unknown)| !unknown.is_empty())
+        .collect();
+    if !holders.is_empty() {
         tracing::warn!(
-            permissions = ?unknown,
+            credentials = ?holders,
             "stored credentials hold permissions this gateway does not know; they allow nothing"
         );
     }
-}
-
-fn unknown_permissions(registry: &Registry, grants: &dyn GrantPolicyEvaluator) -> BTreeSet<String> {
-    let known = KnownWords::new(grants);
-    registry
-        .credentials
-        .iter()
-        .filter_map(|entry| domain_credential(&entry.metadata).ok())
-        .flat_map(|credential| credential.grants().to_vec())
-        .filter(|grant| known.lacks(grant))
-        .map(|grant| grant.action().as_str().to_owned())
-        .collect()
 }
 
 fn issue_fingerprint(
@@ -4179,13 +4181,6 @@ mod tests {
         assert_ne!(text, old);
         std::fs::write(&path, old).unwrap();
         let store = open_store(&path).unwrap();
-        assert_eq!(
-            unknown_permissions(
-                store.published.read().unwrap().as_ref().unwrap(),
-                store.grants.as_ref()
-            ),
-            BTreeSet::from(["nobody.used".to_owned()])
-        );
         let audience = AudienceId::new("gateway-1").unwrap();
         assert!(ready(store.verify(&original.evidence, &audience)).is_ok());
         let current = nessa_types::permissions::work_and(&[

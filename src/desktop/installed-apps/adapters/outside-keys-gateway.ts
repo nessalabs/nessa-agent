@@ -34,7 +34,8 @@ export function outsideKeysGateway(
   return {
     async list() {
       const client = await connected()
-      return outsideKeysOf((await client.credentials.list()).credentials)
+      const listed = await client.credentials.list()
+      return outsideKeysOf(listed.credentials, listed.outdated)
     },
     async make(name, scope, requestId) {
       const client = await connected()

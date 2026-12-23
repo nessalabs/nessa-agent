@@ -21,6 +21,7 @@ const SCOPE_WORDS: Record<OutsideKey["scope"], string> = {
   health: "Checks Nessa is running",
   chats: "Starts and reads its own chats",
   other: "Made elsewhere",
+  outdated: "No longer works. Make a new key",
 }
 
 type Listing =

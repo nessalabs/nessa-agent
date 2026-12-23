@@ -32,7 +32,9 @@ use nessa_auth::application::credential_admin::{
     IssueCredentialRequest, IssueWindowRequest, ListCredentialsRequest, RevokeCredentialOutcome,
     RevokeCredentialRequest,
 };
-use nessa_auth::application::dto::{CredentialGrantDto, MembershipStateDto, ResourceDto};
+use nessa_auth::application::dto::{
+    CredentialGrantDto, CredentialMetadataDto, MembershipStateDto, ResourceDto,
+};
 use nessa_auth::application::ports::{
     AccessError, AccessRefusal, AccessSnapshot, CredentialEvidence, CredentialVerifier, Decision,
     PortFuture, SessionEvidence, VerifiedCredential,
@@ -6533,6 +6535,79 @@ mod tests {
         ) -> PortFuture<'a, RevokeCredentialOutcome, CredentialAdminError> {
             Box::pin(async { Err(self.0) })
         }
+    }
+
+    struct ListingAdmin(CredentialListing);
+    impl CredentialAdmin for ListingAdmin {
+        fn issue<'a>(
+            &'a self,
+            _: IssueCredentialRequest,
+        ) -> PortFuture<'a, IssueCredentialOutcome, CredentialAdminError> {
+            Box::pin(async { Err(CredentialAdminError::Unavailable) })
+        }
+        fn list<'a>(
+            &'a self,
+            _: ListCredentialsRequest,
+        ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
+            Box::pin(async { Ok(self.0.clone()) })
+        }
+        fn revoke<'a>(
+            &'a self,
+            _: RevokeCredentialRequest,
+        ) -> PortFuture<'a, RevokeCredentialOutcome, CredentialAdminError> {
+            Box::pin(async { Err(CredentialAdminError::Unavailable) })
+        }
+    }
+
+    fn listed_credential(id: String) -> CredentialMetadataDto {
+        CredentialMetadataDto {
+            principal_id: id.clone(),
+            id,
+            organization_id: "organization".into(),
+            audience_id: "gateway".into(),
+            issued_at: 100,
+            expires_at: None,
+            revoked_at: None,
+            grants: Vec::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_authz_009_made_again_is_listed_on_the_page_that_has_the_credential() {
+        let (state, _) = fixture(MembershipRole::Admin);
+        let ids: Vec<_> = (0..MAX_LISTED_CREDENTIALS + 2)
+            .map(|index| format!("credential-{index:04}"))
+            .collect();
+        let early = ids[1].clone();
+        let late = ids[MAX_LISTED_CREDENTIALS + 1].clone();
+        let state = state.with_admin(Arc::new(ListingAdmin(CredentialListing {
+            credentials: ids.iter().cloned().map(listed_credential).collect(),
+            outdated: [early.clone(), late.clone()].into(),
+        })));
+        let session = authenticate(&state).await;
+        let page = async |params: Value| {
+            let mut frame = request("list", "credential.list");
+            frame.params = params;
+            let OutgoingMessage::Response(response) = dispatch(&state, &session, frame).await
+            else {
+                panic!("response expected")
+            };
+            response.payload.unwrap()
+        };
+
+        let first = page(json!({})).await;
+        assert_eq!(first["outdated"], json!([early]));
+        assert_eq!(
+            first["credentials"].as_array().unwrap().len(),
+            MAX_LISTED_CREDENTIALS
+        );
+        assert!(first["credentials"][1].get("listed_as_outdated").is_none());
+
+        let middle = page(json!({"after": ids[1]})).await;
+        assert_eq!(middle["outdated"], json!([late]));
+
+        let end = page(json!({"after": late})).await;
+        assert!(end.get("outdated").is_none());
     }
 
     fn issue_params() -> Value {
