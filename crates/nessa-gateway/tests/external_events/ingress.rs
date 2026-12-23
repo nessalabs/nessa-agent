@@ -18,6 +18,10 @@ use crate::{
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use hmac::{Hmac, Mac};
+use nessa_agent_ports::agent_execution::{
+    commands::{CreationFuture, CreationStorage, CreationStorageError, CreationStorageLease},
+    sessions::{RuntimeMessageCommitClock, SessionStorage, StorageError},
+};
 use nessa_auth::{
     adapters::cedar::CedarPolicyEvaluator,
     application::{
@@ -27,13 +31,7 @@ use nessa_auth::{
     domain::*,
 };
 use nessa_conversation_stores::infrastructure::LocalConversationStore;
-use nessa_sdk::{
-    application::agent_execution::{
-        commands::{CreationFuture, CreationStorage, CreationStorageError, CreationStorageLease},
-        sessions::{SessionStorage, StorageError},
-    },
-    infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock},
-};
+use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::ConversationId;
 use reqwest::header::HeaderMap;
 use serde_json::{json, Value};
@@ -261,32 +259,28 @@ impl CreationStorageLease for Lease {
     fn load(
         &self,
         id: &str,
-    ) -> CreationFuture<
-        '_,
-        Option<nessa_sdk::application::agent_execution::commands::CreationReceipt>,
-    > {
+    ) -> CreationFuture<'_, Option<nessa_agent_ports::agent_execution::commands::CreationReceipt>>
+    {
         let id = id.to_owned();
         Box::pin(async move { self.inner.load(&id).await })
     }
     fn save(
         &self,
-        receipt: nessa_sdk::application::agent_execution::commands::CreationReceipt,
+        receipt: nessa_agent_ports::agent_execution::commands::CreationReceipt,
     ) -> CreationFuture<'_, ()> {
         self.inner.save(receipt)
     }
     fn load_mutation(
         &self,
         id: &str,
-    ) -> CreationFuture<
-        '_,
-        Option<nessa_sdk::application::agent_execution::commands::MutationReceipt>,
-    > {
+    ) -> CreationFuture<'_, Option<nessa_agent_ports::agent_execution::commands::MutationReceipt>>
+    {
         let id = id.to_owned();
         Box::pin(async move { self.inner.load_mutation(&id).await })
     }
     fn save_mutation(
         &self,
-        receipt: nessa_sdk::application::agent_execution::commands::MutationReceipt,
+        receipt: nessa_agent_ports::agent_execution::commands::MutationReceipt,
     ) -> CreationFuture<'_, ()> {
         Box::pin(async move {
             if receipt.outcome().is_some() && self.fail_terminal.load(Ordering::SeqCst) {
@@ -774,7 +768,7 @@ async fn execution_failure_is_separate_from_dispatch_and_an_explicit_new_event_c
     let fixture = Fixture::new(root.path(), id()).await;
     let server = fixture.server().await;
     *fixture.provider.prepare_failure.lock().unwrap() = Some(
-        nessa_sdk::application::agent_execution::agents::AgentError::Protocol(
+        nessa_agent_ports::agent_execution::agents::AgentError::Protocol(
             "local fixture failure".into(),
         ),
     );
@@ -868,7 +862,7 @@ async fn queued_event_can_be_stopped_with_existing_exact_turn_command_and_replay
         .unwrap();
     assert_eq!(
         stopped.outcome(),
-        Some(nessa_sdk::application::agent_execution::commands::MutationOutcome::Withdrawn)
+        Some(nessa_agent_ports::agent_execution::commands::MutationOutcome::Withdrawn)
     );
     assert_eq!(server.event("queued").await, (202, second.clone()));
     release.send(()).unwrap();

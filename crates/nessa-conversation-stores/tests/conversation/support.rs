@@ -19,21 +19,30 @@ use crate::application::{
 };
 use crate::domain::{Conversation, ConversationDeletion, ProviderSessionErasure};
 use crate::infrastructure::CedarConversationAccessPolicy;
-use nessa_auth::application::owner_moves::OwnerMoving;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_conversation_core::selection::Cause;
-use nessa_conversation_core::ConversationId;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::agents::AgentError;
-use nessa_sdk::application::agent_execution::executions::{
+use nessa_agent_domain::agent_execution::executions::{ExecutionOutcome, MessageChunk};
+use nessa_agent_domain::agent_execution::permissions::{
+    PermissionAuthority, PermissionAuthorityError, PermissionDecision, PermissionEffect,
+    PermissionId, PermissionOfferPolicy, PermissionOption, PermissionOptionId, PermissionOptions,
+    PermissionScope,
+};
+use nessa_agent_domain::agent_execution::prompts::{ImageReference, UserMessage};
+use nessa_agent_domain::agent_execution::questions::{AgentQuestion, QuestionId};
+use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
+use nessa_agent_domain::agent_execution::tools::{ToolCallId, ToolCallUpdate};
+use nessa_agent_domain::effective_capabilities::value_objects::{
+    BindingRestrictions, EffectiveCapabilities,
+};
+use nessa_agent_domain::model_metadata::value_objects::{EffortLevel, Modalities, ModelFeatures};
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::executions::{
     ExecutionAudit, ExecutionAuditRecord, ExecutionController, ExecutionEvent, ExecutionUpdate,
     PermissionAuthoritySource,
 };
-use nessa_sdk::application::agent_execution::permissions::{
+use nessa_agent_ports::agent_execution::permissions::{
     PermissionAnswer, PermissionCancellation, PermissionCancellationRequest, PermissionResolution,
     PermissionSelectionState, QuestionAnswer,
 };
-use nessa_sdk::application::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::providers::{
     AgentProvider, ApprovalMode, CleanupFuture, CleanupReport, CloseOutcome, ExecutionEventStream,
     ExecutionReport, ModelChange, ModelChangeEffect, ModelChangeTiming, ObservationFailure,
     OpenedProviderSession, ProviderExecutionFuture, ProviderExecutionReply, ProviderIdentity,
@@ -42,28 +51,17 @@ use nessa_sdk::application::agent_execution::providers::{
     ProviderOperationFuture, ProviderSession, ProviderSessionBackend, ProviderSessionState,
     SessionCloseRequest, SteeringOutcome,
 };
-use nessa_sdk::application::agent_execution::providers::{
-    HarnessHostIdentity, NativeExecutionHandoff,
-};
-use nessa_sdk::application::agent_execution::sessions::SessionStorage;
-use nessa_sdk::application::agent_execution::tools::ToolReviewInput;
-use nessa_sdk::application::agent_execution::traces::LocalTraceStore;
-use nessa_sdk::application::dto::{ImageInputLimitsDto, ModalitiesDto, ModelMetadataDto};
-use nessa_sdk::domain::agent_execution::executions::{ExecutionOutcome, MessageChunk};
-use nessa_sdk::domain::agent_execution::permissions::{
-    PermissionAuthority, PermissionAuthorityError, PermissionDecision, PermissionEffect,
-    PermissionId, PermissionOfferPolicy, PermissionOption, PermissionOptionId, PermissionOptions,
-    PermissionScope,
-};
-use nessa_sdk::domain::agent_execution::prompts::{ImageReference, UserMessage};
-use nessa_sdk::domain::agent_execution::questions::{AgentQuestion, QuestionId};
-use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
-use nessa_sdk::domain::agent_execution::tools::{ToolCallId, ToolCallUpdate};
-use nessa_sdk::domain::effective_capabilities::value_objects::{
-    BindingRestrictions, EffectiveCapabilities,
-};
-use nessa_sdk::domain::model_metadata::value_objects::{EffortLevel, Modalities, ModelFeatures};
-pub use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_agent_ports::agent_execution::providers::{HarnessHostIdentity, NativeExecutionHandoff};
+use nessa_agent_ports::agent_execution::sessions::SessionStorage;
+use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
+use nessa_agent_ports::agent_execution::traces::LocalTraceStore;
+use nessa_agent_ports::dto::{ImageInputLimitsDto, ModalitiesDto, ModelMetadataDto};
+use nessa_auth::application::owner_moves::OwnerMoving;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_conversation_core::selection::Cause;
+use nessa_conversation_core::ConversationId;
+use nessa_protocol::product_contract::generated::ConversationErrorCode;
+pub use nessa_session_store::{InMemoryStorage, RecordStorage};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::domain::ConversationSummary;
 use nessa_types::agents::AgentId;
@@ -85,7 +83,7 @@ impl ExecutionAudit for AcceptingAudit {
     fn record(
         &self,
         _record: ExecutionAuditRecord,
-    ) -> nessa_sdk::application::agent_execution::agents::AgentFuture<'_, ()> {
+    ) -> nessa_agent_ports::agent_execution::agents::AgentFuture<'_, ()> {
         Box::pin(async { Ok(()) })
     }
 }
@@ -1848,7 +1846,7 @@ pub struct ProviderFactory {
     pub open_calls: AtomicUsize,
     /// The SDK session each open named: what a host keys its MCP grants to.
     pub opened_sessions:
-        Mutex<Vec<Option<nessa_sdk::domain::agent_execution::sessions::SessionId>>>,
+        Mutex<Vec<Option<nessa_agent_domain::agent_execution::sessions::SessionId>>>,
     /// Each successful open's provider session, and the one it was asked to
     /// restore: `session/resume` of a recorded session, or `None` for new.
     pub provider_opens: Mutex<Vec<(ExecutionSessionId, Option<ExecutionSessionId>)>>,
@@ -1977,7 +1975,7 @@ pub struct MemoryAttachments {
         Vec<(
             OrganizationId,
             ConversationId,
-            nessa_sdk::domain::agent_execution::prompts::UploadedFileReference,
+            nessa_agent_domain::agent_execution::prompts::UploadedFileReference,
         )>,
     >,
     pub held: Mutex<Vec<(OrganizationId, ConversationId, ImageReference)>>,
@@ -2050,7 +2048,7 @@ impl ConversationAttachments for MemoryAttachments {
         &'a self,
         organization: &'a OrganizationId,
         conversation: &'a ConversationId,
-        file: &'a nessa_sdk::domain::agent_execution::prompts::UploadedFileReference,
+        file: &'a nessa_agent_domain::agent_execution::prompts::UploadedFileReference,
     ) -> ConversationFuture<'a, bool> {
         Box::pin(async move {
             Ok(self
@@ -2132,7 +2130,7 @@ impl ConversationAttachments for MemoryAttachments {
     fn release_file<'a>(
         &'a self,
         release: AttachmentRelease,
-        file: &'a nessa_sdk::application::agent_execution::sessions::PublishedFile,
+        file: &'a nessa_agent_ports::agent_execution::sessions::PublishedFile,
     ) -> ConversationFuture<'a, bool> {
         Box::pin(async move {
             if self.release_fails.load(Ordering::SeqCst) {
@@ -2164,8 +2162,8 @@ pub fn in_process_environment() -> crate::application::Environments {
 
 /// The clock a message commit records with when a test has no frozen clock.
 pub fn runtime_message_commit_clock(
-) -> Arc<dyn nessa_sdk::application::agent_execution::sessions::MessageCommitClock> {
-    Arc::new(nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new())
+) -> Arc<dyn nessa_agent_ports::agent_execution::sessions::MessageCommitClock> {
+    Arc::new(nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new())
 }
 
 /// The deletion budgets every test service runs with. Test values, not the
@@ -2244,7 +2242,7 @@ pub fn image_fixture_with_model(
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -2271,7 +2269,7 @@ pub fn only(provider: Arc<dyn AgentProvider>) -> ConversationAgents {
                 reserved_output_tokens: 4096,
                 readiness: None,
                 sandbox:
-                    nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                    nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )]),
         AgentId::CLAUDE,
@@ -2398,7 +2396,7 @@ impl ModeAgentSource {
             execution_audit: self.audit.clone(),
             reserved_output_tokens: 4096,
             readiness: None,
-            sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+            sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
         }
     }
 }
@@ -2410,7 +2408,7 @@ impl ExecutionAudit for RecordingModeExecutionAudit {
     fn record(
         &self,
         record: ExecutionAuditRecord,
-    ) -> nessa_sdk::application::agent_execution::agents::AgentFuture<'_, ()> {
+    ) -> nessa_agent_ports::agent_execution::agents::AgentFuture<'_, ()> {
         self.records.lock().unwrap().push(record);
         Box::pin(async { Ok(()) })
     }
@@ -2478,7 +2476,7 @@ pub fn mode_fixture_with_storage(
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -2646,7 +2644,7 @@ fn assemble_with(
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment,
@@ -2728,7 +2726,7 @@ impl AgentProvider for Provider {
     }
     fn on_host(
         &self,
-        host: Arc<dyn nessa_sdk::application::agent_execution::providers::HarnessHost>,
+        host: Arc<dyn nessa_agent_ports::agent_execution::providers::HarnessHost>,
     ) -> Result<Arc<dyn AgentProvider>, AgentError> {
         Ok(Arc::new(Self {
             context: host.workspace().display().to_string(),
@@ -2881,7 +2879,7 @@ impl ProviderSessionBackend for Backend {
     }
     fn cancel_turn(
         &self,
-        turn: nessa_sdk::domain::agent_execution::executions::ExecutionId,
+        turn: nessa_agent_domain::agent_execution::executions::ExecutionId,
     ) -> ProviderOperationFuture<'_, ()> {
         Box::pin(async move {
             self.factory.cancel_calls.fetch_add(1, Ordering::SeqCst);
@@ -2953,7 +2951,7 @@ impl ProviderSessionBackend for Backend {
     }
     fn steer<'a>(
         &'a self,
-        _: nessa_sdk::domain::agent_execution::executions::ExecutionId,
+        _: nessa_agent_domain::agent_execution::executions::ExecutionId,
         input: ProviderInputFuture,
         _: &'a EffectiveCapabilities,
         started: &'a (dyn Fn() + Send + Sync),
@@ -3718,12 +3716,12 @@ pub async fn publish_named(
     record: &crate::domain::Conversation,
     id: u8,
 ) {
-    use nessa_artifacts::application::{
-        ArtifactOwner, ArtifactWrite, VersionAsk, VersionDraft, WriteTarget,
-    };
-    use nessa_sdk::application::agent_execution::{
+    use nessa_agent_ports::agent_execution::{
         permissions::ActionContext,
         sessions::{ArtifactId, ArtifactName, ArtifactSource},
+    };
+    use nessa_artifacts::application::{
+        ArtifactOwner, ArtifactWrite, VersionAsk, VersionDraft, WriteTarget,
     };
     store
         .write(
@@ -3742,7 +3740,7 @@ pub async fn publish_named(
                 ask: VersionAsk::Publish,
                 request: None,
                 version: VersionDraft {
-                    media_type: nessa_sdk::domain::common::value_objects::MediaType::parse(
+                    media_type: nessa_agent_domain::common::value_objects::MediaType::parse(
                         "text/plain",
                     )
                     .unwrap(),

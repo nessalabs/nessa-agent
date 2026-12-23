@@ -12,8 +12,8 @@
 //! ```
 
 use async_trait::async_trait;
-use nessa_sdk::application::agent_execution::permissions::{ActionContext, PermissionCaller};
-use nessa_sdk::domain::agent_execution::permissions::PermissionEffect;
+use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
+use nessa_agent_ports::agent_execution::permissions::{ActionContext, PermissionCaller};
 
 /// Who is asking. A grant may be settled by a rule the owner stored. Only
 /// the owner may create, list, or revoke one.

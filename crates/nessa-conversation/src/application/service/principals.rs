@@ -25,12 +25,12 @@
 use super::{ConversationCaller, ConversationError, ConversationService};
 use crate::application::{load_conversation, RequestedConversation};
 use crate::domain::ConversationRefusal;
+use nessa_agent_ports::agent_execution::commands::CreationFailure;
+use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::commands::CreationFailure;
-use nessa_sdk::application::agent_execution::sessions::SessionSnapshot;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::OwnedMutexGuard;
@@ -421,7 +421,7 @@ impl ConversationService {
     async fn stop_conversation_work(
         &self,
         caller: &ConversationCaller,
-        actor: &nessa_sdk::application::agent_execution::permissions::ActionContext,
+        actor: &nessa_agent_ports::agent_execution::permissions::ActionContext,
         id: &ConversationId,
     ) -> Result<(), ConversationError> {
         // Work owed an automatic retry has no agent open to close: it is

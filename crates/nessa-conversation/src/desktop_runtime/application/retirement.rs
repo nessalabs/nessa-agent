@@ -4,7 +4,7 @@ use crate::{
         RetirementFence, RetirementRefusal, RetirementRequest, RunningRuntime,
     },
 };
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use std::{future::Future, pin::Pin, time::Duration};
 
 pub struct RetirementRecord {

@@ -625,7 +625,7 @@ pub(super) fn stored_conversations() -> (
                 provider_sessions: conversation_support::claude_erasers(),
                 deletion_budgets: conversation_support::DELETION_BUDGETS,
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 clock: Arc::new(conversation_support::TestClock),
                 environment: conversation_support::in_process_environment(),

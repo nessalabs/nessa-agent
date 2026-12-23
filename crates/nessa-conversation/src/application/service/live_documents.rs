@@ -2,6 +2,8 @@ use super::artifact_readers::ArtifactAdmission;
 use super::artifacts::store_error;
 use super::{ConversationCaller, ConversationService};
 use crate::application::{AgentToolSource, ConversationError};
+use nessa_agent_domain::common::value_objects::MediaType;
+use nessa_agent_ports::agent_execution::{permissions::ActionContext, sessions::ArtifactId};
 use nessa_artifacts::application::{Artifact, WriteRequest, Written};
 use nessa_artifacts::domain::CommentId;
 use nessa_conversation_core::ConversationId;
@@ -11,8 +13,6 @@ use nessa_docs::domain::{
 };
 use nessa_docs_core::admission::is_live_document;
 use nessa_docs_core::edits::EditRefusal;
-use nessa_sdk::application::agent_execution::{permissions::ActionContext, sessions::ArtifactId};
-use nessa_sdk::domain::common::value_objects::MediaType;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use tokio::sync::broadcast::error::RecvError;

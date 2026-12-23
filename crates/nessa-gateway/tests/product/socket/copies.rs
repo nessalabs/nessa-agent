@@ -19,10 +19,10 @@ use nessa_auth::domain::{Action, AppNamespace, AuthContext, Owner, PersonName, R
 use nessa_copies::application::{CopiesStore, CopySource};
 use nessa_copies::application::ReadProblem;
 use nessa_copies::domain::SourceProblem;
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::application::agent_execution::sessions::{ArtifactId, ArtifactName, ArtifactSource};
-use nessa_sdk::domain::agent_execution::leases::LeaseId;
-use nessa_sdk::domain::common::value_objects::MediaType;
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::sessions::{ArtifactId, ArtifactName, ArtifactSource};
+use nessa_agent_domain::agent_execution::leases::LeaseId;
+use nessa_agent_domain::common::value_objects::MediaType;
 
 use crate::nessa_cloud::copies::infrastructure::{ChatFacts, CopiedComments};
 use crate::product::copied_chats::written;

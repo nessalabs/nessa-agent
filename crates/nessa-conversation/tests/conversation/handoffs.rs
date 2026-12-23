@@ -14,23 +14,22 @@ use crate::conversation_test_support::{
     TestClock, DELETION_BUDGETS,
 };
 use crate::infrastructure::{LocalConversationStore, LocalScheduledMessages};
+use nessa_agent_domain::agent_execution::tools::{McpTool, ToolCallId};
+use nessa_agent_ports::agent_execution::agents::{UsageLimit, UsageLimitKind, UsageLimitProvider};
+use nessa_agent_ports::agent_execution::commands::{
+    CreationFailure, CreationStorage, MutationOutcome,
+};
+use nessa_agent_ports::agent_execution::providers::{
+    ExecutionReport, ObservationFailure, ObservationFailureCause, ProviderExecutionReply,
+    ProviderSessionState,
+};
+use nessa_agent_ports::agent_execution::sessions::HandoffKind;
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_local_database::rusqlite::Connection;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::agents::{
-    UsageLimit, UsageLimitKind, UsageLimitProvider,
-};
-use nessa_sdk::application::agent_execution::commands::{
-    CreationFailure, CreationStorage, MutationOutcome,
-};
-use nessa_sdk::application::agent_execution::providers::{
-    ExecutionReport, ObservationFailure, ObservationFailureCause, ProviderExecutionReply,
-    ProviderSessionState,
-};
-use nessa_sdk::application::agent_execution::sessions::HandoffKind;
-use nessa_sdk::domain::agent_execution::tools::{McpTool, ToolCallId};
-use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+use nessa_session_store::RecordStorage;
 use nessa_session_view::view::{ConversationHandoffKind, ConversationMessageStatus};
 
 const BOUND: Duration = Duration::from_secs(10);
@@ -133,14 +132,14 @@ impl Fixture {
         let claude = Arc::new(ProviderFactory::default());
         let codex = Arc::new(ProviderFactory::default());
         let agent = |provider: Arc<
-            dyn nessa_sdk::application::agent_execution::providers::AgentProvider,
+            dyn nessa_agent_ports::agent_execution::providers::AgentProvider,
         >| ConversationAgent {
             workspace: None,
             provider,
             execution_audit: Arc::new(crate::conversation_test_support::AcceptingAudit),
             reserved_output_tokens: 4096,
             readiness: None,
-            sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+            sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
         };
         let clock = Arc::new(FixtureClock::default());
         let agents = ConversationAgents::new(
@@ -1297,8 +1296,8 @@ async fn a_fork_retried_while_the_first_runs_is_saved_once() {
         matches!(
             retried,
             Err(CreationFailure::Storage(
-                nessa_sdk::application::agent_execution::commands::CreationStorageError::Storage(
-                    nessa_sdk::application::agent_execution::sessions::StorageError::Busy
+                nessa_agent_ports::agent_execution::commands::CreationStorageError::Storage(
+                    nessa_agent_ports::agent_execution::sessions::StorageError::Busy
                 )
             ))
         ),
@@ -2292,14 +2291,16 @@ impl OpenPreparation for RefusingHistory {
 }
 
 async fn write_deferred_turn(storage: &RecordStorage, id: &str) -> Result<(), String> {
-    use nessa_sdk::application::agent_execution::executions::ExecutionRequest;
-    use nessa_sdk::application::agent_execution::permissions::ActionContext;
-    use nessa_sdk::application::agent_execution::sessions::{
+    use nessa_agent_domain::agent_execution::executions::{
+        ExecutionId, Initiation, SubmissionMode,
+    };
+    use nessa_agent_domain::agent_execution::prompts::{PromptText, UserMessage};
+    use nessa_agent_domain::agent_execution::sessions::SessionId;
+    use nessa_agent_ports::agent_execution::executions::ExecutionRequest;
+    use nessa_agent_ports::agent_execution::permissions::ActionContext;
+    use nessa_agent_ports::agent_execution::sessions::{
         InvocationRecord, SessionChange, SessionSaveUnit, SessionStorage, SubmissionAcknowledgement,
     };
-    use nessa_sdk::domain::agent_execution::executions::{ExecutionId, Initiation, SubmissionMode};
-    use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
-    use nessa_sdk::domain::agent_execution::sessions::SessionId;
 
     let session = SessionId::new(id).map_err(|error| error.to_string())?;
     let lease = storage
@@ -2587,7 +2588,7 @@ async fn spec_sessarea_016_a_start_fresh_that_stopped_the_agent_and_opened_none_
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_refused_resume_whose_new_session_fails_waits_for_start_fresh() {
-    use nessa_sdk::application::agent_execution::agents::{AttachmentFailureCode, AttachmentPhase};
+    use nessa_agent_ports::agent_execution::agents::{AttachmentFailureCode, AttachmentPhase};
     use std::sync::atomic::Ordering;
     let fixture = Fixture::new();
     let id = fixture.create().await;
@@ -2818,8 +2819,8 @@ async fn recover_scheduled_fallback(transferred: bool) {
     use crate::application::{
         ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
     };
+    use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
     use nessa_conversation_core::selection::Cause;
-    use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
 
     let fixture = Fixture::new().with_models();
     let id = fixture.create().await;

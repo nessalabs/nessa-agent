@@ -16,25 +16,26 @@ use crate::conversation_test_support::{
     TestClock, Unlisted, DELETION_BUDGETS,
 };
 use crate::infrastructure::CedarAppCallPolicyEvaluator;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_conversation_core::ConversationId;
-use nessa_projection::tool_uis::McpToolUis;
-use nessa_sdk::application::agent_execution::agents::{AgentError, AgentFuture};
-use nessa_sdk::application::agent_execution::executions::{
+use nessa_agent_domain::agent_execution::prompts::UserMessage;
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_domain::agent_execution::tools::{McpTool, ToolCallId, ToolCallUpdate};
+use nessa_agent_domain::mcp_apps::{
+    ListedTool, ToolHints, ToolUi, UiResource, UiResourceUri, UiVisibility,
+};
+use nessa_agent_ports::agent_execution::agents::{AgentError, AgentFuture};
+use nessa_agent_ports::agent_execution::executions::{
     ExecutionAudit, ExecutionAuditRecord, ExecutionUpdate,
 };
-use nessa_sdk::application::agent_execution::permissions::PermissionCaller;
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedSession, SessionLoad, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit,
     SessionStorage, SessionStorageLease, StorageError, StorageFuture,
 };
-use nessa_sdk::domain::agent_execution::prompts::UserMessage;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::domain::agent_execution::tools::{McpTool, ToolCallId, ToolCallUpdate};
-use nessa_sdk::domain::mcp_apps::{
-    ListedTool, ToolHints, ToolUi, UiResource, UiResourceUri, UiVisibility,
-};
-use nessa_sdk::infrastructure::session_storage::{InMemoryStorage, RuntimeMessageCommitClock};
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_conversation_core::ConversationId;
+use nessa_projection::tool_uis::McpToolUis;
+use nessa_session_store::InMemoryStorage;
 use nessa_session_view::view::{
     ConversationMessageStatus, ConversationPermission, ConversationReviewKind,
 };
@@ -532,7 +533,7 @@ impl Fixture {
                             execution_audit: execution_audit.clone(),
                             reserved_output_tokens: 4096,
                             readiness: None,
-                            sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                            sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
                         },
                     )]),
                     AgentId::CLAUDE,

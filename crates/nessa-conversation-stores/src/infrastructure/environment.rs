@@ -16,11 +16,11 @@ use crate::application::{
     Environment, EnvironmentDeclaration, EnvironmentFuture, EnvironmentLease, GrantedTerms,
     LeaseHold, LeaseRelease, LeaseScope,
 };
-use nessa_sdk::application::agent_execution::agents::AgentError;
-use nessa_sdk::application::agent_execution::providers::AgentProvider;
-use nessa_sdk::domain::agent_execution::leases::{
+use nessa_agent_domain::agent_execution::leases::{
     EnvironmentRef, LeaseCleanup, LeaseEndCause, LeaseId, LeaseRefusal, LeaseTerms, SandboxProfiles,
 };
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::providers::AgentProvider;
 use std::sync::Arc;
 
 /// Runs agents in this process.

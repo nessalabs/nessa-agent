@@ -14,13 +14,13 @@ use crate::application::{
     SwitchAuditPhase, SwitchOrigin,
 };
 use crate::domain::Conversation;
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_domain::agent_execution::leases::LeaseEndCause;
+use nessa_agent_ports::agent_execution::{
     agents::{AttachmentFailureCode, AttachmentPhase},
     commands::{CreationFailure, CreationReceipt, CreationStorage, CreationStorageError},
     providers::ProviderIdentity,
     sessions::{HandoffIntent, HandoffKind, StorageError},
 };
-use nessa_sdk::domain::agent_execution::leases::LeaseEndCause;
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationSummary, ConversationTitle,
 };

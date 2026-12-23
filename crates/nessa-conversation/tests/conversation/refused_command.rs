@@ -1,11 +1,11 @@
 use super::applied;
 use crate::application::ConversationError;
+use nessa_agent_ports::agent_execution::{
+    agents::AgentError, permissions::PermissionSelectionState, sessions::StorageError,
+};
 use nessa_product_values::Applied;
 use nessa_protocol::product::generated::ProductMethod;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::{
-    agents::AgentError, permissions::PermissionSelectionState, sessions::StorageError,
-};
 
 const CHAT_CHANGES: [ProductMethod; 21] = [
     ProductMethod::ConversationCreate,

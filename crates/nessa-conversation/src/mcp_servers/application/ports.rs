@@ -3,7 +3,7 @@
 //! once and look at it, and somewhere durable to record each change and
 //! each inspection.
 use crate::mcp_servers::domain::{ConfiguredMcpServer, StoredMcpServer};
-use nessa_sdk::domain::mcp_apps::{UiCsp, UiPermissions};
+use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions};
 use std::{
     future::Future,
     path::PathBuf,
@@ -565,7 +565,7 @@ pub trait BuiltInServer: Send + Sync {
     /// Its tools, as `tools/list` lists them.
     fn tools(&self) -> Vec<serde_json::Value>;
     /// Optional SEP-2640 Agent Skills served alongside this server's tools.
-    fn skills(&self) -> Option<&nessa_sdk::domain::mcp_skills::SkillCatalog> {
+    fn skills(&self) -> Option<&nessa_agent_domain::mcp_skills::SkillCatalog> {
         None
     }
     /// Whether its tools act with the person's own sign-in: a team chat is
@@ -577,7 +577,7 @@ pub trait BuiltInServer: Send + Sync {
     /// as tool call `call`. `stop` turns true once its caller is gone.
     fn call(
         &self,
-        session: &nessa_sdk::domain::agent_execution::sessions::SessionId,
+        session: &nessa_agent_domain::agent_execution::sessions::SessionId,
         call: String,
         tool: String,
         arguments: serde_json::Value,

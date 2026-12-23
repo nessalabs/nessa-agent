@@ -1,6 +1,11 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_agent_domain::common::value_objects::MediaType;
+use nessa_agent_ports::agent_execution::{
+    permissions::ActionContext,
+    sessions::{ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, PublishedFile},
+};
 use nessa_artifacts::{
     application::{
         Artifact, ArtifactOwner, ArtifactStore, ArtifactStoreError, ArtifactWrite, RecordsError,
@@ -17,13 +22,6 @@ use nessa_builders::{
 use nessa_cloud_contract::Mode;
 use nessa_docs_core::admission::is_live_document;
 use nessa_publish::application::{Pages, TakeIn};
-use nessa_sdk::{
-    application::agent_execution::{
-        permissions::ActionContext,
-        sessions::{ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, PublishedFile},
-    },
-    domain::common::value_objects::MediaType,
-};
 
 use super::{not_done, person};
 use crate::conversation::application::{

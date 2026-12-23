@@ -1,10 +1,10 @@
 //! `GenAiTelemetry`: the SDK's GenAI spans told inside the turn's span, at
 //! the wall time their binding's clock says, and without any content.
 use super::*;
-use nessa_sdk::application::agent_execution::traces::{
+use nessa_agent_ports::agent_execution::traces::{
     ContentCapture, FinishReason, ModelChannel, ToolFact, ToolProgress, TraceRecorder, TurnIdentity,
 };
-use nessa_sdk::infrastructure::clock::ClockSleep;
+use nessa_agent_ports::clock::ClockSleep;
 use nessa_telemetry::{Shape, Sink, Value};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};

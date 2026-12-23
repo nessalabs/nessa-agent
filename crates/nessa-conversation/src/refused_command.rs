@@ -1,8 +1,8 @@
 use crate::application::{comes_before_the_work, error_code, ConversationError};
+use nessa_agent_ports::agent_execution::permissions::PermissionSelectionState;
 use nessa_product_values::Applied;
 use nessa_protocol::product::generated::ProductMethod;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::permissions::PermissionSelectionState;
 
 pub fn applied(command: ProductMethod, error: &ConversationError) -> Applied {
     if refused_before_acting(command, error) {

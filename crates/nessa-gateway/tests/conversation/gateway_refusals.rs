@@ -1,11 +1,9 @@
 mod refusals {
     use super::*;
     use nessa_product_values::Applied;
-    use nessa_sdk::application::agent_execution::sessions::{
-        CommittedSession, SessionStorage, SessionStorageLease, StorageFuture,
-    };
-    use nessa_sdk::domain::agent_execution::sessions::SessionId;
-    use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+    use nessa_agent_ports::agent_execution::sessions::{CommittedSession, SessionStorage, SessionStorageLease, StorageFuture};
+    use nessa_agent_domain::agent_execution::sessions::SessionId;
+    use nessa_session_store::InMemoryStorage;
     use std::sync::atomic::AtomicBool;
 
     #[derive(Default)]

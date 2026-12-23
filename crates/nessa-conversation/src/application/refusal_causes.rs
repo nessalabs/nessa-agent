@@ -11,7 +11,7 @@
 //! agent ids — only names, typed reasons and numbers.
 
 use super::{ConversationError, DeletionFailures, LibraryRefusal, McpAppError, StopFailure};
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     agents::AgentError,
     hooks::{HookError, HookFailure},
     sessions::StorageError,
@@ -495,7 +495,7 @@ fn storage_cause(out: &mut String, error: &StorageError) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_sdk::application::agent_execution::sessions::StorageShutdownFailure;
+    use nessa_agent_ports::agent_execution::sessions::StorageShutdownFailure;
 
     #[test]
     fn a_model_refusal_is_distinct_from_an_uncertain_change() {
@@ -592,7 +592,7 @@ mod tests {
             "after-invocation-hooks(hook-0-failed, hook-2-panicked, execution: busy)"
         );
         let lease = ConversationError::LeaseRefused(
-            nessa_sdk::domain::agent_execution::leases::LeaseRefusal::EnvironmentBusy,
+            nessa_agent_domain::agent_execution::leases::LeaseRefusal::EnvironmentBusy,
         );
         assert_eq!(refusal_causes(&lease), "lease-refused(EnvironmentBusy)");
     }

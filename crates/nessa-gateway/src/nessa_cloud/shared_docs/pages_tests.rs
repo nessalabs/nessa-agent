@@ -2,6 +2,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use nessa_account_key::application::{Session, SignIn, SignIns, SignedIn, StoreProblem};
+use nessa_agent_domain::common::value_objects::MediaType;
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::sessions::{ArtifactId, ArtifactName, ArtifactSource};
 use nessa_artifacts::application::{
     ArtifactOwner, ArtifactStore, ArtifactWrite, VersionAsk, VersionDraft, WriteTarget,
 };
@@ -17,9 +20,6 @@ use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog};
 use nessa_publish::application::Ledger;
 use nessa_publish::domain::{PageProblem, PageRecord};
 use nessa_publish::infrastructure::SqliteLedger;
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::application::agent_execution::sessions::{ArtifactId, ArtifactName, ArtifactSource};
-use nessa_sdk::domain::common::value_objects::MediaType;
 use nessa_shared_docs::application::{
     AppChange, AppMoving, Bytes, Carried, Follower, KeyKeeper, LiveService, LocalNames,
     MovingProblem, NotKnown, Shared, SharedDocPorts, SharedDocs, SharedNow, SharedPages,

@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_agent_ports::agent_execution::permissions::{IdlePermissionRules, PermissionRules};
 use nessa_auth::domain::OwnerRef;
-use nessa_sdk::application::agent_execution::permissions::{IdlePermissionRules, PermissionRules};
 use nessa_session_view::domain::ConversationApprovalMode;
 use serde_json::Value;
 use tokio::sync::watch;

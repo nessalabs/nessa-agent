@@ -2,8 +2,8 @@ use super::artifact_readers::ArtifactReach;
 use super::artifacts::store_error;
 use super::{ConversationCaller, ConversationError, ConversationService};
 use crate::application::AccessAction;
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::{Marked, OpenedMark};
-use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 
 pub const OPENED_MARK_FORWARD_MS: u64 = 60_000;
 

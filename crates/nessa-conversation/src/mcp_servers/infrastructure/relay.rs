@@ -8,12 +8,12 @@ use crate::mcp_servers::domain::{
 };
 #[cfg(unix)]
 use crate::timer::clock;
-use nessa_mcp_authorization::application::team_connectors::ConnectorId;
-use nessa_sdk::application::agent_execution::mcp_servers::{
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::mcp_servers::{
     reaches_server, CallGate, McpConfigured, McpError, McpOpener, McpOwner, McpServerLaunch,
     OpenMcpSession, RemoteMcpServer, INITIALIZE_TIMEOUT,
 };
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
+use nessa_mcp_authorization::application::team_connectors::ConnectorId;
 use nessa_telemetry::Runs;
 use serde::{Deserialize, Serialize};
 use std::{
