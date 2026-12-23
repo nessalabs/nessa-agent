@@ -26,6 +26,7 @@ import {
   type ArtifactVersionsParams,
   type ArtifactVersionsResult,
   type ArtifactWriteResult,
+  type ConversationArtifact,
   type LibraryChangeResult,
   maxLibraryPage,
   maxLibraryQueryCharacters,
@@ -43,9 +44,11 @@ export const artifactBounds = {
   libraryQueryCharacters: maxLibraryQueryCharacters,
 } as const
 
+export type ArtifactVersionsWhole = Omit<ArtifactVersionsResult, "more">
+
 export type ArtifactsApi = {
   get(params: ArtifactGetParams): Promise<ArtifactGetResult>
-  versions(params: ArtifactVersionsParams): Promise<ArtifactVersionsResult>
+  versions(params: Omit<ArtifactVersionsParams, "after">): Promise<ArtifactVersionsWhole>
   library(params: ArtifactLibraryParams): Promise<ArtifactLibraryResult>
   opened(params: ArtifactOpenedParams): Promise<ArtifactOpenedResult>
   revise(params: ArtifactReviseParams): Promise<ArtifactWriteResult>
@@ -66,11 +69,18 @@ export function createArtifactsApi(port: RpcRequester): ArtifactsApi {
   return {
     get: async (params) =>
       (await session.request(ProductMethod.ArtifactGet, params)) as ArtifactGetResult,
-    versions: async (params) =>
-      (await session.request(
-        ProductMethod.ArtifactVersions,
-        params,
-      )) as ArtifactVersionsResult,
+    versions: async (params) => {
+      const versions: ConversationArtifact[] = []
+      for (;;) {
+        const after = versions.at(-1)?.version
+        const { more, ...page } = (await session.request(ProductMethod.ArtifactVersions, {
+          ...params,
+          ...(after === undefined ? {} : { after }),
+        })) as ArtifactVersionsResult
+        versions.push(...page.versions)
+        if (!more || page.versions.length === 0) return { ...page, versions }
+      }
+    },
     library: async (params) =>
       (await session.request(
         ProductMethod.ArtifactLibrary,
