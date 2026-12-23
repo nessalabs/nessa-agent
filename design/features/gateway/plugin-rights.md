@@ -66,9 +66,14 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   `agents.change.everywhere` is the only right to change: a critical card, off at
   first. It turns agents on and off, picks the program each one starts from, lets
   one run its own hooks, looks for the programs again, and restarts the server so
-  a pick takes effect. The card says that the program may be any on this computer.
+  a pick takes effect. The card says that the program may be any on this computer,
+  and that an agent's own hooks can approve actions without asking.
   An agent's accounts and keys (`agentAccount.*`, `modelAccount.*`) have no right,
   and neither has `agents.subscribe`, since nothing is pushed to a plugin.
+- `agents.read` answers what the person's window sees: the paths of the agents'
+  programs, and the names of credential variables set in the shell, never a
+  value. Reading the status can start the sign-in checks it starts for the
+  window.
 - A call that has no own reach asks for everywhere, whatever it names. Which
   methods those are follows from the reaches the group lists.
 - The permission to use the person's GitHub sign-in is gone. No method ever
@@ -148,8 +153,10 @@ authorizes by, so it is never handed to that one.
 - **APPRIGHT-007**: A plugin with `agents.read` sees the agents, their models and
   whether each can run, and changes none of them. With
   `agents.change.everywhere` it changes them for all of Nessa, and the record of
-  each change names the plugin, not the person. A refused change is journaled
-  with the agent it named. No right opens an agent's accounts or keys.
+  each stored change names the plugin, not the person. A change policy or the
+  agent's own rules refuse is journaled with the agent it named, a program that
+  was tried and found invalid among them. Looking for the programs again stores
+  nothing and has no record. No right opens an agent's accounts or keys.
   Required scenarios: read-changes-nothing, change-named-in-audit, change-is-critical, accounts-stay-closed
 
 ## Verification

@@ -396,6 +396,7 @@ describe("rights by group", () => {
     const { critical, normal } = sheetLayout(["agents.read", "agents.change.everywhere"])
     expect(critical.map((line) => line.name)).toEqual(["agents.change.everywhere"])
     expect(critical[0]?.facts.detail).toMatch(/any program on this computer/)
+    expect(critical[0]?.facts.detail).toMatch(/hooks approve actions without asking you/)
     expect(critical[0]?.facts.detail).toMatch(/restart Nessa’s server/)
     expect(normal).toMatchObject({ kind: "flat", lines: [{ name: "agents.read" }] })
   })

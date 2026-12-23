@@ -74,13 +74,13 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     critical: false,
   },
   "agents.read": {
-    label: "See your agents and their models",
+    label: "See your agents, their models and how they’re set up",
     group: "Your agents",
     critical: false,
   },
   "agents.change.everywhere": everywhere(
     "Change your agents",
-    "It can turn agents on and off, choose any program on this computer for them to run, and restart Nessa’s server",
+    "It can turn agents on and off, have them run any program on this computer, let their own hooks approve actions without asking you, and restart Nessa’s server",
   ),
   "chats.read.everywhere": everywhere("Read all your chats"),
   "chats.change.everywhere": everywhere(

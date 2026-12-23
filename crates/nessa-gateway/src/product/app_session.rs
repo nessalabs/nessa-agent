@@ -11,13 +11,16 @@ use nessa_auth::application::session::{
     ScopedAppSession,
 };
 use nessa_protocol::product::generated::{
-    ApprovalMode, AppsErrorCode, ConversationCreateParams, ProductMethod,
+    AgentRuntimeCommandErrorCode, ApprovalMode, AppsErrorCode, ConversationCreateParams,
+    ProductMethod,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_sdk::domain::agent_execution::executions::Initiation;
 use nessa_timer::clock::{interval, timeout};
 use nessa_types::app_identity::ExtensionAppId;
-use nessa_types::app_rights::{AppMethodRight, AppRight, AppRightGroup, AppRightReach};
+use nessa_types::app_rights::{
+    AppMethodRight, AppRight, AppRightAccess, AppRightGroup, AppRightReach,
+};
 use serde_json::Value;
 use tokio::time::MissedTickBehavior;
 
@@ -395,24 +398,31 @@ fn target(frame: &RequestFrame) -> Option<String> {
 }
 
 fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
-    [
-        "conversation.create",
-        "conversation.fork",
-        "conversation.stop",
-        "conversation.send",
-        "conversation.steer",
-    ]
-    .contains(&method)
-        && [
+    let codes: &[&str] = match right_of(method) {
+        Some(AppMethodRight {
+            group: AppRightGroup::Chats,
+            access: AppRightAccess::Change,
+        }) => &[
             "conversation_not_found",
             "conversation_deleted",
             "channel_not_found",
             "capabilities_refused",
             "app_limit_reached",
             "revoked",
-        ]
-        .iter()
-        .any(|code| refused_with(response, code))
+        ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Agents,
+            access: AppRightAccess::Change,
+        }) => &[
+            AgentRuntimeCommandErrorCode::AgentExecutableInvalid.as_str(),
+            AgentRuntimeCommandErrorCode::AgentRuntimeManaged.as_str(),
+            AgentRuntimeCommandErrorCode::LaunchChanged.as_str(),
+            AgentRuntimeCommandErrorCode::NotACatalogAgent.as_str(),
+            AgentRuntimeCommandErrorCode::RateLimited.as_str(),
+        ],
+        _ => &[],
+    };
+    codes.iter().any(|code| refused_with(response, code))
 }
 
 async fn dispatch(
@@ -431,8 +441,13 @@ async fn dispatch(
     let app = session.app_identity();
     match right.group {
         AppRightGroup::Agents => super::socket::agents(state, app, method, frame).await,
-        AppRightGroup::Artifacts => super::app_artifacts::save(state, session, frame).await,
-        AppRightGroup::Workspace => super::app_references::open(state, session, frame).await,
+        AppRightGroup::Artifacts if method == ProductMethod::ArtifactSave => {
+            super::app_artifacts::save(state, session, frame).await
+        }
+        AppRightGroup::Workspace if method == ProductMethod::ReferenceOpen => {
+            super::app_references::open(state, session, frame).await
+        }
+        AppRightGroup::Artifacts | AppRightGroup::Workspace => failure(&frame.id, "forbidden"),
         AppRightGroup::Records => super::app_records::dispatch(state, session, frame).await,
         AppRightGroup::Issues => match own_project {
             Some(project) => {
@@ -441,14 +456,8 @@ async fn dispatch(
             None => failure(&frame.id, "forbidden"),
         },
         AppRightGroup::Chats => {
-            super::conversation::dispatch_from(
-                state,
-                app,
-                frame,
-                Initiation::owner(),
-                Some(client),
-            )
-            .await
+            super::conversation::dispatch_from(state, app, frame, Initiation::owner(), Some(client))
+                .await
         }
     }
 }

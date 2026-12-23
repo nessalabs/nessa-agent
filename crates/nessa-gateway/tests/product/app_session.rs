@@ -258,3 +258,29 @@ fn spec_appchats_005_a_change_refused_as_not_there_is_a_refusal_and_a_read_is_no
     let away = failure("1", "unavailable");
     assert!(!refused_a_change("conversation.send", &away));
 }
+
+#[test]
+fn spec_appright_007_a_refused_agent_change_is_a_refusal_and_a_failure_is_not() {
+    for code in [
+        "agent_executable_invalid",
+        "agent_runtime_managed",
+        "launch_changed",
+        "not_a_catalog_agent",
+        "rate_limited",
+    ] {
+        let response = failure("1", code);
+        for method in [
+            "agents.setExecutablePath",
+            "agents.setEnabled",
+            "agents.setLaunchSource",
+            "agents.recheckRuntimes",
+        ] {
+            assert!(refused_a_change(method, &response), "{method} {code}");
+        }
+        assert!(!refused_a_change("agents.runtimeStatus", &response));
+        assert!(!refused_a_change("conversation.send", &response));
+    }
+    for code in ["temporarily_unavailable", "invalid_request"] {
+        assert!(!refused_a_change("agents.setEnabled", &failure("1", code)));
+    }
+}
