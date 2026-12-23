@@ -11650,7 +11650,7 @@
           "maxItems": 36,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
-          "description": "What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off."
+          "description": "What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts, and what is not listed is on. Absent leaves off everything it requests that reaches everywhere."
         },
         "mountedSidebar": {
           "type": "boolean",
@@ -11931,7 +11931,7 @@
           "maxItems": 36,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
-          "description": "With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off."
+          "description": "With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts, and what is not listed is on. Absent keeps what was off, and leaves off what the version newly requests that reaches everywhere, unless a right that stays on already gives it. Without reviewedDigest it is refused as invalid_request: what was off stays off."
         }
       },
       "required": ["requestId"]
@@ -11939,7 +11939,7 @@
     "AppsUpdateResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what the person has off now that the version still asks for, so the setup sheet opens with them off, and added names what it asks for the first time.",
+      "description": "What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what is off unless the person says otherwise, so the setup sheet opens with them off, and added names what it asks for the first time.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -11956,7 +11956,7 @@
           "maxItems": 36,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
-          "description": "When the version asks again, what the person has turned off now that it still requests."
+          "description": "When the version asks again, what is off unless the person says otherwise: what they turned off that it still requests, and what it newly requests that reaches everywhere, unless a right that stays on already gives it."
         },
         "added": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",

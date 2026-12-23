@@ -380,6 +380,7 @@ export {
   AppsErrorCode,
   AppRight,
   appRightsIncluded,
+  appRightsStartOff,
   type AppCatalogueEntry,
   type AppPackage,
   type AppPackageAsset,

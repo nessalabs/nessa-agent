@@ -601,23 +601,15 @@ export function trustWords(trust: Trust): string {
 
 export function offBeforeUpdate(
   gateway: {
-    readonly requested: readonly GatewayAsk[]
     readonly turnedOff: readonly GatewayAsk[]
-    readonly added: readonly GatewayAsk[]
   },
   computer: {
     readonly requested: readonly string[]
     readonly granted: readonly string[]
   },
 ): readonly AskName[] {
-  const on = gateway.requested.filter(
-    (name) => !gateway.turnedOff.includes(name) && !gateway.added.includes(name),
-  )
   return [
     ...gateway.turnedOff,
-    ...gateway.added.filter(
-      (name) => startsOff(name) && !on.some((held) => GIVEN[held].includes(name)),
-    ),
     ...computer.requested
       .filter(computerAsk)
       .filter((name) => !computer.granted.includes(name)),
