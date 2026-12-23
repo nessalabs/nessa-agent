@@ -1,4 +1,4 @@
-use super::{library_code, named_file, names_no_chat};
+use super::{library_code, name, named_file, names_no_chat};
 use crate::conversation::application::{ConversationError, LibraryRefusal};
 use nessa_protocol::product::generated::{ArtifactReadParams, LibraryErrorCode};
 use nessa_protocol::protocol::RequestFrame;
@@ -116,4 +116,12 @@ fn a_file_is_named_by_its_digest_type_and_size_together() {
     assert!(asked(&digest, "text/markdown", 4).is_some());
     assert!(asked("sha256:short", "text/markdown", 4).is_none());
     assert!(asked(&digest, "not a type", 4).is_none());
+}
+
+#[test]
+fn a_name_is_one_file_name() {
+    assert!(name("Trips".to_owned()).is_ok());
+    for refused in ["", "a/b", "a\nb"] {
+        assert!(name(refused.to_owned()).is_err(), "{refused:?}");
+    }
 }

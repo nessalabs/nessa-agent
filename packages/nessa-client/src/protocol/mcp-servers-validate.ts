@@ -2,8 +2,6 @@ import {
   McpServerKind,
   McpServersErrorCode,
   type McpServerListEntry,
-  type McpServersAuthorizeResult,
-  type McpServersRevokeResult,
   type McpServersAuditUnavailableDetails,
   type McpServersConfigTooLargeDetails,
   type McpServersInspectResult,
@@ -11,18 +9,9 @@ import {
   type McpServersListResult,
   type McpServersRevisionConflictDetails,
   type McpServersStorageUnavailableDetails,
-  type McpServersWriteResult,
 } from "../generated/product.js"
 import { fitsProductShape } from "./product-shape.js"
 import type { ProductShapeName } from "../generated/product-shapes.js"
-
-/**
- * The answers of `mcpServers.list`, `.save`, `.remove` and `.inspect`, and
- * the details of their refusals. An answer's shape is checked against the
- * product schema where it arrives; what is left here are the rules between
- * its fields. What a server may be called, run or given is the gateway's
- * rule, and is not checked again here.
- */
 
 /**
  * Membership of a closed set of wire codes, the one way a raw code becomes
@@ -64,21 +53,6 @@ export function mcpServersListResult(value: unknown): McpServersListResult {
   const list = value as McpServersListResult
   list.servers.forEach(entry)
   return list
-}
-
-/** The answer to `mcpServers.authorize`. No token is in it. */
-export function mcpServersAuthorizeResult(value: unknown): McpServersAuthorizeResult {
-  return value as McpServersAuthorizeResult
-}
-
-/** The answer to `mcpServers.revoke`. `settled` is false while work remains. */
-export function mcpServersRevokeResult(value: unknown): McpServersRevokeResult {
-  return value as McpServersRevokeResult
-}
-
-/** The answer to `mcpServers.save` and `.remove`. */
-export function mcpServersWriteResult(value: unknown): McpServersWriteResult {
-  return value as McpServersWriteResult
 }
 
 /** The answer to `mcpServers.inspect`. `cut` is present exactly when `complete` is false. */

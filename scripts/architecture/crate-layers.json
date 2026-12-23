@@ -166,6 +166,10 @@
       "layer": "ports",
       "beside": ["nessa-timer"]
     },
+    "nessa-github": {
+      "layer": "ports",
+      "only": []
+    },
     "nessa-placement": {
       "layer": "ports",
       "beside": ["nessa-timer"]
@@ -457,6 +461,7 @@
         "nessa-contract-work",
         "nessa-gateway-follows",
         "nessa-gateway-frame",
+        "nessa-github",
         "nessa-mcp-protocol",
         "nessa-product-values",
         "nessa-projection-core",
@@ -492,8 +497,16 @@
       "layer": "adapters",
       "area": "work"
     },
+    "nessa-github-https": {
+      "layer": "adapters",
+      "only": ["nessa-github", "nessa-https-archives", "nessa-protocol"]
+    },
     "nessa-github-provider": {
       "layer": "adapters"
+    },
+    "nessa-keychain": {
+      "layer": "adapters",
+      "only": ["nessa-vault"]
     },
     "nessa-kms-aws": {
       "layer": "adapters"
@@ -853,6 +866,11 @@
     },
     {
       "from": "nessa-gateway",
+      "to": "nessa-keychain",
+      "piece": "P"
+    },
+    {
+      "from": "nessa-gateway",
       "to": "nessa-local-database",
       "piece": "P"
     },
@@ -930,11 +948,6 @@
       "from": "nessa-gateway",
       "to": "nessa-webhooks",
       "piece": "P"
-    },
-    {
-      "from": "nessa-github-provider",
-      "to": "nessa-gateway",
-      "piece": "M"
     },
     {
       "from": "nessa-mcp-client",

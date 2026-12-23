@@ -374,6 +374,13 @@ impl ConversationService {
             return false;
         }
         let _ = live.join_attachment_owner().await;
+        match live.agent.settle_finished_turns().await {
+            Ok(0) => {}
+            Ok(_) => self.turns_ended(id),
+            Err(error) => {
+                tracing::warn!(conversation_id = %id, %error, "a finished turn's ending could not be saved; it is saved with the retained history");
+            }
+        }
         // An agent that is stuck takes no turn: its retry closes it and
         // opens a new one (`resume_or_retry`, `after_settle`). Its mode is
         // asked under the lock below, where no mode change is half done.
@@ -443,6 +450,7 @@ impl ConversationService {
             tracing::warn!(conversation_id = %id, %error, "retained recovery history could not be saved");
             return false;
         }
+        self.turns_ended(id);
         let Ok(actor) = ActionContext::new("gateway", "resume_owed", Uuid::new_v4().to_string())
         else {
             return false;
@@ -530,7 +538,7 @@ impl ConversationService {
                     execution_id = %turn.execution_id().as_str(),
                     "a turn with no resumes left is left ended"
                 ),
-                Ok(Resumed::NotOwed) => {}
+                Ok(Resumed::NotOwed) => self.turns_ended(id),
                 Err(error) => {
                     unsettled = true;
                     tracing::warn!(

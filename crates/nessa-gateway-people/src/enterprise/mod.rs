@@ -1,0 +1,84 @@
+mod admin;
+mod directory;
+mod joining;
+mod prepared;
+mod reads;
+mod refusals;
+
+use std::sync::Arc;
+
+use nessa_auth::application::ports::{AccessReader, Clock};
+use nessa_auth::application::session::ReadCurrentSession;
+use nessa_auth::domain::MembershipRole;
+use nessa_enterprise::domain::EnterpriseView;
+use nessa_enterprise::link::application::LinkedOrganization;
+use nessa_gateway_frame::{Caller, Refused, Routes};
+use nessa_product_values::SharedRefusal;
+use nessa_protocol::product::methods::{
+    DirectorySearch, DirectoryTeams, EnterpriseAdminsSet, EnterpriseInspectInvite,
+    EnterpriseInvite, EnterpriseInvites, EnterpriseJoin, EnterpriseLeave, EnterprisePeople,
+    EnterprisePersonRemove, EnterprisePersonRename, EnterprisePersonRestore,
+    EnterprisePersonSuspend, EnterprisePrepareAdmin, EnterpriseRemoveOrg, EnterpriseRepin,
+    EnterpriseSetIdentity, EnterpriseSetPolicy, EnterpriseStatus, EnterpriseWithdrawInvite,
+};
+
+use refusals::OfEnterprise;
+
+pub struct EnterpriseArea {
+    pub linked: Option<Arc<LinkedOrganization>>,
+    pub access: Arc<dyn AccessReader>,
+    pub clock: Arc<dyn Clock>,
+}
+
+impl EnterpriseArea {
+    pub fn routes(self) -> Routes {
+        let area = Arc::new(self);
+        Routes::new()
+            .on::<EnterpriseStatus, _>(&area)
+            .on::<EnterpriseLeave, _>(&area)
+            .on::<EnterpriseInspectInvite, _>(&area)
+            .on::<EnterpriseJoin, _>(&area)
+            .on::<EnterpriseRepin, _>(&area)
+            .on::<EnterpriseInvites, _>(&area)
+            .on::<EnterprisePrepareAdmin, _>(&area)
+            .on::<EnterpriseInvite, _>(&area)
+            .on::<EnterpriseWithdrawInvite, _>(&area)
+            .on::<EnterpriseRemoveOrg, _>(&area)
+            .on::<EnterpriseSetPolicy, _>(&area)
+            .on::<EnterpriseSetIdentity, _>(&area)
+            .on::<EnterpriseAdminsSet, _>(&area)
+            .on::<EnterprisePersonRename, _>(&area)
+            .on::<EnterprisePersonSuspend, _>(&area)
+            .on::<EnterprisePersonRemove, _>(&area)
+            .on::<EnterprisePersonRestore, _>(&area)
+            .on::<EnterprisePeople, _>(&area)
+            .on::<DirectorySearch, _>(&area)
+            .on::<DirectoryTeams, _>(&area)
+    }
+
+    fn linked<E: OfEnterprise>(&self) -> Result<&LinkedOrganization, Refused<E>> {
+        let linked = self.linked.as_deref();
+        linked.ok_or(Refused::Because(E::NOT_CONFIGURED))
+    }
+
+    async fn is_admin_here<E>(&self, caller: &Caller) -> Result<bool, Refused<E>> {
+        let read = ReadCurrentSession {
+            access: self.access.as_ref(),
+            clock: self.clock.as_ref(),
+        };
+        match read.execute(caller.session()).await {
+            Ok(now) => Ok(now.membership.role() == MembershipRole::Admin),
+            Err(error) if error.is_momentary() => Err(Refused::Shared(SharedRefusal::Unavailable)),
+            Err(_) => Err(Refused::Shared(SharedRefusal::NotAllowed)),
+        }
+    }
+}
+
+fn view_of<E: OfEnterprise>(linked: &LinkedOrganization) -> Result<EnterpriseView, Refused<E>> {
+    let view = linked.link.cache().held();
+    view.ok_or(Refused::Because(E::UNAVAILABLE))
+}
+
+fn well_formed<T, E>(value: Option<T>) -> Result<T, Refused<E>> {
+    value.ok_or(Refused::Shared(SharedRefusal::InvalidRequest))
+}

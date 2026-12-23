@@ -1,5 +1,4 @@
 import { ProductMethod, type ProductSessionReady } from "../protocol/product-types.js"
-import { assertProductSessionReady } from "../protocol/validate.js"
 import type { RpcRequester } from "../ports/session-port.js"
 import { checkedRequests } from "./checked-requests.js"
 
@@ -19,10 +18,10 @@ export function createAuthApi(port: RpcRequester): AuthApi {
   const session = checkedRequests(port)
   return {
     session: async () =>
-      assertProductSessionReady(await session.request(ProductMethod.AuthSession, {})),
+      (await session.request(ProductMethod.AuthSession, {})) as ProductSessionReady,
     refresh: async (identityToken) =>
-      assertProductSessionReady(
-        await session.request(ProductMethod.SessionRefresh, { identityToken }),
-      ),
+      (await session.request(ProductMethod.SessionRefresh, {
+        identityToken,
+      })) as ProductSessionReady,
   }
 }

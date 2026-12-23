@@ -33,7 +33,6 @@ pub mod providers;
 pub mod relay;
 pub mod remote_gateways;
 pub mod sandbox_runner;
-pub mod secrets;
 pub mod server;
 pub use nessa_conversation::timer;
 use nessa_gateway_desk::terminal;

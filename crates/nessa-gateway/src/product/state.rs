@@ -350,7 +350,6 @@ pub struct AccountRoutes {
     pub vault_lease: Option<nessa_vault::application::Lease>,
     pub org: Option<Arc<crate::org_attest::application::OrgAttest>>,
     pub enterprise: Option<Arc<nessa_enterprise::link::application::LinkedOrganization>>,
-    pub org_rules: Option<Arc<dyn nessa_auth::application::org_publication::OrganizationRegistry>>,
     pub guests: Option<Arc<GuestRoutes>>,
     pub bridges: Option<Arc<crate::guest_bridge::application::GuestBridges>>,
     pub visitor: Option<Arc<super::visitor::VisitorRuntime>>,
@@ -862,14 +861,6 @@ impl ProductRouteState {
 
     pub fn with_visitor(mut self, visitor: Arc<super::visitor::VisitorRuntime>) -> Self {
         self.accounts.visitor = Some(visitor);
-        self
-    }
-
-    pub fn with_org_rules(
-        mut self,
-        rules: Arc<dyn nessa_auth::application::org_publication::OrganizationRegistry>,
-    ) -> Self {
-        self.accounts.org_rules = Some(rules);
         self
     }
 
