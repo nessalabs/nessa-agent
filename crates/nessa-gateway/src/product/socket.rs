@@ -1,13 +1,13 @@
 use super::admission::{Admitted, Authorized, Request};
 use super::app_session::SignInRefused;
 use super::event_sequence::EventSequence;
+use super::following::{ConnectionFollows, NoRoom};
 use super::passive_read::deadlines::{PASSIVE_READ_TIMEOUT, RECORD_SEND_TIMEOUT};
 use super::read_access::ReviewNoticeVisibility;
 use super::record_read::refusal_code;
 use super::request_runs::refused;
 use super::session_journal::SocketJournal;
 use super::state::{note_limit, ProductRouteState};
-use super::following::{ConnectionFollows, NoRoom};
 use super::subscription::{ConnectionSubscriptions, SubscriptionDeliveries, SubscriptionFrame};
 use super::wire::ready_frame;
 use crate::browser_session::application::{
@@ -4266,10 +4266,6 @@ fn dispatch_authorized<'a>(
                 Err(error) => failure(&frame.id, credential_admin_code(error)),
             }
         }),
-        // Answered before this stage on a socket: the handshake and
-        // `auth.session` by `answer_request`, follows and subscriptions by the
-        // socket's owners of them. Reached any other way, they are not
-        // methods this stage serves.
         ProductMethod::SessionAuthenticate
         | ProductMethod::AuthSession
         | ProductMethod::SessionRefresh

@@ -6,7 +6,6 @@ import {
   conversationEventMetadataRules,
 } from "../generated/product.js"
 import type {
-  AgentsListResult,
   ConversationListResult,
   ConversationSubscribeResult,
   ConversationSubscriptionEnded,

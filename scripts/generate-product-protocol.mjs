@@ -1481,7 +1481,9 @@ function methodCatalog(methods) {
       Object.hasOwn(schema.$defs[spec.params]?.properties ?? {}, "followId") &&
       method !== "follows.stop"
     if (Object.hasOwn(spec, "change") !== follows)
-      throw new Error(`Product method ${method}: a follow, and only one, names its change`)
+      throw new Error(
+        `Product method ${method}: a follow, and only one, names its change`,
+      )
     if (Object.hasOwn(spec, "change") && typeof spec.change !== "string")
       throw new Error(`Product method ${method} change must name a schema`)
     if (Object.hasOwn(spec, "guest") && spec.guest !== true)

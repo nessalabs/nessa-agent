@@ -16,16 +16,8 @@ export type FollowConversationChoices = (
   show: (choices: ConversationChoices) => void,
 ) => () => void
 
-/**
- * Follow the gateway's agents (`agents.follow`), so the pickers offer what the
- * gateway offers now. The client keeps the follow over lost connections. One
- * that was refused, or whose client is gone, starts over once `retry` resolves.
- * The choices last shown stay shown meanwhile. Nothing is shown once stopped.
- */
 export function followAgentChoices(
   client: () => NessaClient | null,
-  /** Resolves when it is time to follow again. Composition supplies the
-   * real clock; tests resolve it by hand. */
   retry: () => Promise<void>,
   /** The agent setup chose, asked again for each catalog until somebody has
    * chosen. */

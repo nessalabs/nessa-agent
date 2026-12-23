@@ -93,7 +93,10 @@ impl Outlet for SocketOutlet {
             payload: serde_json::to_value(payload).expect("an ending is JSON"),
         };
         let by = clock::now() + WRITE_TIMEOUT;
-        drop(self.deliveries.offer(&slot, event, Deadline::Last(by), None));
+        drop(
+            self.deliveries
+                .offer(&slot, event, Deadline::Last(by), None),
+        );
     }
 }
 

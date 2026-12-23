@@ -137,15 +137,6 @@ export interface IssueFeedSubscription extends Subscription {
   readonly resumed: boolean
 }
 
-/** Replay-to-live views and lists. Each lives on the connection it was made on;
- * when that connection is lost it ends `disconnected`, and the caller subscribes
- * again — a view from the last cursor it applied.
- *
- * `signal` gives an open up: aborted before the answer, the open rejects with
- * the signal's reason and the subscription is closed once answered; aborted
- * after, it is closed. Either way the next open of the same target is sent
- * only after that close (`subscription-gate.ts`), so a follower that stops and
- * follows again is never refused as its own duplicate. */
 export interface SubscriptionApi {
   /** Follow semantic events without opening an agent. No batch is coalesced. */
   events(
@@ -250,7 +241,6 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
   // identity, and all of them let go once no open is on its way.
   let opening = 0
   const unclaimed = new Map<string, Unclaimed>()
-  // The published target limits bound identities even before an open names its own.
   const maxUnclaimedIdentities =
     subscriptionLimits.conversationTargets +
     subscriptionLimits.listTargets +

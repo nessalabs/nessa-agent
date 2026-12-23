@@ -458,9 +458,7 @@ pub(super) async fn authorize_batch(
             (None, admitted)
         }
         Target::List { .. } => (Some(read_access::admit_list(state, &current).await?), None),
-        Target::Grants { .. } | Target::Issues { .. } | Target::Artifact(_) => {
-            (None, None)
-        }
+        Target::Grants { .. } | Target::Issues { .. } | Target::Artifact(_) => (None, None),
     };
     Ok(BatchAdmission {
         session: current,

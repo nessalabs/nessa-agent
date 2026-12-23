@@ -229,7 +229,6 @@ export function checkedAnswer(method: string, value: unknown): unknown {
   return fitting(method, value, productMethodResults[method])
 }
 
-/** One change that `method` follows, once it fits the change the manifest declares. */
 export function checkedChange(
   method: keyof typeof productMethodChanges,
   value: unknown,

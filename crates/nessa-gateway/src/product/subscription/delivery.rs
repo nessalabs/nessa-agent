@@ -249,8 +249,6 @@ impl SubscriptionDeliveries {
         receiver
     }
 
-    /// A request's own answer, in a place of its own that ends once it is
-    /// written. Nothing once the connection closed.
     pub fn answer(
         &self,
         message: OutgoingMessage,

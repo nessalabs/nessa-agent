@@ -16,7 +16,13 @@ impl Access for SessionAccess {
 
     async fn admit(&self) -> Result<AuthenticatedSession, NotRead> {
         let busy = |_| NotRead::Again(Some(SharedRefusal::Busy.into()));
-        let _permit = self.state.admission.requests().acquire().await.map_err(busy)?;
+        let _permit = self
+            .state
+            .admission
+            .requests()
+            .acquire()
+            .await
+            .map_err(busy)?;
         admit_now(&self.state, &self.session, self.method)
             .await
             .map_err(not_admitted)

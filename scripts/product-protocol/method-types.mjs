@@ -91,7 +91,9 @@ impl ErrorCode for ${name} { fn code(&self) -> &'static str { match *self { ${ar
 export function typescriptMethodMap(methods, facts) {
   const specs = Object.values(methods)
   const imports = new Set(
-    specs.flatMap(({ params, result, change }) => [params, result, change].flat()).filter(Boolean),
+    specs
+      .flatMap(({ params, result, change }) => [params, result, change].flat())
+      .filter(Boolean),
   )
   const errorsOf = (errors) => {
     if (errors === undefined) return ""
