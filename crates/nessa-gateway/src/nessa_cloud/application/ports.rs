@@ -153,6 +153,13 @@ pub enum CloudAuditEvent {
     DeviceRemoved {
         device: String,
     },
+    DeviceNotSignedIn {
+        device: String,
+    },
+    DeviceRemovalUnconfirmed {
+        device: String,
+        cause: &'static str,
+    },
     DeviceRemovalFailed {
         device: String,
         cause: &'static str,

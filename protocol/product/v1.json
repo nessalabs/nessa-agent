@@ -29070,11 +29070,11 @@
         },
         "tierHelps": {
           "type": "boolean",
-          "description": "Whether a paid tier would allow more of it for this account."
+          "description": "Whether a paid tier would allow more of it for this account. Absent when Nessa Cloud did not say."
         },
         "whileNew": {
           "type": "boolean",
-          "description": "Whether it is this low only because the account is new."
+          "description": "Whether it is this low only because the account is new. Absent when Nessa Cloud did not say."
         },
         "resetsAt": {
           "type": "integer",
@@ -29083,7 +29083,7 @@
           "description": "When used starts again at 0, in milliseconds since the Unix epoch. Present for limits per day or month."
         }
       },
-      "required": ["limit", "allowed", "used", "tierHelps", "whileNew"]
+      "required": ["limit", "allowed", "used"]
     },
     "PublishingPausedDetails": {
       "type": "object",
@@ -30739,14 +30739,14 @@
         "thisDevice": { "type": "boolean", "description": "Whether it is this one." },
         "opens": {
           "type": "boolean",
-          "description": "Whether it holds the account key, or may get it soon from a yes that is still under way. Removing it takes accountKey.removeDevice."
+          "description": "Whether it holds the account key, or may get it soon from a yes that is still under way. Removing it takes accountKey.removeDevice. Absent while this device does not hold the key: then it cannot tell."
         },
         "signedIn": {
           "type": "boolean",
           "description": "Whether it is signed in now. A device that opens and is not signed in gets nothing new until it signs in again."
         }
       },
-      "required": ["deviceId", "name", "kind", "thisDevice", "opens", "signedIn"]
+      "required": ["deviceId", "name", "kind", "thisDevice", "signedIn"]
     },
     "AccountKeyDevicesParams": {
       "type": "object",

@@ -6,6 +6,7 @@ import { DialogAlert } from "../../ui/dialog-alert"
 import { computersView, type Computer, type ComputersView } from "../model/computers"
 import { useKeyDevices } from "./account-key"
 import { CodeForm, formId } from "./code-form"
+import { RestedButton } from "./rested-button"
 import "./account-key.css"
 
 export function ComputersDialog({
@@ -68,7 +69,7 @@ export function ComputersDialog({
             <Button variant="ghost" disabled={busy} onClick={() => show(undefined)}>
               Back
             </Button>
-            {view.computer.opens ? (
+            {view.step === "take_key" ? (
               <Button
                 type="submit"
                 form={formId(id)}
@@ -78,15 +79,16 @@ export function ComputersDialog({
                 {view.busy ? "Removing…" : "Remove"}
               </Button>
             ) : (
-              <Button
+              <RestedButton
+                key={view.step}
                 variant="destructive"
                 disabled={busy}
                 onClick={() =>
                   send({ kind: "sign_out_device", deviceId: view.computer.deviceId })
                 }
               >
-                {view.busy ? "Removing…" : "Remove"}
-              </Button>
+                {signOutLabel(view)}
+              </RestedButton>
             )}
           </>
         )
@@ -97,9 +99,11 @@ export function ComputersDialog({
       open
       size="sm"
       title={
-        view.kind === "remove"
-          ? `Remove ${view.computer.label}?`
-          : "Devices on your account"
+        view.kind !== "remove"
+          ? "Devices on your account"
+          : view.step === "sign_out_too"
+            ? `Sign ${view.computer.label} out too?`
+            : `Remove ${view.computer.label}?`
       }
       description={aboutComputers(view)}
       data-account-key-computers={view.kind}
@@ -115,9 +119,7 @@ export function ComputersDialog({
               <li key={computer.deviceId} data-account-key-computer={computer.deviceId}>
                 <span className="account-key-computer-name">
                   {computer.label}
-                  {aboutComputer(computer) ? (
-                    <span className="account-key-hint">{aboutComputer(computer)}</span>
-                  ) : null}
+                  <span className="account-key-hint">{aboutComputer(computer)}</span>
                 </span>
                 {computer.here ? null : (
                   <Button
@@ -135,9 +137,10 @@ export function ComputersDialog({
           {view.alert ? <DialogAlert>{view.alert}</DialogAlert> : null}
           <ErrorCode runId={view.runId} />
         </div>
-      ) : view.kind === "remove" ? (
+      ) : view.kind === "remove" &&
+        (view.step === "take_key" || view.alert || view.runId) ? (
         <div className="account-key-dialog">
-          {view.computer.opens ? (
+          {view.step === "take_key" ? (
             <CodeForm
               id={id}
               value={typed}
@@ -164,12 +167,28 @@ export function ComputersDialog({
   )
 }
 
-function aboutComputer({ here, kind, opens, signedIn }: Computer): string | undefined {
-  if (here) return "This computer"
-  if (!signedIn) return "Signed out"
-  if (kind === "phone") return "Phone"
-  if (kind === "browser") return "Browser"
-  return opens ? undefined : "Can’t open synced artifacts"
+function signOutLabel({
+  step,
+  busy,
+}: Extract<ComputersView, { kind: "remove" }>): string {
+  if (step === "sign_out_too") return busy ? "Signing out…" : "Sign out"
+  return busy ? "Removing…" : "Remove"
+}
+
+const kinds: Readonly<Record<Computer["kind"], string>> = {
+  computer: "Computer",
+  phone: "Phone",
+  browser: "Browser",
+}
+
+function aboutComputer({ here, kind, opens, signedIn }: Computer): string {
+  return [
+    here ? "This computer" : kinds[kind],
+    signedIn ? undefined : "Signed out",
+    opens === false ? "Can’t open synced artifacts" : undefined,
+  ]
+    .filter((each) => each !== undefined)
+    .join(" · ")
 }
 
 function aboutComputers(view: Exclude<ComputersView, { kind: "closed" }>): string {
@@ -181,7 +200,9 @@ function aboutComputers(view: Exclude<ComputersView, { kind: "closed" }>): strin
     case "list":
       return "Everything that’s signed in to your account, or can open your synced artifacts."
     case "remove":
-      if (!view.computer.opens)
+      if (view.step === "sign_out_too")
+        return "It can’t open your synced artifacts any more, but it’s still signed in to your account."
+      if (view.step === "sign_out")
         return "It’s signed out of your account at once. What it already has stays on it."
       return "It can’t open anything new, but keeps what it already has. A computer you let in with only the recovery code may have to ask again."
   }

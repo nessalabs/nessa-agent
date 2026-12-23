@@ -1338,7 +1338,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   AccountApprovalId:
     '{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"}',
   AccountDevice:
-    '{"type":["object"],"additionalProperties":false,"properties":{"deviceId":{"$ref":"CloudDeviceId"},"name":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"kind":{"$ref":"AccountDeviceKind"},"thisDevice":{"type":["boolean"]},"opens":{"type":["boolean"]},"signedIn":{"type":["boolean"]}},"required":["deviceId","name","kind","thisDevice","opens","signedIn"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"deviceId":{"$ref":"CloudDeviceId"},"name":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"kind":{"$ref":"AccountDeviceKind"},"thisDevice":{"type":["boolean"]},"opens":{"type":["boolean"]},"signedIn":{"type":["boolean"]}},"required":["deviceId","name","kind","thisDevice","signedIn"]}',
   AccountDeviceKind: '{"type":["string"],"enum":["computer","phone","browser"]}',
   AccountKeyApprovalsResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"approvals":{"type":["array"],"maxItems":50,"items":{"$ref":"AccountApproval"}},"next":{"$ref":"ListCursor"},"numberPending":{"type":["boolean"]}},"required":["approvals"]}',
@@ -1705,7 +1705,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   CloudDeviceId:
     '{"type":["string"],"minLength":39,"maxLength":39,"pattern":"^device_[0-9a-f]{32}$"}',
   CloudLimitDetails:
-    '{"type":["object"],"additionalProperties":false,"properties":{"limit":{"$ref":"CloudLimitName"},"allowed":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"used":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"tierHelps":{"type":["boolean"]},"whileNew":{"type":["boolean"]},"resetsAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["limit","allowed","used","tierHelps","whileNew"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"limit":{"$ref":"CloudLimitName"},"allowed":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"used":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"tierHelps":{"type":["boolean"]},"whileNew":{"type":["boolean"]},"resetsAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["limit","allowed","used"]}',
   CloudLimitName:
     '{"type":["string"],"enum":["stored_bytes","pages","live_bytes","people_at_once","publishes_per_day","page_opens_per_day","live_seconds_per_month","devices","webhook_addresses"]}',
   CloudPageId:

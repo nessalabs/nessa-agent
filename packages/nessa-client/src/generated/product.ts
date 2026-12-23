@@ -11421,10 +11421,10 @@ export interface CloudLimitDetails {
   allowed: number
   /** How much was used. */
   used: number
-  /** Whether a paid tier would allow more of it for this account. */
-  tierHelps: boolean
-  /** Whether it is this low only because the account is new. */
-  whileNew: boolean
+  /** Whether a paid tier would allow more of it for this account. Absent when Nessa Cloud did not say. */
+  tierHelps?: boolean
+  /** Whether it is this low only because the account is new. Absent when Nessa Cloud did not say. */
+  whileNew?: boolean
   /** When used starts again at 0, in milliseconds since the Unix epoch. Present for limits per day or month. */
   resetsAt?: number
 }
@@ -12181,8 +12181,8 @@ export interface AccountDevice {
   kind: AccountDeviceKind
   /** Whether it is this one. */
   thisDevice: boolean
-  /** Whether it holds the account key, or may get it soon from a yes that is still under way. Removing it takes accountKey.removeDevice. */
-  opens: boolean
+  /** Whether it holds the account key, or may get it soon from a yes that is still under way. Removing it takes accountKey.removeDevice. Absent while this device does not hold the key: then it cannot tell. */
+  opens?: boolean
   /** Whether it is signed in now. A device that opens and is not signed in gets nothing new until it signs in again. */
   signedIn: boolean
 }

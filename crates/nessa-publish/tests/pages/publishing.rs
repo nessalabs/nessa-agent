@@ -324,8 +324,8 @@ async fn spec_pagepub_004_a_definite_refusal_is_told_and_can_be_tried_again() {
             limit: LimitedUse::PublishesPerDay,
             allowed: 1,
             used: 1,
-            tier_helps: true,
-            while_new: false,
+            tier_helps: Some(true),
+            while_new: Some(false),
             resets_at_ms: Some(86_400_000),
         })))
     );

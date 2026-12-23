@@ -3,6 +3,19 @@ import type { CloudRefusal } from "../../cloud/model/refusal"
 import type { UnseenEnd } from "../application/sharing-press"
 import type { PageChange } from "../model/page-change"
 
+const pausedWords = {
+  everyone: "Publishing is paused for everyone right now. Try again later.",
+  account: "Publishing is paused for your account.",
+  unsaid: "Publishing is paused right now.",
+}
+
+export function pausedFor({
+  forEveryone,
+}: Extract<CloudRefusal, { kind: "paused" }>): keyof typeof pausedWords {
+  if (forEveryone === undefined) return "unsaid"
+  return forEveryone ? "everyone" : "account"
+}
+
 export function refusalWords(refusal: CloudRefusal): string {
   switch (refusal.kind) {
     case "offline":
@@ -18,9 +31,7 @@ export function refusalWords(refusal: CloudRefusal): string {
     case "username_needed":
       return "Pick a username for Nessa Cloud first."
     case "paused":
-      return refusal.forEveryone
-        ? "Publishing is paused for everyone right now. Try again later."
-        : "Publishing is paused for your account."
+      return pausedWords[pausedFor(refusal)]
     case "page_stopped":
       return "This page was stopped by Nessa."
     case "locked":

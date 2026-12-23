@@ -297,7 +297,7 @@ function deviceOf(device: AccountDevice): KeyDevice {
     name: device.name,
     kind: device.kind,
     here: device.thisDevice,
-    opens: device.opens,
+    ...(device.opens === undefined ? {} : { opens: device.opens }),
     signedIn: device.signedIn,
   }
 }

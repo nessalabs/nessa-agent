@@ -67,7 +67,7 @@ describe("Nessa pages API", () => {
       failing(new NessaRpcError(PageErrorCode.PageLimitReached, "No.", details))
     await expect(reached(limit)).rejects.toMatchObject({
       limit,
-      pausedForEveryone: false,
+      pausedForEveryone: undefined,
     })
     for (const other of [undefined, {}, { ...limit, limit: "gold" }])
       await expect(reached(other)).rejects.toMatchObject({ limit: undefined })
@@ -76,7 +76,10 @@ describe("Nessa pages API", () => {
     await expect(paused({ forEveryone: true })).rejects.toMatchObject({
       pausedForEveryone: true,
     })
-    await expect(paused()).rejects.toMatchObject({ pausedForEveryone: false })
+    await expect(paused({ forEveryone: false })).rejects.toMatchObject({
+      pausedForEveryone: false,
+    })
+    await expect(paused()).rejects.toMatchObject({ pausedForEveryone: undefined })
   })
 
   it("takes the longest name from the schema", () => {

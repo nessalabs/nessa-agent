@@ -257,6 +257,17 @@ impl AccountKeeper {
         Ok(status.map_err(as_told_after_sending)?)
     }
 
+    pub async fn status_after_sending(
+        &self,
+        initiator: Initiator,
+    ) -> Result<StatusView, AccountKeyProblem> {
+        let status = match self.admits(initiator).await {
+            Ok(order) => self.status(&order).await,
+            Err(problem) => Err(problem),
+        };
+        status.map_err(as_told_after_sending)
+    }
+
     pub async fn records_refusal(
         &self,
         caller: Caller,

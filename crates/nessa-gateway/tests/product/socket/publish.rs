@@ -368,7 +368,7 @@ async fn spec_cloudui_015_a_limit_reaches_the_app_and_an_agent_as_the_service_sa
     let tomorrow = 86_400_000;
     publishing
         .cloud
-        .next(Operation::Switch, over(LimitedUse::PublishesPerDay, Some(tomorrow)));
+        .next(Operation::Start, over(LimitedUse::PublishesPerDay, Some(tomorrow)));
     let refused = publishing.answer("page.publish", first("one", APP)).await;
     assert_eq!(refused["error"]["code"], "page_limit_reached");
     assert_eq!(
@@ -389,7 +389,7 @@ async fn spec_cloudui_015_a_limit_reaches_the_app_and_an_agent_as_the_service_sa
     };
     publishing
         .cloud
-        .next(Operation::Switch, Fault::Refused(paused));
+        .next(Operation::Start, Fault::Refused(paused));
     let refused = publishing.answer("page.publish", first("two", APP)).await;
     assert_eq!(refused["error"]["code"], "publishing_paused");
     assert_eq!(refused["error"]["details"], json!({"forEveryone": true}));
@@ -398,8 +398,8 @@ async fn spec_cloudui_015_a_limit_reaches_the_app_and_an_agent_as_the_service_sa
     let ready = agents.prepare(&turn(), wants(DOC), 1).await.unwrap();
     publishing
         .cloud
-        .next(Operation::Switch, over(LimitedUse::Pages, None));
-    let person = answered_by("person", "credential");
+        .next(Operation::Start, over(LimitedUse::Pages, None));
+    let person = answered_by("principal", "credential");
     assert_eq!(
         agents
             .publish(&turn(), "chat/turn", &ready, &person, going())

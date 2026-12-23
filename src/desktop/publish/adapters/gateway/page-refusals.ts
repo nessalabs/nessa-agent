@@ -89,12 +89,13 @@ function saidBy(cause: unknown): CloudRefusal {
       kind: "limit_reached",
       limit,
       most,
-      tierHelps,
-      whileNew,
+      ...(tierHelps === undefined ? {} : { tierHelps }),
+      ...(whileNew === undefined ? {} : { whileNew }),
       ...(resetsAt === undefined ? {} : { resetsAt }),
     }
   }
-  if (cause.pausedForEveryone) return { kind: "paused", forEveryone: true }
+  if (cause.pausedForEveryone !== undefined)
+    return { kind: "paused", forEveryone: cause.pausedForEveryone }
   const said = refusals[cause.refusal]
   return typeof said === "string"
     ? plainly(said)

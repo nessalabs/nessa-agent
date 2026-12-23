@@ -91,7 +91,7 @@ export class NessaPagesError extends Error {
 
   readonly runId: string | undefined
   readonly limit: CloudLimitDetails | undefined
-  readonly pausedForEveryone: boolean
+  readonly pausedForEveryone: boolean | undefined
 
   constructor(cause: unknown) {
     const code = cause instanceof NessaRpcError ? cause.code : undefined
@@ -110,8 +110,9 @@ export class NessaPagesError extends Error {
         : undefined
     this.pausedForEveryone =
       refusal === PageErrorCode.PublishingPaused &&
-      fitsProductShape(details, "PublishingPausedDetails") &&
-      (details as PublishingPausedDetails).forEveryone
+      fitsProductShape(details, "PublishingPausedDetails")
+        ? (details as PublishingPausedDetails).forEveryone
+        : undefined
   }
 }
 

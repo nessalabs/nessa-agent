@@ -1,5 +1,6 @@
 import type { CopiesChange, CopiesStanding } from "../../cloud/model/copies"
 import type { HeldChange } from "../../cloud/model/held"
+import { higherPlanHelps, storageFull } from "../../cloud/model/limit-words"
 import { runOf, type CloudRefusal } from "../../cloud/model/refusal"
 import { aHigherPlanHelps, type CloudUsage } from "../../cloud/model/usage"
 import { syncSwitch } from "./cloud-sync"
@@ -116,8 +117,8 @@ function syncView(
 }
 
 function fullText(tier: CloudUsage["tier"] | undefined): string {
-  const help = tier && aHigherPlanHelps(tier) ? " A higher plan has more room." : ""
-  return `Your Nessa Cloud storage is full. New artifacts stay on this computer.${help}`
+  const help = tier && aHigherPlanHelps(tier) ? ` ${higherPlanHelps}` : ""
+  return `${storageFull} New artifacts stay on this computer.${help}`
 }
 
 function mayPass(refusal: CloudRefusal): boolean {
@@ -146,7 +147,7 @@ function changeReason(refusal: CloudRefusal): string | undefined {
     case "not_your_account":
       return "Only the person who signed in here can sync."
     case "limit_reached":
-      return "Your Nessa Cloud storage is full."
+      return storageFull
     case "unanswered":
     case "malformed":
     case "unavailable":

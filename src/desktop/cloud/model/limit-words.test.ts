@@ -11,10 +11,10 @@ describe("what a reached limit says", () => {
     expect(limitHelp({ ...plain, tierHelps: true })).toBe("A higher plan allows more.")
     expect(limitHelp({ ...plain, whileNew: true })).toBe("New accounts start with less.")
     expect(limitHelp({ ...plain, whileNew: true, tierHelps: true })).toBe(
-      "New accounts start with less. A paid plan ends that.",
+      "New accounts start with less. A higher plan allows more.",
     )
     expect(limitHelp({ ...plain, resetsAt: noon })).toBe(
-      "You can go on from Dec 24, 12:00 PM.",
+      "You can go on from Dec\u00a024,\u00a012:00\u00a0PM.",
     )
   })
 

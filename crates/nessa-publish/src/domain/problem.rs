@@ -63,7 +63,7 @@ pub enum PageProblem {
     ReleaseNotFound,
     AddressTaken,
     LimitReached(Option<ReachedLimit>),
-    Paused { for_everyone: bool },
+    Paused { for_everyone: Option<bool> },
     Stopped,
     NotLive,
     NotAllowed,
@@ -134,10 +134,11 @@ impl From<Box<Refusal>> for PageProblem {
             Refusal::LimitReached { .. }
             | Refusal::OverLimit { .. }
             | Refusal::TooManyOpen { .. } => Self::LimitReached(refusal.reached_limit()),
-            Refusal::Paused { .. } => Self::Paused {
-                for_everyone: false,
-            },
-            Refusal::FeaturePaused { for_everyone, .. } => Self::Paused { for_everyone },
+            Refusal::Paused { for_everyone, .. } | Refusal::FeaturePaused { for_everyone, .. } => {
+                Self::Paused {
+                    for_everyone: Some(for_everyone),
+                }
+            }
             Refusal::PageStopped { .. } => Self::Stopped,
             Refusal::NotLive { .. } => Self::NotLive,
             Refusal::RequestReused { .. } => Self::RequestConflict,

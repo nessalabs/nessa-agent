@@ -172,6 +172,18 @@ for (const name of readdirSync(src)) {
   }
 }
 
+for (const file of walk(join(root, "packages/nessa-client/src"))) {
+  const path = rel(file)
+  const isTest = /\.test\.tsx?$/.test(path)
+  for (const violation of cloudAddressViolations(
+    path,
+    readFileSync(file, "utf8"),
+    isTest,
+  )) {
+    fail(file, violation)
+  }
+}
+
 for (const file of walk(src)) {
   const text = readFileSync(file, "utf8")
   const path = rel(file)

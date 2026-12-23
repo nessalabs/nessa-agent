@@ -24,6 +24,7 @@ export type ComputersView =
   | {
       readonly kind: "remove"
       readonly computer: Computer
+      readonly step: "take_key" | "sign_out" | "sign_out_too"
       readonly busy: boolean
       readonly alert: string | undefined
       readonly runId?: string | undefined
@@ -53,9 +54,11 @@ export function computersView(
   )
   if (removing && (listed || underway)) {
     const outcome = outcomeOf(about, refusal)
+    const computer = listed ?? removing
     return {
       kind: "remove",
-      computer: listed ?? removing,
+      computer,
+      step: computer.opens ? "take_key" : removing.opens ? "sign_out_too" : "sign_out",
       busy: outcome.kind === "busy",
       alert:
         outcome.kind === "refused" && outcome.refusal.kind === "gone"

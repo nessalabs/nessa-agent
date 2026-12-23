@@ -48,6 +48,7 @@ interface Scene {
   readonly full?: boolean
   readonly paid?: boolean
   readonly stopped?: "signed_out" | "paused"
+  readonly pausedForEveryone?: boolean
   readonly key?:
     "none" | "locked" | "asking" | "asked" | "servers" | "replaced" | "new_code"
   readonly keeping?: boolean
@@ -104,6 +105,11 @@ const scenes = {
   "limits-usage": live,
   "limits-reached": { trip: "unpublished", full: true },
   "limits-paused": { trip: "unpublished", stopped: "paused" },
+  "limits-paused-everyone": {
+    trip: "unpublished",
+    stopped: "paused",
+    pausedForEveryone: true,
+  },
   "limits-paid": { paid: true },
   "page-general": live,
   "page-delete": live,
@@ -181,6 +187,15 @@ function picked<T>(table: Readonly<Record<string, T>>, name: string, query: stri
   return found
 }
 
+function stopOf({
+  stopped,
+  pausedForEveryone,
+}: Scene): NonNullable<PublishSeed["stopped"]> {
+  return stopped === "signed_out"
+    ? { kind: "signed_out" }
+    : { kind: "paused", ...(pausedForEveryone ? { forEveryone: true } : {}) }
+}
+
 export function sampleCloud(
   { scene, weather, tripVersions }: SampleCloudScene,
   given: StandInPorts,
@@ -195,7 +210,7 @@ export function sampleCloud(
       you,
       ending,
       paid,
-      ...(scene.stopped ? { stopped: { kind: scene.stopped } } : {}),
+      ...(scene.stopped ? { stopped: stopOf(scene) } : {}),
       mostPages: paid ? null : mostPages,
       pages: publishedPages(scene, now),
       offers: offers(tripVersions),

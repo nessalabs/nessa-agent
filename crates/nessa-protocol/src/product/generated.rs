@@ -12869,8 +12869,10 @@ pub struct CloudLimitDetails {
     pub limit: CloudLimitName,
     pub allowed: u64,
     pub used: u64,
-    pub tier_helps: bool,
-    pub while_new: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tier_helps: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub while_new: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resets_at: Option<u64>,
 }
@@ -13685,7 +13687,8 @@ pub struct AccountDevice {
     pub name: String,
     pub kind: AccountDeviceKind,
     pub this_device: bool,
-    pub opens: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opens: Option<bool>,
     pub signed_in: bool,
 }
 #[derive(Deserialize, Serialize)]

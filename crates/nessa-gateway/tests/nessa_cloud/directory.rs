@@ -21,6 +21,7 @@ use crate::nessa_cloud::{
         },
         infrastructure::CloudDevices,
     },
+    domain::shown_name,
 };
 
 const RELAY: &str = "tcp://relay.nessalabs.ai:443";
@@ -422,22 +423,43 @@ async fn spec_ndev_068_settings_shows_the_one_list_and_who_may_open_the_key() {
     };
     let computer = NamedKind::Computer;
     assert_eq!(
-        known.all(&holding, may_open()).await.unwrap(),
+        known.all(&holding, Some(may_open())).await.unwrap(),
         [
             shown(
                 "device_signed_out",
                 "Device _out",
                 computer,
                 false,
-                true,
+                Some(true),
                 false
             ),
-            shown(DEVICE, "Ada’s MacBook Pro", computer, true, true, true),
-            shown(PHONE, "Ada’s iPhone", NamedKind::Phone, false, false, true),
+            shown(
+                DEVICE,
+                "Ada’s MacBook Pro",
+                computer,
+                true,
+                Some(true),
+                true
+            ),
+            shown(
+                PHONE,
+                "Ada’s iPhone",
+                NamedKind::Phone,
+                false,
+                Some(false),
+                true
+            ),
+        ]
+    );
+    assert_eq!(
+        known.all(&holding, None).await.unwrap(),
+        [
+            shown(DEVICE, "Ada’s MacBook Pro", computer, true, None, true),
+            shown(PHONE, "Ada’s iPhone", NamedKind::Phone, false, None, true),
         ]
     );
     f.seat.service.next([Fault::NeverLeaves]);
-    assert!(known.all(&holding, may_open()).await.is_err());
+    assert!(known.all(&holding, Some(may_open())).await.is_err());
 }
 
 #[tokio::test]
@@ -453,9 +475,15 @@ async fn spec_ndev_069_removing_a_device_ends_its_sign_in_and_is_on_record() {
     ];
     assert_eq!(f.seat.audit.events(), recorded);
     f.removes(PHONE).await.unwrap();
-    assert_eq!(f.seat.audit.events(), recorded, "it was gone already");
+    let gone = CloudAuditEvent::DeviceNotSignedIn { device: device() };
+    assert_eq!(f.seat.audit.events().last(), Some(&gone));
     let own = f.removes(DEVICE).await;
     assert!(matches!(own, Err(RemovalProblem::ThisDevice)));
+    let refused = CloudAuditEvent::DeviceRemovalFailed {
+        device: DEVICE.into(),
+        cause: "this_device",
+    };
+    assert_eq!(f.seat.audit.events().last(), Some(&refused));
 }
 
 #[tokio::test]
@@ -474,9 +502,37 @@ async fn spec_ndev_069_a_removal_without_an_answer_is_on_record_and_can_be_asked
     f.signs_in_a_phone();
     f.seat.service.next([Fault::None, Fault::LosesTheAnswer]);
     let lost = f.removes(PHONE).await;
-    assert!(matches!(lost, Err(RemovalProblem::Call(_))));
-    let failed = |event: &CloudAuditEvent| matches!(event, CloudAuditEvent::DeviceRemovalFailed { device, .. } if device == PHONE);
-    assert!(f.seat.audit.events().last().is_some_and(failed));
+    assert!(matches!(lost, Err(RemovalProblem::Unconfirmed)));
+    let unconfirmed = |event: &CloudAuditEvent| matches!(event, CloudAuditEvent::DeviceRemovalUnconfirmed { device, .. } if device == PHONE);
+    assert!(f.seat.audit.events().last().is_some_and(unconfirmed));
     f.removes(PHONE).await.unwrap();
     assert!(!f.has_a_phone());
+    let gone = CloudAuditEvent::DeviceNotSignedIn {
+        device: PHONE.into(),
+    };
+    assert_eq!(f.seat.audit.events().last(), Some(&gone));
+}
+
+#[tokio::test]
+async fn spec_ndev_069_a_removal_whose_end_nobody_could_record_is_never_told_as_not_made() {
+    let f = signed_in().await;
+    f.signs_in_a_phone();
+    f.seat.audit.fail_removed.store(true, Ordering::SeqCst);
+    let unsure = f.removes(PHONE).await;
+    assert!(matches!(unsure, Err(RemovalProblem::Unconfirmed)));
+    assert!(!f.has_a_phone());
+    f.removes(PHONE).await.unwrap();
+    let gone = CloudAuditEvent::DeviceNotSignedIn {
+        device: PHONE.into(),
+    };
+    assert_eq!(f.seat.audit.events().last(), Some(&gone));
+}
+
+#[test]
+fn spec_ndev_072_a_name_from_the_list_always_fits_and_hides_nothing() {
+    let long = shown_name(&"é".repeat(60)).unwrap();
+    assert_eq!(long, "é".repeat(32));
+    let turned = shown_name("  Ada\u{202E}\u{200B}’s\niPhone ").unwrap();
+    assert_eq!(turned, "Ada’siPhone");
+    assert_eq!(shown_name("\u{200B}\u{2066} "), None);
 }

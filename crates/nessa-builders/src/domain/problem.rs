@@ -16,7 +16,7 @@ pub enum PagesProblem {
     RequestReused,
     CopiesOff,
     PageStopped,
-    Paused { for_everyone: bool },
+    Paused { for_everyone: Option<bool> },
     LimitReached(Option<ReachedLimit>),
     CursorExpired,
     Refused,

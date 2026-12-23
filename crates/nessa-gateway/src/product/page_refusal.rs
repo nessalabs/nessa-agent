@@ -11,7 +11,7 @@ use super::socket::{failure, failure_with_details};
 pub enum PageRefusal {
     Code(PageErrorCode),
     LimitReached(Option<ReachedLimit>),
-    Paused { for_everyone: bool },
+    Paused { for_everyone: Option<bool> },
 }
 
 impl From<PageErrorCode> for PageRefusal {
@@ -32,7 +32,9 @@ impl PageRefusal {
             ),
             Self::Paused { for_everyone } => (
                 PageErrorCode::PublishingPaused,
-                serde_json::to_value(PublishingPausedDetails { for_everyone }).ok(),
+                for_everyone.and_then(|for_everyone| {
+                    serde_json::to_value(PublishingPausedDetails { for_everyone }).ok()
+                }),
             ),
         };
         match details {

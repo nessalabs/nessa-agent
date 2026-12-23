@@ -47,10 +47,11 @@ fn refusal(refusal: Refusal) -> PagesProblem {
         Refusal::RequestReused { .. } => PagesProblem::RequestReused,
         Refusal::CopiesOff { .. } => PagesProblem::CopiesOff,
         Refusal::PageStopped { .. } => PagesProblem::PageStopped,
-        Refusal::Paused { .. } => PagesProblem::Paused {
-            for_everyone: false,
-        },
-        Refusal::FeaturePaused { for_everyone, .. } => PagesProblem::Paused { for_everyone },
+        Refusal::Paused { for_everyone, .. } | Refusal::FeaturePaused { for_everyone, .. } => {
+            PagesProblem::Paused {
+                for_everyone: Some(for_everyone),
+            }
+        }
         Refusal::LimitReached { .. } | Refusal::OverLimit { .. } => {
             PagesProblem::LimitReached(refusal.reached_limit())
         }

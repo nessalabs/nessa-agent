@@ -17,6 +17,9 @@ const reached: Readonly<Record<CloudLimit, string>> = {
   artifact_storage: "Your artifacts have no more room.",
 }
 
+export const storageFull = reached.stored_bytes
+export const higherPlanHelps = "A higher plan allows more."
+
 const resetTime = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
@@ -32,13 +35,9 @@ export function limitHelp({
   const words = [
     resetsAt === undefined
       ? undefined
-      : `You can go on from ${resetTime.format(resetsAt)}.`,
+      : `You can go on from ${resetTime.format(resetsAt).replaceAll(" ", "\u00a0")}.`,
     whileNew ? "New accounts start with less." : undefined,
-    tierHelps
-      ? whileNew
-        ? "A paid plan ends that."
-        : "A higher plan allows more."
-      : undefined,
+    tierHelps ? higherPlanHelps : undefined,
   ].filter((each) => each !== undefined)
   return words.length === 0 ? undefined : words.join(" ")
 }

@@ -11,7 +11,7 @@ export interface KeyDevice {
   readonly name: string
   readonly kind: "computer" | "phone" | "browser"
   readonly here: boolean
-  readonly opens: boolean
+  readonly opens?: boolean
   readonly signedIn: boolean
 }
 

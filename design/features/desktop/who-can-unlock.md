@@ -240,8 +240,8 @@ happened the first time.
   Required scenarios: every-order, is-caught, every-computer, same-name, with-the-code, another-computer, lost-removal, failed-read, removed-elsewhere, failed-yes, removed-in-the-window, removed-in-webkit, through-the-gateway
 - **ACCOUNTKEY-017**: Listening for a computer that asks is part of the window itself. When parts of the window can't load, no failure is shown in a window in which nobody opened anything, and its background picture leaves its empty space.
   Required scenarios: parts-that-do-not-load
-- **ACCOUNTKEY-018**: The list says of each device what it is, whether it signed out, and whether it can open synced artifacts. One that can't open them is removed by signing it out, with no code. One that lost the key and is still signed in stays on the screen until it is signed out too.
-  Required scenarios: without-the-key, still-signed-in, through-the-gateway
+- **ACCOUNTKEY-018**: The list says of each device what it is, whether it signed out, and whether it can open synced artifacts. One that can't open them is removed by signing it out, with no code. One that lost the key and is still signed in stays on the screen, which says so, until it is signed out too. A computer without the key shows the list too, and can sign the others out. The press that opens the question never answers it.
+  Required scenarios: without-the-key, still-signed-in, this-computer-without-the-key, a-second-press-is-not-the-answer, through-the-gateway
 
 ## Alternatives
 

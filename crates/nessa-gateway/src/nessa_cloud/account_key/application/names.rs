@@ -11,7 +11,7 @@ use nessa_timer::clock;
 
 use crate::nessa_cloud::application::HeldConnections;
 use crate::nessa_cloud::directory::application::{cause, AccountDevices};
-use crate::nessa_cloud::domain::listed_name;
+use crate::nessa_cloud::domain::{listed_name, shown_name};
 
 const ASKS_AGAIN_AFTER_MS: u64 = 30_000;
 const NAMES_STAY_FRESH_MS: u64 = 5 * 60_000;
@@ -43,10 +43,11 @@ pub struct NamedDevice {
 
 impl From<Device> for NamedDevice {
     fn from(listed: Device) -> Self {
+        let known = unnamed(&listed.device);
         Self {
             kind: NamedKind::of(listed.kind),
+            name: shown_name(&listed.name).unwrap_or(known.name),
             device: listed.device,
-            name: listed.name,
         }
     }
 }
@@ -70,7 +71,7 @@ pub struct KnownDevices {
 pub struct AccountDeviceView {
     pub named: NamedDevice,
     pub is_this_one: bool,
-    pub opens: bool,
+    pub opens: Option<bool>,
     pub is_signed_in: bool,
 }
 
@@ -100,20 +101,24 @@ impl KnownDevices {
     }
 
     pub fn this_one(&self, device: &str) -> NamedDevice {
+        let known = unnamed(device);
         NamedDevice {
-            name: listed_name(self.machine.machine_name()),
-            ..unnamed(device)
+            name: shown_name(&listed_name(self.machine.machine_name())).unwrap_or(known.name),
+            ..known
         }
     }
 
     pub async fn all(
         &self,
         holding: &Arc<Holding>,
-        may_open: Vec<DeviceView>,
+        may_open: Option<Vec<DeviceView>>,
     ) -> Result<Vec<AccountDeviceView>, CallError> {
+        let this = &holding.pass().session().device;
         let mut signed_in = self.names.list(holding).await?.devices;
+        let others_open = may_open.as_ref().map(|_| false);
         let mut devices: Vec<_> = may_open
             .into_iter()
+            .flatten()
             .map(|one| {
                 let at = signed_in
                     .iter()
@@ -121,7 +126,7 @@ impl KnownDevices {
                 let listed = at.map(|at| NamedDevice::from(signed_in.remove(at)));
                 AccountDeviceView {
                     is_this_one: one.this,
-                    opens: true,
+                    opens: Some(true),
                     is_signed_in: listed.is_some(),
                     named: match listed {
                         _ if one.this => self.this_one(&one.device),
@@ -132,10 +137,14 @@ impl KnownDevices {
             })
             .collect();
         devices.extend(signed_in.into_iter().map(|one| AccountDeviceView {
-            is_this_one: one.device == holding.pass().session().device,
-            opens: false,
+            is_this_one: one.device == *this,
+            opens: others_open,
             is_signed_in: true,
-            named: one.into(),
+            named: if one.device == *this {
+                self.this_one(this)
+            } else {
+                one.into()
+            },
         }));
         Ok(devices)
     }

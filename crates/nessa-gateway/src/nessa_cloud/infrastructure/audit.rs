@@ -151,6 +151,7 @@ fn failure(event: &CloudAuditEvent) -> Option<&'static str> {
         | CloudAuditEvent::HookRevokeFailed { cause, .. }
         | CloudAuditEvent::PhoneIntroductionRefused { cause }
         | CloudAuditEvent::DeviceRemovalFailed { cause, .. }
+        | CloudAuditEvent::DeviceRemovalUnconfirmed { cause, .. }
         | CloudAuditEvent::DirectoryListFailed { cause } => Some(cause),
         CloudAuditEvent::HookDeliveryDeadLettered { reason, .. } => Some(reason.as_str()),
         CloudAuditEvent::HookSecretNotSaved { .. }
@@ -174,6 +175,7 @@ fn failure(event: &CloudAuditEvent) -> Option<&'static str> {
         | CloudAuditEvent::SignedOutByCloud { .. }
         | CloudAuditEvent::DeviceRemovalRequested { .. }
         | CloudAuditEvent::DeviceRemoved { .. }
+        | CloudAuditEvent::DeviceNotSignedIn { .. }
         | CloudAuditEvent::DirectoryListed { .. } => None,
     }
 }
@@ -201,6 +203,8 @@ fn event_name(event: &CloudAuditEvent) -> &'static str {
         CloudAuditEvent::HookDeliveryDeadLettered { .. } => "cloud.hook_delivery_dead_lettered",
         CloudAuditEvent::DeviceRemovalRequested { .. } => "cloud.device_removal_requested",
         CloudAuditEvent::DeviceRemoved { .. } => "cloud.device_removed",
+        CloudAuditEvent::DeviceNotSignedIn { .. } => "cloud.device_not_signed_in",
+        CloudAuditEvent::DeviceRemovalUnconfirmed { .. } => "cloud.device_removal_unconfirmed",
         CloudAuditEvent::DeviceRemovalFailed { .. } => "cloud.device_removal_failed",
         CloudAuditEvent::HookDeliveriesMissed { .. } => "cloud.hook_deliveries_missed",
         CloudAuditEvent::HookDeadLetterDismissed { .. } => "cloud.hook_dead_letter_dismissed",
@@ -269,6 +273,8 @@ fn cause_slug(event: &CloudAuditEvent) -> &'static str {
         | CloudAuditEvent::HookRevokeFailed { .. }
         | CloudAuditEvent::DeviceRemovalRequested { .. }
         | CloudAuditEvent::DeviceRemoved { .. }
+        | CloudAuditEvent::DeviceNotSignedIn { .. }
+        | CloudAuditEvent::DeviceRemovalUnconfirmed { .. }
         | CloudAuditEvent::DeviceRemovalFailed { .. } => "caller_requested",
         CloudAuditEvent::HookDeliveriesMissed { .. }
         | CloudAuditEvent::HookGoneFromCloud { .. } => "inbox_answered",
@@ -357,8 +363,10 @@ fn serialize_record(record: &CloudAuditRecord) -> Value {
             "reason": reason.as_str(),
         }),
         CloudAuditEvent::DeviceRemovalRequested { device }
-        | CloudAuditEvent::DeviceRemoved { device } => json!({ "device": device }),
-        CloudAuditEvent::DeviceRemovalFailed { device, cause } => json!({
+        | CloudAuditEvent::DeviceRemoved { device }
+        | CloudAuditEvent::DeviceNotSignedIn { device } => json!({ "device": device }),
+        CloudAuditEvent::DeviceRemovalFailed { device, cause }
+        | CloudAuditEvent::DeviceRemovalUnconfirmed { device, cause } => json!({
             "device": device,
             "failure": cause,
         }),

@@ -159,11 +159,8 @@ export class SignedInDevices {
       const ended = [...this.signIns.values()].find(
         ({ device }) => device.signIn === signIn,
       )
-      if (ended === undefined) refuses(response, 404, "not_found")
-      else {
-        this.signIns.delete(ended.token)
-        says(response, 200, { signIn, left: [] })
-      }
+      if (ended !== undefined) this.signIns.delete(ended.token)
+      says(response, 200, { signIn, left: [] })
     } else return false
     return true
   }

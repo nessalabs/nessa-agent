@@ -104,10 +104,8 @@ async fn spec_keyrun_005_each_refusal_has_its_own_code() {
         first.refuses("accountKey.removeDevice", itself).await,
         "last_device"
     );
-    assert_eq!(
-        second.refuses("accountKey.devices", json!({})).await,
-        "account_key_missing"
-    );
+    let without_the_key = second.asks("accountKey.devices", json!({})).await;
+    assert_eq!(without_the_key["devices"], json!([]));
     first.service.fail_next([Fault::Offline]);
     assert_eq!(
         first.refuses("accountKey.status", json!({})).await,
@@ -181,7 +179,10 @@ async fn spec_keyrun_012_a_lost_code_is_replaced_and_the_other_computer_says_yes
 
     let shown = second.state().await;
     assert_eq!((&shown["state"], &shown["version"]), (&json!("replaced"), &json!(2)));
-    has_code(&second, "accountKey.devices", json!({}), "account_key_replaced").await;
+    second.names.calls("device_phone", "Pixel");
+    let listed = second.asks("accountKey.devices", json!({})).await["devices"].clone();
+    let phone = json!({"deviceId": "device_phone", "name": "Pixel", "kind": "computer", "thisDevice": false, "signedIn": true});
+    assert_eq!(listed, json!([phone]), "nothing tells here who holds the new key");
     let yes = json!({"requestId": "me", "version": 2});
     second.asks("accountKey.acceptReplaced", yes).await;
     second.settles().await;
@@ -389,7 +390,7 @@ fn spec_keyrun_010_a_list_longer_than_a_page_is_read_once_each() {
                 kind: NamedKind::Computer,
             },
             is_this_one: false,
-            opens: true,
+            opens: Some(true),
             is_signed_in: true,
         })
         .collect();

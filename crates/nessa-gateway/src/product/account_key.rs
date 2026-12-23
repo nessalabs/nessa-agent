@@ -121,6 +121,9 @@ async fn sign_out_device(
         request_id,
         device_id,
     } = asked;
+    if !is_a_request_id(&request_id) {
+        return Err(AccountKeyErrorCode::InvalidRequest.into());
+    }
     let device = a_token(device_id, 64).ok_or(AccountKeyErrorCode::InvalidRequest)?;
     let signed_in = routes.keeper.signed_in();
     let remover = routes.remover.clone();
@@ -143,10 +146,11 @@ async fn sign_out_device(
     removed.map_err(|problem| match problem {
         RemovalProblem::ThisDevice => AccountKeyErrorCode::InvalidRequest,
         RemovalProblem::AuditUnavailable => AccountKeyErrorCode::AccountKeyAuditUnavailable,
+        RemovalProblem::Unconfirmed => AccountKeyErrorCode::NessaCloudUpstreamUnavailable,
         RemovalProblem::Call(error) => not_answered(&error),
     })?;
-    let order = routes.keeper.admits(by(session)).await.map_err(code_of)?;
-    let view = routes.keeper.status(&order).await.map_err(code_of)?;
+    let after = routes.keeper.status_after_sending(by(session)).await;
+    let view = after.map_err(code_of)?;
     Ok(success(
         id,
         &AccountKeyChangeResult {
@@ -275,8 +279,11 @@ fn change_of(params: ProductParams) -> Option<(String, Change)> {
         ),
         _ => return None,
     };
-    let fits = !request.is_empty() && request.len() <= MAX_RUNTIME_REQUEST_ID_BYTES;
-    fits.then_some((request, change))
+    is_a_request_id(&request).then_some((request, change))
+}
+
+fn is_a_request_id(text: &str) -> bool {
+    !text.is_empty() && text.len() <= MAX_RUNTIME_REQUEST_ID_BYTES
 }
 
 pub(super) const MOST_CURSOR_BYTES: usize = 512;
@@ -363,7 +370,11 @@ async fn devices(
     id: &str,
 ) -> Result<OutgoingMessage, AccountKeyErrorCode> {
     let order = routes.keeper.admits(by(session)).await.map_err(code_of)?;
-    let may_open = routes.keeper.devices(&order).await.map_err(code_of)?;
+    let may_open = match routes.keeper.devices(&order).await {
+        Ok(devices) => Some(devices),
+        Err(AccountKeyProblem::Missing | AccountKeyProblem::Replaced { .. }) => None,
+        Err(problem) => return Err(code_of(problem)),
+    };
     let all = routes.devices.all(order.holding(), may_open).await;
     order
         .lets_go()

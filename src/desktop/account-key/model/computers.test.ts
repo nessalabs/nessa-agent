@@ -278,7 +278,12 @@ describe("the person's computers", () => {
         { kind: "none" },
         device("mini"),
       ),
-    ).toMatchObject({ kind: "remove", busy: false, computer: { opens: false } })
+    ).toMatchObject({
+      kind: "remove",
+      busy: false,
+      step: "sign_out_too",
+      computer: { opens: false },
+    })
     expect(
       computersView(
         { value: [device("here"), left], refusal: undefined },

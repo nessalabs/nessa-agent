@@ -12,7 +12,7 @@ import type { PageClash } from "../model/clash"
 import { openChange } from "../model/share"
 import type { PageSummary, PublishedPage, PublishStop } from "../model/page"
 import { SharingNote, isBusy } from "./change-note"
-import { refusalWords } from "./refusal-words"
+import { pausedFor, refusalWords } from "./refusal-words"
 import { ReadShown } from "./read-shown"
 import { FrameCancel, ShareFrame } from "./share-frame"
 import type { Sharing } from "./use-sharing"
@@ -36,7 +36,7 @@ export function Stop({
 }) {
   switch (stop.kind) {
     case "paused":
-      return <Paused forEveryone={stop.forEveryone === true} onClose={onClose} />
+      return <Paused reason={pausedFor(stop)} onClose={onClose} />
     case "limit_reached":
       return stop.limit === "pages" ? (
         <AtTheLimit {...{ source, gatewayId, name, onClose, onDelete }} stop={stop} />
@@ -99,7 +99,19 @@ function AccountNeeded({
   )
 }
 
-function Paused({ forEveryone, onClose }: { forEveryone: boolean; onClose: () => void }) {
+const pausedLead: Readonly<Record<ReturnType<typeof pausedFor>, string>> = {
+  everyone: "Nessa has paused publishing for everyone right now. Try again later.",
+  account: "Nessa has paused publishing for your account.",
+  unsaid: "Nessa has paused publishing.",
+}
+
+function Paused({
+  reason,
+  onClose,
+}: {
+  reason: ReturnType<typeof pausedFor>
+  onClose: () => void
+}) {
   return (
     <ShareFrame
       title="Publishing is paused"
@@ -107,12 +119,9 @@ function Paused({ forEveryone, onClose }: { forEveryone: boolean; onClose: () =>
       footer={<FrameCancel label="Close" onClick={onClose} />}
     >
       <p className="publish-lead">
-        {forEveryone
-          ? "Nessa has paused publishing for everyone right now. Try again later."
-          : "Nessa has paused publishing for your account."}{" "}
-        What you already published stays online.
+        {pausedLead[reason]} What you already published stays online.
       </p>
-      {forEveryone ? null : (
+      {reason === "everyone" ? null : (
         <a className="publish-text" href={support}>
           Contact support
         </a>

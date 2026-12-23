@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use nessa_account_key::application::Holding;
 use nessa_auth::application::ports::Clock;
-use nessa_cloud_client::CallError;
+use nessa_cloud_client::{Applied, CallError};
 
 use super::directory::operation_id;
 use super::ports::{cause, AccountDevices};
@@ -14,6 +14,7 @@ use crate::nessa_cloud::application::{
 pub enum RemovalProblem {
     ThisDevice,
     AuditUnavailable,
+    Unconfirmed,
     Call(CallError),
 }
 
@@ -59,17 +60,22 @@ impl DeviceRemover {
         device: &str,
     ) -> Result<(), RemovalProblem> {
         if holding.pass().session().device == device {
+            let device = device.to_owned();
+            self.records_refusal(caller, device, "this_device").await;
             return Err(RemovalProblem::ThisDevice);
         }
         let listed = self.devices.list(holding).await?.devices;
-        let Some(one) = listed.into_iter().find(|one| one.device == device) else {
-            return Ok(());
-        };
         let operation_id = self.operation_id();
         let record = |event| CloudAuditRecord {
             operation_id: operation_id.clone(),
             caller: caller.clone(),
             event,
+        };
+        let Some(one) = listed.into_iter().find(|one| one.device == device) else {
+            let device = device.to_owned();
+            let gone = record(CloudAuditEvent::DeviceNotSignedIn { device });
+            let recorded = self.audit.record(&gone).await;
+            return recorded.map_err(|_| RemovalProblem::Unconfirmed);
         };
         let device = one.device;
         let requested = CloudAuditEvent::DeviceRemovalRequested {
@@ -79,14 +85,23 @@ impl DeviceRemover {
         let ended = self.devices.remove(holding, &one.sign_in).await;
         let event = match &ended {
             Ok(()) => CloudAuditEvent::DeviceRemoved { device },
+            Err(error) if error.applied() == Applied::Unknown => {
+                CloudAuditEvent::DeviceRemovalUnconfirmed {
+                    device,
+                    cause: cause(error),
+                }
+            }
             Err(error) => CloudAuditEvent::DeviceRemovalFailed {
                 device,
                 cause: cause(error),
             },
         };
         let recorded = self.audit.record(&record(event)).await;
-        ended?;
-        Ok(recorded?)
+        match ended {
+            Err(error) if error.applied() == Applied::No => Err(error.into()),
+            Ok(()) if recorded.is_ok() => Ok(()),
+            _ => Err(RemovalProblem::Unconfirmed),
+        }
     }
 
     pub async fn records_refusal(&self, caller: CloudCaller, device: String, cause: &'static str) {

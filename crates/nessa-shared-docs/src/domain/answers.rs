@@ -4,7 +4,7 @@ use nessa_cloud_contract::{EndReason, LimitName, LiveRefusal, ReachedLimit, Refu
 pub enum Rest {
     Stopped,
     Removed,
-    Paused { for_everyone: bool },
+    Paused { for_everyone: Option<bool> },
     LimitReached(Option<ReachedLimit>),
     NotAllowed,
     NotFound,
@@ -25,9 +25,10 @@ impl Then {
     pub const AGAIN: Self = Self::JoinAgain {
         after_seconds: None,
     };
-    const PAUSED: Self = Self::Rest(Rest::Paused {
-        for_everyone: false,
-    });
+
+    const fn paused(for_everyone: Option<bool>) -> Self {
+        Self::Rest(Rest::Paused { for_everyone })
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -47,7 +48,7 @@ pub fn after_end(reason: EndReason) -> Then {
         EndReason::SignedOut => Then::SignIn,
         EndReason::Removed => Then::Rest(Rest::Removed),
         EndReason::Stopped => Then::Rest(Rest::Stopped),
-        EndReason::Paused => Then::PAUSED,
+        EndReason::Paused => Then::paused(None),
     }
 }
 
@@ -62,9 +63,9 @@ pub fn after_join_refusal(refusal: &LiveRefusal) -> Then {
         },
         LiveRefusal::TemporarilyUnavailable { .. } | LiveRefusal::TooManyOpen { .. } => Then::AGAIN,
         LiveRefusal::LimitReached { limit, .. } if *limit == LimitName::PeopleAtOnce => Then::AGAIN,
-        LiveRefusal::LimitReached { .. } => Then::Rest(Rest::LimitReached(None)),
+        LiveRefusal::LimitReached { .. } => Then::Rest(Rest::LimitReached(refusal.reached_limit())),
         LiveRefusal::SignInRequired { .. } => Then::SignIn,
-        LiveRefusal::Paused { .. } => Then::PAUSED,
+        LiveRefusal::Paused { for_everyone, .. } => Then::paused(Some(*for_everyone)),
         LiveRefusal::NotFound { .. } => Then::Rest(Rest::NotFound),
         LiveRefusal::Forbidden { .. } => Then::Rest(Rest::NotAllowed),
         LiveRefusal::InvalidRequest { .. }
@@ -120,10 +121,9 @@ pub fn after_refusal(refusal: &Refusal) -> Then {
         Refusal::LimitReached { .. } | Refusal::OverLimit { .. } => {
             Then::Rest(Rest::LimitReached(refusal.reached_limit()))
         }
-        Refusal::Paused { .. } => Then::PAUSED,
-        Refusal::FeaturePaused { for_everyone, .. } => Then::Rest(Rest::Paused {
-            for_everyone: *for_everyone,
-        }),
+        Refusal::Paused { for_everyone, .. } | Refusal::FeaturePaused { for_everyone, .. } => {
+            Then::paused(Some(*for_everyone))
+        }
         Refusal::NotFound { .. } => Then::Rest(Rest::NotFound),
         Refusal::Forbidden { .. } => Then::Rest(Rest::NotAllowed),
         Refusal::TooLarge { .. } => Then::Rest(Rest::TooLarge),
