@@ -38,8 +38,21 @@ Sources:
   call. A page that reads none takes `unknown`.
 - `nessa.calls` is for now. In one step it becomes `nessa.client` and every plugin
   moves ([the plan](../client/groups.md#plan)), so no plugin is written for it.
-- A lost app session is a refusal, `app_session_closed`, and not a lost connection,
-  so the page does not repeat the call by itself.
+- A closed app session is a lost connection to `nessa.calls`, not a refusal. So a
+  read, or a change the gateway remembers by its request ID, is asked again by
+  the rules of every call ([calls](../client/calls.md)). To `nessa.client`, which
+  repeats nothing, it stays the refusal `app_session_closed`.
+- While the plugin's session reconnects, the window keeps the page's calls, within
+  the same bounds as while it opens, and sends them once it is back. So a repeat
+  waits in the window, and the page needs no timer. Only the window sees that
+  session, so it alone knows when to send.
+- After a dropped connection the session comes back with the same credential, and a
+  remembered change is recognized. When the session was replaced there is a new
+  credential. A plugin keeps its principal, so a comment is still recognized, but
+  a sent message is remembered for one credential: its repeat is refused as a
+  conflict if the first arrived. The call then says `unknown`, and nothing is done twice.
+- Two windows with one plugin close each other's sessions, so a repeat in one can end a
+  call that is out in the other. No call is asked more than three times, so it stops.
 - A request says how long it may take (`atLeastMs`), as it does over a socket.
   Otherwise the window would give up on starting a chat in its project while the
   gateway is still at it.
@@ -103,8 +116,16 @@ Sources:
   Required scenarios: call-is-relayed, request-id-in-the-page, wait-reaches-the-window, window-waits-as-usual, refusal-says-applied, close-ends-the-calls, page-works-through-the-calls
 - **PAGECLIENT-009**: When the page gives up a call, by its time limit or a cancel, it
   tells the window. A call the window still held because the plugin's connection was
-  opening is dropped and never sent. One already sent is left alone.
+  opening or coming back is dropped and never sent. One already sent is left alone.
   Required scenarios: page-says-it-gave-up, given-up-is-not-sent
+- **PAGECLIENT-010**: When the plugin's session closes before a call of
+  `nessa.calls` was answered, the page asks again for a read or a remembered
+  change, with the same request ID and at most three times in all. Any other
+  change fails as lost, and may have happened. A call the window never sent on
+  fails at once as not connected. While the session reconnects, the window keeps
+  the page's calls and sends them once it is back; if it does not come back,
+  they were never sent.
+  Required scenarios: held-while-reconnecting, lost-read-asked-again, remembered-keeps-its-id, other-change-asked-once, never-sent-fails-at-once, asks-end, closed-session-in-a-window
 
 ## Order
 
@@ -114,7 +135,11 @@ Sources:
 | Subscribed to context alone | a command arrives | Kept, and given to the first command subscriber |
 | A command is kept | another is picked | The later one is kept, as the window keeps one |
 | A call is out | the client is closed | The call rejects as closed; its late answer changes nothing |
-| A call is out | the app's session is replaced | Rejected `app_session_closed`; the next call opens a session |
+| A call is out | the app's session is replaced | In `nessa.client`, rejected `app_session_closed`; the next call opens a session |
+| A call by topic is out | the app's session drops or is replaced | Asked again if it is a read or remembered; otherwise it fails as lost |
+| The app's session reconnects | the page makes a call | The window keeps it and sends it once the session is back |
+| The window keeps a call | the session does not come back | Answered `app_session_closed`, never sent; the next call opens a session |
+| The app's session reconnects | the last page of the plugin goes | The session is closed and does not come back |
 | A call waits for the connection | the page gives it up | Dropped; the opening connection sends the rest |
 
 ## Verification
@@ -128,6 +153,10 @@ Sources:
 - PAGECLIENT-009: `page-client.test.ts`, the bridge's exhaustive check
   (`ACallGivenUpBeforeItWasSentIsNeverSent`) and
   `src/desktop/installed-apps/adapters/frame-bridge-driver.test.ts`.
+- PAGECLIENT-010: `packages/nessa-client/src/entrances/page-client.test.ts`,
+  `src/desktop/installed-apps/adapters/frame-bridge-driver.test.ts`, the exhaustive
+  checks in `src/desktop/installed-apps/model/`, and
+  `verification/eval/desktop/stories/app-page-session-closed.ts`.
 - PAGECLIENT-001: `src/desktop/widgets/app/sandbox/page-client.test.ts` (the script
   as the window ships it, run in a page) and
   `src/desktop/widgets/app/ui/sandboxed-document-frame.test.tsx`.
