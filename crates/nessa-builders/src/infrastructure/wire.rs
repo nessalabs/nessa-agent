@@ -1,9 +1,12 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_cloud_client::{
+    Applied, CallError, CallProblem, CloudRequest, Method, SignedCalls, Target,
+};
 use nessa_cloud_contract::{
     self as contract, CloseDraftRequest, InviteRequest, LivePage, Member, MemberPage,
-    MemberRoleRequest, Page, PageToCopy, Refusal, Refused, Release, ReleaseSummaryPage,
+    MemberRoleRequest, Page, PageToCopy, Refusal, Release, ReleaseSummaryPage,
     RemoveMemberRequest, RemovedMember, ReplacedContent, RestoreSaveRequest, Route, SavePage,
     SetDraftRequest,
 };
@@ -12,78 +15,52 @@ use serde::{de::DeserializeOwned, Serialize};
 use crate::application::Pages;
 use crate::domain::PagesProblem;
 
-const MOST_ANSWER_BYTES: u64 = 2 * 1024 * 1024;
+const SERVED_UNDER: &str = "/_api/v1/";
 
-#[derive(Clone, PartialEq, Eq)]
-pub struct WireRequest {
-    pub method: &'static str,
-    pub path: String,
-    pub query: Vec<(&'static str, String)>,
-    pub json: Option<Vec<u8>>,
-    pub most_bytes: u64,
-}
-
-#[derive(Clone, PartialEq, Eq)]
-pub struct WireAnswer {
-    pub status: u16,
-    pub body: Vec<u8>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WireProblem {
-    NotConnected,
-    Locked,
-    NotSent,
-    NoAnswer,
+#[derive(Clone)]
+pub struct OneSignIn {
+    pub account: String,
+    pub calls: Arc<dyn SignedCalls>,
 }
 
 #[async_trait]
-pub trait PagesWire: Send + Sync {
-    async fn for_one_sign_in(&self) -> Option<Arc<dyn PagesWire>> {
-        None
+pub trait PageSignIns: Send + Sync {
+    async fn current(&self) -> Result<OneSignIn, PagesProblem>;
+}
+
+struct Always(Result<OneSignIn, PagesProblem>);
+
+#[async_trait]
+impl PageSignIns for Always {
+    async fn current(&self) -> Result<OneSignIn, PagesProblem> {
+        self.0.clone()
     }
-
-    async fn account(&self) -> Option<String>;
-
-    async fn send(&self, request: WireRequest) -> Result<WireAnswer, WireProblem>;
 }
 
 pub struct WirePages {
-    wire: Arc<dyn PagesWire>,
+    sign_ins: Arc<dyn PageSignIns>,
 }
 
-fn path(route: Route, parts: &[(&str, &str)]) -> Result<String, PagesProblem> {
-    let mut path = route.path.to_owned();
-    for (name, value) in parts {
-        let plain = !value.is_empty()
-            && value
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b':'));
-        if !plain {
-            return Err(PagesProblem::Refused);
-        }
-        path = path.replace(&format!("{{{name}}}"), value);
+fn target(
+    route: Route,
+    parts: &[(&str, &str)],
+    after: Option<&str>,
+) -> Result<Target, PagesProblem> {
+    let mut path = Vec::new();
+    let named = route.path.strip_prefix(SERVED_UNDER);
+    for part in named.ok_or(PagesProblem::Refused)?.split('/') {
+        let value = parts
+            .iter()
+            .find(|(name, _)| part.strip_prefix('{').and_then(|it| it.strip_suffix('}')) == Some(name))
+            .map_or(part, |(_, value)| value);
+        path.push(value);
     }
-    Ok(path)
+    let query: Vec<_> = after.map(|after| ("after", after)).into_iter().collect();
+    Target::with_query(&path, &query).map_err(|_| PagesProblem::Refused)
 }
 
-fn refusal(status: u16, body: &[u8], change: bool) -> PagesProblem {
-    let unknown = if change {
-        PagesProblem::Unconfirmed
-    } else {
-        PagesProblem::Unavailable
-    };
-    let Ok(Refused { error }) = serde_json::from_slice::<Refused>(body) else {
-        return if status >= 500 || change {
-            unknown
-        } else {
-            PagesProblem::Malformed
-        };
-    };
-    match error {
-        Refusal::TemporarilyUnavailable { .. } => unknown,
-        Refusal::SignInRequired { .. } => PagesProblem::NotConnected,
-        Refusal::SlowDown { .. } => PagesProblem::Unavailable,
+fn refusal(refusal: Refusal) -> PagesProblem {
+    match refusal {
         Refusal::Changed { .. } => PagesProblem::Changed,
         Refusal::DraftChanged { current, .. } => PagesProblem::DraftChanged {
             current: current.map(Box::new),
@@ -98,42 +75,44 @@ fn refusal(status: u16, body: &[u8], change: bool) -> PagesProblem {
         Refusal::Paused { .. } => PagesProblem::Paused,
         Refusal::LimitReached { .. } => PagesProblem::LimitReached,
         Refusal::CursorExpired { .. } => PagesProblem::CursorExpired,
-        _ if status >= 500 => unknown,
         _ => PagesProblem::Refused,
+    }
+}
+
+fn problem(error: CallError, change: bool) -> PagesProblem {
+    let applied = error.applied();
+    match error.into_problem() {
+        CallProblem::SignInRequired => PagesProblem::NotConnected,
+        _ if change && applied == Applied::Unknown => PagesProblem::Unconfirmed,
+        CallProblem::Refused(refused) => refusal(*refused),
+        CallProblem::RefusedWithUnknownCode(_) | CallProblem::CannotBeSent => PagesProblem::Refused,
+        CallProblem::SignInEnded => PagesProblem::NotConnected,
+        CallProblem::AnswerTooLarge | CallProblem::AnswerNotUnderstood => PagesProblem::Malformed,
+        _ => PagesProblem::Unavailable,
     }
 }
 
 impl WirePages {
     #[must_use]
-    pub fn new(wire: Arc<dyn PagesWire>) -> Self {
-        Self { wire }
+    pub fn new(sign_ins: Arc<dyn PageSignIns>) -> Self {
+        Self { sign_ins }
     }
 
-    async fn call(
-        &self,
-        route: Route,
-        parts: &[(&str, &str)],
-        query: Vec<(&'static str, String)>,
-        json: Option<Vec<u8>>,
-        most_bytes: u64,
-    ) -> Result<Vec<u8>, PagesProblem> {
-        let change = json.is_some();
-        let request = WireRequest {
-            method: route.method,
-            path: path(route, parts)?,
-            query,
-            json,
-            most_bytes,
-        };
-        match self.wire.send(request).await {
-            Ok(answer) if (200..300).contains(&answer.status) => Ok(answer.body),
-            Ok(answer) => Err(refusal(answer.status, &answer.body, change)),
-            Err(WireProblem::NotConnected) => Err(PagesProblem::NotConnected),
-            Err(WireProblem::Locked) => Err(PagesProblem::Locked),
-            Err(WireProblem::NotSent) => Err(PagesProblem::Unavailable),
-            Err(_) if change => Err(PagesProblem::Unconfirmed),
-            Err(WireProblem::NoAnswer) => Err(PagesProblem::Unavailable),
-        }
+    #[must_use]
+    pub fn of(sign_in: OneSignIn) -> Self {
+        Self::new(Arc::new(Always(Ok(sign_in))))
+    }
+
+    async fn call(&self, request: &CloudRequest) -> Result<Vec<u8>, PagesProblem> {
+        let signed_in = self.sign_ins.current().await?;
+        let answered = signed_in.calls.send(request).await;
+        answered.map_err(|error| problem(error, request.method() != Method::Get))
+    }
+
+    async fn download(&self, target: Target, most_bytes: u64) -> Result<Vec<u8>, PagesProblem> {
+        let most_bytes = usize::try_from(most_bytes).map_err(|_| PagesProblem::Refused)?;
+        self.call(&CloudRequest::get(target).answered_by_at_most(most_bytes))
+            .await
     }
 
     async fn get<Answer: DeserializeOwned>(
@@ -142,13 +121,8 @@ impl WirePages {
         parts: &[(&str, &str)],
         after: Option<&str>,
     ) -> Result<Answer, PagesProblem> {
-        let query = after
-            .map(|after| ("after", after.to_owned()))
-            .into_iter()
-            .collect();
-        let body = self
-            .call(route, parts, query, None, MOST_ANSWER_BYTES)
-            .await?;
+        let request = CloudRequest::get(target(route, parts, after)?);
+        let body = self.call(&request).await?;
         serde_json::from_slice(&body).map_err(|_| PagesProblem::Malformed)
     }
 
@@ -158,10 +132,10 @@ impl WirePages {
         parts: &[(&str, &str)],
         request: &(impl Serialize + Sync),
     ) -> Result<Answer, PagesProblem> {
-        let json = serde_json::to_vec(request).map_err(|_| PagesProblem::Refused)?;
-        let body = self
-            .call(route, parts, Vec::new(), Some(json), MOST_ANSWER_BYTES)
-            .await?;
+        let target = target(route, parts, None)?;
+        let request =
+            CloudRequest::post(target, request).map_err(|_| PagesProblem::Refused)?;
+        let body = self.call(&request).await?;
         serde_json::from_slice(&body).map_err(|_| PagesProblem::Unconfirmed)
     }
 }
@@ -169,12 +143,12 @@ impl WirePages {
 #[async_trait]
 impl Pages for WirePages {
     async fn for_one_sign_in(&self) -> Option<Arc<dyn Pages>> {
-        let wire = self.wire.for_one_sign_in().await?;
-        Some(Arc::new(Self::new(wire)))
+        let current = self.sign_ins.current().await;
+        Some(Arc::new(Self::new(Arc::new(Always(current)))))
     }
 
     async fn account(&self) -> Option<String> {
-        self.wire.account().await
+        Some(self.sign_ins.current().await.ok()?.account)
     }
 
     async fn page(&self, page: &str) -> Result<Page, PagesProblem> {
@@ -209,14 +183,8 @@ impl Pages for WirePages {
         most_bytes: u64,
     ) -> Result<Vec<u8>, PagesProblem> {
         let parts = [("page", page), ("release", release), ("digest", digest)];
-        self.call(
-            contract::DOWNLOAD_FILE,
-            &parts,
-            Vec::new(),
-            None,
-            most_bytes,
-        )
-        .await
+        self.download(target(contract::DOWNLOAD_FILE, &parts, None)?, most_bytes)
+            .await
     }
 
     async fn page_to_copy(&self, address: &str) -> Result<PageToCopy, PagesProblem> {
@@ -236,14 +204,8 @@ impl Pages for WirePages {
             ("release", release),
             ("digest", digest),
         ];
-        self.call(
-            contract::DOWNLOAD_FILE_TO_COPY,
-            &parts,
-            Vec::new(),
-            None,
-            most_bytes,
-        )
-        .await
+        self.download(target(contract::DOWNLOAD_FILE_TO_COPY, &parts, None)?, most_bytes)
+            .await
     }
 
     async fn set_draft(&self, page: &str, request: &SetDraftRequest) -> Result<Page, PagesProblem> {

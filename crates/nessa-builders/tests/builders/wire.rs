@@ -1,36 +1,39 @@
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_builders::application::Pages;
 use nessa_builders::domain::PagesProblem;
 use nessa_builders::infrastructure::stand_in::Fault;
-use nessa_builders::infrastructure::{PagesWire, WireAnswer, WirePages, WireProblem, WireRequest};
-use nessa_cloud_contract::{InviteRequest, InviteRole};
+use nessa_builders::infrastructure::{OneSignIn, PageSignIns, WirePages};
+use nessa_cloud_client::{Applied, CallError, CallProblem, CloudRequest, SignedCalls};
+use nessa_cloud_contract::{InviteRequest, InviteRole, Refusal};
 
 use super::support::{two_builders, BOTH};
 
-struct Scripted(Mutex<Option<Result<WireAnswer, WireProblem>>>);
+struct Scripted(Mutex<Option<Result<Vec<u8>, CallError>>>);
 
 #[async_trait]
-impl PagesWire for Scripted {
-    async fn account(&self) -> Option<String> {
-        None
-    }
-
-    async fn send(&self, _: WireRequest) -> Result<WireAnswer, WireProblem> {
+impl SignedCalls for Scripted {
+    async fn send(&self, _: &CloudRequest) -> Result<Vec<u8>, CallError> {
         self.0.lock().unwrap().take().unwrap()
     }
 }
 
-fn answering(answer: Result<WireAnswer, WireProblem>) -> WirePages {
-    WirePages::new(Arc::new(Scripted(Mutex::new(Some(answer)))))
+fn answering(answer: Result<Vec<u8>, CallError>) -> WirePages {
+    WirePages::of(OneSignIn {
+        account: "account_maya".into(),
+        calls: Arc::new(Scripted(Mutex::new(Some(answer)))),
+    })
 }
 
-fn said(status: u16, body: &str) -> Result<WireAnswer, WireProblem> {
-    Ok(WireAnswer {
-        status,
-        body: body.as_bytes().to_vec(),
-    })
+struct Locked;
+
+#[async_trait]
+impl PageSignIns for Locked {
+    async fn current(&self) -> Result<OneSignIn, PagesProblem> {
+        Err(PagesProblem::Locked)
+    }
 }
 
 fn invite() -> InviteRequest {
@@ -111,56 +114,67 @@ async fn spec_pagebuild_019_lost_answers() {
 
 #[tokio::test]
 async fn spec_pagebuild_019_malformed_answers() {
-    let away = r#"{"error":{"code":"temporarily_unavailable","message":""}}"#;
-    let slow = r#"{"error":{"code":"slow_down","message":"","retryAfterSeconds":3}}"#;
-    let unheard = r#"{"error":{"code":"something_new","message":""}}"#;
-    for (answer, on_read, on_change) in [
+    let forbidden = || {
+        CallProblem::Refused(Box::new(Refusal::Forbidden {
+            message: String::new(),
+        }))
+    };
+    let new_code = || CallProblem::RefusedWithUnknownCode("something_new".into());
+    let soon = CallProblem::SlowDown {
+        retry_after: Duration::from_secs(3),
+    };
+    for (problem, applied, on_read, on_change) in [
         (
-            said(502, "<html>"),
+            CallProblem::Unavailable,
+            Applied::Unknown,
             PagesProblem::Unavailable,
             PagesProblem::Unconfirmed,
         ),
         (
-            said(404, "<html>"),
+            CallProblem::AnswerNotUnderstood,
+            Applied::Unknown,
             PagesProblem::Malformed,
             PagesProblem::Unconfirmed,
         ),
         (
-            said(302, ""),
-            PagesProblem::Malformed,
-            PagesProblem::Unconfirmed,
-        ),
-        (
-            said(503, away),
-            PagesProblem::Unavailable,
-            PagesProblem::Unconfirmed,
-        ),
-        (
-            said(429, slow),
+            soon,
+            Applied::No,
             PagesProblem::Unavailable,
             PagesProblem::Unavailable,
         ),
         (
-            said(409, unheard),
+            new_code(),
+            Applied::No,
             PagesProblem::Refused,
             PagesProblem::Refused,
         ),
         (
-            said(500, unheard),
-            PagesProblem::Unavailable,
+            forbidden(),
+            Applied::No,
+            PagesProblem::Forbidden,
+            PagesProblem::Forbidden,
+        ),
+        (
+            forbidden(),
+            Applied::Unknown,
+            PagesProblem::Forbidden,
             PagesProblem::Unconfirmed,
         ),
         (
-            Err(WireProblem::Locked),
-            PagesProblem::Locked,
-            PagesProblem::Locked,
+            CallProblem::SignInEnded,
+            Applied::No,
+            PagesProblem::NotConnected,
+            PagesProblem::NotConnected,
         ),
     ] {
+        let answer = Err(CallError::new(problem, applied));
         let read = answering(answer.clone()).page("page_1").await;
         assert_eq!(read.unwrap_err(), on_read);
         let change = answering(answer).invite("page_1", &invite()).await;
         assert_eq!(change.unwrap_err(), on_change);
     }
-    let unsafe_name = answering(said(200, "")).page("../accounts").await;
+    let locked = WirePages::new(Arc::new(Locked)).page("page_1").await;
+    assert_eq!(locked.unwrap_err(), PagesProblem::Locked);
+    let unsafe_name = answering(Ok(Vec::new())).page("..").await;
     assert_eq!(unsafe_name.unwrap_err(), PagesProblem::Refused);
 }

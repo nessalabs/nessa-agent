@@ -4265,6 +4265,7 @@ dependencies = [
  "async-trait",
  "nessa-builders",
  "nessa-builders-core",
+ "nessa-cloud-client",
  "nessa-cloud-contract",
  "nessa-deployment",
  "nessa-local-storage",
