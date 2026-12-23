@@ -62,7 +62,7 @@ the opt-in v1 GitHub adapter and the in-gateway GitHub mirror's scan (#2283 P6):
 | `domain/issue.rs`, `domain/reaction.rs` | An issue as GitHub shows it, and the eight GitHub reactions under their contract keys. |
 | `application/provider.rs` | The seven `provider_*` tools over the ports: every item shareable, `gone` for one issue deleted or moved out while the repository still reads, `revoked` when the repository does not, `conflict` for a read at another version. |
 | `application/content.rs`, `application/cursor_codec.rs` | The contract issue, `native`, and the version (a digest of everything returned, reactions included); the bookmark as an opaque base64url cursor, anything undecodable expired. |
-| `application/sign_in.rs` | The device-flow sign-in through the gateway crate's GitHub client, saved with its refresh token before it returns, and only if no sign-in or sign-out finished since it started (else it ends `Cancelled`). What each poll and account answer means is the gateway's (`github/application/device_flow.rs`), shared with the gateway's own sign-in. |
+| `application/sign_in.rs` | The device-flow sign-in through `nessa-github`'s `GithubApi`, saved with its refresh token before it returns, and only if no sign-in or sign-out finished since it started (else it ends `Cancelled`). What each poll and account answer means is `nessa-github`'s (`application/device_flow.rs`), shared with the gateway's own sign-in. |
 | `infrastructure/github.rs`, `graph_queries.rs` | GraphQL reads and writes (node-id handles, cursor paging, `reactionGroups`), REST `/repositories/{id}` for the scope; GraphQL errors by type: only `NOT_FOUND`/`FORBIDDEN` is missing (revoked for the listing, gone for a write, re-checked against the repository for a read), `RATE_LIMITED` rate limited. Each provider operation reads the store's sign-in generation once when it starts and every request of it, token refresh included, goes ahead only under that generation, so a write is made as the account that started it or not at all, and a sign-out stops a running provider; a refused token is refreshed once when a refresh token is held. |
 | `infrastructure/intent_files.rs` | One file per intent under `intents/`: claimed with create-new before the post, so two processes on one directory cannot both post, then replaced by the posted record; an empty claim reads as sending. |
 | `infrastructure/sign_in_store.rs` | The token in the OS credential store, one entry per data directory; nothing in plain text. Every read and write holds `sign-in.lock` in the data directory. The store owns a generation (`sign-in/generation`, beside the lock and outside the secret, so a sign-out cannot reset it) that every sign-in and sign-out bumps; a device-flow save is a compare-and-set on it and a refresh is saved only under it, so a sign-out or new sign-in in another process is never overwritten. This is the provider's own sign-in identity, not the gateway vault's unlock generation (`GithubAccess`). A refresh that GitHub refuses is revoked; one that gets no answer is unavailable. Model: [provider sign-in](state/services/gateway/provider-sign-in.md). |
@@ -72,6 +72,19 @@ the opt-in v1 GitHub adapter and the in-gateway GitHub mirror's scan (#2283 P6):
 provider through the real GitHub client against a synthetic GitHub on loopback;
 [tests/conformance.rs](../crates/nessa-github-provider/tests/conformance.rs) runs the
 contract's conformance kit against it.
+
+### The GitHub crates the gateway and the provider share
+
+`crates/nessa-github/` is GitHub in Nessa's own words: accounts, tokens, repository
+requests, the device flow's steps, the app's public facts, the ports
+`GithubApi` and `GithubAppApi`, and the variables the gateway hands its sign-in to
+the provider in. It does no I/O and names none of our crates.
+`crates/nessa-github-https/` answers both ports over HTTPS; only nessa-server and
+tests name it. `crates/nessa-keychain/` keeps one named secret in this computer's
+credential store, with a missing entry distinct from a failure of the store. The
+gateway still owns the person's sign-in and the ports of its store, vault access and
+audit (`crates/nessa-gateway/src/github/`), and its `github` module also gives its
+callers the shared names they use with it. The provider names none of the gateway.
 
 ## Today
 
@@ -3104,8 +3117,8 @@ presses the ordinary Stop button.
 `nessa-server/src/composition/github_tools.rs` serves fixed repository, issue
 and pull request GETs as a separate built-in MCP server. It uses the same live
 source-turn admission before `github/application/connections.rs` reads the
-current sign-in. `github/domain/repository.rs` owns validated path segments
-and operations; `github/infrastructure/api.rs` fixes the GitHub host, request
+current sign-in. `nessa-github/src/domain/repository.rs` owns validated path segments
+and operations; `nessa-github-https/src/api.rs` fixes the GitHub host, request
 deadline, redirect policy and body bound. Provider opens and managed shell
 commands receive no Nessa GitHub credentials. See the [GitHub sign-in and
 broker contract](design/github-connect.md).
@@ -3138,7 +3151,7 @@ vocabulary: domain identities/order, application catch-up and ports, and
 infrastructure adapters for the existing `GithubConnections` token owner,
 HTTPS/WebSocket and encrypted SQLite. `application/catch_up.rs` obtains the
 existing zeroizing credential for each page request; `transport.rs` owns bounded
-success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `VaultSecret` of `nessa-vault`; `github/infrastructure/token_vault.rs` uses a separate vault entry for sign-in. `secrets/keychain.rs` holds this computer's vault key and is the legacy import adapter. `nessa-local-database::encryption` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
+success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `VaultSecret` of `nessa-vault`; `github/infrastructure/token_vault.rs` uses a separate vault entry for sign-in. `nessa-keychain` holds this computer's vault key and is the legacy import adapter. `nessa-local-database::encryption` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
 and `infrastructure/selection.rs` commits selection changes and cleanup evidence.
 `product/github.rs` serializes enable/disable with sign-out;
 `settings/ui/github-row.tsx` presents that state. Composition

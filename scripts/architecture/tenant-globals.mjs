@@ -218,7 +218,7 @@ export const TENANT_GLOBALS = {
       "the largest event envelope's size, computed from the event names",
     ),
   },
-  "crates/nessa-gateway/src/secrets/macos.rs": {
+  "crates/nessa-keychain/src/macos.rs": {
     kSecUseAuthenticationUIFail: fixed(
       "CFStringRef",
       "a constant of the macOS Security framework",
