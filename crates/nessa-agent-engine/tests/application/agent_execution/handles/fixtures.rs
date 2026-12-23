@@ -34,7 +34,7 @@ use nessa_agent_engine::agent_execution::{
 use nessa_session_store::InMemoryStorage;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Arc, Mutex,
+    Arc, Barrier, Mutex,
 };
 use tokio::sync::{mpsc, oneshot, watch, Notify};
 
@@ -59,12 +59,13 @@ impl ExecutionAudit for Audit {
 
 /// Refuses every save while `refusing`. While `misreporting` it keeps each save
 /// and says that it failed. A save
-/// that says what `holding` names waits.
+/// that says what `holding` names waits, and panics after that when `panicking`.
 #[derive(Default)]
 pub struct Storage {
     kept: InMemoryStorage,
     pub refusing: Arc<AtomicBool>,
     pub misreporting: Arc<AtomicBool>,
+    pub panicking: Arc<AtomicBool>,
     pub holding: Arc<watch::Sender<Option<&'static str>>>,
     held: Arc<watch::Sender<Option<&'static str>>>,
 }
@@ -80,6 +81,7 @@ struct Lease {
     kept: Box<dyn SessionStorageLease>,
     refusing: Arc<AtomicBool>,
     misreporting: Arc<AtomicBool>,
+    panicking: Arc<AtomicBool>,
     holding: Arc<watch::Sender<Option<&'static str>>>,
     held: Arc<watch::Sender<Option<&'static str>>>,
 }
@@ -93,6 +95,7 @@ impl SessionStorage for Storage {
                 kept: self.kept.open(id).await?,
                 refusing: self.refusing.clone(),
                 misreporting: self.misreporting.clone(),
+                panicking: self.panicking.clone(),
                 holding: self.holding.clone(),
                 held: self.held.clone(),
             }) as Box<dyn SessionStorageLease>)
@@ -123,6 +126,9 @@ impl SessionStorageLease for Lease {
                 self.held.send_replace(waits);
                 let mut holding = self.holding.subscribe();
                 holding.wait_for(|now| *now != waits).await.unwrap();
+                if self.panicking.swap(false, Ordering::SeqCst) {
+                    panic!("the store panicked")
+                }
             }
             save.await
         })
@@ -246,6 +252,7 @@ struct Session {
     asked_to_stop: Notify,
     dead: AtomicBool,
     second_stop: AtomicBool,
+    handing_over: Mutex<Option<Arc<Barrier>>>,
     refuse_first: Notify,
     preparing: Notify,
     ready: watch::Sender<Release>,
@@ -265,6 +272,7 @@ impl Asking {
             asked_to_stop: Notify::new(),
             dead: AtomicBool::new(false),
             second_stop: AtomicBool::new(false),
+            handing_over: Mutex::default(),
             refuse_first: Notify::new(),
             preparing: Notify::new(),
             ready: watch::Sender::new(Release::Works),
@@ -282,6 +290,12 @@ impl Asking {
 
     pub fn stopping(self, stopping: Stopping) -> Self {
         *self.0.stopping.lock().unwrap() = stopping;
+        self
+    }
+
+    /// Right before it takes its next turn, meet the test at `gate` twice.
+    pub fn meeting_at_handoff(self, gate: Arc<Barrier>) -> Self {
+        *self.0.handing_over.lock().unwrap() = Some(gate);
         self
     }
 
@@ -491,7 +505,12 @@ impl ProviderSessionBackend for Session {
         handoff: NativeExecutionHandoff,
     ) -> ProviderExecutionFuture<'_> {
         Box::pin(async move {
-            let input = match input.await.and_then(|input| handoff().map(|()| input)) {
+            let input = input.await;
+            if let Some(gate) = self.handing_over.lock().unwrap().take() {
+                gate.wait();
+                gate.wait();
+            }
+            let input = match input.and_then(|input| handoff().map(|()| input)) {
                 Ok(input) => input,
                 Err(error) => return ProviderExecutionReply::Rejected(error),
             };

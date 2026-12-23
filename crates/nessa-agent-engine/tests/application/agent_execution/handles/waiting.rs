@@ -18,7 +18,7 @@ use nessa_agent_engine::{
         Turn, TurnEvent, TurnFault,
     },
 };
-use std::sync::{atomic::Ordering, Arc};
+use std::sync::{atomic::Ordering, Arc, Barrier};
 
 /// An agent whose first turn runs until it is stopped.
 async fn busy(host: &Host) -> (Agent, Arc<StandInAgent>, Turn) {
@@ -387,4 +387,43 @@ async fn spec_embed_023_a_refused_stop_leaves_another_one_standing() {
     assert!(matches!(first, Err(StopError::Undelivered(_))), "{first:?}");
     second.unwrap();
     stopped_by_owner(&host, agent, turn.id()).await;
+}
+
+#[tokio::test]
+async fn spec_embed_023_a_stopped_turn_is_not_owed_when_its_save_panics() {
+    let host = Host::new();
+    let agent = Agent::open(host.parts(Arc::new(stand_in([]))))
+        .await
+        .unwrap();
+    within(agent.start()).await.unwrap();
+    host.storage.holding.send_replace(Some("Dispatched"));
+    let turn = named(&agent, "panics").await;
+    within(host.storage.held()).await;
+    within(turn.stop()).await.unwrap();
+    host.storage.panicking.store(true, Ordering::SeqCst);
+    host.storage.holding.send_replace(None);
+    within(turn.result()).await.unwrap_err();
+    stopped_by_owner(&host, agent, turn.id()).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn spec_embed_023_a_turn_stopped_right_before_the_agent_takes_it_leaves_the_others() {
+    let gate = Arc::new(Barrier::new(2));
+    let program = Asking::new().meeting_at_handoff(gate.clone());
+    let (host, program) = (Host::new(), Arc::new(program));
+    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    within(agent.start()).await.unwrap();
+    let turn = named(&agent, "taken").await;
+    let mut behind = named(&agent, "behind").await;
+    let meet = |gate: Arc<Barrier>| tokio::task::spawn_blocking(move || gate.wait());
+    within(meet(gate.clone())).await.unwrap();
+    within(turn.stop()).await.unwrap();
+    within(meet(gate)).await.unwrap();
+    within(turn.result()).await.unwrap();
+    let asks = within(behind.next()).await;
+    assert!(matches!(asks, Some(TurnEvent::Review(_))), "{asks:?}");
+    within(agent.close(Close::Now)).await.unwrap();
+    drop(agent);
+    let (cause, _) = host.saved_ending("behind").await;
+    assert_eq!(cause, SchedulingCause::SessionClosed);
 }

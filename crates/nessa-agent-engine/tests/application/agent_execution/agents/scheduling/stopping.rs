@@ -66,9 +66,35 @@ async fn a_stop_that_a_close_kept_counts_although_the_agent_then_refuses_it() {
         lifecycle.stop_turn(&id, Some(&actor())),
         TurnStop::Stopped
     ));
-    let asked = work.end_turn().asked.unwrap();
-    assert_eq!(asked.cause, SchedulingCause::TurnStopped);
-    assert_eq!(asked.actor, Some(actor()));
+    let stop = work.end_turn().unwrap();
+    assert_eq!(stop.cause, SchedulingCause::TurnStopped);
+    assert_eq!(stop.actor, Some(actor()));
+}
+
+#[tokio::test]
+async fn the_stop_that_a_close_kept_is_named_although_another_is_answered_first() {
+    let provider = Arc::new(StandInAgent::new(capabilities().clone()));
+    let agent = attached(provider.clone()).await;
+    let lifecycle = &agent.inner.lifecycle;
+    let work = lifecycle.accept_work().unwrap();
+    let id = ExecutionId::new("twice").unwrap();
+    let execution = lifecycle.start_execution(id.clone(), provider, &work);
+    execution.unwrap();
+    work.native_handoff()().unwrap();
+    let (first, second) = (
+        actor(),
+        ActionContext::new("other", "test", "second").unwrap(),
+    );
+    let TurnStop::Ask { .. } = lifecycle.stop_turn(&id, Some(&first)) else {
+        panic!("the agent is asked")
+    };
+    let TurnStop::Ask { permit, turn, .. } = lifecycle.stop_turn(&id, Some(&second)) else {
+        panic!("the agent is asked again")
+    };
+    let _close = lifecycle.start_stop(SessionCloseRequest::ExecutionFailed);
+    lifecycle.turn_stop_answered(turn, &permit, false);
+    assert_eq!(work.cancellation().unwrap().actor, Some(first.clone()));
+    assert_eq!(work.end_turn().unwrap().actor, Some(first));
 }
 
 #[tokio::test]

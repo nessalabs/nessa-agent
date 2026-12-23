@@ -53,7 +53,7 @@ this call once they move to the handles.
 | Whether the turn was selected, runs or is being settled, and which stop reached it first | the lifecycle, in one look under its lock |
 | Whether the turn runs in the agent program | the agent program |
 | Which stops the agent program was asked for and did not refuse | the lifecycle |
-| How the turn ended, and who stopped it | the turn's settlement: the domain says whether an outcome is known, and only without one does an asked stop end it |
+| How the turn ended, and who stopped it | one step of the turn's settlement, also after a panic. A turn the agent never got, or that ended as cancelled, ended by its first stop. Otherwise its outcome counts, and a stop ends it only when there is none |
 
 ## States and events
 
@@ -92,7 +92,10 @@ depends on what came first.
 | two stops ask the agent, and it refuses one | a close | the other stop stands, and the turn is not owed |
 | a close came while the agent was asked, and the agent then refuses | a second stop, and the agent dies | the turn is recorded as stopped, because the second stop was told so |
 | the turn finished although it was asked to stop | a hook or a save fails | it ends as it finished |
-| another message is being saved | a stop of a turn that left the queue | the stop does not wait for the save |
+| two stops ask the agent | a close, and then the agent answers the second one first | the turn names the stop that came first |
+| a stop reached the turn | saving the turn panics | the turn is recorded as stopped by that person, and is not owed |
+| a stop, between the last look at it and the handoff | the handoff refuses the turn | the turn ends as cancelled, and what waits behind it goes on |
+| another message is being saved | a stop of a turn that is selected or runs | the stop does not wait for the save. A stop of a turn that has ended can |
 
 A stopped turn ends as cancelled, also one that only waited, and its record names who
 stopped it. The turns behind it go on.
@@ -123,5 +126,6 @@ turn that waits is saved before it answers. A waiting turn that a close for a re
 out is over for this agent, so its stop says "ended"; its result says that it is owed.
 
 Whether an agent that was asked obeys, and when. Other turns are not in the model; tests
-cover them. Messages sent into a running turn are in [mid-turn input](mid-turn-input.md).
+cover them. The model does not tell who stopped the turn when several people did, and
+a panic is the same step as an agent that dies; tests cover both. Messages sent into a running turn are in [mid-turn input](mid-turn-input.md).
 A turn that a restart continued under another id is not found by its first id yet.

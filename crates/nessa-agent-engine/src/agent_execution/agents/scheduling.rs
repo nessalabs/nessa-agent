@@ -22,8 +22,8 @@ use crate::agent_execution::{
         ProviderSessionState, SessionCloseRequest, SteeringOutcome,
     },
     sessions::{
-        InvocationSchedulingEvent, NoteCandidates, NoteIntake, SteeringFailure, StorageError,
-        SubmissionAcknowledgement,
+        InvocationCancellationEvent, InvocationSchedulingEvent, NoteCandidates, NoteIntake,
+        SteeringFailure, StorageError, SubmissionAcknowledgement,
     },
 };
 use nessa_agent_domain::agent_execution::executions::{
@@ -229,6 +229,11 @@ pub(super) struct Scheduler {
     pending: HashMap<ExecutionId, Pending>,
     running: bool,
     receipts: HashMap<ExecutionId, SubmissionReceipt>,
+}
+/// The first stop of a turn, and whether the turn had `ended` by it.
+struct EndingStop {
+    stop: InvocationCancellationEvent,
+    ended: bool,
 }
 struct Pending {
     input: ExecutionRequest,
@@ -662,7 +667,7 @@ impl Agent {
                         Ok(Ok(())) => {}
                         Ok(Err(AuditObservationFailure::Unacknowledged(error))) => return Err(error),
                         Ok(Err(AuditObservationFailure::Panicked)) | Err(()) => {
-                            agent.recover_scheduling_panic(None, &notice).await?;
+                            agent.recover_scheduling_panic(None, None, &notice).await?;
                             return Err(AgentError::SubmissionUnresolved);
                         }
                     }
@@ -723,7 +728,7 @@ impl Agent {
                         Ok(result) => result?,
                         Err(()) => {
                             drop(scheduler);
-                            agent.recover_scheduling_panic(None, &notice).await?;
+                            agent.recover_scheduling_panic(None, None, &notice).await?;
                             return Err(AgentError::SubmissionUnresolved);
                         }
                     }
@@ -751,7 +756,7 @@ impl Agent {
                         }
                         Err(()) => {
                             drop(scheduler);
-                            agent.recover_scheduling_panic(None, &notice).await?;
+                            agent.recover_scheduling_panic(None, None, &notice).await?;
                             Err(AgentError::SubmissionUnresolved)
                         }
                     };
@@ -781,7 +786,7 @@ impl Agent {
                     }
                     Err(()) => {
                         drop(scheduler);
-                        agent.recover_scheduling_panic(None, &notice).await?;
+                        agent.recover_scheduling_panic(None, None, &notice).await?;
                         Err(AgentError::SubmissionUnresolved)
                     }
                 }
@@ -864,7 +869,7 @@ impl Agent {
                         drop(scheduler);
                         Some(
                             agent
-                                .recover_scheduling_panic(Some(&id), &close_notice)
+                                .recover_scheduling_panic(Some(&id), None, &close_notice)
                                 .await
                                 .expect_err("withdrawal save panicked"),
                         )
@@ -1255,7 +1260,11 @@ impl Agent {
                 Ok(result) => result,
                 Err(()) => {
                     let result = self
-                        .recover_scheduling_panic(Some(&pending.input.execution_id), &close_notice)
+                        .recover_scheduling_panic(
+                            Some(&pending.input.execution_id),
+                            Some(&pending._work),
+                            &close_notice,
+                        )
                         .await;
                     self.inner.scheduler.lock().await.running = false;
                     drop(active);
@@ -1272,7 +1281,11 @@ impl Agent {
                 Ok(result) => result,
                 Err(()) => {
                     let result = self
-                        .recover_scheduling_panic(Some(&pending.input.execution_id), &close_notice)
+                        .recover_scheduling_panic(
+                            Some(&pending.input.execution_id),
+                            Some(&pending._work),
+                            &close_notice,
+                        )
                         .await;
                     self.inner.scheduler.lock().await.running = false;
                     drop(active);
@@ -1323,12 +1336,7 @@ impl Agent {
             }
             Err(error) => Err(AgentError::Storage(error)),
         };
-        let was_stopped = !pending._work.execution_started()
-            || self.inner.manager.invocation_cancelled(pending.index).await
-            || matches!(&result, Err(AgentError::Closed));
-        let stops = pending._work.end_turn();
-        let asked = stops.asked;
-        let mut cancellation = asked.clone().or(stops.first).filter(|_| was_stopped);
+        let stop = self.stop_of(pending.index, &pending._work, &result).await;
         // Preserve failure settlement even if dispatch never reached a provider.
         let finish_failure = self
             .inner
@@ -1336,46 +1344,14 @@ impl Agent {
             .finish(pending.index, result.clone())
             .await
             .err();
-        // Domain history chooses success/failed completion from known facts,
-        // including provider outcomes preserved beneath later local failures.
-        let settled = if dispatch_failed {
-            Ok(SchedulingCause::DispatchFailed)
-        } else {
-            self.inner
-                .manager
-                .scheduling_settlement_cause(pending.index)
-                .await
-        };
-        if matches!(settled, Ok(SchedulingCause::ExecutionFailed)) {
-            cancellation = cancellation.or(asked);
-        }
-        let cause = match &cancellation {
-            Some(stop) => Ok(stop.cause),
-            None => settled,
-        };
-        let settlement = match cause {
-            Ok(cause) => {
-                self.inner
-                    .manager
-                    .record_scheduling(
-                        pending.index,
-                        event(
-                            pending.kind,
-                            pending.target.clone(),
-                            Some(InvocationStage::Running),
-                            if cancellation.is_some() {
-                                InvocationStage::Cancelled
-                            } else {
-                                InvocationStage::Settled
-                            },
-                            cause,
-                            cancellation.as_ref().and_then(|event| event.actor.clone()),
-                        ),
-                    )
-                    .await
-            }
-            Err(error) => Err(error),
-        };
+        let turn = (
+            pending.kind,
+            pending.target.clone(),
+            InvocationStage::Running,
+        );
+        let (settlement, cancellation) = self
+            .record_ending(pending.index, turn, dispatch_failed, stop)
+            .await;
         let result = match finish_failure.or_else(|| settlement.err()) {
             None => result,
             Some(error) => Err(AgentError::StorageAfterExecution {
@@ -1413,6 +1389,59 @@ impl Agent {
             .settle_submission(pending.index, result)
             .await;
         result
+    }
+
+    /// The stop that reached the turn, and whether the turn had ended by it when its
+    /// supervision was over. No later stop finds the turn.
+    async fn stop_of(
+        &self,
+        index: usize,
+        work: &WorkPermit,
+        result: &Result<ExecutionOutcome, AgentError>,
+    ) -> Option<EndingStop> {
+        let ended = !work.execution_started()
+            || self.inner.manager.invocation_cancelled(index).await
+            || matches!(result, Err(AgentError::Closed));
+        work.end_turn().map(|stop| EndingStop { stop, ended })
+    }
+
+    /// Save how a turn ended, and answer the stop that ended it. The turn's own history
+    /// knows its outcome. A stop of the turn that found no outcome ends it too, so the
+    /// session does not owe it.
+    async fn record_ending(
+        &self,
+        index: usize,
+        (kind, target, before): (InvocationKind, Option<ExecutionId>, InvocationStage),
+        dispatch_failed: bool,
+        stop: Option<EndingStop>,
+    ) -> (
+        Result<(), StorageError>,
+        Option<InvocationCancellationEvent>,
+    ) {
+        let settled = if dispatch_failed {
+            Ok(SchedulingCause::DispatchFailed)
+        } else {
+            self.inner.manager.scheduling_settlement_cause(index).await
+        };
+        let failed = matches!(settled, Ok(SchedulingCause::ExecutionFailed));
+        let stop = stop
+            .filter(|EndingStop { stop, ended }| {
+                *ended || (failed && stop.cause == SchedulingCause::TurnStopped)
+            })
+            .map(|ending| ending.stop);
+        let (stage, cause) = match &stop {
+            Some(stop) => (InvocationStage::Cancelled, Ok(stop.cause)),
+            None => (InvocationStage::Settled, settled),
+        };
+        let saved = match cause {
+            Ok(cause) => {
+                let actor = stop.as_ref().and_then(|stop| stop.actor.clone());
+                let ending = event(kind, target, Some(before), stage, cause, actor);
+                self.inner.manager.record_scheduling(index, ending).await
+            }
+            Err(error) => Err(error),
+        };
+        (saved, stop)
     }
 
     // Keep ownership outside the polled future. Latch admission before dropping
@@ -1460,11 +1489,17 @@ impl Agent {
             .await
     }
 
+    /// Ends what a panic left behind. A stop of the turn that came before still ends it;
+    /// the shutdown that follows the panic does not count as one.
     async fn recover_scheduling_panic(
         &self,
         id: Option<&ExecutionId>,
+        work: Option<&WorkPermit>,
         close_notice: &watch::Receiver<Option<ActionContext>>,
     ) -> Result<ExecutionOutcome, AgentError> {
+        let stopped = work
+            .and_then(WorkPermit::end_turn)
+            .filter(|stop| stop.cause == SchedulingCause::TurnStopped);
         let attempt = self.start_shutdown(SessionCloseRequest::ExecutionFailed);
         let actor = if close_notice.has_changed().unwrap_or(true) {
             close_notice.borrow().clone()
@@ -1504,30 +1539,12 @@ impl Agent {
                 last.stage,
                 InvocationStage::Queued | InvocationStage::Running
             ) {
-                let cause = if last.stage == InvocationStage::Queued {
-                    Ok(SchedulingCause::DispatchFailed)
-                } else {
-                    self.inner.manager.scheduling_settlement_cause(*index).await
-                };
-                let saved = match cause {
-                    Ok(cause) => {
-                        self.inner
-                            .manager
-                            .record_scheduling(
-                                *index,
-                                event(
-                                    last.kind,
-                                    last.target.clone(),
-                                    Some(last.stage),
-                                    InvocationStage::Settled,
-                                    cause,
-                                    None,
-                                ),
-                            )
-                            .await
-                    }
-                    Err(error) => Err(error),
-                };
+                let never_ran = work.is_some_and(|work| !work.execution_started());
+                let ended = never_ran || self.inner.manager.invocation_cancelled(*index).await;
+                let stop = stopped.map(|stop| EndingStop { stop, ended });
+                let queued = last.stage == InvocationStage::Queued;
+                let turn = (last.kind, last.target.clone(), last.stage);
+                let (saved, _) = self.record_ending(*index, turn, queued, stop).await;
                 if let Err(error) = saved {
                     result = Err(AgentError::StorageAfterExecution {
                         error,
@@ -1613,7 +1630,7 @@ impl Agent {
                     Ok(delivery) => delivery,
                     Err(()) => {
                         let error = agent
-                            .recover_scheduling_panic(Some(&id), &close_notice)
+                            .recover_scheduling_panic(Some(&id), None, &close_notice)
                             .await
                             .expect_err("panic recovery retains failure");
                         if agent.inner.manager.scheduling_metadata(&id).await.is_some() {

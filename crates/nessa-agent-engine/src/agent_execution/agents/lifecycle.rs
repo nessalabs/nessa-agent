@@ -148,11 +148,6 @@ fn turn_stopped(actor: Option<ActionContext>) -> InvocationCancellationEvent {
         actor,
     }
 }
-/// The stops of one turn. Whether they ended it is for its outcome to say.
-pub(super) struct TurnStops {
-    pub(super) first: Option<InvocationCancellationEvent>,
-    pub(super) asked: Option<InvocationCancellationEvent>,
-}
 /// What a stop of one turn found, and did, in one look.
 pub(super) enum TurnStop {
     /// No turn here has that id: it waits, its outcome is known, or it has ended.
@@ -489,23 +484,16 @@ impl WorkPermit {
         work.execution = None;
         work.stopped_before_handoff()
     }
-    /// The first stop that reached the turn, and the one that the agent program was
-    /// asked for. A close that came while it was asked keeps that stop as the first, and
-    /// later stops were told yes because of it, so it counts even when it is then refused.
-    /// No later stop finds the turn.
-    pub(super) fn end_turn(&self) -> TurnStops {
+    /// The first stop that reached the turn, or else the first that the agent program was
+    /// asked for and did not refuse. No later stop finds the turn. Whether that stop ended
+    /// the turn is for the turn's outcome to say.
+    pub(super) fn end_turn(&self) -> Option<InvocationCancellationEvent> {
         let mut state = self.owner.state.lock().expect("session lifecycle");
         let work = state.work.get_mut(&self.id).expect("owned work permit");
         work.execution = None;
-        let asked = work.asks.first().cloned();
         let first = work.cancellation.borrow().clone();
-        let stopped = first
-            .clone()
-            .filter(|stop| stop.cause == SchedulingCause::TurnStopped);
-        TurnStops {
-            first,
-            asked: asked.map(|actor| turn_stopped(Some(actor))).or(stopped),
-        }
+        let asked = || work.asks.first().cloned();
+        first.or_else(|| asked().map(|actor| turn_stopped(Some(actor))))
     }
     pub(super) fn stop_notice(&self) -> watch::Receiver<Option<InvocationCancellationEvent>> {
         self.cancellation.clone()

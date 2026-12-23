@@ -2251,7 +2251,12 @@ impl Agent {
                         cleanup_failure = cleanup.into_result().err();
                     }
                 }
-                let settled = outcome.into_result();
+                let settled = match outcome.into_result() {
+                    Err(AgentError::Closed) if admission_rejected && work.turn_stopped() => {
+                        stopped()
+                    }
+                    settled => settled,
+                };
                 result = Some(match cleanup_failure {
                     Some(error) => Err(AgentError::ExecutionObservation {
                         error: Box::new(error),
