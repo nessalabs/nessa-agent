@@ -18,6 +18,7 @@ import type {
   McpServersApi,
   PairingApi,
 } from "@nessa/client/internal"
+import { answeringClient } from "@nessa/client/testing"
 import { describe, expect, it, vi } from "vitest"
 import type { AgentsDescribeResult } from "@nessa/client/internal"
 import described from "../../protocol/defaults/agents-described.json"
@@ -34,6 +35,7 @@ import { fakeSource } from "./workspace/testing"
 
 /** What a fake client holds for Settings' servers: nothing these tests ask of it. */
 const settingsParts = {
+  calls: answeringClient({}).calls,
   mcpServers: {} as McpServersApi,
   pairing: {} as PairingApi,
   credentials: {} as CredentialApi,
@@ -61,7 +63,6 @@ const settingsParts = {
   // Settings › Teams is not opened here.
   groups: {} as import("@nessa/client/internal").GroupApi,
   people: {} as import("@nessa/client/internal").PeopleApi,
-  shares: {} as import("@nessa/client/internal").ShareApi,
   org: {} as import("@nessa/client/internal").OrgApi,
   enterprise: {} as import("@nessa/client/internal").EnterpriseApi,
   issues: {} as import("@nessa/client/internal").IssueApi,
