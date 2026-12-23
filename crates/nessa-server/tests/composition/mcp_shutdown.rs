@@ -14,7 +14,7 @@ use crate::mcp_servers::infrastructure::settings_test_support::{
     ManualClock, MemoryFiles, RecordingAudit, ScriptedInspector,
 };
 use crate::product::HostProductFixture;
-use nessa_sdk::infrastructure::mcp::McpError;
+use nessa_sdk::mcp::McpError;
 use std::sync::atomic::Ordering;
 
 fn save(name: &str) -> ServerEdit {

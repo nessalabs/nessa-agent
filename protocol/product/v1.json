@@ -4,8 +4,7 @@
   "title": "NessaProductProtocol",
   "x-passiveReadTiming": {
     "readTimeoutMs": 10000,
-    "deliveryTimeoutMs": 30000,
-    "clientAllowanceMs": 5000
+    "deliveryTimeoutMs": 30000
   },
   "x-mcpAppCallTiming": {
     "reviewDeadlineMs": 300000,
@@ -16391,6 +16390,19 @@
         "activity": { "$ref": "#/$defs/ServerActivityResult" }
       },
       "required": ["drained", "activity"]
+    },
+    "CredentialErrorCode": {
+      "type": "string",
+      "enum": [
+        "audit_unavailable",
+        "browser_login_codes_full",
+        "credential_capacity",
+        "credential_conflict",
+        "credential_not_found",
+        "credential_store_unavailable",
+        "display_name_required"
+      ],
+      "description": "Why the gateway refused a credential method or browser.loginCode it dispatched. credential_conflict: the request id was used for something else, the principal may not hold what was asked, or an older credential of the same webhook must be revoked first. credential_capacity: the store keeps as many as it may. credential_not_found: no such credential, or a login code nobody claimed. display_name_required: a new person needs a name. credential_store_unavailable: the store could not be read or written. audit_unavailable: the credential is revoked, but the paired device's secret could not be recorded as revoked. browser_login_codes_full: too many login codes wait to be claimed."
     },
     "BrowserLoginCodeResult": {
       "type": "object",

@@ -4,8 +4,8 @@
 ordered source attribution. `ExecutionRequest` contains a separate `user_message: UserMessage`, an `ExecutionId`, and caller-supplied token admission counts. For example:
 
 ```rust
-use nessa_sdk::domain::agent_execution::prompts::SystemPromptBuilder;
-use nessa_sdk::domain::agent_execution::prompts::{PromptSource, PromptSourceKind};
+use nessa_sdk::prompts::SystemPromptBuilder;
+use nessa_sdk::prompts::{PromptSource, PromptSourceKind};
 
 let core = PromptSource::new(PromptSourceKind::Core, "system")?;
 let plugin = PromptSource::new(PromptSourceKind::Plugin, "security-review")?;

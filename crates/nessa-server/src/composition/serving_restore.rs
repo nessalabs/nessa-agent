@@ -17,7 +17,7 @@ use nessa_artifacts::{
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_local_database::rusqlite::{params, Connection, TransactionBehavior};
 use nessa_local_storage::create_directory;
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
+use nessa_sdk::permissions::ActionContext;
 use nessa_session_view::domain::ConversationId;
 
 use nessa_backup::domain::{
@@ -180,12 +180,18 @@ fn remove_database(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Merged {
+    Kept,
+    Deleted,
+}
+
 /// Copy one fetched conversation into the session database the service reads.
 pub(crate) fn merge_published_session(
     namespace: &Path,
     live: &Path,
     conversation_id: &str,
-) -> Result<(), String> {
+) -> Result<Merged, String> {
     let published = live
         .join("sessions")
         .join(format!("{conversation_id}.sqlite3"));
@@ -1124,7 +1130,7 @@ fn merge_stream(
     serving: &Path,
     published: &Path,
     conversation_id: &str,
-) -> Result<(), String> {
+) -> Result<Merged, String> {
     let _gate = serving_database()
         .lock()
         .map_err(|_| "the serving database lock was poisoned".to_owned())?;
@@ -1133,12 +1139,19 @@ fn merge_stream(
     // committed is removed here, not after the commit.
     let deleted = deletion_fenced(namespace, conversation_id)?;
     if !serving.exists() {
-        return publish_copy(published, serving, || {
-            Ok(deletion_fenced(namespace, conversation_id)?.then(|| conversation_id.to_owned()))
-        });
+        let mut merged = Merged::Kept;
+        publish_copy(published, serving, || {
+            if !deletion_fenced(namespace, conversation_id)? {
+                return Ok(None);
+            }
+            merged = Merged::Deleted;
+            Ok(Some(conversation_id.to_owned()))
+        })?;
+        return Ok(merged);
     }
     if deleted {
-        return delete_serving_stream(serving, conversation_id);
+        delete_serving_stream(serving, conversation_id)?;
+        return Ok(Merged::Deleted);
     }
     let published = published
         .to_str()
@@ -1150,7 +1163,7 @@ fn merge_stream(
     // The stream, its name, and its records are one conversation. A stop
     // between those inserts used to leave the stream in place, and the next
     // open treated that fragment as the whole history.
-    let merged = (|| -> Result<(), String> {
+    let merged = (|| -> Result<Merged, String> {
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|error| error.to_string())?;
@@ -1203,18 +1216,24 @@ fn merge_stream(
         }
         // The inserts above are not durable until this commit. A fence that
         // landed while they were copied is excluded in the same transaction.
-        if deletion_fenced(namespace, conversation_id)? {
+        let deleted = deletion_fenced(namespace, conversation_id)?;
+        if deleted {
             delete_stream(&transaction, conversation_id)?;
         }
-        transaction.commit().map_err(|error| error.to_string())
+        transaction.commit().map_err(|error| error.to_string())?;
+        Ok(if deleted {
+            Merged::Deleted
+        } else {
+            Merged::Kept
+        })
     })();
     let detached = connection
         .execute("DETACH DATABASE fetched", [])
         .map_err(|error| error.to_string());
     match (merged, detached) {
-        (Ok(()), Ok(_)) => Ok(()),
+        (Ok(merged), Ok(_)) => Ok(merged),
         (Err(error), _) => Err(error),
-        (Ok(()), Err(error)) => Err(error),
+        (Ok(_), Err(error)) => Err(error),
     }
 }
 

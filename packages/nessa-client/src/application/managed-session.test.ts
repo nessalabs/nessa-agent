@@ -11,7 +11,7 @@ import { RetryableConnectError } from "../ports/retryable-connect-error.js"
 import type { SessionTransport } from "../ports/session-port.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
 import { createConversationApi } from "../presentation/conversation-api.js"
-import { conversationDeleteTimeoutMs } from "../domain/agent-budgets.js"
+import { longestWait } from "../domain/method-waits.js"
 import { systemClock } from "../transport/system-clock.js"
 import { systemIds } from "../transport/system-ids.js"
 import { WebSocketWire } from "../transport/web-socket-wire.js"
@@ -827,7 +827,7 @@ describe("request deadlines", () => {
     expect(session.wire.request).toHaveBeenCalledWith(
       "conversation.delete",
       expect.anything(),
-      { atLeastMs: conversationDeleteTimeoutMs },
+      { atLeastMs: longestWait("conversation.delete", {}) },
     )
   })
 })

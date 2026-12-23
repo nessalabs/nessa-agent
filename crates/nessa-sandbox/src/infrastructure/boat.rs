@@ -609,7 +609,7 @@ impl SandboxProvider for BoatSandboxProvider {
         let api = self.api().await?;
         let sandboxes = self.lookup(&api, key).await?;
         if sandboxes.is_empty() {
-            return Ok(Destroyed::Uncertain);
+            return Ok(Destroyed::NotFound);
         }
         let mut answer = Destroyed::Confirmed;
         let mut changed = false;

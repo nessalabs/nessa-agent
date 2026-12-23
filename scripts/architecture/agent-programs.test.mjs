@@ -4,53 +4,25 @@ import { agentProgramViolations } from "./agent-programs.mjs"
 
 const gateway = "crates/nessa-gateway/src/agents/infrastructure/launched_provider.rs"
 
-test("spec_program_002 adapter-not-named: naming the adapter, or a module that holds it, is refused", () => {
+test("spec_program_002 adapter-not-named: naming the adapter is refused", () => {
   for (const source of [
     "use nessa_acp::vendors::bind;",
-    "use nessa_sdk::infrastructure::acp::vendors::{bind, BindingRequest};",
-    "use nessa_sdk::{\n    application::Agent,\n    infrastructure::{\n        acp::sessions::StdioMcpServer,\n        mcp::McpServers,\n    },\n};",
-    "let started = nessa_sdk::infrastructure::harness_process::SupervisedHarness::spawn();",
-    "use nessa_sdk::infrastructure;\nlet bound = infrastructure::acp::vendors::bind(agent, request);",
-    "use nessa_sdk::infrastructure::{self, mcp};",
-    "use nessa_sdk::infrastructure::*;",
-    "use nessa_sdk::infrastructure as adapters;",
-    "use nessa_sdk::{application::Agent, infrastructure};",
-    "use nessa_sdk::{infrastructure, application::Agent};",
-    "use nessa_sdk as sdk;",
-    "use nessa_sdk::{application::Agent, self as sdk};",
-    "use ::nessa_sdk::{infrastructure::{clock::{Clock, RuntimeClock}, acp}};",
-    `fn f(x: &'static str, q: char) { if q == '"' { g("https://a", nessa_acp::vendors::bind()) } }`,
-    "use nessa_sdk::*;",
     "use nessa_acp as programs;",
-    "use nessa_sdk::infrastructure::workspace_paths::FilesystemPaths;",
+    "use {nessa_acp::vendors, std::sync::Arc};",
+    `fn f(x: &'static str, q: char) { if q == '"' { g("https://a", nessa_acp::vendors::bind()) } }`,
   ])
-    assert.equal(agentProgramViolations(gateway, source).length, 1, source)
+    for (const path of [gateway, "crates/nessa-server/src/composition/agent.rs"])
+      assert.equal(agentProgramViolations(path, source).length, 1, source)
 })
 
-test("spec_program_002 adapter-not-named: ports, prose and composition are left alone", () => {
+test("spec_program_002 adapter-not-named: ports, prose and the front are left alone", () => {
   for (const [path, source] of [
-    [gateway, "use nessa_sdk::application::agent_execution::providers::AgentProgram;"],
-    [gateway, "use nessa_sdk::infrastructure::{clock::RuntimeClock, mcp::McpServers};"],
+    [gateway, "use nessa_agent_ports::agent_execution::providers::AgentProgram;"],
     [gateway, "fn f(x: &'static str) {}\n// was nessa_acp::vendors"],
-    [
-      gateway,
-      "let c = Parts { clock: nessa_sdk::infrastructure::clock::RuntimeClock::new(), workspace_paths: paths };",
-    ],
-    [
-      gateway,
-      "fn f(clock: &nessa_sdk::infrastructure::clock::RuntimeClock) { let acp = 1; }",
-    ],
-    [
-      gateway,
-      "use nessa_sdk::{infrastructure::mcp::{self, McpServers}, application::Agent};",
-    ],
     [gateway, "// nessa_acp::vendors speaks ACP\nuse std::sync::Arc;"],
     [gateway, 'const LEVELS: &str = "nessa_acp=warn";'],
-    [
-      "crates/nessa-server/src/composition/agent.rs",
-      "use nessa_sdk::infrastructure::acp;",
-    ],
-    ["crates/nessa-gateway/tests/agents/kiro.rs", "use nessa_sdk::infrastructure::acp;"],
+    ["crates/nessa-sdk/src/lib.rs", "pub use nessa_acp::vendors;"],
+    ["crates/nessa-gateway/tests/agents/kiro.rs", "use nessa_acp::vendors;"],
   ])
     assert.deepEqual(agentProgramViolations(path, source), [], source)
 })
