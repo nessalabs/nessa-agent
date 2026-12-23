@@ -2,10 +2,12 @@ import {
   AccountDeviceKind,
   AccountKeyErrorCode,
   AccountKeyState,
-  NessaAccountKeyError,
+  failedRun,
+  refusalAmong,
+  refusalCode,
   type AccountApproval,
   type AccountDevice,
-  type AccountKeyApi,
+  type ClientGroups,
 } from "@nessa/client/internal"
 import type { AccountKeySource, UsageSource } from "../../application/ports"
 import type { AccountKeyStanding, KeyDevice, KeyRequest } from "../../model/account-key"
@@ -17,9 +19,7 @@ import {
   type CloudRefusal,
 } from "../../model/refusal"
 
-export interface CloudAccountKeyClient {
-  readonly accountKey?: AccountKeyApi
-}
+const accountKeyRefusal = refusalAmong(AccountKeyErrorCode)
 
 export const askedPollMs = 3_000
 export const quietPollMs = 30_000
@@ -27,7 +27,7 @@ export const slowestPollMs = 300_000
 const mostPages = 20
 
 type Answer = AccountKeyStanding | CloudRefused
-type Api = NonNullable<CloudAccountKeyClient["accountKey"]>
+type Api = ClientGroups["cloud"]
 
 export function gatewayAccountKey({
   connected,
@@ -35,7 +35,7 @@ export function gatewayAccountKey({
   visible,
   after,
 }: {
-  connected: () => Promise<CloudAccountKeyClient>
+  connected: () => Promise<Pick<ClientGroups, "cloud">>
   returns: readonly UsageSource["follow"][]
   visible: () => boolean
   after: (ms: number, run: () => void) => () => void
@@ -55,9 +55,7 @@ export function gatewayAccountKey({
     invalid: CloudRefusal,
   ): Promise<T> => {
     try {
-      const { accountKey } = await connected()
-      if (!accountKey) throw new CloudRefused({ kind: "not_available" })
-      return await run(accountKey)
+      return await run((await connected()).cloud)
     } catch (cause) {
       throw cause instanceof CloudRefused
         ? cause
@@ -216,7 +214,8 @@ function said(answer: Answer): string {
 }
 
 async function standingOf(api: Api): Promise<AccountKeyStanding> {
-  const { state, serverAccess, request, version, newCodeWaiting } = await api.status()
+  const { state, serverAccess, request, version, newCodeWaiting } =
+    await api.getAccountKeyStatus()
   switch (state) {
     case AccountKeyState.None:
       return { kind: "none" }
@@ -254,7 +253,9 @@ async function standingOf(api: Api): Promise<AccountKeyStanding> {
 
 async function requestsOf(api: Api): Promise<readonly KeyRequest[]> {
   const all = await everyPage(async (after) => {
-    const { approvals, next } = await api.approvals(after)
+    const { approvals, next } = await api.listAccountKeyApprovals(
+      after === undefined ? {} : { cursor: after },
+    )
     return { rows: approvals.map(requestOf), next }
   })
   return [...new Map(all.map((each) => [each.requestId, each])).values()]
@@ -262,7 +263,9 @@ async function requestsOf(api: Api): Promise<readonly KeyRequest[]> {
 
 async function devicesOf(api: Api): Promise<readonly KeyDevice[]> {
   const all = await everyPage(async (after) => {
-    const { devices, next } = await api.devices(after)
+    const { devices, next } = await api.listAccountKeyDevices(
+      after === undefined ? {} : { cursor: after },
+    )
     return { rows: devices.map(deviceOf), next }
   })
   return [...new Map(all.map((each) => [each.deviceId, each])).values()]
@@ -326,9 +329,9 @@ const refusals: Readonly<
 }
 
 function refusalFrom(cause: unknown, invalid: CloudRefusal): CloudRefusal {
-  if (!(cause instanceof NessaAccountKeyError)) return { kind: "unanswered" }
-  const { refusal: code, runId } = cause
-  if (cause.code === "forbidden") return { kind: "not_your_account" }
+  const code = accountKeyRefusal(cause)
+  const runId = failedRun(cause)
+  if (refusalCode(cause) === "forbidden") return { kind: "not_your_account" }
   if (code === undefined) return inRun({ kind: "unanswered" }, runId)
   return inRun(
     code === AccountKeyErrorCode.InvalidRequest ? invalid : refusals[code],

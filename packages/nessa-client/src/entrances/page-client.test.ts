@@ -108,7 +108,8 @@ describe("a call from a plugin's page", () => {
   it("[PAGECLIENT-007|test|uploads-in-pieces] sends an upload over its session, one piece after another", async () => {
     const { nessa, said, answer } = page()
     const bytes = new Uint8Array(32_768 + 3).fill(7)
-    const kept = nessa.attachments.upload(ticket, {
+    const kept = nessa.client.files.upload({
+      ticket,
       mimeType: held.mimeType,
       bytes: new Blob([bytes]),
     })
@@ -131,13 +132,17 @@ describe("a call from a plugin's page", () => {
 
   it("[PAGECLIENT-007|test|uploads-in-pieces] stops when a piece was not taken whole", async () => {
     const { nessa, said, answer } = page()
-    const upload = nessa.attachments.upload(ticket, {
+    const upload = nessa.client.files.upload({
+      ticket,
       mimeType: held.mimeType,
       bytes: new Blob([new Uint8Array(40_000)]),
     })
     await vi.waitFor(() => expect(said).toHaveLength(1))
     answer(0, { received: 5, digest: null, mimeType: null, size: null })
-    await expect(upload).rejects.toMatchObject({ code: "unexpected_response" })
+    await expect(upload).rejects.toMatchObject({
+      reason: "unreadable",
+      applied: "unknown",
+    })
     expect(said).toHaveLength(1)
   })
 
@@ -148,26 +153,101 @@ describe("a call from a plugin's page", () => {
     ["temporarily_unavailable", "temporarily_unavailable"],
   ])("[PAGECLIENT-007|test|upload-refusal-named] names %s as %s", async (sent, named) => {
     const { nessa, said, refuse } = page()
-    const upload = nessa.attachments.upload(ticket, {
+    const upload = nessa.client.files.upload({
+      ticket,
       mimeType: held.mimeType,
       bytes: new Blob(["x"]),
     })
     await vi.waitFor(() => expect(said).toHaveLength(1))
-    refuse(0, { code: sent })
-    await expect(upload).rejects.toMatchObject({ code: named })
+    refuse(0, { code: sent, applied: "no" })
+    const cause = await upload.catch((error: unknown) => error)
+    expect(cause).toBeInstanceOf(Refusal)
+    expect(cause).toMatchObject({ code: named, applied: "no" })
+  })
+
+  it("[PAGECLIENT-007|test|uploads-in-pieces] is unknown when the gateway does not say whether it kept anything", async () => {
+    const { nessa, said, refuse } = page()
+    const upload = nessa.client.files.upload({
+      ticket,
+      mimeType: held.mimeType,
+      bytes: new Blob(["x"]),
+    })
+    await vi.waitFor(() => expect(said).toHaveLength(1))
+    refuse(0, { code: "upload_failed" })
+    await expect(upload).rejects.toMatchObject({ applied: "unknown" })
+  })
+
+  it("[PAGECLIENT-007|test|upload-refusal-named] says of a refused last piece only what the gateway said", async () => {
+    const { nessa, said, answer, refuse } = page()
+    const upload = nessa.client.files.upload({
+      ticket,
+      mimeType: held.mimeType,
+      bytes: new Blob([new Uint8Array(40_000)]),
+    })
+    await vi.waitFor(() => expect(said).toHaveLength(1))
+    answer(0, { received: 32_768, digest: null, mimeType: null, size: null })
+    await vi.waitFor(() => expect(said).toHaveLength(2))
+    refuse(1, { code: "upload_failed", applied: "unknown" })
+    await expect(upload).rejects.toMatchObject({
+      code: "upload_unresolved",
+      applied: "unknown",
+    })
+  })
+
+  it("[PAGECLIENT-007|test|uploads-in-pieces] lets the window forget the piece when the upload is given up", async () => {
+    const { nessa, said } = page()
+    const giveUp = new AbortController()
+    const upload = nessa.client.files.upload(
+      { ticket, mimeType: held.mimeType, bytes: new Blob(["x"]) },
+      { signal: giveUp.signal },
+    )
+    await vi.waitFor(() => expect(said).toHaveLength(1))
+    giveUp.abort()
+    await expect(upload).rejects.toMatchObject({
+      reason: "cancelled",
+      applied: "unknown",
+    })
+    expect(said[1]?.method).toBe("nessa/forget")
+  })
+
+  it("[PAGECLIENT-007|test|reads-back-checked] reads a file in ranges, and hands over only the one named", async () => {
+    const bytes = new Uint8Array(32_768 + 3).fill(7)
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))
+    const hex = Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("")
+    const file = { conversationId: chat, mimeType: held.mimeType, size: bytes.length }
+    const ranges = [bytes.slice(0, 32_768), bytes.slice(32_768)]
+    const readAs = async (digest: string) => {
+      const { nessa, said, answer } = page()
+      const read = nessa.client.files.read({ ...file, digest })
+      for (const [at, range] of ranges.entries()) {
+        await vi.waitFor(() => expect(said).toHaveLength(at + 1))
+        const offset = at * 32_768
+        expect(said[at]?.params).toMatchObject({
+          method: "artifact.read",
+          params: { ...file, digest, offset },
+        })
+        answer(at, { offset, data: btoa(String.fromCharCode(...range)) })
+      }
+      return read
+    }
+    const whole = await readAs(`sha256:${hex}`)
+    expect(new Uint8Array(await whole.arrayBuffer())).toEqual(bytes)
+    await expect(readAs(held.digest)).rejects.toMatchObject({ reason: "unreadable" })
   })
 
   it.each(["forbidden", "app_session_closed", "too_many_requests"])(
     "[PAGECLIENT-007|test|upload-refusal-named] keeps the window's own %s readable",
     async (code) => {
       const { nessa, said, refuse } = page()
-      const upload = nessa.attachments.upload(ticket, {
+      const upload = nessa.client.files.upload({
+        ticket,
         mimeType: held.mimeType,
         bytes: new Blob(["x"]),
       })
       await vi.waitFor(() => expect(said).toHaveLength(1))
-      refuse(0, { code })
+      refuse(0, { code, applied: "no" })
       const cause = await upload.catch((error: unknown) => error)
+      expect(cause).toMatchObject({ method: "attachment.write", applied: "no" })
       expect(nessa.refusal(cause)).toBe(code)
     },
   )
@@ -267,7 +347,7 @@ describe("the calls a plugin's page has by topic", () => {
     type Reached = {
       [G in keyof Table]: Table[G][keyof Table[G]]
     }[keyof Table]
-    expectTypeOf<keyof NessaPage["client"]>().toEqualTypeOf<keyof Table>()
+    expectTypeOf<keyof NessaPage["client"]>().toEqualTypeOf<keyof Table | "files">()
     expectTypeOf<"credential.issue" & Reached>().toEqualTypeOf<never>()
     expectTypeOf<Reached>().toExtend<keyof ProductMethods>()
     // @ts-expect-error: a plugin has no keys to give out

@@ -1,5 +1,5 @@
+import { refusalAmong } from "../application/refusal-code.js"
 import type { RpcRequester } from "../ports/session-port.js"
-import { NessaRpcError } from "../ports/rpc-error.js"
 import {
   OrgErrorCode,
   OrgLinkErrorCode,
@@ -55,20 +55,6 @@ export function createOrgApi(port: RpcRequester): OrgApi {
   }
 }
 
-const refusals = new Set<string>(Object.values(OrgErrorCode))
+export const orgRefusal = refusalAmong(OrgErrorCode)
 
-/** The typed reason an org or offer call was refused, when it was one this build knows. */
-export function orgRefusal(error: unknown): OrgErrorCode | undefined {
-  return error instanceof NessaRpcError && refusals.has(error.code)
-    ? (error.code as OrgErrorCode)
-    : undefined
-}
-
-const linkRefusals = new Set<string>(Object.values(OrgLinkErrorCode))
-
-/** The typed reason an org link call was refused, when it was one this build knows. */
-export function orgLinkRefusal(error: unknown): OrgLinkErrorCode | undefined {
-  return error instanceof NessaRpcError && linkRefusals.has(error.code)
-    ? (error.code as OrgLinkErrorCode)
-    : undefined
-}
+export const orgLinkRefusal = refusalAmong(OrgLinkErrorCode)

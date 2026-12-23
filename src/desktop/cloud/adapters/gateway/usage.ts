@@ -1,7 +1,8 @@
 import {
   CloudUsageErrorCode,
-  NessaCloudUsageError,
-  type NessaCloudApi,
+  failedRun,
+  refusalAmong,
+  type ClientGroups,
   type NessaCloudUsage,
   type NessaCloudUsageAmount,
 } from "@nessa/client/internal"
@@ -10,23 +11,20 @@ import { CloudRefused, inRun, type CloudRefusal } from "../../model/refusal"
 import type { CloudUsage, Meter } from "../../model/usage"
 import type { Follow } from "./follow"
 
-export interface CloudUsageClient {
-  readonly nessaCloud?: Pick<NessaCloudApi, "usage">
-}
+const usageRefusal = refusalAmong(CloudUsageErrorCode)
 
 export function gatewayUsage({
   connected,
   changes,
 }: {
-  connected: () => Promise<CloudUsageClient>
+  connected: () => Promise<Pick<ClientGroups, "cloud">>
   changes: readonly Follow[]
 }): UsageSource {
   return {
     usage: async (accountId) => {
       try {
-        const { nessaCloud } = await connected()
-        if (!nessaCloud) throw new Error("Nessa Cloud unavailable")
-        const usage = await nessaCloud.usage()
+        const { cloud } = await connected()
+        const usage = await cloud.getUsage()
         if (usage.account !== accountId) throw new CloudRefused({ kind: "signed_out" })
         return usageOf(usage)
       } catch (cause) {
@@ -65,8 +63,7 @@ const refusals: Readonly<Record<CloudUsageErrorCode, CloudRefusal["kind"]>> = {
 }
 
 function refusalFrom(cause: unknown): CloudRefusal {
-  if (!(cause instanceof NessaCloudUsageError)) return { kind: "unanswered" }
-  const { refusal: code, runId } = cause
+  const code = usageRefusal(cause)
   const kind = code === undefined ? "unanswered" : refusals[code]
-  return inRun({ kind } as CloudRefusal, runId)
+  return inRun({ kind } as CloudRefusal, failedRun(cause))
 }
