@@ -1623,7 +1623,7 @@ pub(super) async fn product_state(
     product = product.with_areas(work);
     let desk = super::desk_area::desk(&product, terminal_host);
     product = product
-        .with_areas(desk.terminals.routes().join(desk.gateway.routes()))
+        .with_areas(desk.routes)
         .with_connection_work(OnConnections::default().and("terminals", desk.terminals));
     // The auth directory's parent is the stage namespace. Timings sit in its
     // logs folder, the same place `nessa doctor` reads, and stay on this machine.

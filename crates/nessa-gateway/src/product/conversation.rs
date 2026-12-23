@@ -513,41 +513,6 @@ async fn answer(
                     },
                 ))
             }
-            "conversation.setUsageLimitAutoContinue" => {
-                let params = params!(ConversationSetUsageLimitAutoContinueParams);
-                let snapshot = match (ReadCurrentSession {
-                    access: state.access.as_ref(),
-                    clock: state.clock.as_ref(),
-                })
-                .execute(session)
-                .await
-                {
-                    Ok(snapshot) => snapshot,
-                    Err(error) if error.is_momentary() => {
-                        return Err(ConversationError::Unavailable);
-                    }
-                    Err(_) => return Ok(nothing_done(&frame.id, "forbidden")),
-                };
-                let facts = usage_limit_preference_facts(&snapshot, &state.gateway);
-                match service
-                    .set_usage_limit_auto_continue(
-                        params.enabled,
-                        caller(params.request_id.clone()),
-                        facts,
-                    )
-                    .await?
-                {
-                    PreferenceUpdate::Stored(enabled) => Ok(success(
-                        &frame.id,
-                        &ConversationSetUsageLimitAutoContinueResult {
-                            request_id: params.request_id,
-                            enabled,
-                        },
-                    )),
-                    PreferenceUpdate::Refused { .. } => Ok(nothing_done(&frame.id, "forbidden")),
-                    PreferenceUpdate::Pending => Ok(failure(&frame.id, "unavailable")),
-                }
-            }
             "conversation.switchAgent" => {
                 let params = target_params!(ConversationSwitchAgentParams);
                 let agent = AgentId::parse(&params.agent).ok_or(ConversationError::InvalidInput)?;
@@ -1949,34 +1914,6 @@ async fn append_shared(
             *page.complete = false;
             Ok(None)
         }
-    }
-}
-
-fn usage_limit_preference_facts(
-    snapshot: &AccessSnapshot,
-    gateway: &Resource,
-) -> UsageLimitPreferenceFacts {
-    UsageLimitPreferenceFacts {
-        principal_id: snapshot.credential.principal_id().as_str().to_owned(),
-        organization_id: snapshot.membership.organization_id().as_str().to_owned(),
-        role: match snapshot.membership.role() {
-            MembershipRole::Admin => "admin",
-            MembershipRole::Member => "member",
-        }
-        .to_owned(),
-        active: snapshot.membership.is_active(),
-        grants: snapshot
-            .credential
-            .grants()
-            .iter()
-            .map(|grant| UsageLimitPreferenceGrant {
-                action: grant.action().as_str().to_owned(),
-                resource_id: grant.resource().id().as_str().to_owned(),
-                organization_id: grant.resource().organization_id().as_str().to_owned(),
-            })
-            .collect(),
-        gateway_id: gateway.id().as_str().to_owned(),
-        gateway_organization: gateway.organization_id().as_str().to_owned(),
     }
 }
 

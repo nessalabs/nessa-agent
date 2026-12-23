@@ -12,18 +12,20 @@ use nessa_device_pairing::tunnel::application::TunnelView;
 use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_desk::terminal::{SystemTerminalClock, TerminalHost, TerminalHub};
 use nessa_gateway_desk::{
-    AboutThisGateway, ChatWork, GatewayArea, NoPlace, RunningChats, StartsIn, TerminalPlaces,
-    TerminalsArea,
+    AboutThisGateway, AutoContinueArea, ChatWork, GatewayArea, NoPlace, RunningChats, StartsIn,
+    TerminalPlaces, TerminalsArea,
 };
-use nessa_gateway_frame::Caller;
+use nessa_gateway_frame::{Caller, Routes};
+use nessa_protocol::clock::Clock;
 use nessa_protocol::protocol::WebhookStatus;
 use nessa_protocol::relay::RelayAddress;
 
+use super::auto_continue::ChatsAutoContinue;
 use crate::webhooks::infrastructure::WebhookRuntime;
 
 pub(super) struct Desk {
     pub(super) terminals: Arc<TerminalsArea>,
-    pub(super) gateway: Arc<GatewayArea>,
+    pub(super) routes: Routes,
 }
 
 pub(super) fn desk(product: &ProductRouteState, host: Arc<dyn TerminalHost>) -> Desk {
@@ -39,15 +41,26 @@ pub(super) fn desk(product: &ProductRouteState, host: Arc<dyn TerminalHost>) -> 
         tunnel: product.linking.tunnel.clone(),
         relay: product.linking.relay.clone(),
     };
+    let auto_continue = AutoContinueArea::new(Arc::new(ChatsAutoContinue {
+        chats: chats.clone(),
+        access: product.access.clone(),
+        clock: product.clock.clone(),
+        gateway: product.gateway.clone(),
+    }));
     let work = Arc::new(Chats(chats.clone()));
+    let gateway = GatewayArea::new(Arc::new(about), work, hub.clone());
+    let terminals = TerminalsArea::new(hub, host, Arc::new(ChatFolders(chats)));
     Desk {
-        gateway: GatewayArea::new(Arc::new(about), work, hub.clone()),
-        terminals: TerminalsArea::new(hub, host, Arc::new(ChatFolders(chats))),
+        routes: terminals
+            .routes()
+            .join(gateway.routes())
+            .join(auto_continue.routes()),
+        terminals,
     }
 }
 
 struct ThisGateway {
-    clock: Arc<dyn UptimeClock>,
+    clock: Arc<dyn Clock>,
     webhooks: Option<Arc<WebhookRuntime>>,
     tunnel: Option<TunnelView>,
     relay: Option<RelayAddress>,

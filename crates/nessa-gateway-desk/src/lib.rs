@@ -4,5 +4,7 @@ pub mod host_client;
 pub mod terminal;
 mod terminal_methods;
 
-pub use gateway_methods::{AboutThisGateway, ChatWork, GatewayArea, RunningChats};
+pub use gateway_methods::{
+    AboutThisGateway, AutoContinue, AutoContinueArea, ChatWork, GatewayArea, NotSet, RunningChats,
+};
 pub use terminal_methods::{NoPlace, StartsIn, TerminalPlaces, TerminalsArea};

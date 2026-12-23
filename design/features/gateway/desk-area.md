@@ -28,6 +28,8 @@ and [terminals](../../../docs/design/terminals.md) what a terminal does.
   Required scenarios: a-full-queue, shown-again, the-window-has-gone
 - **DESKAREA-006**: A start that may have happened is not offered again: the person is shown their terminals. A program kept across restarts keeps its record then.
   Required scenarios: the-window-says-so, the-record-stays
+- **DESKAREA-007**: The switch that lets chats carry on after a usage limit answers with what the gateway kept. A refusal says whether the switch may have moved, and a gateway without chats does not offer it.
+  Required scenarios: on, off, kept-otherwise, each-refusal
 
 ## Plan
 
@@ -37,13 +39,16 @@ It is step `Drain` of the model on
 [Put a persistent cloud gateway to sleep](../../../docs/state/services/gateway/cloud-box-sleep.md).
 Chats are reached through the port `RunningChats`, and the gateway's own address
 and uptime through `AboutThisGateway`. `nessa-server/src/composition/desk_area.rs`
-answers both.
+answers both. The switch is asked of the port `AutoContinue`, which
+`nessa-server/src/composition/auto_continue.rs` answers with the person's standing
+of that moment; Cedar's own rule for it stays with the chats.
 
 ## Verification
 
 - DESKAREA-001 to 004: `crates/nessa-gateway-desk/tests/gateway_methods.rs`. That
   only an administrator may close, open or count is asked of the real policy in
   `crates/nessa-gateway/src/product/socket.rs`.
+- DESKAREA-007: `crates/nessa-gateway-desk/tests/auto_continue.rs`.
 - DESKAREA-005: `crates/nessa-gateway-desk/src/terminal/view_queue.rs` and
   `a_window_with_no_room_still_hears_that_the_helper_ended`.
 - DESKAREA-006: `say why a terminal did not open` in

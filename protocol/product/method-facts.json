@@ -325,7 +325,11 @@
     "agents.setExecutablePath": { "changes": true, "repeat": "once" },
     "agents.setEnabled": { "changes": true, "repeat": "once" },
     "conversation.setApprovalMode": { "changes": true, "repeat": "once" },
-    "conversation.setUsageLimitAutoContinue": { "changes": true, "repeat": "once" },
+    "conversation.setUsageLimitAutoContinue": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
     "conversation.catalogueHead": {
       "changes": false,
       "repeat": "safe",

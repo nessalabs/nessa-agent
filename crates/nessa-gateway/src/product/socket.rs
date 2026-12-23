@@ -1565,7 +1565,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::RuleChange
         | ProductMethod::ConversationReorder
         | ProductMethod::ConversationSetApprovalMode
-        | ProductMethod::ConversationSetUsageLimitAutoContinue
         | ProductMethod::ConversationResetSandbox
         | ProductMethod::ConversationCatalogueHead
         | ProductMethod::ConversationCatalogueManifest
@@ -4628,7 +4627,7 @@ mod tests {
                 "not_available_yet",
             ];
             let perhaps_not_built = code == "invalid_request"
-                && ["page.", "doc.", "accountKey."]
+                && ["page.", "doc.", "accountKey.", "server."]
                     .iter()
                     .any(|area| method.as_str().starts_with(area));
             let only_for_apps = matches!(

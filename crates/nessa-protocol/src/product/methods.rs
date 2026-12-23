@@ -552,6 +552,14 @@ impl ErrorCode for FollowsStopError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationSetUsageLimitAutoContinueError {}
+impl ErrorCode for ConversationSetUsageLimitAutoContinueError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OwnerChoicesError {}
 impl ErrorCode for OwnerChoicesError {
     fn code(&self) -> &'static str {
@@ -2612,7 +2620,7 @@ impl Method for ConversationSetUsageLimitAutoContinue {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ConversationSetUsageLimitAutoContinueParams;
     type Answer = dto::ConversationSetUsageLimitAutoContinueResult;
-    type Error = UnlistedCode;
+    type Error = ConversationSetUsageLimitAutoContinueError;
 }
 pub struct ConversationCatalogueHead;
 impl Method for ConversationCatalogueHead {

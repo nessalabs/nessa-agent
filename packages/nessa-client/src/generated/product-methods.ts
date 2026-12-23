@@ -1106,6 +1106,7 @@ export interface ProductMethods {
     params: Omit<ConversationSetUsageLimitAutoContinueParams, "requestId">
     result: ConversationSetUsageLimitAutoContinueResult
     requestId: true
+    errors: never
   }
   "conversation.catalogueHead": {
     params: ConversationCatalogueHeadParams

@@ -300,6 +300,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     changes: true,
     repeat: "once",
     requestId: true,
+    errors: [],
   },
   "conversation.catalogueHead": {
     changes: false,

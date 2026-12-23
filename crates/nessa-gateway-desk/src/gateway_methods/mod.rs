@@ -1,3 +1,4 @@
+mod auto_continue;
 mod work;
 
 use std::sync::Arc;
@@ -16,6 +17,7 @@ use nessa_protocol::protocol::{HealthResult, RuntimeStatus, WebhookStatus};
 use serde_json::Value;
 
 use crate::terminal::TerminalHub;
+pub use auto_continue::{AutoContinue, AutoContinueArea, NotSet};
 use work::GatewayWork;
 pub use work::{ChatWork, RunningChats};
 

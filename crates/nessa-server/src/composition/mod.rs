@@ -144,6 +144,7 @@ mod agent_budgets;
 mod artifacts;
 #[cfg(unix)]
 mod attachments;
+mod auto_continue;
 #[cfg(unix)]
 mod live_docs;
 #[cfg(unix)]
