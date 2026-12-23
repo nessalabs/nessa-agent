@@ -29,6 +29,7 @@ use super::{
     socket::{admit_grant, failure, failure_with_details, success},
     state::ProductRouteState,
 };
+use crate::conversation::application::PublishedReview;
 use crate::conversation::application::{
     binding_of, error_code, load_conversation, paired_facts, AccessAction, AuditedReviewSelection,
     CommandStanding, ConversationAccessPolicyEvaluator, ConversationError, GrantUse,
@@ -38,7 +39,6 @@ use crate::conversation::application::{
     MAX_POLICY_REVISION,
 };
 use crate::conversation::domain::{ShareAccess, ToolChoice, ToolPolicy, ToolPreset, ToolRules};
-use crate::conversation::infrastructure::PublishedReview;
 use crate::webhooks::application::{AdmitDelivery, ShareWebhookConversation};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{CredentialId, PrincipalId};

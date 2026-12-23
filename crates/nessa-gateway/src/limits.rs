@@ -5,6 +5,7 @@
 //! [`OperationalLimits`], a fixed socket constant, or a bound the protocol
 //! schema publishes. `docs/limits.md` is that catalogue rendered, and the
 //! test beside this module refuses a copy that has drifted.
+use crate::conversation::application::DISCOVERY_STEPS_PER_READ;
 use crate::conversation::application::MAX_DOCUMENT_BYTES;
 use crate::conversation::application::{
     MAX_ADMITTED_POLICIES, MAX_DRIVE_GRANTS_PER_CONVERSATION, MAX_SHARE_GRANTS_PER_CONVERSATION,
@@ -15,7 +16,6 @@ use crate::conversation::application::{
     MAX_PENDING_DIRECTORY_RECORDS,
 };
 use crate::conversation::domain::{ToolRules, MAX_DIRECTORY_PATH_BYTES};
-use crate::conversation::infrastructure::DISCOVERY_STEPS_PER_READ;
 use crate::live_docs::{DOC_EVENT_SLOTS, MAX_JOINED, MAX_UNREAD_BYTES};
 use crate::mcp_servers::infrastructure::{MAX_BUILT_IN_CALLS, MAX_BUILT_IN_LINE_BYTES};
 use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;

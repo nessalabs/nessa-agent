@@ -1570,7 +1570,7 @@ pub(super) fn standard_sign_in(
 pub(super) struct CurrentAgentEraser {
     agent: AgentId,
     resolver: Arc<CurrentAgentResolver>,
-    launched: crate::conversation::infrastructure::LaunchedDeletions<dyn ProviderSessionEraser>,
+    launched: crate::conversation::application::LaunchedDeletions<dyn ProviderSessionEraser>,
 }
 
 impl CurrentAgentEraser {
@@ -1578,7 +1578,7 @@ impl CurrentAgentEraser {
         Self {
             agent,
             resolver,
-            launched: crate::conversation::infrastructure::LaunchedDeletions::default(),
+            launched: crate::conversation::application::LaunchedDeletions::default(),
         }
     }
 

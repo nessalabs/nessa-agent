@@ -1,7 +1,7 @@
 # Shared port tests
 
 A port has a fake and at least one real adapter. One set of tests runs against
-all of them, so the fake can't promise what the real one doesn't keep. Six
+all of them, so the fake can't promise what the real one doesn't keep. Several
 crates already do this. Copy them; there is no helper crate to depend on.
 
 ```text
@@ -46,6 +46,13 @@ is the example: one contract, run on
 [memory, SQLite and Postgres](../../crates/nessa-secrets/tests/contract.rs), and
 in nessa-kms-aws on its key service.
 
+When the fake and the real adapter live in the port's own crate, gate the module
+on `any(test, feature = "contract-tests")` instead of naming the crate in its own
+`[dev-dependencies]`: the crate's unit tests see it, and another crate's tests
+take the fake by the feature. nessa-conversation does this for remembered rules
+and waiting reviews, and nessa-gateway's tests use its
+[fake](../../crates/nessa-conversation/src/application/stand_ins/permission_rules.rs).
+
 ## What goes in the contract, and what doesn't
 
 - In it: what the caller relies on. A write can be read back, a stale guard is
@@ -68,5 +75,5 @@ decides whether the next call breaks, and how. These two are worth copying:
 Let a slow call wait on `nessa_timer::clock` or on a gate the test holds, so the
 test takes no real time.
 
-Neither of these two fakes runs a shared contract yet. The six crates above have
+Neither of these two fakes runs a shared contract yet. The crates above have
 the contract and simpler fakes. A new port has both.

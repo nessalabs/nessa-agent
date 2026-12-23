@@ -9,6 +9,7 @@ parent: gateway
 sourceRevision: "719dfce93892e09dcb95e86a060b6d2f42c8f3cc"
 sources:
   - crates/nessa-conversation/src/infrastructure/record_read/operation.rs
+  - crates/nessa-conversation/src/application/record_read/read.rs
   - crates/nessa-conversation/src/infrastructure/record_read/source.rs
   - crates/nessa-sdk/src/infrastructure/session_storage/terminal_discovery.rs
   - crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs
