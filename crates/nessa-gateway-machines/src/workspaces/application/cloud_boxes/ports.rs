@@ -1,5 +1,3 @@
-//! What the box service asks of the world outside it. Its machines are asked
-//! of `workspace_sdk::ports::IMachines` directly.
 use crate::workspaces::{
     application::{BoxCloud, Settings},
     domain::{Cloud, CloudBoxError, CloudBoxId, CloudBoxRecord, CloudBoxState, CloudBoxUrl},
@@ -28,10 +26,6 @@ pub trait BoxSetup: Send + Sync {
     fn port(&self) -> Option<u16>;
 }
 
-/// Whether a client can open a gateway's product socket (`/session`) at a
-/// box address now: the check an address must pass before a box is said to
-/// answer there. A route that answers HTTP but drops the WebSocket upgrade
-/// does not pass.
 pub trait GatewayProbe: Send + Sync {
     fn opens<'a>(&'a self, url: &'a CloudBoxUrl) -> BoxFuture<'a, bool>;
 }
@@ -60,8 +54,6 @@ pub struct CloudBoxAuditEvent {
     pub initiator: String,
 }
 
-/// Durable audit sink for every cloud box transition, including refusal and
-/// cleanup paths. Audit delivery failures are observable (`Err`).
 pub trait CloudBoxAudit: Send + Sync {
     fn record(&self, event: &CloudBoxAuditEvent) -> Result<(), CloudBoxError>;
 }

@@ -1,5 +1,3 @@
-//! What happened to each Cloud Box, one line an event
-//! (`<namespace>/cloud-boxes-audit/events.jsonl`), synced as it is written.
 use crate::workspaces::{
     application::{CloudBoxAudit, CloudBoxAuditEvent, RecoveryAudit, RecoveryEvent},
     domain::{CloudBoxError, CloudBoxId, CloudBoxState, Failure},
@@ -90,8 +88,6 @@ impl CloudBoxAudit for FileCloudBoxAudit {
     }
 }
 
-/// A change of the cloud new boxes go to, as kept beside the boxes' own
-/// events.
 #[derive(Serialize)]
 struct StoredChoiceLine<'a> {
     at_ms: u64,

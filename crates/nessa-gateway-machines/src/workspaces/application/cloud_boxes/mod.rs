@@ -1,14 +1,3 @@
-//! Cloud Boxes: gateways on machines of the person's own cloud account.
-//!
-//! ```text
-//! bring_up  a key is saved, the machine asked for, its answer saved, then used
-//! sleep     the gateway is drained before its machine is stopped
-//! remove    the box says so before its key is given up
-//! sweep     an account's machines are listed, those given up are removed
-//! ```
-//!
-//! The states are in docs/state/services/gateway/cloud-box-machine.md and
-//! cloud-box-sleep.md. One operation on a box runs at a time, under its lock.
 mod bring_up;
 mod ports;
 mod remove;

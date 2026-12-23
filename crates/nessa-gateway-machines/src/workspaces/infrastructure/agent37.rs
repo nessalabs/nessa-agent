@@ -1,6 +1,3 @@
-//! Agent37's VMs through the workspace SDK: `CloudMachines` keeps the rules
-//! about a machine's key, `Agent37Cloud` asks Agent37 and connects over its
-//! authenticated SSH tunnel.
 use super::boat::WHOLE_BUDGET;
 use crate::workspaces::{
     application::BoxCloud,
@@ -19,8 +16,6 @@ use workspace_sdk::{
     },
 };
 
-/// How long making a VM ready may take: a start or wake, and the wait for it
-/// to run.
 const READY_BUDGET: Duration = Duration::from_secs(85);
 
 pub struct Agent37Provider {

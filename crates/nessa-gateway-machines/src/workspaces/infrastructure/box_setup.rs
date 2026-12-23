@@ -1,6 +1,3 @@
-//! What a gateway runs in a Cloud Box over its machine's connection: this
-//! build's installer once, then the box's own helper
-//! (docs/state/services/gateway/cloud-box-install.md).
 use super::box_release::{BoxRelease, BoxReleases};
 use crate::workspaces::{
     application::{BoxSetup, SetUp},
@@ -16,40 +13,20 @@ use std::{
 use workspace_sdk::ports::{IConnection, ProcessEnd};
 use zeroize::Zeroizing;
 
-/// Where a box keeps what its gateway runs (`NESSA_BOX_DIR`'s default in the
-/// helper): put there by the gateway that makes it, from this build.
 const BOX_DIR: &str = "\"$HOME/.nessa-box\"";
-/// Bootstrap command: starts headless `nessa-server` and prints `{url,
-/// credential}`, the address the server's own `server.reach` reports and a
-/// fresh credential the server issues. Run again on an admitted box, it
-/// issues another credential.
 const CREATE: &str = "\"$HOME/.nessa-box/bin/nessa-gateway-bootstrap\" create";
-/// Status command: starts `nessa-server` after a wake and prints `{url}`, as
-/// the server's `server.reach` reports it.
 const STATUS: &str = "\"$HOME/.nessa-box/bin/nessa-gateway-bootstrap\" status";
-/// Drain: closes the box's gateway to new work only if nothing runs on it,
-/// and prints `{drained}`; anything it cannot read is not drained.
 const DRAIN: &str = "\"$HOME/.nessa-box/bin/nessa-gateway-bootstrap\" drain";
-/// Reopen: admits work again after a drain whose stop did not happen.
 const REOPEN: &str = "\"$HOME/.nessa-box/bin/nessa-gateway-bootstrap\" reopen";
-/// What a box's helper reads as `~/.nessa-box/gateway.env`: the one place
-/// the box's gateway port is set.
 const BOX_GATEWAY_ENV: &str =
     include_str!("../../../../../docs/guides/headless-gateway/gateway.env");
-/// The helper every box runs its gateway through.
 const BOX_HELPER: &str =
     include_str!("../../../../../docs/guides/headless-gateway/nessa-gateway-bootstrap");
-/// The installer a new box runs once, with this build's release.
 const BOX_INSTALLER: &str =
     include_str!("../../../../../docs/guides/headless-gateway/install-cloud-box");
-/// The longest any one command may run.
 const COMMAND_WAIT: Duration = Duration::from_secs(15 * 60);
-/// Most lines of a command's standard error kept in the log.
 const MAX_STDERR_LINES: usize = 32;
 
-/// The loopback port a box's gateway listens on: `NESSA_PORT` in the
-/// box's `gateway.env`. A cloud that serves a VM's port at an address of its
-/// own is asked for this one.
 pub(crate) fn box_gateway_port() -> Option<u16> {
     BOX_GATEWAY_ENV
         .lines()
@@ -117,8 +94,6 @@ async fn run(
     }
 }
 
-/// Write `contents` to `name` under the box's directory, beside it first
-/// and then renamed into place, so a box never runs a half-written file.
 async fn put_in_box(
     machine: &dyn IConnection,
     name: &str,

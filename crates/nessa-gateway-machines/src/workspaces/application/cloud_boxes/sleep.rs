@@ -1,11 +1,3 @@
-//! ```text
-//! Running ──drain refused──▶ Running (active work)
-//! Running ──drained, Stopping saved, stop asked──▶ Stopping
-//! Stopping ──machine reads resting or gone──▶ Sleeping
-//! Stopping ──machine still running past the deadline──▶ Running, reopened
-//! Stopping ──anything else──▶ Stopping (cloud_box_stopping; asked again later)
-//! wake or sleep of a Stopping box settles it first
-//! ```
 use super::{bring_up::about_the_box, CloudBoxes, Placed};
 use crate::workspaces::domain::{
     CloudBoxError, CloudBoxId, CloudBoxRecord, CloudBoxState, CloudBoxSummary, Power,

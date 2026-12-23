@@ -1,5 +1,4 @@
 //! Product WebSocket dispatcher for persistent cloud gateway VM orchestration
-//! (`cloud.boxes.{list,create,ensure,wake,sleep,rename,delete,remove}`).
 
 #[cfg(unix)]
 use super::socket::{bounded_success, success};

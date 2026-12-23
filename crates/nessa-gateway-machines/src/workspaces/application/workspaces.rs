@@ -1,6 +1,4 @@
 //! Cloud accounts: the saved connection to each cloud a Cloud Box can be
-//! made on, which cloud new boxes go to, and the port that answers a cloud's
-//! machines (ADR 1417). Every gateway runs only
 //! its own agents, so no conversation runs in a VM through this gateway; a
 //! Cloud Box runs a gateway of its own.
 use crate::workspaces::domain::{

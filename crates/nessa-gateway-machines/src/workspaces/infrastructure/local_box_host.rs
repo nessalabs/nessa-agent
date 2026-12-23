@@ -1,38 +1,3 @@
-//! A stand-in cloud for Cloud Boxes on this machine, for the conversation
-//! stress check's `cloudbox` step (#1427). Composition uses it in place of
-//! Boat's machines only in a debug build started with `NESSA_CLOUD_BOX_HOST`.
-//!
-//! Each "VM" is a directory, and the commands the gateway runs in one run
-//! here, with that directory as their home. Everything else is the real path:
-//! `CloudMachines` keeps the rules about keys, and the real helper and
-//! installer start a real second gateway and a tunnel stand-in.
-//!
-//! ```text
-//! <root>/release.json  the release new boxes install (`BoxRelease`): a
-//!                      bundle and a tunnel stand-in on this machine
-//! <root>/env           KEY=VALUE lines every command is given
-//! <root>/home/         what an image leaves in its user's home: copied
-//!                      into each new VM's home, modes and all
-//! <root>/vms/<id>/     one VM, its home: `labels` holds its key and labels,
-//!                      box.env its own ports; one without a key in `labels`
-//!                      is a machine Nessa did not make
-//! <root>/publishes     the cloud serves each VM's gateway at an address of
-//!                      its own, as Boat's hosted ports do
-//! <root>/slow          every answer takes two seconds
-//! <root>/away          every request fails
-//! <root>/refuse        holds funds, unauthorized, image or failed: a new or
-//!                      found machine is refused for it
-//! <root>/lose-next-create  the next create makes its VM and loses the answer
-//! <root>/slow-stops    a stop answers at once and takes effect later
-//! <root>/slow-removals a removal answers at once and takes effect later
-//! <root>/events.log    one line per create, adopt, start, connect, stop and
-//!                      remove
-//! ```
-//!
-//! Its Boat connection is its own (`LocalBoxSettings`): an account no Boat
-//! knows, always connected, so the step needs no sign-in first.
-// A process adapter: it starts and holds subprocesses for a port its caller
-// owns (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
 use crate::workspaces::{
     application::{BoxCloud, BoxFuture, Settings},

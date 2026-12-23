@@ -1,5 +1,3 @@
-//! Each Cloud Box's record, one private file a box
-//! (`<namespace>/cloud-box-records/<uuid>.json`), replaced whole.
 use crate::workspaces::{
     application::CloudBoxStore,
     domain::{

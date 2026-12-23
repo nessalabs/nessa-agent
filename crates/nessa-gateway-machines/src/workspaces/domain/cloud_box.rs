@@ -1,6 +1,3 @@
-//! A Cloud Box as its record keeps it. What each answer of its cloud means for
-//! it is decided in `nessa-cloud-box-core`.
-
 use super::{AccountName, Cloud, MadeFrom};
 use nessa_cloud_box_core::{Found, Life, Phase, Refusal};
 use std::fmt;
@@ -40,9 +37,6 @@ pub enum CloudBoxError {
 }
 
 impl CloudBoxError {
-    /// Whether this answer means that nothing was asked of the cloud and
-    /// nothing kept was changed. What it leaves out may still have changed
-    /// nothing.
     pub fn changed_nothing(&self) -> bool {
         matches!(
             self,
@@ -419,7 +413,6 @@ pub struct CloudBoxList {
 }
 
 /// Returned once when creating a cloud box so the caller can enroll it into
-/// `GatewayRegistry` without persisting the credential in plain records.
 #[derive(Debug)]
 pub struct CloudBoxEnrollment {
     pub summary: CloudBoxSummary,

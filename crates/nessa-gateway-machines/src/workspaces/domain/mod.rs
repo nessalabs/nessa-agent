@@ -1,4 +1,3 @@
-//! Validated cloud connections, and Cloud Boxes as they are recorded.
 mod agent37;
 mod cloud_box;
 mod workspace;

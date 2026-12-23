@@ -1,5 +1,3 @@
-//! Boat's VMs through the workspace SDK: `CloudMachines` keeps the rules about
-//! a machine's key, `BoatCloud` asks Boat.
 use crate::workspaces::{
     application::BoxCloud,
     domain::{BoatConnection, CloudConnection, Failure, MadeFrom, PublicOrigin},
@@ -19,13 +17,9 @@ use workspace_sdk::{
     },
 };
 
-/// How long making a VM ready may take: waiting out a stop still in
-/// progress, resuming it and waiting for it, with both checks.
 const READY_BUDGET: Duration = Duration::from_secs(85);
 pub(super) const WHOLE_BUDGET: Duration = Duration::from_secs(180);
-/// Boat's size for every VM.
 const MACHINE_TYPE: &str = "small";
-/// Nessa makes VMs only in its own environment.
 const ENVIRONMENT: &str = "nessa";
 
 pub struct BoatProvider {
