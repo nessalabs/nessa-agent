@@ -1271,13 +1271,13 @@
     "readOnly": false,
     "destructive": false
   },
+  "nessaCloudHooks.setSigningSecret": {
+    "readOnly": false,
+    "destructive": false
+  },
   "nessaCloudHooks.revoke": {
     "readOnly": false,
     "destructive": true
-  },
-  "nessaCloudHooks.quota": {
-    "readOnly": true,
-    "destructive": false
   },
   "nessaCloudHooks.deadLetters": {
     "readOnly": true,

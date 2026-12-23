@@ -27253,24 +27253,28 @@
     "NessaCloudHooksStreamState": {
       "type": "string",
       "enum": ["idle", "connecting", "live", "reconnecting"],
-      "description": "Current lifecycle state of the gateway's outbound encrypted webhook inbox WebSocket stream."
+      "description": "Whether the gateway follows its webhook inbox at Nessa Cloud over a live connection."
     },
     "NessaCloudDeadLetterReason": {
       "type": "string",
       "enum": [
+        "given_up",
         "unknown_hook",
-        "unknown_key",
-        "decryption_failed",
-        "invalid_envelope",
+        "cannot_be_opened",
+        "unreadable",
+        "no_signing_secret",
         "missing_signature",
         "duplicate_signature",
         "invalid_signature",
         "stale_timestamp",
         "budget_exceeded",
         "unauthorized_creator",
-        "conversation_unavailable"
+        "conversation_unavailable",
+        "turn_refused",
+        "turn_unconfirmed",
+        "event_id_reused"
       ],
-      "description": "Why an encrypted incoming webhook delivery was rejected locally without starting a conversation turn."
+      "description": "Why a webhook was set aside. given_up: Nessa Cloud no longer had it, so nobody read it. no_signing_secret: it came before the sending service's signing secret was given. turn_unconfirmed: a turn may have started, so look in the chat before sending it again."
     },
     "NessaCloudHooksErrorCode": {
       "type": "string",
@@ -27278,14 +27282,13 @@
         "vault_locked",
         "nessa_cloud_not_configured",
         "nessa_cloud_not_connected",
-        "nessa_cloud_token_expired",
         "invalid_request",
         "hook_limit_reached",
         "hook_not_found",
         "dead_letter_not_found",
         "conversation_not_found",
         "conversation_forbidden",
-        "nessa_cloud_quota_exceeded",
+        "webhooks_paused",
         "nessa_cloud_upstream_unavailable",
         "nessa_cloud_storage_unavailable",
         "nessa_cloud_audit_unavailable"
@@ -27302,7 +27305,8 @@
         "conversationId",
         "url",
         "createdAt",
-        "deliveredCount"
+        "deliveredCount",
+        "needsSigningSecret"
       ],
       "properties": {
         "hookId": {
@@ -27310,7 +27314,7 @@
           "minLength": 5,
           "maxLength": 64,
           "x-utf8MaxBytes": 64,
-          "description": "Opaque Nessa Cloud webhook identifier (whk_...)."
+          "description": "Nessa Cloud's identifier of the webhook address (hook_...)."
         },
         "label": {
           "type": "string",
@@ -27335,7 +27339,7 @@
           "minLength": 1,
           "maxLength": 512,
           "x-utf8MaxBytes": 512,
-          "description": "Public HTTPS webhook ingest endpoint URL on the Nessa Cloud inbox cell."
+          "description": "Address at Nessa Cloud that another service sends to. Whoever knows it can send, so it is a secret."
         },
         "createdAt": {
           "type": "integer",
@@ -27354,6 +27358,10 @@
           "minimum": 0,
           "maximum": 9007199254740991,
           "description": "Total count of verified turns admitted into the target conversation by this webhook."
+        },
+        "needsSigningSecret": {
+          "type": "boolean",
+          "description": "True until the signing secret that the sending service made is given with nessaCloudHooks.setSigningSecret. Webhooks that arrive before that are set aside."
         }
       },
       "description": "Secret-free summary of a registered encrypted incoming webhook."
@@ -27374,7 +27382,7 @@
         },
         "hooks": {
           "type": "array",
-          "maxItems": 100,
+          "maxItems": 20,
           "x-whole": "crates/nessa-gateway/src/nessa_cloud/webhooks/domain/limits.rs#MAX_CLOUD_HOOKS",
           "items": { "$ref": "#/$defs/NessaCloudHookSummary" },
           "description": "All encrypted incoming webhooks stored on this gateway."
@@ -27406,12 +27414,12 @@
           "description": "Existing writable conversation that will receive verified webhook turns."
         }
       },
-      "description": "Register a new HPKE encrypted incoming webhook bound to a target conversation."
+      "description": "Make a webhook address at Nessa Cloud bound to a target conversation."
     },
     "NessaCloudHookCreateResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["hook", "signingSecret", "signatureHeader"],
+      "required": ["hook", "signatureHeader"],
       "properties": {
         "hook": {
           "$ref": "#/$defs/NessaCloudHookSummary",
@@ -27419,20 +27427,20 @@
         },
         "signingSecret": {
           "type": "string",
-          "minLength": 32,
-          "maxLength": 128,
-          "x-utf8MaxBytes": 128,
-          "description": "One-time 32-byte hex HMAC signing secret to paste into the external webhook sender. Never returned again."
+          "minLength": 64,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The signing secret the gateway made, to paste into the sending service. Never returned again. Left out for services that make their own (stripe, linear, sentry) and for github_app, which Nessa Cloud signs."
         },
         "signatureHeader": {
           "type": "string",
           "minLength": 1,
           "maxLength": 64,
           "x-utf8MaxBytes": 64,
-          "description": "Required HTTP signature header name enforced at the inbox edge and verified locally."
+          "description": "HTTP header that carries the sender's signature, checked on this gateway."
         }
       },
-      "description": "Newly created encrypted incoming webhook and its one-time HMAC signing secret."
+      "description": "New webhook address, and its signing secret when the gateway made it."
     },
     "NessaCloudHookRevokeParams": {
       "type": "object",
@@ -27444,129 +27452,88 @@
           "minLength": 5,
           "maxLength": 64,
           "x-utf8MaxBytes": 64,
-          "description": "Identifier of the webhook to revoke remotely and delete locally."
+          "description": "Webhook address to remove. It leaves the list at once."
         }
       },
-      "description": "Revoke an encrypted incoming webhook."
+      "description": "Remove a webhook address."
     },
-    "NessaCloudHooksQuotaResult": {
+    "NessaCloudHookSetSigningSecretParams": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "tier",
-        "dailyIngestUsed",
-        "dailyIngestLimit",
-        "dailyEgressUsedBytes",
-        "dailyEgressLimitBytes",
-        "queuedEvents",
-        "queuedEventsLimit",
-        "queuedBytes",
-        "queuedBytesLimit"
-      ],
+      "required": ["hookId", "signingSecret"],
       "properties": {
-        "tier": {
-          "$ref": "#/$defs/NessaCloudTier",
-          "description": "Active Nessa Cloud plan tier governing account-wide webhook limits."
+        "hookId": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Webhook address whose signing secret this is."
         },
-        "dailyIngestUsed": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "Webhook events accepted today across the signed-in Nessa Cloud account."
-        },
-        "dailyIngestLimit": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "Maximum webhook events accepted per UTC day for this account tier."
-        },
-        "dailyEgressUsedBytes": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "Sealed bytes delivered today across the signed-in Nessa Cloud account."
-        },
-        "dailyEgressLimitBytes": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "Maximum sealed bytes delivered per UTC day for this account tier."
-        },
-        "queuedEvents": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "Unacknowledged sealed events currently queued in the remote inbox."
-        },
-        "queuedEventsLimit": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "Maximum queued events retained while gateways are offline."
-        },
-        "queuedBytes": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "Unacknowledged sealed ciphertext bytes currently queued in the remote inbox."
-        },
-        "queuedBytesLimit": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "Maximum queued ciphertext bytes retained while gateways are offline."
+        "signingSecret": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The signing secret as the sending service shows it. Never returned by any method."
         }
       },
-      "description": "Account-wide encrypted webhook inbox usage and tier limits."
+      "description": "Give the signing secret that the sending service made. Refused for github_app, which Nessa Cloud signs."
     },
     "NessaCloudDeadLetter": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "hookId", "seq", "receivedAt", "reason"],
+      "required": ["id", "count", "at", "reason"],
       "properties": {
         "id": {
           "type": "string",
           "minLength": 1,
           "maxLength": 64,
           "x-utf8MaxBytes": 64,
-          "description": "Local dead-letter record identifier."
+          "description": "Identifier of this entry on this gateway."
         },
         "hookId": {
           "type": "string",
           "minLength": 1,
           "maxLength": 64,
           "x-utf8MaxBytes": 64,
-          "description": "Webhook identifier carried on the rejected delivery."
+          "description": "Webhook address it came to. Absent for given_up, and for an entry about several addresses."
         },
         "hookLabel": {
           "type": "string",
           "minLength": 1,
           "maxLength": 80,
           "x-utf8MaxBytes": 80,
-          "description": "Saved webhook label when the hook matched a local registration."
+          "description": "Label of that address, when this gateway still has it."
         },
         "provider": {
           "$ref": "#/$defs/NessaCloudHookProvider",
-          "description": "Saved provider preset when the hook matched a local registration."
+          "description": "Sending service of that address, when this gateway still has it."
         },
-        "seq": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Chat it was sent to, where a turn may have started."
+        },
+        "count": {
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991,
-          "description": "Inbox delivery sequence number acknowledged after dead-lettering."
+          "description": "How many webhooks this entry is about, at most. Webhooks set aside for the same reason share one entry when the same address sent them or when room is short."
         },
-        "receivedAt": {
+        "at": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "description": "Unix timestamp in seconds authenticated in the HPKE AAD when the inbox received the event."
+          "description": "Unix timestamp in seconds when the newest of them arrived, or for given_up when this gateway found out."
         },
         "reason": {
           "$ref": "#/$defs/NessaCloudDeadLetterReason",
-          "description": "Typed local rejection reason."
+          "description": "Why it was set aside."
         }
       },
-      "description": "Secret-free summary of a rejected incoming webhook delivery."
+      "description": "One webhook that was set aside, or a number of them that Nessa Cloud gave up on."
     },
     "NessaCloudDeadLettersResult": {
       "type": "object",
@@ -27578,10 +27545,10 @@
           "maxItems": 64,
           "x-whole": "crates/nessa-gateway/src/nessa_cloud/webhooks/domain/limits.rs#MAX_CLOUD_DEAD_LETTERS",
           "items": { "$ref": "#/$defs/NessaCloudDeadLetter" },
-          "description": "Bounded ring of recent rejected incoming webhook deliveries."
+          "description": "The newest webhooks that were set aside."
         }
       },
-      "description": "Recent rejected incoming webhook deliveries recorded in the local dead-letter ring."
+      "description": "Webhooks that were set aside, newest last."
     },
     "NessaCloudDismissDeadLetterParams": {
       "type": "object",
