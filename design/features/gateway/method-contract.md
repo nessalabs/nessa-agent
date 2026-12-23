@@ -25,8 +25,15 @@ of the wire, and the compiler should tell them when they disagree.
   `stale_change` or `mcp_servers_revision_conflict`. A request too large for one
   frame closes the socket. A handler that spells a refusal otherwise keeps
   its own code until it goes through the shared frame.
+- The details of a moved revision are the schema's `GroupRevisionConflictDetails`,
+  which says the same as those of budgets, connectors, model accounts and
+  profiles. `agentAccount.*` answers `revision_conflict` without the revision
+  today, because its registry does not pass it on. Its handler keeps that until
+  the registry does.
 - A method's `errors` in `method-facts.json` are the codes it adds to the shared
-  refusals, found by reading its handler and the use case behind it. The group
+  refusals, found by reading its handler and the use case behind it. That a
+  method gives exactly these is checked by the compiler only once its handler
+  answers with the type. The group
   methods have theirs. A method without that list has the enum that
   `scripts/product-protocol/method-errors.mjs` names for its handler, or
   `UnlistedCode`. Such an enum can name codes the method never gives, and a
@@ -72,7 +79,7 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: reads-change-nothing, as-the-table-says
 - **CONTRACT-007**: The client has one map from every manifest method to its params and answer.
   Required scenarios: every-method-in-the-client
-- **CONTRACT-008**: A method's error type is an enum of the schema or says that its errors are not listed. An entry that names no enum or covers no method stops the generator.
+- **CONTRACT-008**: A method that does not list its errors has an enum of the schema as its error type, or one that says they are not listed. An entry that names no enum or covers no method stops the generator.
   Required scenarios: the-closest-entry-wins, a-stale-entry-is-refused
 - **CONTRACT-009**: When the generator refuses its input, no generated file changes.
   Required scenarios: nothing-is-written
@@ -92,8 +99,8 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: only-a-changes-own-id
 - **CONTRACT-017**: A refusal because the revision moved says the revision there is now, in its type.
   Required scenarios: a-moved-revision-says-the-new-one, details-are-declared
-- **CONTRACT-018**: A method that lists its errors has a type with exactly those codes, on both sides. A shared refusal, or a code its handler doesn't have, is not accepted there.
-  Required scenarios: only-its-own-codes, both-sides-have-the-codes, no-codes-of-its-own
+- **CONTRACT-018**: A method that lists its errors has a type with exactly those codes, on both sides. A shared refusal, or a code outside its handler's enum, is not accepted there. When every method of an enum has its list, each code of the enum is on one of them.
+  Required scenarios: only-its-own-codes, both-sides-have-the-codes, no-codes-of-its-own, every-code-is-given, two-codes-one-name
 
 ## Checks
 

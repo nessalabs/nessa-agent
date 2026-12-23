@@ -77,6 +77,8 @@ ${unions}${listed.map((method) => methodErrorType(`${methodTypeName(method)}Erro
 const variantName = (code) => methodTypeName(code.replaceAll("_", "."))
 
 function methodErrorType(name, codes) {
+  if (new Set(codes.map(variantName)).size !== codes.length)
+    throw new Error(`Two codes of ${name} have the same Rust name`)
   const arms = codes.map(
     (code) => `Self::${variantName(code)} => ${JSON.stringify(code)}`,
   )
@@ -134,21 +136,30 @@ export function sharedErrorEntries(declared) {
   return entries
 }
 
-export function sharedErrorFields(details, errors) {
+export function sharedErrorFields(details, errors, defs) {
   return Object.fromEntries(
-    Object.entries(details).map(([name, fields]) => {
+    Object.entries(details).map(([name, shape]) => {
       if (!errors.some((error) => error.name === name))
         throw new Error(`Details name ${name}, which is not a shared error`)
-      for (const [field, type] of Object.entries(fields))
-        if (type !== "integer" || !/^[a-z]+$/.test(field))
-          throw new Error(`Details of ${name}: ${field} must be one word and an integer`)
-      return [name, Object.keys(fields)]
+      if (!Object.hasOwn(defs, shape))
+        throw new Error(`Details of ${name}: ${shape} is not a shape of the schema`)
+      const { properties = {}, required = [] } = defs[shape]
+      const fields = Object.keys(properties)
+      if (fields.length === 0) throw new Error(`Details of ${name} say nothing`)
+      for (const field of fields)
+        if (
+          properties[field].type !== "integer" ||
+          properties[field].minimum !== 0 ||
+          !required.includes(field) ||
+          !/^[a-z]+$/.test(field)
+        )
+          throw new Error(`Details of ${name}: ${field} must be a required count`)
+      return [name, fields]
     }),
   )
 }
 
-export function rustValues(errors, lanes, details) {
-  const fields = sharedErrorFields(details, errors)
+export function rustValues(errors, lanes, fields) {
   const variant = variantName
   const spelled = [...new Set(errors.map(({ code }) => code))]
   const pattern = (name) => `Self::${variant(name)}${fields[name] ? " { .. }" : ""}`
@@ -156,7 +167,7 @@ export function rustValues(errors, lanes, details) {
     ([name, names]) =>
       `Self::${variant(name)} { ${names.join(",")} } => Some(json!({ ${names.map((field) => `"${field}": ${field}`).join(",")} }))`,
   )
-  return `//! Generated from protocol/product/manifest.json and method-facts.json. Do not edit.
+  return `//! Generated from protocol/product/manifest.json, method-facts.json and v1.json. Do not edit.
 use serde_json::{json, Value};
 
 use crate::ErrorCode;

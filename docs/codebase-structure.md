@@ -2499,9 +2499,10 @@ manifest method, and `packages/nessa-client/src/generated/product-methods.ts` is
 the client's map of the same methods. `scripts/generate-product-protocol.mjs`
 writes the generated files through `scripts/product-protocol/method-types.mjs`;
 `method-facts.mjs` there checks `protocol/product/method-facts.json`, which says
-what a method changes and what a repeat does, and writes the client's run-time
-table of it, `product-method-rules.ts`. `method-errors.mjs` names each method's error enum until the manifest lists
-them. Rules: [method contract](../design/features/gateway/method-contract.md).
+what a method changes, what a repeat does and which errors are its own, and
+writes the client's run-time table of it, `product-method-rules.ts`.
+`method-errors.mjs` names the enum each handler takes its codes from: the error
+type of a method that does not list its own, and the limit for one that does. Rules: [method contract](../design/features/gateway/method-contract.md).
 
 ### Shared product contract values
 

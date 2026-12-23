@@ -1,5 +1,5 @@
 {
-  "sharedErrorDetails": { "revision_moved": { "revision": "integer" } },
+  "sharedErrorDetails": { "revision_moved": "GroupRevisionConflictDetails" },
   "methods": {
     "session.authenticate": { "changes": true, "repeat": "once" },
     "auth.session": { "changes": false, "repeat": "safe" },

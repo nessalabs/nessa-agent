@@ -1,4 +1,4 @@
-//! Generated from protocol/product/manifest.json and method-facts.json. Do not edit.
+//! Generated from protocol/product/manifest.json, method-facts.json and v1.json. Do not edit.
 use serde_json::{json, Value};
 
 use crate::ErrorCode;

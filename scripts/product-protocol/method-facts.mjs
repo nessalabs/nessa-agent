@@ -99,6 +99,16 @@ export function methodFacts({
   )
 }
 
+export function neverGivenCodes(facts, defs, errorEnums, sharedErrors) {
+  const shared = new Set(sharedErrors.map(({ code }) => code))
+  return [...new Set(Object.values(errorEnums))].filter(Boolean).flatMap((name) => {
+    const methods = Object.keys(facts).filter((method) => errorEnums[method] === name)
+    if (methods.some((method) => facts[method].errors === undefined)) return []
+    const given = new Set(methods.flatMap((method) => facts[method].errors))
+    return defs[name].enum.filter((code) => !shared.has(code) && !given.has(code))
+  })
+}
+
 export function withoutListedErrors(facts) {
   return Object.keys(facts).filter((method) => facts[method].errors === undefined)
 }
@@ -113,7 +123,7 @@ export function typescriptMethodRules(facts) {
   const rows = Object.entries(facts)
     .filter(
       ([, { changes, repeat, requestId, errors }]) =>
-        !changes || repeat !== "once" || requestId,
+        !changes || repeat !== "once" || requestId || errors !== undefined,
     )
     .map(([method, rule]) => `  ${JSON.stringify(method)}: ${JSON.stringify(rule)},`)
   return `/** What a caller may do about a method when its answer is lost. */
@@ -126,7 +136,7 @@ export interface ProductMethodRule {
   readonly errors?: readonly string[]
 }
 
-/** A method missing here changes something, may happen twice when repeated and takes no request id. */
+/** A method missing here changes something, may happen twice when repeated and takes no request id. Its errors are not listed yet. */
 export const productMethodRules: { readonly [method: string]: ProductMethodRule } = {
 ${rows.join("\n")}
 }

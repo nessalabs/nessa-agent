@@ -10,7 +10,7 @@ export interface ProductMethodRule {
   readonly errors?: readonly string[]
 }
 
-/** A method missing here changes something, may happen twice when repeated and takes no request id. */
+/** A method missing here changes something, may happen twice when repeated and takes no request id. Its errors are not listed yet. */
 export const productMethodRules: { readonly [method: string]: ProductMethodRule } = {
   "auth.session": { changes: false, repeat: "safe", requestId: false },
   "server.health": { changes: false, repeat: "safe", requestId: false },

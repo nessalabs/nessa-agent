@@ -29,6 +29,7 @@ import {
   rustMethodTypes,
   rustValues,
   sharedErrorEntries,
+  sharedErrorFields,
   typescriptMethodMap,
   typescriptSharedErrors,
 } from "./product-protocol/method-types.mjs"
@@ -89,6 +90,14 @@ const surfaceHints = JSON.parse(
 )
 const factTable = JSON.parse(
   readFileSync(resolve(root, "protocol/product/method-facts.json"), "utf8"),
+)
+for (const key of Object.keys(factTable))
+  if (!["methods", "sharedErrorDetails"].includes(key))
+    throw new Error(`Unknown key ${key} in protocol/product/method-facts.json`)
+const errorFields = sharedErrorFields(
+  factTable.sharedErrorDetails,
+  sharedErrors,
+  schema.$defs,
 )
 const facts = methodFacts({
   facts: factTable.methods,
@@ -1317,7 +1326,7 @@ const formattedMethods = spawnSync("rustfmt", ["--edition", "2021"], {
 })
 if (formattedMethods.status !== 0) throw new Error(formattedMethods.stderr)
 const formattedValues = spawnSync("rustfmt", ["--edition", "2021"], {
-  input: rustValues(sharedErrors, productLanes, factTable.sharedErrorDetails),
+  input: rustValues(sharedErrors, productLanes, errorFields),
   encoding: "utf8",
 })
 if (formattedValues.status !== 0) throw new Error(formattedValues.stderr)
