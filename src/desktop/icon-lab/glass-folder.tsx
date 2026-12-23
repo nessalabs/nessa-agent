@@ -12,23 +12,23 @@ export function GlassFolder({ tint, hue }: { tint: GlassTint; hue: number }) {
   const id = useId()
   const dark = document.documentElement.classList.contains("dark")
   const url = (name: string) => `url(#${id}${name})`
-  const grey = (l: number) => `oklch(${l} 0.004 260)`
+  const grey = (l: number) => `oklch(${l} ${dark ? 0.004 : 0.007} 260)`
   const sheet =
     tint === "mist"
       ? `oklch(${dark ? 0.88 : 0.84} ${dark ? 0.075 : 0.085} ${hue})`
       : dark
         ? `oklch(0.95 0.008 ${hue})`
         : "#fff"
-  const base = dark ? grey(0.28) : grey(0.86)
+  const base = dark ? grey(0.28) : grey(0.845)
   const [sheetTop, sheetBottom] = dark ? [0.72, 0.34] : [0.96, 0.7]
-  const through = dark ? (tint === "mist" ? 0.4 : 0.32) : 0.8
-  const [paneTop, paneBottom] = dark ? [0.17, 0.05] : [0.5, 0.18]
+  const through = dark ? (tint === "mist" ? 0.4 : 0.32) : 0.7
+  const [paneTop, paneBottom] = dark ? [0.17, 0.05] : [0.34, 0.06]
   return (
     <svg viewBox={folderBox} aria-hidden="true">
       <defs>
         <linearGradient id={`${id}back`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={dark ? grey(0.34) : grey(0.8)} />
-          <stop offset="1" stopColor={dark ? grey(0.26) : grey(0.74)} />
+          <stop offset="0" stopColor={dark ? grey(0.34) : grey(0.79)} />
+          <stop offset="1" stopColor={dark ? grey(0.26) : grey(0.71)} />
         </linearGradient>
         <linearGradient id={`${id}sheet`} x1="0" y1="0" x2="0" y2=".5">
           <stop offset="0" stopColor={sheet} stopOpacity={sheetTop} />
@@ -44,8 +44,8 @@ export function GlassFolder({ tint, hue }: { tint: GlassTint; hue: number }) {
         </linearGradient>
         <linearGradient id={`${id}edge`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#fff" stopOpacity={dark ? 0.42 : 0.95} />
-          <stop offset=".45" stopColor="#fff" stopOpacity={dark ? 0.06 : 0.3} />
-          <stop offset="1" stopColor="#fff" stopOpacity={dark ? 0.1 : 0.3} />
+          <stop offset=".45" stopColor="#fff" stopOpacity={dark ? 0.06 : 0.35} />
+          <stop offset="1" stopColor="#fff" stopOpacity={dark ? 0.1 : 0.2} />
         </linearGradient>
         <clipPath id={`${id}clip`}>
           <path d={front} />
@@ -55,6 +55,12 @@ export function GlassFolder({ tint, hue }: { tint: GlassTint; hue: number }) {
         </filter>
         <filter id={`${id}far`} x="-60%" y="-90%" width="220%" height="280%">
           <feGaussianBlur stdDeviation="13" />
+        </filter>
+        <clipPath id={`${id}inside`}>
+          <path d={back} />
+        </clipPath>
+        <filter id={`${id}shade`} x="-10%" y="-10%" width="120%" height="120%">
+          <feGaussianBlur stdDeviation="1.800" />
         </filter>
       </defs>
       <path d={back} fill={url("back")} />
@@ -73,6 +79,16 @@ export function GlassFolder({ tint, hue }: { tint: GlassTint; hue: number }) {
           />
         </g>
       ))}
+      {dark ? null : (
+        <path
+          d={front}
+          fill="oklch(0.35 0.01 260)"
+          opacity=".3"
+          transform="translate(0 -1.500)"
+          clipPath={url("inside")}
+          filter={url("shade")}
+        />
+      )}
       <path d={front} fill={base} />
       <g clipPath={url("clip")}>
         <rect
@@ -91,8 +107,8 @@ export function GlassFolder({ tint, hue }: { tint: GlassTint; hue: number }) {
             cy={80 + extra}
             rx="58"
             ry="24"
-            fill={`oklch(${dark ? 0.68 : 0.76} 0.14 ${hue})`}
-            opacity={dark ? 0.5 : 0.6}
+            fill={`oklch(${dark ? 0.68 : 0.74} 0.15 ${hue})`}
+            opacity={dark ? 0.5 : 0.62}
             filter={url("far")}
           />
         ) : null}
@@ -105,6 +121,15 @@ export function GlassFolder({ tint, hue }: { tint: GlassTint; hue: number }) {
         strokeWidth="1.600"
         clipPath={url("clip")}
       />
+      {dark ? null : (
+        <path
+          d={front}
+          fill="none"
+          stroke="oklch(0.45 0.01 260)"
+          strokeOpacity=".22"
+          strokeWidth=".6"
+        />
+      )}
     </svg>
   )
 }
