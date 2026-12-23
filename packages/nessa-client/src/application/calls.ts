@@ -8,7 +8,6 @@ import {
   MAX_SENDS,
   newCall,
   stepCall,
-  type Applied,
   type CallEnding,
   type CallEvent,
   type CallState,
@@ -206,7 +205,7 @@ class Call {
     this.release()
     if (ending.kind === "answered") return this.resolve(facts.answer)
     if (ending.kind === "refused" && facts.refusal)
-      return this.reject(this.refused(facts.refusal, ending.applied))
+      return this.reject(this.refused(facts.refusal, ending))
     if (ending.kind === "failed")
       this.reject(
         new CallFailed(this.method, ending.reason, ending.applied, {
@@ -216,10 +215,14 @@ class Call {
       )
   }
 
-  private refused(error: NessaRpcError, applied: Applied): Refusal {
+  private refused(
+    error: NessaRpcError,
+    { applied, repeated }: Extract<CallEnding, { kind: "refused" }>,
+  ): Refusal {
     return new Refusal(this.method, error.code, applied, {
       message: error.message,
       listed: listsCode(this.rules, this.parts.sharedRefusals, error.code),
+      repeated,
       details: error.details,
       runId: error.runId,
       cause: error,

@@ -17,7 +17,7 @@ Sources, each quoted where a rule below rests on it:
 ## Observations and assumptions
 
 - Uses Playwright's `routeWebSocket` with `connectToServer()` to refuse
-  `conversation.submit` cleanly against a local gateway and mock Codex.
+  `conversation.send` cleanly against a local gateway and mock Codex.
 
 ## Requirements
 

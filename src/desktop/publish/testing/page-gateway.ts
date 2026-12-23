@@ -1,20 +1,19 @@
 import { clashIn } from "./clash-in"
 import {
   NessaRpcError,
-  NessaSessionUnavailableError,
   type NessaCloudStatus,
   type NessaCloudUsage,
   type Page,
   type PagePerson,
   type PageSummary as WireSummary,
 } from "@nessa/client/internal"
-import { createPagesApi } from "../../../../packages/nessa-client/src/presentation/pages-api"
+import { answeringClient, losing, offline } from "@nessa/client/testing"
 import type { ArtifactRef } from "../../cloud/model/artifact-ref"
 import { refusalOf, type CloudRefusalKind } from "../../cloud/model/refusal"
 import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import type { PublishClient } from "../adapters/gateway/page-calls"
 import type { AppChats } from "../adapters/gateway/merge-chat"
-import type { OutgoingMessage } from "../../workspace/application/ports"
+import type { ArtifactSource, OutgoingMessage } from "../../workspace/application/ports"
 import type { SessionStatus, SessionSummary } from "../../workspace/model/workspace-index"
 import type { ArtifactHere } from "../adapters/gateway/artifact-here"
 import type { PublishSource } from "../application/ports"
@@ -25,7 +24,8 @@ import type { PageChange } from "../model/page-change"
 type Asked = Record<string, unknown>
 
 export interface PageGateway {
-  readonly client: PublishClient
+  readonly client: Pick<PublishClient, "cloud">
+  readonly library: ArtifactSource["library"]
   readonly chats: AppChats
   readonly said: readonly OutgoingMessage[]
   readonly sent: { readonly method: string; readonly params: Asked }[]
@@ -107,8 +107,8 @@ function hex(text: string): string {
 
 function causeOf(error: unknown): unknown {
   const { kind } = refusalOf(error)
-  if (kind === "offline") return new NessaSessionUnavailableError()
-  if (kind === "unanswered") return new Error("closed")
+  if (kind === "offline") return offline()
+  if (kind === "unanswered") return losing()
   return new NessaRpcError(codes[kind] ?? "a_code_from_later", "No.")
 }
 
@@ -308,6 +308,7 @@ export function pageGateway(
     release: coded("release_", "brought"),
   })
   const methods: Readonly<Record<string, (params: Asked) => Promise<unknown>>> = {
+    "nessaCloud.usage": async () => answers.usage,
     "page.list": async (params) => {
       const { pages, next } = await source.pages(LOCAL_GATEWAY_ID, cursor(params))
       return { pages: pages.map(summary), ...(next ? { next } : {}) }
@@ -481,20 +482,20 @@ export function pageGateway(
       throw causeOf(error)
     }
   }
+  const { calls } = answeringClient(
+    Object.fromEntries(
+      Object.keys(methods).map((method) => [
+        method,
+        (params: unknown) => request(method, params) as never,
+      ]),
+    ),
+  )
   return {
-    client: {
-      pages: createPagesApi({ request }),
-      artifacts: {
-        library: async () => ({
-          rows: await Promise.all(artifacts.map(rowOf)),
-          whole: true,
-        }),
-      },
-      nessaCloud: {
-        status: async () => answers.status,
-        usage: async () => answers.usage,
-      },
-    },
+    client: { cloud: { ...calls.cloud } },
+    library: async () => ({
+      rows: await Promise.all(artifacts.map(rowOf)),
+      whole: true,
+    }),
     chats: {
       index: async () => ({
         sections: [],
