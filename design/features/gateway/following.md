@@ -348,7 +348,7 @@ retires the page and its model, or cuts them down to what is left.
   Required scenarios: the-store-tells-what-is-held-and-then-each-change, a-place-the-log-no-longer-reaches-starts-over, what-is-shared-with-a-gateway-keeps-what-every-source-promises, a-paired-gateway-is-told-each-grant-and-goes-on-after-a-cut, only-a-paired-gateway-follows-and-only-while-it-is-let-in, a-start-in-parts-is-taken-whole-and-with-what-came-after-it, a-later-start-drops-what-waited, an-ending-comes-after-what-was-whole-and-drops-the-rest, what-cannot-be-kept-or-come-back-is-a-broken-connection, the-newest-of-one-grant-is-what-waits, a-start-past-what-may-wait-keeps-no-place
   Tier: pr
 - **FOLLOW-029**: Whatever order grants, fresh starts and copies of their sessions come in, the gateway that follows drops a session as soon as its grant is gone, keeps the place only once every session told before it is copied, and ends with exactly what is shared now. A refusal is told to its caller, so the pairing is asked about at once.
-  Required scenarios: any-order-of-grants-and-copies-ends-with-what-is-held-now, a-refused-follow-of-grants-is-the-callers-to-see, shared-chats-are-right-after-restarts-on-either-side
+  Required scenarios: any-order-of-grants-and-copies-ends-with-what-is-held-now, a-refused-follow-of-grants-is-the-callers-to-see, a-revoke-during-the-first-copy-is-taken-before-the-next-chat, a-chat-the-first-copy-finds-gone-is-not-written-back, shared-chats-are-right-after-restarts-on-either-side
   Tier: pr
 
 The model's own runs are replayed on the same code in `scripts/state-docs/replays/follow.mjs`.

@@ -90,7 +90,7 @@ pub(crate) use relay::TokioJoinedDial;
 use relay::{connect_any, dial_with_relay};
 pub(crate) use relay::{race, relay_leg, RelayRoute};
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{self, ErrorKind, Read, Result as IoResult, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::path::Path;
@@ -1381,6 +1381,7 @@ impl RetainedCache {
         connection.follow_grants(place).map_err(failure)?;
         let mut chats = FollowedChats::default();
         let mut synced = false;
+        let mut unread: Option<VecDeque<String>> = None;
         let mut catch_up = 0_usize;
         let mut pending: Option<PendingGrant> = None;
         let id = Id::new(&receiver).map_err(|_| ReadFailure::Protocol)?;
@@ -1416,7 +1417,10 @@ impl RetainedCache {
                 || chats.opening.is_some()
                 || focused.is_some()
                 || pending.is_some();
-            let grant_wait = if ready_lane {
+            let copying_first = !synced && (pending.is_some() || unread.is_some());
+            let grant_wait = if copying_first {
+                VIEW_PROBE_MS
+            } else if ready_lane {
                 FOLLOW_GRANT_WAIT_MS
             } else {
                 GRANT_IDLE_WAIT_MS
@@ -1504,79 +1508,94 @@ impl RetainedCache {
                             .len(),
                     });
                 }
-                if synced {
-                    let current = self.followed_present(&receiver, follow)?;
-                    #[cfg(feature = "joined-record-pilot")]
-                    let was_copying = pending
-                        .as_ref()
-                        .is_some_and(|frame| frame.next_copy().is_some());
-                    let frame = PendingGrant::stage(
-                        changed.place,
-                        changed.start,
-                        ordered,
-                        &current,
-                        pending.take(),
-                    );
-                    #[cfg(feature = "joined-record-pilot")]
-                    if !was_copying && frame.next_copy().is_some() {
-                        backfill.retire_worker(&mut chats.views);
-                    }
-                    pending = Some(frame);
-                } else {
-                    self.copy_granted(
-                        &connection,
-                        &id,
-                        access.access_epoch,
-                        stop,
-                        &ordered,
-                        withdrawn,
-                        &mut on_withdrawn,
-                    )?;
-                    self.cache
-                        .commit_grant_entries(&receiver, &changed.place, &ordered)
-                        .map_err(|error| cache_failure(&error))?;
-                    let present = self.followed_present(&receiver, follow)?;
-                    let copied = last_present(&ordered);
-                    for (conversation, _, _) in &present {
-                        if copied.iter().any(|(copied, ..)| copied == conversation) {
-                            continue;
-                        }
-                        let conversation =
-                            ConversationId::new(conversation).map_err(|_| ReadFailure::Protocol)?;
-                        self.copy_one(
-                            &connection,
-                            &id,
-                            access.access_epoch,
-                            conversation,
-                            withdrawn,
-                            &mut on_withdrawn,
-                        )?;
-                    }
-                    self.open_chats(
-                        None,
-                        &access,
-                        ending,
-                        &offline,
-                        &present,
-                        &mut chats,
-                        None,
-                        native_follow_chat_slots(false, false),
-                    );
-                    self.drain_chats(
-                        &connection,
-                        &id,
-                        access.access_epoch,
-                        &mut chats.views,
-                        withdrawn,
-                        &mut on_withdrawn,
-                    )?;
-                    self.report_grant_count(&receiver, &mut on_synced)?;
-                    synced = true;
-                    ending.relax();
-                    continue;
+                let current = self.followed_present(&receiver, follow)?;
+                #[cfg(feature = "joined-record-pilot")]
+                let was_copying = pending
+                    .as_ref()
+                    .is_some_and(|frame| frame.next_copy().is_some());
+                let frame = PendingGrant::stage(
+                    changed.place,
+                    changed.start,
+                    ordered,
+                    &current,
+                    pending.take(),
+                );
+                #[cfg(feature = "joined-record-pilot")]
+                if !was_copying && frame.next_copy().is_some() {
+                    backfill.retire_worker(&mut chats.views);
                 }
+                pending = Some(frame);
             }
             if !synced {
+                if let Some(frame) = pending.as_mut() {
+                    if let Some((index, copy)) = frame.next_copy() {
+                        let conversation = copy.grant.0.clone();
+                        frame.copied(
+                            index,
+                            self.copy_batch(
+                                &connection,
+                                &id,
+                                access.access_epoch,
+                                &conversation,
+                                RECORD_PAGES,
+                                withdrawn,
+                                &mut on_withdrawn,
+                            )?,
+                        );
+                        continue;
+                    }
+                    self.commit_frame(&receiver, frame, stop)?;
+                    let present = self.followed_present(&receiver, follow)?;
+                    let known = unread.take();
+                    let left = present
+                        .into_iter()
+                        .map(|(conversation, ..)| conversation)
+                        .filter(|id| known.as_ref().is_none_or(|known| known.contains(id)))
+                        .filter(|id| !frame.blocks(id));
+                    unread = Some(left.collect());
+                    pending = None;
+                    continue;
+                }
+                let Some(left) = unread.as_mut() else {
+                    continue;
+                };
+                if let Some(conversation) = left.front().cloned() {
+                    let copied = self.copy_batch(
+                        &connection,
+                        &id,
+                        access.access_epoch,
+                        &conversation,
+                        RECORD_PAGES,
+                        withdrawn,
+                        &mut on_withdrawn,
+                    )?;
+                    if copied != CopyStop::More {
+                        left.pop_front();
+                    }
+                    continue;
+                }
+                let present = self.followed_present(&receiver, follow)?;
+                self.open_chats(
+                    None,
+                    &access,
+                    ending,
+                    &offline,
+                    &present,
+                    &mut chats,
+                    None,
+                    native_follow_chat_slots(false, false),
+                );
+                self.drain_chats(
+                    &connection,
+                    &id,
+                    access.access_epoch,
+                    &mut chats.views,
+                    withdrawn,
+                    &mut on_withdrawn,
+                )?;
+                self.report_grant_count(&receiver, &mut on_synced)?;
+                synced = true;
+                ending.relax();
                 continue;
             }
 
@@ -1668,28 +1687,22 @@ impl RetainedCache {
                 }
                 #[cfg(not(feature = "joined-record-pilot"))]
                 if let Some((index, copy)) = frame.next_copy() {
-                    let conversation =
-                        ConversationId::new(&copy.grant.0).map_err(|_| ReadFailure::Protocol)?;
+                    let conversation = copy.grant.0.clone();
                     frame.copied(
                         index,
                         self.copy_batch(
                             &connection,
                             &id,
                             access.access_epoch,
-                            conversation,
+                            &conversation,
+                            1,
                             withdrawn,
                             &mut on_withdrawn,
                         )?,
                     );
                 }
                 if frame.next_copy().is_none() {
-                    let _permit = stop.publication_lock();
-                    if stop.is_stopped() {
-                        return Err(ReadFailure::Stopped);
-                    }
-                    self.cache
-                        .commit_grant_entries(&receiver, &frame.place, &frame.entries)
-                        .map_err(|error| cache_failure(&error))?;
+                    self.commit_frame(&receiver, frame, stop)?;
                     pending = None;
                     changed = true;
                 }
@@ -2032,13 +2045,12 @@ impl RetainedCache {
         }
         let index = *cursor % waiting.len();
         *cursor = index.saturating_add(1);
-        let conversation_id =
-            ConversationId::new(waiting[index]).map_err(|_| ReadFailure::Protocol)?;
         Ok(self.copy_batch(
             connection,
             receiver,
             epoch,
-            conversation_id,
+            waiting[index],
+            1,
             withdrawn,
             on_withdrawn,
         )? == CopyStop::Gone)
@@ -2111,41 +2123,19 @@ impl RetainedCache {
         );
     }
 
-    /// Read each followed conversation through to its record head. A failure
-    /// is returned before the grant cursor moves.
-    #[allow(clippy::too_many_arguments)]
-    fn copy_granted(
+    fn commit_frame(
         &mut self,
-        connection: &GatewayConnection,
-        receiver: &Id,
-        epoch: u64,
+        receiver: &str,
+        frame: &PendingGrant,
         stop: &ReadStop,
-        entries: &[(String, bool, Option<String>, i64)],
-        withdrawn: &mut Vec<String>,
-        on_withdrawn: &mut impl FnMut(&[String]),
     ) -> Result<(), ReadFailure> {
-        for (conversation, ..) in last_present(entries) {
-            let conversation_id =
-                ConversationId::new(&conversation).map_err(|_| ReadFailure::Protocol)?;
-            loop {
-                if stop.is_stopped() {
-                    return Err(ReadFailure::Stopped);
-                }
-                let outcome =
-                    self.records(connection, receiver, epoch, conversation_id.clone(), false)?;
-                if self.copied(
-                    outcome,
-                    receiver.as_str(),
-                    &conversation,
-                    withdrawn,
-                    on_withdrawn,
-                )? != CopyStop::More
-                {
-                    break;
-                }
-            }
+        let _permit = stop.publication_lock();
+        if stop.is_stopped() {
+            return Err(ReadFailure::Stopped);
         }
-        Ok(())
+        self.cache
+            .commit_grant_entries(receiver, &frame.place, &frame.entries)
+            .map_err(|error| cache_failure(&error))
     }
 
     /// Take chat views that have arrived and copy the records they name.
@@ -2188,14 +2178,14 @@ impl RetainedCache {
         else {
             return Ok(false);
         };
-        let conversation =
-            ConversationId::new(&chats[index].conversation).map_err(|_| ReadFailure::Protocol)?;
+        let conversation = chats[index].conversation.clone();
         tracing::debug!(conversation = %conversation, "retained Product chat servicing");
         let copied = self.copy_batch(
             records,
             receiver,
             epoch,
-            conversation,
+            &conversation,
+            1,
             withdrawn,
             on_withdrawn,
         )?;
@@ -2232,49 +2222,26 @@ impl RetainedCache {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn copy_batch(
         &mut self,
         connection: &GatewayConnection,
         receiver: &Id,
         epoch: u64,
-        conversation: ConversationId,
+        conversation: &str,
+        pages: usize,
         withdrawn: &mut Vec<String>,
         on_withdrawn: &mut impl FnMut(&[String]),
     ) -> Result<CopyStop, ReadFailure> {
-        let outcome =
-            self.records_bounded(connection, receiver, epoch, conversation.clone(), false, 1)?;
+        let id = ConversationId::new(conversation).map_err(|_| ReadFailure::Protocol)?;
+        let outcome = self.records_bounded(connection, receiver, epoch, id, false, pages)?;
         self.copied(
             outcome,
             receiver.as_str(),
-            &conversation.to_string(),
+            conversation,
             withdrawn,
             on_withdrawn,
         )
-    }
-
-    fn copy_one(
-        &mut self,
-        connection: &GatewayConnection,
-        receiver: &Id,
-        epoch: u64,
-        conversation: ConversationId,
-        withdrawn: &mut Vec<String>,
-        on_withdrawn: &mut impl FnMut(&[String]),
-    ) -> Result<bool, ReadFailure> {
-        loop {
-            let outcome = self.records(connection, receiver, epoch, conversation.clone(), false)?;
-            match self.copied(
-                outcome,
-                receiver.as_str(),
-                &conversation.to_string(),
-                withdrawn,
-                on_withdrawn,
-            )? {
-                CopyStop::More => continue,
-                CopyStop::Held => return Ok(false),
-                CopyStop::Gone => return Ok(true),
-            }
-        }
     }
 
     /// How far one conversation's copy got. `Gone` means the owner deleted it

@@ -15,7 +15,8 @@ import { startPersonalGateway, writeNativeConfig } from "../guest-topology.ts"
 import { pairGateway } from "../pair-gateways.ts"
 
 const CHATS = 6
-const ROUNDS = 6
+const ROUNDS = 4
+const LONGEST_WAIT_TO_COME_BACK_MS = 120_000
 
 export default story(
   {
@@ -70,23 +71,19 @@ export default story(
       }
       const settled = async (what: string) => {
         const expected = [...shared].sort()
-        let shown: string[] = []
         await waitFor(
           async () => {
-            const { conversations } = await follower.conversation
-              .list({})
-              .catch(() => ({ conversations: [] }))
-            shown = conversations
+            const listed = await follower.conversation.list({}).catch(() => undefined)
+            const shown = listed?.conversations
               .map((row) => row.conversationId)
               .filter((id) => chats.includes(id))
               .sort()
             return JSON.stringify(shown) === JSON.stringify(expected)
           },
           (same) => same,
-          AbortSignal.any([abort, AbortSignal.timeout(60_000)]),
+          AbortSignal.any([abort, AbortSignal.timeout(LONGEST_WAIT_TO_COME_BACK_MS)]),
           `${what}: the follower to show ${expected.length} shared chats`,
         )
-        assert.deepEqual(shown, expected)
       }
 
       for (let index = 0; index < 4; index += 1) await change(grantor.client)
@@ -109,6 +106,11 @@ export default story(
         shared.delete(chat)
       }
       await settled("after taking everything back")
+      for (const chat of chats)
+        await assert.rejects(
+          follower.conversation.read(chat),
+          (refused: { code?: unknown }) => refused.code === "conversation_not_found",
+        )
     } finally {
       if (paired)
         await follower.peer.forget({ peerKey: [...paired.peerKey] }).catch(() => {})

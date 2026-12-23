@@ -1544,6 +1544,8 @@ fn spec_ndev_155_the_connector_without_a_direct_address_goes_through_the_relay_o
 
 #[test]
 fn spec_follow_029_any_order_of_grants_and_copies_ends_with_what_is_held_now() {
+    use crate::read_only_sync::infrastructure::cache::ReadOnlyCache;
+
     type Told = (String, bool, Option<String>, i64);
     const RECEIVER: &str = "receiver";
     const CHATS: [&str; 2] = ["a", "b"];
@@ -1554,108 +1556,185 @@ fn spec_follow_029_any_order_of_grants_and_copies_ends_with_what_is_held_now() {
         Change(usize),
         StartOver,
         CopyOne,
+        CopyFindsNothing,
+        Cut,
     }
-    const STEPS: [Step; 6] = [
+    const STEPS: [Step; 8] = [
         Step::Toggle(0),
         Step::Toggle(1),
         Step::Change(0),
         Step::Change(1),
         Step::StartOver,
         Step::CopyOne,
+        Step::CopyFindsNothing,
+        Step::Cut,
     ];
     const LENGTH: u32 = 5;
 
-    fn told(index: usize, held: Option<i64>) -> Told {
-        let capabilities = held.map(|_| "read".to_owned());
-        let revision = held.unwrap_or(0);
-        (
-            CHATS[index].to_owned(),
-            held.is_none(),
-            capabilities,
-            revision,
-        )
+    struct Run<'a> {
+        store: &'a mut ReadOnlyCache,
+        log: Vec<(usize, Option<i64>)>,
+        told: usize,
+        pending: Option<PendingGrant>,
+        uncopied: [bool; 2],
     }
 
+    impl Run<'_> {
+        fn held(&self, chat: usize) -> Option<i64> {
+            self.log
+                .iter()
+                .rev()
+                .find(|(told, _)| *told == chat)
+                .and_then(|(_, held)| *held)
+        }
+
+        fn change(&mut self, chat: usize, held: bool) {
+            let place = i64::try_from(self.log.len()).unwrap() + 1;
+            self.log.push((chat, held.then_some(place)));
+        }
+
+        fn row(&self, chat: usize) -> Told {
+            let held = self.held(chat);
+            let capabilities = held.map(|_| "read".to_owned());
+            (
+                CHATS[chat].to_owned(),
+                held.is_none(),
+                capabilities,
+                held.unwrap_or(0),
+            )
+        }
+
+        fn tell(&mut self, start: bool) {
+            let changed = |chat: &usize| self.log[self.told..].iter().any(|(told, _)| told == chat);
+            let chats: Vec<usize> = (0..CHATS.len())
+                .filter(|chat| match start {
+                    true => self.held(*chat).is_some(),
+                    false => changed(chat),
+                })
+                .collect();
+            let entries: Vec<Told> = chats.iter().map(|chat| self.row(*chat)).collect();
+            self.told = self.log.len();
+            for chat in 0..CHATS.len() {
+                self.uncopied[chat] =
+                    self.held(chat).is_some() && (self.uncopied[chat] || chats.contains(&chat));
+            }
+            self.store
+                .withdraw_grant_entries(RECEIVER, start, &entries)
+                .unwrap();
+            let current = self.store.grant_present(RECEIVER).unwrap();
+            for (chat, ..) in &current {
+                let chat = CHATS.iter().position(|id| id == chat).unwrap();
+                assert!(self.held(chat).is_some(), "a revoked chat stays");
+            }
+            let place = format!("log:{}", self.told);
+            let earlier = self.pending.take();
+            let frame = PendingGrant::stage(place, start, entries, &current, earlier);
+            assert!(frame.entries.iter().all(|(_, removed, ..)| !removed));
+            for (chat, id) in CHATS.iter().enumerate() {
+                let copying =
+                    |copy: &PendingGrantCopy| copy.grant.0 == *id && copy.status == CopyStop::More;
+                assert!(
+                    !self.uncopied[chat] || frame.copies.iter().any(copying),
+                    "{id} is told and never copied"
+                );
+            }
+            self.pending = Some(frame);
+            self.finish();
+        }
+
+        fn copy(&mut self, found: bool) {
+            let Some(frame) = &mut self.pending else {
+                return;
+            };
+            let (index, copy) = frame.next_copy().unwrap();
+            let chat = CHATS.iter().position(|id| *id == copy.grant.0).unwrap();
+            frame.copied(
+                index,
+                if found {
+                    CopyStop::Held
+                } else {
+                    CopyStop::Gone
+                },
+            );
+            self.uncopied[chat] = false;
+            if !found {
+                self.change(chat, false);
+                let row = self.row(chat);
+                self.store
+                    .withdraw_grant_entries(RECEIVER, false, &[row])
+                    .unwrap();
+            }
+            self.finish();
+        }
+
+        fn finish(&mut self) {
+            if let Some(frame) = self.pending.take_if(|frame| frame.next_copy().is_none()) {
+                assert_eq!(self.uncopied, [false; 2], "a place kept before its copies");
+                self.store
+                    .commit_grant_entries(RECEIVER, &frame.place, &frame.entries)
+                    .unwrap();
+            }
+        }
+    }
+
+    let (_root, mut cache) = open_cache(Arc::new(Still));
     for order in 0..STEPS.len().pow(LENGTH) {
-        let (_root, mut cache) = open_cache(Arc::new(Still));
-        let store = &mut cache.cache;
-        let mut held: [Option<i64>; 2] = [None, None];
-        let mut place = 0_i64;
-        let mut pending: Option<PendingGrant> = None;
-        store.commit_grant_entries(RECEIVER, "log:0", &[]).unwrap();
+        cache
+            .cache
+            .withdraw_grant_entries(RECEIVER, true, &[])
+            .unwrap();
+        cache
+            .cache
+            .commit_grant_entries(RECEIVER, "log:0", &[])
+            .unwrap();
+        let mut run = Run {
+            store: &mut cache.cache,
+            log: Vec::new(),
+            told: 0,
+            pending: None,
+            uncopied: [false; 2],
+        };
         let mut left = order;
         for _ in 0..LENGTH {
             let step = STEPS[left % STEPS.len()];
             left /= STEPS.len();
-            let entries = match step {
-                Step::Toggle(index) => {
-                    place += 1;
-                    held[index] = held[index].is_none().then_some(place);
-                    vec![told(index, held[index])]
+            match step {
+                Step::Toggle(chat) => {
+                    run.change(chat, run.held(chat).is_none());
+                    run.tell(false);
                 }
-                Step::Change(index) if held[index].is_some() => {
-                    place += 1;
-                    held[index] = Some(place);
-                    vec![told(index, held[index])]
-                }
-                Step::StartOver => (0..CHATS.len())
-                    .filter(|index| held[*index].is_some())
-                    .map(|index| told(index, held[index]))
-                    .collect(),
-                Step::Change(_) | Step::CopyOne => {
-                    if let Some(frame) = &mut pending {
-                        if let Some((index, _)) = frame.next_copy() {
-                            frame.copied(index, CopyStop::Held);
-                        }
-                        finish(store, &mut pending);
+                Step::Change(chat) => {
+                    if run.held(chat).is_some() {
+                        run.change(chat, true);
+                        run.tell(false);
                     }
-                    continue;
                 }
-            };
-            let start = matches!(step, Step::StartOver);
-            store
-                .withdraw_grant_entries(RECEIVER, start, &entries)
-                .unwrap();
-            let current = store.grant_present(RECEIVER).unwrap();
-            for (chat, ..) in &current {
-                let index = CHATS.iter().position(|id| id == chat).unwrap();
-                assert!(held[index].is_some(), "order {order} keeps a revoked chat");
+                Step::StartOver => run.tell(true),
+                Step::CopyOne => run.copy(true),
+                Step::CopyFindsNothing => run.copy(false),
+                Step::Cut => {
+                    run.pending = None;
+                    run.uncopied = [false; 2];
+                    let kept = run.store.grant_place(RECEIVER).unwrap().unwrap();
+                    run.told = kept.strip_prefix("log:").unwrap().parse().unwrap();
+                    run.tell(false);
+                }
             }
-            let at = format!("log:{place}");
-            pending = Some(PendingGrant::stage(
-                at,
-                start,
-                entries,
-                &current,
-                pending.take(),
-            ));
-            let waiting = &pending.as_ref().unwrap().entries;
-            assert!(waiting.iter().all(|(_, removed, ..)| !removed));
-            finish(store, &mut pending);
         }
-        while let Some(frame) = &mut pending {
-            let (index, copy) = frame.next_copy().unwrap();
-            let chat = CHATS.iter().position(|id| *id == copy.grant.0).unwrap();
-            assert_eq!(held[chat], Some(copy.grant.2), "order {order}");
-            frame.copied(index, CopyStop::Held);
-            finish(store, &mut pending);
+        while run.pending.is_some() {
+            run.copy(true);
         }
+        run.tell(false);
         let now: Vec<_> = (0..CHATS.len())
-            .filter_map(|index| Some((CHATS[index].to_owned(), "read".to_owned(), held[index]?)))
+            .filter_map(|chat| Some((CHATS[chat].to_owned(), "read".to_owned(), run.held(chat)?)))
             .collect();
-        assert_eq!(store.grant_present(RECEIVER).unwrap(), now, "order {order}");
-        let kept = store.grant_place(RECEIVER).unwrap();
-        assert_eq!(kept, Some(format!("log:{place}")), "order {order}");
-    }
-
-    fn finish(
-        store: &mut crate::read_only_sync::infrastructure::cache::ReadOnlyCache,
-        pending: &mut Option<PendingGrant>,
-    ) {
-        if let Some(frame) = pending.take_if(|frame| frame.next_copy().is_none()) {
-            store
-                .commit_grant_entries(RECEIVER, &frame.place, &frame.entries)
-                .unwrap();
-        }
+        let present = run.store.grant_present(RECEIVER).unwrap();
+        assert_eq!(present, now, "order {order}");
+        let kept = run.store.grant_place(RECEIVER).unwrap();
+        assert_eq!(
+            kept,
+            Some(format!("log:{}", run.log.len())),
+            "order {order}"
+        );
     }
 }

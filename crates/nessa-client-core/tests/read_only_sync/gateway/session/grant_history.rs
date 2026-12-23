@@ -429,3 +429,84 @@ fn warm_grant_uses_a_product_slot_returned_by_an_existing_view() {
     assert_eq!(result, Err(ReadFailure::Stopped));
     assert_eq!(observed.try_recv(), Ok(()));
 }
+
+fn first_copy(revoked: bool) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let gateway = NativeIdentity::generate(&mut OsEntropy).unwrap();
+    let endpoint = Endpoint {
+        address: listener.local_addr().unwrap(),
+        pin: gateway.public_spki(),
+        device: NativeIdentity::generate(&mut OsEntropy).unwrap(),
+    };
+    let kept = if revoked { HOT } else { NEXT };
+    let peer = Peer::spawn(move || {
+        let mut grants = accept_product(&listener, &gateway);
+        thread::scope(|workers| {
+            admit_grants(&mut grants);
+            frame(&mut grants, 1, &[(HOT, false), (NEXT, false)]);
+            workers.spawn(|| {
+                let mut chat = accept_product(&listener, &gateway);
+                assert_eq!(admit(&mut chat, "1").params["conversationId"], kept);
+                send_view_of(&mut chat, "1", kept, "1", "initial");
+                while chat.read_text().is_some() {}
+            });
+            while let Some(text) = grants.read_text() {
+                let read = RequestFrame::decode(&text).unwrap();
+                assert_eq!(read.method, product_method::CONVERSATION_RECORDS_HEAD);
+                let asked = read.params["conversationId"].as_str().unwrap();
+                if asked == kept {
+                    if revoked {
+                        frame(&mut grants, 2, &[(NEXT, true)]);
+                    }
+                    let source = scope(asked, Id::new("record-incarnation").unwrap());
+                    send_head(&mut grants, &read, &source, 0);
+                } else {
+                    assert!(!revoked, "a revoked chat is copied");
+                    let refused = ResponseFrame::failure(&read.id, "wrong_owner", "wrong_owner");
+                    send(&mut grants, OutgoingMessage::Response(refused));
+                }
+            }
+        });
+    });
+    let root = tempfile::tempdir().unwrap();
+    let database = crate::read_only_sync::infrastructure::cache::fixtures::cache_path(
+        root.path(),
+        "first-copy.sqlite3",
+    );
+    let mut cache =
+        RetainedCache::open(&database, Arc::new(Wall), Arc::new(Time(Instant::now()))).unwrap();
+    let rule = FollowRule::new(vec![HOT.to_owned(), NEXT.to_owned()], FOLLOW_KEEP_MAX).unwrap();
+    let stop = ReadStop::new();
+    let mut counts = Vec::new();
+    let (result, _) = cache.follow_grants(
+        endpoint.reader_access(),
+        &rule,
+        &stop,
+        TEST_IO_BUDGET,
+        8,
+        &mut Vec::new(),
+        |_| {},
+        |count| {
+            counts.push(count);
+            stop.stop();
+        },
+    );
+    peer.join().unwrap();
+    assert_eq!(result, Err(ReadFailure::Stopped));
+    assert_eq!(counts, [1]);
+    for conversation in [HOT, NEXT] {
+        let id = ConversationId::new(conversation).unwrap();
+        let has = cache.has_conversation("receiver", &id).unwrap();
+        assert_eq!(has, conversation == kept, "{conversation}");
+    }
+}
+
+#[test]
+fn spec_follow_029_a_revoke_during_the_first_copy_is_taken_before_the_next_chat() {
+    first_copy(true);
+}
+
+#[test]
+fn spec_follow_029_a_chat_the_first_copy_finds_gone_is_not_written_back() {
+    first_copy(false);
+}
