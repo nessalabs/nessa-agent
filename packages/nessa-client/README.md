@@ -73,6 +73,12 @@ client.close()
   an artifact holds. `readAppResource` fetches the page of an MCP app that
   `sessions.getMcpAppResource` described. The last two hand over only bytes that
   match the named size and SHA-256.
+- `client.chat`, on `NessaClient` for now, has what a chat needs besides single
+  calls. `send` takes a message that was prepared once with its own IDs, `setModel`,
+  `setAgent` and `addNote` take a request ID, and all four remember an earlier try
+  that may have happened. `readReview` and `readQuestion` put together what comes in
+  ranges. `answerReview`, `cancelReview` and `answerQuestion` take what
+  `permissionTargets` and `questionTargets` captured from a view.
 - The parameters and answers still have the gateway's names of today, such as
   `conversationId`.
 

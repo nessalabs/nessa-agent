@@ -507,6 +507,11 @@ describe("NessaClient", () => {
       await expect(client.calls.connection.getGatewayHealth()).rejects.toBeInstanceOf(
         CallFailed,
       )
+      const review = { conversationId: crypto.randomUUID(), review: "a".repeat(32) }
+      await expect(client.chat.readReview(review)).rejects.toMatchObject({
+        name: "CallFailed",
+        reason: "not_connected",
+      })
     },
   )
 
