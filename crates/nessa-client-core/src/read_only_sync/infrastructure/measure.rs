@@ -146,7 +146,7 @@ fn copy(root: &Path, scope: &Scope, records: &[Record], pace: Option<NonZeroU64>
         records: records.to_vec(),
         payload: 0,
     };
-    let open = ConversationId::new(OPEN).expect("conversation");
+    let open = ConversationId::new(scope.stream().as_str()).expect("conversation");
     let interest = Interest::OlderHistory(open.clone());
     let mut schedule = LinkSchedule::new(LinkSpec {
         route: Route::Direct,
@@ -158,9 +158,11 @@ fn copy(root: &Path, scope: &Scope, records: &[Record], pace: Option<NonZeroU64>
     });
     let started = nessa_timer::clock::os::now();
     let mut virtual_ms = 0_u64;
-    for _ in 0..64 {
+    let head = source.head(scope).expect("head");
+    assert!(head > 0, "a saved session has records");
+    let mut position = 0;
+    loop {
         let saved = cache.cached_progress(scope).expect("progress");
-        let head = source.head(scope).expect("head");
         if saved
             .as_ref()
             .is_some_and(|saved| saved.downloaded == head && saved.applied == head)
@@ -186,6 +188,12 @@ fn copy(root: &Path, scope: &Scope, records: &[Record], pace: Option<NonZeroU64>
             source.payload - before
         });
         assert!(matches!(admit, Admit::Go { .. }), "{admit:?}");
+        let copied = cache
+            .cached_progress(scope)
+            .expect("progress")
+            .map_or(0, |saved| saved.downloaded + saved.applied);
+        assert!(copied > position, "a page moves the copy on");
+        position = copied;
         let Some(Settle::Settled { wait_ms, .. }) = settled else {
             panic!("a copied page settles");
         };

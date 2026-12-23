@@ -157,6 +157,10 @@ pub use subscribe::{ConversationFeed, FeedEvent, SubscribeError};
 /// sampled production percentile are listed under `notMeasured`.
 ///
 /// Await this on the caller's runtime. It does not start a second one.
+///
+/// # Panics
+/// Panics when `records` is empty, does not decode, or belongs to another
+/// scope, and when the private cache cannot be written.
 pub async fn weak_link_report(
     records: (
         nessa_sync::replication::domain::Scope,

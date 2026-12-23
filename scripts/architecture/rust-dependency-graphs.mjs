@@ -37,12 +37,17 @@ export const PORTABLE_RUST_PACKAGES = Object.freeze([
  * reads none of its records, so a client reads a view without it (the fold
  * of records into a view is `nessa-projection`). `nessa-types` is a leaf that
  * both name values from, so it reaches neither, nor a runtime.
+ *
+ * `nessa-client-core` reads records it is sent, so it reaches no session store
+ * (RECORDS-004), nor the SDK that names one.
  */
 export const PACKAGE_DENYLISTS = Object.freeze({
   "nessa-client-core": Object.freeze([
     "nessa-server",
     "nessa-conversation",
     "nessa-gateway",
+    "nessa-session-store",
+    "nessa-sdk",
   ]),
   "nessa-protocol": Object.freeze([
     "axum",

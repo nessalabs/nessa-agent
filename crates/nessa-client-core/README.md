@@ -92,6 +92,7 @@ borrowed accessors; its compile-fail example checks that the view cannot be muta
 | `tests/product/` | Real pinned TLS opening, idle/partial traffic, original request IDs, permit retention, typed deadlines/failures and independent physical drain. |
 | `tests/outbox/` | Phone outbox ordering, canonical bytes, and product-frame evidence, included by the library with `#[path]`. `departure.rs` selects initial-read and lease orderings; `lease_wait.rs` tests real SQLite bounded lock refusal. |
 | `tests/read_only_sync/` | Matching domain, application, gateway and private-cache boundary evidence, included by the library with `#[path]`. |
+| `tests/support/` | Records of one session saved in a real store, for the weak-link example and its test. |
 | `tests/composition/` | Private profile, code-input, command diagnostic, and composed `fetch` (scripted native peer, real files) evidence. Real authenticated online process tests remain in `nessa-server/tests/composition/read_only_online.rs`. |
 | `tests/pairing/owner_phone.rs` | Real private-key publication, exact signed original/digest replay, cold corruption, reserved/missing refusal, before-entropy ordering and concurrent first reservations. |
 | `tests/pairing/completion.rs` | Physical admission through effect capture, rejected Busy admission, caller/shutdown cancellation and last-handle-drop ownership. |

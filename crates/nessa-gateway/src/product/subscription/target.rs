@@ -1519,7 +1519,10 @@ mod tests {
         let signal = Arc::new(CatalogueChangeSignal::default());
         let (live, receiver) = watch::channel(0u64);
         let mut sources = Sources {
-            records: Some(CommittedChangeWatch::new(changes, Box::new(Registered))),
+            records: Some(CommittedChangeWatch::new(
+                changes.clone(),
+                Box::new(Registered),
+            )),
             catalogue_owners: Vec::new(),
             catalogue: vec![CatalogueChangeWatch::new(
                 signal.clone(),
@@ -1531,6 +1534,7 @@ mod tests {
         assert!(!sources.drain().await.catalogue, "nothing waiting");
         live.send(1).unwrap();
         signal.publish();
+        changes.publish();
         let drained = sources.drain().await;
         assert!(drained.catalogue, "the catalogue's notice is said");
         assert!(!drained.shared, "a catalogue notice is not a peer cache");
