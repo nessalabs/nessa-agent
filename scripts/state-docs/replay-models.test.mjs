@@ -6,8 +6,10 @@ import test from "node:test"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 import {
+  judgeReplay,
   replayTrace,
   shrinkFailedTrace,
+  tracesFor,
   verifyNegativeControls,
 } from "./replay-models.mjs"
 import { REPLAY_SOURCES, replays } from "./replays/index.mjs"
@@ -888,4 +890,32 @@ test("verifyNegativeControls reports blocked instead of caught when baseline and
   assert.equal(caughtOnCleanTrace[0].caught, true)
   assert.equal(caughtOnCleanTrace[0].failure.traceIndex, 1)
   assert.equal(caughtOnCleanTrace[0].blocked, undefined)
+})
+
+test("a replay fails when it never reaches a step the adapter requires", () => {
+  const adapter = { mustReplay: ["sent: lost", "waiting: connected"] }
+  const run = { failure: null, controls: [{ caught: true }] }
+  assert.deepEqual(
+    judgeReplay(adapter, { ...run, replayed: new Set(adapter.mustReplay) }),
+    { ok: true },
+  )
+  assert.deepEqual(judgeReplay(adapter, { ...run, replayed: new Set(["sent: lost"]) }), {
+    ok: false,
+    neverReplayed: ["waiting: connected"],
+  })
+  assert.equal(judgeReplay({}, { ...run, replayed: new Set() }).ok, true)
+  assert.equal(
+    judgeReplay({}, { ...run, controls: [{ caught: false }], replayed: new Set() }).ok,
+    false,
+  )
+  assert.equal(
+    judgeReplay({}, { ...run, failure: { failedAt: 1 }, replayed: new Set() }).ok,
+    false,
+  )
+})
+
+test("an adapter's own number of runs is used unless the caller asks for another", () => {
+  assert.equal(tracesFor({ defaultTraces: 300 }, undefined), 300)
+  assert.equal(tracesFor({ defaultTraces: 300 }, 7), 7)
+  assert.equal(tracesFor({}, undefined), 20)
 })

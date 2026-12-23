@@ -33,6 +33,7 @@ import { probes as publishFile } from "./probes/publish-file.mjs"
 import { probes as artifactEdits } from "./probes/artifact-edits.mjs"
 import { probes as pagePublish } from "./probes/page-publish.mjs"
 import { probes as liveDoc } from "./probes/live-doc.mjs"
+import { probes as clientCall } from "./probes/client-call.mjs"
 import { probes as artifactView } from "./probes/artifact-view.mjs"
 import { probes as artifactDraft } from "./probes/artifact-draft.mjs"
 import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
@@ -228,6 +229,7 @@ const probes = [
   ...artifactEdits,
   ...pagePublish,
   ...liveDoc,
+  ...clientCall,
   ...artifactView,
   ...artifactDraft,
   ...artifactAsk,

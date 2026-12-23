@@ -1,0 +1,94 @@
+# Calls through the client
+
+## User intent
+
+Saurav (2026-12-23, SDK build): build the client so that its concerns are
+properly separated, a change touches little, and everything can be tested as
+much as possible. The client API is promised to our own apps and plugins.
+
+A person writing an app asks for one thing and is told one thing. If it
+failed, they can tell whether it may have happened, without reading our code.
+
+Sources:
+
+- [One call across a lost connection](../../../docs/state/services/client/call.md)
+  owns the chart, the event table and the TLA+ model.
+- [Managed connection](../../../docs/state/services/client/connection.md) owns
+  reconnecting.
+- Issue: https://github.com/nessalabs/nessa-agent/issues/2634
+
+## Decisions
+
+- A refusal ends the call. Only a lost connection leads to a repeat. A busy
+  gateway is not asked again by itself.
+- A call started without a connection fails at once, as today. Nothing was
+  sent, so it says `no`. Waiting for a connection happens only for a call that
+  was already sent.
+- A repeat goes only to the gateway and person the first send went to. Each
+  gateway remembers its own requests, so another one would do the work again.
+- After an unanswered send, a refusal of the repeat is reported as `unknown`.
+- One time limit covers the call with its waits and repeats. On this path the
+  wire keeps no timer of its own.
+- The same person means the same gateway, organization and principal in the
+  session the gateway confirmed.
+- `applied` speaks for this call only. A caller who repeats by hand with an ID
+  from an earlier call still has the doubt that call left.
+- "Same request ID" is `params.requestId`. The ID on the wire is the run ID in
+  the logs, and is new for every send.
+- A call is sent at most three times (`MAX_SENDS` in the pure step).
+- The older groups keep calling the way they do now until the new groups
+  replace them.
+
+## Observations and assumptions
+
+- `repeat` and `changes` will come from the contract
+  (`protocol/product/manifest.json`). It doesn't have them yet: piece C of issue
+  2634 adds them and generates the table. The client keeps no list of its own.
+- The gateway keeps the promise behind `remembered`, also after a restart.
+- `safe` covers reads, changes guarded by `ifRevision`, and ending one thing
+  whose ID is never used again. A plain setter is `once`, because a late first
+  send would undo a newer change.
+- A method the contract says nothing about counts as `once` and as
+  changing something, so its failures say `unknown`.
+
+## Requirements
+
+- **CALL-001** [model]: In every order of answers, lost connections, cancels and time limits, a call tells its caller at most one thing, and that thing comes from its newest send.
+  Model rules: client-call#ToldOnce, client-call#EndedByTheNewestSend
+- **CALL-002** [model]: A method marked `once` is sent once. Any other is sent a bounded number of times, and only to the gateway its first send went to. The work is done at most once.
+  Model rules: client-call#OnceIsSentOnce, client-call#RepeatsAreBounded, client-call#RepeatsStayOnOneGateway, client-call#DoneOnce
+- **CALL-003** [model]: `applied: "no"` is said only when the work was not done and will not be. `unknown` is said only when a request that changes something was handed to a connection. An answer is given only when the work was done.
+  Model rules: client-call#NoMeansNotDone, client-call#UnknownNeedsASend, client-call#RefusedOnlySendSaysNo, client-call#AnsweredMeansDone
+- **CALL-004** [property]: The client's own step keeps those rules from every state it can reach, agrees with the model on replayed runs, always ends at its time limit, and can be answered on a repeat.
+- **CALL-005**: A call repeats, ends and reports as the step decides: the same request ID on every send, the caller's own ID when given, one time limit for the whole call, and nothing left behind when it ends.
+  Required scenarios: no-contract-entry, repeats-with-the-same-id, uses-the-callers-id, once-is-not-repeated, cancel-before-sending, cancel-while-sent, cancel-while-waiting, time-limit-covers-repeats, another-gateway, closed-for-good, not-connected, leaves-nothing-behind
+- **CALL-006**: A caller sees two kinds of error. `Refusal` carries the gateway's code, `applied`, details and run ID. `CallFailed` carries a reason, `applied` and the run ID when there is one. `isRefusal` tells them apart and accepts only the codes of the method named.
+  Required scenarios: refusal-carries-its-facts, failure-says-why, is-refusal-narrows, unknown-code, unreadable-answer, too-large
+- **CALL-007**: A wrong method, field or refusal code does not compile.
+  Required scenarios: wrong-method, wrong-field, wrong-code
+- **CALL-008**: The rules run without a network, a real clock or random numbers. The fake wire and the WebSocket pass the same tests.
+  Required scenarios: fake-wire, web-socket
+- **CALL-009**: Each layer uses only the layers below it, and only an entrance picks the real parts. The page entrance loads nothing that needs Node and stays under its size limit.
+  Required scenarios: page-has-no-node, page-size
+
+## Plan
+
+- [x] `model` The state page, the TLA+ model and its negative controls.
+- [x] `step` The pure step, explored in full and replayed against the model.
+- [ ] `layers` Files moved into the layers, with no change in behaviour.
+- [ ] `ports` `Wire`, `Clock` and `Ids`, with the shared tests.
+- [ ] `requester` (needs the table from piece C) Requests typed by the contract, and the two errors.
+- [ ] `repeat` Repeats by the contract's `repeat`. Update what promises that
+  nothing is ever repeated: the connection and commands state pages, the client
+  README, `managed-session.ts`, `options.ts`, `nessa-client.ts`, and the state
+  page on authenticating and reconnecting a surface session. The comments in the
+  older groups stay true until those groups are replaced. Add a check
+  that only one file may repeat a call.
+- [ ] `entrances` The four entrances and the size check.
+
+## Verification
+
+- `node scripts/state-docs/check.mjs --models --page=client-call`
+- `node scripts/state-docs/probe-models.mjs --page=client-call`
+- `node scripts/state-docs/replay-models.mjs --model=client-call`
+- `pnpm client:test`

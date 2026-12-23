@@ -41,6 +41,7 @@ flowchart TB
 
 - [Wire requests and command uncertainty](commands.md)
 - [Managed connection](connection.md)
+- [One call across a lost connection](call.md)
 - [Queue a native product submission](native-submissions.md)
 
 ## Model coverage
