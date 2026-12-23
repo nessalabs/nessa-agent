@@ -69,7 +69,7 @@ impl ImageNormalizer for ModelImageNormalizer {
             let limits = self.limits(model).ok_or(NormalizeError::NotOffered)?;
             let platform = self.platform;
             let fitted =
-                tokio::task::spawn_blocking(move || normalize_with(&original, &limits, platform))
+                nessa_telemetry::blocking(move || normalize_with(&original, &limits, platform))
                     .await
                     .map_err(|_| NormalizeError::Failed)?
                     .map_err(|error| match error {

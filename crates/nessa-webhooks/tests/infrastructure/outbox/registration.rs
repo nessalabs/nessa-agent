@@ -285,7 +285,7 @@ async fn conflicting_config_and_caller_inputs_do_not_rewrite_reserved_command() 
         match index {
             0 => changed.config.destination = Destination::parse("https://other.test/").unwrap(),
             1 => changed.config.key = Arc::new(MacKey::new([30; 32])),
-            2 => changed.issue.grants.push(grant("conversation.write")),
+            2 => changed.issue.grants.push(grant("sessions.change")),
             3 => changed.issue.expires_at = Some(99),
             4 => changed.issue.principal.id = "other-hook".into(),
             _ => unreachable!(),

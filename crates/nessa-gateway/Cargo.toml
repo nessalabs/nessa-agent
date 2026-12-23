@@ -41,6 +41,7 @@ nessa-catalog = { path = "../nessa-catalog" }
 nessa-attachments = { path = "../nessa-attachments" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
+nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
 nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-ssh-forward = { path = "../nessa-ssh-forward" }
@@ -162,11 +163,13 @@ security-framework = "3.7"
 security-framework-sys = "2.17"
 
 [dev-dependencies]
+nessa-mcp-client = { path = "../nessa-mcp-client" }
 nessa-apps-core = { path = "../nessa-apps-core" }
 nessa-gateway-work = { path = "../nessa-gateway-work" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-gateway-follows = { path = "../nessa-gateway-follows", features = ["contract-tests"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
+nessa-gateway-people = { path = "../nessa-gateway-people" }
 nessa-builders = { path = "../nessa-builders", features = ["stand-in"] }
 nessa-vault = { path = "../nessa-vault", features = ["test-support"] }
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }

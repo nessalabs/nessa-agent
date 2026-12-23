@@ -4,7 +4,6 @@
 //!
 //! ```text
 //! socket opens ──▶ WindowSlot for the session's principal
-//! workspace.publish ──▶ admitted as `conversation.write` (a paired session is refused)
 //!   ──▶ window id a UUID, revision within 2^53 - 1
 //!   ──▶ wire window ──▶ WorkspaceWindow (refused `invalid_request` when not one)
 //!   ──▶ WindowSlot::publish(window id, revision, window) ──▶ { revision, applied }
@@ -15,15 +14,6 @@
 //! MCP client (`nessa mcp`), through the one path agents' window tools take
 //! (`ConversationService::control_window`):
 //!
-//! ```text
-//! workspace.arrange / workspace.closePane ──▶ admitted as `conversation.write`
-//!   ──▶ params ──▶ WindowAction (each kind with exactly its fields, else invalid_request)
-//!   ──▶ control_window(caller, Session, window named or newest, action)
-//!   ──▶ { windowId, revision, changed } | its code
-//! the window's connection ◀── workspace.command { windowId, commandId, action }
-//! workspace.answer ──▶ WindowSlot::answer(commandId, answer) ──▶ { settled }
-//! ```
-use super::owners::{within_frame, FRAME_ROOM};
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::conversation::application::{
@@ -35,6 +25,7 @@ use crate::conversation::domain::{
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::PrincipalId;
+use nessa_gateway_frame::fit;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
     WorkspaceAction, WorkspaceActionKind, WorkspaceAnswerOutcome, WorkspaceAnswerParams,
@@ -45,6 +36,7 @@ use nessa_protocol::product::generated::{
     WorkspacePublishResult, WorkspaceReadResult, WorkspaceShowing, WorkspaceView, WorkspaceWidget,
     WorkspaceWindow as WireWindow,
 };
+use nessa_protocol::protocol::LISTED_ROOM_BYTES as FRAME_ROOM;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::app_identity::{AppViewId, ExtensionAppId};
 
@@ -137,7 +129,7 @@ pub(super) async fn read(
                     window: wire_window(&open.window),
                 })
                 .collect();
-            let (windows, complete) = within_frame(open, usize::MAX, FRAME_ROOM);
+            let (windows, complete) = fit(open, usize::MAX, FRAME_ROOM);
             success(&frame.id, &WorkspaceReadResult { windows, complete })
         }
         Err(error) => super::conversation::conversation_failure(&frame.id, error),

@@ -232,9 +232,12 @@ test("[NAMES-004|test|no-wider-holder] a permission stands for one decision of t
   finds(({ names }) => {
     names.narrowed["conversation.send"] = "No reason."
   }, /conversation\.send: .*narrowed must/)
+  finds(({ manifest }) => {
+    manifest.methods["conversation.send"].grant = "issues.change"
+  }, /conversation\.send: sessions.change comes with sessions\.change, the method with issues\.change/)
   finds(({ policy }) => delete policy["page.share"], /never permits page\.share/)
   finds(({ names }) => {
-    names.secondChecks["page_builds.rs"]["conversation.write"] = "artifacts.burn"
+    names.secondChecks["page_builds.rs"]["artifacts.change"] = "artifacts.burn"
   }, /secondChecks page_builds\.rs: artifacts.burn/)
   finds(({ secondChecks }) => {
     secondChecks["issues.rs"] = { "owner.surface": true }
@@ -340,10 +343,16 @@ test("[NAMES-006|test|two-sessions] a sign-in never keeps the word session", () 
 test("[NAMES-005|test|reading-sources] calls are read, and an unknown one is not skipped", () => {
   const methods = new Set(["issue.read", "conversation.create"])
   const flat = { createThread: ["conversation.create"] }
-  const read = (source) => [...callsIn(source, methods, flat)]
+  const byTopic = { "sessions.create": "conversation.create" }
+  const read = (source) => [...callsIn(source, methods, flat, byTopic)]
   assert.deepEqual(read('call("issue.read"); x("a.b")'), ["issue.read"])
   assert.deepEqual(read("nessa.open(chat)"), ["reference.open"])
   assert.deepEqual(read("client.issues.read(); client.close()"), ["issue.read"])
+  assert.deepEqual(read("client.sessions.create({})"), ["conversation.create"])
+  assert.deepEqual(read("const { sessions } = client; sessions.create({})"), [
+    "conversation.create",
+  ])
+  assert.throws(() => read("client.sessions.fetch()"), /sessions\.fetch/)
   assert.deepEqual(read("client.createThread()"), ["conversation.create"])
   assert.deepEqual(read("let{issues:n}=e.client;n.read();n.bind()"), ["issue.read"])
   assert.deepEqual(read("e.open({kind:`chat`})"), ["reference.open"])

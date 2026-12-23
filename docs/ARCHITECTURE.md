@@ -800,7 +800,8 @@ are written here.
 | Shell behaviour that differs per OS | `src/host/` — add a field on `HostFeatures`, set it on each host |
 | Anything that talks to the host | `src/host/window.ts` — and only there |
 | Execution/session, tool, permission, and scheduling invariants | `crates/nessa-agent-domain/src/agent_execution/`; see [the domain map](../crates/nessa-agent-domain/src/agent_execution/mod.rs) |
-| Agent invocation, session snapshots, queueing, and hooks | `crates/nessa-agent-engine/src/agent_execution/`; see the [SDK guides](../crates/nessa-sdk/docs/agent_execution/README.md) |
+| What an agent needs from outside: ports, session snapshots, errors and records | `crates/nessa-agent-ports/src/agent_execution/` |
+| Agent invocation, queueing, and hooks | `crates/nessa-agent-engine/src/agent_execution/`; see the [SDK guides](../crates/nessa-sdk/docs/agent_execution/README.md) |
 
 ## Execution domain foundation
 
@@ -1116,7 +1117,7 @@ configuration. The gateway holds the connection to each configured MCP server
 for each harness session (ADR 344): each provider open gets a stand-in in the
 place of each server configured then — `McpServers` owns that live set, which
 can be replaced while conversations run — (`nessa mcp-relay`,
-`crates/nessa-gateway/src/mcp_servers/`);
+`crates/nessa-conversation/src/mcp_servers/`);
 when a harness starts it, the SDK's `infrastructure::mcp::McpServers` opens a
 session of its own — the server process and the one connection to it — lists
 its tools with their MCP Apps `_meta.ui`, reads `ui://` resources, and

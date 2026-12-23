@@ -25,6 +25,7 @@
 
 mod account_key;
 mod account_name;
+mod areas;
 pub mod backup;
 mod backup_output;
 mod backup_verification;
@@ -153,6 +154,8 @@ mod desktop;
 mod background_tools;
 #[cfg(unix)]
 mod mcp_servers;
+#[cfg(unix)]
+mod mcp_transport_authorization;
 
 mod provisioning;
 

@@ -228,7 +228,7 @@ impl AppRegistrations {
             generation: app_id,
             outcome,
         };
-        tokio::spawn(async move {
+        nessa_telemetry::spawn(async move {
             if audit.record_team(&record).await.is_err() {
                 tracing::warn!(
                     app_id = record.generation,
@@ -364,7 +364,7 @@ impl AppRegistrations {
         let nonce = nonce.to_owned();
         let binder = binder.map(str::to_owned);
         let code = code.to_owned();
-        tokio::spawn(async move {
+        nessa_telemetry::spawn(async move {
             converting
                 .converted(organization_id, initiator, &nonce, binder.as_deref(), &code)
                 .await
@@ -459,7 +459,7 @@ impl AppRegistrations {
             initiator: attempt.initiator,
             app,
         };
-        tokio::spawn(settling.run(accept))
+        nessa_telemetry::spawn(settling.run(accept))
             .await
             .unwrap_or(Err(RegistrationRefusal::Unavailable))
     }

@@ -821,6 +821,31 @@ fn a_method_has_one_handler() {
 }
 
 #[test]
+fn a_gateway_knows_which_methods_still_wait() {
+    let area = world().area;
+    let waits = Routes::new().not_set_up::<Change>().not_set_up::<Read>();
+    assert_eq!(waits.waiting(), ["test.change", "test.read"]);
+    let one = waits.set_up(Routes::new().on::<Change, _>(&area));
+    assert_eq!(one.waiting(), ["test.read"]);
+    let both = one.set_up(Routes::new().on::<Read, _>(&area));
+    assert!(both.waiting().is_empty());
+}
+
+#[test]
+#[should_panic(expected = "test.change is not a method that waits")]
+fn an_area_sets_up_only_methods_the_gateway_leaves_to_areas() {
+    let _ = Routes::new().set_up(Routes::new().on::<Change, _>(&world().area));
+}
+
+#[test]
+#[should_panic(expected = "test.change is not a method that waits")]
+fn a_method_is_set_up_once() {
+    let area = world().area;
+    let set_up = Routes::new().on::<Change, _>(&area);
+    let _ = set_up.set_up(Routes::new().on::<Change, _>(&area));
+}
+
+#[test]
 #[should_panic(expected = "test.appCall stops at its deadline")]
 fn an_app_call_names_its_deadline() {
     let _ = Routes::new().on::<AppCall, _>(&world().area);

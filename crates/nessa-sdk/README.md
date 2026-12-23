@@ -39,8 +39,8 @@ All three are on unless you say `default-features = false`.
 | `sessions` | Saved sessions in SQLite files or in memory: `infrastructure::session_storage`. |
 | `postgres` | Saved sessions in Postgres. Turns on `sessions`. |
 
-`test-support` is for our own tests. A store of your own implements the engine's
-traits and needs none of these. `pnpm sdk:features:check` compiles the crate with
+`test-support` is for our own tests. A store of your own implements the
+traits in `nessa-agent-ports` and needs none of these. `pnpm sdk:features:check` compiles the crate with
 none, with each alone, and the examples that need none.
 
 ## Model data
@@ -253,7 +253,7 @@ bounded JSON and provider field checks.
   Observation acknowledgement and Completion are separate domain decisions.
   It does not run a model loop. Public imports name the feature
   explicitly.
-- `nessa-agent-engine/src/agent_execution/`: `agents` exposes `Agent` and its errors,
+- `nessa-agent-engine/src/agent_execution/`: `agents` exposes `Agent`,
   `subagents` the ownership coordinator that reserves, prepares, and closes
   ordinary child agents. Its private `publication` module projects audit-eligible
   identities/progress plus live safety facts; `root` owns admissions through
@@ -287,22 +287,23 @@ bounded JSON and provider field checks.
   evidence; restored identity alone does not prove never-bound absence.
   Outcome-scoped cleanup debt and panic supervision are implemented by the
   [owned-settlement table](../../docs/adr/todo/329-subagents.md#owned-settlement-and-supervision-625-646-649).
-  Production gateway child composition remains separate work. `providers`
-  injected execution ports, `sessions`
-  automatic snapshot management and the streaming commit clock port,
-  `hooks` typed callbacks registered on Agent,
+  Production gateway child composition remains separate work. `sessions` has
+  automatic snapshot management and `hooks` the typed callbacks registered on Agent.
+- `nessa-agent-ports/src/agent_execution/`: `agents` has the errors, `providers`
+  injected execution ports, `sessions` the storage and streaming commit clock ports
+  and the rules saved history keeps,
   `executions` the request/controller/event projections and mandatory execution audit port,
   `permissions` attribution and answer/cancellation evidence, and `tools` the original review input.
   The `caller_wake` module contains caller `Waker` wake and destruction faults inside the
   waits listed in [Caller wakers](docs/agent_execution/lifecycle.md#caller-wakers).
-  It is visible inside this crate and is not a public export. Agent waits and
+  Its export is hidden, for the adapters that wait. Agent waits and
   the infrastructure waits in that table — MCP sessions, process cleanup,
   record-storage open and shutdown, and committed-change watches — call this
   one function. The controller
   pairs input with accepted requests, bounds retention, and projects domain state.
   No provider JSON or process handles enter this layer. See the
   [execution guides](docs/agent_execution/README.md) for the current contracts.
-- `nessa-agent-engine/src/`: catalog import/list/select use cases, capability projections, DTOs, and explicit
+- `nessa-agent-ports/src/`: catalog import/list/select use cases, capability projections, DTOs, and explicit
   mappings to/from domain types. Import calls domain constructors; query results
   are projections. Application errors add entry context and setup guidance.
 - `nessa-acp/src/vendors/claude/`: Claude settings, model limits, system-prompt extension, and tool schemas.

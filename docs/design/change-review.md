@@ -206,7 +206,7 @@ sequenceDiagram
     participant F as conversation_folder
     participant Git as git (read only)
     D->>G: changes.read(conversationId)
-    G->>G: admit (owner, conversation.write)
+    G->>G: admit (owner, projects.read)
     G->>F: folder of conversation
     F-->>G: Folder(path)
     G->>Git: rev-parse --show-toplevel, find base
@@ -262,7 +262,7 @@ is no longer kept. `invalid_request` covers the cases in the section above.
 `changes.*` reads the owner's disk, untracked files included, so only the
 owner's own devices may call:
 
-- manifest grant `conversation.write`, which paired readers do not hold;
+- manifest grant `projects.read`, which paired readers do not hold;
 - a new owner rule in the conversation access Cedar policy, new
   `AccessAction` variants, and no `readers.cedar` rule;
 - not in the owner-phone allowlist;

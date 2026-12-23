@@ -269,6 +269,64 @@ async fn spec_folder_004_a_request_sent_again_gets_its_first_answer() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_folder_004_every_folder_change_sent_again_gets_its_first_answer() {
+    for world in worlds() {
+        let shelf = make(&world, "shelf", Place::Top).await;
+        let folder = make(&world, "folder", Place::Top).await;
+        let rename = |expected: &str, called: &str| Arrange::RenameFolder {
+            id: folder,
+            expected: name(expected),
+            name: name(called),
+        };
+        let changes = [
+            (
+                new_folder("more", Place::Folder(shelf)),
+                vec![
+                    new_folder("other", Place::Folder(shelf)),
+                    new_folder("more", Place::Top),
+                ],
+            ),
+            (
+                rename("folder", "renamed"),
+                vec![rename("folder", "other"), rename("other", "renamed")],
+            ),
+            (
+                move_folder(folder, Place::Folder(shelf)),
+                vec![
+                    move_folder(folder, in_project("ch_one")),
+                    move_folder(shelf, Place::Folder(shelf)),
+                ],
+            ),
+            (
+                Arrange::DeleteFolder { id: folder },
+                vec![Arrange::DeleteFolder { id: shelf }],
+            ),
+        ];
+        let mut firsts = Vec::new();
+        for (at, (change, _)) in changes.iter().enumerate() {
+            let first = ask(&world, &format!("{at}"), change.clone()).await.unwrap();
+            assert!(first.applied, "{change:?} {}", world.kind);
+            firsts.push(first);
+        }
+        let after = folders(&world, None).await;
+        for (at, ((change, others), first)) in changes.into_iter().zip(firsts).enumerate() {
+            let request = format!("{at}");
+            let again = ask(&world, &request, change.clone()).await.unwrap();
+            assert_eq!(again, first, "{change:?} {}", world.kind);
+            for other in others {
+                assert_eq!(
+                    ask(&world, &request, other.clone()).await,
+                    Err(refused(Refusal::RequestConflict)),
+                    "{other:?} {}",
+                    world.kind
+                );
+            }
+        }
+        assert_eq!(folders(&world, None).await, after, "{}", world.kind);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn spec_folder_004_one_id_makes_an_artifact_or_arranges_never_both() {
     for world in worlds() {
         let make = |request: &str| {

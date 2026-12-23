@@ -1,3 +1,4 @@
+use super::told;
 use crate::application::{asked_what, cause_text, CopiesStore};
 use crate::domain::{
     AccountStanding, ByPerson, CopyEvent, Fact, Id, Item, KeptItem, LastStart, LeaveOut, Phase,
@@ -6,6 +7,7 @@ use crate::domain::{
 use async_trait::async_trait;
 use nessa_sql::{params, Row, SqlError, SqlSchema, SqlStore, Tx};
 use nessa_sync::publishing::application::{Cause, Changed, Facts, Record};
+use nessa_telemetry::{Fact as Told, Run};
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 
@@ -337,7 +339,7 @@ fn change_standing(
     tx: &mut dyn Tx,
     change: &Changed<Standing, ByPerson>,
     facts: Facts,
-) -> Result<u64, Failure> {
+) -> Result<(u64, Option<Told>), Failure> {
     let (to, account) = (&change.to, change.to.account.as_str());
     let forgets = match facts {
         Facts::Keep => None,
@@ -404,10 +406,10 @@ fn change_standing(
     }
     let was = before.map_or("off", |before| phase_text(before.phase));
     let Some(because) = &change.record else {
-        return Ok(version);
+        return Ok((version, None));
     };
     if was == phase && facts == Facts::Keep {
-        return Ok(version);
+        return Ok((version, None));
     }
     let what = Became {
         account: Some(account),
@@ -416,8 +418,10 @@ fn change_standing(
         was,
         became: phase,
     };
-    record(tx, what, as_because(because, change.at_ms))?;
-    Ok(version)
+    let why = as_because(because, change.at_ms);
+    let told = told::standing(to.phase, why.cause);
+    record(tx, what, why)?;
+    Ok((version, Some(told)))
 }
 
 fn as_because(record: &Record<ByPerson>, at_ms: u64) -> Because<'_> {
@@ -520,7 +524,7 @@ fn write_item(
     account: &Id,
     run: u64,
     change: &Changed<Item, ByPerson>,
-) -> Result<u64, Failure> {
+) -> Result<(u64, Option<Told>), Failure> {
     let version = next_version(tx, account)?;
     let before = find_item(tx, account, &change.to.id)?;
     if before.item.version != change.before {
@@ -551,12 +555,14 @@ fn write_item(
             params![began_for, account.as_str(), after.item.id.as_str()],
         )?;
     }
+    let artifact = &after.item.id;
     let Some(because) = &change.record else {
-        return Ok(version);
+        let saved = copied_at.and(says);
+        return Ok((version, saved.map(|says| told::saved(artifact, says))));
     };
     let what = Became {
         account: Some(account.as_str()),
-        artifact: Some(after.item.id.as_str()),
+        artifact: Some(artifact.as_str()),
         asked: None,
         was: fact_text(&before.item.fact),
         became: fact_text(&after.item.fact),
@@ -565,20 +571,21 @@ fn write_item(
     if because.cause == Cause::NotWanted {
         why.cause = &began_for;
     }
+    let told = told::item(artifact, &after.item.fact, why.cause);
     record(tx, what, why)?;
-    Ok(version)
+    Ok((version, Some(told)))
 }
 
-fn leave_out(tx: &mut dyn Tx, wish: &LeaveOut) -> Result<(), Failure> {
+fn leave_out(tx: &mut dyn Tx, wish: &LeaveOut) -> Result<((), Option<Told>), Failure> {
     let (principal, what) = (&wish.by.principal, wish.receipt());
     if asked_before(tx, principal, &wish.request, &what)? {
-        return Ok(());
+        return Ok(((), None));
     }
     remember(tx, principal, &wish.request, &what, wish.at_ms)?;
     let version = next_version(tx, &wish.account)?;
     let mut kept = find_item(tx, &wish.account, &wish.artifact)?;
     if kept.left_out == wish.left_out {
-        return Ok(());
+        return Ok(((), None));
     }
     let what = Became {
         account: Some(wish.account.as_str()),
@@ -597,7 +604,8 @@ fn leave_out(tx: &mut dyn Tx, wish: &LeaveOut) -> Result<(), Failure> {
     if kept.item.is_empty() {
         kept.item.version = version;
     }
-    put_item(tx, &wish.account, &kept)
+    put_item(tx, &wish.account, &kept)?;
+    Ok(((), Some(told::choice(wish))))
 }
 
 impl SqlCopies {
@@ -624,6 +632,20 @@ impl SqlCopies {
         .map_err(|error| unavailable(error.to_string()))?
         .map_err(|Failure(error)| error)
     }
+
+    async fn write<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&mut dyn Tx) -> Result<(T, Option<Told>), Failure> + Send + 'static,
+    ) -> Result<T, StoreProblem> {
+        self.run(move |store| {
+            let (written, told) = store.write(work)?;
+            if let Some(told) = told {
+                Run::here().raise(told);
+            }
+            Ok(written)
+        })
+        .await
+    }
 }
 
 #[async_trait]
@@ -646,7 +668,7 @@ impl CopiesStore for SqlCopies {
         change: Changed<Standing, ByPerson>,
         facts: Facts,
     ) -> Result<u64, StoreProblem> {
-        self.run(move |store| store.write(|tx| change_standing(tx, &change, facts)))
+        self.write(move |tx| change_standing(tx, &change, facts))
             .await
     }
 
@@ -698,51 +720,49 @@ impl CopiesStore for SqlCopies {
         change: Changed<Item, ByPerson>,
     ) -> Result<u64, StoreProblem> {
         let account = account.clone();
-        self.run(move |store| store.write(|tx| write_item(tx, &account, run, &change)))
+        self.write(move |tx| write_item(tx, &account, run, &change))
             .await
     }
 
     async fn leave_out(&self, wish: LeaveOut) -> Result<(), StoreProblem> {
-        self.run(move |store| store.write(|tx| leave_out(tx, &wish)))
-            .await
+        self.write(move |tx| leave_out(tx, &wish)).await
     }
 
     async fn refused(&self, refused: Refused) -> Result<(), StoreProblem> {
-        self.run(move |store| {
-            store.write(|tx| {
-                let (account, artifact) = (refused.account.as_deref(), refused.artifact.as_deref());
-                let was = match (account, artifact) {
-                    (None, _) => "unknown".to_owned(),
-                    (Some(account), Some(artifact)) => {
-                        let row = tx.query_opt(
-                            "SELECT left_out FROM items WHERE account = ? AND artifact = ?",
-                            params![account, artifact],
-                        )?;
-                        let is_left_out = row.map_or(Ok(false), |row| row.get(0))?;
-                        left_out_text(is_left_out).to_owned()
-                    }
-                    (Some(account), None) => {
-                        let row = tx.query_opt(
-                            "SELECT phase FROM standings WHERE account = ?",
-                            params![account],
-                        )?;
-                        row.map_or_else(|| Ok("off".to_owned()), |row| row.get(0))?
-                    }
-                };
-                let what = Became {
-                    account,
-                    artifact,
-                    asked: refused.asked,
-                    was: &was,
-                    became: &was,
-                };
-                let why = Because {
-                    by: refused.by.as_ref(),
-                    cause: refused.cause,
-                    at_ms: refused.at_ms,
-                };
-                record(tx, what, why)
-            })
+        self.write(move |tx| {
+            let (account, artifact) = (refused.account.as_deref(), refused.artifact.as_deref());
+            let was = match (account, artifact) {
+                (None, _) => "unknown".to_owned(),
+                (Some(account), Some(artifact)) => {
+                    let row = tx.query_opt(
+                        "SELECT left_out FROM items WHERE account = ? AND artifact = ?",
+                        params![account, artifact],
+                    )?;
+                    let is_left_out = row.map_or(Ok(false), |row| row.get(0))?;
+                    left_out_text(is_left_out).to_owned()
+                }
+                (Some(account), None) => {
+                    let row = tx.query_opt(
+                        "SELECT phase FROM standings WHERE account = ?",
+                        params![account],
+                    )?;
+                    row.map_or_else(|| Ok("off".to_owned()), |row| row.get(0))?
+                }
+            };
+            let what = Became {
+                account,
+                artifact,
+                asked: refused.asked,
+                was: &was,
+                became: &was,
+            };
+            let why = Because {
+                by: refused.by.as_ref(),
+                cause: refused.cause,
+                at_ms: refused.at_ms,
+            };
+            record(tx, what, why)?;
+            Ok(((), Some(told::refused(&refused))))
         })
         .await
     }

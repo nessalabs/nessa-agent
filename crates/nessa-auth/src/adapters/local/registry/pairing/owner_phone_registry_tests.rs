@@ -18,7 +18,7 @@ fn signed_fixture() -> SignedFixture {
     let directory = tempfile::tempdir().unwrap();
     let store = Arc::new(open_store(directory.path().join("native/credentials.v1.json")).unwrap());
     let mut bootstrap_request = bootstrap();
-    for action in ["conversation.read", "conversation.write", "server.read"] {
+    for action in nessa_types::permissions::work_and(&["conversation.read", "server.read"]) {
         bootstrap_request.grants.push(grant("org-1", action));
     }
     let bootstrap = store.bootstrap(bootstrap_request).unwrap();
@@ -284,12 +284,11 @@ fn another_valid_owner_credential_cannot_stage_the_original_signed_consent() {
     request.membership.id = "owner-membership".into();
     request.membership.principal_id = "owner".into();
     request.membership.role = MembershipRoleDto::Admin;
-    request.grants = [
+    request.grants = nessa_types::permissions::work_and(&[
         "credential.manage",
         "conversation.read",
-        "conversation.write",
         "server.read",
-    ]
+    ])
     .iter()
     .map(|a| grant("org-1", a))
     .collect();
@@ -396,12 +395,11 @@ fn a_replacement_owner_can_end_the_enrollment_and_cannot_stage_or_approve_it() {
     request.membership.id = "owner-membership".into();
     request.membership.principal_id = "owner".into();
     request.membership.role = MembershipRoleDto::Admin;
-    request.grants = [
+    request.grants = nessa_types::permissions::work_and(&[
         "credential.manage",
         "conversation.read",
-        "conversation.write",
         "server.read",
-    ]
+    ])
     .iter()
     .map(|action| grant("org-1", action))
     .collect();

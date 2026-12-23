@@ -338,10 +338,11 @@ Recipient
   role: string
 
 Actions on an Actor            Request context
-  server.read                    (none)
+  server.read                    permission: string, the action asked
   credential.manage
   conversation.read
-  conversation.write
+  sessions.change                  and one for each other permission of a
+                                   person's own work
   environment.serve
 
 credential.hold on a Holder      action: string, path: string
@@ -444,7 +445,7 @@ sets, we need measurements and a suitable freshness/admission contract.
 ## 12. How a new feature would use this
 
 The Cedar profile now includes `conversation.read` for passive sync admission.
-The existing `conversation.read` product view still requires `conversation.write`
+The existing `conversation.read` product view still requires `sessions.read`
 because it can open an Agent; bounded passive routes land in #296 and #297.
 For another action, follow this path:
 

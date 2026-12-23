@@ -9,7 +9,7 @@ publish = false
 [features]
 # What every store of sessions promises, for the tests of the crates that are one.
 contract-tests = []
-# The hand-moved clock and the counters the tests above this crate read. Production builds leave it off.
+# The hand-moved clock, the counters, the stand-ins and the agent program contract. Production builds leave it off.
 test-support = ["nessa-timer/test-support"]
 
 [dependencies]
@@ -30,9 +30,7 @@ uuid = { version = "1", features = ["v4"] }
 [dev-dependencies]
 nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
-tempfile = "3"
 tokio = { version = "1", features = ["test-util", "rt-multi-thread"] }
-tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
 
 [lints]
 workspace = true

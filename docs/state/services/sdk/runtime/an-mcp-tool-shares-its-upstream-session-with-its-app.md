@@ -11,6 +11,7 @@ sources:
   - "crates/nessa-conversation/src/mcp_servers/infrastructure/relay.rs"
   - "crates/nessa-agent-ports/src/agent_execution/mcp_servers/stand_ins.rs"
   - "crates/nessa-agent-ports/src/agent_execution/mcp_servers/launch.rs"
+  - "crates/nessa-agent-ports/src/agent_execution/mcp_servers/owner.rs"
   - "crates/nessa-mcp-client/src/servers.rs"
   - "crates/nessa-mcp-client/src/connection.rs"
   - "crates/nessa-mcp-client/src/stand_in.rs"

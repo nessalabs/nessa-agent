@@ -9,8 +9,9 @@ description = "GitHub as Nessa's built-in issue provider: a stdio MCP server tha
 [dependencies]
 nessa-gateway = { path = "../nessa-gateway" }
 nessa-local-storage = { path = "../nessa-local-storage" }
-nessa-sdk = { path = "../nessa-sdk" }
+nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
 nessa-timer = { path = "../nessa-timer" }
+nessa-vault = { path = "../nessa-vault" }
 async-trait = "0.1"
 base64 = "0.22"
 fs2 = "0.4"

@@ -455,6 +455,8 @@ describe("a call over a connection that can be lost", () => {
     expect(users.sort()).toEqual([
       "application/calls.ts",
       "application/connection-follows.ts",
+      "application/page-link.ts",
+      "application/page-session.ts",
       "transport/web-socket-wire.ts",
       "transport/wire-session.ts",
     ])

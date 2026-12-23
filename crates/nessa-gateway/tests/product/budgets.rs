@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::super::groups::tests::{code, registry, session};
+use super::super::groups::{code, registry, session};
 use super::BudgetRoutes;
 use nessa_agent_launch::protocol::{OriginKind, Payer, PayerKind, TurnAccounts};
 use nessa_agent_launch::spec::EgressProvider;
@@ -27,7 +27,7 @@ pub(crate) async fn call(
     method: &str,
     params: serde_json::Value,
 ) -> Result<serde_json::Value, (String, Option<serde_json::Value>)> {
-    let answer = super::super::groups::tests::call(state, session, method, params).await;
+    let answer = super::super::groups::call(state, session, method, params).await;
     let shape = RESULTS.iter().find(|(name, _)| *name == method);
     if let (Ok(payload), Some((_, result))) = (&answer, shape) {
         let wire: serde_json::Value =
@@ -529,5 +529,15 @@ async fn spec_budget_001_request_id_names_one_command() {
             "invalid_request",
             "{params}"
         );
+    }
+}
+
+#[tokio::test]
+async fn spec_gwcall_003_absent_params_mean_none_by_the_older_way_in() {
+    let directory = tempfile::tempdir().unwrap();
+    let (state, session, _ledger) = admin(&directory).await;
+    for (params, taken) in super::super::areas::tests::EMPTY_OR_NOT {
+        let listed = call(&state, &session, "budget.list", params()).await;
+        assert_eq!(listed.is_ok(), taken, "{}", params());
     }
 }

@@ -2,7 +2,8 @@
 id: gateway-call
 title: Carry one request through the gateway
 kind: statechart
-status: proposed
+status: implemented
+sourceRevision: 5ab001846a87dfdfdee06dcc124a0927dee51f59
 parent: gateway
 summary: One request takes a place in its lane, is allowed by Cedar, reaches one
   handler and is answered once. An answer that says nothing happened is always
@@ -13,6 +14,7 @@ sources:
   - crates/nessa-gateway-frame/src/end.rs
   - crates/nessa-gateway-frame/src/lanes.rs
   - crates/nessa-gateway-frame/src/routes.rs
+  - crates/nessa-gateway/src/product/areas.rs
   - crates/nessa-gateway/src/product/socket.rs
   - crates/nessa-gateway/src/product/admission.rs
   - docs/state/tla/services/gateway/GatewayCall.tla
@@ -37,6 +39,25 @@ model:
     Disconnect: The person's connection goes.
     SignInEnds: The person's credential or membership ends.
 diagramLinks: {}
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-23T11:44:50.261Z
+  config: tla/services/gateway/GatewayCall.cfg
+  modelDigest: b3f516d44d200191bc8dc5358ad77e43e80e4b20372335d7d132dceacd46285c
+  states: 1204
+  held:
+    - TypeOK
+    - NoMeansNothingHappened
+    - ReadsAreNeverUnknown
+    - OneEnd
+    - RecordIsTheAnswer
+    - RunningWorkHoldsItsPlace
+    - PlacesComeBack
+    - LaneIsBounded
+    - AppWorkStops
+    - EntersOnlyWhenAllowed
+  broke: []
+  unchecked: []
 ---
 # Carry one request through the gateway
 
@@ -44,7 +65,9 @@ This page follows one request to a method whose area uses the one way in
 (`nessa-gateway-frame`). It starts when the socket has read the frame, and ends
 when the request has its one answer and its one record. How a session outage is
 answered belongs to [admission answers](admission-answers.md), which this page
-relies on. Methods that have not moved to the one way in still go through the
+relies on. A full lane is the one end without a record in the gateway today: the
+socket takes the place for every method, so it refuses, answers and notes the
+limit itself. That moves here with the last method. Methods that have not moved to the one way in still go through the
 older function in `socket.rs` and are not covered here.
 
 ```mermaid

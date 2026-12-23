@@ -13,7 +13,7 @@
 //!     │                                          └── record ──▶ acp::sessions::ForwardedResults (the grant's)
 //!     ├── tool_ui (an SDK session's own newest session of the server)
 //!     ├── listed_tool / call_tool / read_app_resource (an MCP App's calls, on that session)
-//!     └── revoke (a grant's sessions closed, none opened under it after)
+//!     └── McpOwner::revoke (a grant's sessions closed, none opened under it after)
 //!
 //! Connection: framing (bounded newline JSON-RPC) ─ wire (MCP JSON → domain)
 //! Remote: HttpExchange (injected) ─ HttpSession (owned JSON/SSE bodies and recovery) ─ the same Connection
@@ -66,6 +66,7 @@ mod connection;
 mod events;
 pub(crate) mod framing;
 mod http;
+mod ports;
 mod process;
 mod servers;
 mod skills;
@@ -79,18 +80,16 @@ pub use events::{
 pub use http::SessionClaims;
 pub use nessa_agent_ports::agent_execution::mcp_servers::{
     configuration_problem, reaches_server, Bearer, CallGate, HttpBody, HttpChunks, HttpExchange,
-    HttpFailure, HttpMethod, HttpRequest, HttpResponse, ListedPages, McpError, McpServerLaunch,
-    NoAuthorization, RemoteAuthorization, RemoteMcpServer, RemoteMcpUrl, RemoteUrlProblem,
-    MAX_MCP_ENVIRONMENT_NAME_BYTES, MCP_SESSION_VARIABLE, REFUSED_BY_GATE,
+    HttpFailure, HttpMethod, HttpRequest, HttpResponse, ListedPages, McpConfigured, McpDeclaredUis,
+    McpError, McpInput, McpOnceOpener, McpOpener, McpOutput, McpOverStreams, McpOwner,
+    McpServerLaunch, McpServerSet, McpSessionCalls, NoAuthorization, OpenMcpSession,
+    RemoteAuthorization, RemoteMcpServer, RemoteMcpUrl, RemoteUrlProblem, INITIALIZE_TIMEOUT,
+    MAX_MCP_ENVIRONMENT_NAME_BYTES, MCP_SESSION_VARIABLE, REFUSED_BY_GATE, REQUEST_TIMEOUT,
 };
 pub use nessa_mcp_protocol::{
-    answered_protocol_version, handle_skill_method, insert_server_skills_capabilities,
-    NEWEST_INITIALIZE_VERSION, PROTOCOL_VERSIONS,
+    answered_protocol_version, NEWEST_INITIALIZE_VERSION, PROTOCOL_VERSIONS,
 };
-pub use servers::{
-    McpOwner, McpServers, McpSession, INITIALIZE_TIMEOUT, MAX_TOOLS, MAX_TOOL_PAGES,
-    REQUEST_TIMEOUT,
-};
+pub use servers::{McpServers, McpSession, MAX_TOOLS, MAX_TOOL_PAGES};
 pub use skills::VerifiedSkillFile;
 
 #[cfg(all(test, unix))]

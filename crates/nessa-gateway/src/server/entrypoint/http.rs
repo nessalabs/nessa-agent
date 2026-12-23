@@ -6,9 +6,11 @@ use crate::health::entrypoint::handler as health_handler;
 use crate::mcp_servers::entrypoint::consent;
 use crate::mcp_servers::entrypoint::github_app;
 use crate::mcp_servers::entrypoint::http as mcp_resources_handler;
+use crate::product::request_runs::of_http;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::State;
 use axum::http::{header, HeaderMap, StatusCode};
+use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put, Router};
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
@@ -16,6 +18,10 @@ use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 /// Every RPC path uses the same mandatory authentication and authorization flow.
 /// The HTTP probe reports liveness only and exposes no product state.
 pub fn router(product: crate::product::ProductRouteState) -> Router {
+    let in_a_run = |name: &'static str| {
+        let runs = product.runs.clone();
+        middleware::from_fn(move |request, next| of_http(runs.clone(), name, request, next))
+    };
     Router::new()
         .route("/health", get(health_handler::handle_http_health))
         // Asked while Nessa is being set up, when there is no session yet and
@@ -44,21 +50,35 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
         .route("/browser/session", get(browser_upgrade))
         .route(
             "/oauth/start/{token}",
-            get(consent::start_page).post(consent::start),
+            get(consent::start_page)
+                .post(consent::start)
+                .layer(in_a_run("oauth.start")),
         )
-        .route("/oauth/callback", get(consent::callback))
+        .route(
+            "/oauth/callback",
+            get(consent::callback).layer(in_a_run("oauth.callback")),
+        )
         .route(
             "/oauth/confirm",
-            get(consent::confirm_page).post(consent::confirm_submit),
+            get(consent::confirm_page)
+                .post(consent::confirm_submit)
+                .layer(in_a_run("oauth.confirm")),
         )
         .route(
             "/github-app/start/{token}",
-            get(github_app::start_page).post(github_app::start),
+            get(github_app::start_page)
+                .post(github_app::start)
+                .layer(in_a_run("github_app.start")),
         )
-        .route("/github-app/callback", get(github_app::callback))
+        .route(
+            "/github-app/callback",
+            get(github_app::callback).layer(in_a_run("github_app.callback")),
+        )
         .route(
             "/github-app/confirm",
-            get(github_app::confirm_page).post(github_app::confirm_submit),
+            get(github_app::confirm_page)
+                .post(github_app::confirm_submit)
+                .layer(in_a_run("github_app.confirm")),
         )
         .layer(axum::extract::DefaultBodyLimit::max(20 * 1024))
         // Added after the limit above so that limit does not apply to it. An
@@ -68,7 +88,8 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
             "/attachments",
             put(attachments_handler::handle_upload)
                 .options(attachments_handler::handle_preflight)
-                .layer(axum::extract::DefaultBodyLimit::disable()),
+                .layer(axum::extract::DefaultBodyLimit::disable())
+                .layer(in_a_run("attachment.upload")),
         )
         // A GET has no body to bound; the route reads only its ticket header.
         .route(

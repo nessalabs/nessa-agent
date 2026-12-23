@@ -23,6 +23,7 @@ interface World {
   readonly contextStray: boolean
   readonly commandStray: boolean
   readonly commandMissed: boolean
+  readonly appliedWrong: boolean
 }
 
 const limits: BridgeLimits = { calls: 2, bytes: 45 }
@@ -43,6 +44,7 @@ const start: World = {
   contextStray: false,
   commandStray: false,
   commandMissed: false,
+  appliedWrong: false,
 }
 
 function events(world: World): readonly BridgeEvent[] {
@@ -182,6 +184,16 @@ function advance(step: Step) {
         (listened &&
           commands.length === 0 &&
           (event.type === "commandWaiting" || !world.listened)),
+      appliedWrong:
+        world.appliedWrong ||
+        posts.some(({ document, id, answer }) => {
+          const wasSent =
+            event.type !== "frameCall" &&
+            before.sent.some((call) => call.document === document && call.id === id)
+          return (
+            answer.kind === "error" && answer.applied !== (wasSent ? "unknown" : "no")
+          )
+        }),
     }
   }
 }
@@ -190,6 +202,10 @@ const invariants = [
   { name: "OnlyTheLiveDocumentIsHeard", check: (world: World) => !world.staleSent },
   { name: "AnsweredOnlyToTheLiveDocument", check: (world: World) => !world.strayPost },
   { name: "NothingSentOnceEnded", check: (world: World) => !world.sentAfterEnd },
+  {
+    name: "OnlyACallThatWasSentMayHaveHappened",
+    check: (world: World) => !world.appliedWrong,
+  },
   { name: "AnsweredOnlyWhenOwed", check: (world: World) => !world.doubleAnswer },
   {
     name: "NoneOwedWithoutASession",
@@ -333,6 +349,21 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015, APPPANE-005)", () =>
           ? [{ ...state, session: "none" }, []]
           : bridgeStep(state, event),
     ],
+    ...(["no", "unknown"] as const).map((applied): [string, string, Step] => [
+      `every refusal says ${applied}`,
+      "OnlyACallThatWasSentMayHaveHappened",
+      (state, event) => {
+        const [next, effects] = bridgeStep(state, event)
+        return [
+          next,
+          effects.map((effect) =>
+            effect.kind === "post" && effect.answer.kind === "error"
+              ? { ...effect, answer: { ...effect.answer, applied } }
+              : effect,
+          ),
+        ]
+      },
+    ]),
     [
       "calls are held past the count",
       "OutstandingCallsStayWithinTheirBounds",
@@ -430,7 +461,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015, APPPANE-005)", () =>
         kind: "post",
         document: 0,
         id: "x",
-        answer: { kind: "error", code: "invalid_request" },
+        answer: { kind: "error", code: "invalid_request", applied: "no" },
       },
     ])
     expect(
@@ -458,7 +489,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015, APPPANE-005)", () =>
         kind: "post",
         document: 0,
         id: "x".repeat(limits.bytes),
-        answer: { kind: "error", code: "too_many_requests" },
+        answer: { kind: "error", code: "too_many_requests", applied: "no" },
       },
     ])
     const [alsoSame] = bridgeStep(openBridge("a", shown, limits), {
@@ -487,7 +518,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015, APPPANE-005)", () =>
         kind: "post",
         document: 0,
         id: 2,
-        answer: { kind: "error", code: "too_many_requests" },
+        answer: { kind: "error", code: "too_many_requests", applied: "no" },
       },
     ])
     const [two] = bridgeStep(held, call(2, {}))
@@ -499,7 +530,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015, APPPANE-005)", () =>
         kind: "post",
         document: 0,
         id: 5,
-        answer: { kind: "error", code: "too_many_requests" },
+        answer: { kind: "error", code: "too_many_requests", applied: "no" },
       },
     ])
   })

@@ -50,7 +50,7 @@ use super::McpError;
 use super::RemoteMcpUrl;
 use super::{Bearer, RemoteAuthorization};
 use super::{HttpExchange, HttpMethod, HttpRequest, HttpResponse};
-use nessa_agent_ports::agent_execution::mcp_servers::BodyRead;
+use nessa_agent_ports::agent_execution::mcp_servers::{BodyRead, INITIALIZE_TIMEOUT};
 use nessa_agent_ports::clock::{within, Clock, ClockInstant};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -1091,7 +1091,7 @@ impl HttpSession {
         let server = self.server;
         let weak = self.weak.clone();
         let inbound = self.inbound.clone();
-        let deadline = clock.now() + super::servers::INITIALIZE_TIMEOUT;
+        let deadline = clock.now() + INITIALIZE_TIMEOUT;
         let (registered, registration) = oneshot::channel();
         let (task, _) = spawn_tracked(
             &self.runtime,

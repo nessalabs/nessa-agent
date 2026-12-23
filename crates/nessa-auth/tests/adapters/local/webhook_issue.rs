@@ -44,12 +44,11 @@ fn webhook_issue_asks_cedar_before_registry_effects() {
         command.principal.kind = kind;
         refused.push(command);
     }
-    for action in [
-        "conversation.write",
+    for action in nessa_types::permissions::work_and(&[
         "credential.manage",
         "server.read",
         "environment.serve",
-    ] {
+    ]) {
         let mut command = request();
         command.grants.push(grant("org-1", action));
         refused.push(command);

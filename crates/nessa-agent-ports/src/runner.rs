@@ -1,8 +1,9 @@
-//! What only the engine and the adapters may use.
+//! What only the engine may use, and tests that play the engine.
 //!
 //! These state that the engine did something, or act on a provider for it, so a
 //! host must not reach them. The engine is another crate, so they cannot be
-//! private; `nessa-sdk` leaves this module out of what it re-exports instead.
+//! private; `nessa-sdk` leaves this module out of what it re-exports, and the
+//! architecture check refuses any other crate that names it.
 use crate::agent_execution::{
     agents::{
         AgentError, AttachmentFailure, AttachmentFailureCode, AttachmentPhase, AttachmentStatus,

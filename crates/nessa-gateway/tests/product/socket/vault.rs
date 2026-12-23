@@ -30,8 +30,8 @@ fn composed(root: &std::path::Path) -> Arc<crate::product::VaultRoutes> {
         vault,
         migration: Arc::new(crate::vault::infrastructure::LegacyGithubMigration::new(
             root.to_path_buf(),
-            Err(crate::secrets::SecretUnavailable::Unavailable),
-            Err(crate::secrets::SecretUnavailable::Unavailable),
+            Err(nessa_vault::application::SecretUnavailable::Unavailable),
+            Err(nessa_vault::application::SecretUnavailable::Unavailable),
         )),
     })
 }
@@ -714,7 +714,7 @@ async fn assert_failed_seal_retires_github(
             )),
             Arc::new(crate::github::infrastructure::GithubTokenVault::new(
                 root.path().join("github"),
-                Arc::new(crate::secrets::VaultSecret::new(
+                Arc::new(nessa_vault::application::VaultSecret::new(
                     vault.clone(),
                     nessa_vault::domain::EntryName::new("github-sign-in").unwrap(),
                 )),
@@ -825,7 +825,7 @@ async fn a_queued_disconnect_cannot_delete_a_sign_in_restored_by_a_new_unlock() 
     let old_generation = vault_routes.vault.unlocked_generation().unwrap();
     let store = Arc::new(crate::github::infrastructure::GithubTokenVault::new(
         root.path().join("github"),
-        Arc::new(crate::secrets::VaultSecret::new(
+        Arc::new(nessa_vault::application::VaultSecret::new(
             vault_routes.vault.clone(),
             EntryName::new("github-sign-in").unwrap(),
         )),
@@ -1022,7 +1022,7 @@ async fn an_in_flight_old_unlock_cannot_disable_live_events_or_disconnect_new_se
             )),
             Arc::new(crate::github::infrastructure::GithubTokenVault::new(
                 root.path().join("github"),
-                Arc::new(crate::secrets::VaultSecret::new(
+                Arc::new(nessa_vault::application::VaultSecret::new(
                     vault_routes.vault.clone(),
                     nessa_vault::domain::EntryName::new("github-sign-in").unwrap(),
                 )),

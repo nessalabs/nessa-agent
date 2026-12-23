@@ -19,6 +19,7 @@
 //! logged: an agent is never handed a server directly instead, because then
 //! its calls and an app's would reach different sessions.
 use super::agent::{agent_search_path, AgentsConfig};
+use super::mcp_transport_authorization::TransportAuthorization;
 use super::runtime_config::{RuntimeConfig, MAX_CONFIG_BYTES};
 use crate::conversation::application::{AppCallPolicyEvaluator, DroppedContexts, McpAppAudit};
 use crate::core::RunError;
@@ -39,8 +40,8 @@ use nessa_deployment::SlotId;
 use nessa_mcp_authorization::application::AuthorizationOwner;
 use nessa_mcp_authorization::infrastructure::{
     FileAuthorizationAudit, FileRecords, HttpsOAuth, LoopbackCallback, OsEntropy, SystemAuthClock,
-    TransportAuthorization,
 };
+use nessa_sdk::application::agent_execution::mcp_servers::NoAuthorization;
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_sdk::infrastructure::{
     acp::sessions::{McpServerList, McpServerSource, StandInSessions, StdioMcpServer},
@@ -450,10 +451,7 @@ pub(super) async fn compose(
         .replace_all(launch_set, remotes)
         .map_err(|error| RunError::Agent(error.to_string()))?;
     if let Some(http) = crate::mcp_servers::infrastructure::ReqwestExchange::new() {
-        servers.set_remote_transport(
-            Arc::new(http),
-            Arc::new(nessa_sdk::infrastructure::mcp::NoAuthorization),
-        );
+        servers.set_remote_transport(Arc::new(http), Arc::new(NoAuthorization));
     } else {
         tracing::error!("remote MCP is unreachable this run: the HTTP client could not be built");
     }
@@ -495,14 +493,14 @@ pub(super) async fn compose(
             return Ok(None);
         }
     };
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     agents.mcp_stand_ins = McpServerList::read_from(Arc::new(stand_ins));
     agents.stand_ins = StandInSessions::granted_by(Arc::new(grants.clone()));
     let (ticket_ends, ticket_events) = unbounded_channel();
     Ok(Some(McpComposition {
         relay: Arc::new(
             built_in.into_iter().fold(
-                Relay::new(servers.clone(), grants, key.clone())
+                Relay::new(Arc::new(servers.clone()), grants, key.clone())
                     .with_team(team.clone())
                     .with_runs(runs),
                 |relay, server| relay.with_built_in(server),
@@ -620,11 +618,11 @@ fn manage_over(
             Arc::new(store),
             Arc::new(server_audit),
             Arc::new(LiveMcpServers::new(
-                mcp.servers.clone(),
+                Arc::new(mcp.servers.clone()),
                 mcp.launches.clone(),
             )),
             Arc::new(McpServerInspector::new(
-                mcp.servers.clone(),
+                Arc::new(mcp.servers.clone()),
                 mcp.launches.clone(),
                 Arc::new(RuntimeClock::new()),
             )),

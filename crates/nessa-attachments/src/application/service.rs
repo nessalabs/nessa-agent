@@ -318,7 +318,7 @@ impl AttachmentService {
         let budget = self.inner.limits.audit_budget;
         let admission = self.inner.audit_admission;
         let tally_task = Arc::clone(&tally);
-        let supervisor = tokio::spawn(async move {
+        let supervisor = nessa_telemetry::spawn(async move {
             let mut pending = records.into_iter();
             let mut in_flight = FuturesUnordered::new();
             let mut panic_payload = None;
@@ -705,7 +705,7 @@ impl AttachmentService {
         let pending: Arc<PendingHold> = Arc::default();
         let service = self.clone();
         let written = pending.clone();
-        let work = tokio::spawn(async move {
+        let work = nessa_telemetry::spawn(async move {
             let _permit = permit;
             service
                 .redeem(redemption, now_ms, declared_length, body, &written)

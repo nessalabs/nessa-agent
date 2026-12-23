@@ -55,7 +55,8 @@ pub enum AttachmentAuditCause {
 ///
 /// Audit sinks may inspect or clone this immutable record. The lifecycle derives
 /// its session, generation, stages, cause and actor while accepting the transition;
-/// callers cannot construct or edit those facts. Audit acknowledgement remains a
+/// it alone makes one, through [`crate::runner`], which hosts and adapters cannot
+/// name; nobody can edit one. Audit acknowledgement remains a
 /// separate operation and this record alone does not grant dispatch authority.
 ///
 /// Field-by-field construction is unavailable:

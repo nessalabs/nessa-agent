@@ -453,7 +453,7 @@ export function SandboxedDocumentFrame({
               : "not_focused",
           )
         else if (refused && (typeof id === "string" || typeof id === "number"))
-          poster.current(refuseFor(id, refused))
+          poster.current(refuseFor(id, refused, { applied: "no" }))
       } else if (
         message.method === pageSaveFile &&
         view.document.activeElement === element

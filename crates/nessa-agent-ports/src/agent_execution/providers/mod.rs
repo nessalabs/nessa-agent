@@ -53,6 +53,8 @@
 
 mod approval;
 mod close;
+#[cfg(any(test, feature = "test-support"))]
+pub mod contract_tests;
 mod deletion;
 mod executable_use;
 mod finalized_execution;
@@ -69,6 +71,8 @@ mod process_admission;
 mod program;
 mod reports;
 pub(crate) mod session;
+#[cfg(any(test, feature = "test-support"))]
+pub mod stand_in;
 mod steering;
 pub use approval::{ApprovalMode, ApprovalModeChoice};
 pub use close::SessionCloseRequest;

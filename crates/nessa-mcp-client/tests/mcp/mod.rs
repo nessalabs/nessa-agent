@@ -11,6 +11,7 @@
 //! http_task_panic -> HttpSession reply reader, legacy stream, server stream, and recovery -> Connection end owner (ADR 392 J28)
 //! post_body -> controlled chunks/destruction shared by HTTP regressions
 //! post_streams -> HttpSession / Connection -> gated HttpChunks (ADR 392 P1–P14)
+//! port     -> the MCP ports -> the fake, a stdio process and a loopback HTTP server (fixtures/port_server.py)
 //! process  -> McpServers -> ProcessLauncher -> fixtures/server.py
 //! ```
 //! Arrows show what each file drives.
@@ -22,6 +23,7 @@ mod gate;
 mod http;
 mod http_progress;
 mod http_task_panic;
+mod port;
 mod post_body;
 mod post_streams;
 mod process;

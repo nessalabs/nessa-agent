@@ -6,17 +6,19 @@ use super::process::{Launched, Launcher, ProcessLauncher, ServerProcess};
 use super::skills::{self, VerifiedSkillFile, MAX_SKILLS, MAX_SKILL_PAGES};
 use super::stand_in::{self, Visibility};
 use super::{
-    configuration_problem, wire, CallGate, HttpExchange, ListedPages, McpError, McpServerLaunch,
+    configuration_problem, wire, HttpExchange, ListedPages, McpError, McpServerLaunch,
     NoAuthorization, RemoteAuthorization, RemoteMcpServer,
 };
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_domain::agent_execution::tools::McpTool;
-use nessa_agent_domain::mcp_apps::{ListedTool, ToolUi, UiResource, UiResourceUri, UiVisibility};
+use nessa_agent_domain::mcp_apps::{ListedTool, ToolUi, UiResource, UiResourceUri};
 use nessa_agent_domain::mcp_skills::{
     DirectoryChild, SkillEntry, SkillFileUri, SkillResources, SkillUri, SkillsCapability,
 };
 use nessa_agent_ports::agent_execution::caller_wake::contain_caller_wake;
-use nessa_agent_ports::agent_execution::mcp_servers::{ForwardedResults, StandInGrant};
+use nessa_agent_ports::agent_execution::mcp_servers::{
+    ForwardedResults, GrantedSession, McpOwner, INITIALIZE_TIMEOUT, REQUEST_TIMEOUT,
+};
 use nessa_agent_ports::agent_execution::providers::OpenCredentials;
 use nessa_agent_ports::clock::{within, Clock};
 use serde_json::{json, Map, Value};
@@ -31,12 +33,6 @@ use tokio::{
     task::JoinSet,
 };
 
-/// The budget for opening a session: launching its server and the server's
-/// answer to `initialize`.
-pub const INITIALIZE_TIMEOUT: Duration = Duration::from_secs(30);
-/// The budget for each of this client's own requests (`tools/list` pages,
-/// `resources/read`). A forwarded request has none from here.
-pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// The most `tools/list` pages read for one list.
 pub const MAX_TOOL_PAGES: usize = 32;
 /// The most tools one server may list.
@@ -46,7 +42,7 @@ pub const MAX_TOOLS: usize = 1024;
 ///
 /// A session is one server process and the one connection to it, opened for
 /// one harness session ([`McpServers::open`]) and closed when that ends, or
-/// when the grant it was opened under is revoked ([`McpServers::revoke`]):
+/// when the grant it was opened under is revoked ([`McpOwner::revoke`]):
 /// one connection per server for each harness session, held here (ADR 344).
 /// An agent's calls and its app's reach the same upstream session; two
 /// openings never share one
@@ -112,111 +108,6 @@ fn configured_remote_as(
     Ok(current.clone())
 }
 
-/// Whose a session is: the SDK session (a conversation's) its harness was
-/// opened for, under one grant of the host's for that open. Each
-/// [`McpOwner::new`] is a grant of its own, shared by its clones; sessions of
-/// one grant are closed together when the host revokes it
-/// ([`McpServers::revoke`]), and none opens under it after.
-#[derive(Clone)]
-pub struct McpOwner {
-    session: SessionId,
-    grant: Arc<Grant>,
-    gate: Option<Arc<dyn CallGate>>,
-}
-
-/// One grant. Whether it is revoked and which sessions were opened under it
-/// share one lock, so registering a session (check, then add) and revoking
-/// (set, then take) are each one step: a session either is registered
-/// before the revocation, and is taken by it, or sees it and is refused —
-/// whichever [`McpServers`] it is opened and revoked through.
-struct Grant {
-    state: Mutex<GrantState>,
-    /// What its sessions' stand-ins forwarded, until the binding holding the
-    /// grant takes each for the tool call it was reported under.
-    forwarded: ForwardedResults,
-}
-impl Default for Grant {
-    fn default() -> Self {
-        Self {
-            state: Mutex::default(),
-            forwarded: ForwardedResults::new(),
-        }
-    }
-}
-#[derive(Default)]
-struct GrantState {
-    revoked: bool,
-    /// The sessions opened under it, so revoking it visits only its own.
-    /// Each registration first drops those already ended, so between
-    /// registrations it holds the open ones and those ended since the last.
-    sessions: Vec<Weak<Session>>,
-}
-impl McpOwner {
-    /// A new grant for sessions opened for `session`.
-    pub fn new(session: SessionId) -> Self {
-        Self {
-            session,
-            grant: Arc::default(),
-            gate: None,
-        }
-    }
-    /// The same grant, with `gate` asked before each request on its sessions.
-    #[must_use]
-    pub fn gated(self, gate: Arc<dyn CallGate>) -> Self {
-        Self {
-            gate: Some(gate),
-            ..self
-        }
-    }
-    /// The SDK session these sessions belong to.
-    pub fn session(&self) -> &SessionId {
-        &self.session
-    }
-    /// The results this grant's stand-ins forwarded to their harness, shared,
-    /// for comparing: only the SDK writes and takes them.
-    pub fn forwarded(&self) -> ForwardedResults {
-        self.grant.forwarded.clone()
-    }
-    /// The grant a host gives the binding for this owner's open: its stand-ins'
-    /// `environment`, `held` until the grant is dropped (the host's revocation
-    /// of this owner), and this owner's forwarded results — its own, so a
-    /// grant cannot carry another owner's.
-    pub fn stand_in_grant(
-        &self,
-        environment: Vec<(String, String)>,
-        held: Box<dyn Send + Sync>,
-    ) -> StandInGrant {
-        StandInGrant::new(environment, held).with_forwarded(self.forwarded())
-    }
-    /// Whether `other` is this same grant.
-    fn same_grant(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.grant, &other.grant)
-    }
-    fn revoked(&self) -> bool {
-        self.grant.state.lock().expect("grant").revoked
-    }
-    /// How many sessions the grant holds now, ended ones not yet dropped
-    /// among them.
-    #[cfg(all(test, unix))]
-    pub(super) fn held(&self) -> usize {
-        self.grant.state.lock().expect("grant").sessions.len()
-    }
-}
-impl PartialEq for McpOwner {
-    fn eq(&self, other: &Self) -> bool {
-        self.session == other.session && self.same_grant(other)
-    }
-}
-impl Eq for McpOwner {}
-impl std::fmt::Debug for McpOwner {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("McpOwner")
-            .field("session", &self.session)
-            .field("revoked", &self.revoked())
-            .finish_non_exhaustive()
-    }
-}
-
 #[derive(Default)]
 pub(super) struct Live {
     next: u64,
@@ -274,6 +165,33 @@ impl Session {
             drop(process);
             self.stopped.send_replace(true);
         }
+    }
+}
+
+impl GrantedSession for Session {
+    /// Closed as its stand-in ending would close it: calls waiting end
+    /// [`McpError::Closed`] at once, the server's stdin is closed, and a
+    /// server still running two seconds later is killed with its process
+    /// group. Returns at once: the connection is closed before it does, and
+    /// stopping the process runs on the current runtime. Without one, the
+    /// process group is killed at once, without the grace. On a runtime
+    /// shutting down, which drops what is spawned on it, the process is
+    /// stopped by whatever else closes the session — its stand-in's end, with
+    /// the grace, or its last handle going, at once.
+    fn grant_revoked(self: Arc<Self>) {
+        close_soon(self);
+    }
+}
+
+/// Close `session`'s connection now and stop its process on the current
+/// runtime, or kill it at once without one.
+fn close_soon(session: Arc<Session>) {
+    session.connection.close(McpError::Closed);
+    match tokio::runtime::Handle::try_current() {
+        Ok(runtime) => {
+            runtime.spawn(close(session, McpError::Closed));
+        }
+        Err(_) => session.kill_now(McpError::Closed),
     }
 }
 
@@ -720,23 +638,21 @@ impl McpServers {
         if *self.inner.stopping.borrow() {
             return Err(McpError::Stopped);
         }
-        let grant = owner.grant.state.lock().expect("grant");
-        if grant.revoked {
-            return Err(McpError::Closed);
-        }
-        let installed_http = self.inner.http.lock().expect("http exchange");
-        let installed_authorization = self.inner.authorization.lock().expect("authorization");
-        if !Arc::ptr_eq(
-            &admission.configured,
-            &self.inner.remotes.read().expect("configured servers"),
-        ) || !installed_http
-            .as_ref()
-            .is_some_and(|current| Arc::ptr_eq(current, &admission.exchange))
-            || !Arc::ptr_eq(&admission.authorization, &installed_authorization)
-        {
-            return Err(McpError::ConfigurationChanged);
-        }
-        Ok(())
+        owner.while_granted(|| {
+            let installed_http = self.inner.http.lock().expect("http exchange");
+            let installed_authorization = self.inner.authorization.lock().expect("authorization");
+            if !Arc::ptr_eq(
+                &admission.configured,
+                &self.inner.remotes.read().expect("configured servers"),
+            ) || !installed_http
+                .as_ref()
+                .is_some_and(|current| Arc::ptr_eq(current, &admission.exchange))
+                || !Arc::ptr_eq(&admission.authorization, &installed_authorization)
+            {
+                return Err(McpError::ConfigurationChanged);
+            }
+            Ok(())
+        })
     }
 
     async fn open_remote(
@@ -915,7 +831,7 @@ impl McpServers {
                 return Err(error);
             }
         };
-        if let Some(gate) = owner.as_ref().and_then(|owner| owner.gate.clone()) {
+        if let Some(gate) = owner.as_ref().and_then(McpOwner::gate) {
             connection.guard(gate);
         }
         let session = {
@@ -924,41 +840,37 @@ impl McpServers {
                 connection.close(McpError::Stopped);
                 return Err(McpError::Stopped);
             }
-            // Revoked while opening: checked, and the session added to the
-            // grant, under the grant's own lock, which `revoke` sets and takes
-            // under — so either it takes this session or this sees it.
-            let grant = owner.as_ref().map(|owner| owner.grant.clone());
-            let mut granted = grant
-                .as_ref()
-                .map(|grant| grant.state.lock().expect("grant"));
-            if granted.as_ref().is_some_and(|granted| granted.revoked) {
-                connection.close(McpError::Closed);
-                return Err(McpError::Closed);
-            }
             live.next += 1;
+            let id = live.next;
             let initial_list = watch::channel(owner.is_none()).0;
-            let session = Arc::new(Session {
-                id: live.next,
-                server: server.to_owned(),
-                configured,
-                owned_by: owner,
-                connection,
-                initialized: Arc::new(initialized),
-                // A server with no process of its own is stopped already.
-                stopped: watch::channel(process.is_none()).0,
-                process: Mutex::new(process),
-                tools: RwLock::new(None),
-                visibility: Arc::default(),
-                initial_list,
-                owner: Arc::downgrade(inner),
-            });
-            live.sessions.insert(session.id, Arc::downgrade(&session));
-            if let Some(granted) = granted.as_mut() {
-                granted.sessions.retain(|each| each.strong_count() > 0);
-                granted.sessions.push(Arc::downgrade(&session));
+            let register = |owned_by: Option<McpOwner>| {
+                let session = Arc::new(Session {
+                    id,
+                    server: server.to_owned(),
+                    configured,
+                    owned_by,
+                    connection: connection.clone(),
+                    initialized: Arc::new(initialized),
+                    stopped: watch::channel(process.is_none()).0,
+                    process: Mutex::new(process),
+                    tools: RwLock::new(None),
+                    visibility: Arc::default(),
+                    initial_list,
+                    owner: Arc::downgrade(inner),
+                });
+                live.sessions.insert(session.id, Arc::downgrade(&session));
+                session
+            };
+            match &owner {
+                None => register(None),
+                Some(owner) => match owner.admit(|| register(Some(owner.clone()))) {
+                    Ok(session) => session,
+                    Err(revoked) => {
+                        connection.close(revoked.clone());
+                        return Err(revoked);
+                    }
+                },
             }
-            drop(granted);
-            session
         };
         if session.owned_by.is_some() {
             // Subscribed before the first list, so a change during it is not missed.
@@ -1003,21 +915,7 @@ impl McpServers {
     ) -> Result<Option<ListedTool>, McpError> {
         let own = self.newest(session, server).ok_or(McpError::NoSession)?;
         let listed = own.tools.read().expect("tool list").clone();
-        Ok(listed.and_then(|listed| {
-            let combined = wire::one_visibility_per_name(
-                listed
-                    .tools
-                    .iter()
-                    .filter(|each| each.tool().tool() == name)
-                    .map(|each| (name.to_owned(), each.ui().visibility())),
-            );
-            let visibility = combined.first()?.1;
-            let first = listed
-                .tools
-                .iter()
-                .find(|each| each.tool().tool() == name)?;
-            Some(listed_as(first, visibility))
-        }))
+        Ok(listed.and_then(|listed| ListedTool::named(&listed.tools, name)))
     }
 
     /// Call the tool `name` with `arguments` over `session`'s own newest open
@@ -1133,44 +1031,7 @@ impl McpServers {
             .filter(|session| session.configured && session.server == name)
             .collect();
         for session in sessions {
-            session.connection.close(McpError::Closed);
-            match tokio::runtime::Handle::try_current() {
-                Ok(runtime) => {
-                    runtime.spawn(close(session, McpError::Closed));
-                }
-                Err(_) => session.kill_now(McpError::Closed),
-            }
-        }
-    }
-
-    /// Revoke `owner`'s grant: no session opens under it from now on — one
-    /// opening now is refused [`McpError::Closed`] — and each open one is
-    /// closed as its stand-in ending would close it: calls waiting end
-    /// [`McpError::Closed`] at once, the server's stdin is closed, and a
-    /// server still running two seconds later is killed with its process
-    /// group. Returns at once: the connections are closed before it does,
-    /// and stopping the processes runs on the current runtime. Without one,
-    /// the process groups are killed at once, without the grace. On a runtime
-    /// shutting down, which drops what is spawned on it, each is stopped by
-    /// whatever else closes it — its stand-in's end, with the grace, or its
-    /// last handle going, at once.
-    pub fn revoke(&self, owner: &McpOwner) {
-        // Its own sessions only, taken with the flag set in one step under
-        // the grant's lock (see `Grant`), and upgraded — and dropped — after
-        // it is released: see `open_sessions`.
-        let granted = {
-            let mut state = owner.grant.state.lock().expect("grant");
-            state.revoked = true;
-            std::mem::take(&mut state.sessions)
-        };
-        for session in granted.iter().filter_map(Weak::upgrade) {
-            session.connection.close(McpError::Closed);
-            match tokio::runtime::Handle::try_current() {
-                Ok(runtime) => {
-                    runtime.spawn(close(session, McpError::Closed));
-                }
-                Err(_) => session.kill_now(McpError::Closed),
-            }
+            close_soon(session);
         }
     }
 
@@ -1208,7 +1069,7 @@ fn by_name(servers: Vec<McpServerLaunch>) -> Result<BTreeMap<String, McpServerLa
 
 /// One server process and the one connection to it, for one harness session.
 /// Clones share it; it is closed by [`McpSession::close`], by the end of
-/// [`McpSession::serve`], by [`McpServers::stop`], by [`McpServers::revoke`]
+/// [`McpSession::serve`], by [`McpServers::stop`], by [`McpOwner::revoke`]
 /// of its grant, or by its server ending — and when the last clone is
 /// dropped, it is closed and its process group killed at once.
 #[derive(Clone)]
@@ -1754,16 +1615,6 @@ async fn list(session: &Session) -> Result<Vec<ListedTool>, McpError> {
         }));
     }
     Ok(paged.tools)
-}
-
-/// `first` with `visibility` in place of its own. The URI and hints stay
-/// `first`'s; who may see the name does not.
-fn listed_as(first: &ListedTool, visibility: UiVisibility) -> ListedTool {
-    ListedTool::new(
-        first.tool().clone(),
-        ToolUi::new(first.ui().resource_uri().cloned(), visibility),
-    )
-    .with_hints(first.hints())
 }
 
 async fn tools_call(

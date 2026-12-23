@@ -21,6 +21,7 @@ async-trait = "0.1"
 [dev-dependencies]
 nessa-auth = { path = "../nessa-auth" }
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-gateway-sessions = { path = ".", features = ["contract-tests"] }
 nessa-types = { path = "../nessa-types" }

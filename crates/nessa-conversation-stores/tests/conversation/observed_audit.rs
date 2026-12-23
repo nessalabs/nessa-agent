@@ -204,7 +204,7 @@ fn admitted(turn: &str) -> ExecutionAuditRecord {
 async fn told_in_one_run(records: Vec<ExecutionAuditRecord>, part: &str) -> Vec<String> {
     let audit =
         ObservedExecutionAudit::new(Arc::new(Audit(true)), Telemetry::default(), Arc::new(Fixed));
-    let told = crate::told_facts::Told::of_process();
+    let told = nessa_telemetry::testing::Told::of_process();
     let requested = told.begin();
     for record in records {
         requested.carry(audit.record(record)).await.unwrap();
@@ -329,6 +329,6 @@ async fn spec_devrun_010_a_long_id_is_told_short_and_the_same_each_time() {
 async fn spec_devrun_010_a_turn_whose_record_failed_is_not_told() {
     let (audit, ..) = observed(false);
     audit.record(admitted("unkept")).await.unwrap_err();
-    let told = crate::told_facts::Told::of_process();
+    let told = nessa_telemetry::testing::Told::of_process();
     assert!(told.about("turn=unkept").is_empty());
 }

@@ -165,7 +165,7 @@ async fn raw_event_filters_use_the_published_cardinality_and_uniqueness_contract
     // No failed raw request retained a source watch or touched an Agent.
     assert_eq!(fixture.storage.committed_watches(), held);
     assert!(fixture.provider.executions.lock().unwrap().is_empty());
-    grants(&fixture.authority, &["conversation.write", "server.read"]);
+    grants(&fixture.authority, &nessa_types::permissions::work_and(&["server.read"]));
     for options in [
         json!({}),
         json!({"kinds": [ConversationEventKind::TurnEnded.as_str()]}),
@@ -321,7 +321,7 @@ async fn event_read_reauthorizes_page_and_idle_before_publication() {
                 let fixture = fixture.with_devices(this_device(true));
                 grants(
                     &fixture.authority,
-                    &["conversation.read", "conversation.write", "server.read"],
+                    &nessa_types::permissions::work_and(&["conversation.read", "server.read"]),
                 );
                 fixture
                     .grant_to(ShareGrantTransition::Grant(ShareAccess::read()))
@@ -724,7 +724,7 @@ async fn event_reader_capacity_retries_are_bounded_cancelable_and_reauthorized()
         assert!(matches!(read.await, Err(code) if code == "forbidden"));
     }
     assert_eq!(reader.reads.load(Ordering::SeqCst), 1);
-    grants(&fixture.authority, &["conversation.write", "server.read"]);
+    grants(&fixture.authority, &nessa_types::permissions::work_and(&["server.read"]));
     let mut reader = Busy {
         reads: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         succeeds: true,

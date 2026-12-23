@@ -7,10 +7,10 @@ use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_conversation::application::{
     ConversationCaller, ConversationLimits, ConversationService,
 };
-use nessa_conversation::conversation_test_support::{
+use nessa_conversation::domain::{Conversation, Creation};
+use nessa_conversation_stores::conversation_test_support::{
     fixture_with_summaries, MemoryRepository, MemorySummaries,
 };
-use nessa_conversation::domain::{Conversation, Creation};
 use nessa_gateway_sessions::contract_tests::{upkeep_contract, Listed, UpkeepHarness};
 use nessa_gateway_sessions::stand_ins::{Chat, KeptUpkeep};
 use nessa_gateway_sessions::{ChatUpkeep, Failed, Opened, ServiceUpkeep};

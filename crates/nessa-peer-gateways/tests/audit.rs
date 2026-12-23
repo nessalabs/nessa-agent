@@ -183,3 +183,62 @@ async fn a_writer_that_panics_does_not_hold_the_drain() {
     assert!(!drained, "a writer that panicked did not drain");
     assert!(written(&directory).is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_devrun_010_a_linked_gateway_is_told_in_the_run_that_asked() {
+    let root = tempfile::tempdir().unwrap();
+    let audit = DurablePeerAudit::with_writer_hook(
+        directory(&root),
+        Arc::new(Ticks(AtomicU64::new(1))),
+        Arc::new(Manual(AtomicU64::new(0))),
+        AUDIT_QUEUE,
+        Arc::new(|_| {}),
+    );
+    let operation = Uuid::from_u128(7);
+    let finished = |outcome| PeerAuditRecord::ForgetFinished {
+        operation,
+        initiator: PrincipalId::new("owner").unwrap(),
+        peer: DeviceKey::new([7; 32]),
+        before: PeerState::Unreadable,
+        after: PeerState::Absent,
+        outcome,
+    };
+    let told = nessa_telemetry::testing::told_lines_in(async {
+        audit.record(finished(Ok(()))).await.unwrap();
+        audit
+            .record(finished(Err("records_unavailable")))
+            .await
+            .unwrap();
+    })
+    .await;
+    assert_eq!(
+        told,
+        [
+            format!("linked_gateway.removed after=absent request={operation}"),
+            format!(
+                "linked_gateway.remove_failed failure=records_unavailable after=absent \
+                 request={operation}"
+            ),
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_devrun_010_a_linked_gateway_whose_record_is_not_kept_is_not_told() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = directory(&root);
+    let audit = DurablePeerAudit::with_writer_hook(
+        directory.clone(),
+        Arc::new(Ticks(AtomicU64::new(1))),
+        Arc::new(Manual(AtomicU64::new(0))),
+        AUDIT_QUEUE,
+        Arc::new(|_| {}),
+    );
+    std::fs::remove_dir_all(&directory).unwrap();
+    std::fs::write(&directory, b"a file").unwrap();
+    let told = nessa_telemetry::testing::told_lines_in(async {
+        audit.record(record()).await.unwrap_err();
+    })
+    .await;
+    assert!(told.is_empty());
+}

@@ -22,12 +22,12 @@ use nessa_product_values::ProductLane;
 use nessa_protocol::product::generated::ProductMethod;
 use nessa_protocol::protocol::RequestFrame;
 use nessa_sdk::domain::agent_execution::executions::Initiation;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::Semaphore;
 
 use super::operational_limits::OperationalLimits;
 use nessa_attachments::application::HeldReads;
 use nessa_changes::application::ChangesService;
-use nessa_gateway_frame::{LaneSizes, Lanes};
+use nessa_gateway_frame::{LaneSizes, Lanes, Place};
 
 #[derive(Clone)]
 pub struct Admission(Lanes);
@@ -49,10 +49,7 @@ impl Admission {
     /// limit it found full.
     pub fn admit(&self, request: Request) -> Result<Admitted, LaneFull> {
         match self.0.take(request.lane()) {
-            Ok(place) => Ok(Admitted {
-                request,
-                permit: place.into_permit(),
-            }),
+            Ok(place) => Ok(Admitted { request, place }),
             Err(full) => Err(LaneFull {
                 frame: Box::new(request.frame),
                 limit_id: full.limit_id,
@@ -139,7 +136,7 @@ impl Request {
 /// Made only by [`Admission::admit`].
 pub struct Admitted {
     request: Request,
-    permit: Option<OwnedSemaphorePermit>,
+    place: Place,
 }
 
 impl Admitted {
@@ -148,7 +145,7 @@ impl Admitted {
     pub fn unmetered(request: Request) -> Self {
         Self {
             request,
-            permit: None,
+            place: Place::unmetered(),
         }
     }
 
@@ -156,8 +153,8 @@ impl Admitted {
         &self.request
     }
 
-    pub fn into_parts(self) -> (Request, Option<OwnedSemaphorePermit>) {
-        (self.request, self.permit)
+    pub fn into_parts(self) -> (Request, Place) {
+        (self.request, self.place)
     }
 }
 
