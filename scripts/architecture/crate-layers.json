@@ -169,7 +169,7 @@
     },
     "nessa-session-records": {
       "layer": "ports",
-      "only": ["nessa-agent-domain", "nessa-agent-ports"]
+      "only": ["nessa-agent-domain", "nessa-agent-ports", "nessa-types"]
     },
     "nessa-timer": {
       "layer": "ports"
@@ -504,10 +504,12 @@
     "nessa-session-store": {
       "layer": "adapters",
       "only": [
+        "nessa-agent-domain",
         "nessa-agent-ports",
         "nessa-local-database",
         "nessa-local-storage",
-        "nessa-session-records"
+        "nessa-session-records",
+        "nessa-timer"
       ]
     },
     "nessa-sdk": {
@@ -877,25 +879,9 @@
       "movedFrom": "nessa-session-store"
     },
     {
-      "from": "nessa-session-records",
-      "to": "nessa-types",
-      "piece": "R",
-      "movedFrom": "nessa-session-store"
-    },
-    {
-      "from": "nessa-session-store",
-      "to": "nessa-agent-domain",
-      "piece": "R"
-    },
-    {
       "from": "nessa-session-store",
       "to": "nessa-agent-engine",
       "piece": "S"
-    },
-    {
-      "from": "nessa-session-store",
-      "to": "nessa-timer",
-      "piece": "R"
     },
     {
       "from": "nessa-terminal-helper",
