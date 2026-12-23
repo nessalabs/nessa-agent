@@ -85,6 +85,7 @@ impl CloudDeparture for CopyKeeper {
             organization: caller.organization_id.clone(),
             principal: caller.principal_id.clone(),
             credential: caller.credential_id.clone(),
+            account: None,
         };
         self.copies.departing(&signed_in, by).await;
     }

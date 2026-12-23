@@ -24,12 +24,17 @@ impl<Code> From<Code> for Refused<Code> {
     }
 }
 
+pub(super) struct Admitted {
+    pub account: String,
+    pub span: SignInSpan,
+}
+
 pub(super) async fn admits_its_person(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     signed_in: &SignedIn,
     action: &str,
-) -> Result<SignInSpan, Refusal> {
+) -> Result<Admitted, Refusal> {
     let looked = signed_in.look().await.map_err(|problem| match problem {
         StoreProblem::Locked => Refusal::VaultLocked,
         _ => Refusal::StorageUnavailable,
@@ -39,10 +44,13 @@ pub(super) async fn admits_its_person(
         .sign_in_and_span()
         .ok_or(Refusal::StorageUnavailable)?;
     if !is_its_person(state, session, sign_in.person, action).await? {
-        return Err(Refusal::SomebodyElses);
+        return Err(Refusal::SomebodyElses(sign_in.session));
     }
     if span.is_still(signed_in) {
-        Ok(span)
+        Ok(Admitted {
+            account: sign_in.session.account,
+            span,
+        })
     } else {
         Err(Refusal::NobodySignedIn)
     }

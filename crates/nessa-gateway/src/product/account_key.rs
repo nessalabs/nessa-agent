@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use nessa_account_key::application::{
-    AccountKeeper, Caller, Change, ChangeProblem, DeviceView, Initiator, Status, StatusView,
+    AccountKeeper, Caller, Change, ChangeProblem, DeviceView, Initiator, SignInSpan, Status,
+    StatusView,
 };
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem, APPROVAL_LASTS_MS};
 use nessa_account_key::infrastructure::vault_codes::VaultCodes;
@@ -87,8 +88,9 @@ async fn answer(
         params => {
             let (request_id, change) =
                 change_of(params).ok_or(AccountKeyErrorCode::InvalidRequest)?;
-            its_person(state, session, routes).await?;
-            let changed = makes(routes, caller(session), request_id.clone(), change).await?;
+            let (within, change) = its_person(state, session, routes, change).await?;
+            let by = caller(session);
+            let changed = makes(routes, by, within, request_id.clone(), change).await?;
             Ok(success(
                 &id,
                 &AccountKeyChangeResult {
@@ -104,19 +106,28 @@ async fn its_person(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     routes: &AccountKeyRoutes,
-) -> Result<(), Refused<AccountKeyErrorCode>> {
+    change: Change,
+) -> Result<(SignInSpan, Change), Refused<AccountKeyErrorCode>> {
     let signed_in = routes.keeper.signed_in();
     let refused = match admits_its_person(state, session, signed_in, "accountKey.manage").await {
-        Ok(_) => return Ok(()),
+        Ok(admitted) => return Ok((admitted.span, change)),
         Err(refused) => refused,
     };
     Err(match refused {
         Refusal::VaultLocked => AccountKeyErrorCode::VaultLocked.into(),
         Refusal::StorageUnavailable => AccountKeyErrorCode::AccountKeyStorageUnavailable.into(),
         Refusal::NobodySignedIn => AccountKeyErrorCode::NessaCloudNotConnected.into(),
-        Refusal::SomebodyElses => {
-            let by = session.context().principal_id().as_str();
-            tracing::warn!(by, "account key: a change by another admin was refused");
+        Refusal::SomebodyElses(of) => {
+            let by = caller(session);
+            let principal = by.principal_id.clone();
+            let keeper = routes.keeper.clone();
+            let recording =
+                tokio::spawn(
+                    async move { keeper.records_refusal(by, of, change, "forbidden").await },
+                );
+            if !matches!(recording.await, Ok(Ok(()))) {
+                tracing::warn!(principal, "account key: a refusal was not recorded");
+            }
             Refused::SomebodyElses
         }
     })
@@ -125,11 +136,13 @@ async fn its_person(
 async fn makes(
     routes: &AccountKeyRoutes,
     caller: Caller,
+    within: SignInSpan,
     request: String,
     change: Change,
 ) -> Result<StatusView, AccountKeyErrorCode> {
     let keeper = routes.keeper.clone();
-    let changing = tokio::spawn(async move { keeper.change(caller, &request, change).await });
+    let changing =
+        tokio::spawn(async move { keeper.change(caller, within, &request, change).await });
     let changed = changing
         .await
         .map_err(|_| AccountKeyErrorCode::AccountKeyStorageUnavailable)?;

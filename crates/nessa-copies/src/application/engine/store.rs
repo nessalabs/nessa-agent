@@ -39,6 +39,9 @@ impl PublisherStore<CopyHost> for KeptCopies {
     }
 
     async fn was_asked(&self, asked: &Asked<ByPerson>) -> Result<bool, StoreProblem> {
+        if !asked.by.may_ask_for(asked.account.as_str()) {
+            return Err(StoreProblem::Unavailable);
+        }
         let what = asked_what(asked);
         let was = self.0.was_asked(&asked.by, asked.request.as_str(), &what);
         was.await.map_err(failed)

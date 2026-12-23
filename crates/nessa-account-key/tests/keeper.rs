@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_account_key::application::{
-    AccountKeeper, AccountKeys, Change, ChangeProblem, DeviceView, Order, Outcome, Session,
-    Sessions, SignIn, SignIns, SignedIn, Status, StatusView, StoreProblem,
+    AccountKeeper, AccountKeys, Action, Change, ChangeProblem, DeviceView, Order, Outcome, Session,
+    Sessions, SignIn, SignInSpan, SignIns, SignedIn, Status, StatusView, StoreProblem,
 };
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::{Fault, Pause, SLOWED_SECONDS};
@@ -112,7 +112,23 @@ impl Gateway {
     }
 
     async fn asks(&self, request: &str, change: Change) -> Result<Status, ChangeProblem> {
-        let view = self.keeper.change(caller(), request, change).await;
+        let _ = self.signed_in.look().await;
+        let nobody = SignInSpan {
+            generation: 0,
+            changes: 0,
+        };
+        let within = self.signed_in.sign_in_and_span();
+        let within = within.map_or(nobody, |(_, span)| span);
+        self.asks_within(within, request, change).await
+    }
+
+    async fn asks_within(
+        &self,
+        within: SignInSpan,
+        request: &str,
+        change: Change,
+    ) -> Result<Status, ChangeProblem> {
+        let view = self.keeper.change(caller(), within, request, change).await;
         view.map(|view| view.status)
     }
 }
@@ -771,4 +787,70 @@ async fn spec_keyrun_001_a_sign_in_is_told_once_it_can_be_read() {
     gateway.vault.generation.store(2, Ordering::SeqCst);
     known.changed().await.unwrap();
     assert_eq!(gateway.present().as_deref(), Some(account));
+}
+
+#[tokio::test]
+async fn spec_copy_025_a_change_admitted_before_a_new_sign_in_is_never_made_in_it() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let gateway = Gateway::over(&laptop);
+    let on = || Change::SetServerAccess {
+        on: true,
+        confirmed: true,
+    };
+    gateway.signed_in.look().await.unwrap();
+    let (_, earlier) = gateway.signed_in.sign_in_and_span().unwrap();
+    gateway.vault.generation.fetch_add(1, Ordering::SeqCst);
+    gateway.signs_in(Some(&laptop.account));
+    let saves = laptop.directory.saves_sent();
+    let nobody = Err(AccountKeyProblem::NotConnected.into());
+    assert_eq!(gateway.asks_within(earlier, "on", on()).await, nobody);
+    assert_eq!(laptop.directory.saves_sent(), saves);
+    gateway.asks("on", on()).await.unwrap();
+    assert!(laptop.directory.saves_sent() > saves);
+}
+
+#[tokio::test]
+async fn spec_copy_025_a_refused_change_is_kept_in_the_history() {
+    let laptop = Cloud::new().first_device(1, 1, 1).await;
+    let gateway = Gateway::over(&laptop);
+    gateway.signed_in.look().await.unwrap();
+    let session = gateway.signed_in.current().unwrap();
+    let refuses = |change| {
+        let keeper = gateway.keeper.clone();
+        let of = session.clone();
+        async move {
+            keeper
+                .records_refusal(caller(), of, change, "forbidden")
+                .await
+        }
+    };
+    refuses(Change::TurnAway {
+        approval: "one".into(),
+    })
+    .await
+    .unwrap();
+    let last = laptop
+        .audit
+        .records
+        .lock()
+        .unwrap()
+        .last()
+        .cloned()
+        .unwrap();
+    assert_eq!(last.initiator, by_person());
+    assert_eq!(
+        (last.account, last.device),
+        (session.account.clone(), session.device.clone())
+    );
+    assert_eq!(
+        last.action,
+        Action::TurnAway {
+            approval: "one".into()
+        }
+    );
+    assert_eq!(last.outcome, Outcome::Failed { cause: "forbidden" });
+    laptop.audit.full.store(true, Ordering::SeqCst);
+    let unwritten = Err(AccountKeyProblem::AuditUnavailable);
+    assert_eq!(refuses(Change::Create).await, unwritten);
 }

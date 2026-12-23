@@ -256,6 +256,16 @@ async fn spec_copy_025_another_admin_of_the_gateway_reads_and_changes_nothing() 
         assert_eq!(second.refuses(method, params).await, "forbidden", "{method}");
     }
     assert_eq!(second.state().await["state"], "ready");
+    let kept = second.records();
+    let kept: Vec<_> = kept
+        .iter()
+        .filter(|one| one["initiator"]["principalId"] == "colleague")
+        .map(|one| {
+            assert_eq!((&one["account"], &one["device"]), (&json!(USER), &json!(second.device())));
+            (&one["action"], &one["outcome"])
+        })
+        .collect();
+    assert_eq!(kept.len(), 2, "{kept:?}");
     let events = second.records.events(USER).await.unwrap();
     let refused: Vec<_> = events
         .iter()

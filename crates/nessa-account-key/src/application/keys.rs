@@ -454,6 +454,25 @@ impl AccountKeys {
             .map_err(|_| AccountKeyProblem::AuditUnavailable)
     }
 
+    pub(super) async fn records_refusal(
+        &self,
+        session: Session,
+        initiator: Initiator,
+        action: Action,
+        cause: &'static str,
+    ) -> Result<(), AccountKeyProblem> {
+        let record = AuditRecord {
+            operation_id: new_id(&*self.world.entropy, "operation_")?,
+            account: session.account,
+            device: session.device,
+            initiator,
+            action,
+            outcome: Outcome::Failed { cause },
+        };
+        let recorded = self.world.audit.record(&record).await;
+        recorded.map_err(|_| AccountKeyProblem::AuditUnavailable)
+    }
+
     pub(super) async fn audited<Value>(
         &self,
         line: &Line,

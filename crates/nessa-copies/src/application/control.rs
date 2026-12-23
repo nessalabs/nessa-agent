@@ -191,6 +191,9 @@ impl Copies {
         let pass = self.publisher.pass()?;
         let signed_in = self.ports.signed_in().await?;
         let signed_in = signed_in.ok_or(ChangeProblem::NotConnected)?;
+        if !by.may_ask_for(&signed_in.account) {
+            return Err(ChangeProblem::NotConnected);
+        }
         *account = Some(signed_in.account.clone());
         let request = remembered_as(request)?;
         let wish = LeaveOut {

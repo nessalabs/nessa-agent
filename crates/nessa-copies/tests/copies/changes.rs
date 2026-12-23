@@ -374,6 +374,25 @@ async fn a_change_that_was_made_is_answered_when_the_status_cannot_be_read() {
 }
 
 #[tokio::test]
+async fn spec_copy_025_a_change_admitted_for_one_account_never_lands_in_another() {
+    let world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    let copies = world.copies();
+    let for_another = || nessa_copies::domain::ByPerson {
+        account: Some("another account".into()),
+        ..by()
+    };
+    assert!(copies.set(for_another(), "on", true).await.is_err());
+    assert_eq!(copies.status().await.unwrap().state, CopiesState::Off);
+    let left_out = copies.set_artifact(for_another(), "one", "a", false).await;
+    assert_eq!(left_out, Err(ChangeProblem::NotConnected));
+    copies.set(by(), "mine", true).await.unwrap();
+    assert!(copies.set(for_another(), "off", false).await.is_err());
+    settle(&copies).await;
+    assert_eq!(copies.status().await.unwrap().copied, 1);
+}
+
+#[tokio::test]
 async fn an_artifact_of_somebody_else_is_not_chosen_while_copies_are_on_for_another() {
     let world = World::new();
     world.source.write(PERSON, "a", vec![1]);
