@@ -25,7 +25,7 @@ use nessa_device_pairing::infrastructure::{
     RecordCarrier,
 };
 use nessa_protocol::pairing::wire::RecordCarrierOpen;
-use nessa_protocol::product::generated::product_event;
+
 use nessa_protocol::product::handshake::accepted_termination;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use std::{
@@ -287,7 +287,13 @@ fn termination_frame(reason: &str) -> Option<Vec<u8>> {
     let payload = serde_json::from_str(reason).ok()?;
     let termination = accepted_termination(&payload)?;
     let text = OutgoingMessage::Event(
-        EventFrame::push(product_event::SESSION_TERMINATED, &termination, 0, 0).ok()?,
+        EventFrame::push(
+            nessa_product_values::events::SESSION_TERMINATED,
+            &termination,
+            0,
+            0,
+        )
+        .ok()?,
     )
     .to_wire_text()
     .ok()?;
@@ -297,8 +303,8 @@ fn termination_frame(reason: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::termination_frame;
-    use nessa_protocol::product::generated::SessionTermination;
-    use nessa_protocol::product_contract::generated::SessionCloseReason;
+    use nessa_product_values::shapes::SessionCloseReason;
+    use nessa_product_values::shapes::SessionTermination;
     use nessa_protocol::protocol::OutgoingMessage;
 
     #[test]

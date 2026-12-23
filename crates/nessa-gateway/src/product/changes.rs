@@ -7,11 +7,11 @@ use super::{socket::success, state::ProductRouteState};
 use crate::conversation::application::{ChangesFailure, ConversationChanges, ConversationService};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_changes::application::{ChangesError, FileRequest, FileSide};
-use nessa_conversation::changes_wire;
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::shapes::{
     ChangeGuide, ChangesErrorCode, ChangesFileParams, ChangesGuideReadParams,
     ChangesGuideReadResult, ChangesGuideSetParams, ChangesGuideSetResult, ChangesReadParams,
 };
+use nessa_conversation::changes_wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use nessa_session_view::domain::ConversationId;
 use serde::de::DeserializeOwned;

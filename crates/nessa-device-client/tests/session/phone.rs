@@ -15,7 +15,7 @@ use nessa_client_core::retained::{
     ArtifactFreshness, ArtifactOpenError, ArtifactRequest, FetchFiles, FileStep,
 };
 use nessa_local_storage::create_directory_beneath;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use std::fs;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 

@@ -1,7 +1,6 @@
 use super::{clone_observe_cursor, observe_room, rows_within_frame, success, ObserveRoom};
-use nessa_protocol::product::generated::{
-    ConversationObserveCursor, ConversationObserveResult, ConversationSummary,
-};
+use nessa_contract_sessions::shapes::{ConversationObserveCursor, ConversationObserveResult};
+use nessa_product_values::shapes::ConversationSummary;
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 
 const BUDGET: usize = MAX_PAYLOAD_BYTES as usize;

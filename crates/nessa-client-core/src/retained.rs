@@ -63,13 +63,16 @@ use crate::read_only_sync::infrastructure::gateway::{
 };
 use nessa_auth::adapters::pairing::{relay_key, NativeIdentity};
 use nessa_auth::application::ports::Clock as WallClock;
+use nessa_contract_people::shapes::GrantFollowed;
+use nessa_contract_sessions::limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS};
+use nessa_contract_sessions::shapes::RecordReadErrorCode;
+use nessa_contract_work::shapes::ArtifactReadParams;
+use nessa_product_values::limits::{
+    MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, PASSIVE_MIN_REQUEST_TIMEOUT_MS,
+};
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::pairing::socket::NATIVE_CONNECTION_CAPACITY;
-use nessa_protocol::product::generated::{
-    ArtifactReadParams, GrantFollowed, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
-    MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS, PASSIVE_MIN_REQUEST_TIMEOUT_MS,
-};
-use nessa_protocol::product_contract::generated::{ConversationErrorCode, RecordReadErrorCode};
 use nessa_protocol::product_contract::ConnectionOutcome;
 use nessa_protocol::relay::{host_port, RelayAddress, RelayRefusal, DIRECT_HEAD_START};
 use nessa_protocol::tunnel::{TunnelAddress, TunnelSecret};

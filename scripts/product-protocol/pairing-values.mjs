@@ -68,11 +68,3 @@ export function pairingValueSchema(values) {
   }
   return derived
 }
-
-export function pairingArrayOwner(node) {
-  const name = node["x-pairing-byte-array"]
-  if (name === undefined) return undefined
-  if (!Object.hasOwn(owners, name))
-    throw new Error(`Unknown pairing value owner: ${name}`)
-  return `nessa_auth::domain::pairing::${name}`
-}

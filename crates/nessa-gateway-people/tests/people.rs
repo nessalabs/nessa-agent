@@ -8,15 +8,15 @@ use nessa_auth::application::identity_verifier::{ExternalRole, MembershipSource}
 use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
 use nessa_auth::application::ports::{Clock, PortFuture};
 use nessa_auth::domain::{NormalizedEmail, OrganizationId, PersonName, PrincipalId};
+use nessa_contract_people::methods::{
+    PersonInvite, PersonInviteError, PersonInvites, PersonMembership, PersonRemove, PersonRename,
+    PersonRenameError, PersonRestore, PersonSetRole, PersonWithdrawInvite,
+};
+use nessa_contract_people::shapes::MembershipSource as WireSource;
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Handle, Refused};
 use nessa_gateway_people::{PeopleArea, Roster};
 use nessa_product_values::{ErrorCode, Method, SharedRefusal};
-use nessa_protocol::product::generated::{MembershipSource as WireSource, ProductMethod};
-use nessa_protocol::product::methods::{
-    PersonInvite, PersonInviteError, PersonInvites, PersonMembership, PersonRemove, PersonRename,
-    PersonRenameError, PersonRestore, PersonSetRole, PersonWithdrawInvite,
-};
 use serde_json::{json, Value};
 
 #[derive(Default)]
@@ -194,8 +194,7 @@ async fn each_change(area: &PeopleArea) -> [Option<(bool, &'static str)>; 5] {
 #[test]
 fn every_person_method_has_its_handler() {
     let routes = area(&Arc::default(), None).routes();
-    for method in ProductMethod::ALL {
-        let name = method.as_str();
+    for name in nessa_contract_people::methods::names::ALL {
         assert_eq!(routes.answers(name), name.starts_with("person."), "{name}");
     }
 }

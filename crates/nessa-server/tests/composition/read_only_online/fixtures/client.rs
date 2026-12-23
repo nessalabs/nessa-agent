@@ -5,14 +5,16 @@ use nessa_auth::adapters::pairing::{
 };
 use nessa_auth::application::pairing::ClientPendingStore;
 use nessa_client_core::composition;
+use nessa_product_values::{
+    limits::{PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION},
+    shapes::{
+        ProductClientMetadata, ProductSurface, ProductSurfaceKind, SessionAuthenticateParams,
+    },
+};
 use nessa_protocol::pairing::{
     encode_frame,
     wire::{encode_request as encode_envelope, NativePairingRequest},
     EnrollmentChannel, FrameReader, MAX_PROTECTED_REQUEST_BYTES, MAX_PROTECTED_RESPONSE_BYTES,
-};
-use nessa_protocol::product::generated::{
-    ProductClientMetadata, ProductSurface, ProductSurfaceKind, SessionAuthenticateParams,
-    PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION,
 };
 use nessa_protocol::product::passive_read::encode_request;
 use serde::Serialize;

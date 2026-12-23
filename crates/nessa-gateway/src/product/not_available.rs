@@ -1,5 +1,5 @@
 use super::refusals::nothing_done;
-use nessa_protocol::product::generated::ProductMethod;
+use crate::product::method_list::ProductMethod;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 pub(super) fn refuse(
@@ -7,8 +7,7 @@ pub(super) fn refuse(
     invalid_request: &'static str,
     not_available_yet: &'static str,
 ) -> OutgoingMessage {
-    let read = ProductMethod::parse(&frame.method)
-        .is_some_and(|method| method.decode_params(frame.params).is_ok());
+    let read = ProductMethod::parse(&frame.method).is_some_and(|method| method.takes(frame.params));
     nothing_done(
         &frame.id,
         if read {
