@@ -4352,6 +4352,34 @@ name = "nessa-browser-policy-core"
 version = "0.1.0"
 
 [[package]]
+name = "nessa-browser-session-store"
+version = "0.1.0"
+dependencies = [
+ "nessa-auth",
+ "nessa-browser-session-store",
+ "nessa-browser-sessions",
+ "nessa-local-storage",
+ "nessa-sql",
+ "nessa-telemetry",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "nessa-browser-sessions"
+version = "0.1.0"
+dependencies = [
+ "nessa-auth",
+ "nessa-types",
+ "sha2 0.10.9",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "nessa-builders"
 version = "0.1.0"
 dependencies = [
@@ -4916,6 +4944,8 @@ dependencies = [
  "nessa-aws-setup",
  "nessa-backup",
  "nessa-browser-contracts",
+ "nessa-browser-session-store",
+ "nessa-browser-sessions",
  "nessa-builders",
  "nessa-catalog",
  "nessa-changes",
@@ -5899,6 +5929,8 @@ dependencies = [
  "nessa-aws",
  "nessa-aws-setup",
  "nessa-backup",
+ "nessa-browser-session-store",
+ "nessa-browser-sessions",
  "nessa-builders",
  "nessa-catalog",
  "nessa-changes",

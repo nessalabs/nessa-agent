@@ -8,7 +8,6 @@
 //! Re-exported at `crate::core::RunError`.
 
 use super::ShutdownFailure;
-use crate::browser_session::adapters::JournalOpenError;
 #[cfg(test)]
 use crate::conversation::application::ConversationError;
 use crate::env::EnvironmentError;
@@ -232,22 +231,6 @@ impl RunError {
             | OpenError::Database(_)
             | OpenError::UnversionedSchema => {
                 Self::Agent(format!("{dataset} at {}: {cause}", path.display()))
-            }
-        }
-    }
-
-    /// The browser-session journal that did not open. A journal replay
-    /// refuses, or one that cannot record its startup sweep, is a
-    /// [`RunError::Dataset`]; one that could not be opened,
-    /// locked or synced stays `Authentication`, which is retried.
-    pub fn opening_browser_sessions(path: &Path, cause: JournalOpenError) -> Self {
-        match cause {
-            JournalOpenError::Open(error) => Self::opening(Dataset::BrowserSessions, path, error),
-            JournalOpenError::Unreadable { .. } | JournalOpenError::SweepRefused { .. } => {
-                Self::Dataset(DatasetRefusal::new(Dataset::BrowserSessions, path, cause))
-            }
-            JournalOpenError::Deposed | JournalOpenError::Unavailable => {
-                Self::Authentication(cause.to_string())
             }
         }
     }
@@ -646,68 +629,6 @@ mod tests {
         assert_eq!(
             super::super::restart::restart(&error),
             super::super::restart::Restart::Worthwhile
-        );
-    }
-
-    /// Rows G3/G4 of ADR 202 for the browser-session journal: what replay
-    /// refuses is the same file next time.
-    #[test]
-    fn a_browser_session_journal_replay_refuses_stops_the_gateway_for_good() {
-        let directory = crate::browser_session::adapters::journal_fixture::private_directory();
-        let path = directory.path().join("browser-sessions.sqlite3");
-        crate::browser_session::adapters::journal_fixture::write_journal(&path, "not a record\n")
-            .unwrap();
-        let journal = crate::browser_session::adapters::journal_fixture::journal(&path);
-        let Err(cause) = crate::browser_session::adapters::PersistentSessions::open(journal, 100)
-        else {
-            panic!("the journal opened");
-        };
-        let error = RunError::opening_browser_sessions(&path, cause);
-        assert!(
-            matches!(&error, RunError::Dataset(refusal)
-                if refusal.dataset() == Dataset::BrowserSessions),
-            "{error}"
-        );
-        assert_eq!(super::super::exit_code::reason(&error), "datasetRefused");
-        assert_eq!(
-            super::super::restart::restart(&error),
-            super::super::restart::Restart::Pointless
-        );
-        assert!(error.to_string().contains("line 1"), "{error}");
-        assert_eq!(
-            crate::browser_session::adapters::journal_fixture::journal_text(&path).unwrap(),
-            "not a record\n"
-        );
-    }
-
-    #[test]
-    fn a_browser_session_journal_held_by_a_newer_leader_is_still_retried() {
-        let directory = crate::browser_session::adapters::journal_fixture::private_directory();
-        let path = directory.path().join("browser-sessions.sqlite3");
-        drop(crate::browser_session::adapters::journal_fixture::journal(
-            &path,
-        ));
-        let at = |epoch| crate::browser_session::adapters::journal_fixture::opened_at(&path, epoch);
-        let _newer = at(2).unwrap();
-        let Err(cause) = at(1) else {
-            panic!("an older leader raised the fence");
-        };
-        let error = RunError::opening_browser_sessions(&path, cause);
-        assert!(matches!(error, RunError::Authentication(_)), "{error}");
-        assert_eq!(
-            super::super::restart::restart(&error),
-            super::super::restart::Restart::Worthwhile
-        );
-    }
-
-    #[test]
-    fn a_browser_session_journal_at_another_schema_version_stops_the_gateway_for_good() {
-        let cause = crate::browser_session::adapters::journal_fixture::schema_mismatch();
-        let error = RunError::opening_browser_sessions(Path::new("browser-sessions"), cause);
-        assert!(matches!(&error, RunError::Dataset(_)), "{error}");
-        assert_eq!(
-            super::super::restart::restart(&error),
-            super::super::restart::Restart::Pointless
         );
     }
 

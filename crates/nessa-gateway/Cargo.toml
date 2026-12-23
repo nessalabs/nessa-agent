@@ -89,6 +89,7 @@ zeroize = "=1.9.0"
 fs2 = "0.4"
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-gateway-endpoint = { path = "../nessa-gateway-endpoint" }
+nessa-browser-sessions = { path = "../nessa-browser-sessions" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-enterprise = { path = "../nessa-enterprise" }
 axum = { version = "0.8", features = ["ws"] }
@@ -140,6 +141,7 @@ workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9
 libc = "0.2"
 
 [dev-dependencies]
+nessa-browser-session-store = { path = "../nessa-browser-session-store", features = ["test-support"] }
 nessa-gateway-machines = { path = "../nessa-gateway-machines", features = ["test-support"] }
 nessa-keychain = { path = "../nessa-keychain" }
 nessa-mcp-client = { path = "../nessa-mcp-client" }

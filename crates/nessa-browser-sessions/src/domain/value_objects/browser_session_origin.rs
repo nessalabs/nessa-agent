@@ -45,7 +45,3 @@ impl BrowserSessionOrigin {
         &self.0
     }
 }
-
-#[cfg(test)]
-#[path = "../../../../tests/browser_session/browser_session_origin.rs"]
-mod tests;

@@ -134,6 +134,7 @@ mod team_relay;
 pub(crate) mod telemetry;
 
 mod agent;
+mod browser_sessions;
 mod catalog;
 
 // Where its consumers are: the provider's agent budgets and the conversation

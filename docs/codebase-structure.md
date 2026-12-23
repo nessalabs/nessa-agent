@@ -2106,14 +2106,15 @@ does not supply permission or open a listener.
 
 ## Browser sessions
 
-`crates/nessa-gateway/src/browser_session/` owns browser sign-in: `application/`
-coordinates current-origin admission and its asynchronous storage port,
-`domain/value_objects/` owns immutable authoritative session state, the exact
-structurally validated HTTP(S) origin, and the rolling idle lifetime used to
-validate every stored session, and `adapters/`
-implements the bounded session journal with filesystem work on the blocking pool
-(and memory test adapter), and `entrypoint/http.rs` translates cookies and requests.
-Tests under `tests/browser_session/` cover lifetime, persistence, and HTTP boundaries. Its module map
+Browser sign-in lives in three places. `crates/nessa-browser-sessions` is the use case:
+`application/` signs a browser in, reads and ends its session through the port
+`SessionStore`, asks the port `TrustedOrigins` whether an origin may hold one, and keeps
+the waiting login codes; `domain/value_objects/` owns the session state, its exact
+HTTP(S) origin and its rolling idle lifetime. `crates/nessa-browser-session-store` keeps
+the sessions and why each one changed in a bounded SQL journal, and in memory for tests.
+`crates/nessa-gateway/src/browser_session/entrypoint/http.rs` translates cookies and
+requests. `nessa-server` opens the journal, and
+`composition/browser_sessions.rs` says which refusals stop the gateway for good. The entrypoint's module map
 exports handlers and origin checks. Composition enables plain browser HTTP only
 for a dev/CI gateway bound to numeric loopback. Server
 composition chooses storage. The product socket retains mandatory authentication

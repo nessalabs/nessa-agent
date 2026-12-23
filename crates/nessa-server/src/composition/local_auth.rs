@@ -54,7 +54,6 @@ use crate::{
         application::{AgentCredentialKind, AgentCredentialSource, AgentProbe},
         infrastructure::{LaunchedAgentCredentials, LocalAgentCredentials, LocalAgentProbe},
     },
-    browser_session::adapters::PersistentSessions,
     composition::backup::CommittedInventory,
     conversation::application::{
         AgentBilling, AgentBillings, ConversationAccessPolicyEvaluator, ConversationService,
@@ -89,6 +88,7 @@ use nessa_auth::{
     },
     domain::{AudienceId, OrganizationId, Owner, OwnerRef, Resource, ResourceId},
 };
+use nessa_browser_session_store::PersistentSessions;
 #[cfg(unix)]
 use nessa_conversation_stores::infrastructure::NessaRecordWatches;
 #[cfg(unix)]
@@ -971,7 +971,7 @@ pub(super) async fn product_state(
             .sql(&super::leader::BROWSER_SESSIONS)
             .ok_or_else(|| RunError::Authentication("set NESSA_DATA_DIR or HOME".into()))?;
         PersistentSessions::open(journal.store, SystemClock.unix_seconds())
-            .map_err(|cause| RunError::opening_browser_sessions(&journal.place, cause))?
+            .map_err(|cause| super::browser_sessions::not_opened(&journal.place, cause))?
     }));
     product = product.with_store_incarnation(leader.store_incarnation());
     if let Some(owner) = catalogue_owner {

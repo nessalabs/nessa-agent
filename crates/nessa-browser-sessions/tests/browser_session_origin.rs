@@ -1,4 +1,4 @@
-use crate::browser_session::domain::value_objects::BrowserSessionOrigin;
+use nessa_browser_sessions::domain::value_objects::BrowserSessionOrigin;
 
 #[test]
 fn browser_session_origin_preserves_structurally_valid_http_origins() {

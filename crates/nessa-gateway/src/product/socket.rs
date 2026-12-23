@@ -1973,7 +1973,6 @@ mod tests {
     use super::standing::current_session_now;
     use super::writer::{send_queued, send_record_queued};
     use super::*;
-    use crate::browser_session::domain::value_objects::RemovalReason;
     use crate::conversation::application::ReviewBoard;
     use crate::conversation::application::ReviewNoticeAuditFailure;
     use crate::conversation::domain::Creation;
@@ -1988,6 +1987,7 @@ mod tests {
     use nessa_auth::application::ports::{CredentialEvidence, Decision};
     use nessa_auth::application::session::{AuthenticateSession, ResumeSession};
     use nessa_auth::domain::Action;
+    use nessa_browser_sessions::domain::value_objects::RemovalReason;
     use nessa_gateway_people::{
         BrowserLoginCodes, CredentialsArea, MintedCode, NotMinted, Withdrawn,
     };
@@ -2008,10 +2008,6 @@ mod tests {
         oneshot::channel().1
     }
 
-    use crate::browser_session::application::SessionStore;
-    use crate::browser_session::domain::value_objects::{
-        BrowserSessionOrigin, BrowserSessionState,
-    };
     use crate::conversation::application::{
         AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessSubject, CatalogueReadFuture,
         CatalogueReadOperation, CatalogueReadSource, ConversationAccessPolicyEvaluator,
@@ -2022,6 +2018,10 @@ mod tests {
         ShareGrantReceipt, ShareGrants,
     };
     use crate::conversation::domain::{Capabilities, Conversation, ToolPolicy};
+    use nessa_browser_sessions::application::SessionStore;
+    use nessa_browser_sessions::domain::value_objects::{
+        BrowserSessionOrigin, BrowserSessionState,
+    };
     use nessa_conversation_stores::infrastructure::{
         LocalConversationStore, MonotonicReviewNoticeClock, NessaRecordReadSource,
     };

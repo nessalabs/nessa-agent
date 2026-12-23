@@ -57,7 +57,3 @@ impl Lifetime {
         self.idle_expires_at
     }
 }
-
-#[cfg(test)]
-#[path = "../../../../tests/browser_session/lifetime.rs"]
-mod tests;

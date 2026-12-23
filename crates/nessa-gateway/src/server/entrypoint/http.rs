@@ -181,7 +181,7 @@ async fn browser_upgrade(
     let session = match (&state.browser.sessions, page.cookie(&headers)) {
         (Some(store), Some(id)) => match nessa_timer::clock::timeout(
             state.settings.handshake_timeout(),
-            crate::browser_session::application::ReadBrowserSession {
+            nessa_browser_sessions::application::ReadBrowserSession {
                 store: store.as_ref(),
             }
             .execute(id, state.clock.unix_seconds()),

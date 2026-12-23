@@ -440,6 +440,15 @@
         "nessa-types"
       ]
     },
+    "nessa-browser-sessions": {
+      "layer": "use cases",
+      "only": ["nessa-auth", "nessa-types"],
+      "beside": ["nessa-auth"]
+    },
+    "nessa-browser-session-store": {
+      "layer": "adapters",
+      "only": ["nessa-auth", "nessa-browser-sessions", "nessa-local-storage", "nessa-sql", "nessa-telemetry"]
+    },
     "nessa-machine-keys": {
       "layer": "adapters",
       "only": ["nessa-sql", "nessa-telemetry"]
@@ -457,6 +466,7 @@
       "layer": "adapters",
       "only": [
         "nessa-auth",
+        "nessa-browser-sessions",
         "nessa-contract-cloud",
         "nessa-contract-desk",
         "nessa-contract-machines",

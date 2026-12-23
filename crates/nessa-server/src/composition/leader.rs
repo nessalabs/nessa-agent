@@ -54,8 +54,8 @@ pub(crate) struct SqlStoreSpec {
 pub(crate) const BROWSER_SESSIONS: SqlStoreSpec = SqlStoreSpec {
     name: "browsersessions",
     file: "browser-sessions.sqlite3",
-    schema: nessa_gateway::browser_session::adapters::SCHEMA,
-    opening: |path, error| RunError::opening_browser_sessions(path, error.into()),
+    schema: nessa_browser_session_store::SCHEMA,
+    opening: |path, error| super::browser_sessions::not_opened(path, error.into()),
 };
 
 pub(crate) const SANDBOXES: SqlStoreSpec = SqlStoreSpec {
@@ -399,9 +399,9 @@ async fn stand_by_for(
 
 fn start_older_stores_again(namespace: &Path, auth: Option<&Path>) -> Result<(), RunError> {
     if let Some(auth) = auth {
-        if nessa_gateway::browser_session::adapters::retire_older_journal(auth).map_err(
-            |error| RunError::Authentication(format!("browser session journal: {error}")),
-        )? {
+        if nessa_browser_session_store::retire_older_journal(auth).map_err(|error| {
+            RunError::Authentication(format!("browser session journal: {error}"))
+        })? {
             tracing::warn!("browser sessions were from an older build; browsers sign in once");
         }
     }
