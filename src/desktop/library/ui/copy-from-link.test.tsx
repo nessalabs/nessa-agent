@@ -8,11 +8,14 @@ import {
 } from "../../cloud/adapters/in-memory/sample-cloud"
 import { standInWorld } from "../../cloud/testing/stand-in-world"
 import { CloudProvider } from "../../cloud/ui/cloud-sources"
+import type { ArtifactRef } from "../../cloud/model/artifact-ref"
 import type { PublishSource } from "../../publish"
 import { libraryStart, stepLibraryPlace, type LibraryPlace } from "../model/library-place"
 import type { Part } from "../model/library-where"
 import type { PageLink } from "../../publish/model/page"
-import { useCopyFromLink } from "./copy-from-link"
+import type { ArtifactVersion } from "../../workspace/model/artifacts"
+import { LibraryHost } from "../library-host"
+import { useCopyFromLink, useOpenCopy } from "./copy-from-link"
 
 const appUrl = "https://sprint-board-sam.nessa.page"
 const read: Part<PageLink> = new Map()
@@ -41,7 +44,7 @@ function Page({
 }: {
   place: LibraryPlace
   pages: Part<PageLink>
-  copied: () => void
+  copied: (artifact: ArtifactRef) => void
 }) {
   const places = {
     offered: true,
@@ -81,7 +84,7 @@ const show = (
   publish: PublishSource,
   place: LibraryPlace,
   pages: Part<PageLink>,
-  copied = () => {},
+  copied: (artifact: ArtifactRef) => void = () => {},
 ) =>
   act(async () =>
     root.render(
@@ -135,7 +138,77 @@ it("[LIBACT-009|test|copied-once] closes the box, tells the Library once and giv
   })
   await press("Make a copy")
   expect(copied).toHaveBeenCalledTimes(1)
+  expect(copied).toHaveBeenCalledWith({
+    gatewayId: "local",
+    artifactId: expect.any(String),
+  })
   expect(document.querySelector("output")?.textContent).toBe("artifacts any")
   expect(document.querySelector('input[aria-label="Link to the app"]')).toBeNull()
   expect(document.activeElement).toBe(button("New"))
+})
+
+function pending<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (error: Error) => void
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes
+    reject = no
+  })
+  return { promise, resolve, reject }
+}
+
+it("[LIBACT-009|test|copy-opens] opens the copy once it is read, unless the Library is left first", async () => {
+  const copy = { gatewayId: "local", artifactId: "copy-1" }
+  const version: ArtifactVersion = {
+    artifactId: "copy-1",
+    version: 1,
+    name: "sprint-board.html",
+    digest: "d1",
+    mimeType: "text/html",
+    size: 12,
+    author: { kind: "person", person: "sam" },
+    recordedAt: 1,
+  }
+  const openTab = vi.fn()
+  let answer = pending<ArtifactVersion>()
+  const newest = vi.fn(async () => ({
+    version: await answer.promise,
+    edits: [],
+    change: 1,
+    editable: true,
+  }))
+  const source = { newest }
+  function Opener() {
+    const open = useOpenCopy(source)
+    return <button onClick={() => open(copy)}>Open</button>
+  }
+  const library = (shown: boolean) =>
+    act(async () =>
+      root.render(
+        <LibraryHost.Provider
+          value={{ openTab, shown, opening: undefined, openingTaken: () => {} }}
+        >
+          <Opener />
+        </LibraryHost.Provider>,
+      ),
+    )
+
+  await library(true)
+  await press("Open")
+  expect(newest).toHaveBeenCalledWith(copy)
+  await act(async () => answer.resolve(version))
+  expect(openTab).toHaveBeenCalledTimes(1)
+  expect(openTab).toHaveBeenCalledWith({ ...version, gatewayId: "local" })
+
+  answer = pending()
+  await press("Open")
+  await library(false)
+  await library(true)
+  await act(async () => answer.resolve(version))
+  expect(openTab).toHaveBeenCalledTimes(1)
+
+  answer = pending()
+  await press("Open")
+  await act(async () => answer.reject(new Error("offline")))
+  expect(openTab).toHaveBeenCalledTimes(1)
 })
