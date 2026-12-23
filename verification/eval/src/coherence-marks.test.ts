@@ -207,3 +207,13 @@ test("icons of two widths line up on one centre, also beside a second column", (
   assert.equal(found.length, 1)
   assert.match(found[0] ?? "", /leading icon .* 4 px apart/)
 })
+
+test("an icon off its neighbour is found whatever wider tile shares the column", () => {
+  const icon = (left: number, right: number) => row({ left, top: 12, right, bottom: 42 })
+  const rows = [icon(20, 56), icon(30, 46), icon(33, 49)]
+  for (const each of [rows, rows.toReversed()]) {
+    const found = alignmentFindings(each)
+    assert.equal(found.length, 1)
+    assert.match(found[0] ?? "", /30 px .* 33 px: 3 px apart/)
+  }
+})

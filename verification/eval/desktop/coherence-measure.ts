@@ -103,18 +103,18 @@ function columnAlignment(rows: readonly MeasuredRow[]): readonly string[] {
     (row): row is MeasuredRow & { readonly mark: Box } => row.mark !== null,
   )
   const centre = ({ mark }: { readonly mark: Box }) => (mark.left + mark.right) / 2
-  const centred = marked.filter(
-    (row, at) =>
-      marked.findIndex((first) => Math.abs(centre(first) - centre(row)) <= EDGE_SAME) ===
-      at,
-  )
+  const at = (x: number) => marked.filter(({ mark }) => round(mark.left) === x)
+  const oneCentre = ({ left, right }: NearMiss) =>
+    at(left.x).every((a) =>
+      at(right.x).every((b) => Math.abs(centre(a) - centre(b)) <= EDGE_SAME),
+    )
   return [
     ...nearMisses(rows.map((row) => ({ x: row.label.left, text: row.text }))).map(
       say("the text"),
     ),
-    ...nearMisses(centred.map((row) => ({ x: row.mark.left, text: row.text }))).map(
-      say("the leading icon"),
-    ),
+    ...nearMisses(marked.map((row) => ({ x: row.mark.left, text: row.text })))
+      .filter((miss) => !oneCentre(miss))
+      .map(say("the leading icon")),
   ]
 }
 
