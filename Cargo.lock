@@ -4026,9 +4026,9 @@ dependencies = [
  "libc",
  "nessa-agent-core",
  "nessa-agent-domain",
+ "nessa-agent-engine",
  "nessa-local-storage",
  "nessa-session-store",
- "nessa-sync",
  "nessa-timer",
  "nessa-types",
  "rusqlite",
@@ -4195,6 +4195,7 @@ dependencies = [
  "nessa-images",
  "nessa-local-storage",
  "nessa-sync",
+ "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
  "serde",
@@ -4345,6 +4346,7 @@ dependencies = [
  "nessa-deployment",
  "nessa-local-storage",
  "nessa-sql",
+ "nessa-telemetry",
  "ring",
  "serde",
  "serde_json",
@@ -4744,6 +4746,7 @@ dependencies = [
  "nessa-peer-gateways",
  "nessa-protocol",
  "nessa-routing-core",
+ "nessa-telemetry",
  "nessa-timer",
  "serde",
  "serde_json",
@@ -4894,9 +4897,11 @@ dependencies = [
  "nessa-docs",
  "nessa-docs-core",
  "nessa-enterprise",
+ "nessa-gateway-desk",
  "nessa-gateway-endpoint",
  "nessa-gateway-follows",
  "nessa-gateway-frame",
+ "nessa-gateway-people",
  "nessa-gateway-work",
  "nessa-host-core",
  "nessa-hpke",
@@ -4928,8 +4933,6 @@ dependencies = [
  "nessa-types",
  "nessa-vault",
  "nessa-webhooks",
- "pty-runtime",
- "pty-runtime-infrastructure",
  "rcgen",
  "regex",
  "reqwest 0.13.4",
@@ -4943,7 +4946,6 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "sha2 0.10.9",
- "shepherd",
  "socket2",
  "subtle",
  "sysinfo",
@@ -4968,6 +4970,36 @@ dependencies = [
 [[package]]
 name = "nessa-gateway-desk"
 version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "fs2",
+ "hex",
+ "libc",
+ "nessa-client-core",
+ "nessa-conversation",
+ "nessa-host-core",
+ "nessa-login-shell",
+ "nessa-processes",
+ "nessa-ssh-forward",
+ "nessa-timer",
+ "nessa-types",
+ "pty-runtime",
+ "pty-runtime-infrastructure",
+ "reqwest 0.13.4",
+ "rustls",
+ "ruzstd",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "shepherd",
+ "subtle",
+ "tar",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
 
 [[package]]
 name = "nessa-gateway-endpoint"
@@ -5026,6 +5058,16 @@ version = "0.1.0"
 [[package]]
 name = "nessa-gateway-people"
 version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-auth",
+ "nessa-gateway-frame",
+ "nessa-product-values",
+ "nessa-protocol",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
 
 [[package]]
 name = "nessa-gateway-sessions"
@@ -5035,6 +5077,7 @@ dependencies = [
  "nessa-artifacts",
  "nessa-auth",
  "nessa-conversation",
+ "nessa-conversation-stores",
  "nessa-gateway-frame",
  "nessa-gateway-sessions",
  "nessa-product-values",
@@ -5075,6 +5118,7 @@ dependencies = [
  "nessa-local-storage",
  "nessa-sdk",
  "nessa-timer",
+ "nessa-vault",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5278,6 +5322,7 @@ dependencies = [
  "nessa-mcp-auth-core",
  "nessa-sdk",
  "nessa-sql",
+ "nessa-telemetry",
  "nessa-timer",
  "reqwest 0.13.4",
  "serde",
@@ -5370,6 +5415,7 @@ dependencies = [
  "nessa-local-storage",
  "nessa-protocol",
  "nessa-sync",
+ "nessa-telemetry",
  "nessa-timer",
  "serde",
  "serde_json",
@@ -5424,6 +5470,13 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-postgres",
+]
+
+[[package]]
+name = "nessa-processes"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
@@ -5661,6 +5714,7 @@ dependencies = [
  "nessa-gateway",
  "nessa-gateway-desk",
  "nessa-gateway-endpoint",
+ "nessa-gateway-frame",
  "nessa-gateway-machines",
  "nessa-gateway-people",
  "nessa-gateway-sessions",
@@ -5859,7 +5913,7 @@ dependencies = [
 name = "nessa-terminal-helper"
 version = "0.1.0"
 dependencies = [
- "nessa-gateway",
+ "nessa-gateway-desk",
 ]
 
 [[package]]

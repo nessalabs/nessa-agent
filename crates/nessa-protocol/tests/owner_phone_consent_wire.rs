@@ -17,23 +17,35 @@ fn consent(value: &Value) -> nessa_auth::domain::pairing::DisclosedConsent {
         _ => panic!("expected protected consent"),
     }
 }
+fn additional() -> Vec<&'static str> {
+    vec![
+        "artifacts.change",
+        "issues.change",
+        "issues.read",
+        "projects.read",
+        "sessions.change",
+        "sessions.read",
+        "server.read",
+    ]
+}
 #[test]
 fn owner_phone_wire_requires_all_canonical_actions_in_order() {
     let mut valid = frame("gateway-owner-conversation-read-write", "conversation.read");
-    valid["status"]["consent"]["additionalActions"] = json!(["conversation.write", "server.read"]);
+    valid["status"]["consent"]["additionalActions"] = json!(additional());
     let decoded = consent(&valid);
     assert_eq!(
         decoded
             .grants()
             .map(|g| g.action().as_str())
             .collect::<Vec<_>>(),
-        ["conversation.read", "conversation.write", "server.read"]
+        [vec!["conversation.read"], additional()].concat()
     );
     for changed in [
         json!([]),
-        json!(["conversation.write"]),
-        json!(["server.read", "conversation.write"]),
-        json!(["conversation.write", "server.read", "credential.manage"]),
+        json!(additional()[..6]),
+        json!(additional()[1..]),
+        json!(additional().into_iter().rev().collect::<Vec<_>>()),
+        json!([additional(), vec!["credential.manage"]].concat()),
     ] {
         let mut bad = valid.clone();
         bad["status"]["consent"]["additionalActions"] = changed;
@@ -47,7 +59,7 @@ fn owner_phone_wire_requires_all_canonical_actions_in_order() {
     assert!(decode_reply(&serde_json::to_vec(&omitted).unwrap()).is_err());
     let mut forged = valid.clone();
     forged["status"]["consent"]["additionalActions"] =
-        json!([{"action":"conversation.write","resource":"foreign"},"server.read"]);
+        json!([{"action":"sessions.change","resource":"foreign"},"server.read"]);
     assert!(decode_reply(&serde_json::to_vec(&forged).unwrap()).is_err());
 }
 #[test]
@@ -66,7 +78,7 @@ fn device_and_peer_wire_stay_single_action_and_never_accept_widening() {
             .unwrap()
             .contains("additionalActions"));
         let mut widened = valid;
-        widened["status"]["consent"]["additionalActions"] = json!(["conversation.write"]);
+        widened["status"]["consent"]["additionalActions"] = json!(["sessions.change"]);
         assert!(decode_reply(&serde_json::to_vec(&widened).unwrap()).is_err());
     }
 }
@@ -90,7 +102,7 @@ fn foreign_public_scope_never_correlates_as_the_original_full_consent() {
     )
     .unwrap();
     let mut valid = frame("gateway-owner-conversation-read-write", "conversation.read");
-    valid["status"]["consent"]["additionalActions"] = json!(["conversation.write", "server.read"]);
+    valid["status"]["consent"]["additionalActions"] = json!(additional());
     assert!(consent(&valid).verify_intent(&expected).is_ok());
     for field in ["resource", "organization", "audience"] {
         let mut foreign = valid.clone();

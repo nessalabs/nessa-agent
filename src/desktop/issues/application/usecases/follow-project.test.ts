@@ -84,7 +84,7 @@ function seeded(count = 3, project = "default") {
 }
 
 describe("following a project's issues", () => {
-  it("[BOARD-007|test|shows-a-change-once] goes live with every task, and shows a change made meanwhile", async () => {
+  it("[IFEED-014|test|shows-a-change-once] goes live with every task, and shows a change made meanwhile", async () => {
     const gateway = seeded(300)
     const { copy } = harness(gateway)
     await settle(1)
@@ -106,7 +106,7 @@ describe("following a project's issues", () => {
     expect(copy().phase).toBe("live")
   })
 
-  it("[BOARD-007|test|goes-on-after-a-cut] goes on where it was after a cut, without taking anything off screen", async () => {
+  it("[IFEED-014|test|goes-on-after-a-cut] goes on where it was after a cut, without taking anything off screen", async () => {
     const gateway = seeded(300)
     const { copy, store } = harness(gateway)
     await settle()
@@ -126,7 +126,7 @@ describe("following a project's issues", () => {
     expect(copy().held.iss_1?.title).toBe("Renamed while away")
   })
 
-  it("[BOARD-007|test|a-restored-store] replaces the copy when the store was restored, never painting empty", async () => {
+  it("[IFEED-014|test|a-restored-store] replaces the copy when the store was restored, never painting empty", async () => {
     const gateway = seeded(3)
     const { copy, store } = harness(gateway)
     await settle()
@@ -142,7 +142,7 @@ describe("following a project's issues", () => {
     expect(Math.min(...painted)).toBeGreaterThan(0)
   })
 
-  it("[BOARD-004|test|access-revoked] takes the board off screen when access is revoked, and does not reopen", async () => {
+  it("[IFEED-011|test|access-revoked] takes the board off screen when access is revoked, and does not reopen", async () => {
     const gateway = seeded(3)
     const { copy, store } = harness(gateway)
     await settle()
@@ -240,7 +240,7 @@ describe("following a project's issues", () => {
     expect(Object.keys(selectProjectCopy(state, "gw:box:default").held)).toHaveLength(5)
   })
 
-  it("[BOARD-008|test|asks-again-only-when-it-may-pass] does not follow again after a refusal for good, and does after one that may pass", async () => {
+  it("[IFEED-015|test|asks-again-only-when-it-may-pass] does not follow again after a refusal for good, and does after one that may pass", async () => {
     for (const [refusal, asked] of [
       [new NessaRpcError("invalid_request", "refused"), 1],
       [new NessaRpcError("follow_limit_reached", "refused"), 2],
@@ -261,7 +261,7 @@ describe("following a project's issues", () => {
     }
   })
 
-  it("[BOARD-003|test|says-why-it-waits] says that the store is unavailable while the gateway asks to come back", async () => {
+  it("[IFEED-010|test|says-why-it-waits] says that the store is unavailable while the gateway asks to come back", async () => {
     const gateway = seeded(2)
     const refusing = Object.create(gateway) as InMemoryIssues
     refusing.follow = async function* (_project, { onState }) {
@@ -460,7 +460,7 @@ describe("following a project's issues", () => {
     expect(Object.keys(copy().held)).toHaveLength(2)
   })
 
-  it("[BOARD-008|test|longer-waits] waits longer each time a follow fails, and starts over only after it stayed live", async () => {
+  it("[IFEED-015|test|longer-waits] waits longer each time a follow fails, and starts over only after it stayed live", async () => {
     const gateway = seeded(2)
     let clockNow = 1_700_000_000_000
     let fails = true
@@ -518,7 +518,7 @@ describe("following a project's issues", () => {
     expect([copy().phase, copy().held]).toEqual(["down", {}])
   })
 
-  it("[BOARD-007|test|followed-again] keeps an earlier copy on screen until the whole new one is there", async () => {
+  it("[IFEED-014|test|followed-again] keeps an earlier copy on screen until the whole new one is there", async () => {
     const gateway = seeded(3)
     const { copy, store, follower } = harness(gateway)
     await settle()
@@ -665,7 +665,7 @@ describe("an issue's sub-issue rows", () => {
     expect(copy().offBoard).toEqual({ [old.issueId]: true })
   })
 
-  it("[BOARD-009|test|a-cut-child-read] reads the sub-tasks again when the connection was lost on the way", async () => {
+  it("[IFEED-016|test|a-cut-child-read] reads the sub-tasks again when the connection was lost on the way", async () => {
     const { gateway, parent, old } = family()
     const { store, copy, follower } = harness(gateway)
     await settle()

@@ -373,10 +373,11 @@ function holders({ names, manifest, policy, policyActions, paired, secondChecks 
       add(`${today}: the policy never permits ${grant}`)
       continue
     }
-    const narrowed = rule.held !== permission.heldWith
+    const heldWith = permission.heldWith ?? row.permission
+    const narrowed = rule.held !== heldWith
     if (narrowed !== Object.hasOwn(names.narrowed, today))
       add(
-        `${today}: ${row.permission} comes with ${permission.heldWith}, ` +
+        `${today}: ${row.permission} comes with ${heldWith}, ` +
           `the method with ${rule.held}; narrowed must say so exactly then`,
       )
     if (narrowed) continue

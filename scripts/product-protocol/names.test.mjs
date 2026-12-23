@@ -232,9 +232,12 @@ test("[NAMES-004|test|no-wider-holder] a permission stands for one decision of t
   finds(({ names }) => {
     names.narrowed["conversation.send"] = "No reason."
   }, /conversation\.send: .*narrowed must/)
+  finds(({ manifest }) => {
+    manifest.methods["conversation.send"].grant = "issues.change"
+  }, /conversation\.send: sessions.change comes with sessions\.change, the method with issues\.change/)
   finds(({ policy }) => delete policy["page.share"], /never permits page\.share/)
   finds(({ names }) => {
-    names.secondChecks["page_builds.rs"]["conversation.write"] = "artifacts.burn"
+    names.secondChecks["page_builds.rs"]["artifacts.change"] = "artifacts.burn"
   }, /secondChecks page_builds\.rs: artifacts.burn/)
   finds(({ secondChecks }) => {
     secondChecks["issues.rs"] = { "owner.surface": true }

@@ -30,7 +30,7 @@ path = "src/backup_restore_main.rs"
 # Terminals in the gateway (docs/design/terminals.md). The helper that links
 # the pinned Ghostty library is a separate cargo invocation
 # (scripts/terminal/ghostty.sh).
-terminals = ["nessa-gateway/terminals"]
+terminals = ["nessa-gateway-desk/terminals"]
 eval = ["nessa-eval-control/active", "nessa-enterprise/eval"]
 
 [dependencies]
@@ -39,6 +39,7 @@ nessa-host-core = { path = "../nessa-host-core" }
 nessa-timer = { path = "../nessa-timer" }
 nessa-eval-control = { path = "../nessa-eval-control" }
 # The request path this crate composes and starts.
+nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-gateway-people = { path = "../nessa-gateway-people" }
 nessa-gateway-machines = { path = "../nessa-gateway-machines" }
 nessa-gateway-sessions = { path = "../nessa-gateway-sessions" }

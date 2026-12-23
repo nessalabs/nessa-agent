@@ -1,9 +1,9 @@
-use crate::{
-    secrets::{SecretStore, SecretUnavailable},
-    vault::application::{Migration, MigrationSnapshot},
-};
+use crate::vault::application::{Migration, MigrationSnapshot};
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
-use nessa_vault::domain::{EntryName, Failure, Secret};
+use nessa_vault::{
+    application::{SecretStore, SecretUnavailable},
+    domain::{EntryName, Failure, Secret},
+};
 use std::{
     fs::File,
     io::{Read, Write},

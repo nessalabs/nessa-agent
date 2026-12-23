@@ -196,7 +196,10 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
             connections.add_departure(Arc::downgrade(&departure));
             let watcher: Arc<dyn CloudConnectionWatcher> = directory.clone();
             connections.add_watcher(Arc::downgrade(&watcher));
-            tokio::spawn(NessaCloudDirectory::run(Arc::downgrade(&directory)));
+            tokio::spawn(nessa_telemetry::background(
+                "cloud_directory",
+                NessaCloudDirectory::run(Arc::downgrade(&directory)),
+            ));
             Some(directory)
         }
         Err(_) => {

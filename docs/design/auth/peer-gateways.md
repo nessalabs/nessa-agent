@@ -78,9 +78,9 @@ handed a peer's code does not become a gateway principal.
   lets a gateway hold `conversation.read` and, since slice I,
   `environment.serve`, and nothing else; `hold.person` lets a person, agent
   or integration hold `server.read`, `credential.manage`, `conversation.read`
-  and `conversation.write`, never `environment.serve`. A
+  and the permissions of a person's own work, never `environment.serve`. A
   grant no permit lists is refused, so a gateway can never hold
-  `conversation.write` (admitting commands into a conversation and answering
+  `sessions.change` (admitting commands into a conversation and answering
   its approvals) or `credential.manage` (holding credentials and pairing,
   which also admits every grant-management method). Those are the
   conversation authority's, and the gateway that owns a conversation keeps
@@ -135,7 +135,7 @@ peer's receiver, and every read the peer makes asks that receiver's grants:
   conversations it cannot read. (The socket's catalogue watch, which was
   refused to a peer for that reason, was removed in #257.)
 - **The socket's `conversation.read`, `.list`, `.observe` and subscriptions**
-  need `conversation.write`, which a gateway principal can never hold, so the
+  need `sessions.read`, which a gateway principal can never hold, so the
   policy refuses them. Behind that, `binding_of` makes a paired reader of a
   peer like a device: its read and view ask the access policy
   (`conversation.read`), and its lists are refused (`conversation.list`).
@@ -1077,7 +1077,7 @@ Each row has at least one test.
 | H1 | The owner creates a peer invitation; a peer claims it; the owner approves its key | Same enrollment and listener; the credential names `gateway:<key hex>`, kind `gateway`, an active member, holding only `conversation.read`, bound to that key; the record and the client's file keep the class | `owner_route_creates_a_peer_gateway_invitation`; `a_peer_enrollment_issues_a_gateway_principal_bound_to_its_key`; `an_enrollment_record_keeps_its_class`; `the_class_decides_which_principal_a_credential_names` |
 | H2 | A client given an invitation for the other kind of party, or a client that relabels the class | Refused `OtherEnrollee` at the first reply, no attempt charged, nothing saved, the invitation still open; a relabelled class does not complete the PAKE; the wire carries the class as sent | `a_client_refuses_an_invitation_for_another_kind_of_party`; `a_relabelled_enrollment_class_does_not_complete_the_pake`; `the_enrollment_class_is_carried_and_never_changes_in_transit` |
 | H3 | A paired peer authenticates and reads before anything is shared with it | `ready` as its own principal; its catalogue head is zero, so it has nothing to page; `conversation.list` is `forbidden` | `a_peer_gateway_pairs_as_its_own_principal_and_reads_nothing_ungranted` |
-| H4 | A gateway principal with `conversation.write` or `credential.manage`, an admin membership, a bearer credential, a credential naming another principal, or a peer record that lost its class | Refused on open and never written | `which_grants_each_kind_may_hold`; `a_gateway_principal_holds_only_what_pairing_issued_it` |
+| H4 | A gateway principal with a work permission or `credential.manage`, an admin membership, a bearer credential, a credential naming another principal, or a peer record that lost its class | Refused on open and never written | `which_grants_each_kind_may_hold`; `a_gateway_principal_holds_only_what_pairing_issued_it` |
 | H5 | The owner revokes a paired peer's credential | Its next connection is refused at `openProduct` | `a_revoked_peer_gateway_is_refused_its_next_connection` |
 | H6 | `credential.issue` for a principal of kind `gateway` | Refused `Conflict`, nothing written: no second way to make a peer. The registry refuses the reserved `gateway:` id and a kind that does not match its id before it asks; the policy's refusal (`credential.issue` has no permit for a gateway) is tested at the adapter | `a_gateway_principal_holds_only_what_pairing_issued_it`; `who_may_be_issued_a_credential_on_each_path` |
 | H7 | A gateway that pairs no peer | Every device enrollment, registry and client file reads and writes as before | the existing device pairing suites |

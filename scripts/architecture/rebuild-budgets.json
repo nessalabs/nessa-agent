@@ -51,8 +51,8 @@
   },
   {
     "edit": "a people handler",
-    "crate": "nessa-gateway",
-    "most": 233000,
+    "crate": "nessa-gateway-people",
+    "most": 43500,
     "goal": {
       "crate": "nessa-gateway-people",
       "most": 70000,
@@ -62,7 +62,7 @@
   {
     "edit": "a machines handler",
     "crate": "nessa-gateway",
-    "most": 233000,
+    "most": 213000,
     "goal": {
       "crate": "nessa-gateway-machines",
       "most": 70000,
@@ -101,7 +101,7 @@
   },
   {
     "edit": "a desk handler",
-    "crate": "nessa-gateway",
+    "crate": "nessa-gateway-desk",
     "most": 233000,
     "goal": {
       "crate": "nessa-gateway-desk",
@@ -112,7 +112,7 @@
   {
     "edit": "the gateway's socket",
     "crate": "nessa-gateway",
-    "most": 233000,
+    "most": 213000,
     "goal": {
       "crate": "nessa-gateway",
       "most": 115000,

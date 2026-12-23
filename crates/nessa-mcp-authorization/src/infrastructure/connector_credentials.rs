@@ -135,7 +135,7 @@ impl SqlConnectorCredentials {
             .await
             .map_err(|_| SqlError::Invalid("closed".into()))?;
         let store = self.store.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let _permit = permit;
             work(&store)
         })

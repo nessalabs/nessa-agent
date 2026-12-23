@@ -45,7 +45,7 @@ pub(super) fn store(
         }),
         Arc::new(crate::github_relay::infrastructure::VaultInboxKey::new(
             root.join("github-relay/inbox.sqlite"),
-            Arc::new(crate::secrets::VaultSecret::new(
+            Arc::new(nessa_vault::application::VaultSecret::new(
                 vault.clone(),
                 nessa_vault::domain::EntryName::new("github-inbox-key")
                     .expect("static vault entry"),

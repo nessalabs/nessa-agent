@@ -69,7 +69,7 @@ stateDiagram-v2
   that never existed. So there is no question of who may reach a transfer,
   and no policy decision to make or audit: the decisions that matter are
   the methods that make a transfer (the apps methods, admitted as
-  `credential.manage`, and `issue.slot`, admitted as `conversation.write`)
+  `credential.manage`, and `issue.slot`, admitted as `issues.change`)
   and the install, which is audited. Reading back a transfer the
   connection was answered is `conversation.read`.
 - **Whole or nothing.** Parts are taken in order; a part at any other

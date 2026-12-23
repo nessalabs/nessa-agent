@@ -1814,7 +1814,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/ProductGrant" },
           "minItems": 1,
-          "maxItems": 16,
+          "maxItems": 64,
           "description": "Requested action/resource restrictions; at least one is required."
         }
       },
@@ -15470,7 +15470,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/ProductGrant" },
           "minItems": 1,
-          "maxItems": 16,
+          "maxItems": 64,
           "description": "Complete canonical ordered action/resource set. No singular grant alias."
         }
       },
@@ -16388,7 +16388,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
-          "description": "The credential a claim of this code mints: server.read and conversation.write on this gateway, the same as nessa auth token issues."
+          "description": "The credential a claim of this code mints: server.read and every permission of a person's own work, on this gateway, the same as nessa auth token issues."
         },
         "expiresAt": {
           "type": "integer",
@@ -21791,7 +21791,7 @@
       "description": "The person's terminals on this gateway, oldest first. After this answer the connection is sent terminal.listed whenever the list changes.",
       "properties": {
         "terminals": {
-          "x-whole": "crates/nessa-gateway/src/terminal/model.rs#MAX_TERMINALS_PER_OWNER",
+          "x-whole": "crates/nessa-gateway-desk/src/terminal/model.rs#MAX_TERMINALS_PER_OWNER",
           "type": "array",
           "maxItems": 64,
           "items": { "$ref": "#/$defs/TerminalSummary" },

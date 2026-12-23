@@ -46,7 +46,7 @@ function storeWith(sharing: SharingSource | undefined) {
 
 const limits = { patterns: 16 }
 const choices: SharingChoices = {
-  targets: [{ credentialId: "sample-phone", issuedAt: 1, fullAccess: false }],
+  targets: [{ credentialId: "sample-phone", issuedAt: 1, access: "shared" }],
   limits,
 }
 

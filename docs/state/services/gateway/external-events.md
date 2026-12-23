@@ -84,7 +84,7 @@ how to sign an event. These are Nessa headers, not native GitHub or Linear heade
 
 The binding holds a session created through Nessa Auth. Every event and replay
 reads current credential and membership state, then asks the existing Cedar
-`conversation.write` action. A revoked binding or missing grant cannot replay an
+`sessions.change` action. A revoked binding or missing grant cannot replay an
 old success. Conversation ownership, deletion checks and tool permissions retain
 their existing owners. The payload is untrusted data in the queued user message.
 

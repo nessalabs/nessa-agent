@@ -22,26 +22,37 @@ when { principal.purposeOrganization != resource.organization };
 @id("owner-phone.current-linkage")
 permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"phone.context", resource is NessaPhone::Scope);
 
-// Current and future methods default deny. Coarse grants are separately asked
-// of Auth; these published action facts prevent stale classification permits.
-@id("owner-phone.chat-methods")
+@id("owner-phone.chat-reads")
 permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.request", resource is NessaPhone::Scope)
 when {
     context has method && context has publishedAction &&
-    context.publishedAction == "conversation.write" &&
-    ["conversation.create", "conversation.read", "conversation.list", "conversation.observe",
-     "conversation.send", "conversation.steer", "conversation.remove", "conversation.stop",
-     "conversation.receipt", "conversation.message", "conversation.messageStatus",
-     "conversation.answer", "conversation.permissionReview", "conversation.answerQuestion",
-     "conversation.questionReview", "conversation.cancel",
-     "conversation.close", "conversation.archive", "conversation.unarchive", "conversation.delete",
-     "conversation.rename", "conversation.reorder", "conversation.subscribe", "conversation.subscribeList",
+    context.publishedAction == "sessions.read" &&
+    ["conversation.read", "conversation.list", "conversation.observe",
+     "conversation.receipt", "conversation.messageStatus", "conversation.permissionReview",
+     "conversation.questionReview", "conversation.subscribe", "conversation.subscribeList",
      "conversation.subscribeEvents", "conversation.peek", "conversation.readEarlier",
-     "conversation.unsubscribe", "attachment.begin",
-     "attachment.write"].contains(context.method)
+     "conversation.unsubscribe"].contains(context.method)
 };
-// A live conversation is conversation.subscribe. The chat list is
-// conversation.subscribeList. The payloadless watch methods are not this purpose.
+
+@id("owner-phone.chat-changes")
+permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.request", resource is NessaPhone::Scope)
+when {
+    context has method && context has publishedAction &&
+    context.publishedAction == "sessions.change" &&
+    ["conversation.create", "conversation.send", "conversation.steer",
+     "conversation.remove", "conversation.stop", "conversation.message",
+     "conversation.answer", "conversation.answerQuestion", "conversation.cancel",
+     "conversation.close", "conversation.archive", "conversation.unarchive",
+     "conversation.delete", "conversation.rename", "conversation.reorder"].contains(context.method)
+};
+
+@id("owner-phone.uploads")
+permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.request", resource is NessaPhone::Scope)
+when {
+    context has method && context has publishedAction &&
+    context.publishedAction == "artifacts.change" &&
+    ["attachment.begin", "attachment.write"].contains(context.method)
+};
 
 // The phone's sidebar lists the owner's channels. Listing reads only the
 // catalogue; making a channel names a folder on the owner's machine, which
@@ -50,16 +61,24 @@ when {
 permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.request", resource is NessaPhone::Scope)
 when {
     context has method && context has publishedAction &&
-    context.publishedAction == "conversation.write" && context.method == "channel.list"
+    context.publishedAction == "projects.read" && context.method == "channel.list"
 };
 
-@id("owner-phone.tasks")
+@id("owner-phone.task-reads")
 permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.request", resource is NessaPhone::Scope)
 when {
     context has method && context has publishedAction &&
-    context.publishedAction == "conversation.write" &&
-    ["issue.follow", "issue.children", "issue.read", "issue.create",
-     "issue.setStatus", "issue.handOff", "issue.update", "issue.comment"].contains(context.method)
+    context.publishedAction == "issues.read" &&
+    ["issue.follow", "issue.children", "issue.read"].contains(context.method)
+};
+
+@id("owner-phone.task-changes")
+permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.request", resource is NessaPhone::Scope)
+when {
+    context has method && context has publishedAction &&
+    context.publishedAction == "issues.change" &&
+    ["issue.create", "issue.setStatus", "issue.handOff",
+     "issue.update", "issue.comment"].contains(context.method)
 };
 
 @id("owner-phone.native-read-methods")

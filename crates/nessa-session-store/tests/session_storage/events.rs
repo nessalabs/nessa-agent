@@ -4,9 +4,9 @@ use nessa_agent_domain::agent_execution::sessions::{ExecutionSessionId, SessionI
 use nessa_agent_engine::agent_execution::sessions::{
     CommittedEventCursor, CommittedEventData, CommittedEventReader, EventRead, EventReadError,
     EventReadLimits, EventStart, ProviderContext, SessionChange, SessionSaveUnit, SessionStorage,
+    StreamIncarnation,
 };
 use nessa_session_store::{InMemoryStorage, RecordStorage};
-use nessa_sync::replication::domain::Id;
 
 async fn drain(
     reader: &mut dyn CommittedEventReader,
@@ -234,7 +234,7 @@ async fn unsupported_adapter_and_tokens_fail_without_provider_or_history_side_ef
     ));
     let cursor = CommittedEventCursor::new(
         session.clone(),
-        Id::new("actual-incarnation").unwrap(),
+        StreamIncarnation::new("actual-incarnation").unwrap(),
         12,
         Some(2),
     );

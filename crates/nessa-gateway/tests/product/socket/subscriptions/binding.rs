@@ -4,7 +4,9 @@ use nessa_auth::application::ports::{AccessReader, PortFuture};
 use nessa_issues::infrastructure::cedar::CedarIssuePolicyEvaluator;
 use std::path::PathBuf;
 
-const FULL: &[&str] = &["server.read", "credential.manage", "conversation.write"];
+fn full() -> Vec<&'static str> {
+    nessa_types::permissions::work_and(&["server.read", "credential.manage"])
+}
 
 fn binding() -> Value {
     json!({"binding":{"providerId":"qa-tracker","projectId":"default"}})
@@ -21,7 +23,7 @@ async fn setup(
 ) {
     let (root, probe) = registration(scenario, "organization", "principal");
     let (state, authority) = fixture(MembershipRole::Admin);
-    grants(&authority, FULL);
+    grants(&authority, &full());
     let private = root.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
     let (service, _) = issues_with_source(
@@ -112,7 +114,7 @@ async fn spec_provider_011_binding_owner() {
 async fn spec_provider_011_binding_denied() {
     for (project, actions) in [
         ("default", &["server.read", "credential.manage"][..]),
-        ("ch_aaaaaaaaaa", FULL),
+        ("ch_aaaaaaaaaa", &full()),
     ] {
         let (root, state, session, authority) = setup("read", project).await;
         grants(&authority, actions);
@@ -195,7 +197,7 @@ impl PolicyEvaluator for RevokeDuringCheck {
             && self.audit.is_dir()
             && matches!(decision, Decision::Allow)
         {
-            grants(&self.authority, &["server.read", "conversation.write"]);
+            grants(&self.authority, &nessa_types::permissions::work_and(&["server.read"]));
             self.authority.snapshot.lock().unwrap().revision += 1;
         }
         Ok(decision)
@@ -366,7 +368,7 @@ async fn spec_provider_012_stale_selection() {
         client.send("select", "issue.setSource", selection(0));
         started(&root).await;
         let expected = if revoke {
-            grants(&authority, &["server.read", "conversation.write"]);
+            grants(&authority, &nessa_types::permissions::work_and(&["server.read"]));
             "issue_not_permitted"
         } else {
             let mut writer = connect(state, &session);
@@ -425,8 +427,8 @@ async fn registry_change_before_selection_commit_prevents_the_write() {
         client.send("select", "issue.setSource", selection(0));
         started(&root).await;
         if regrant {
-            grants(&authority, &["server.read", "conversation.write"]);
-            grants(&authority, FULL);
+            grants(&authority, &nessa_types::permissions::work_and(&["server.read"]));
+            grants(&authority, &full());
             authority.snapshot.lock().unwrap().revision += 2;
         }
         fs::write(root.path().join("release"), "").unwrap();
@@ -434,7 +436,7 @@ async fn registry_change_before_selection_commit_prevents_the_write() {
             .await
             .unwrap();
         if !regrant {
-            grants(&authority, &["server.read", "conversation.write"]);
+            grants(&authority, &nessa_types::permissions::work_and(&["server.read"]));
         }
         resume.notify_one();
         assert_eq!(
@@ -527,7 +529,7 @@ async fn a_provider_must_be_released_under_fresh_authority_before_github_resolut
         writer.reply("release").await.0["error"]["code"],
         "issue_not_permitted"
     );
-    grants(&authority, FULL);
+    grants(&authority, &full());
     writer.send("again", "issue.setSource", release);
     timeout(EXPECTED, entered.notified()).await.unwrap();
     resume.notify_one();
@@ -565,7 +567,7 @@ async fn spec_provider_013_board_delivery() {
         client.send(mode, "issue.list", params.clone());
         if mode == "hold-read" {
             started(&root).await;
-            grants(&authority, &["server.read", "conversation.write"]);
+            grants(&authority, &nessa_types::permissions::work_and(&["server.read"]));
             fs::write(root.path().join("release"), "").unwrap();
         }
         let (reply, events) = client.reply(mode).await;
@@ -587,7 +589,7 @@ async fn revoked_after_visible_request_prevents_the_read() {
     fs::write(root.path().join("scenario"), "hold-visible").unwrap();
     client.send("list", "issue.list", params);
     started(&root).await;
-    grants(&authority, &["server.read", "conversation.write"]);
+    grants(&authority, &nessa_types::permissions::work_and(&["server.read"]));
     fs::write(root.path().join("release"), "").unwrap();
     assert_eq!(client.reply("list").await.0["ok"], false);
     assert!(!root.path().join("read-hold-visible").exists());
@@ -705,8 +707,8 @@ async fn spec_provider_014_picker_admission() {
     let (root, state, session, authority) = setup("board", "default").await;
     let mut client = connect(state, &session);
     for (id, actions, expected) in [
-        ("off", &["server.read", "conversation.write"][..], None),
-        ("on", FULL, Some("qa-tracker")),
+        ("off", &nessa_types::permissions::work_and(&["server.read"])[..], None),
+        ("on", &full(), Some("qa-tracker")),
     ] {
         grants(&authority, actions);
         client.send(id, "issue.readSource", json!({"projectId":"default"}));
@@ -959,12 +961,7 @@ async fn mounted_board_follows_complete_pages_without_exposing_checkpoint_data()
     let (root, state, session, authority) = setup("board", "default").await;
     grants(
         &authority,
-        &[
-            "server.read",
-            "credential.manage",
-            "conversation.read",
-            "conversation.write",
-        ],
+        &nessa_types::permissions::work_and(&["server.read", "credential.manage", "conversation.read"]),
     );
     let mut writer = connect(state.clone(), &session);
     let mut viewer = connect(state, &session);
@@ -1035,7 +1032,7 @@ async fn overlapping_board_reads_wait_for_the_slot_and_recheck_authority() {
         second.send("next", "issue.list", params);
         assert!(second.within(QUIET).await.is_none());
         if revoked {
-            grants(&authority, &["server.read", "conversation.write"]);
+            grants(&authority, &nessa_types::permissions::work_and(&["server.read"]));
         }
         fs::write(root.path().join("release"), "").unwrap();
         let (reply, _) = second.reply("next").await;

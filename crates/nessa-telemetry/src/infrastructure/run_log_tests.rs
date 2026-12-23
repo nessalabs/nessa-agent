@@ -278,6 +278,24 @@ async fn spec_devrun_002_a_spawned_task_belongs_to_the_run_it_was_given() {
     assert_ne!(Run::here().id(), Run::here().id());
 }
 
+#[tokio::test]
+async fn spec_devrun_002_work_in_the_background_gets_runs_with_its_name() {
+    let by = || Run::here().started_by().name();
+    assert_eq!(by(), "background");
+    let told = Told::new();
+    crate::background("copies", async {
+        assert_eq!(by(), "copies");
+        assert_ne!(Run::here().id(), Run::here().id());
+        assert_eq!(crate::blocking(by).await.unwrap(), "copies");
+        assert_eq!(crate::spawn(async move { by() }).await.unwrap(), "copies");
+        let asked = told.begin(asked());
+        asked
+            .carry(async { assert_eq!(by(), "page.publish") })
+            .await;
+    })
+    .await;
+}
+
 #[test]
 fn a_run_log_keeps_no_spans() {
     let told = Told::new();

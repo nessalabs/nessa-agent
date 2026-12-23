@@ -389,9 +389,9 @@
   },
   {
     "id": "N3",
-    "item": "OS keychain secrets (`github-sign-in`, `github-inbox-key`, `vault-device-key`, voice key, remote gateways) via `nessa-gateway::secrets::SecretStore`",
+    "item": "OS keychain secrets (`github-sign-in`, `github-inbox-key`, `vault-device-key`, voice key, remote gateways) via `nessa_vault::application::SecretStore`",
     "sites": [
-      "crates/nessa-gateway/src/secrets/mod.rs",
+      "crates/nessa-vault/src/application/named_secret.rs",
       "crates/nessa-server/src/composition/vault.rs",
       "crates/nessa-gateway/src/voice/application.rs"
     ],
@@ -436,7 +436,7 @@
     "id": "A22",
     "item": "Background-task shepherd, terminal hub `links`, PTYs, `workspace_windows`, unlocked vault session",
     "sites": [
-      "crates/nessa-gateway/src/terminal/hub.rs",
+      "crates/nessa-gateway-desk/src/terminal/hub.rs",
       "crates/nessa-conversation/src/application/workspace_windows.rs",
       "crates/nessa-server/src/composition/vault_session.rs"
     ],

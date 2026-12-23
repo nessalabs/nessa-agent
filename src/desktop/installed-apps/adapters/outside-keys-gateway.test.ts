@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest"
-import { credentialBounds } from "@nessa/client"
+import { credentialBounds, workPermissions } from "@nessa/client"
 import { outsideKeysGateway, type OutsideKeysClient } from "./outside-keys-gateway"
 
 function client(answer: object) {
@@ -31,7 +31,10 @@ it("issues an integration key on this gateway with the scope's grants", async ()
     grants: [
       { action: "server.read", resource: { organizationId: "org", id: "gw" } },
       { action: "conversation.read", resource: { organizationId: "org", id: "gw" } },
-      { action: "conversation.write", resource: { organizationId: "org", id: "gw" } },
+      ...workPermissions.map((action) => ({
+        action,
+        resource: { organizationId: "org", id: "gw" },
+      })),
     ],
   })
 })

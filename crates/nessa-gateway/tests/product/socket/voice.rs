@@ -2,7 +2,7 @@
 // shape-checked before anything is kept, `voice_not_configured` without
 // voice, and no answer ever holding the key (`docs/design/voice-chat.md`).
 use super::*;
-use crate::secrets::{SecretStore, SecretUnavailable};
+use nessa_vault::application::{SecretStore, SecretUnavailable};
 use crate::voice::application::{
     AuditUnavailable, MintFailure, ReadOutcome, RealtimeProvider, VoiceAudit,
     VoiceCaller, VoiceCalls, VoiceEvent, VoiceRecord,
@@ -111,7 +111,7 @@ async fn a_gateway_without_conversations_starts_no_call() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &["conversation.write"],
+        &nessa_types::permissions::work_and(&[]),
     );
     let state = state.with_voice(calls);
     let session = authenticate(&state).await;
@@ -130,7 +130,7 @@ async fn the_key_methods_need_credential_manage_and_a_call_conversation_write() 
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &["conversation.write"],
+        &nessa_types::permissions::work_and(&[]),
     );
     let session = authenticate(&state).await;
     let save = with("1", "voice.saveKey", json!({ "key": KEY }));
@@ -166,7 +166,7 @@ async fn a_saved_key_is_never_answered_and_shapes_are_checked_first() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &["credential.manage", "conversation.write"],
+        &nessa_types::permissions::work_and(&["credential.manage"]),
     );
     let state = with_chat(state.with_voice(calls));
     let session = authenticate(&state).await;
@@ -235,7 +235,7 @@ async fn a_paired_device_calls_only_about_a_chat_that_exists() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &["credential.manage", "conversation.write"],
+        &nessa_types::permissions::work_and(&["credential.manage"]),
     );
     let state = state.with_voice(calls).with_passive_read(
         Arc::new(RecordBinding),
@@ -267,7 +267,7 @@ async fn a_decision_read_needs_conversation_read_and_a_live_grant() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &["conversation.write"],
+        &nessa_types::permissions::work_and(&[]),
     );
     let session = authenticate(&state).await;
     let read = |id: &str, params: Value| with(id, "voice.read", params);
@@ -332,7 +332,7 @@ async fn a_decision_call_needs_the_conversation_service_to_read_its_ask() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &["credential.manage", "conversation.write"],
+        &nessa_types::permissions::work_and(&["credential.manage"]),
     );
     let state = with_chat(state.with_voice(calls));
     let session = authenticate(&state).await;
@@ -410,7 +410,7 @@ async fn a_held_read_the_chat_cannot_answer_is_recorded_and_one_unrecorded_is_no
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &["conversation.read", "conversation.write"],
+        &nessa_types::permissions::work_and(&["conversation.read"]),
     );
     let renewed = payload(
         dispatch(

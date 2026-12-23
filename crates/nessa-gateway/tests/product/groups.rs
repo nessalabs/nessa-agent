@@ -1,11 +1,11 @@
 //! `group.*` against a real registry: Cedar admits only an organization
 //! admin, the registry decides every rule, and each refusal reaches the wire
 //! as its own code.
-use super::super::socket::{
+use super::socket::{
     dispatch as socket_dispatch,
     route_fixture::{fixture, snapshot_with},
 };
-use super::*;
+use super::state::ProductRouteState;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
 use nessa_auth::application::credential_admin::{CredentialIssuePurpose, IssueCredentialRequest};
@@ -15,10 +15,16 @@ use nessa_auth::application::dto::{
 };
 use nessa_auth::application::group_admin::{GroupResources, OwnerWorkStores, WorkStore};
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
-use nessa_auth::application::session::AuthenticateSession;
+use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
 use nessa_auth::domain::{GroupRefusal, MembershipRole, MembershipStatus, Owner};
-use serde_json::Value;
+use nessa_gateway_people::{GroupsArea, WhoReaches};
+use nessa_protocol::product::generated::{
+    GroupListResult, GroupMemberView, GroupMembersResult, GroupView,
+};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
+use serde_json::{json, Value};
 use std::sync::Arc;
+use uuid::Uuid;
 
 fn grant(action: &str) -> CredentialGrantDto {
     CredentialGrantDto {
@@ -92,12 +98,12 @@ pub(crate) fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStor
     Arc::new(store)
 }
 
-pub(crate) async fn call(
+pub(crate) async fn asked(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     method: &str,
     params: Value,
-) -> Result<Value, (String, Option<Value>)> {
+) -> ResponseFrame {
     let frame = RequestFrame {
         kind: "req".into(),
         id: "group".into(),
@@ -107,6 +113,16 @@ pub(crate) async fn call(
     let OutgoingMessage::Response(response) = socket_dispatch(state, session, frame).await else {
         panic!("response expected")
     };
+    response
+}
+
+pub(crate) async fn call(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    method: &str,
+    params: Value,
+) -> Result<Value, (String, Option<Value>)> {
+    let response = asked(state, session, method, params).await;
     if response.ok {
         Ok(response.payload.unwrap())
     } else {
@@ -133,7 +149,35 @@ pub(crate) fn owning_nothing() -> OwnerWorkStores {
     }
 }
 
+struct Documents(Option<crate::live_docs::DocHub>);
+impl WhoReaches for Documents {
+    fn may_have_changed(&self) {
+        if let Some(documents) = &self.0 {
+            documents.ask_access_again();
+        }
+    }
+}
+
+pub(crate) fn with_groups_area(state: ProductRouteState) -> ProductRouteState {
+    let area = GroupsArea {
+        groups: state.accounts.groups.clone().unwrap(),
+        owned_work: owning_nothing(),
+        people: state.accounts.people.clone().unwrap(),
+        clock: state.clock.clone(),
+        reaches: Arc::new(Documents(state.live_docs.clone())),
+    };
+    state.with_areas(area.routes())
+}
+
 pub(crate) async fn session(
+    role: MembershipRole,
+    store: Arc<LocalCredentialStore>,
+) -> (ProductRouteState, AuthenticatedSession) {
+    let (state, session) = session_without_areas(role, store).await;
+    (with_groups_area(state), session)
+}
+
+pub(crate) async fn session_without_areas(
     role: MembershipRole,
     store: Arc<LocalCredentialStore>,
 ) -> (ProductRouteState, AuthenticatedSession) {
@@ -141,10 +185,10 @@ pub(crate) async fn session(
     *authority.snapshot.lock().unwrap() = snapshot_with(
         role,
         MembershipStatus::Active,
-        &["server.read", "credential.manage", "conversation.write"],
+        &nessa_types::permissions::work_and(&["server.read", "credential.manage"]),
     );
     let state = state
-        .with_groups(store.clone(), owning_nothing(), store.clone())
+        .with_groups(store.clone(), store.clone())
         .with_people(store);
     let session = AuthenticateSession {
         policy: state.policy.as_ref(),
@@ -409,12 +453,12 @@ async fn every_share_change_holds_the_registry_admission_first() {
     let store = registry(&directory);
     let admission = Arc::new(CountedAdmission(Default::default()));
     let (state, authority) = fixture(MembershipRole::Admin);
-    *authority.snapshot.lock().unwrap() = super::super::socket::route_fixture::snapshot_with(
+    *authority.snapshot.lock().unwrap() = super::socket::route_fixture::snapshot_with(
         MembershipRole::Admin,
         nessa_auth::domain::MembershipStatus::Active,
-        &["conversation.write"],
+        &nessa_types::permissions::work_and(&[]),
     );
-    let state = state.with_groups(store, owning_nothing(), admission.clone());
+    let state = state.with_groups(store, admission.clone());
     let signed_in = AuthenticateSession {
         policy: state.policy.as_ref(),
         verifier: state.verifier.as_ref(),
@@ -464,7 +508,7 @@ async fn spec_livedoc_015_a_group_change_asks_again() {
     use nessa_docs::domain::{DocId, PersonId};
     use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
     let directory = tempfile::tempdir().unwrap();
-    let (state, session) = session(MembershipRole::Admin, registry(&directory)).await;
+    let (state, session) = session_without_areas(MembershipRole::Admin, registry(&directory)).await;
     let (doc, person) = (DocId::new("doc"), PersonId::new("principal"));
     let (versions, access) = (MemoryVersions::new(200), MemoryAccess::default());
     versions.publish(&doc, "plan");
@@ -477,7 +521,7 @@ async fn spec_livedoc_015_a_group_change_asks_again() {
         clock: Arc::new(ManualClock::default()),
         document_bytes: 1024,
     }));
-    let state = state.with_live_docs(DocHub::new(docs, None));
+    let state = with_groups_area(state.with_live_docs(DocHub::new(docs, None)));
     let (desk, mut signals) = state.live_docs.as_ref().unwrap().connect(DocOwner {
         organization: session.context().organization_id().clone(),
         principal: session.context().principal_id().clone(),

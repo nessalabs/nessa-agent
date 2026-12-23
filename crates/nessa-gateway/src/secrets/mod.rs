@@ -1,17 +1,3 @@
-use zeroize::Zeroizing;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SecretUnavailable {
-    Locked,
-    Unavailable,
-}
-
-/// One named secret. OS failures remain distinct from a missing entry.
-pub trait SecretStore: Send + Sync {
-    fn read(&self) -> Result<Option<Zeroizing<Vec<u8>>>, SecretUnavailable>;
-    fn write(&self, bytes: &[u8]) -> Result<(), SecretUnavailable>;
-    fn delete(&self) -> Result<(), SecretUnavailable>;
-}
 mod keychain;
 pub use keychain::KeychainSecret;
 
@@ -24,6 +10,3 @@ pub use macos::{
 
 #[cfg(target_os = "linux")]
 mod linux;
-
-mod vault;
-pub use vault::VaultSecret;

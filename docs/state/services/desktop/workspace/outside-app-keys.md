@@ -45,7 +45,7 @@ chats, never the person's.
 | Fact | Owner | Everyone else |
 | --- | --- | --- |
 | Each key: made, live, revoked | the gateway (`credential.issue`, `credential.list`, `credential.revoke`) | Settings lists it from `credential.list` |
-| What a key may do | its grants, fixed when it is made: `server.read` (check Nessa is running), or with `conversation.read` and `conversation.write` (start and read its own chats) | Cedar checks them on every call |
+| What a key may do | its grants, fixed when it is made: `server.read` (check Nessa is running), or with `conversation.read` and every permission of a person's own work (start and read its own chats) | Cedar checks them on every call |
 | Which credentials are outside keys | the principal id, `outside-app:<request id>:<name>` | Linked devices skips them whatever their grants |
 | The secret | the first answer to the issue request, only | Settings shows it once; Done forgets it |
 | The dialog | Settings' reducer (`keyDialog`), stamped with a version | an answer for an older version is dropped |

@@ -61,7 +61,7 @@ pub(super) async fn dispatch(
     };
     let by = session.context().principal_id().as_str().to_owned();
     let id = frame.id.clone();
-    let served = tokio::spawn(async move { serve(&desk, frame, by).await }).await;
+    let served = nessa_telemetry::spawn(async move { serve(&desk, frame, by).await }).await;
     match served {
         Ok(Ok(answered)) => answered,
         Ok(Err(Refused::Invalid)) => failure(&id, "invalid_request"),

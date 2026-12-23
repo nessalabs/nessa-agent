@@ -507,7 +507,7 @@ impl SubscriptionFixture {
             access_policy,
         );
         let (state, authority) = fixture(MembershipRole::Member);
-        grants(&authority, &["conversation.write", "server.read"]);
+        grants(&authority, &nessa_types::permissions::work_and(&["server.read"]));
         // A writer that may be held past a delivery timeout without the
         // socket giving up on the write first (rows S8, S10, S12).
         let settings = SessionSettings::new(
@@ -2335,10 +2335,6 @@ async fn a_paired_device_on_the_socket_sees_only_what_it_was_granted() {
     assert_eq!(fixture.listed().await.len(), 1);
 }
 
-/// A linked device holds `conversation.read`, the grant pairing mints, and
-/// not `conversation.write`. It follows a conversation that grant shares
-/// with it. An ungranted id is `conversation_not_found`. Its list
-/// subscription uses the same grant scope.
 #[tokio::test]
 async fn a_paired_reader_follows_a_granted_conversation_with_the_read_grant() {
     let fixture = SubscriptionFixture::new().await;
@@ -2424,7 +2420,7 @@ async fn a_paired_reader_reads_back_a_held_file_only_where_it_was_granted() {
     let fixture = SubscriptionFixture::new().await;
     grants(
         &fixture.authority,
-        &["conversation.read", "conversation.write", "server.read"],
+        &nessa_types::permissions::work_and(&["conversation.read", "server.read"]),
     );
     held.held.hold(
         "organization",
@@ -2689,12 +2685,7 @@ async fn share_refuses_what_the_owner_cannot_grant() {
     // must hold the read it is being shared (row I1).
     grants(
         &fixture.authority,
-        &[
-            "conversation.write",
-            "conversation.read",
-            "server.read",
-            "credential.manage",
-        ],
+        &nessa_types::permissions::work_and(&["conversation.read", "server.read", "credential.manage"]),
     );
     let share = |id: String, credential: &str| json!({"conversationId": id, "requestId": format!("share-{credential}"), "credentialId": credential, "capabilities": ["read"]});
     for credential in ["stranger", "gone", "nobody"] {
@@ -2792,12 +2783,7 @@ async fn a_peer_is_granted_comment_and_drive_and_the_journal_names_the_principal
         snapshot(MembershipRole::Admin, MembershipStatus::Active);
     grants(
         &fixture.authority,
-        &[
-            "conversation.write",
-            "conversation.read",
-            "server.read",
-            "credential.manage",
-        ],
+        &nessa_types::permissions::work_and(&["conversation.read", "server.read", "credential.manage"]),
     );
     {
         let mut targets = fixture.authority.target_principal.lock().unwrap();
@@ -2978,12 +2964,7 @@ async fn a_peer_comments_and_drives_under_its_grant() {
     .await
     .unwrap();
     let fixture = fixture
-        .signed_in_as_peer(&[
-            "conversation.read",
-            "server.read",
-            "conversation.write",
-            "credential.manage",
-        ])
+        .signed_in_as_peer(&nessa_types::permissions::work_and(&["conversation.read", "server.read", "credential.manage"]))
         .await;
     let note = fixture
         .call(
@@ -3198,12 +3179,7 @@ async fn share_answers_its_revision_and_refuses_a_stale_expected_one() {
         snapshot(MembershipRole::Admin, MembershipStatus::Active);
     grants(
         &fixture.authority,
-        &[
-            "conversation.write",
-            "conversation.read",
-            "server.read",
-            "credential.manage",
-        ],
+        &nessa_types::permissions::work_and(&["conversation.read", "server.read", "credential.manage"]),
     );
     let id = fixture.id.to_string();
     let listed = || async {
@@ -3472,12 +3448,6 @@ async fn a_drive_grant_drives_only_the_conversation_it_names() {
     assert_eq!(receipt["payload"]["found"], true, "{receipt}");
 }
 
-/// Row J12: a paired session is refused `forbidden` every other method whose
-/// grant is `conversation.write`, even holding that grant and whatever
-/// conversation it names, so a device can never act as its owner beyond
-/// what its share grants admit. The methods
-/// are every published one, not a list kept here. A Read or Comment grant
-/// drives nothing.
 #[tokio::test]
 async fn a_paired_session_writes_only_what_a_drive_grant_admits() {
     use crate::conversation::application::ShareGrantTransition;
@@ -3505,12 +3475,13 @@ async fn a_paired_session_writes_only_what_a_drive_grant_admits() {
         .await;
     grants(
         &fixture.authority,
-        &["conversation.write", "conversation.read", "server.read"],
+        &nessa_types::permissions::work_and(&["conversation.read", "server.read"]),
     );
     let others: Vec<&str> = PRODUCT_READY_METHODS
         .iter()
         .copied()
-        .filter(|method| action_for_method(method) == Some("conversation.write"))
+        .filter(|method| action_for_method(method)
+                .is_some_and(|action| nessa_types::permissions::WORK.contains(&action)))
         .filter(|method| {
             !DRIVE_COMMANDS.contains(method)
                 && !COMMENT_COMMANDS.contains(method)
@@ -3554,14 +3525,11 @@ async fn a_paired_session_writes_only_what_a_drive_grant_admits() {
             );
         }
     }
-    // A peer gateway, signed in as its own principal and holding Drive,
-    // drives that conversation. Delete, archive, and a model change stay
-    // forbidden, even when the credential also holds `conversation.write`.
     fixture
         .grant_to(ShareGrantTransition::Grant(drive_access()))
         .await;
     let fixture = fixture
-        .signed_in_as_peer(&["conversation.write", "conversation.read", "server.read"])
+        .signed_in_as_peer(&nessa_types::permissions::work_and(&["conversation.read", "server.read"]))
         .await;
     for method in DRIVE_COMMANDS {
         let answer = fixture
@@ -3599,7 +3567,7 @@ async fn a_peer_gateway_learns_no_more_from_a_refused_command_than_from_a_read()
         .grant_to(ShareGrantTransition::Grant(drive_access()))
         .await;
     let fixture = fixture
-        .signed_in_as_peer(&["conversation.write", "conversation.read", "server.read"])
+        .signed_in_as_peer(&nessa_types::permissions::work_and(&["conversation.read", "server.read"]))
         .await;
     let missing = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     let commands = DRIVE_COMMANDS
@@ -3651,7 +3619,7 @@ async fn a_paired_party_the_policy_cannot_decide_is_told_temporarily_unavailable
         .await;
     grants(
         &fixture.authority,
-        &["conversation.write", "conversation.read", "server.read"],
+        &nessa_types::permissions::work_and(&["conversation.read", "server.read"]),
     );
     let id = json!({"conversationId": fixture.id.to_string()});
     for (method, params) in [
@@ -3695,12 +3663,7 @@ async fn a_paired_device_shares_nothing_whatever_id_it_names() {
         snapshot(MembershipRole::Admin, MembershipStatus::Active);
     grants(
         &fixture.authority,
-        &[
-            "conversation.write",
-            "conversation.read",
-            "server.read",
-            "credential.manage",
-        ],
+        &nessa_types::permissions::work_and(&["conversation.read", "server.read", "credential.manage"]),
     );
     let missing = Uuid::new_v4().to_string();
     for id in [fixture.id.to_string(), missing] {
@@ -3750,12 +3713,7 @@ async fn a_share_the_policy_cannot_decide_is_unavailable() {
         snapshot(MembershipRole::Admin, MembershipStatus::Active);
     grants(
         &fixture.authority,
-        &[
-            "conversation.write",
-            "conversation.read",
-            "server.read",
-            "credential.manage",
-        ],
+        &nessa_types::permissions::work_and(&["conversation.read", "server.read", "credential.manage"]),
     );
     let answer = fixture
         .call(
@@ -3834,7 +3792,7 @@ async fn a_granted_device_is_told_its_conversation_was_deleted() {
         .await;
     grants(
         &fixture.authority,
-        &["conversation.read", "conversation.write", "server.read"],
+        &nessa_types::permissions::work_and(&["conversation.read", "server.read"]),
     );
     let deleted = owner_call(
         &fixture,
@@ -3966,7 +3924,7 @@ async fn a_turn_is_saved_with_who_started_it() {
     fixture.turn("again").await;
     grants(
         &fixture.authority,
-        &["conversation.write", "conversation.read", "server.read"],
+        &nessa_types::permissions::work_and(&["conversation.read", "server.read"]),
     );
     fixture.owner_turn("owner").await;
     let driver =
@@ -4233,9 +4191,6 @@ async fn a_comment_or_drive_grant_leaves_notes_on_the_conversation_it_names() {
             ("drive".to_owned(), grant(driven)),
         ]
     );
-    // A peer gateway, signed in as its own principal, leaves a note under
-    // the comment grant. The credential's `conversation.write` is not what
-    // admits it.
     fixture.grant_to(ShareGrantTransition::Grant(comment)).await;
     let commented = revision().await;
     let fixture = fixture
@@ -4396,7 +4351,7 @@ async fn an_author_past_its_note_rate_is_refused_and_another_is_not() {
     // Both the device and the owner's own session may write.
     grants(
         &fixture.authority,
-        &["conversation.read", "conversation.write", "server.read"],
+        &nessa_types::permissions::work_and(&["conversation.read", "server.read"]),
     );
     let device = fixture
         .call(
@@ -4536,12 +4491,7 @@ async fn sharing_fixture() -> SubscriptionFixture {
         snapshot(MembershipRole::Admin, MembershipStatus::Active);
     grants(
         &fixture.authority,
-        &[
-            "conversation.write",
-            "conversation.read",
-            "server.read",
-            "credential.manage",
-        ],
+        &nessa_types::permissions::work_and(&["conversation.read", "server.read", "credential.manage"]),
     );
     fixture
 }
@@ -4868,7 +4818,7 @@ async fn retained_stopping_publication_refuses_wire_and_subscription_until_clean
         let mut fixture = SubscriptionFixture::new().await;
         grants(
             &fixture.authority,
-            &["conversation.write", "conversation.read", "server.read"],
+            &nessa_types::permissions::work_and(&["conversation.read", "server.read"]),
         );
         fixture.session = authenticate(&fixture.state).await;
         let repository = Arc::new(MemoryRepository::default());
@@ -5166,7 +5116,7 @@ async fn a_grants_note_is_taken_while_it_holds_comment_and_retired_once_it_does_
         async move {
             grants(
                 &fixture.authority,
-                &["conversation.write", "conversation.read", "server.read"],
+                &nessa_types::permissions::work_and(&["conversation.read", "server.read"]),
             );
             fixture.owner_turn(execution).await;
             fixture.settled_read(settled).await;
@@ -5300,7 +5250,7 @@ async fn a_drive_turn_is_refused_where_its_tools_cannot_be_checked() {
         .await;
     grants(
         &fixture.authority,
-        &["conversation.write", "conversation.read", "server.read"],
+        &nessa_types::permissions::work_and(&["conversation.read", "server.read"]),
     );
     // A turn's view settles a moment before its agent is idle, and a mode
     // changes only while nothing runs: ask again, under a new request, while
@@ -5367,7 +5317,7 @@ async fn a_drive_turn_is_admitted_with_the_agents_hooks_on() {
         .await;
     grants(
         &fixture.authority,
-        &["conversation.write", "conversation.read", "server.read"],
+        &nessa_types::permissions::work_and(&["conversation.read", "server.read"]),
     );
     let turns = fixture.turns().await;
     fixture.turn("hooked").await;
@@ -5398,7 +5348,7 @@ async fn a_drivers_tool_call_is_checked_against_the_grants_policy() {
     let revision = fixture.metadata.grants(&fixture.id).await.unwrap().grants[0].policy_revision;
     grants(
         &fixture.authority,
-        &["conversation.write", "conversation.read", "server.read"],
+        &nessa_types::permissions::work_and(&["conversation.read", "server.read"]),
     );
     fixture
         .provider
@@ -5498,7 +5448,7 @@ async fn a_queued_drive_turn_is_sent_when_the_agents_hooks_are_allowed_meanwhile
         .await;
     grants(
         &fixture.authority,
-        &["conversation.write", "conversation.read", "server.read"],
+        &nessa_types::permissions::work_and(&["conversation.read", "server.read"]),
     );
     fixture
         .provider

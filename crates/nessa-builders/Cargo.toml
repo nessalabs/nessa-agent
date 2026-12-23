@@ -14,6 +14,7 @@ stand-in = []
 nessa-builders-core = { path = "../nessa-builders-core" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-sql = { path = "../nessa-sql" }
 async-trait = "0.1"
 ring = "=0.17.14"
@@ -23,6 +24,7 @@ tokio = { version = "1", features = ["rt", "sync"] }
 url = "2"
 
 [dev-dependencies]
+nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-builders = { path = ".", features = ["stand-in"] }
 nessa-deployment = { path = "../nessa-deployment" }
 tempfile = "3"

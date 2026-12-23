@@ -8,12 +8,7 @@ async fn spec_provider_010_board_isolation() {
     let (state, authority) = fixture(MembershipRole::Admin);
     grants(
         &authority,
-        &[
-            "server.read",
-            "credential.manage",
-            "conversation.read",
-            "conversation.write",
-        ],
+        &nessa_types::permissions::work_and(&["server.read", "credential.manage", "conversation.read"]),
     );
     let state = state
         .with_issues(board.service.clone())

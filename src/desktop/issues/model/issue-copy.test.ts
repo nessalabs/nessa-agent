@@ -48,7 +48,7 @@ function live(): ProjectCopy<Card, string> {
 }
 
 describe("issue copy rules", () => {
-  it("[BOARD-001|test|newest-wins] a higher change number wins, whatever brought it", () => {
+  it("[IFEED-008|test|newest-wins] a higher change number wins, whatever brought it", () => {
     let copy = changesArrived(live(), { feed, issues: [card("1", 12, "working")] })
     copy = detailOpened(copy, "1")
     copy = detailRead(copy, { feed, card: card("1", 6, "backlog"), data: "old" })
@@ -57,7 +57,7 @@ describe("issue copy rules", () => {
     expect(changesArrived(copy, { feed: 0, issues: [card("1", 13)] })).toBe(copy)
   })
 
-  it("[BOARD-002|test|first-copy-in-parts] shows a first copy as it comes, and is live only when it is whole", () => {
+  it("[IFEED-009|test|first-copy-in-parts] shows a first copy as it comes, and is live only when it is whole", () => {
     let copy = following(emptyCopy<Card, string>())
     copy = startArrived(copy, { feed, issues: [card("1", 4)] })
     expect(copy.phase).toBe("loading")
@@ -68,7 +68,7 @@ describe("issue copy rules", () => {
     expect(copy.phase).toBe("live")
   })
 
-  it("[BOARD-003|test|why-it-is-down] keeps why it went down until it is live again", () => {
+  it("[IFEED-010|test|why-it-is-down] keeps why it went down until it is live again", () => {
     let copy = following(emptyCopy<Card, string>())
     copy = feedDown(copy, { feed, code: "temporarily_unavailable" })
     expect(copy.phase).toBe("down")
@@ -81,7 +81,7 @@ describe("issue copy rules", () => {
     expect([copy.phase, copy.downBecause]).toEqual(["catchingUp", undefined])
   })
 
-  it("[BOARD-002|test|a-new-start-replaces-all] a new start replaces every card and reads open tasks again", () => {
+  it("[IFEED-009|test|a-new-start-replaces-all] a new start replaces every card and reads open tasks again", () => {
     let copy = detailRead(detailOpened(live(), "1"), {
       feed,
       card: card("1", 4),
@@ -94,7 +94,7 @@ describe("issue copy rules", () => {
     expect(copy.children["1"]).toEqual({ epoch: epoch + 1, phase: "want" })
   })
 
-  it("[BOARD-004|test|refused] refused drops the copy, and late answers stay dropped", () => {
+  it("[IFEED-011|test|refused] refused drops the copy, and late answers stay dropped", () => {
     let copy = detailOpened(live(), "1")
     copy = feedRefused(copy, { feed: 1, code: "issue_not_permitted" })
     expect(copy.phase).toBe("ended")
@@ -107,7 +107,7 @@ describe("issue copy rules", () => {
     expect(copy.feed).toBe(1)
   })
 
-  it("[BOARD-005|test|one-move-a-card] one pending move per card, settled by its own answer only", () => {
+  it("[IFEED-012|test|one-move-a-card] one pending move per card, settled by its own answer only", () => {
     let copy = moveSent(live(), { issueId: "1", requestId: "r1", to: "backlog" })
     expect(shownStatus(copy, copy.held["1"]!)).toBe("backlog")
     expect(canMove(copy, "1")).toBe(false)
@@ -130,7 +130,7 @@ describe("issue copy rules", () => {
     expect(moveSettled(copy, { issueId: "1", requestId: "r4" }).pending).toEqual({})
   })
 
-  it("[BOARD-003|test|moves-only-while-live] takes no moves unless it is live", () => {
+  it("[IFEED-010|test|moves-only-while-live] takes no moves unless it is live", () => {
     expect(canMove(live(), "1")).toBe(true)
     expect(canMove(feedDown(live(), { feed }), "1")).toBe(false)
     const again = following(live())
@@ -138,7 +138,7 @@ describe("issue copy rules", () => {
     expect(canMove(feedLive(again, { feed: again.feed }), "1")).toBe(true)
   })
 
-  it("[BOARD-006|test|open-task-follows-its-card] an open detail follows its card and keeps the newer of two reads", () => {
+  it("[IFEED-013|test|open-task-follows-its-card] an open detail follows its card and keeps the newer of two reads", () => {
     let copy = detailOpened(live(), "1")
     expect(detailNeedsRead(copy, "1")).toBe(4)
     copy = detailReadSent(copy, "1", 4)
@@ -152,7 +152,7 @@ describe("issue copy rules", () => {
     expect(detailNeedsRead(copy, "1")).toBeUndefined()
   })
 
-  it("[BOARD-006|test|a-late-failed-read] a read that failed on an earlier feed leaves the current one's request", () => {
+  it("[IFEED-013|test|a-late-failed-read] a read that failed on an earlier feed leaves the current one's request", () => {
     let copy = detailReadSent(detailOpened(live(), "1"), "1", 4)
     copy = detailReadFailed(copy, { feed: 0, issueId: "1" })
     expect(copy.details["1"]?.requested).toBe(4)
