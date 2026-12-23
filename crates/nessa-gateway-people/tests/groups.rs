@@ -12,17 +12,15 @@ use nessa_auth::domain::{
     Group, GroupChange, GroupId, GroupName, GroupRefusal, GroupStatus, MembershipId,
     OrganizationId, Owner, PersonName, PrincipalId,
 };
+use nessa_contract_people::methods::{
+    GroupAddMember, GroupCreate, GroupDelete, GroupList, GroupListError, GroupMembers,
+    GroupMembersError, GroupMove, GroupRemoveMember, GroupRename,
+};
+use nessa_contract_people::shapes::{GroupChangeResult, GroupListResult, GroupMembersResult};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Handle, Refused};
 use nessa_gateway_people::{GroupsArea, WhoReaches};
 use nessa_product_values::{ErrorCode, Method, SharedRefusal};
-use nessa_protocol::product::generated::{
-    product_method, GroupChangeResult, GroupListResult, GroupMembersResult, ProductMethod,
-};
-use nessa_protocol::product::methods::{
-    GroupAddMember, GroupCreate, GroupDelete, GroupList, GroupListError, GroupMembers,
-    GroupMembersError, GroupMove, GroupRemoveMember, GroupRename,
-};
 use serde_json::json;
 
 #[derive(Default)]
@@ -221,11 +219,10 @@ fn invalid<E>() -> Option<Refused<E>> {
 #[test]
 fn every_group_method_has_its_handler() {
     let routes = world(Names::default()).area.routes();
-    for method in ProductMethod::ALL {
-        let name = method.as_str();
+    for name in nessa_contract_people::methods::names::ALL {
         assert_eq!(routes.answers(name), name.starts_with("group."), "{name}");
     }
-    assert!(routes.answers(product_method::GROUP_LIST));
+    assert!(routes.answers(nessa_contract_people::methods::names::GROUP_LIST));
 }
 
 #[tokio::test]

@@ -14,7 +14,7 @@
 //! subscription's to keep, by withdrawing it.
 
 use super::super::event_sequence::EventSequence;
-use nessa_protocol::product::generated::{
+use nessa_product_values::limits::{
     MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_CONNECTION_LIST_SUBSCRIPTIONS,
 };
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};

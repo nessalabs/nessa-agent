@@ -1,4 +1,13 @@
 use async_trait::async_trait;
+use nessa_contract_people::methods::{
+    EnterpriseInvites, EnterpriseInvitesError, EnterprisePeople, EnterprisePeopleError,
+    EnterpriseStatus, EnterpriseStatusError,
+};
+use nessa_contract_people::shapes::{
+    EnterpriseInviteIssuer, EnterpriseInvitesResult, EnterpriseOpenInvite, EnterpriseOrganization,
+    EnterprisePeopleOrg, EnterprisePeopleParams, EnterprisePeoplePerson, EnterprisePeopleResult,
+    EnterpriseRole, EnterpriseStatusResult, EnterpriseViewAge,
+};
 use nessa_enterprise::application::{
     AdminPeopleAnswer, AdminPerson, MAX_ADMIN_PEOPLE_PAGE, MAX_ADMIN_PEOPLE_QUERY_BYTES,
 };
@@ -9,15 +18,6 @@ use nessa_enterprise::link::application::{
 };
 use nessa_gateway_frame::{fit, Caller, Handle, Refused};
 use nessa_product_values::{NoParams, SharedRefusal};
-use nessa_protocol::product::generated::{
-    EnterpriseInviteIssuer, EnterpriseInvitesResult, EnterpriseOpenInvite, EnterpriseOrganization,
-    EnterprisePeopleOrg, EnterprisePeopleParams, EnterprisePeoplePerson, EnterprisePeopleResult,
-    EnterpriseRole, EnterpriseStatusResult, EnterpriseViewAge,
-};
-use nessa_protocol::product::methods::{
-    EnterpriseInvites, EnterpriseInvitesError, EnterprisePeople, EnterprisePeopleError,
-    EnterpriseStatus, EnterpriseStatusError,
-};
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
 use super::refusals::RefusedByEnterprise;

@@ -7,14 +7,14 @@ use super::state::ProductRouteState;
 use nessa_auth::application::group_admin::GroupsView;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{GroupId, OrganizationId, OwnerRef};
+use nessa_contract_machines::shapes::{
+    BudgetScopeRef, UsageRow, UsageSummaryParams, UsageSummaryResult,
+};
 use nessa_conversation::application::{ConversationCreations, CreationCount};
 use nessa_issues::application::{IssueActivity, IssueStore};
 use nessa_issues::domain::Actor;
 use nessa_model_egress::application::{UsageGrouping, UsageQuery, UsageTotal, UsageWindow};
 use nessa_model_egress::domain::UtcDay;
-use nessa_protocol::product::generated::{
-    BudgetScopeRef, UsageRow, UsageSummaryParams, UsageSummaryResult,
-};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 pub const MAX_WINDOW_DAYS: u64 = 366;

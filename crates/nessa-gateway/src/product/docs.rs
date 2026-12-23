@@ -7,13 +7,14 @@ use super::{
 use crate::live_docs::{DocDesk, DocOwner, PIECE_BYTES};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_contract_cloud::shapes::{
+    DocChangeParams, DocChangeResult, DocDoneParams, DocDoneResult, DocErrorCode, DocJoinParams,
+    DocJoinResult, DocKeepParams, DocKeepResult, DocLeaveParams, DocPartParams, DocPartResult,
+    DocPersonKeyResult, DocPresenceParams,
+};
 use nessa_docs::application::{Piece, MAX_KEPT_NUMBERS};
 use nessa_docs::domain::DocRefusal;
-use nessa_protocol::product::generated::{
-    product_method, DocChangeParams, DocChangeResult, DocDoneParams, DocDoneResult, DocErrorCode,
-    DocJoinParams, DocJoinResult, DocKeepParams, DocKeepResult, DocLeaveParams, DocPartParams,
-    DocPartResult, DocPersonKeyResult, DocPresenceParams, EmptyResult,
-};
+use nessa_product_values::shapes::EmptyResult;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
@@ -78,14 +79,18 @@ pub(super) async fn dispatch(
         id, method, params, ..
     } = frame;
     let answer = match method.as_str() {
-        product_method::DOC_JOIN => answered(&id, join(desk, params).await),
-        product_method::DOC_KEEP => answered(&id, keep(desk, params).await),
-        product_method::DOC_PERSON_KEY => answered(&id, person_key(desk)),
-        product_method::DOC_PART => answered(&id, part(desk, params)),
-        product_method::DOC_CHANGE => answered(&id, change(desk, params).await),
-        product_method::DOC_PRESENCE => answered(&id, presence(desk, params).await),
-        product_method::DOC_DONE => answered(&id, done(desk, params).await),
-        product_method::DOC_LEAVE => answered(&id, leave(desk, params).await),
+        nessa_contract_cloud::methods::names::DOC_JOIN => answered(&id, join(desk, params).await),
+        nessa_contract_cloud::methods::names::DOC_KEEP => answered(&id, keep(desk, params).await),
+        nessa_contract_cloud::methods::names::DOC_PERSON_KEY => answered(&id, person_key(desk)),
+        nessa_contract_cloud::methods::names::DOC_PART => answered(&id, part(desk, params)),
+        nessa_contract_cloud::methods::names::DOC_CHANGE => {
+            answered(&id, change(desk, params).await)
+        }
+        nessa_contract_cloud::methods::names::DOC_PRESENCE => {
+            answered(&id, presence(desk, params).await)
+        }
+        nessa_contract_cloud::methods::names::DOC_DONE => answered(&id, done(desk, params).await),
+        nessa_contract_cloud::methods::names::DOC_LEAVE => answered(&id, leave(desk, params).await),
         _ => Err(DocErrorCode::InvalidRequest),
     };
     answer.unwrap_or_else(|code| failure(&id, code.as_str()))

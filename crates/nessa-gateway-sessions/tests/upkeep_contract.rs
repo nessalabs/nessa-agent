@@ -14,8 +14,8 @@ use nessa_conversation_stores::conversation_test_support::{
 use nessa_gateway_sessions::contract_tests::{upkeep_contract, Listed, UpkeepHarness};
 use nessa_gateway_sessions::stand_ins::{Chat, KeptUpkeep};
 use nessa_gateway_sessions::{ChatUpkeep, Failed, Opened, ServiceUpkeep};
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::Applied;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary,
     ConversationTitle,

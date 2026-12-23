@@ -6,16 +6,16 @@ use nessa_auth::application::org_link::{may_hold, HeldLink, LinkOrg, OrgLink as 
 use nessa_auth::application::org_offers::MAX_OFFERS_PER_SENDER;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::NoParams;
-use nessa_protocol::product::generated::{
+use nessa_contract_people::methods::{OrgGatewayProof, OrgLink, OrgLinkStatus, OrgUnlink};
+use nessa_contract_people::methods::{
+    OrgGatewayProofError, OrgLinkError, OrgLinkStatusError, OrgUnlinkError,
+};
+use nessa_contract_people::shapes::{
     OfferSubject, OrgGatewayProofParams, OrgGatewayProofResult, OrgLinkParams, OrgLinkStatusResult,
     OrgLinkView, OrgUnlinkResult,
 };
-use nessa_protocol::product::methods::{
-    OrgGatewayProof, OrgGatewayProofError, OrgLink, OrgLinkError, OrgLinkStatus,
-    OrgLinkStatusError, OrgUnlink, OrgUnlinkError,
-};
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::NoParams;
 
 use super::refusals::{may_not_hold, not_linked, statement};
 use super::{well_formed, LinkingArea, NotLinked};

@@ -15,10 +15,12 @@ use crate::conversation::domain::{
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::CredentialId;
-use nessa_protocol::product::generated::{
-    DirectoryCapability as Wire, DirectoryGrant, DirectoryGrantsParams, DirectoryGrantsResult,
-    DirectoryRevokeParams, DirectoryRevokeResult, DirectoryShareParams, DirectoryShareResult,
-    MAX_LISTED_DIRECTORY_GRANTS,
+use nessa_contract_people::{
+    limits::MAX_LISTED_DIRECTORY_GRANTS,
+    shapes::{
+        DirectoryCapability as Wire, DirectoryGrant, DirectoryGrantsParams, DirectoryGrantsResult,
+        DirectoryRevokeParams, DirectoryRevokeResult, DirectoryShareParams, DirectoryShareResult,
+    },
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::de::DeserializeOwned;

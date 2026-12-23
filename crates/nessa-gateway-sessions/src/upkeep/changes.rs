@@ -1,16 +1,16 @@
 use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
+use nessa_contract_sessions::methods::{
+    ConversationArchive, ConversationDelete, ConversationRename, ConversationUnarchive,
+};
+use nessa_contract_sessions::shapes::{
+    ConversationArchiveParams, ConversationDeleteParams, ConversationRenameParams,
+};
 use nessa_conversation::application::AccessAction;
 use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::shapes::ConversationMutationResult;
+use nessa_product_values::UnlistedCode;
 use nessa_product_values::{Applied, Method, SharedRefusal};
-use nessa_protocol::product::generated::{
-    ConversationArchiveParams, ConversationDeleteParams, ConversationMutationResult,
-    ConversationRenameParams,
-};
-use nessa_protocol::product::methods::{
-    ConversationArchive, ConversationDelete, ConversationRename, ConversationUnarchive,
-    UnlistedCode,
-};
 use nessa_session_view::domain::ConversationTitle;
 
 use super::{Failed, UpkeepArea};

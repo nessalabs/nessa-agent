@@ -41,7 +41,6 @@ const annotations = new Set([
   "x-maxGrants",
   "x-pageBytes",
   "x-default",
-  "x-rust-type",
   "x-whole",
   "x-continues",
   "x-pairing-byte-array",

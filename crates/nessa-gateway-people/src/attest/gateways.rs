@@ -1,15 +1,15 @@
 use async_trait::async_trait;
 use nessa_auth::application::org_offers::SealedStatement;
 use nessa_auth::domain::pairing::DeviceKey;
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::{NoParams, SharedRefusal};
-use nessa_protocol::product::generated::{
-    OrgAttestGatewayParams, OrgAttestSessionParams, OrgKeysResult, OrgStatementResult,
-};
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     OrgAttestGateway, OrgAttestGatewayError, OrgAttestSession, OrgAttestSessionError, OrgKeys,
     OrgKeysError,
 };
+use nessa_contract_people::shapes::{
+    OrgAttestGatewayParams, OrgAttestSessionParams, OrgKeysResult, OrgStatementResult,
+};
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::{NoParams, SharedRefusal};
 
 use super::{key, AttestArea};
 

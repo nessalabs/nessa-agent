@@ -38,7 +38,7 @@ rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", 
 time = { version = "0.3", optional = true }
 
 [dev-dependencies]
-nessa-protocol = { path = "../nessa-protocol" }
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring"] }
 time = "0.3"
 tokio = { version = "1", features = ["test-util"] }

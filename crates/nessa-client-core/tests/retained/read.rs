@@ -6,7 +6,7 @@ use nessa_protocol::relay::RelayFrame;
 
 #[test]
 fn connection_reasons_keep_their_retained_failure_and_status_policy() {
-    use nessa_protocol::product_contract::generated::SessionCloseReason;
+    use nessa_product_values::shapes::SessionCloseReason;
     for (reason, expected, status) in [
         (
             SessionCloseReason::HandshakeTimeout,
@@ -101,9 +101,9 @@ fn native_protocol_termination_during_records_ends_the_refresh() {
     use crate::read_only_sync::infrastructure::gateway::tests::session::{
         connect, peer, request, send,
     };
-    use nessa_protocol::product::generated::{product_event, product_method, SessionTermination};
+    use nessa_product_values::shapes::SessionCloseReason;
+    use nessa_product_values::shapes::SessionTermination;
     use nessa_protocol::product::passive_read::wire_scope;
-    use nessa_protocol::product_contract::generated::SessionCloseReason;
     use nessa_protocol::protocol::{EventFrame, OutgoingMessage, ResponseFrame};
     use serde_json::json;
 
@@ -140,7 +140,10 @@ fn native_protocol_termination_during_records_ends_the_refresh() {
         );
         let (endpoint, peer) = peer(move |socket| loop {
             let reading = request(socket);
-            if during_page && reading.method == product_method::CONVERSATION_RECORDS_HEAD {
+            if during_page
+                && reading.method
+                    == nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+            {
                 send(
                     socket,
                     OutgoingMessage::Response(
@@ -156,16 +159,16 @@ fn native_protocol_termination_during_records_ends_the_refresh() {
             assert_eq!(
                 reading.method,
                 if during_page {
-                    product_method::CONVERSATION_RECORDS_PAGE
+                    nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE
                 } else {
-                    product_method::CONVERSATION_RECORDS_HEAD
+                    nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
                 }
             );
             send(
                 socket,
                 OutgoingMessage::Event(
                     EventFrame::push(
-                        product_event::SESSION_TERMINATED,
+                        nessa_product_values::events::SESSION_TERMINATED,
                         &SessionTermination {
                             code: SessionCloseReason::ProtocolIncompatible,
                             retryable: false,
@@ -796,9 +799,9 @@ fn dial_gateway_says_a_bad_address_and_carries_the_relays_answer() {
 #[test]
 fn one_shot_exits_release_only_their_own_shared_stop_sockets() {
     use crate::read_only_sync::infrastructure::gateway::tests::session::{peer, send};
-    use nessa_protocol::product::generated::{product_event, product_method, SessionTermination};
+    use nessa_product_values::shapes::SessionCloseReason;
+    use nessa_product_values::shapes::SessionTermination;
     use nessa_protocol::product::passive_read::wire_scope;
-    use nessa_protocol::product_contract::generated::SessionCloseReason;
     use nessa_protocol::protocol::{EventFrame, OutgoingMessage, RequestFrame, ResponseFrame};
     use serde_json::json;
     struct Wall;
@@ -842,7 +845,10 @@ fn one_shot_exits_release_only_their_own_shared_stop_sockets() {
         let (endpoint, server) = peer(move |socket| {
             while let Some(text) = socket.read_text() {
                 let reading = RequestFrame::decode(&text).unwrap();
-                assert_eq!(reading.method, product_method::CONVERSATION_RECORDS_HEAD);
+                assert_eq!(
+                    reading.method,
+                    nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                );
                 if success {
                     send(
                         socket,
@@ -859,7 +865,7 @@ fn one_shot_exits_release_only_their_own_shared_stop_sockets() {
                         socket,
                         OutgoingMessage::Event(
                             EventFrame::push(
-                                product_event::SESSION_TERMINATED,
+                                nessa_product_values::events::SESSION_TERMINATED,
                                 &SessionTermination {
                                     code: SessionCloseReason::ProtocolIncompatible,
                                     retryable: false,
@@ -994,11 +1000,9 @@ async fn a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages(
 #[cfg(feature = "joined-record-pilot")]
 #[tokio::test]
 async fn a_catalogue_refresh_continues_only_when_the_record_refusal_keeps_its_connection() {
-    use nessa_protocol::product::generated::product_method;
-
     for method in [
-        product_method::CONVERSATION_RECORDS_HEAD,
-        product_method::CONVERSATION_RECORDS_PAGE,
+        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
+        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE,
     ] {
         for refusal in [
             RecordReadErrorCode::SourcePreparing,
@@ -1043,11 +1047,8 @@ async fn warm_focused_read(case: FocusedReadCase) {
         gateway::tests::session::{connect, peer, request, send, PeerSocket},
     };
     use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
-    use nessa_protocol::product::{
-        generated::product_method,
-        passive_read::wire_scope,
-        record_read::{decode_page_request, encode_page},
-    };
+    use nessa_product_codecs::record_read::{decode_page_request, encode_page};
+    use nessa_protocol::product::passive_read::wire_scope;
     use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
     use nessa_session_view::domain::{
         conversation_catalogue_schema, conversation_catalogue_stream,
@@ -1069,7 +1070,10 @@ async fn warm_focused_read(case: FocusedReadCase) {
 
     fn answer_record_head(socket: &mut PeerSocket, scope: &Scope, head: u64) {
         let ask = request(socket);
-        assert_eq!(ask.method, product_method::CONVERSATION_RECORDS_HEAD);
+        assert_eq!(
+            ask.method,
+            nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+        );
         respond(
             socket,
             &ask,
@@ -1079,7 +1083,10 @@ async fn warm_focused_read(case: FocusedReadCase) {
 
     fn answer_page(socket: &mut PeerSocket, after: u64, record: Record) {
         let ask = request(socket);
-        assert_eq!(ask.method, product_method::CONVERSATION_RECORDS_PAGE);
+        assert_eq!(
+            ask.method,
+            nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE
+        );
         let requested =
             decode_page_request(&serde_json::from_value(ask.params["request"].clone()).unwrap())
                 .unwrap();
@@ -1175,7 +1182,10 @@ async fn warm_focused_read(case: FocusedReadCase) {
     let catalogue_scope = catalogue.clone();
     let (endpoint, gateway) = peer(move |socket| {
         let first = request(socket);
-        assert_eq!(first.method, product_method::CONVERSATION_CATALOGUE_HEAD);
+        assert_eq!(
+            first.method,
+            nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_HEAD
+        );
         respond(
             socket,
             &first,
@@ -1183,7 +1193,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
         );
         match case {
             FocusedReadCase::Refused(method, error) => {
-                if method == product_method::CONVERSATION_RECORDS_PAGE {
+                if method == nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE {
                     answer_record_head(socket, &first_scope, head);
                 }
                 let failed = request(socket);
@@ -1207,7 +1217,10 @@ async fn warm_focused_read(case: FocusedReadCase) {
                     answer_page(socket, after, record);
                 }
                 let metadata = request(socket);
-                assert_eq!(metadata.method, product_method::CONVERSATION_CATALOGUE_HEAD);
+                assert_eq!(
+                    metadata.method,
+                    nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_HEAD
+                );
                 if budget_expired {
                     clock.0.store(5_000, Ordering::SeqCst);
                 }
@@ -1222,7 +1235,10 @@ async fn warm_focused_read(case: FocusedReadCase) {
         }
         for _ in 0..2 {
             let metadata = request(socket);
-            assert_eq!(metadata.method, product_method::CONVERSATION_CATALOGUE_HEAD);
+            assert_eq!(
+                metadata.method,
+                nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_HEAD
+            );
             respond(
                 socket,
                 &metadata,
@@ -1232,7 +1248,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
         let manifest = request(socket);
         assert_eq!(
             manifest.method,
-            product_method::CONVERSATION_CATALOGUE_MANIFEST
+            nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_MANIFEST
         );
         respond(
             socket,
@@ -1240,7 +1256,10 @@ async fn warm_focused_read(case: FocusedReadCase) {
             json!({"request": manifest.params["request"], "entries": [], "hasMore": false}),
         );
         let metadata = request(socket);
-        assert_eq!(metadata.method, product_method::CONVERSATION_CATALOGUE_HEAD);
+        assert_eq!(
+            metadata.method,
+            nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_HEAD
+        );
         respond(
             socket,
             &metadata,
@@ -1415,7 +1434,7 @@ fn spec_follow_028_a_start_past_what_may_wait_keeps_no_place() {
     use crate::read_only_sync::infrastructure::gateway::tests::session::{
         answer_grant_follow, peer, send_follow,
     };
-    use nessa_protocol::product::generated::product_event;
+
     use serde_json::json;
 
     let (endpoint, gateway) = peer(move |socket| {
@@ -1432,7 +1451,7 @@ fn spec_follow_028_a_start_past_what_may_wait_keeps_no_place() {
             if index == 0 {
                 frame["whole"] = json!(true);
             }
-            send_follow(socket, product_event::FOLLOWS_CHANGED, &frame);
+            send_follow(socket, nessa_contract_desk::events::FOLLOWS_CHANGED, &frame);
         }
         while socket.read_text().is_some() {}
     });

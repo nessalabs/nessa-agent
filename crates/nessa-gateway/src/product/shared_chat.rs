@@ -15,16 +15,15 @@ use nessa_client_core::retained::{
     EarlierMiss, PeerArtifact, ReadFailure, RetainedCache, RetainedCatalogueEntry,
     RetainedTranscript,
 };
+use nessa_contract_sessions::shapes::ConversationObserveCursor;
 use nessa_peer_gateways::infrastructure::{
     read_granted_artifact, PeerCommands, PeerEntry, PeerLiveRecordSelection, PeerPhase, PeerRecord,
     PeerRecords,
 };
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::{ConversationSummary, WorkOwner};
 use nessa_projection::{CommittedCursor, Projection};
 use nessa_protocol::clock::Clock as MonotonicClock;
-use nessa_protocol::product::generated::{
-    ConversationObserveCursor, ConversationSummary, WorkOwner,
-};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::{
     ConversationBound, ConversationCapabilities, ConversationEarlier, ConversationSelectionView,
@@ -1182,8 +1181,8 @@ mod tests {
     use nessa_auth::application::ports::Clock;
     use nessa_auth::application::session::AuthenticateSession;
     use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
+    use nessa_product_values::shapes::ConversationSummary;
     use nessa_projection::{CommittedCursor, Projection};
-    use nessa_protocol::product::generated::ConversationSummary;
     use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
     use nessa_session_view::domain::ConversationApprovalMode;
     use nessa_session_view::domain::ConversationId;
@@ -1993,7 +1992,7 @@ mod tests {
 
     #[test]
     fn a_shared_page_cursor_is_later_than_the_local_one_and_names_its_offset() {
-        use nessa_protocol::product::generated::ConversationObserveCursor;
+        use nessa_contract_sessions::shapes::ConversationObserveCursor;
         let local = ConversationObserveCursor {
             incarnation: "metadata".into(),
             boundary: "4".into(),

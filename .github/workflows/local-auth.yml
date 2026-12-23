@@ -355,19 +355,21 @@ jobs:
               'crates/nessa-gateway/src/product/app_tabs.rs',
               'crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/artifact_ask.rs',
               'crates/nessa-agent-domain/src/agent_execution/questions/value_objects/question.rs',
-              'crates/nessa-protocol/src/product_contract/generated.rs',
               'crates/nessa-product-values/src/generated.rs',
+              'crates/nessa-product-values/src/events.rs',
+              'crates/nessa-product-values/src/limits.rs',
+              'crates/nessa-product-values/src/shapes.rs',
+              'crates/nessa-gateway/src/product/method_list.rs',
               'crates/nessa-protocol/src/relay.rs',
               'crates/nessa-types/src/app_rights.rs',
+              'crates/nessa-types/src/permissions.rs',
               'src-tauri/src/vault/application/contract.rs',
           ]:
               destination = root / name
               destination.parent.mkdir(parents=True, exist_ok=True)
               shutil.copy2(name, destination)
-          product = root / 'crates/nessa-protocol/src/product'
-          product.mkdir(parents=True)
-          shutil.copy2('crates/nessa-protocol/src/product/generated.rs', product / 'generated.rs')
-          shutil.copy2('crates/nessa-protocol/src/product/methods.rs', product / 'methods.rs')
+          for contract in pathlib.Path('crates').glob('nessa-contract-*'):
+              shutil.copytree(contract / 'src', root / contract / 'src')
           # Every run loads the config and its setup files, this harness's included,
           # so copy each one and the local modules it imports.
           import re

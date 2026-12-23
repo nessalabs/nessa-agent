@@ -1,9 +1,9 @@
 use std::sync::OnceLock;
 
 use nessa_policy_table::{assert_scenario, check, Change, Decision, Row};
-use nessa_protocol::product::generated::action_for_method;
 use serde_json::{json, Value};
 
+use super::published_methods::{action_for_method, ready_methods};
 use super::{phone, CedarOwnerPhonePolicyEvaluator, POLICIES, SCHEMA};
 use crate::application::{OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyFacts};
 use crate::owner_phone_test_support::fixture;
@@ -393,9 +393,7 @@ fn spec_ophone_004_task_administration_refused() {
 
 #[test]
 fn every_task_method_is_either_permitted_or_refused_by_a_row() {
-    let mut published: Vec<&str> = nessa_protocol::product::generated::PRODUCT_READY_METHODS
-        .iter()
-        .copied()
+    let mut published: Vec<&str> = ready_methods()
         .filter(|name| name.starts_with("issue."))
         .collect();
     let mut rowed: Vec<&str> = TASK_METHODS

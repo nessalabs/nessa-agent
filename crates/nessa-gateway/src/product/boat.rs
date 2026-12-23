@@ -4,9 +4,9 @@ use super::socket::success;
 use super::{socket::failure, state::ProductRouteState};
 use nessa_auth::application::session::AuthenticatedSession;
 #[cfg(unix)]
-use nessa_gateway_machines::workspaces::domain::Failure;
+use nessa_contract_machines::shapes::BoatSaveParams;
 #[cfg(unix)]
-use nessa_protocol::product::generated::BoatSaveParams;
+use nessa_gateway_machines::workspaces::domain::Failure;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 pub(super) async fn dispatch(

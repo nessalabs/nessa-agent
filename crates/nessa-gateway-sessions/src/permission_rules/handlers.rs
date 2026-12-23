@@ -1,16 +1,17 @@
 use async_trait::async_trait;
-use nessa_conversation::application::{ListedPermissionRule, RulePrincipal};
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::methods::{
+    ConversationPermissionRules, ConversationRevokePermissionRule,
+};
+use nessa_contract_sessions::shapes::{
     ConversationPermissionRulesParams, ConversationPermissionRulesResult,
     ConversationRevokePermissionRuleParams, ConversationRevokePermissionRuleResult, PermissionRule,
     PermissionRuleEffect,
 };
-use nessa_protocol::product::methods::{
-    ConversationPermissionRules, ConversationRevokePermissionRule, UnlistedCode,
-};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_conversation::application::{ListedPermissionRule, RulePrincipal};
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::SharedRefusal;
+use nessa_product_values::UnlistedCode;
 
 use super::{PermissionRulesArea, RulesFailed};
 use crate::door::themselves;

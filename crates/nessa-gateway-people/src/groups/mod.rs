@@ -7,11 +7,11 @@ use std::sync::Arc;
 use nessa_auth::application::group_admin::{GroupAdmin, OwnerWorkStores};
 use nessa_auth::application::people_admin::PersonAdmin;
 use nessa_auth::application::ports::Clock;
-use nessa_gateway_frame::Routes;
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     GroupAddMember, GroupCreate, GroupDelete, GroupList, GroupMembers, GroupMove,
     GroupRemoveMember, GroupRename,
 };
+use nessa_gateway_frame::Routes;
 
 pub trait WhoReaches: Send + Sync {
     fn may_have_changed(&self);
