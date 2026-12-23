@@ -83,6 +83,7 @@ fn not_made(error: ConversationError, place: &Place) -> BuildersProblem {
         | ConversationError::Library(LibraryRefusal::FolderNotFound | LibraryRefusal::OtherOwner) => {
             no_place(place)
         }
+        ConversationError::InvalidInput => BuildersProblem::NotOneFile,
         error => not_saved(error),
     }
 }

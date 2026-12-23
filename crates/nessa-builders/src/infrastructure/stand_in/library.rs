@@ -28,6 +28,7 @@ struct Library {
     seen: BTreeMap<String, Mode>,
     before_add: Option<Vec<u8>>,
     refuse_filing: bool,
+    lost_place: bool,
     refuse_link: bool,
     is_closed: bool,
     unavailable: bool,
@@ -112,6 +113,10 @@ impl StandInShelf {
 
     pub fn edit_before_next_add(&self, bytes: &[u8]) {
         hold(&self.library).before_add = Some(bytes.to_vec());
+    }
+
+    pub fn lose_the_next_place(&self) {
+        hold(&self.library).lost_place = true;
     }
 
     pub fn refuse_next_filing(&self) {
@@ -246,6 +251,11 @@ impl Shelf for StandInShelf {
         let digest = digest_of(&file.bytes);
         if let Some(filed) = library.answered(request, &digest)? {
             return Ok(filed);
+        }
+        if std::mem::take(&mut library.lost_place) {
+            return Err(BuildersProblem::PlaceNotFound {
+                project: place.project.is_some(),
+            });
         }
         Ok(library.make(request, digest, place.clone(), file))
     }

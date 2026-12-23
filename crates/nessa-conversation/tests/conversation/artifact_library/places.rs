@@ -504,8 +504,17 @@ async fn spec_folder_009_a_file_made_outside_a_chat_follows_the_same_rules() {
         make(OWNER, "two", Place::Folder(mine)).await,
         Err(ConversationError::Library(LibraryRefusal::FolderNotFound))
     ));
-    let made = make(MATE, "two", Place::Folder(mine)).await.unwrap();
-    assert_eq!(library.place_of(made.id).await, Place::Folder(mine));
+    let filed = make(MATE, "two", Place::Folder(mine)).await.unwrap();
+    assert_eq!(library.place_of(filed.id).await, Place::Folder(mine));
+    let gone = LibraryChange::DeleteFolder { id: mine };
+    library.change(MATE, "drop it", gone).await.unwrap();
+    let again = make(MATE, "two", Place::Folder(mine)).await.unwrap();
+    assert_eq!(again.id, filed.id);
+    library.shared.mate_left.store(true, Ordering::SeqCst);
+    assert!(matches!(
+        make(MATE, "one", top_of(&project)).await,
+        Err(ConversationError::ArtifactNotFound)
+    ));
 }
 
 #[tokio::test]
