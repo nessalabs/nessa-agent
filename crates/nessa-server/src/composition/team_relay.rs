@@ -5,10 +5,11 @@ use crate::mcp_servers::infrastructure::TeamSlot;
 use nessa_mcp_authorization::application::team_connectors::ConnectorId;
 use nessa_mcp_authorization::application::team_owner::TeamConnectorOwner;
 use nessa_mcp_authorization::application::{AdmissionRefusal, AdmittedToken};
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::mcp::{
-    Bearer, McpError, McpOwner, McpServers, McpSession, RemoteAuthorization, RemoteMcpServer,
+use nessa_sdk::application::agent_execution::mcp_servers::{
+    Bearer, McpError, McpOwner, OpenMcpSession, RemoteAuthorization, RemoteMcpServer,
 };
+use nessa_sdk::domain::agent_execution::sessions::SessionId;
+use nessa_sdk::infrastructure::mcp::McpServers;
 use nessa_session_view::domain::ConversationId;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
@@ -94,7 +95,7 @@ impl TeamRelay for ServiceTeamRelay {
         _session: &SessionId,
         stand_in: &TeamStandIn,
         owner: McpOwner,
-    ) -> Result<McpSession, McpError> {
+    ) -> Result<Box<dyn OpenMcpSession>, McpError> {
         let credentials = self.owner.clone().ok_or(McpError::Unreachable)?;
         let remote =
             RemoteMcpServer::new(remote_id(stand_in), &stand_in.name, stand_in.url.as_str())?;
@@ -102,9 +103,11 @@ impl TeamRelay for ServiceTeamRelay {
             owner: credentials,
             stand_in: stand_in.clone(),
         });
-        self.servers
+        let session = self
+            .servers
             .open_remote_authorized(remote, owner, authorization)
-            .await
+            .await?;
+        Ok(Box::new(session))
     }
 }
 

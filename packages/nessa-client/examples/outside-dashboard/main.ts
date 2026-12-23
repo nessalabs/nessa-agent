@@ -2,10 +2,9 @@ import {
   ClientPlatform,
   ClientRole,
   ConnectionProfile,
-  NessaClient,
-  NessaClientConfig,
   Stage,
   SurfaceKind,
+  connect,
 } from "@nessa/client/node"
 import { Dashboard } from "./dashboard.js"
 
@@ -13,7 +12,7 @@ const tasks = ["write the report", "review the build", "plan the week"]
 
 const dashboard = new Dashboard(
   (credential) =>
-    NessaClient.connect({
+    connect({
       profile: ConnectionProfile.Product,
       stage: process.env.NESSA_STAGE === "prod" ? Stage.Prod : Stage.Dev,
       role: ClientRole.Surface,
@@ -24,7 +23,6 @@ const dashboard = new Dashboard(
         platform: ClientPlatform.Node,
       },
       auth: { credential },
-      config: new NessaClientConfig(),
     }),
   () => tasks.length,
 )

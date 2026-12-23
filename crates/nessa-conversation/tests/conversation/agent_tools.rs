@@ -518,11 +518,11 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new(source.to_string()).unwrap());
     let key = ConfigurationKey::new([9; 32]);
     let digest = built_in_digest(&key, tools.as_ref());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let relay = Arc::new(Relay::new(Arc::new(servers), grants.clone(), key).with_built_in(tools));
     let (mut client, serving) =
         McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
     let first_turns = |worker: String| {
@@ -744,11 +744,11 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new(source.to_string()).unwrap());
     let key = ConfigurationKey::new([9; 32]);
     let digest = built_in_digest(&key, tools.as_ref());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let relay = Arc::new(Relay::new(Arc::new(servers), grants.clone(), key).with_built_in(tools));
     let (mut client, serving) = McpClient::connect(
         relay.clone(),
         digest.clone(),
@@ -1435,11 +1435,11 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new(source.to_string()).unwrap());
     let key = ConfigurationKey::new([9; 32]);
     let digest = built_in_digest(&key, tools.as_ref());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let relay = Arc::new(Relay::new(Arc::new(servers), grants.clone(), key).with_built_in(tools));
     let (mut client, serving) =
         McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
     let created = client
@@ -1792,11 +1792,11 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new(source.to_string()).unwrap());
     let key = ConfigurationKey::new([9; 32]);
     let digest = built_in_digest(&key, tools.as_ref());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let relay = Arc::new(Relay::new(Arc::new(servers), grants.clone(), key).with_built_in(tools));
     let (mut client, serving) =
         McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
     let created = client
@@ -2089,11 +2089,11 @@ async fn a_relayed_message_reads_back_to_the_person_and_its_creator_closes_it() 
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new(source.to_string()).unwrap());
     let key = ConfigurationKey::new([9; 32]);
     let digest = built_in_digest(&key, tools.as_ref());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let relay = Arc::new(Relay::new(Arc::new(servers), grants.clone(), key).with_built_in(tools));
     let (mut client, serving) =
         McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
     let created = client
@@ -2250,11 +2250,11 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new(source.to_string()).unwrap());
     let key = ConfigurationKey::new([9; 32]);
     let digest = built_in_digest(&key, tools.as_ref());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let relay = Arc::new(Relay::new(Arc::new(servers), grants.clone(), key).with_built_in(tools));
     let (mut client, serving) =
         McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
     let asking = |question: &str| {
@@ -3289,11 +3289,11 @@ async fn an_access_request_is_nessas_card_with_the_agents_reason() {
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new(source.to_string()).unwrap());
     let key = ConfigurationKey::new([9; 32]);
     let digest = built_in_digest(&key, tools.as_ref());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let relay = Arc::new(Relay::new(Arc::new(servers), grants.clone(), key).with_built_in(tools));
     let (mut client, serving) =
         McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
     let listed_id = source.to_string();
@@ -4284,11 +4284,11 @@ async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stay
     ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new(source.to_string()).unwrap());
     let key = ConfigurationKey::new([9; 32]);
     let digest = built_in_digest(&key, tools.as_ref());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let relay = Arc::new(Relay::new(Arc::new(servers), grants.clone(), key).with_built_in(tools));
     let (mut client, _serving) =
         McpClient::connect(relay.clone(), digest, grant.environment()[0].1.clone()).await;
     let created = client

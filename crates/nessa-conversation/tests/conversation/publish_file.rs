@@ -106,11 +106,11 @@ async fn client(fixture: &Published) -> Tools {
     ));
     tools.attach(fixture.service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new(fixture.source.to_string()).unwrap());
     let key = ConfigurationKey::new([9; 32]);
     let digest = built_in_digest(&key, tools.as_ref());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let relay = Arc::new(Relay::new(Arc::new(servers), grants.clone(), key).with_built_in(tools));
     let (client, _serving) =
         McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
     Tools {
