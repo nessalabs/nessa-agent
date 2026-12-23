@@ -72,8 +72,8 @@ const DEFAULT_METHODS = [
   "conversation.read",
   "conversation.subscribe",
   "conversation.answer",
-  "agents.subscribe",
-  "agents.unsubscribe",
+  "agents.follow",
+  "follows.stop",
   "credential.list",
   "credential.revoke",
   "channel.list",
@@ -313,17 +313,13 @@ export async function openScriptedGatewayPage(
           result = { ok: true, payload: agentsDescribed }
         } else if (frame.method === "agents.list") {
           result = { ok: true, payload: AGENTS_LIST }
-        } else if (frame.method === "agents.subscribe") {
-          subscriptions += 1
-          const subscriptionId = String(subscriptions)
-          answer(id, method, { ok: true, payload: { subscriptionId } })
-          emitEvent("agents.listed", { subscriptionId, catalog: AGENTS_LIST })
+        } else if (frame.method === "agents.follow") {
+          answer(id, method, { ok: true, payload: {} })
+          const { followId } = params
+          emitEvent("follows.changed", { followId, whole: true, change: AGENTS_LIST })
           return
-        } else if (frame.method === "agents.unsubscribe") {
-          result = {
-            ok: true,
-            payload: { subscriptionId: String(params.subscriptionId ?? "") },
-          }
+        } else if (frame.method === "follows.stop") {
+          result = { ok: true, payload: {} }
         } else if (frame.method === "remote.list") {
           result = { ok: true, payload: { items: [] } }
         } else if (frame.method === "voice.status") {

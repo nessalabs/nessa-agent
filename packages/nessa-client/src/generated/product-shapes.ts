@@ -41,7 +41,6 @@ export type ProductShapeName =
   | "AgentsApplyLaunchSourcesResult"
   | "AgentsDescribeResult"
   | "AgentsListResult"
-  | "AgentsListed"
   | "AgentsNativeHooks"
   | "AgentsRecheckRuntimesResult"
   | "AgentsRuntimeStatusResult"
@@ -444,6 +443,11 @@ export type ProductShapeName =
   | "FolderChangeResult"
   | "FolderListResult"
   | "FolderPlacement"
+  | "FollowId"
+  | "FollowPlace"
+  | "FollowRefusal"
+  | "FollowsChanged"
+  | "FollowsEnded"
   | "GatewayEpoch"
   | "GithubAccount"
   | "GithubAddCommentResult"
@@ -938,8 +942,8 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "agents.applyLaunchSources": ["AgentsApplyLaunchSourcesResult"],
   "agents.setLaunchSource": ["AgentsSetLaunchSourceResult"],
   "agents.setNativeHooks": ["AgentsSetNativeHooksResult"],
-  "agents.subscribe": ["ConversationSubscribeResult"],
-  "agents.unsubscribe": ["ConversationSubscribeResult"],
+  "agents.follow": ["EmptyResult"],
+  "follows.stop": ["EmptyResult"],
   "agents.runtimeStatus": ["AgentsRuntimeStatusResult"],
   "agents.recheckRuntimes": ["AgentsRecheckRuntimesResult"],
   "agents.setExecutablePath": ["AgentsSetExecutablePathResult"],
@@ -1301,13 +1305,16 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "compute.readJob": ["ComputeJobRead"],
   "compute.stopJob": ["EmptyResult"],
 }
+/** The schema definition of each change a follow tells. */
+export const productMethodChanges = { "agents.follow": "AgentsListResult" } as const
 /** The schema definition each product event carries. */
 export const productEventPayloads: Readonly<Record<string, readonly string[] | null>> = {
   "session.challenge": ["SessionChallenge"],
   "session.terminated": ["SessionTermination"],
   "conversation.view": ["ConversationViewed"],
   "conversation.listed": ["ConversationListed"],
-  "agents.listed": ["AgentsListed"],
+  "follows.changed": ["FollowsChanged"],
+  "follows.ended": ["FollowsEnded"],
   "conversation.subscriptionEnded": ["ConversationSubscriptionEnded"],
   "grants.changed": ["GrantsChanged"],
   "grants.subscriptionEnded": ["ConversationSubscriptionEnded"],
@@ -1402,8 +1409,6 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"agents":{"type":["array"],"items":{"$ref":"AgentDescription"},"maxItems":64},"snapshotId":{"$ref":"CatalogSnapshotId"},"gatewayEpoch":{"$ref":"GatewayEpoch"}},"required":["agents","snapshotId","gatewayEpoch"]}',
   AgentsListResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"agents":{"type":["array"],"items":{"$ref":"AgentOption"},"maxItems":64},"defaultAgent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"nativeHooks":{"$ref":"AgentsNativeHooks"},"launchSources":{"type":["array"],"items":{"$ref":"AgentLaunchSourceChoice"},"maxItems":64},"runtimes":{"type":["array"],"items":{"$ref":"AgentRuntimeStatus"},"maxItems":64},"catalog":{"$ref":"AgentCatalogStatus"},"snapshotId":{"$ref":"CatalogSnapshotId"},"gatewayEpoch":{"$ref":"GatewayEpoch"}},"required":["agents","defaultAgent","nativeHooks","launchSources","runtimes","catalog","snapshotId","gatewayEpoch"]}',
-  AgentsListed:
-    '{"type":["object"],"additionalProperties":false,"properties":{"subscriptionId":{"$ref":"ConversationSubscriptionId"},"catalog":{"$ref":"AgentsListResult"}},"required":["subscriptionId","catalog"]}',
   AgentsNativeHooks:
     '{"type":["object"],"additionalProperties":false,"properties":{"claude":{"$ref":"NativeHooksChoice"},"codex":{"$ref":"NativeHooksChoice"}},"required":["claude","codex"]}',
   AgentsRecheckRuntimesResult:
@@ -2171,6 +2176,14 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"folders":{"type":["array"],"maxItems":50,"items":{"$ref":"ArtifactFolder"}},"next":{"$ref":"ListCursor"}},"required":["folders"]}',
   FolderPlacement:
     '{"type":["object"],"additionalProperties":false,"properties":{"folderId":{"$ref":"ArtifactFolderId"},"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^\\\\u0000-\\\\u001f\\\\u007f/]+$"},"place":{"$ref":"ArtifactPlace"},"change":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["folderId","name","place","change"]}',
+  FollowId: '{"type":["string"],"minLength":1,"maxLength":64}',
+  FollowPlace: '{"type":["string"],"maxLength":1024}',
+  FollowRefusal:
+    '{"type":["object"],"additionalProperties":false,"properties":{"code":{"type":["string"],"minLength":1,"maxLength":64},"details":{}},"required":["code"]}',
+  FollowsChanged:
+    '{"type":["object"],"additionalProperties":false,"properties":{"followId":{"$ref":"FollowId"},"place":{"$ref":"FollowPlace"},"whole":{"type":["boolean"],"const":true},"more":{"type":["boolean"],"const":true},"change":{}},"required":["followId"]}',
+  FollowsEnded:
+    '{"type":["object"],"additionalProperties":false,"properties":{"followId":{"$ref":"FollowId"},"again":{"type":["boolean"]},"refusal":{"$ref":"FollowRefusal"}},"required":["followId","again"]}',
   GatewayEpoch:
     '{"type":["string"],"pattern":"^[0-9a-f]{32}$","minLength":32,"maxLength":32,"x-utf8MaxBytes":32}',
   GithubAccount:

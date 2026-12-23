@@ -34,4 +34,5 @@ export type Link =
 export interface Connection {
   look(): Link
   onChange(handler: () => void): () => void
+  onEvent(event: string, handler: (payload: unknown) => void): () => void
 }

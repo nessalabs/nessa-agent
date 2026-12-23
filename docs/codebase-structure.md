@@ -3210,7 +3210,11 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 - `crates/nessa-gateway-follows`: the one engine that tells a caller what changes, and
   `Followed`, the port a thing implements to be followed. `contract_tests.rs` holds the
   tests every such thing passes. Rules: [following.md](../design/features/gateway/following.md).
-- `packages/nessa-client/src/application/following.ts` is the caller's side of it.
+- `crates/nessa-gateway/src/product/following`: what puts the engine on a socket. `access.rs`
+  asks for permission, `outlet.rs` writes, `connection.rs` answers `*.follow` and
+  `follows.stop`, and each thing followed is one file, such as `agents.rs`.
+- `packages/nessa-client/src/application/following.ts` is the loop a caller reads, and
+  `connection-follows.ts` keeps all of a connection's follows for it.
 
 ## Publishing pages
 

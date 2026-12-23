@@ -26,9 +26,9 @@ model:
   config: tla/services/desktop/workspace/DesktopAgentRuntimes.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-10T18:26:05.748Z
+  date: 2026-12-23T11:42:21.634Z
   config: tla/services/desktop/workspace/DesktopAgentRuntimes.cfg
-  modelDigest: a08ebdb5291ddfa88e4bc66a0702faa38d29b3723d8bf676c68215e677ee10cb
+  modelDigest: 745c5c37ac5b50d05197325ae048bf77c4b7daf49b651a6b95beae2cbb98a63e
   states: 604
   held:
     - TypeOK
@@ -56,7 +56,7 @@ agent nobody enabled shows as not enabled and opens the
 
 | Fact | Owner | How the window learns it |
 | --- | --- | --- |
-| Each agent's status, path, version and generation | the gateway's `HostRuntimes` ([runtime status](../../gateway/agent-runtimes/agent-runtime-status.md)) | the `runtimes` of every `agents.list` answer and `agents.listed` frame |
+| Each agent's status, path, version and generation | the gateway's `HostRuntimes` ([runtime status](../../gateway/agent-runtimes/agent-runtime-status.md)) | the `runtimes` of every `agents.list` answer and change of `agents.follow` |
 | The install and update command text | the gateway's catalog snapshot (`runtimes.json` display commands) | the same status, `installCommand` / `updateCommand`; the window only copies it |
 | The listing a gateway source holds | `gateway-source.ts` `holdAgents` ([catalog follow](catalog-follow.md)) | it emits a `runtimes` workspace update for a listing it keeps when the epoch or a status changed, and replays the held one to a late listener; the multi-gateway source names the gateway |
 | The statuses the window holds per gateway | the workspace store, `runtimes[gatewayId]`, written only by `runtimesListed` through `holdRuntimes` | ordered by `(gatewayEpoch, generation, settled)` per agent |

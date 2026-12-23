@@ -15,6 +15,15 @@ const unlisted: MethodRules = Object.freeze({
   requestId: false,
 })
 
+export const listsCode = (
+  rules: MethodRules,
+  sharedRefusals: readonly string[],
+  code: string,
+): boolean =>
+  rules.errors === undefined ||
+  rules.errors.includes(code) ||
+  sharedRefusals.includes(code)
+
 export function methodRules(table: MethodTable, method: string): MethodRules {
   return Object.hasOwn(table, method) ? table[method] : unlisted
 }

@@ -152,13 +152,12 @@ const TASK_ADMINISTRATION: [&str; 11] = [
     "issue.slotClose",
 ];
 
-const SESSION_AND_AGENTS: [&str; 6] = [
+const SESSION_AND_AGENTS: [&str; 5] = [
     "auth.session",
     "server.health",
     "server.reach",
     "agents.list",
-    "agents.subscribe",
-    "agents.unsubscribe",
+    "agents.follow",
 ];
 
 fn rows() -> Vec<Row<Ask>> {

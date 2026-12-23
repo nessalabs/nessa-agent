@@ -117,6 +117,8 @@ impl Drop for Owed {
     }
 }
 
+const ANSWER: &str = "answer-";
+
 struct Slot {
     id: String,
     offered: Option<Offered>,
@@ -247,9 +249,7 @@ impl SubscriptionDeliveries {
         receiver
     }
 
-    /// An owed request's own answer, in a place of its own that ends once it
-    /// is written. Nothing once the connection closed.
-    fn answer(
+    pub fn answer(
         &self,
         message: OutgoingMessage,
         reply_by: Instant,
@@ -263,7 +263,7 @@ impl SubscriptionDeliveries {
         let order = state.order.wrapping_add(1);
         state.order = order;
         state.slots.push(Slot {
-            id: format!("owed-{order}"),
+            id: format!("{ANSWER}{order}"),
             offered: Some(Offered {
                 outgoing: Outgoing::Reply(message),
                 order,
@@ -276,6 +276,12 @@ impl SubscriptionDeliveries {
         });
         drop(state);
         self.ready.notify_one();
+    }
+
+    pub fn answers_waiting(&self) -> usize {
+        let state = self.lock();
+        let answers = state.slots.iter();
+        answers.filter(|slot| slot.id.starts_with(ANSWER)).count()
     }
 
     /// Take back `id`'s offer if the writer has not taken it. True when it

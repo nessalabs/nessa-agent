@@ -1,6 +1,7 @@
 use super::admission::{Admitted, Authorized, Request};
 use super::app_session::SignInRefused;
 use super::event_sequence::EventSequence;
+use super::following::{ConnectionFollows, NoRoom};
 use super::passive_read::deadlines::{PASSIVE_READ_TIMEOUT, RECORD_SEND_TIMEOUT};
 use super::read_access::ReviewNoticeVisibility;
 use super::record_read::refusal_code;
@@ -1324,6 +1325,8 @@ async fn serve_authenticated<S>(
     let window = Arc::new(window);
     let focus = window.as_ref().as_ref().map(WindowSlot::focus);
     let mut subscriptions = ConnectionSubscriptions::new(sequence.clone(), focus);
+    let mut follows =
+        ConnectionFollows::new(state.follow_name.clone(), subscriptions.deliveries.clone());
     let limits = state.limits;
     let (control_send, control_receive) = mpsc::channel(limits.control_lane());
     let (close_send, close_receive) = oneshot::channel();
@@ -1717,6 +1720,12 @@ async fn serve_authenticated<S>(
         let Some((frame, received_at)) = admitted else {
             continue;
         };
+        if ConnectionFollows::method(&frame.method) {
+            if let Err(NoRoom) = follows.answer(&state, &session, &frame) {
+                break;
+            }
+            continue;
+        }
         let read_deadline = received_at + PASSIVE_READ_TIMEOUT;
         let request = Request::decode(frame);
         let class = ResponseClass::for_lane(request.lane());
@@ -1960,6 +1969,7 @@ async fn serve_authenticated<S>(
     for call in app_calls {
         call.abort();
     }
+    drop(follows);
     drop(subscriptions);
     drop(control_send);
     drop(refusal_send);
@@ -4313,15 +4323,11 @@ fn dispatch_authorized<'a>(
                 Err(error) => failure(&frame.id, credential_admin_code(error)),
             }
         }),
-        // Answered before this stage on a socket: the handshake and
-        // `auth.session` by `answer_request`, the agent subscriptions by the
-        // socket's subscription owner. Reached any other way, they are not
-        // methods this stage serves.
         ProductMethod::SessionAuthenticate
         | ProductMethod::AuthSession
         | ProductMethod::SessionRefresh
-        | ProductMethod::AgentsSubscribe
-        | ProductMethod::AgentsUnsubscribe
+        | ProductMethod::AgentsFollow
+        | ProductMethod::FollowsStop
         | ProductMethod::GrantsSubscribe
         | ProductMethod::GrantsPage
         | ProductMethod::GrantsUnsubscribe
@@ -5130,7 +5136,7 @@ mod tests {
             .collect::<std::collections::BTreeSet<_>>();
         assert_eq!(advertised, runtime);
         for method in PRODUCT_READY_METHODS {
-            if matches!(*method, "auth.session" | "session.refresh") {
+            if matches!(*method, "auth.session" | "session.refresh" | "follows.stop") {
                 continue;
             }
             assert!(

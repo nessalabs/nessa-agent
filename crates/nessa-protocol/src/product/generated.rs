@@ -5875,11 +5875,57 @@ pub struct AgentAccountSetDefaultParams {
     pub id: AgentAccountId,
     pub agent: String,
 }
+pub type FollowId = String;
+pub type FollowPlace = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentsListed {
-    pub subscription_id: ConversationSubscriptionId,
-    pub catalog: AgentsListResult,
+pub struct AgentsFollowParams {
+    pub follow_id: FollowId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FollowsStopParams {
+    pub follow_id: FollowId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FollowsChanged {
+    pub follow_id: FollowId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<FollowPlace>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whole: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change: Option<serde_json::Value>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FollowRefusal {
+    pub code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<serde_json::Value>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FollowsEnded {
+    pub follow_id: FollowId,
+    pub again: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<FollowRefusal>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum FollowErrorCode {
+    #[serde(rename = "follow_limit_reached")]
+    FollowLimitReached,
+}
+impl FollowErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::FollowLimitReached => "follow_limit_reached",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -14106,6 +14152,9 @@ pub const MAX_CONNECTION_GRANT_SUBSCRIPTIONS: usize = 1;
 pub const MAX_CONNECTION_ISSUE_SUBSCRIPTIONS: usize = 4;
 pub const MAX_CONNECTION_ARTIFACT_SUBSCRIPTIONS: usize = 8;
 pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = 10000;
+pub const MAX_CONNECTION_FOLLOWS: usize = 64;
+pub const MAX_CONNECTION_FOLLOW_READS: usize = 4;
+pub const FOLLOW_ASK_AGAIN_MS: u64 = 60000;
 pub const CONVERSATION_SUBSCRIPTION_ID_PATTERN: &str = "^[1-9][0-9]{0,19}$";
 pub const MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = 1;
 pub const MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = 20;
@@ -14301,8 +14350,8 @@ pub mod product_method {
     pub const AGENTS_APPLY_LAUNCH_SOURCES: &str = "agents.applyLaunchSources";
     pub const AGENTS_SET_LAUNCH_SOURCE: &str = "agents.setLaunchSource";
     pub const AGENTS_SET_NATIVE_HOOKS: &str = "agents.setNativeHooks";
-    pub const AGENTS_SUBSCRIBE: &str = "agents.subscribe";
-    pub const AGENTS_UNSUBSCRIBE: &str = "agents.unsubscribe";
+    pub const AGENTS_FOLLOW: &str = "agents.follow";
+    pub const FOLLOWS_STOP: &str = "follows.stop";
     pub const AGENTS_RUNTIME_STATUS: &str = "agents.runtimeStatus";
     pub const AGENTS_RECHECK_RUNTIMES: &str = "agents.recheckRuntimes";
     pub const AGENTS_SET_EXECUTABLE_PATH: &str = "agents.setExecutablePath";
@@ -14668,7 +14717,8 @@ pub mod product_event {
     pub const SESSION_TERMINATED: &str = "session.terminated";
     pub const CONVERSATION_VIEW: &str = "conversation.view";
     pub const CONVERSATION_LISTED: &str = "conversation.listed";
-    pub const AGENTS_LISTED: &str = "agents.listed";
+    pub const FOLLOWS_CHANGED: &str = "follows.changed";
+    pub const FOLLOWS_ENDED: &str = "follows.ended";
     pub const CONVERSATION_SUBSCRIPTION_ENDED: &str = "conversation.subscriptionEnded";
     pub const GRANTS_CHANGED: &str = "grants.changed";
     pub const GRANTS_SUBSCRIPTION_ENDED: &str = "grants.subscriptionEnded";
@@ -15001,8 +15051,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "agents.applyLaunchSources",
     "agents.setLaunchSource",
     "agents.setNativeHooks",
-    "agents.subscribe",
-    "agents.unsubscribe",
+    "agents.follow",
+    "follows.stop",
     "agents.runtimeStatus",
     "agents.recheckRuntimes",
     "agents.setExecutablePath",
@@ -15481,8 +15531,8 @@ pub enum ProductMethod {
     AgentsApplyLaunchSources,
     AgentsSetLaunchSource,
     AgentsSetNativeHooks,
-    AgentsSubscribe,
-    AgentsUnsubscribe,
+    AgentsFollow,
+    FollowsStop,
     AgentsRuntimeStatus,
     AgentsRecheckRuntimes,
     AgentsSetExecutablePath,
@@ -15945,8 +15995,8 @@ impl ProductMethod {
         ProductMethod::AgentsApplyLaunchSources,
         ProductMethod::AgentsSetLaunchSource,
         ProductMethod::AgentsSetNativeHooks,
-        ProductMethod::AgentsSubscribe,
-        ProductMethod::AgentsUnsubscribe,
+        ProductMethod::AgentsFollow,
+        ProductMethod::FollowsStop,
         ProductMethod::AgentsRuntimeStatus,
         ProductMethod::AgentsRecheckRuntimes,
         ProductMethod::AgentsSetExecutablePath,
@@ -16410,8 +16460,8 @@ impl ProductMethod {
             "agents.applyLaunchSources" => Some(ProductMethod::AgentsApplyLaunchSources),
             "agents.setLaunchSource" => Some(ProductMethod::AgentsSetLaunchSource),
             "agents.setNativeHooks" => Some(ProductMethod::AgentsSetNativeHooks),
-            "agents.subscribe" => Some(ProductMethod::AgentsSubscribe),
-            "agents.unsubscribe" => Some(ProductMethod::AgentsUnsubscribe),
+            "agents.follow" => Some(ProductMethod::AgentsFollow),
+            "follows.stop" => Some(ProductMethod::FollowsStop),
             "agents.runtimeStatus" => Some(ProductMethod::AgentsRuntimeStatus),
             "agents.recheckRuntimes" => Some(ProductMethod::AgentsRecheckRuntimes),
             "agents.setExecutablePath" => Some(ProductMethod::AgentsSetExecutablePath),
@@ -16882,8 +16932,8 @@ impl ProductMethod {
             ProductMethod::AgentsApplyLaunchSources => "agents.applyLaunchSources",
             ProductMethod::AgentsSetLaunchSource => "agents.setLaunchSource",
             ProductMethod::AgentsSetNativeHooks => "agents.setNativeHooks",
-            ProductMethod::AgentsSubscribe => "agents.subscribe",
-            ProductMethod::AgentsUnsubscribe => "agents.unsubscribe",
+            ProductMethod::AgentsFollow => "agents.follow",
+            ProductMethod::FollowsStop => "follows.stop",
             ProductMethod::AgentsRuntimeStatus => "agents.runtimeStatus",
             ProductMethod::AgentsRecheckRuntimes => "agents.recheckRuntimes",
             ProductMethod::AgentsSetExecutablePath => "agents.setExecutablePath",
@@ -17350,8 +17400,8 @@ impl ProductMethod {
             ProductMethod::AgentsApplyLaunchSources => Some("credential.manage"),
             ProductMethod::AgentsSetLaunchSource => Some("credential.manage"),
             ProductMethod::AgentsSetNativeHooks => Some("credential.manage"),
-            ProductMethod::AgentsSubscribe => Some("server.read"),
-            ProductMethod::AgentsUnsubscribe => Some("server.read"),
+            ProductMethod::AgentsFollow => Some("server.read"),
+            ProductMethod::FollowsStop => None,
             ProductMethod::AgentsRuntimeStatus => Some("server.read"),
             ProductMethod::AgentsRecheckRuntimes => Some("runtime.manage"),
             ProductMethod::AgentsSetExecutablePath => Some("runtime.manage"),
@@ -17966,8 +18016,8 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
-            ProductMethod::AgentsSubscribe => None,
-            ProductMethod::AgentsUnsubscribe => None,
+            ProductMethod::AgentsFollow => None,
+            ProductMethod::FollowsStop => None,
             ProductMethod::AgentsRuntimeStatus => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Agents,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -18593,8 +18643,8 @@ impl ProductMethod {
             ProductMethod::AgentsApplyLaunchSources => false,
             ProductMethod::AgentsSetLaunchSource => false,
             ProductMethod::AgentsSetNativeHooks => false,
-            ProductMethod::AgentsSubscribe => false,
-            ProductMethod::AgentsUnsubscribe => false,
+            ProductMethod::AgentsFollow => false,
+            ProductMethod::FollowsStop => false,
             ProductMethod::AgentsRuntimeStatus => false,
             ProductMethod::AgentsRecheckRuntimes => false,
             ProductMethod::AgentsSetExecutablePath => false,
@@ -19057,8 +19107,8 @@ impl ProductMethod {
             ProductMethod::AgentsApplyLaunchSources => true,
             ProductMethod::AgentsSetLaunchSource => true,
             ProductMethod::AgentsSetNativeHooks => true,
-            ProductMethod::AgentsSubscribe => false,
-            ProductMethod::AgentsUnsubscribe => false,
+            ProductMethod::AgentsFollow => false,
+            ProductMethod::FollowsStop => false,
             ProductMethod::AgentsRuntimeStatus => false,
             ProductMethod::AgentsRecheckRuntimes => true,
             ProductMethod::AgentsSetExecutablePath => true,
@@ -19522,8 +19572,8 @@ impl ProductMethod {
             ProductMethod::AgentsApplyLaunchSources => ProductLane::Requests,
             ProductMethod::AgentsSetLaunchSource => ProductLane::Requests,
             ProductMethod::AgentsSetNativeHooks => ProductLane::Requests,
-            ProductMethod::AgentsSubscribe => ProductLane::Requests,
-            ProductMethod::AgentsUnsubscribe => ProductLane::Requests,
+            ProductMethod::AgentsFollow => ProductLane::Requests,
+            ProductMethod::FollowsStop => ProductLane::Requests,
             ProductMethod::AgentsRuntimeStatus => ProductLane::Requests,
             ProductMethod::AgentsRecheckRuntimes => ProductLane::Requests,
             ProductMethod::AgentsSetExecutablePath => ProductLane::Requests,
@@ -19994,8 +20044,8 @@ impl ProductMethod {
             ProductMethod::AgentsApplyLaunchSources => Some(&["AgentsApplyLaunchSourcesResult"]),
             ProductMethod::AgentsSetLaunchSource => Some(&["AgentsSetLaunchSourceResult"]),
             ProductMethod::AgentsSetNativeHooks => Some(&["AgentsSetNativeHooksResult"]),
-            ProductMethod::AgentsSubscribe => Some(&["ConversationSubscribeResult"]),
-            ProductMethod::AgentsUnsubscribe => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::AgentsFollow => Some(&["EmptyResult"]),
+            ProductMethod::FollowsStop => Some(&["EmptyResult"]),
             ProductMethod::AgentsRuntimeStatus => Some(&["AgentsRuntimeStatusResult"]),
             ProductMethod::AgentsRecheckRuntimes => Some(&["AgentsRecheckRuntimesResult"]),
             ProductMethod::AgentsSetExecutablePath => Some(&["AgentsSetExecutablePathResult"]),
@@ -20706,12 +20756,11 @@ impl ProductMethod {
                     params,
                 )?)
             }
-            ProductMethod::AgentsSubscribe => {
-                decode::<methods::AgentsSubscribe>(params)?;
-                ProductParams::AgentsSubscribe
+            ProductMethod::AgentsFollow => {
+                ProductParams::AgentsFollow(decode::<methods::AgentsFollow>(params)?)
             }
-            ProductMethod::AgentsUnsubscribe => {
-                ProductParams::AgentsUnsubscribe(decode::<methods::AgentsUnsubscribe>(params)?)
+            ProductMethod::FollowsStop => {
+                ProductParams::FollowsStop(decode::<methods::FollowsStop>(params)?)
             }
             ProductMethod::AgentsRuntimeStatus => {
                 decode::<methods::AgentsRuntimeStatus>(params)?;
@@ -22006,8 +22055,8 @@ pub enum ProductParams {
     AgentsApplyLaunchSources(AgentsApplyLaunchSourcesParams),
     AgentsSetLaunchSource(AgentsSetLaunchSourceParams),
     AgentsSetNativeHooks(AgentsSetNativeHooksParams),
-    AgentsSubscribe,
-    AgentsUnsubscribe(ConversationUnsubscribeParams),
+    AgentsFollow(AgentsFollowParams),
+    FollowsStop(FollowsStopParams),
     AgentsRuntimeStatus,
     AgentsRecheckRuntimes(AgentsRecheckRuntimesParams),
     AgentsSetExecutablePath(AgentsSetExecutablePathParams),
@@ -22477,8 +22526,8 @@ impl ProductParams {
             ProductParams::AgentsApplyLaunchSources(_) => ProductMethod::AgentsApplyLaunchSources,
             ProductParams::AgentsSetLaunchSource(_) => ProductMethod::AgentsSetLaunchSource,
             ProductParams::AgentsSetNativeHooks(_) => ProductMethod::AgentsSetNativeHooks,
-            ProductParams::AgentsSubscribe => ProductMethod::AgentsSubscribe,
-            ProductParams::AgentsUnsubscribe(_) => ProductMethod::AgentsUnsubscribe,
+            ProductParams::AgentsFollow(_) => ProductMethod::AgentsFollow,
+            ProductParams::FollowsStop(_) => ProductMethod::FollowsStop,
             ProductParams::AgentsRuntimeStatus => ProductMethod::AgentsRuntimeStatus,
             ProductParams::AgentsRecheckRuntimes(_) => ProductMethod::AgentsRecheckRuntimes,
             ProductParams::AgentsSetExecutablePath(_) => ProductMethod::AgentsSetExecutablePath,
