@@ -79,6 +79,13 @@ function fakeRemoteClient(gatewayId: string): {
     on: () => () => {},
     onClose: () => () => {},
     close: closed,
+    calls: {
+      window: {
+        openPreview: async (target: { conversationId: string; port: number }) => ({
+          ticket: `preview:${target.conversationId}:${target.port}`,
+        }),
+      },
+    },
   } as unknown as RemoteClient
   return {
     client,
@@ -420,6 +427,32 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     await expect(registry.remoteFiles("gw-original")).rejects.toMatchObject({
       reason: "offline",
     })
+    registry.dispose()
+  })
+
+  it("asks a gateway for a preview ticket of its own chat, and none once it is removed", async () => {
+    const remote = fakeRemoteClient("gw-preview")
+    const registry = createGatewayRegistry({
+      local: localStub,
+      store: memoryStore().store,
+      credentialStore: inMemoryGatewayCredentialStore(),
+      now: () => 1000,
+      after: () => () => {},
+      connectRemote: async () => remote.client,
+    })
+    await registry.add({
+      label: "Preview box",
+      url: "wss://preview.example.com",
+      credential: "tok",
+    })
+    await expect(registry.openPreview?.("gw-preview", "chat", 3000)).resolves.toEqual({
+      endpoint: "wss://preview.example.com/",
+      ticket: "preview:chat:3000",
+    })
+    await registry.remove("gw-preview")
+    await expect(
+      registry.openPreview?.("gw-preview", "chat", 3000),
+    ).rejects.toMatchObject({ reason: "offline" })
     registry.dispose()
   })
 

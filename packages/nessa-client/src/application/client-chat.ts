@@ -35,7 +35,10 @@ import { RequestsInDoubt } from "./requests-in-doubt.js"
 import { shownQuestion, shownReview, validShownKey } from "./shown-in-ranges.js"
 
 export type ChatReadOptions = { readonly signal?: AbortSignal }
-export type ChatSendOptions = { readonly waitsOnWorkspace?: boolean }
+export type ChatSendOptions = {
+  readonly waitsOnWorkspace?: boolean
+  readonly signal?: AbortSignal
+}
 
 type RememberedMethod =
   | "conversation.send"
@@ -48,7 +51,7 @@ type SameRequest = { readonly requestId: string }
 
 type RememberedCall<M extends RememberedMethod> = (
   params: ParamsOf<ProductMethods, M>,
-  options: SameRequest,
+  options: SameRequest & Pick<CallOptions, "signal">,
 ) => Promise<ResultOf<ProductMethods, M>>
 
 export interface ClientChat {
@@ -86,6 +89,7 @@ function mayHaveHappened(method: string, error: unknown): Refusal | CallFailed {
     return new Refusal(error.method, error.code, "unknown", {
       message: error.message,
       listed: error.listed,
+      repeated: error.repeated,
       details: error.details,
       runId: error.runId,
       cause: error.cause,
@@ -142,18 +146,19 @@ export function clientChat(
         sent as unknown as Omit<ConversationSendParams, "requestId">,
         {
           requestId,
+          signal: options.signal,
           ...(options.waitsOnWorkspace === true ? {} : { timeoutMs: ordinaryMs }),
         },
         message.executionId,
       )
       return submissionReceipt(message, receipt)
     },
-    setModel: async (params, { requestId }) =>
-      remembered("conversation.setModel", params, { requestId }),
-    setAgent: async (params, { requestId }) =>
-      remembered("conversation.switchAgent", params, { requestId }),
-    addNote: async (params, { requestId }) =>
-      remembered("conversation.message", params, { requestId }),
+    setModel: async (params, { requestId, signal }) =>
+      remembered("conversation.setModel", params, { requestId, signal }),
+    setAgent: async (params, { requestId, signal }) =>
+      remembered("conversation.switchAgent", params, { requestId, signal }),
+    addNote: async (params, { requestId, signal }) =>
+      remembered("conversation.message", params, { requestId, signal }),
     async readReview(
       {
         conversationId: id,

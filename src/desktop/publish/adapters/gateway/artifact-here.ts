@@ -1,15 +1,21 @@
-import { artifactBounds, type ArtifactsApi } from "@nessa/client/internal"
+import { artifactBounds } from "@nessa/client/internal"
 import { CloudRefused } from "../../../cloud/model/refusal"
+import type {
+  LibraryAsk,
+  LibraryCursor,
+  LibraryPage,
+  LibraryWireRow,
+} from "../../../workspace/model/artifact-library"
 
-type LibraryAnswer = Awaited<ReturnType<ArtifactsApi["library"]>>
+export type ArtifactHere = LibraryWireRow
 
-export type ArtifactHere = LibraryAnswer["rows"][number]
+export type LibraryRead = (ask: LibraryAsk) => Promise<LibraryPage>
 
 export async function artifactHere(
-  { library }: Pick<ArtifactsApi, "library">,
+  library: LibraryRead,
   artifactId: string,
 ): Promise<ArtifactHere | undefined> {
-  let cursor: LibraryAnswer["next"]
+  let cursor: LibraryCursor | undefined
   let isWhole = true
   do {
     const { rows, next, whole } = await library({

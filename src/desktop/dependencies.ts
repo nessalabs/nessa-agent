@@ -700,18 +700,20 @@ export function createDesktopDependencies(
         (ms) => new Promise((resolve) => after(ms, resolve)),
       )
     : sampleArtifacts
-  const publish = source
-    ? publishWhenUsed(async () => {
-        const { asPublishClient, gatewayPublish } =
-          await import("./publish/adapters/gateway/gateway-publish")
-        return gatewayPublish({
-          clientOf: async (gatewayId) => asPublishClient(await clientOf(gatewayId)),
-          chats: workspace,
-          now,
-          changes: [windowReturns(window), everySoOften(after, cloudChangesMs)],
+  const publish =
+    source && artifacts
+      ? publishWhenUsed(async () => {
+          const { gatewayPublish } =
+            await import("./publish/adapters/gateway/gateway-publish")
+          return gatewayPublish({
+            clientOf: callsAt,
+            library: artifacts.library,
+            chats: workspace,
+            now,
+            changes: [windowReturns(window), everySoOften(after, cloudChangesMs)],
+          })
         })
-      })
-    : undefined
+      : undefined
   const artifactDrafts = artifacts
     ? createArtifactDrafts({
         store: draftStoreHere(),

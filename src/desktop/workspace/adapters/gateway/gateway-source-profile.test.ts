@@ -62,7 +62,7 @@ describe("team chat profiles", () => {
     async (lost) => {
       const { gateway, source } = ready()
       gateway.agentsCatalog = fixtureListing
-      const { channelId } = await gateway.client.channels.create({
+      const { channelId } = await gateway.createChannel({
         requestId: "team",
         name: "team",
         owner: { kind: "group", id: "g_team" },
