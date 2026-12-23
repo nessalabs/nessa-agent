@@ -337,6 +337,7 @@
     },
     "nessa-publish": {
       "layer": "use cases",
+      "beside": ["nessa-account-key"],
       "whole": true
     },
     "nessa-sandbox": {

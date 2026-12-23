@@ -2,6 +2,8 @@ use super::slow_line::time_to_carry;
 use futures_util::{SinkExt, StreamExt};
 use nessa_cloud_contract::{LiveMessage, LiveMessageRequest};
 use nessa_timer::clock;
+use std::future::Future;
+use std::pin::pin;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
@@ -35,12 +37,15 @@ pub(super) async fn run<Io: AsyncRead + AsyncWrite + Unpin>(
     mut socket: WebSocketStream<Io>,
     mut to_send: mpsc::Receiver<LiveMessageRequest>,
     heard: mpsc::Sender<LiveMessage>,
+    leaves: impl Future<Output = ()>,
 ) {
+    let mut leaves = pin!(leaves);
     let mut last_heard = clock::now();
     let mut next_ping = last_heard + PING_EVERY;
     let mut waiting: Option<LiveMessage> = None;
     loop {
         tokio::select! {
+            () = &mut leaves => break,
             message = to_send.recv() => {
                 let text = message.and_then(|message| serde_json::to_string(&message).ok());
                 let Some(text) = text else {

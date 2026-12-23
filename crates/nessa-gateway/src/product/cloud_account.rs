@@ -1,4 +1,6 @@
-use nessa_account_key::application::{Admitted, Session, SignedIn, StoreProblem};
+use std::sync::Arc;
+
+use nessa_account_key::application::{Holding, Over, Session, SignedIn, StoreProblem};
 use nessa_auth::application::authorization::AuthorizeAction;
 use nessa_auth::application::ports::Decision;
 use nessa_auth::application::session::AuthenticatedSession;
@@ -11,6 +13,7 @@ pub(super) enum NotAdmitted {
     VaultLocked,
     StorageUnavailable,
     NobodySignedIn,
+    SigningOut,
     SomebodyElses,
 }
 
@@ -41,26 +44,36 @@ pub(super) async fn admits_its_person(
     session: &AuthenticatedSession,
     signed_in: &SignedIn,
     action: &str,
-) -> Result<Admitted, Refusal> {
-    let looked = signed_in.look().await.map_err(|problem| match problem {
+) -> Result<Arc<Holding>, Refusal> {
+    let looked = signed_in.pass().await.map_err(|problem| match problem {
         StoreProblem::Locked => NotAdmitted::VaultLocked,
         _ => NotAdmitted::StorageUnavailable,
     })?;
-    looked.ok_or(NotAdmitted::NobodySignedIn)?;
-    let (sign_in, span) = signed_in
-        .sign_in_and_span()
-        .ok_or(NotAdmitted::StorageUnavailable)?;
-    let why = match is_its_person(state, session, sign_in.person, action).await {
-        Ok(true) if span.is_still(signed_in) => {
-            let session = sign_in.session;
-            return Ok(Admitted { session, span });
-        }
-        Ok(true) => NotAdmitted::NobodySignedIn,
+    let Some(pass) = looked else {
+        return Err(nobody_now(signed_in));
+    };
+    let person = pass.person().to_owned();
+    let why = match is_its_person(state, session, person, action).await {
+        Ok(true) => match pass.holds() {
+            Ok(holding) => return Ok(holding),
+            Err(Over::VaultLocked) => NotAdmitted::VaultLocked,
+            Err(Over::SignedOut) => NotAdmitted::SigningOut,
+        },
         Ok(false) => NotAdmitted::SomebodyElses,
         Err(why) => why,
     };
-    let of = Some(sign_in.session);
+    let of = Some(pass.session().clone());
     Err(Refusal { why, of })
+}
+
+fn nobody_now(signed_in: &SignedIn) -> Refusal {
+    if signed_in.is_ending() {
+        let of = signed_in.whose_is_ending();
+        let why = NotAdmitted::SigningOut;
+        Refusal { why, of }
+    } else {
+        NotAdmitted::NobodySignedIn.into()
+    }
 }
 
 pub(super) async fn is_its_person(

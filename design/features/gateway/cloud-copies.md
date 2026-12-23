@@ -81,7 +81,8 @@ and the database.
   the stop: the sending rests, copies can't be turned on, and locking again is
   put off. The door opens when the gateway says the sign-in changed, which it does
   after every sign-out, also one that failed.
-- **Signing in as someone else counts as leaving.** That path runs no sign-out, so
+- **Signing in as someone else counts as leaving.** It ends the work of the
+  sign-in before it, as KEYRUN-013 says, but doesn't delete that account's copies, so
   the gateway looks at which account is signed in when the connection changes and
   when it starts. What another account had on becomes a stop that is owed.
 - **The cloud's list is compared, not trusted.** At the start and every 6 hours
@@ -132,7 +133,7 @@ and the database.
   Required scenarios: another-computer-reads
 - **COPY-017**: A copy carries every comment with every reply, up to 8 MiB of comment text, in the shape `artifact.comments` answers with. If there is more, `next` says where it was cut. If the names or the chat's title can't be read now, the copy waits instead of leaving them out.
   Required scenarios: every-comment-and-reply, names-that-were-not-read
-- **COPY-018**: Through the real gateway, copies stay off until turned on, go on after a restart, and are gone after signing out. Copies and the account key are both done before the sign-in is deleted, and a key change that had begun ends first, for up to 10 seconds. Every way a sign-out can end is told to them after that, so copies can start again.
+- **COPY-018**: Through the real gateway, copies stay off until turned on, go on after a restart, and are gone after signing out. Copies and the account key are both done before the sign-in is deleted, and a key change that had begun ends first, within the time KEYRUN-013 gives it. Every way a sign-out can end is told to them after that, so copies can start again.
   Required scenarios: turned-on-kept-and-signed-out, sign-out-leaves-no-copy, sign-out-whose-history-failed, sign-out-waits-for-a-key-change, every-end-of-a-sign-out-is-told
 - **COPY-019**: Replacing the account key locks this person's copies again for the new one, and they stay readable.
   Required scenarios: a-new-account-key
@@ -149,6 +150,8 @@ and the database.
 - **COPY-025**: Only the person who signed in to Nessa Cloud here sees the copies or changes them, or changes the account key. Another admin of the same gateway is refused with `forbidden` for every call about the copies and every change of the account key. They can still see the state of the account key, its computers and who waits to be let in, but not act on it. Who that person is, is kept with the sign-in. The address of a sign-in that is still waiting is shown only to the person who started it, so nobody finishes it for another. When somebody else signs in while something is read, the answer is not given. A change is made only in the sign-in it was allowed for: when somebody else signs in just before it lands, it is refused. A refused change of copies is recorded as in COPY-014, and a change of the account key refused because of who is signed in is kept in the account key's history with who asked. Both name the account the change was asked for, not the one that signed in meanwhile. Any admin can still sign this computer out or sign in as themselves, which ends the copies as COPY-005 says. The owner's terminal counts as another person than their window, as it does for chats.
   Checked in Cedar's table of requests too: `nessa_account.its_person_only`.
   Required scenarios: another-admin, only-the-person, a-new-sign-in-in-between, a-new-sign-in-while-reading, a-refused-key-change-is-kept, another-admins-window, another-admins-window-in-webkit
+- **COPY-026**: Every call about copies holds the pass of the sign-in it is made for. Once somebody is signing out no new call is made for them, except the ones that end this computer's copies.
+  Required scenarios: leaving-at-any-step-of-sending-a-copy-sends-nothing-more
 
 ## Order
 

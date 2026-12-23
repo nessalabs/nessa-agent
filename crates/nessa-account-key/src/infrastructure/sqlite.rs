@@ -103,7 +103,7 @@ impl EncryptedStore {
         work: impl FnOnce(&Transaction<'_>) -> Result<Value, StoreProblem> + Send + 'static,
     ) -> Result<Value, StoreProblem> {
         let store = self.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let mut database = store.open(generation)?;
             let changes = database
                 .transaction_with_behavior(TransactionBehavior::Immediate)

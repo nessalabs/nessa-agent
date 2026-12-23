@@ -28,6 +28,22 @@ function deviceOf(gatewayKey: string): string {
   return `device_${digest.slice(0, 32)}`
 }
 
+export function accountTokenFor(
+  account: string,
+  gatewayKey: string,
+  now: number,
+  key: KeyObject,
+): string {
+  const claims = {
+    kind: "account",
+    account,
+    device: deviceOf(gatewayKey),
+    issuedAtMs: now,
+    expiresAtMs: now + DAY_MS,
+  }
+  return signed(ACCOUNT_CONTEXT, claims, key)
+}
+
 export async function startStandInCloud({
   usage,
   routes,
@@ -69,18 +85,7 @@ export async function startStandInCloud({
       iat: 1_750_000_000,
       exp: EXPIRES_SECONDS,
     }
-    const now = wallNow()
-    accountToken = signed(
-      ACCOUNT_CONTEXT,
-      {
-        kind: "account",
-        account: cloudUser,
-        device: deviceOf(gatewayKey),
-        issuedAtMs: now,
-        expiresAtMs: now + DAY_MS,
-      },
-      privateKey,
-    )
+    accountToken = accountTokenFor(cloudUser, gatewayKey, wallNow(), privateKey)
     const bundle = {
       userId: cloudUser,
       username: "eval-octo",
@@ -90,7 +95,7 @@ export async function startStandInCloud({
       hooksUrl: url,
       relayUrl: "127.0.0.1:443",
       hooksAdmissionToken: signed(ADMISSION_CONTEXT, admission, privateKey),
-      ...(usage || routes ? { accountToken } : {}),
+      accountToken,
     }
     res.writeHead(302, { location: returnFromSignIn(asked, bundle) }).end()
   }
