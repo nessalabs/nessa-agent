@@ -298,19 +298,19 @@ export const TENANT_GLOBALS = {
   },
   "crates/nessa-server/src/composition/background_tools.rs": {
     SKILLS: fixed(
-      "std::sync::OnceLock<nessa_sdk::domain::mcp_skills::SkillCatalog>",
+      "std::sync::OnceLock<nessa_sdk::mcp_skills::SkillCatalog>",
       "the tool server's skill text, compiled in",
     ),
   },
   "crates/nessa-server/src/composition/github_tools.rs": {
     SKILLS: fixed(
-      "std::sync::OnceLock<nessa_sdk::domain::mcp_skills::SkillCatalog>",
+      "std::sync::OnceLock<nessa_sdk::mcp_skills::SkillCatalog>",
       "the tool server's skill text, compiled in",
     ),
   },
   "crates/nessa-server/src/composition/issue_tools.rs": {
     SKILLS: fixed(
-      "OnceLock<nessa_sdk::domain::mcp_skills::SkillCatalog>",
+      "OnceLock<nessa_sdk::mcp_skills::SkillCatalog>",
       "the tool server's skill text, compiled in",
     ),
   },

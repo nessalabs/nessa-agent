@@ -601,7 +601,7 @@ async fn a_close_joining_a_self_stop_records_its_own_cleanup_proof() {
         Err(AgentError::StalePermission)
     );
     assert!(agent.inner.lifecycle.awaits_close());
-    let attempt = agent.inner.lifecycle.start_suspend(actor());
+    let (closer, attempt) = agent.inner.lifecycle.start_close(actor(), true);
     assert!(timeout(
         Duration::from_secs(2),
         agent.inner.lifecycle.complete_stop(&attempt)
@@ -619,6 +619,7 @@ async fn a_close_joining_a_self_stop_records_its_own_cleanup_proof() {
         })
         .await
         .expect("the close's own retirement is not a newer owner");
+    closer.leave().await;
     assert!(called.load(std::sync::atomic::Ordering::SeqCst));
     let auth = agent
         .authorize_attachment(AttachmentRequest::CallerRequested(actor()))

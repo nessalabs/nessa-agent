@@ -5,7 +5,7 @@ use nessa_catalog::infrastructure::baseline;
 use nessa_gateway_machines::agents::application::{
     AdmittedRuntime, CandidateRefusal, CapturedEnvironment, FileIdentity, RuntimeCommandRefusal,
 };
-use nessa_sdk::application::agent_execution::providers::VersionFit;
+use nessa_sdk::providers::VersionFit;
 use nessa_types::agents::runtimes::{AgentRuntimeStatus, CatalogRevision, SnapshotId};
 use std::sync::Mutex;
 use tokio::sync::watch;

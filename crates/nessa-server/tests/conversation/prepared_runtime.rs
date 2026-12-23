@@ -19,7 +19,7 @@ use crate::conversation_test_support::{
     DELETION_BUDGETS,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_sdk::session_storage::InMemoryStorage;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::ConversationLifecyclePhase;
 use nessa_types::agents::AgentId;
@@ -94,7 +94,7 @@ async fn a_failed_warm_up_releases_readiness_without_becoming_conversation_failu
         WarmUpSessionPorts {
             storage: Arc::new(InMemoryStorage::new()),
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_sdk::session_storage::RuntimeMessageCommitClock::new(),
             ),
         },
         records.clone(),
@@ -104,18 +104,18 @@ async fn a_failed_warm_up_releases_readiness_without_becoming_conversation_failu
     );
     let service = ConversationService::new(
         ConversationDependencies {
- input_files: None,
+            input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
             agents: ConversationAgents::new(
                 HashMap::from([(
                     AgentId::CLAUDE,
                     ConversationAgent {
-                workspace: None,
+                        workspace: None,
                         provider: Arc::new(Provider::new(provider.clone())),
                         execution_audit: Arc::new(crate::conversation_test_support::AcceptingAudit),
                         reserved_output_tokens: 4096,
                         readiness: Some(Arc::new(PreparedRuntime(warm_up.clone()))),
-                        sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                        sandbox: nessa_sdk::leases::SandboxProfiles::HARNESS_DEFAULT,
                     },
                 )]),
                 AgentId::CLAUDE,
@@ -135,7 +135,7 @@ async fn a_failed_warm_up_releases_readiness_without_becoming_conversation_failu
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_sdk::session_storage::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: nessa_conversation_stores::infrastructure::in_process_environment().into(),

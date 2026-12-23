@@ -66,7 +66,7 @@ fn run(command: &SignOutCommand, lease: &mut dyn OpeningLease) -> Result<(), Sig
         for name in &command.removed {
             process.env_remove(name);
         }
-        let mut child = nessa_sdk::infrastructure::harness_process::spawn_held_std(process, lease)
+        let mut child = nessa_sdk::harness_process::spawn_held_std(process, lease)
             .map_err(|_| SignOutFailed)?;
         for _ in 0..LOOKS {
             match child.try_wait() {

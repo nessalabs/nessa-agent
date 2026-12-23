@@ -10,8 +10,8 @@ use nessa_gateway_machines::agents::application::{
     AgentProbe, AgentProbeEvidence, UncapturedEnvironment,
 };
 use nessa_gateway_machines::agents::domain::SignInVersion;
-use nessa_sdk::application::model_catalog::ModelChoices;
-use nessa_sdk::infrastructure::acp::vendors::discovery::read_model_choices;
+use nessa_sdk::acp::vendors::discovery::read_model_choices;
+use nessa_sdk::models::ModelChoices;
 use nessa_types::agents::EnabledLaunch;
 use serde_json::json;
 use std::time::Duration;

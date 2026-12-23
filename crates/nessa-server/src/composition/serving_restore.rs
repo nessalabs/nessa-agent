@@ -17,7 +17,7 @@ use nessa_artifacts::{
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_local_database::rusqlite::{params, Connection, TransactionBehavior};
 use nessa_local_storage::create_directory;
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
+use nessa_sdk::permissions::ActionContext;
 use nessa_session_view::domain::ConversationId;
 
 use nessa_backup::domain::{
@@ -148,6 +148,7 @@ fn begin_install(namespace: &Path, live: &Path) -> Result<(), String> {
             ));
         }
     }
+    nessa_gateway::env::write_fresh_incarnation(namespace).map_err(|error| error.to_string())?;
     for name in ["conversations", "auth"] {
         let directory = namespace.join(name);
         create_directory(&directory).map_err(|error| error.to_string())?;

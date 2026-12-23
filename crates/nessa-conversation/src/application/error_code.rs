@@ -104,7 +104,9 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
             ConversationErrorCode::ApprovalModeUnavailable
         }
         ConversationError::RequestConflict => ConversationErrorCode::ApprovalRequestConflict,
-        ConversationError::ChildCreationRefused(cause) => error_code(cause),
+        ConversationError::ChildCreationRefused(cause) | ConversationError::AfterItBegan(cause) => {
+            error_code(cause)
+        }
         ConversationError::TurnRunning => ConversationErrorCode::TurnRunning,
         ConversationError::SandboxResetDenied => ConversationErrorCode::SandboxResetDenied,
         ConversationError::AskChanged => ConversationErrorCode::StalePermission,

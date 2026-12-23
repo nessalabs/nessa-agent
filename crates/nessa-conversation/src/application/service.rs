@@ -3579,6 +3579,7 @@ impl ConversationService {
     ) -> Result<ConversationApprovalMode, ConversationError> {
         let service = self.clone();
         let changed = (self.inner.live_changes.clone(), id.clone());
+        let asked = (self.clone(), id.clone(), caller.action_id.clone());
         supervised(async move {
             let result = async move {
             let _admission = service.admit().await?;
@@ -3839,7 +3840,16 @@ impl ConversationService {
             // However it ended — applied, refused, left pending — a view
             // shows the mode and any change still in progress.
             changed.0.publish(&changed.1);
-            result
+            match result {
+                Err(error) => {
+                    let begun = asked.0.inner.metadata.mode_change(&asked.1, &asked.2).await;
+                    Err(match begun {
+                        Ok(None) => error,
+                        Ok(Some(_)) | Err(_) => error.after_it_began(),
+                    })
+                }
+                done => done,
+            }
         })
         .await
     }

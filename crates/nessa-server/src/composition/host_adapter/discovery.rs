@@ -1,7 +1,7 @@
 use super::{Capture, FileIdentity, HostLaunch, HostProgram};
 use nessa_catalog::application::CatalogService;
 use nessa_gateway_machines::agents::{application::AgentProbe, domain::SignInVersion};
-use nessa_sdk::application::model_catalog::ModelChoices;
+use nessa_sdk::models::ModelChoices;
 use nessa_types::agents::AgentId;
 use std::{
     path::{Path, PathBuf},

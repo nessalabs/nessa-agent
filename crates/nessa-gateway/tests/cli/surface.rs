@@ -221,12 +221,14 @@ fn tools_list_matches_the_mcp_tool_contract() {
 }
 
 #[test]
-fn the_surface_wait_outlasts_a_delete_and_an_app_review() {
-    use crate::cli::infrastructure::surface_call_budget;
-    use std::time::Duration;
-    let budget = surface_call_budget();
-    assert!(budget >= Duration::from_millis(233_000));
-    assert!(budget >= Duration::from_millis(300_000 + 60_000));
+fn spec_contract_022_nessa_call_waits_as_long_as_the_method_says() {
+    use crate::cli::infrastructure::surface_call_wait;
+    let seconds = |method: &str, params: Value| surface_call_wait(method, &params).as_secs();
+    assert_eq!(seconds("mcp.callTool", json!({})), 375);
+    assert_eq!(seconds("conversation.delete", json!({})), 375);
+    assert_eq!(seconds("server.health", json!({})), 375);
+    assert_eq!(seconds("compute.start", json!({})), 2_705);
+    assert_eq!(seconds("compute.run", json!({ "seconds": 600 })), 755);
 }
 
 #[test]

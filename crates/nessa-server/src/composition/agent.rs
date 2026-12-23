@@ -54,19 +54,15 @@ use crate::mcp_servers::{domain::StoredMcpServer, infrastructure::stored_servers
 use nessa_auth::application::ports::Clock;
 #[cfg(unix)]
 use nessa_catalog::application::{CatalogReader, CatalogSnapshot};
-use nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot;
-use nessa_sdk::domain::agent_execution::permissions::{
-    PermissionDeadlinePolicy, MAX_PERMISSION_DEADLINE,
-};
 #[cfg(unix)]
-use nessa_sdk::infrastructure::acp::sessions::AcpConfig;
+use nessa_sdk::acp::sessions::AcpConfig;
+use nessa_sdk::permissions::{PermissionDeadlinePolicy, MAX_PERMISSION_DEADLINE};
+use nessa_sdk::providers::ExecutableUseSnapshot;
 #[cfg(unix)]
 use nessa_sdk::{
-    application::agent_execution::providers::{ApprovalMode, UserImageSource},
-    domain::{
-        common::value_objects::TokenLimits,
-        model_metadata::{entities::ModelMetadata, value_objects::ImageInputLimits},
-    },
+    models::{ImageInputLimits, ModelMetadata},
+    providers::{ApprovalMode, UserImageSource},
+    values::TokenLimits,
 };
 #[cfg(unix)]
 use nessa_types::agents::launch::ShellVariableRole;
@@ -95,14 +91,14 @@ pub(super) struct AgentsConfig {
     /// as composing MCP and launching an agent are.
     #[cfg(unix)]
     #[serde(skip)]
-    pub mcp_stand_ins: nessa_sdk::infrastructure::acp::sessions::McpServerList,
+    pub mcp_stand_ins: nessa_sdk::acp::sessions::McpServerList,
     /// Where each provider open's MCP stand-ins get their session token: the
     /// gateway's grants once MCP is composed ([`super::mcp_servers`]), none
     /// before. Never configured. Unix only, as composing MCP and launching an
     /// agent are.
     #[cfg(unix)]
     #[serde(skip)]
-    pub stand_ins: nessa_sdk::infrastructure::acp::sessions::StandInSessions,
+    pub stand_ins: nessa_sdk::acp::sessions::StandInSessions,
     /// The agent a conversation runs on when nothing else names one.
     ///
     /// Left out where only one agent is configured, because there is nothing to
@@ -292,7 +288,7 @@ impl AgentsConfig {
     /// How long a review other than a confined read waits for a person.
     pub(super) fn review_wait(&self) -> Duration {
         self.review_deadlines
-            .for_class(nessa_sdk::domain::agent_execution::permissions::PermissionToolClass::Other)
+            .for_class(nessa_sdk::permissions::PermissionToolClass::Other)
             .wait()
     }
 
@@ -585,16 +581,16 @@ pub(super) fn offered_modes(
     agent: AgentId,
     catalog: &CatalogSnapshot,
     model_id: &str,
-) -> Vec<nessa_sdk::application::agent_execution::providers::ApprovalModeChoice> {
+) -> Vec<nessa_sdk::providers::ApprovalModeChoice> {
     let added = catalog.added_by_override(catalog_provider(agent, catalog), model_id);
     let modes = if catalog
         .agents()
         .get(agent)
         .is_some_and(|entry| entry.standard().is_some())
     {
-        nessa_sdk::infrastructure::acp::vendors::standard_approval_modes(model_id)
+        nessa_sdk::acp::vendors::standard_approval_modes(model_id)
     } else {
-        nessa_sdk::infrastructure::acp::vendors::approval_modes(agent, model_id)
+        nessa_sdk::acp::vendors::approval_modes(agent, model_id)
     };
     modes
         .iter()
@@ -634,7 +630,7 @@ fn model_by_id(
         .map_err(|e| RunError::Agent(e.to_string()))?
         .into_metadata(catalog.agents())
         .map_err(|e| RunError::Agent(e.to_string()))?;
-    nessa_sdk::infrastructure::acp::vendors::with_image_defaults(agent, model)
+    nessa_sdk::acp::vendors::with_image_defaults(agent, model)
         .map_err(|e| RunError::Agent(e.to_string()))
 }
 
@@ -655,13 +651,8 @@ pub(super) fn validate_keyed_policy(
     let model = model(agent, catalog, runtime)?;
     let limits = TokenLimits::new(runtime.context_tokens, runtime.output_tokens)
         .map_err(|error| RunError::Agent(error.to_string()))?;
-    nessa_sdk::infrastructure::acp::vendors::validate_policy(
-        agent,
-        &model,
-        limits,
-        runtime.tools_enabled,
-    )
-    .map_err(|error| RunError::Agent(error.to_string()))?;
+    nessa_sdk::acp::vendors::validate_policy(agent, &model, limits, runtime.tools_enabled)
+        .map_err(|error| RunError::Agent(error.to_string()))?;
     Ok(ValidatedKeyedPolicy {
         agent,
         model,
@@ -735,7 +726,7 @@ pub(super) fn providers(
     credentials: Arc<dyn AgentCredentialSource>,
     deferred: &HashSet<AgentId>,
     telemetry: nessa_telemetry::Telemetry,
-    agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
+    agent_clock: Arc<dyn nessa_sdk::clock::Clock>,
     team_homes: Option<PathBuf>,
     gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
     catalog: Arc<dyn CatalogReader>,
@@ -1174,17 +1165,15 @@ pub(super) struct ProviderDependencies {
     pub(super) credentials: Arc<dyn AgentCredentialSource>,
     pub(super) native_hooks: Arc<NativeHooksPreferences>,
     /// Rules offered to Claude and Codex. OpenCode is given none.
-    pub(super) permission_rules:
-        Arc<dyn nessa_sdk::application::agent_execution::permissions::PermissionRules>,
-    pub(super) review_notices:
-        Arc<dyn nessa_sdk::application::agent_execution::permissions::ReviewNotices>,
+    pub(super) permission_rules: Arc<dyn nessa_sdk::permissions::PermissionRules>,
+    pub(super) review_notices: Arc<dyn nessa_sdk::permissions::ReviewNotices>,
     /// Where each agent's written execution audit is also told as turn spans.
     pub(super) telemetry: nessa_telemetry::Telemetry,
     /// The one clock every agent binding measures on. One, not one per
     /// binding: a model change hands the new binding the old one's trace
     /// store, whose telemetry exporter turns span times into wall time with
     /// the clock it was installed with, so every binding must share it.
-    pub(super) agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
+    pub(super) agent_clock: Arc<dyn nessa_sdk::clock::Clock>,
     /// Where team chats run here keep their agents' native homes, when local
     /// team turns are on: a deletion asks there before the agent's own home.
     pub(super) team_homes: Option<PathBuf>,
@@ -1291,12 +1280,10 @@ pub(super) fn remembered_rules(
     agent: AgentId,
     dependencies: &ProviderDependencies,
 ) -> (
-    Arc<dyn nessa_sdk::application::agent_execution::permissions::PermissionRules>,
-    Arc<dyn nessa_sdk::application::agent_execution::permissions::ReviewNotices>,
+    Arc<dyn nessa_sdk::permissions::PermissionRules>,
+    Arc<dyn nessa_sdk::permissions::ReviewNotices>,
 ) {
-    use nessa_sdk::application::agent_execution::permissions::{
-        IdlePermissionRules, IdleReviewNotices,
-    };
+    use nessa_sdk::permissions::{IdlePermissionRules, IdleReviewNotices};
     if nessa_types::agents::vendors::compiled(agent)
         .is_some_and(|descriptor| descriptor.launch.remembers_rules)
     {
@@ -1321,31 +1308,24 @@ pub(super) mod build {
         BindingSessionEraser, DurableExecutionAudit, GenAiTelemetry, ObservedExecutionAudit,
     };
     use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
-    use nessa_sdk::domain::agent_execution::leases::SandboxProfiles;
+    use nessa_sdk::leases::SandboxProfiles;
     use nessa_sdk::{
-        application::agent_execution::{
-            agents::AgentError,
-            executions::ExecutionAudit,
-            providers::{AgentProvider, ApprovalMode, ProviderSessionDeleter, UserImageSource},
-            sessions::ArtifactName,
+        acp::{
+            sessions::{AcpConfig, McpServerList, StandInSessions},
+            vendors::{AcpProgram, BindingRequest},
         },
-        domain::{
-            agent_execution::{
-                permissions::PermissionOfferPolicy,
-                prompts::{
-                    AppModelContext, ArtifactAsk, CarriedHistory, LinkedFile, McpAppSource,
-                    NoteContext, PromptSource, PromptSourceKind, SystemPrompt, SystemPromptBuilder,
-                    UserMessage,
-                },
-                tools::MAX_MCP_NAME_BYTES,
-            },
-            common::value_objects::{MediaType, TokenLimits},
+        agents::AgentError,
+        clock::RuntimeClock,
+        executions::ExecutionAudit,
+        permissions::PermissionOfferPolicy,
+        prompts::{
+            AppModelContext, ArtifactAsk, CarriedHistory, LinkedFile, McpAppSource, NoteContext,
+            PromptSource, PromptSourceKind, SystemPrompt, SystemPromptBuilder, UserMessage,
         },
-        infrastructure::{
-            acp::sessions::{AcpConfig, McpServerList, StandInSessions},
-            acp::vendors::{AcpProgram, BindingRequest},
-            clock::RuntimeClock,
-        },
+        providers::{AgentProvider, ApprovalMode, ProviderSessionDeleter, UserImageSource},
+        sessions::ArtifactName,
+        tools::MAX_MCP_NAME_BYTES,
+        values::{MediaType, TokenLimits},
     };
     use nessa_types::agents::launch::{AccountRef, LaunchIdentity};
     use std::{collections::BTreeMap, ffi::OsString, path::PathBuf, sync::Arc};
@@ -1558,7 +1538,7 @@ pub(super) mod build {
             environment,
             runtime_environment,
             credential_environment,
-            open_credentials: nessa_sdk::infrastructure::acp::sessions::OpenCredentials::none(),
+            open_credentials: nessa_sdk::acp::sessions::OpenCredentials::none(),
             provider_settings: Default::default(),
             workspace,
             tools_enabled: runtime.tools_enabled,
@@ -1577,7 +1557,7 @@ pub(super) mod build {
                 StandInSessions::none()
             },
             permissions: PermissionOfferPolicy::once_only(),
-            refusal: nessa_sdk::application::agent_execution::permissions::ConfiguredRefusal::continue_turn(),
+            refusal: nessa_sdk::permissions::ConfiguredRefusal::continue_turn(),
             permission_deadlines: config.review_deadlines.clone(),
             // All four from protocol/defaults/agent-startup-budgets.json,
             // which the client compiles in too: a client that gives up before
@@ -1599,9 +1579,9 @@ pub(super) mod build {
             max_incoming_frame_bytes: MAX_INCOMING_FRAME_BYTES,
             images,
             clock: Arc::new(RuntimeClock::new()),
-            workspace_paths: Arc::new(nessa_sdk::infrastructure::workspace_paths::FilesystemPaths),
-            permission_rules: std::sync::Arc::new(nessa_sdk::application::agent_execution::permissions::IdlePermissionRules),
-            review_notices: std::sync::Arc::new(nessa_sdk::application::agent_execution::permissions::IdleReviewNotices),
+            workspace_paths: Arc::new(nessa_sdk::workspace_paths::FilesystemPaths),
+            permission_rules: std::sync::Arc::new(nessa_sdk::permissions::IdlePermissionRules),
+            review_notices: std::sync::Arc::new(nessa_sdk::permissions::IdleReviewNotices),
         }
     }
 
@@ -1631,7 +1611,7 @@ pub(super) mod build {
                 runtime.clone()
             }
             None => AgentRuntime {
-                command: nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot::unmanaged(found),
+                command: nessa_sdk::providers::ExecutableUseSnapshot::unmanaged(found),
                 staged_runtime: Vec::new(),
                 ..runtime.clone()
             },
@@ -1658,7 +1638,7 @@ pub(super) mod build {
         gateway: impl Fn(&str) -> Option<OsString>,
     ) -> (
         LaunchEnvironment,
-        nessa_sdk::infrastructure::acp::sessions::ProviderSettings,
+        nessa_sdk::acp::sessions::ProviderSettings,
     ) {
         match account {
             Some(account) => {
@@ -1685,7 +1665,7 @@ pub(super) mod build {
     fn provider_settings(
         agent: AgentId,
         environment: &mut LaunchEnvironment,
-    ) -> nessa_sdk::infrastructure::acp::sessions::ProviderSettings {
+    ) -> nessa_sdk::acp::sessions::ProviderSettings {
         crate::agents::infrastructure::account_settings(agent, &environment.process)
             .map(|settings| {
                 user_settings(
@@ -1703,8 +1683,8 @@ pub(super) mod build {
         settings: crate::agents::infrastructure::UserSettings,
         process: &mut BTreeMap<OsString, OsString>,
         credentials: &mut BTreeMap<OsString, OsString>,
-    ) -> nessa_sdk::infrastructure::acp::sessions::ProviderSettings {
-        let mut forwarded = nessa_sdk::infrastructure::acp::sessions::ProviderSettings::default();
+    ) -> nessa_sdk::acp::sessions::ProviderSettings {
+        let mut forwarded = nessa_sdk::acp::sessions::ProviderSettings::default();
         let shell = nessa_types::agents::vendors::compiled(agent)
             .map_or(&[][..], |descriptor| descriptor.launch.shell_environment);
         for (name, value) in settings.env {
@@ -1963,11 +1943,9 @@ pub(super) mod build {
                     .as_deref()
                     .and_then(|homes| super::team_context(homes, agent))
                 {
-                    Some(context) => Arc::new(
-                        nessa_sdk::application::agent_execution::providers::BothContexts::new(
-                            binding, context,
-                        ),
-                    ),
+                    Some(context) => {
+                        Arc::new(nessa_sdk::providers::BothContexts::new(binding, context))
+                    }
                     None => binding,
                 },
             )),

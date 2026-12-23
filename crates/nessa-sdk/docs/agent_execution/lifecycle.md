@@ -25,7 +25,7 @@ and the separate [session deletion specification](https://agentclientprotocol.co
 
 ## Execution sessions and shared ACP infrastructure
 
-`domain::agent_execution::sessions::ExecutionSession` owns one opened execution
+`sessions::ExecutionSession` owns one opened execution
 context: its `ExecutionSessionId`, admission state, active `ExecutionId`, observed
 `ToolCall` entities, and pending `PermissionRequest` entities. It admits one
 execution at a time, isolates tool observations, rejects stale answers, and cancels
@@ -345,7 +345,7 @@ process-wide, so concurrent tests can hide an event from a thread-local
 subscriber.
 
 The owned coordinator rows use tests under
-`application::agent_execution::subagents`. The small
+`subagents`. The small
 `effects::panicking_caller_waker_and_payload_do_not_strand_other_close_waiters`
 fixture checks retained close progress, but sender destruction can rescue its
 notification when an uncontained wake unwinds; that fixture alone does not
@@ -752,12 +752,18 @@ runtime destruction.
 
 ## Reports from supervised close and suspend
 
-`Agent::close_report(action)` and `Agent::suspend_report(action)` return an
-`AgentCloseReport` from the same supervised transaction used by `close` and
-`suspend`. They add no cleanup owner or retry. Final cancellation stays final;
-suspend retains its owed-work meaning. Dropping the caller stops its wait, while
+`Agent::close_report(how, actor)` returns an `AgentCloseReport` from the same
+supervised transaction used by `close` and `suspend`. It adds no cleanup owner or
+retry. `Close::Now` ends the work for good, `Close::ForRestart` leaves it owed, and
+`Close::WhenIdle` first waits for the work already taken while it takes no more. Dropping the caller stops its wait, while
 the transaction continues on the owning Tokio runtime. The outer error means
 that transaction did not return a report.
+
+A close tries an unacknowledged cancellation receipt again only when no other
+transaction holds the scheduler. One that waits behind the first cancellation joins
+its receipt and spends no second audit deadline. The cancellation records and the
+owner's cleanup proof are saved together; a proof that is not acknowledged is kept
+for the next close.
 
 Read `cleanup()` for the full lifecycle `CleanupReport`, and `scheduling()` for
 pending-work cancellation persistence and audit. Confirmed resources can coexist

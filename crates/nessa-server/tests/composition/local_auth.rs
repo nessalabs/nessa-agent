@@ -117,7 +117,7 @@ fn listed(
 #[test]
 fn spec_catalog_004_a_model_the_override_adds_is_never_offered_auto_at_launch() {
     use nessa_catalog::application::{CatalogInputs, CatalogReader};
-    use nessa_sdk::application::agent_execution::providers::ApprovalMode;
+    use nessa_sdk::providers::ApprovalMode;
     let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
     let document = serde_json::json!({
         "models": [{
@@ -150,12 +150,11 @@ fn spec_catalog_004_a_model_the_override_adds_is_never_offered_auto_at_launch() 
             .map(|choice| choice.id)
             .collect::<Vec<_>>()
     };
-    assert!(nessa_sdk::infrastructure::acp::vendors::approval_modes(
-        AgentId::ANTIGRAVITY,
-        "gemini-test-1"
-    )
-    .iter()
-    .any(|choice| choice.id == ApprovalMode::Auto));
+    assert!(
+        nessa_sdk::acp::vendors::approval_modes(AgentId::ANTIGRAVITY, "gemini-test-1")
+            .iter()
+            .any(|choice| choice.id == ApprovalMode::Auto)
+    );
     assert_eq!(ids("gemini-test-1"), vec![ApprovalMode::Ask]);
     let baseline = catalog
         .models()
@@ -1678,7 +1677,7 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
     use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
     use nessa_catalog::domain::OverrideState;
     use nessa_catalog::infrastructure::CompiledBaseline;
-    use nessa_sdk::infrastructure::acp::vendors::discovery::read_model_choices;
+    use nessa_sdk::acp::vendors::discovery::read_model_choices;
     use serde_json::json;
 
     let inputs = CompiledBaseline::load().unwrap();
@@ -1733,7 +1732,7 @@ fn spec_catalog_034_a_custom_provider_opens_on_its_own_model() {
     use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
     use nessa_catalog::domain::OverrideState;
     use nessa_catalog::infrastructure::CompiledBaseline;
-    use nessa_sdk::infrastructure::acp::vendors::discovery::read_model_choices;
+    use nessa_sdk::acp::vendors::discovery::read_model_choices;
     use serde_json::json;
 
     let inputs = CompiledBaseline::load().unwrap();
@@ -1771,4 +1770,30 @@ fn spec_catalog_034_a_custom_provider_opens_on_its_own_model() {
     };
     let launched = super::super::agent::model(agent, &snapshot, &runtime).unwrap();
     assert_eq!(launched.key().model_id(), "global.openai.gpt-6.2-astra");
+}
+
+#[tokio::test]
+async fn spec_follow_027_places_carry_the_stores_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    nessa_local_storage::create_directory(&data).unwrap();
+    let env = MockEnv::new()
+        .set("NESSA_DATA_DIR", data.to_str().unwrap())
+        .set("NESSA_STAGE", "ci")
+        .set("NESSA_IDENTITY_PROVIDER", "oidc")
+        .set("NESSA_IDENTITY_ISSUER", "https://id.example")
+        .set("NESSA_IDENTITY_CLIENT_ID", "client")
+        .set("NESSA_IDENTITY_MEMBERS", "roster")
+        .set("NESSA_IDENTITY_FIRST_ADMIN", "ada@example.com");
+    let config = Environment::load(&env).unwrap();
+    let leader = super::super::leader::lead_now(&config).await.unwrap();
+    let product = product_state(&config, Arc::new(StartupClock), None, &leader)
+        .await
+        .unwrap();
+    let stores = leader.store_incarnation().to_string().replace('-', "");
+    let namespace = config.auth_directory.as_ref().unwrap().parent().unwrap();
+    let kept = std::fs::read_to_string(nessa_gateway::env::incarnation_file(namespace)).unwrap();
+    assert_eq!(kept.replace('-', ""), stores);
+    let name = format!("{:?}", product.routes.follow_name);
+    assert!(name.contains(&format!("\"{stores}\"")), "{name}");
 }
