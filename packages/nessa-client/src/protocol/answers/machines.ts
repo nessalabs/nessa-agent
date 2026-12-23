@@ -54,7 +54,12 @@ export function namedFields(item: object, fields: readonly string[]): void {
 }
 
 export function cloudBox(box: CloudBoxSummary): void {
-  namedFields(box, ["boxId", "name", "vm", "url"])
+  namedFields(box, ["boxId", "name"])
+  if (
+    (box.state === "running" && (box.machine === undefined || box.url === undefined)) ||
+    (box.refusedFor !== undefined) !== (box.state === "refused")
+  )
+    throw new TypeError("Invalid cloud box")
 }
 
 function cloudSignIn(signIn: NessaCloudSignInState): boolean {

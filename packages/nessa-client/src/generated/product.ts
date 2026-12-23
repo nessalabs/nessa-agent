@@ -8173,8 +8173,6 @@ export interface CloudBoxesListResult {
   otherMachines: CloudMachine[]
   /** The connected clouds whose machines could not be listed the last time, or were not listed yet. otherMachines and extraMachines may be old or missing for them. */
   unread: Cloud[]
-  /** The connected clouds that can make a Cloud Box. */
-  offered: Cloud[]
 }
 /** Newly created cloud gateway VM summary and one-time enrollment credential. */
 export interface CloudBoxCreateResult {

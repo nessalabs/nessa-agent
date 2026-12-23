@@ -71,11 +71,21 @@ describe("agent37 api", () => {
       boxId: "11111111-2222-3333-4444-555555555555",
       name: "Cloud Box",
       cloud: "agent37",
-      vm: "vm-1",
+      machine: "vm-1",
       url: "wss://box.example.com/",
       state: "running",
+      mayRun: true,
+      extraMachines: [],
+      lostItsLabel: false,
+      onAnotherAccount: false,
       createdAtMs: 100,
       updatedAtMs: 200,
+    }
+    const listed = {
+      complete: true,
+      boxes: [sample],
+      otherMachines: [{ cloud: "agent37", id: "vm-2" }],
+      unread: ["boat"],
     }
     const seenOptions = new Map<string, unknown>()
     const seenParams = new Map<string, unknown>()
@@ -85,7 +95,7 @@ describe("agent37 api", () => {
         seenParams.set(method, params)
         switch (method) {
           case "cloud.boxes.list":
-            return { complete: true, boxes: [sample] }
+            return listed
           case "cloud.boxes.create":
           case "cloud.boxes.ensure":
             return { cloudBox: sample, credential: "enroll-once" }
@@ -99,14 +109,16 @@ describe("agent37 api", () => {
           case "cloud.boxes.rename":
             return { cloudBox: { ...sample, name: "Prod Box" } }
           case "cloud.boxes.delete":
-            return { boxId: sample.boxId, deleted: true }
+            return { boxId: sample.boxId, deleted: false }
+          case "cloud.boxes.remove":
+            return params
           default:
             throw new Error(`unexpected ${method}`)
         }
       },
     } as never)
 
-    expect(await cloud.boxes.list()).toEqual([sample])
+    expect(await cloud.boxes.list()).toEqual(listed)
     expect(
       await cloud.boxes.create({
         boxId: sample.boxId,
@@ -135,8 +147,10 @@ describe("agent37 api", () => {
     expect((await cloud.boxes.rename(sample.boxId, "Prod Box")).name).toBe("Prod Box")
     expect(await cloud.boxes.delete(sample.boxId)).toEqual({
       boxId: sample.boxId,
-      deleted: true,
+      deleted: false,
     })
+    const taken = { requestId: "ask-1", boxId: sample.boxId }
+    expect(await cloud.boxes.remove(taken)).toEqual(taken)
     expect(seenOptions.get("cloud.boxes.create")).toEqual({ atLeastMs: 240_000 })
     expect(seenOptions.get("cloud.boxes.wake")).toEqual({ atLeastMs: 150_000 })
     expect(seenOptions.get("cloud.boxes.sleep")).toEqual({ atLeastMs: 60_000 })
@@ -146,7 +160,7 @@ describe("agent37 api", () => {
   it("reads a box some project starts on as in use when it is deleted", async () => {
     const cloud = createCloudApi({
       request: async () => {
-        throw new NessaRpcError("cloud_box_in_use", "in use")
+        throw new NessaRpcError("cloud_box_in_use", "in use", undefined, undefined, "no")
       },
     } as never)
     await expect(
@@ -154,6 +168,7 @@ describe("agent37 api", () => {
     ).rejects.toMatchObject({
       name: "NessaCloudBoxError",
       refusal: "cloud_box_in_use",
+      changedNothing: true,
     })
     await expect(cloud.boxes.ensure("boat")).rejects.toMatchObject({
       refusal: "cloud_box_in_use",

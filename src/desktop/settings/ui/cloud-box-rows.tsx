@@ -1,0 +1,197 @@
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { cloudProvider, type Cloud } from "../../clouds/model/clouds"
+import {
+  cloudBoxActions,
+  cloudBoxNote,
+  cloudBoxRefusalWords,
+  type CloudBox,
+  type CloudBoxAction,
+  type CloudBoxesPort,
+  type CloudBoxListing,
+  type CloudMachine,
+  type GatewaySnapshot,
+} from "../../workspace"
+import { MachineGlyph } from "./ssh-hosts-group"
+import { Group, ItemRow, RowAction } from "./settings-controls"
+import { useNewestRead } from "./use-rented-machines"
+
+const nothing: CloudBoxListing = { boxes: [], otherMachines: [], unread: [] }
+
+type Act = (box: CloudBox, action: CloudBoxAction) => Promise<void>
+
+function wordsOf(error: unknown): string {
+  return (
+    cloudBoxRefusalWords(error) ??
+    "Nessa didn’t get an answer. Something may have changed. Try again."
+  )
+}
+
+export function noteOf(box: CloudBox): string | undefined {
+  return cloudBoxNote(box, cloudProvider(box.cloud).name)
+}
+
+export function useCloudBoxes(
+  port: CloudBoxesPort | undefined,
+  gateways: readonly GatewaySnapshot[],
+): CloudBoxListing & {
+  readonly act: Act
+  readonly tryAgain: (box: CloudBox) => Promise<void>
+} {
+  const ask = useMemo(
+    () =>
+      port &&
+      (() =>
+        port.list().then(
+          (value) => ({ ok: true, value }) as const,
+          () => ({ ok: false, refused: {} }) as const,
+        )),
+    [port],
+  )
+  const { value, look } = useNewestRead(ask)
+  const connected = gateways
+    .flatMap(({ cloudBox, status }) => (cloudBox ? [`${cloudBox.boxId} ${status}`] : []))
+    .join()
+  useEffect(() => {
+    if (connected) void look()
+  }, [connected, look])
+  const act = useCallback<Act>(
+    async (box, action) => {
+      try {
+        if (action === "delete") await port?.delete(box.boxId)
+        else if (action === "takeOff") await port?.takeOffTheList(box.boxId)
+        else await port?.tryAgain(box)
+      } finally {
+        await look()
+      }
+    },
+    [port, look],
+  )
+  const tryAgain = (box: CloudBox) =>
+    act(box, "tryAgain").catch((error: unknown) => {
+      throw new Error(wordsOf(error))
+    })
+  return { ...(value ?? nothing), act, tryAgain }
+}
+
+const actionNames: Record<CloudBoxAction, string> = {
+  tryAgain: "Try again",
+  connect: "Connect",
+  delete: "Delete VM",
+  takeOff: "Remove from list",
+}
+
+export function CloudBoxRow({ box, act }: { box: CloudBox; act: Act }) {
+  const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState<string>()
+  const press = async (action: CloudBoxAction) => {
+    if (busy) return
+    setBusy(true)
+    setRefused(undefined)
+    try {
+      await act(box, action)
+    } catch (error) {
+      setRefused(wordsOf(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const said = refused ?? noteOf(box) ?? "Not connected to this window."
+  return (
+    <ItemRow
+      data-cloud-box={box.boxId}
+      data-cloud-box-state={box.state}
+      leading={<MachineGlyph icon="cloudDevice" />}
+      label={box.name}
+      detail={
+        <span aria-live="polite">
+          {`${cloudProvider(box.cloud).name} · ${said}`}
+          <LostMachineLink box={box} />
+        </span>
+      }
+      control={
+        <div className="settings-row-actions">
+          {cloudBoxActions(box).map((action) => (
+            <RowAction
+              key={action}
+              disabled={busy}
+              data-cloud-box-action={action}
+              onClick={() => void press(action)}
+            >
+              {actionNames[action]}
+            </RowAction>
+          ))}
+        </div>
+      }
+    />
+  )
+}
+
+export function LostMachineLink({ box }: { box: CloudBox | undefined }) {
+  if (!box?.lostItsLabel) return null
+  const { name, site } = cloudProvider(box.cloud)
+  return (
+    <>
+      {" "}
+      <a href={site} target="_blank" rel="noreferrer">
+        Open {name}
+      </a>
+    </>
+  )
+}
+
+function CloudSites({ clouds }: { clouds: readonly Cloud[] }) {
+  return clouds.map((id, at) => {
+    const { name, site } = cloudProvider(id)
+    return (
+      <span key={id}>
+        {at > 0 ? " or " : ""}
+        <a href={site} target="_blank" rel="noreferrer">
+          {name}
+        </a>
+      </span>
+    )
+  })
+}
+
+export function OtherMachinesGroup({
+  machines,
+  unread,
+}: {
+  machines: readonly CloudMachine[]
+  unread: readonly Cloud[]
+}) {
+  if (machines.length === 0 && unread.length === 0) return null
+  const clouds = [...new Set(machines.map(({ cloud }) => cloud))]
+  return (
+    <Group
+      title={machines.length > 0 ? "Other machines on your cloud accounts" : undefined}
+      leading
+      note={
+        <>
+          {machines.length > 0 ? (
+            <>
+              Nessa can’t tell whose these are. One may be a Cloud Box from an older
+              Nessa. They may cost money. Delete the ones you don’t need on{" "}
+              <CloudSites clouds={clouds} />.{" "}
+            </>
+          ) : null}
+          {unread.length > 0
+            ? `Nessa couldn’t list your machines on ${unread
+                .map((id) => cloudProvider(id).name)
+                .join(" and ")} yet, so some may be missing here.`
+            : null}
+        </>
+      }
+    >
+      {machines.map(({ cloud, id }) => (
+        <ItemRow
+          key={`${cloud} ${id}`}
+          data-other-machine={id}
+          leading={<MachineGlyph icon="cloudDevice" quiet />}
+          label={id}
+          detail={cloudProvider(cloud).name}
+        />
+      ))}
+    </Group>
+  )
+}

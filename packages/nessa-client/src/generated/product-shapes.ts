@@ -1711,7 +1711,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   CloudBoxWakeResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"boxId":{"type":["string"]},"url":{"type":["string"]}},"required":["boxId","url"]}',
   CloudBoxesListResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"complete":{"type":["boolean"],"const":true},"boxes":{"type":["array"],"items":{"$ref":"CloudBoxSummary"}},"otherMachines":{"type":["array"],"items":{"$ref":"CloudMachine"}},"unread":{"type":["array"],"items":{"$ref":"Cloud"}},"offered":{"type":["array"],"items":{"$ref":"Cloud"}}},"required":["complete","boxes","otherMachines","unread","offered"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"complete":{"type":["boolean"],"const":true},"boxes":{"type":["array"],"items":{"$ref":"CloudBoxSummary"}},"otherMachines":{"type":["array"],"items":{"$ref":"CloudMachine"}},"unread":{"type":["array"],"items":{"$ref":"Cloud"}}},"required":["complete","boxes","otherMachines","unread"]}',
   CloudChoice:
     '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"Cloud"}},"required":["cloud"]}',
   CloudDeviceId:

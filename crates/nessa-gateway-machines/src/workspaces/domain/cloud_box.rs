@@ -416,7 +416,6 @@ pub struct CloudBoxList {
     pub boxes: Vec<CloudBoxSummary>,
     pub others: Vec<OtherMachine>,
     pub unread: Vec<Cloud>,
-    pub offered: Vec<Cloud>,
 }
 
 /// Returned once when creating a cloud box so the caller can enroll it into

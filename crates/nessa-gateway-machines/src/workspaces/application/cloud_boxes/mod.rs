@@ -21,7 +21,6 @@ pub use ports::{
     CloudBoxStore, GatewayProbe, SetUp,
 };
 
-use super::BoxCloud;
 use crate::workspaces::domain::{
     AccountName, Cloud, CloudBoxError, CloudBoxId, CloudBoxList, CloudBoxName, CloudBoxRecord,
     CloudBoxSummary, CloudBoxUrl, CloudConnection, Failure, Power,
@@ -136,14 +135,10 @@ impl CloudBoxes {
 
     pub async fn list(&self) -> Result<CloudBoxList, CloudBoxError> {
         let mut accounts: BTreeMap<&str, Option<AccountName>> = BTreeMap::new();
-        let mut offered = Vec::new();
-        for (cloud, backend) in &self.backends {
+        for cloud in self.backends.keys() {
             match self.load_connection(*cloud).await {
                 Ok((_, connection)) => {
                     accounts.insert(cloud.as_str(), Some(connection.account_name()));
-                    if offers(backend.machines.as_ref(), &connection) {
-                        offered.push(*cloud);
-                    }
                 }
                 Err(CloudBoxError::AccountDisconnected) => {
                     accounts.insert(cloud.as_str(), None);
@@ -151,7 +146,6 @@ impl CloudBoxes {
                 Err(_) => {}
             }
         }
-        offered.sort_by_key(|cloud| cloud.as_str());
         let mut records = self.store.list()?;
         records.retain(CloudBoxRecord::listed);
         records.sort_by_key(|record| record.created_at_ms);
@@ -191,7 +185,6 @@ impl CloudBoxes {
             boxes,
             others,
             unread,
-            offered,
         })
     }
 
@@ -458,15 +451,6 @@ fn request(record: &CloudBoxRecord) -> Result<MachineRequest, CloudBoxError> {
                 .build()
         })
         .map_err(CloudBoxError::Machine)
-}
-
-fn offers(cloud: &dyn BoxCloud, connection: &CloudConnection) -> bool {
-    let made_from = cloud.new_box(connection);
-    let asked = MachineRequest::builder(&made_from.template, Lifetime::Unlimited).build();
-    match (cloud.machines(connection, &made_from), asked) {
-        (Ok(machines), Ok(asked)) => meets(machines.as_ref(), &asked).is_ok(),
-        _ => false,
-    }
 }
 
 fn meets(machines: &dyn IMachines, asked: &MachineRequest) -> Result<(), MachineError> {

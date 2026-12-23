@@ -11,8 +11,11 @@ parent: "gateway"
 sources:
   - "crates/nessa-host-release/src/lib.rs"
   - "crates/nessa-gateway-machines/src/workspaces/infrastructure/box_release.rs"
-  - "crates/nessa-gateway-machines/src/workspaces/infrastructure/cloud_boxes.rs"
-  - "crates/nessa-gateway-machines/src/workspaces/infrastructure/local_box_host.rs"
+  - "crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/bring\
+    _up.rs"
+  - "crates/nessa-gateway-machines/src/workspaces/infrastructure/box_setup.rs"
+  - "crates/nessa-gateway-machines/src/workspaces/infrastructure/local_box_host\
+    .rs"
   - "docs/guides/headless-gateway/install-cloud-box"
   - "docs/guides/headless-gateway/nessa-gateway-bootstrap"
 diagramLinks: {}
@@ -31,20 +34,22 @@ model:
     Switch: A completely unpacked tree is switched in.
     Start: The helper starts the box's gateway from the switched-in tree.
     Enroll: The box answers its address and credential.
-    Fail: Any step fails before the gateway starts and the VM is removed.
+    Fail: Any step fails. The VM stays, and so does its box on the list.
+    TryAgain: The box is set up again on the same VM, from a release read anew.
+    Remove: The person removes the box, and its VM goes.
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-03T02:47:55.317Z
+  date: 2026-12-23T16:54:02.922Z
   config: tla/services/gateway/CloudBoxInstall.cfg
-  modelDigest: 64cb087e5be1ce850e45d98091ff967be9a148d8b57802d7d8a3e44023766df5
-  states: 20
+  modelDigest: fd6f28a3b14e1461dcc76590fe1e2381e00427fa709764ab989b039e576a0a11
+  states: 66
   held:
     - TypeOK
     - OnlyCheckedShaHanded
     - InstalledOnlyGenuine
     - RunsOnlyCompleteGenuine
     - EnrolledRuns
-    - FailedLeavesNoVm
+    - MadeIsListed
   broke: []
   unchecked: []
 ---
@@ -67,9 +72,11 @@ stateDiagram-v2
     Released --> Refused: bad signature, other version, no linux-x86_64 bundle
     Released --> Made: VM made from the workspace image
     Made --> Installed: helper and gateway.env put, bundle downloaded, sha256 matched, unpacked, switched in
-    Made --> Removed: any install step fails
+    Made --> NotSetUp: any install step fails
     Installed --> Running: helper create starts the gateway and its tunnel
-    Installed --> Removed: create fails
+    Installed --> NotSetUp: create fails
+    NotSetUp --> Made: tried again on the same VM
+    NotSetUp --> Removed: the person removes the box
     Refused --> [*]
     Removed --> [*]
     Running --> [*]
@@ -82,14 +89,15 @@ stateDiagram-v2
 | Install | `install-cloud-box` runs in the VM as its own user with the bundle's URL, sha256 and version and the pinned `cloudflared` URL and digest (`tunnel-releases.json`). It downloads the bundle, refuses bytes whose sha256 differs, unpacks into `versions/<version>-<sha8>.new`, marks it complete, renames it into place and points `runtime` at it. A tree already marked complete is reused. `cloudflared` is installed only when its digest matches. |
 | Create | The helper starts the gateway from `~/.nessa-box/runtime` as before. |
 
-Any failure from the VM's creation to the first `create` removes the VM, as
-before. Wake, drain and reopen run the helper from its new place.
+After a failure from the VM's creation to the first `create`, the box stays on
+the list as `setting_up`, and says that its machine costs money. Trying again goes
+on with the same VM ([its page](cloud-box-machine.md)). Wake, drain and reopen run the helper from its new place.
 
 ## Model coverage
 
 [`CloudBoxInstall.tla`](../../tla/services/gateway/CloudBoxInstall.tla)
 covers one box's first start: a forged manifest, tampered bytes, a crash
-between unpacking and switching, and a failure at any step.
+between unpacking and switching, a failure at any step, trying again and removing the box.
 
 | Invariant | Holds that |
 | --- | --- |
@@ -97,7 +105,7 @@ between unpacking and switching, and a failure at any step.
 | `InstalledOnlyGenuine` | No tree other than the released one is ever switched in. |
 | `RunsOnlyCompleteGenuine` | The gateway starts only from a completely unpacked released tree. |
 | `EnrolledRuns` | A box answers its address only once its gateway runs. |
-| `FailedLeavesNoVm` | A failed create leaves no VM behind. |
+| `MadeIsListed` | A VM that was made has its box on the list, also after a failure. |
 
 Negative controls (`scripts/state-docs/probes/cloud-box-install.mjs`) each
 break the expected rule:
@@ -105,11 +113,12 @@ break the expected rule:
 - hand the sha256 without checking the signature
 - unpack without comparing the bytes to the sha256
 - start from a tree still being unpacked
-- fail without removing the VM
+- drop a box from the list when its install fails
 
 Excluded: the HTTP transfers themselves, the release's own publication (the
 host bundle model owns it) and a box's later updates, which recreate the box.
 The code is tested in `nessa-host-release` and `box_release.rs` (signature, version and bundle
-refusals), `cloud_boxes.rs` (a failed install removes the VM) and by the
-stress check's `cloudbox` step, which installs a bundle into a stand-in VM
-through the same helper and installer.
+refusals), the `cloud_boxes` tests (a failed
+setup keeps the box and its VM) and by the evaluation stories
+`cloud-box-through-trouble` and `cloud-box-costs-stay-seen`, which install a bundle
+into a stand-in VM through the same helper and installer.

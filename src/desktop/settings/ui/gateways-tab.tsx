@@ -10,9 +10,22 @@ import {
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { attempts } from "../../devices/ui/attempts"
-import { gatewayStatusLabel, type GatewaySnapshot } from "../../workspace"
+import { cloudProvider } from "../../clouds/model/clouds"
+import {
+  cloudBoxActions,
+  connectedBoxDetail,
+  gatewayStatusLabel,
+  type GatewaySnapshot,
+} from "../../workspace"
 import { DialogAlert } from "../../ui/dialog-alert"
 import { DesktopIcon } from "../../ui/icons"
+import {
+  CloudBoxRow,
+  LostMachineLink,
+  OtherMachinesGroup,
+  noteOf,
+  useCloudBoxes,
+} from "./cloud-box-rows"
 import { Group, ItemRow, RowAction } from "./settings-controls"
 import { MachineGlyph, SshHostsGroup } from "./ssh-hosts-group"
 import { GatewayRegistryContext } from "./settings-wiring"
@@ -47,6 +60,11 @@ export function GatewaysTab() {
     url: useId(),
     credential: useId(),
   }
+
+  const cloudBoxes = useCloudBoxes(registry?.cloudBoxes, gateways)
+  const connectedBoxes = new Set(
+    gateways.flatMap(({ cloudBox }) => (cloudBox ? [cloudBox.boxId] : [])),
+  )
 
   useEffect(() => {
     mountedRef.current = true
@@ -189,6 +207,12 @@ export function GatewaysTab() {
             const wake = registry.wake
             const sleepCloudBox = registry.sleepCloudBox
             const deleteCloudBox = registry.deleteCloudBox
+            const box = cloudBoxes.boxes.find((each) => each.boxId === cloudBox?.boxId)
+            const again =
+              gateway.status !== "connected" &&
+              box !== undefined &&
+              cloudBoxActions(box).includes("tryAgain")
+            const said = connectedBoxDetail(gateway.detail, box && noteOf(box))
             return (
               <ItemRow
                 key={gateway.gatewayId}
@@ -205,16 +229,36 @@ export function GatewaysTab() {
                 }
                 label={gateway.label}
                 detail={
-                  gateway.isLocal
-                    ? `Local host · ${gatewayStatusLabel(gateway.status)}`
-                    : `${cloudBox ? (cloudBox.cloud === "boat" ? "Boat" : "Agent37") : gateway.url} · ${gatewayStatusLabel(gateway.status)}${
-                        gateway.detail ? ` — ${gateway.detail}` : ""
-                      }`
+                  gateway.isLocal ? (
+                    `Local host · ${gatewayStatusLabel(gateway.status)}`
+                  ) : (
+                    <>
+                      {`${cloudBox ? cloudProvider(cloudBox.cloud).name : gateway.url} · ${gatewayStatusLabel(gateway.status)}${
+                        said ? ` — ${said}` : ""
+                      }`}
+                      <LostMachineLink box={box} />
+                    </>
+                  )
                 }
                 control={
                   <div className="settings-row-actions">
+                    {box && again && (
+                      <RowAction
+                        disabled={isPending}
+                        onClick={() =>
+                          void runRowAction(
+                            gateway.gatewayId,
+                            () => cloudBoxes.tryAgain(box),
+                            "Could not reach the Cloud Box.",
+                          )
+                        }
+                      >
+                        Try again
+                      </RowAction>
+                    )}
                     {cloudBox &&
                       wake &&
+                      !again &&
                       gateway.status !== "connected" &&
                       gateway.status !== "waking" &&
                       gateway.status !== "auth-refused" && (
@@ -286,7 +330,17 @@ export function GatewaysTab() {
               />
             )
           })}
+        {cloudBoxes.boxes
+          .filter((box) => !connectedBoxes.has(box.boxId))
+          .map((box) => (
+            <CloudBoxRow key={box.boxId} box={box} act={cloudBoxes.act} />
+          ))}
       </Group>
+
+      <OtherMachinesGroup
+        machines={cloudBoxes.otherMachines}
+        unread={cloudBoxes.unread}
+      />
 
       <SshHostsGroup />
 

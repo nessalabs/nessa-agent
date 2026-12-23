@@ -21011,14 +21011,9 @@
           "type": "array",
           "items": { "$ref": "#/$defs/Cloud" },
           "description": "The connected clouds whose machines could not be listed the last time, or were not listed yet. otherMachines and extraMachines may be old or missing for them."
-        },
-        "offered": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/Cloud" },
-          "description": "The connected clouds that can make a Cloud Box."
         }
       },
-      "required": ["complete", "boxes", "otherMachines", "unread", "offered"],
+      "required": ["complete", "boxes", "otherMachines", "unread"],
       "description": "Every Cloud Box, and what else the connected cloud accounts have."
     },
     "CloudBoxCreateResult": {

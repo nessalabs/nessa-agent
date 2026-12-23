@@ -2,7 +2,13 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { GatewayRegistryPort, GatewaySnapshot } from "../../workspace"
+import type {
+  CloudBox,
+  CloudBoxesPort,
+  CloudBoxListing,
+  GatewayRegistryPort,
+  GatewaySnapshot,
+} from "../../workspace"
 import { GatewaysTab } from "./gateways-tab"
 import { GatewayRegistryProvider } from "./settings-wiring"
 
@@ -213,5 +219,130 @@ describe("GatewaysTab", () => {
     await act(async () => root.unmount())
     expect(wantedRef?.()).toBe(false)
     await act(async () => resolveAdd(localGateway))
+  })
+
+  const studio: CloudBox = {
+    boxId: "11111111-2222-3333-4444-555555555555",
+    name: "Studio",
+    cloud: "boat",
+    machine: "vm-1",
+    state: "refused",
+    refusedFor: "not_as_agreed",
+    mayRun: true,
+    extraMachines: [],
+    lostItsLabel: false,
+    onAnotherAccount: false,
+  }
+
+  async function show(
+    listing: Partial<CloudBoxListing>,
+    port: Partial<CloudBoxesPort> = {},
+    gateways: readonly GatewaySnapshot[] = [localGateway],
+  ) {
+    const cloudBoxes: CloudBoxesPort = {
+      list: vi.fn(async () => ({
+        boxes: [],
+        otherMachines: [],
+        unread: [],
+        ...listing,
+      })),
+      tryAgain: vi.fn(async () => {}),
+      delete: vi.fn(async () => {}),
+      takeOffTheList: vi.fn(async () => {}),
+      ...port,
+    }
+    const registry = stubRegistry({ cloudBoxes, list: () => gateways, wake: vi.fn() })
+    await act(async () =>
+      root.render(
+        <GatewayRegistryProvider registry={registry}>
+          <GatewaysTab />
+        </GatewayRegistryProvider>,
+      ),
+    )
+    return cloudBoxes
+  }
+
+  const press = (action: string) =>
+    act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(`[data-cloud-box-action="${action}"]`)
+        ?.click(),
+    )
+
+  it("shows a box this window has no connection to, and tries it again", async () => {
+    const port = await show({ boxes: [studio] })
+    const row = host.querySelector(`[data-cloud-box="${studio.boxId}"]`)
+    expect(row?.textContent).toContain("may hold your work")
+    expect(row?.textContent).toContain("cost money")
+    await press("tryAgain")
+    expect(port.tryAgain).toHaveBeenCalledWith(studio)
+    expect(port.list).toHaveBeenCalledTimes(2)
+  })
+
+  it("says on the row what the cloud refused", async () => {
+    await show(
+      { boxes: [studio] },
+      {
+        delete: vi.fn(async () => {
+          throw Object.assign(new Error("refused"), { refusal: "cloud_box_in_use" })
+        }),
+      },
+    )
+    await press("delete")
+    expect(host.querySelector("[data-cloud-box]")?.textContent).toContain(
+      "A project starts its new chats here.",
+    )
+  })
+
+  it("says of a lost answer that something may have changed", async () => {
+    await show(
+      { boxes: [studio] },
+      {
+        delete: vi.fn(async () => {
+          throw new Error("socket closed")
+        }),
+      },
+    )
+    await press("delete")
+    expect(host.querySelector("[data-cloud-box]")?.textContent).toContain(
+      "Something may have changed",
+    )
+  })
+
+  it("takes a box of an account that isn't connected off the list", async () => {
+    const port = await show({ boxes: [{ ...studio, onAnotherAccount: true }] })
+    await press("takeOff")
+    expect(port.takeOffTheList).toHaveBeenCalledWith(studio.boxId)
+    expect(port.delete).not.toHaveBeenCalled()
+  })
+
+  it("shows a connected box once, with what its cloud says of it", async () => {
+    await show(
+      { boxes: [{ ...studio, state: "running", extraMachines: ["vm-9"] }] },
+      {},
+      [
+        localGateway,
+        {
+          gatewayId: "gw-studio",
+          label: "Studio",
+          url: "wss://studio.example.com",
+          status: "connected",
+          isLocal: false,
+          cloudBox: { boxId: studio.boxId, cloud: "boat" },
+          updatedAtMs: 1,
+        },
+      ],
+    )
+    const rows = host.querySelectorAll("[data-cloud-box]")
+    expect(rows).toHaveLength(1)
+    expect(rows[0].textContent).toContain("vm-9")
+  })
+
+  it("lists machines that nobody Nessa knows has, with a link to their cloud", async () => {
+    await show({ otherMachines: [{ cloud: "boat", id: "vm-old" }], unread: ["agent37"] })
+    expect(host.querySelector('[data-other-machine="vm-old"]')).not.toBeNull()
+    expect(host.textContent).toContain("One may be a Cloud Box from an older Nessa")
+    expect(host.querySelector('a[href="https://boat.dev"]')).not.toBeNull()
+    expect(host.textContent).toContain("couldn’t list your machines on Agent37")
   })
 })

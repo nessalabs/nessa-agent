@@ -119,6 +119,7 @@ import type {
   Agent37Api,
   ComputeApi,
   CloudApi,
+  CloudBoxCreateResult,
   CopiesApi,
   LibraryApi,
   RemoteApi,
@@ -304,6 +305,8 @@ import {
   failureKey,
   failureNote,
   type SshHostsPorts,
+  recordedStateOf,
+  type FoundCloudBox,
 } from "./workspace"
 
 export interface DesktopDependencies extends WorkspaceDependencies {
@@ -402,6 +405,12 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly issueTimers: IssuesTimers
   readonly sshHosts: SshHostsController | undefined
   readonly toasts: Toasts
+}
+
+function foundCloudBox({ cloudBox, credential }: CloudBoxCreateResult): FoundCloudBox {
+  const { boxId, name, cloud, url } = cloudBox
+  if (url === undefined) throw new TypeError("The gateway gave no address for its box")
+  return { boxId, name, cloud, url, credential }
 }
 
 export function createDesktopDependencies(
@@ -557,16 +566,18 @@ export function createDesktopDependencies(
           onArtifactChanged: (gatewayId, change) =>
             artifactChangesHere.take(gatewayId, change),
           cloudBoxes: {
-            ensure: async (cloud) => {
+            ensure: async (cloud) =>
+              foundCloudBox(await (await source.connected()).cloud.boxes.ensure(cloud)),
+            tryAgain: async ({ boxId, name, cloud }) =>
+              foundCloudBox(
+                await (
+                  await source.connected()
+                ).cloud.boxes.create({ boxId, name, cloud }),
+              ),
+            list: async () => (await source.connected()).cloud.boxes.list(),
+            takeOffTheList: async (boxId) => {
               const client = await source.connected()
-              const found = await client.cloud.boxes.ensure(cloud)
-              return {
-                boxId: found.cloudBox.boxId,
-                name: found.cloudBox.name,
-                cloud: found.cloudBox.cloud,
-                url: found.cloudBox.url,
-                credential: found.credential,
-              }
+              await client.cloud.boxes.remove({ requestId: newId(), boxId })
             },
             wake: async (boxId) => {
               const client = await source.connected()
@@ -575,8 +586,9 @@ export function createDesktopDependencies(
             },
             state: async (boxId) => {
               const client = await source.connected()
-              const boxes = await client.cloud.boxes.list()
-              return boxes.find((each) => each.boxId === boxId)?.state
+              const { boxes } = await client.cloud.boxes.list()
+              const box = boxes.find((each) => each.boxId === boxId)
+              return box && recordedStateOf(box.state)
             },
             sleep: async (boxId) => {
               const client = await source.connected()

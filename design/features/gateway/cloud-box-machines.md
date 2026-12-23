@@ -24,23 +24,26 @@ Nobody has an older version of Nessa to keep working (Saurav, 2026-12-22).
 - **BOXMACHINE-004**: One place per cloud account lists its machines, and deletes those whose key was given up, however long ago. It touches no other machine.
   Model rules: gateway-cloud-box-machine#GivenUpIsSwept, gateway-cloud-box-machine#OthersUntouched
   Proof: `proof_boxmachine_004`
-
-## Rules that come with the code
-
-They get their numbers and scenarios with the step that builds them.
-
-| Step | Rule |
-|---|---|
-| `one-way` | A box keeps the cloud account it was made with. With another account connected, or none, nothing is asked about it. Where a cloud's key names no account, the [state page](../../../docs/state/services/gateway/cloud-box-machine.md#another-account) says what counts. It reads "on another account", never gone |
-| `one-way` | Every removal is recorded with the key, the cloud, why, and who began it (the person, or Nessa), before the key is given up, and again with how it ended. That holds for the sweep too, and for a removal that fails |
-| `one-way` | A refused machine is asked to stop. Until the cloud says that it rests, the box says that it may still run |
-| `one-way` | A box that a project lives on can't be removed by a person, as today. When Nessa gives up a machine for which no good answer was saved, the box keeps its name and its project, and "Try again" gets it a new machine |
-| `errors` | Every `MachineError` has one meaning on the screen, from the table below. "Nothing changed" is said only where `applied()` is `No` |
-| `errors` | A box whose machine is refused or gone, or was never settled, is on the list with its state, its cloud's name for the machine, and what it may hold |
-| `errors` | An answer that isn't clear is asked for again with the same key a few times. Then the person is told, and "Try again" goes on with the same key |
-| `limits` | A cloud is offered for a new box only if its `limits()` have a connection, the size a box asks for, and secret variables if the request has any |
-| `sweep` | The account is listed at the start, 2 minutes after a removal, and every 30 minutes while the cloud is connected. After a failed list it waits longer each time, up to 30 minutes |
-| `sweep` | Each machine on the list gets one row of [the state page's table](../../../docs/state/services/gateway/cloud-box-machine.md#each-machine-on-the-account-is-somebodys) |
+- **BOXMACHINE-005**: A box keeps the cloud account it was made with. With another account connected, or none, nothing is asked about it, and it reads "made with an account that isn't connected", never gone. Where a cloud's key names no account, the [state page](../../../docs/state/services/gateway/cloud-box-machine.md#another-account) says what counts.
+  Required scenarios: nothing-is-asked-on-another-account, disconnected-is-not-gone, a-new-key-of-the-same-account-is-recognised, a-box-not-found-by-a-new-key-is-never-gone, an-entry-is-taken-off-without-giving-up-the-key
+- **BOXMACHINE-006**: Every removal is recorded with the key, the cloud, why, and who began it (the person, or Nessa), before the key is given up, and again with how it ended. That holds for the sweep too, and for a removal that fails.
+  Required scenarios: a-removal-is-recorded-before-and-after, a-removal-that-fails-is-recorded, a-sweep-that-fails-is-recorded, nothing-is-given-up-without-a-record
+- **BOXMACHINE-007**: A refused machine is asked to stop. Until the cloud says that it rests, the box says that it may still run and cost money.
+  Required scenarios: a-refused-machine-is-stopped-and-says-so
+- **BOXMACHINE-008**: A person can't remove a box that a project lives on. When Nessa gives up a machine for which no good answer was saved, the box keeps its name and its project, and "Try again" gets it a new machine.
+  Required scenarios: a-projects-box-is-not-removed
+- **BOXMACHINE-009**: Every answer of a cloud has one code and one meaning on the screen, from the table below. "Nothing was changed" is said only where `applied()` is `No`.
+  Required scenarios: each-answer-of-a-cloud-has-a-code-and-says-what-changed
+- **BOXMACHINE-010**: A box whose machine is refused or gone, or was never settled, stays on the list with its state, its cloud's name for the machine, and what it may hold. So do machines that Nessa can't place.
+  Required scenarios: a-machine-that-is-gone-keeps-its-entry, what-costs-money-stays-on-the-screen
+- **BOXMACHINE-011**: An answer that isn't clear is asked for again with the same key a few times. Then the person is told, and "Try again" goes on with the same key.
+  Required scenarios: lost-answers-make-one-machine, try-again-goes-on-with-the-same-key, one-machine-however-the-cloud-answers
+- **BOXMACHINE-012**: Before Nessa saves a key or asks for anything, it reads the cloud's `limits()`. A cloud that can't connect, or can't make the size a box asks for, is asked for nothing. The person reads that nothing was changed.
+  Required scenarios: a-cloud-that-cannot-connect-is-asked-for-nothing
+- **BOXMACHINE-013**: The account is listed at the start, 2 minutes after a removal, and every 30 minutes while the cloud is connected. After a failed list it waits longer each time, up to 30 minutes. A failed list is never read as an empty account, and the person sees that machines may be missing.
+  Required scenarios: the-account-is-listed-again-after-a-removal-and-from-time-to-time, a-failed-list-is-never-an-empty-account, the-list-of-another-account-is-not-shown
+- **BOXMACHINE-014**: Each machine on an account gets one row of [the state page's table](../../../docs/state/services/gateway/cloud-box-machine.md#each-machine-on-the-account-is-somebodys). An extra machine is told on its box.
+  Required scenarios: an-extra-machine-is-told-on-its-box
 
 ## What the person reads
 
@@ -103,11 +106,11 @@ deletes one.
 - [x] `model` The box's machine as states, checked with controls.
 - [x] `keys` The durable store of given-up keys, shared with team clouds.
 - [x] `core` What each answer means for a box, and whose each machine is, decided with no I/O in `nessa-cloud-box-core` and proven with Kani. The proofs cover the decision. That it is saved and carried out in the right order is the model's and the step's tests' to show.
-- [ ] `one-way` One adapter over `IMachines` for Boat and Agent37, the box's account, and the record of removals. The `Provider` port loses its ways to make a machine. Waits for the machines area to have its own crate. Not merged before `sweep` is, because the old boxes leave the list here and are shown again there.
-- [ ] `errors` The states, codes and words.
-- [ ] `limits` What a cloud can do decides what is offered.
-- [ ] `sweep` The sweep, and other machines on the account.
-- [ ] `stories` Stress stories with the stand-in cloud being slow, away, refusing and losing answers.
+- [x] `one-way` One adapter over `IMachines` for Boat and Agent37, the box's account, and the record of removals. The `Provider` port has no way to make a machine any more. Comes together with `sweep`, because the old boxes leave the list here and are shown again there.
+- [x] `errors` The states, codes and words.
+- [x] `limits` What a cloud can do is read before anything is made. The screen doesn't read it: Boat and Agent37 both can, and a second check there would be a second answer to the same question.
+- [x] `sweep` The sweep, and other machines on the account.
+- [x] `stories` Stress stories with the stand-in cloud being slow, away, refusing and losing answers.
 
 ## Left out
 
@@ -117,6 +120,10 @@ deletes one.
   so one tap never pays for two machines.
 
 ## Verification
+
+- The tests named `spec_boxmachine_<number>_<scenario>` in `nessa-gateway-machines` and `nessa-gateway`, and the proofs in `nessa-cloud-box-core`.
+- Evaluation stories `cloud-box-through-trouble` and `cloud-box-costs-stay-seen`, with a stand-in cloud on this computer that is slow, away, refuses, and loses an answer.
+- The words and rows: `src/desktop/workspace/model/cloud-box.test.ts` and `src/desktop/settings/ui/gateways-tab.test.tsx`.
 
 - State and model: [the machine of a Cloud Box](../../../docs/state/services/gateway/cloud-box-machine.md),
   with controls in `scripts/state-docs/probes/cloud-box-machine.mjs`.

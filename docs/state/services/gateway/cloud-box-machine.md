@@ -2,14 +2,19 @@
 id: gateway-cloud-box-machine
 title: The machine of a Cloud Box
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: A box asks its cloud for a machine under a key it saved first. A
   machine that may cost money is on the list until it is gone, and one that may
   hold work goes only when a person removes it.
 sources:
-  - crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes.rs
+  - crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/mod.rs
+  - crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/bring_up.rs
+  - crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/remove.rs
+  - crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/sweep.rs
   - crates/nessa-gateway-machines/src/workspaces/domain/cloud_box.rs
+  - crates/nessa-cloud-box-core/src/life.rs
+  - crates/nessa-cloud-box-core/src/whose.rs
   - crates/nessa-machine-keys/src/lib.rs
 diagramLinks: {}
 model:
@@ -113,11 +118,8 @@ that fits:
 | Its key was given up | It is deleted |
 | Its id is saved with a box, or it has the key of a box that saved no id yet | It is that box's |
 | It has a box's key, and another id | The box shows it as an extra machine that may cost money |
-| Its id or its key is saved with a chat on this computer | It is that chat's, and isn't shown here |
 | It has another key | Shown as a machine Nessa doesn't know. Another computer of the person may use it |
 | It has no key | The same. The person made it, or a Nessa from before the keys |
-
-A chat's machine on Boat has no key today, so its saved id is what counts.
 
 Nessa deletes only those of the first row. An extra machine goes with its box,
 since removing deletes everything under the key. To delete only the extra one,
@@ -150,8 +152,7 @@ is shown as one that Nessa doesn't know, and is never swept.
 
 One gap stays. A box is removed while its first request was never answered, the
 account is then disconnected, and the machine arrives. Nobody sees it until the
-account is connected again. So disconnecting an account says so when a request of
-the last day was never answered.
+account is connected again. Then it is swept.
 
 ## Model coverage
 
@@ -164,6 +165,9 @@ Not in the model:
 
 - Which account is connected. An account that isn't there only means that a step
   waits. Believing another account is one of the controls.
+- Taking an entry off the list while its account isn't connected. The machine may
+  stay, and is shown as one that Nessa doesn't know once the account is back. That
+  is the one way out of `NothingCostsUnseen`, and only a person takes it.
 - Putting to sleep, and stopping a refused machine. Both are on the
   [sleep page](cloud-box-sleep.md) or in the feature's rules.
 - What happens when the store of keys can't answer. The SDK then does nothing

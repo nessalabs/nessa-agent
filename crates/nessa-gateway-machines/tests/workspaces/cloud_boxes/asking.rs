@@ -201,12 +201,10 @@ async fn spec_boxmachine_002_several_new_machines_are_given_up() {
 }
 
 #[tokio::test]
-async fn spec_boxmachine_012_a_cloud_that_cannot_connect_is_not_offered() {
+async fn spec_boxmachine_012_a_cloud_that_cannot_connect_is_asked_for_nothing() {
     let world = World::new();
-    assert_eq!(world.boxes.list().await.unwrap().offered, [Cloud::Boat]);
     let limits = Limits::new(Backstop::HardLifetime, Idempotency::Native);
     *world.clouds.boat.limits.lock().unwrap() = Some(limits);
-    assert!(world.boxes.list().await.unwrap().offered.is_empty());
     let error = world.create(&box_id(1)).await.unwrap_err();
     assert_eq!(
         error,

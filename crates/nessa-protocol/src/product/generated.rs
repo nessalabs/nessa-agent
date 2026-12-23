@@ -8935,7 +8935,6 @@ pub struct CloudBoxesListResult {
     pub boxes: Vec<CloudBoxSummary>,
     pub other_machines: Vec<CloudMachine>,
     pub unread: Vec<Cloud>,
-    pub offered: Vec<Cloud>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

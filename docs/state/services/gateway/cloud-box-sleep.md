@@ -9,8 +9,9 @@ summary: "Sleep drains the box's gateway, records Stopping, asks the cloud to
 parent: "gateway"
 sourceRevision: "c13cd2150e999a51b526ed9c2210d367f37aac8f"
 sources:
-  - "crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes.rs"
-  - "crates/nessa-gateway-machines/src/workspaces/infrastructure/cloud_boxes.rs"
+  - "crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/sleep.rs"
+  - "crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/bring_up.rs"
+  - "crates/nessa-gateway-machines/src/workspaces/infrastructure/box_setup.rs"
   - "crates/nessa-gateway-machines/src/workspaces/infrastructure/agent37.rs"
   - "crates/nessa-gateway-machines/src/workspaces/infrastructure/boat.rs"
   - "crates/nessa-gateway-machines/src/workspaces/infrastructure/local_box_host.rs"
@@ -81,7 +82,7 @@ stateDiagram-v2
 | Drain | The box's helper runs `server.drain`. Busy, or any failure to ask, is not drained and nothing changes. A drain whose answer is lost is followed by a reopen. The gateway runs one `server.drain` or `server.reopen` at a time, so that reopen waits for the drain still under way and then undoes it. |
 | Stopping receipt | Saved before the stop is asked for, so a restart of the box service finds the stop and settles it before anything wakes the box. |
 | Stop | Boat archives the VM and Agent37 stops its instance. An error from the stop call is not trusted either way. |
-| Settle | The service reads the VM every 2 seconds (`rest`). Resting or gone records Sleeping. Running past the 3-minute deadline, measured on the monotonic clock from when the stop was asked, records Running and reopens the gateway. Anything else past the deadline leaves Stopping and answers `cloud_box_stopping`. |
+| Settle | The service reads the VM every 2 seconds. Resting or gone records Sleeping. A VM that is gone is found out by the next wake, which says so. Running past the 3-minute deadline, measured on the monotonic clock from when the stop was asked, records Running and reopens the gateway. Anything else past the deadline leaves Stopping and answers `cloud_box_stopping`. |
 | Wake | A wake of a Stopping box settles it first, waiting a whole deadline again because a restored receipt has no monotonic start. It never starts a VM whose earlier stop could still take effect. The helper's `status` starts a stopped gateway, or reopens a drained one that kept running. |
 
 Only the helper starts the box's gateway, and only when the box service asks it to under the box's lock. So the drain lives in the gateway's memory. A gateway whose process ends while drained stays down until the next wake starts it. The negative control "Start the box gateway again outside the box service" shows what would break if anything else, such as an init system, restarted it.
@@ -116,6 +117,6 @@ Negative controls (`scripts/state-docs/probes/gateway-host.mjs`) each break the 
 
 The code is tested in three places:
 
-- `cloud_boxes.rs` tests cover asleep-only-at-rest, busy refusal, the reopen past the deadline, a wake waiting on an unsettled stop, and a lost stop answer.
+- the `sleep` tests of `cloud_boxes` cover asleep-only-at-rest, busy refusal, the reopen past the deadline, a wake waiting on an unsettled stop, and a lost stop answer.
 - `drain.rs` covers admission held while drained, a busy refusal, and retirement releasing a drain.
 - The terminal hub and `server.drain` socket tests cover terminals and the administrator-only grant.

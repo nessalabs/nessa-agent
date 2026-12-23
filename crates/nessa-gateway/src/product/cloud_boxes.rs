@@ -226,7 +226,6 @@ fn wire_list(list: CloudBoxList) -> CloudBoxesListResult {
             })
             .collect(),
         unread: clouds(list.unread),
-        offered: clouds(list.offered),
     }
 }
 

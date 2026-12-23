@@ -78,7 +78,10 @@ async fn spec_boxmachine_005_an_entry_is_taken_off_without_giving_up_the_key() {
         .await
         .unwrap();
     assert!(world.boxes.list().await.unwrap().boxes.is_empty());
-    assert_eq!(world.event("taken_off_the_list").cause, "not_checked");
+    assert_eq!(
+        world.event("taken_off_the_list").cause,
+        "not_checked; request=\"ask-1\""
+    );
     world.connect(signed_in("saurav"));
     assert!(world.boxes.sweep().await);
     assert_eq!(world.billed().len(), 1);
