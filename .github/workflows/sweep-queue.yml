@@ -1,7 +1,9 @@
-name: Sweep the main queue
+name: Sweep the queue
 on:
   schedule:
     - cron: "*/15 * * * *"
+  pull_request:
+    types: [closed]
   workflow_dispatch:
 
 permissions:
@@ -13,22 +15,25 @@ concurrency:
 
 jobs:
   sweep:
-    name: Cancel replaced main runs that never started
+    name: Cancel runs nobody needs
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: write
       contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
           sparse-checkout: |
-            /scripts/ci-sweep-main.mjs
+            /scripts/ci-sweep-queue.mjs
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Cancel every waiting main push run but the newest of each workflow
+      - name: Cancel replaced main runs and closed pull requests' runs
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci-sweep-main.mjs
+        run: node scripts/ci-sweep-queue.mjs
