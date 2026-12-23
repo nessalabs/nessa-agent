@@ -475,7 +475,11 @@ export function createDesktopDependencies(
       ? sampleParts(options.sample, { now, elapsed, after })
       : undefined
   const subagents = samples?.subagents ?? unreadSubagentSource()
-  const artifactChangesHere = artifactChangeHub()
+  const artifactChangesHere = artifactChangeHub({
+    clientOf: async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
+    after,
+    retryMs: defaultGatewayTiming.retryMs,
+  })
   const widgets = widgetRegistry(options.widgets, samples, apps)
   // The servers are managed on the gateway's own source's client, beside
   // its conversations; a source composition names has no client to give.

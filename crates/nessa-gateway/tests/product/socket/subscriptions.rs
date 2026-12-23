@@ -40,6 +40,9 @@ mod events;
 #[path = "subscriptions/paired_lists.rs"]
 mod paired_lists;
 
+#[path = "subscriptions/artifacts.rs"]
+mod artifacts;
+
 #[path = "subscriptions/issues.rs"]
 mod issues;
 #[cfg(unix)]

@@ -88,6 +88,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: rail-closes-before-the-view, unsent-comment-keeps-trace-closed
 - **ARTIFACT-022**: A single line break inside a document's paragraph or list item is a Markdown soft break and shows as a space, so text an agent wrapped flows to the page width; hard breaks (two trailing spaces or a backslash), code blocks and inline code keep their line breaks. Opening, editing nothing and pressing Done leaves the stored bytes as they were, with no new version.
   Required scenarios: soft-breaks-flow-to-the-page-width
+- **ARTIFACT-023**: An artifact shown outside a chat follows what other windows and agents do to it, as one shown in a chat does. It is followed once however many places show it, and let go with the last. After a lost connection it is followed again, waiting longer each time up to a minute, and read again when it changed meanwhile. Once it is gone it is not followed again.
+  Required scenarios: one-follow-for-all-who-look, followed-by-its-chat, followed-again, gone, renamed, renamed-while-open
 
 ## Plan
 

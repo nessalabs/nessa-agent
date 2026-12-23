@@ -100,7 +100,11 @@ export type ArtifactChange =
       readonly version: number
       readonly change: number
     }
-  | { readonly kind: "comments"; readonly key: ArtifactKey; readonly change: number }
+  | {
+      readonly kind: "comments" | "renamed" | "caughtUp"
+      readonly key: ArtifactKey
+      readonly change: number
+    }
   | { readonly kind: "removed"; readonly key: ArtifactKey; readonly change: number }
 
 export type ArtifactRefusal =

@@ -2,7 +2,6 @@ use super::{
     artifact_comments::{self, CommentTarget},
     conversation::{artifact_read, caller, conversation_failure, conversation_id, read_ask},
     folders,
-    not_available::refuse,
     read_access::library_reader,
     socket::{failure, is_guest, success},
     state::ProductRouteState,
@@ -34,21 +33,8 @@ pub(super) async fn dispatch(
     if let Err(code) = library_reader(state, session).await {
         return failure(&frame.id, code);
     }
-    let Some(
-        method @ (ProductMethod::ArtifactCreate
-        | ProductMethod::ArtifactRename
-        | ProductMethod::ArtifactMove
-        | ProductMethod::ArtifactDelete
-        | ProductMethod::ArtifactLink
-        | ProductMethod::ArtifactUnlink
-        | ProductMethod::ArtifactChats),
-    ) = ProductMethod::parse(&frame.method)
-    else {
-        return refuse(
-            frame,
-            LibraryErrorCode::InvalidRequest.as_str(),
-            LibraryErrorCode::NotAvailableYet.as_str(),
-        );
+    let Some(method) = ProductMethod::parse(&frame.method) else {
+        return failure(&frame.id, LibraryErrorCode::InvalidRequest.as_str());
     };
     let Some(service) = state.conversation.service.as_ref() else {
         return not_configured(&frame.id);

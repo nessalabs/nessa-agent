@@ -1402,48 +1402,10 @@ mod tests {
             ),
             version,
             change,
+            name: nessa_sdk::application::agent_execution::sessions::ArtifactName::new("plan.md")
+                .unwrap(),
+            place: nessa_artifacts::domain::Place::Top,
         }
-    }
-
-    fn announced(changes: Vec<ArtifactChanged>) -> Vec<(String, &'static str, Option<u64>, u64)> {
-        changes
-            .into_iter()
-            .map(|changed| {
-                (
-                    changed.artifact_id,
-                    changed.kind.as_str(),
-                    changed.version,
-                    changed.change,
-                )
-            })
-            .collect()
-    }
-
-    #[test]
-    fn a_new_version_a_comment_change_and_a_removal_are_each_announced_once() {
-        let id = |byte: u8| entry(byte, 1, 1).artifact.to_string();
-        let before = [
-            entry(1, 1, 1),
-            entry(2, 2, 2),
-            entry(3, 1, 1),
-            entry(4, 3, 5),
-        ];
-        let now = [
-            entry(1, 2, 2),
-            entry(2, 2, 4),
-            entry(3, 1, 1),
-            entry(5, 1, 1),
-        ];
-        assert_eq!(
-            announced(artifact_changes("chat", &before, &now)),
-            [
-                (id(1), "version", Some(2), 2),
-                (id(2), "comments", Some(2), 4),
-                (id(5), "version", Some(1), 1),
-                (id(4), "unpublished", None, 6),
-            ]
-        );
-        assert!(artifact_changes("chat", &now, &now).is_empty());
     }
 
     #[tokio::test]
