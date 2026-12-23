@@ -14,7 +14,7 @@ project's settings picks both in the project's settings; an app never can.
 | --- | --- | --- |
 | PROJDEF-001 | Whoever may change a project's settings (`ChannelSettings`) can set its agent and model with `channel.setDefaults`. The gateway takes only an agent it offers and a model that agent admits; anything else is refused `invalid_request` and nothing is stored. New chats in the project start on the new pair; chats already made keep theirs. | `spec_projdef_001_*` in `crates/nessa-conversation/tests/conversation/channels.rs` |
 | PROJDEF-002 | Each change is audited before it is made (`ChannelDefaults` with before and after, `Requested`), then `Applied` or `Failed`. Setting the pair it already has writes nothing. The default channel has no stored pair and is refused `forbidden`. | `spec_projdef_002_*` in the same file |
-| PROJDEF-003 | An app session can't call `channel.setDefaults`: it is not one of its methods. | `APP_METHODS` in `crates/nessa-gateway/src/product/app_session.rs`, `spec_projdef_003_*` in `crates/nessa-gateway/tests/product/app_session.rs` |
+| PROJDEF-003 | An app session can't call `channel.setDefaults`: it is not one of its methods. | No `right` in `protocol/product/manifest.json`, `spec_appright_001_what_is_the_persons_alone_has_no_right` in `crates/nessa-gateway/tests/product/app_session.rs` |
 | PROJDEF-004 | Project settings › General shows one Model picker, its models grouped by agent, so picking a model picks its agent too. While a pick is saving the picker shows it; an answer to an older pick is dropped, and a refusal says why. | `src/desktop/workspace/model/project-defaults.test.ts` (BFS), `verification/eval/desktop/stories/project-defaults.ts` |
 
 ## Plan

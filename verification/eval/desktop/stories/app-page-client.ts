@@ -47,7 +47,7 @@ function clientNotes() {
     packageVersion: "1.0.0",
     entrypoint: "index.html",
     icon: null,
-    requestedCapabilities: ["create", "send", "read", "tabs", "records"],
+    requestedCapabilities: ["chats.change", "workspace.change", "records.change"],
     views: [{ id: "home", title: "Client notes", places: ["sidebar"] }],
     assets: [
       {

@@ -1,0 +1,235 @@
+//! What an app may be allowed to do, generated from
+//! `protocol/product/manifest.json`. Do not edit.
+
+/// What a right is about.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum AppRightGroup {
+    /// `chats`
+    Chats,
+    /// `issues`
+    Issues,
+    /// `artifacts`
+    Artifacts,
+    /// `records`
+    Records,
+    /// `workspace`
+    Workspace,
+}
+
+impl AppRightGroup {
+    /// The name the manifest declares.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Chats => "chats",
+            Self::Issues => "issues",
+            Self::Artifacts => "artifacts",
+            Self::Records => "records",
+            Self::Workspace => "workspace",
+        }
+    }
+}
+
+/// How far a right goes. A right to change includes reading.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum AppRightAccess {
+    /// `read`
+    Read,
+    /// `change`
+    Change,
+}
+
+impl AppRightAccess {
+    /// The name the manifest declares.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Change => "change",
+        }
+    }
+}
+
+/// Whose work a right covers: the app's own, or everything its person has.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum AppRightReach {
+    /// `own`
+    Own,
+    /// `everywhere`
+    Everywhere,
+}
+
+impl AppRightReach {
+    /// The name the manifest declares.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Own => "own",
+            Self::Everywhere => "everywhere",
+        }
+    }
+}
+
+/// What a method asks of an app that calls it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct AppMethodRight {
+    /// The group the method is in.
+    pub group: AppRightGroup,
+    /// Whether it reads or changes.
+    pub access: AppRightAccess,
+}
+
+/// One right an app asks for and its person allows.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum AppRight {
+    /// `chats.read`
+    ChatsRead,
+    /// `chats.change`
+    ChatsChange,
+    /// `chats.read.everywhere`
+    ChatsReadEverywhere,
+    /// `chats.change.everywhere`
+    ChatsChangeEverywhere,
+    /// `issues.read`
+    IssuesRead,
+    /// `issues.change`
+    IssuesChange,
+    /// `issues.read.everywhere`
+    IssuesReadEverywhere,
+    /// `issues.change.everywhere`
+    IssuesChangeEverywhere,
+    /// `artifacts.change`
+    ArtifactsChange,
+    /// `records.read`
+    RecordsRead,
+    /// `records.change`
+    RecordsChange,
+    /// `workspace.change`
+    WorkspaceChange,
+}
+
+impl AppRight {
+    /// Every right, in manifest order.
+    pub const ALL: [Self; 12] = [
+        Self::ChatsRead,
+        Self::ChatsChange,
+        Self::ChatsReadEverywhere,
+        Self::ChatsChangeEverywhere,
+        Self::IssuesRead,
+        Self::IssuesChange,
+        Self::IssuesReadEverywhere,
+        Self::IssuesChangeEverywhere,
+        Self::ArtifactsChange,
+        Self::RecordsRead,
+        Self::RecordsChange,
+        Self::WorkspaceChange,
+    ];
+
+    /// The right spelled `name`, or `None` when there is no such right.
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|right| right.as_str() == name)
+    }
+
+    /// The right as a package asks for it.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ChatsRead => "chats.read",
+            Self::ChatsChange => "chats.change",
+            Self::ChatsReadEverywhere => "chats.read.everywhere",
+            Self::ChatsChangeEverywhere => "chats.change.everywhere",
+            Self::IssuesRead => "issues.read",
+            Self::IssuesChange => "issues.change",
+            Self::IssuesReadEverywhere => "issues.read.everywhere",
+            Self::IssuesChangeEverywhere => "issues.change.everywhere",
+            Self::ArtifactsChange => "artifacts.change",
+            Self::RecordsRead => "records.read",
+            Self::RecordsChange => "records.change",
+            Self::WorkspaceChange => "workspace.change",
+        }
+    }
+
+    /// What the right is about.
+    pub const fn group(self) -> AppRightGroup {
+        match self {
+            Self::ChatsRead => AppRightGroup::Chats,
+            Self::ChatsChange => AppRightGroup::Chats,
+            Self::ChatsReadEverywhere => AppRightGroup::Chats,
+            Self::ChatsChangeEverywhere => AppRightGroup::Chats,
+            Self::IssuesRead => AppRightGroup::Issues,
+            Self::IssuesChange => AppRightGroup::Issues,
+            Self::IssuesReadEverywhere => AppRightGroup::Issues,
+            Self::IssuesChangeEverywhere => AppRightGroup::Issues,
+            Self::ArtifactsChange => AppRightGroup::Artifacts,
+            Self::RecordsRead => AppRightGroup::Records,
+            Self::RecordsChange => AppRightGroup::Records,
+            Self::WorkspaceChange => AppRightGroup::Workspace,
+        }
+    }
+
+    /// Whether it reads or changes.
+    pub const fn access(self) -> AppRightAccess {
+        match self {
+            Self::ChatsRead => AppRightAccess::Read,
+            Self::ChatsChange => AppRightAccess::Change,
+            Self::ChatsReadEverywhere => AppRightAccess::Read,
+            Self::ChatsChangeEverywhere => AppRightAccess::Change,
+            Self::IssuesRead => AppRightAccess::Read,
+            Self::IssuesChange => AppRightAccess::Change,
+            Self::IssuesReadEverywhere => AppRightAccess::Read,
+            Self::IssuesChangeEverywhere => AppRightAccess::Change,
+            Self::ArtifactsChange => AppRightAccess::Change,
+            Self::RecordsRead => AppRightAccess::Read,
+            Self::RecordsChange => AppRightAccess::Change,
+            Self::WorkspaceChange => AppRightAccess::Change,
+        }
+    }
+
+    /// Whose work it covers.
+    pub const fn reach(self) -> AppRightReach {
+        match self {
+            Self::ChatsRead => AppRightReach::Own,
+            Self::ChatsChange => AppRightReach::Own,
+            Self::ChatsReadEverywhere => AppRightReach::Everywhere,
+            Self::ChatsChangeEverywhere => AppRightReach::Everywhere,
+            Self::IssuesRead => AppRightReach::Own,
+            Self::IssuesChange => AppRightReach::Own,
+            Self::IssuesReadEverywhere => AppRightReach::Everywhere,
+            Self::IssuesChangeEverywhere => AppRightReach::Everywhere,
+            Self::ArtifactsChange => AppRightReach::Own,
+            Self::RecordsRead => AppRightReach::Own,
+            Self::RecordsChange => AppRightReach::Own,
+            Self::WorkspaceChange => AppRightReach::Own,
+        }
+    }
+
+    /// Every right this one gives, itself among them: to change is to read,
+    /// and everywhere is the app's own too.
+    pub const fn included(self) -> &'static [Self] {
+        match self {
+            Self::ChatsRead => &[Self::ChatsRead],
+            Self::ChatsChange => &[Self::ChatsRead, Self::ChatsChange],
+            Self::ChatsReadEverywhere => &[Self::ChatsRead, Self::ChatsReadEverywhere],
+            Self::ChatsChangeEverywhere => &[
+                Self::ChatsRead,
+                Self::ChatsChange,
+                Self::ChatsReadEverywhere,
+                Self::ChatsChangeEverywhere,
+            ],
+            Self::IssuesRead => &[Self::IssuesRead],
+            Self::IssuesChange => &[Self::IssuesRead, Self::IssuesChange],
+            Self::IssuesReadEverywhere => &[Self::IssuesRead, Self::IssuesReadEverywhere],
+            Self::IssuesChangeEverywhere => &[
+                Self::IssuesRead,
+                Self::IssuesChange,
+                Self::IssuesReadEverywhere,
+                Self::IssuesChangeEverywhere,
+            ],
+            Self::ArtifactsChange => &[Self::ArtifactsChange],
+            Self::RecordsRead => &[Self::RecordsRead],
+            Self::RecordsChange => &[Self::RecordsRead, Self::RecordsChange],
+            Self::WorkspaceChange => &[Self::WorkspaceChange],
+        }
+    }
+
+    /// Whether holding this right gives `other`.
+    pub fn includes(self, other: Self) -> bool {
+        self.included().contains(&other)
+    }
+}

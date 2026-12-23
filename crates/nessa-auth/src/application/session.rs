@@ -5,7 +5,7 @@ mod app;
 mod guest;
 mod journal;
 pub use app::{
-    AdmitAppCall, AdmitAppUsage, AppCallAsk, AppUsage, AuthenticateAppSession,
+    AdmitAppCall, AdmitAppUsage, AppCallAsk, AppCallFacts, AppUsage, AuthenticateAppSession,
     ReadCurrentAppSession, ScopedAppSession,
 };
 pub use guest::{

@@ -1,0 +1,160 @@
+# What a plugin may do, by group
+
+## User intent
+
+A plugin asks for access the way an API token names its scopes, and the person
+says yes or no (Saurav, 2026-12-23: "it's almost like how api access works right
+with tokens that get minted"; "we shouldn't limit what plugins can do they'll ask
+for access and users provide that either way"). Opening more of Nessa to plugins
+is one line where the call is declared, not a new permission built by hand.
+
+Sources:
+
+- [Plugins use Nessa's client, with permissions by server group (#2582)](https://github.com/nessalabs/nessa-agent/issues/2582)
+- [Plugins](plugins.md), PLUGIN-002, PLUGIN-004, PLUGIN-009 and PLUGIN-019
+- [Full chat access](plugin-chat-access.md)
+
+## The one primitive
+
+A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
+`chats.change.everywhere`.
+
+| Part | Values | Means |
+| --- | --- | --- |
+| Group | `chats`, `issues`, `artifacts`, `records`, `workspace` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it. |
+| Access | `read`, `change` | To change includes to read. |
+| Reach | none, or `everywhere` | None is the plugin's own: its project, its chats, its records. `everywhere` is everything of the person's, and includes its own. |
+
+## Decisions
+
+- Each Product method that a plugin may call names its right once, as `right` in
+  `protocol/product/manifest.json`. The groups are declared beside it as
+  `rightGroups`, each saying whether it reaches everywhere. The Rust and
+  TypeScript lists of rights, and which right a method needs, are generated from
+  there. Rejected: the hand-kept list of methods and one permission each, which
+  had to agree in seven places.
+- A method with no `right` is no plugin's to call. That is how keys, sign-in, a
+  plugin's own permissions, and answering a review or a question for the person
+  stay out: nothing lists them as refused, they are never offered.
+- The rights sit on the app's own credential, as its permissions did. What the
+  person turned off is still the store's (`turned_off`), and a credential holds
+  the package's requests less that.
+- One Cedar permit, `app_call.right`, compares what the method needs and whose
+  work the call names with the rights held. One forbid, `app_call.shape`, holds
+  what a request may never carry, or only with more: full access needs
+  `chats.change.everywhere`, an issue lead needs `chats.change` and the
+  plugin's own project. Whose chat it is stays the conversation policy's.
+- Creating, sending and stopping are one right, `chats.change`. A plugin that
+  asked for one of them before the upgrade can do all three after it, start its
+  chats in its own project, put an issue's agent lead there, and read what it
+  works in: its own chats, and those the person started in its project
+  (PLUGIN-016). It reaches no other chat. The agent in a chat of the
+  plugin's project uses a thread tool on the same terms: starting, messaging, stopping and closing need
+  `chats.change`, following needs `chats.read` or more.
+- A right is on only while every right it includes is on. Turning `chats.read`
+  off turns `chats.change` and both `everywhere` rights off with it, and turning
+  `chats.change` on turns `chats.read` on. Rejected: a switch that says off for
+  reading while changing still reads. Which right includes which is generated
+  (`AppRight::included`, `appRightsIncluded`). The policy table holds the Cedar
+  permit to it, and `setup-sheet.test.ts` the window's table, since a model does
+  not import the client.
+- Every right that reaches everywhere is a critical card of its own and is off
+  until the person turns it on. A right to the plugin's own work is an ordinary
+  line.
+- The permission to use the person's GitHub sign-in is gone. No method ever
+  read it.
+- Installed plugins keep what they have. The store rewrites each manifest and
+  what is off from the old names to the rights, once, when it is first opened.
+  A right that covers several old permissions is off if any of them was off, so
+  an upgrade never turns on what the person turned off. An old permission that
+  was off but already given by a wider one that was on (`read` under
+  `allChats`) took nothing away, so it does not turn the wider right off now.
+  `tabs` was also what let a plugin start chats in its project, so `tabs` off
+  turns `chats.change` off, unless `allChats` was on.
+- What only two old permissions gave together is asked for again, not assumed.
+  `allIssues` without `issues` reached nothing and is dropped. `issues` with
+  `tabs` could start an agent on an issue, which now needs `chats.change`: the
+  upgrade does not add it, so the plugin's next version that asks for it opens
+  the setup sheet. A plugin with a server that asked only for `github` must
+  still ask for something: it asks for `records.read`, off. Each rewrite is in
+  the apps audit, with what was asked for and off before and after.
+- A manifest that changed has a new digest, so a team's approval of the old
+  bytes no longer covers it.
+- A package still names what it asks for in `requestedCapabilities`, and an
+  issued credential's rights are still answered as `capabilities`. Only the
+  names inside them changed; renaming the fields is a change to every package
+  for no new meaning.
+- A credential stored under the old names admits nothing. The window signs a
+  plugin in again by itself. A plugin that runs its own program needs its access
+  given again, as after any permission change.
+
+## One call, in order
+
+An app signs in on the same session route as any client, with the credential the
+owner issued it. `crates/nessa-gateway/src/product/app_session.rs` then takes
+each request through these steps:
+
+| Step | When it fails |
+| --- | --- |
+| The method names a right in the manifest | `forbidden` |
+| Its parameters decode, which says whose work it names and what else it asks for | `invalid_request` |
+| The credential is still current | the session closes |
+| Cedar `appCredential.call` admits that right at that reach, with what else is asked | `forbidden` |
+| The conversation handler runs it as the app's own principal, and `appCredential.use` holds how much the app may keep and run | `app_limit_reached`, or the handler's own answer |
+
+The app's identity holds none of the grants the ordinary Product dispatcher
+authorizes by, so it is never handed to that one.
+
+## Requirements
+
+- **APPRIGHT-001**: A method is open to plugins only when the manifest gives it a
+  right in a declared group. An unknown group, access or reach fails the
+  generator, and a method without a right is refused to every plugin.
+  Required scenarios: right-declared-once, unknown-right-refused, no-right-refused
+- **APPRIGHT-002**: A plugin calls a method exactly when it holds the method's
+  group at the same or greater access and reach. `change` includes `read`, and
+  `everywhere` includes its own. No other right helps.
+  Required scenarios: read-changes-nothing, change-reads, everywhere-includes-own, own-is-not-everywhere, other-group-refused
+- **APPRIGHT-003**: A plugin forks, stops, sends and steers in its own chats with
+  `chats.change`, and in no other chat of the person's.
+  Required scenarios: own-chat-forked, persons-chat-refused
+- **APPRIGHT-004**: The setup sheet, and the plugin's page in Settings, name each
+  right in plain words. One that reaches everywhere is its own critical card and
+  starts off, on setup and when an update asks for it the first time. A switch
+  that is off gives nothing: turning a right off turns off every right that
+  includes it, and turning one on turns on every right it includes, of those the
+  plugin asks for. A group whose rights disagree is drawn as one row each, so no
+  switch reads off while part of what it stands for is on. The audit of a change
+  names the others that moved.
+  Required scenarios: critical-cards, everywhere-critical, off-until-allowed, switches-agree
+- **APPRIGHT-005**: A credential kept under names that are no rights now admits no
+  call, and says so as a refusal rather than failing to load.
+  Required scenarios: old-credential-admits-nothing
+- **APPRIGHT-006**: A store of the version before keeps each plugin, what it asks
+  for and what is off, in the new names, gives nothing the person had turned
+  off, records each rewrite in the apps audit once, and lets the next version
+  ask for what the old names did not cover.
+  Required scenarios: store-upgraded, off-stays-off, rewrite-audited, update-asks-for-the-rest
+
+## Verification
+
+- APPRIGHT-001: `scripts/product-protocol/protocol-generation.test.mjs`
+  (right-declared-once, unknown-right-refused), and `spec_appright_001_*` in
+  `crates/nessa-gateway/tests/product/app_session.rs` (no-right-refused).
+- APPRIGHT-002: `spec_appright_002_*` in
+  `crates/nessa-auth/src/adapters/cedar/policy_table_tests.rs`, every open
+  method against every right at both reaches, with `app_call.right` in the
+  mutant check; eval story `verification/eval/desktop/stories/app-right-exact.ts`
+  over a running gateway.
+- APPRIGHT-003: `spec_appright_003_*` in
+  `crates/nessa-conversation/tests/conversation/app_chats.rs`.
+- APPRIGHT-004: `setup-sheet.test.ts`, `plugins-tab.test.tsx`,
+  `spec_appright_004_*` in `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
+  (the gateway's answer and its audit, whatever the window sends), and eval story
+  `verification/eval/desktop/stories/plugin-chat-access.ts`.
+- APPRIGHT-005: `spec_appright_005_*` in
+  `crates/nessa-auth/src/adapters/local/registry/app_credentials.rs`.
+- APPRIGHT-006: `spec_appright_006_*` in
+  `crates/nessa-app-package/tests/installed_store.rs`, from a stored version 8
+  database, and in `crates/nessa-gateway/tests/installed_apps/mod.rs`
+  (rewrite-audited, update-asks-for-the-rest).

@@ -25,8 +25,8 @@ pub use domain::record::{
     MAX_RECORD_KEY_BYTES,
 };
 pub use domain::static_package::{
-    AppServer, PackageError, PackageManifest, RequestedCapability, ServerRuntime, VerifiedPackage,
-    MAX_FILES, MAX_MANIFEST_BYTES, MAX_PATH_BYTES,
+    AppServer, PackageError, PackageManifest, ServerRuntime, VerifiedPackage, MAX_FILES,
+    MAX_MANIFEST_BYTES, MAX_PATH_BYTES,
 };
 pub use domain::view::{
     AppView, ViewOpens, ViewPlace, DEFAULT_VIEW_ID, MAX_VIEWS, MAX_VIEW_TITLE_CHARS,
@@ -61,7 +61,7 @@ pub use infrastructure::shipped::{shipped_package, shipped_version, ShippedRefus
 #[cfg(feature = "disposable-store")]
 pub use infrastructure::installed_store::{
     AppEnding, AppSetup, AppsRequester, DroppedApproval, InstalledApp, InstalledAppStore,
-    LoweredTrust, StoreError, MAX_APPROVED_VERSIONS, MAX_BLOCKED_SOURCES,
+    LoweredTrust, RenamedPermissions, StoreError, MAX_APPROVED_VERSIONS, MAX_BLOCKED_SOURCES,
 };
 pub use infrastructure::record_json::read_record_value;
 #[cfg(feature = "disposable-store")]

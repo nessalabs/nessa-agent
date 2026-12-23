@@ -2,10 +2,11 @@ use std::collections::BTreeMap;
 
 use nessa_app_package::{
     parse_manifest, verify_package, AssetIntegrityError, CommandSubject, DesktopRequest,
-    PackageError, RequestedCapability, ServerRuntime, ViewOpens, ViewPlace, MAX_COMMANDS,
-    MAX_FILES, MAX_MANIFEST_BYTES, MAX_VIEWS, MAX_VIEW_TITLE_CHARS,
+    PackageError, ServerRuntime, ViewOpens, ViewPlace, MAX_COMMANDS, MAX_FILES, MAX_MANIFEST_BYTES,
+    MAX_VIEWS, MAX_VIEW_TITLE_CHARS,
 };
 use nessa_types::app_identity::ExtensionAppIdError;
+use nessa_types::app_rights::AppRight;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -198,23 +199,30 @@ fn parses_version_icon_and_unique_capability_declarations_before_assets() {
         declaration("icon.svg", b"icon"),
     ]);
     input["icon"] = json!("icon.svg");
-    input["requestedCapabilities"] = json!(["list", "read", "create", "subscribe", "stop"]);
+    input["requestedCapabilities"] = json!([
+        "chats.read",
+        "chats.change",
+        "issues.read",
+        "records.change",
+        "workspace.change"
+    ]);
     let parsed = parse_manifest(encoded(&input)).unwrap();
     assert_eq!(parsed.package_version(), "1.0.0");
     assert_eq!(parsed.icon(), Some("icon.svg"));
     assert_eq!(parsed.requested_capabilities().len(), 5);
     assert!(parsed
         .requested_capabilities()
-        .contains(&RequestedCapability::Subscribe));
+        .contains(&AppRight::RecordsChange));
     assert_eq!(
         parsed.verify_held(held()).unwrap_err(),
         PackageError::MissingAsset
     );
 
     for invalid in [
-        json!(["stop", "stop"]),
+        json!(["chats.read", "chats.read"]),
+        json!(["list"]),
         json!(["admin"]),
-        json!(["list", "read", "create", "subscribe", "stop", "list"]),
+        json!(["chats.read", "chats.change", "chats.read"]),
     ] {
         input["requestedCapabilities"] = invalid;
         assert_eq!(
@@ -300,7 +308,7 @@ fn with_server(entry: &str, runtime: &str) -> (Vec<u8>, BTreeMap<String, Vec<u8>
             .collect(),
     );
     input["server"] = json!({"entry": entry, "runtime": runtime});
-    input["requestedCapabilities"] = json!(["list"]);
+    input["requestedCapabilities"] = json!(["chats.read"]);
     (encoded(&input), assets)
 }
 
@@ -385,12 +393,7 @@ fn a_dynamic_starter_holds_its_server_and_asks_for_what_it_uses() {
             .iter()
             .copied()
             .collect::<Vec<_>>(),
-        [
-            RequestedCapability::List,
-            RequestedCapability::Read,
-            RequestedCapability::Create,
-            RequestedCapability::Send,
-        ]
+        [AppRight::ChatsChange,]
     );
     // Naming a server asks to run it on each computer it is installed on.
     assert!(starter
@@ -638,7 +641,7 @@ fn spec_plugcmd_001_an_app_that_runs_a_program_has_no_commands() {
         declaration("main.mjs", b"run"),
     ]);
     input["server"] = json!({"entry": "main.mjs", "runtime": "node"});
-    input["requestedCapabilities"] = json!(["list"]);
+    input["requestedCapabilities"] = json!(["chats.read"]);
     parse_manifest(encoded(&input)).unwrap();
     input["commands"] = json!([{"id": "a", "title": "A", "on": ["chat"], "view": "main"}]);
     assert_eq!(

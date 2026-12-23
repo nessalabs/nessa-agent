@@ -18,6 +18,24 @@
           }
         },
         "additionalAttributes": false
+      },
+      "AppRight": {
+        "type": "Record",
+        "attributes": {
+          "group": {
+            "type": "String",
+            "required": true
+          },
+          "access": {
+            "type": "String",
+            "required": true
+          },
+          "reach": {
+            "type": "String",
+            "required": true
+          }
+        },
+        "additionalAttributes": false
       }
     },
     "entityTypes": {
@@ -84,11 +102,23 @@
               "type": "String",
               "required": false
             },
-            "appCapabilities": {
+            "appRights": {
               "type": "Set",
               "element": {
-                "type": "String"
+                "type": "AppRight"
               },
+              "required": false
+            },
+            "appGroup": {
+              "type": "String",
+              "required": false
+            },
+            "appAccess": {
+              "type": "String",
+              "required": false
+            },
+            "appReach": {
+              "type": "String",
               "required": false
             },
             "appAsks": {
@@ -146,12 +176,8 @@
     "actions": {
       "server.read": {
         "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -166,12 +192,8 @@
       },
       "person.manage": {
         "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -186,12 +208,8 @@
       },
       "org.policy.set": {
         "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -206,12 +224,8 @@
       },
       "visitor.statement": {
         "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -226,12 +240,8 @@
       },
       "group.manage": {
         "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -246,12 +256,8 @@
       },
       "credential.manage": {
         "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -266,12 +272,8 @@
       },
       "usage.read": {
         "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -286,12 +288,8 @@
       },
       "budget.manage": {
         "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -306,12 +304,8 @@
       },
       "runtime.manage": {
         "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -326,12 +320,8 @@
       },
       "appCredential.issue": {
         "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -346,12 +336,8 @@
       },
       "appCredential.enter": {
         "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -366,12 +352,8 @@
       },
       "appCredential.call": {
         "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -386,12 +368,8 @@
       },
       "appCredential.use": {
         "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -406,12 +384,8 @@
       },
       "conversation.read": {
         "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -426,12 +400,8 @@
       },
       "environment.serve": {
         "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -446,12 +416,8 @@
       },
       "conversation.write": {
         "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -466,12 +432,8 @@
       },
       "credential.hold": {
         "appliesTo": {
-          "principalTypes": [
-            "Holder"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Holder"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -490,12 +452,8 @@
       },
       "credential.issue": {
         "appliesTo": {
-          "principalTypes": [
-            "Recipient"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Recipient"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -510,12 +468,8 @@
       },
       "session.enter": {
         "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -530,12 +484,8 @@
       },
       "owner.surface": {
         "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
           "context": {
             "type": "Record",
             "attributes": {

@@ -11,59 +11,54 @@ fn frame(method: &str, params: Value) -> RequestFrame {
     frame
 }
 
-/// The app dispatcher routes only conversation methods; which of them an
-/// app may call is the `app_call.*` policies' (tested in `nessa-auth`).
 #[test]
-fn an_app_is_routed_only_conversation_own_project_issue_and_save_methods() {
-    for method in APP_METHODS {
-        if method.starts_with("issue.") {
-            assert!(
-                ["issue.create", "issue.list", "issue.read"].contains(&method),
-                "PLUGIN-009: {method}"
-            );
-            assert!(action_for_method(method).is_some(), "{method}");
-            continue;
-        }
-        if method == "artifact.save" {
-            assert_eq!(action_for_method(method), Some("conversation.write"));
-            continue;
-        }
-        if method.starts_with("record.") || method == "reference.open" {
-            assert!(action_for_method(method).is_some(), "{method}");
-            continue;
-        }
-        assert!(method.starts_with("conversation."), "{method}");
-        // Each is a real Product method the conversation handler answers.
-        assert_eq!(
-            action_for_method(method),
-            Some("conversation.write"),
-            "{method}"
-        );
-    }
-    for method in [
-        "apps.installed",
-        "apps.issueCredential",
-        "credential.list",
-        "conversation.delete",
-        "issue.update",
-        "issue.comment",
-        "conversation.answer",
-        "conversation.setApprovalMode",
-        "conversation.subscribe",
-        "terminal.open",
-        "workspace.publish",
-    ] {
-        assert!(!APP_METHODS.contains(&method), "{method}");
+fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
+    let open: Vec<_> = ProductMethod::ALL
+        .iter()
+        .map(|method| method.as_str())
+        .filter(|method| right_of(method).is_some())
+        .collect();
+    assert_eq!(open.len(), 20);
+    for method in open {
+        assert!(action_for_method(method).is_some(), "{method}");
     }
 }
 
 #[test]
-fn spec_projdef_003_an_app_cannot_set_a_projects_agent_and_model() {
-    assert!(!APP_METHODS.contains(&"channel.setDefaults"));
-    assert_eq!(
-        action_for_method("channel.setDefaults"),
-        Some("conversation.write")
-    );
+fn spec_appright_001_what_is_the_persons_alone_has_no_right() {
+    for method in [
+        "apps.installed",
+        "apps.issueCredential",
+        "apps.setPermission",
+        "credential.list",
+        "conversation.delete",
+        "conversation.answer",
+        "conversation.setApprovalMode",
+        "conversation.subscribe",
+        "issue.update",
+        "issue.comment",
+        "terminal.open",
+        "workspace.publish",
+        "channel.setDefaults",
+    ] {
+        assert!(action_for_method(method).is_some(), "{method}");
+        assert_eq!(right_of(method), None, "{method}");
+    }
+    assert_eq!(right_of("no.such"), None);
+}
+
+fn own(asks: &[AppCallAsk]) -> Result<Asked, &'static str> {
+    Ok(Asked {
+        reach: AppRightReach::Own,
+        asks: asks.to_vec(),
+    })
+}
+
+fn everywhere(asks: &[AppCallAsk]) -> Result<Asked, &'static str> {
+    Ok(Asked {
+        reach: AppRightReach::Everywhere,
+        asks: asks.to_vec(),
+    })
 }
 
 /// A request's asks are named for policy (`app_call.shape`, which refuses
@@ -71,57 +66,54 @@ fn spec_projdef_003_an_app_cannot_set_a_projects_agent_and_model() {
 /// default are decided here.
 #[test]
 fn a_new_conversation_runs_in_auto_and_names_what_else_it_asks_for() {
-    let mut asked = frame(
+    let mut request = frame(
         "conversation.create",
         json!({ "conversationId": "c", "requestId": "r" }),
     );
-    assert_eq!(asks(&mut asked, None), Ok(vec![]));
-    assert_eq!(asked.params["approvalMode"], "auto");
+    assert_eq!(asked(&mut request, None), own(&[]));
+    assert_eq!(request.params["approvalMode"], "auto");
 
     let mut ask = frame(
         "conversation.create",
         json!({ "conversationId": "c", "requestId": "r", "approvalMode": "ask" }),
     );
-    assert_eq!(asks(&mut ask, None), Ok(vec![]));
+    assert_eq!(asked(&mut ask, None), own(&[]));
     assert_eq!(ask.params["approvalMode"], "ask");
 
     for (params, named) in [
         (
             json!({ "conversationId": "c", "requestId": "r", "approvalMode": "full" }),
-            vec![AppCallAsk::FullAccess],
+            own(&[AppCallAsk::FullAccess]),
         ),
         (
             json!({ "conversationId": "c", "requestId": "r", "channelId": "owner-channel" }),
-            vec![AppCallAsk::Channel],
+            everywhere(&[]),
         ),
         (
             json!({ "conversationId": "c", "requestId": "r", "environment": "box" }),
-            vec![AppCallAsk::Environment],
+            own(&[AppCallAsk::Environment]),
         ),
     ] {
-        let mut asked = frame("conversation.create", params.clone());
-        assert_eq!(asks(&mut asked, None), Ok(named), "{params}");
+        let mut request = frame("conversation.create", params.clone());
+        assert_eq!(asked(&mut request, None), named, "{params}");
     }
-    let mut own = frame(
+    let mut inside = frame(
         "conversation.create",
         json!({ "conversationId": "c", "requestId": "r", "channelId": "ch_aaaaaaaaaa" }),
     );
     assert_eq!(
-        asks(&mut own, Some("ch_aaaaaaaaaa")),
-        Ok(vec![AppCallAsk::OwnProject]),
+        asked(&mut inside, Some("ch_aaaaaaaaaa")),
+        own(&[]),
         "PLUGIN-009: a chat in the app's own project is named as such"
     );
     let mut other = frame(
         "conversation.create",
         json!({ "conversationId": "c", "requestId": "r", "channelId": "ch_bbbbbbbbbb" }),
     );
-    assert_eq!(
-        asks(&mut other, Some("ch_aaaaaaaaaa")),
-        Ok(vec![AppCallAsk::Channel])
-    );
+    assert_eq!(asked(&mut other, Some("ch_aaaaaaaaaa")), everywhere(&[]));
     // Params that do not decode are not the policy's to judge.
     let mut broken = frame("conversation.create", json!({ "approvalMode": 7 }));
-    assert_eq!(asks(&mut broken, None), Err("invalid_request"));
+    assert_eq!(asked(&mut broken, None), Err("invalid_request"));
 }
 
 #[test]
@@ -129,20 +121,20 @@ fn spec_plugin_009_an_issue_call_naming_another_project_asks_for_it() {
     for method in ["issue.create", "issue.list", "issue.read"] {
         let mut other = frame(method, json!({ "projectId": "ch_bbbbbbbbbb" }));
         assert_eq!(
-            asks(&mut other, Some("ch_aaaaaaaaaa")),
-            Ok(vec![AppCallAsk::OtherProject]),
+            asked(&mut other, Some("ch_aaaaaaaaaa")),
+            everywhere(&[]),
             "{method}"
         );
-        let mut own = frame(method, json!({ "projectId": "ch_aaaaaaaaaa" }));
+        let mut inside = frame(method, json!({ "projectId": "ch_aaaaaaaaaa" }));
         assert_eq!(
-            asks(&mut own, Some("ch_aaaaaaaaaa")),
-            Ok(vec![AppCallAsk::OwnProject]),
+            asked(&mut inside, Some("ch_aaaaaaaaaa")),
+            own(&[]),
             "{method}"
         );
         let mut unnamed = frame(method, json!({}));
         assert_eq!(
-            asks(&mut unnamed, Some("ch_aaaaaaaaaa")),
-            Ok(vec![AppCallAsk::OwnProject]),
+            asked(&mut unnamed, Some("ch_aaaaaaaaaa")),
+            own(&[]),
             "{method}"
         );
     }
@@ -151,24 +143,21 @@ fn spec_plugin_009_an_issue_call_naming_another_project_asks_for_it() {
 #[test]
 fn spec_plugin_003_an_issue_asking_for_a_lead_says_so() {
     let start = json!({ "projectId": "ch_aaaaaaaaaa", "title": "Help", "startLead": {} });
-    let mut own = frame("issue.create", start.clone());
+    let mut inside = frame("issue.create", start.clone());
     assert_eq!(
-        asks(&mut own, Some("ch_aaaaaaaaaa")),
-        Ok(vec![AppCallAsk::OwnProject, AppCallAsk::StartLead])
+        asked(&mut inside, Some("ch_aaaaaaaaaa")),
+        own(&[AppCallAsk::StartLead])
     );
     let mut other = frame("issue.create", start);
     assert_eq!(
-        asks(&mut other, Some("ch_bbbbbbbbbb")),
-        Ok(vec![AppCallAsk::OtherProject, AppCallAsk::StartLead])
+        asked(&mut other, Some("ch_bbbbbbbbbb")),
+        everywhere(&[AppCallAsk::StartLead])
     );
     let mut plain = frame(
         "issue.create",
         json!({ "projectId": "ch_aaaaaaaaaa", "title": "Help" }),
     );
-    assert_eq!(
-        asks(&mut plain, Some("ch_aaaaaaaaaa")),
-        Ok(vec![AppCallAsk::OwnProject])
-    );
+    assert_eq!(asked(&mut plain, Some("ch_aaaaaaaaaa")), own(&[]));
 }
 
 #[test]
@@ -182,19 +171,12 @@ fn spec_plugin_003_a_save_asks_for_the_project_it_names() {
             "content": "# Cells"
         })
     };
-    assert!(APP_METHODS.contains(&"artifact.save"));
-    let mut own = frame("artifact.save", save("ch_aaaaaaaaaa"));
-    assert_eq!(
-        asks(&mut own, Some("ch_aaaaaaaaaa")),
-        Ok(vec![AppCallAsk::OwnProject])
-    );
+    let mut inside = frame("artifact.save", save("ch_aaaaaaaaaa"));
+    assert_eq!(asked(&mut inside, Some("ch_aaaaaaaaaa")), own(&[]));
     let mut other = frame("artifact.save", save("ch_bbbbbbbbbb"));
-    assert_eq!(
-        asks(&mut other, Some("ch_aaaaaaaaaa")),
-        Ok(vec![AppCallAsk::OtherProject])
-    );
+    assert_eq!(asked(&mut other, Some("ch_aaaaaaaaaa")), everywhere(&[]));
     let mut none = frame("artifact.save", save("ch_aaaaaaaaaa"));
-    assert_eq!(asks(&mut none, None), Ok(vec![AppCallAsk::Channel]));
+    assert_eq!(asked(&mut none, None), everywhere(&[]));
 }
 
 #[test]
@@ -204,20 +186,20 @@ fn a_message_that_links_files_says_so() {
         "text": "hi", "attachments": [], "files": [],
     });
     assert_eq!(
-        asks(&mut frame("conversation.send", base.clone()), None),
-        Ok(vec![])
+        asked(&mut frame("conversation.send", base.clone()), None),
+        own(&[])
     );
     let mut linked = base.clone();
     linked["files"] = json!([{ "path": "/etc/passwd" }]);
     assert_eq!(
-        asks(&mut frame("conversation.send", linked), None),
-        Ok(vec![AppCallAsk::LinkedFiles])
+        asked(&mut frame("conversation.send", linked), None),
+        own(&[AppCallAsk::LinkedFiles])
     );
     let mut uploaded = base;
     uploaded["uploads"] = json!([{ "uploadId": "u" }]);
     assert_eq!(
-        asks(&mut frame("conversation.steer", uploaded), None),
-        Ok(vec![AppCallAsk::LinkedFiles])
+        asked(&mut frame("conversation.steer", uploaded), None),
+        own(&[AppCallAsk::LinkedFiles])
     );
 }
 
