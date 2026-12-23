@@ -217,3 +217,10 @@ test("an icon off its neighbour is found whatever wider tile shares the column",
     assert.match(found[0] ?? "", /30 px .* 33 px: 3 px apart/)
   }
 })
+
+test("a wider tile half a pixel away does not hide an icon off its neighbour", () => {
+  const icon = (left: number, right: number) => row({ left, top: 12, right, bottom: 42 })
+  const rows = [icon(20, 44), icon(20.5, 52.5), icon(24.5, 48.5)]
+  for (const each of [rows, rows.toReversed()])
+    assert.equal(alignmentFindings(each).length, 1)
+})
