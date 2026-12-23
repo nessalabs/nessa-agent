@@ -1163,6 +1163,49 @@ product route fixture they build on is `pub` behind the gateway's
 `test-support` feature. The default log filter in `core/logging.rs` names every
 Nessa crate the gateway is built from: a filter of named targets drops the rest.
 
+Every request takes one way in, [`nessa-gateway-frame`](../crates/nessa-gateway-frame/src/lib.rs).
+Its rules are [one way into the gateway](../design/features/gateway/gateway-call.md);
+its chart and model are [Carry one request through the gateway](state/services/gateway/gateway-call.md).
+
+| Where | What it owns |
+| --- | --- |
+| `crates/nessa-gateway-frame-core` | With no I/O: whether a failed end may say that nothing happened |
+| `crates/nessa-gateway-frame` | `Caller`, `Handle`, `Routes`, `Lanes` and the order a request goes through them. Its `testing` module, behind `test-support`, has the stand-ins for a handler test |
+| `crates/nessa-gateway-people` | Handlers for groups, people, credentials, organizations and shares |
+| `crates/nessa-gateway-machines` | Handlers for devices, cloud boxes, agent accounts, model keys, budgets and usage |
+| `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice |
+| `crates/nessa-gateway-work` | Handlers for artifacts, issues, providers, webhooks and plugins |
+| `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews |
+
+```text
+Request ──Lanes──▶ Admitted ──Gate──▶ Caller + params ──Handle<M>──▶ answer or refusal
+                                                                           │
+                                                       Wire ◀──one message─┴─one record──▶ Ends
+```
+
+The frame has three ports and the gateway supplies them. `Gate` reads the session
+again and asks Cedar, once for each request. `Wire` makes the message. `Ends`
+keeps the record of how a request ended.
+
+`nessa-server` puts an area together and hands its `Routes` to `nessa-gateway`,
+which never names an area. An area holds only the ports it uses and never depends
+on another area. It decodes nothing, limits nothing and asks no policy: the way
+in did that before a handler runs. An area crate with nothing in it yet is waiting for its methods, which `nessa-gateway`
+still answers.
+
+A lane is a pool of places shared by every socket, kept apart so one kind of
+work can't hold up another:
+
+| Lane | Why it is apart |
+| --- | --- |
+| Controls | What ends or answers work is never behind ordinary requests: closing, stopping, cancelling and answering a turn, reading a long review or question before answering it, releasing an app, and ending an enrollment |
+| Record reads | A read of a record may wait on the disk or on its pending reply |
+| Upload begins | Beginning an upload sweeps tickets, reads holds and writes audit records |
+| Artifact reads | A range may wait for the file store's own read slots |
+| Change reads | git runs over the owner's repositories and may be slow |
+| Deletions | A delete may start the agent to ask about its record of a session, and take minutes |
+| App calls | No pool in the frame: the conversation service counts them and holds each until it ends |
+
 [`nessa-conversation-core`](../crates/nessa-conversation-core/src/selection.rs)
 owns the pure decision to accept a native model change, recover its effect,
 hand the chat to a new session, or keep the prior model. Its Kani proofs

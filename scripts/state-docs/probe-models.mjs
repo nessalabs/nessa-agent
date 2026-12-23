@@ -139,6 +139,7 @@ import { probes as accountKeyKeeping } from "./probes/account-key-keeping.mjs"
 import { probes as accountKeyPeople } from "./probes/account-key-people.mjs"
 import { probes as accountKeyUpkeep } from "./probes/account-key-upkeep.mjs"
 import { probes as admissionAnswers } from "./probes/admission-answers.mjs"
+import { probes as gatewayCall } from "./probes/gateway-call.mjs"
 import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
 import { probes as githubAppRegistration } from "./probes/github-app-registration.mjs"
 import { probes as deploymentSecrets } from "./probes/deployment-secrets.mjs"
@@ -333,6 +334,7 @@ const probes = [
   ...accountKeyPeople,
   ...accountKeyUpkeep,
   ...admissionAnswers,
+  ...gatewayCall,
   ...githubInstallationTokens,
   ...githubAppRegistration,
   ...deploymentSecrets,
