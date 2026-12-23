@@ -185,7 +185,7 @@ async fn spec_sessarea_001_asked_once() {
                 principal: "person".to_owned(),
                 chat: chat(),
                 request_id: "request".to_owned(),
-                action: if method == Method::Delete {
+                when_deleted: if method == Method::Delete {
                     AccessAction::Erase
                 } else {
                     AccessAction::Act

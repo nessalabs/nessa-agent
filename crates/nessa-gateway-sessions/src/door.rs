@@ -27,7 +27,7 @@ pub trait ChatDoor: Send + Sync {
         caller: &Caller,
         chat: ConversationId,
         request_id: String,
-        action: AccessAction,
+        when_deleted: AccessAction,
     ) -> Result<Opened, Shut>;
 }
 
@@ -47,11 +47,11 @@ pub(crate) async fn open(
     caller: &Caller,
     chat: &str,
     request_id: &str,
-    action: AccessAction,
+    when_deleted: AccessAction,
 ) -> Result<Opened, Refused<UnlistedCode>> {
     let chat =
         ConversationId::new(chat).map_err(|_| Refused::Shared(SharedRefusal::InvalidRequest))?;
     Ok(door
-        .open(caller, chat, request_id.to_owned(), action)
+        .open(caller, chat, request_id.to_owned(), when_deleted)
         .await?)
 }

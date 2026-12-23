@@ -60,3 +60,20 @@ impl ChatUpkeep for ServiceUpkeep {
             .map_err(not_deleted)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spec_sessarea_003_late_bad_request() {
+        assert_eq!(
+            not_deleted(ConversationError::InvalidInput).applied,
+            Applied::Unknown
+        );
+        assert_eq!(
+            not_deleted(ConversationError::NotFound).applied,
+            Applied::No
+        );
+    }
+}

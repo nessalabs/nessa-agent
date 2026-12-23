@@ -13,7 +13,7 @@ pub struct Asked {
     pub principal: String,
     pub chat: ConversationId,
     pub request_id: String,
-    pub action: AccessAction,
+    pub when_deleted: AccessAction,
 }
 
 #[derive(Debug, Default)]
@@ -53,7 +53,7 @@ impl ChatDoor for StandInDoor {
         caller: &Caller,
         chat: ConversationId,
         request_id: String,
-        action: AccessAction,
+        when_deleted: AccessAction,
     ) -> Result<Opened, Shut> {
         self.asked
             .lock()
@@ -62,7 +62,7 @@ impl ChatDoor for StandInDoor {
                 principal: caller.principal().as_str().to_owned(),
                 chat: chat.clone(),
                 request_id: request_id.clone(),
-                action,
+                when_deleted,
             });
         if let Some(why) = self.shuts {
             return Err(why);

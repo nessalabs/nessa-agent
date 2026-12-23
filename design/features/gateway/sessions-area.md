@@ -27,8 +27,9 @@ with it. Its tests need no gateway, disk or network.
   refusals can only come before the first write was read from its code, and
   the shared test runs against the service itself. Every other refusal is
   "unknown", also when nothing happened.
-- Deleting writes a mark first and cleans up after. Not found and a reused
-  request can only come before this call writes its mark. A bad request can also
+- Deleting writes a mark first and cleans up after. Not found
+  comes before any write, and a reused request finds the mark already there and
+  leaves it as it is. A bad request can also
   come from ending an earlier deletion, so the adapter asks for the request's
   own check first and calls any later one unknown.
 - The answer's `applied` says whether this request changed something. The
@@ -39,12 +40,12 @@ with it. Its tests need no gateway, disk or network.
 
 ## Requirements
 
-- **SESSAREA-001**: A change to a chat asks the door once, for this caller, chat and request, before anything is tried, and is done as the person the door names. A deletion is asked as one, because a chat already deleted may still be erased. A door that stays shut is told as it says, nothing is tried, and the refusal says that nothing happened.
+- **SESSAREA-001**: A change to a chat asks the door once, for this caller, chat and request, before anything is tried, and is done as the person the door names. It says what to ask of the policy when the chat is already deleted: a deletion may finish erasing it, any other change is asked as usual and refused. A door that stays shut is told as it says, nothing is tried, and the refusal says that nothing happened.
   Required scenarios: asked-once, shut, works-as-the-person-the-door-names
 - **SESSAREA-002**: A chat id that is none is refused before the door. Anything else wrong with the request is told only to someone the door let in.
   Required scenarios: bad-id, bad-title
 - **SESSAREA-003**: A failed change says that nothing happened only when it was refused before its first write. A write that did not answer, a deletion left unfinished and work that broke are unknown.
-  Required scenarios: lost-answer, write-fails-or-breaks, deletion-write-fails, deletion-unfinished
+  Required scenarios: lost-answer, write-fails-or-breaks, deletion-write-fails, deletion-unfinished, late-bad-request
 - **SESSAREA-004**: Renaming, archiving, unarchiving and deleting a chat do the same through the stand-in and through the conversation service: a repeat changes nothing, a chat nothing was said in stays unlisted, a deleted chat refuses every change, the request that deleted a chat is known again, and nobody changes a chat that isn't theirs.
   Required scenarios: contract-on-the-stand-in, contract-on-the-service
 - **SESSAREA-005**: A deletion keeps the chat's files unless the request says to delete them.
@@ -65,7 +66,8 @@ with it. Its tests need no gateway, disk or network.
 - One call is one question to the door and one to the port, O(1) here.
 
 Left for the change that sets the area up: the real door with the shared test it
-must pass, the end of the four old arms in the gateway with its tests run on this
+must pass (a live chat is asked for as `Act` whatever the handler named, a
+deleted one as what it named), the end of the four old arms in the gateway with its tests run on this
 path, a conversation run that uses the four methods, and the log of every cause
 behind a refusal, which the gateway writes today. The adapter writes that log,
 because only it sees the service's error.
@@ -78,7 +80,7 @@ malformed chat id as a bad request, before it says that it has none.
 | Rule | Check |
 | --- | --- |
 | SESSAREA-001, 002, 005 | `crates/nessa-gateway-sessions/tests/upkeep.rs`, tests named `spec_sessarea_<number>_<scenario>` |
-| SESSAREA-003 | the same file for the handlers, `tests/upkeep_contract.rs` for the service |
+| SESSAREA-003 | the same file for the handlers, `tests/upkeep_contract.rs` and `src/conversation_service/upkeep.rs` for the service |
 | SESSAREA-004 | `tests/upkeep_contract.rs` |
 
 ## Adversarial review
