@@ -5,6 +5,7 @@ import {
   permissionTargets,
   questionTargets,
 } from "@nessa/client/internal"
+import { answeringClient, losing, refusing, type Answers } from "@nessa/client/testing"
 import {
   IMAGE_ATTACHMENT_TYPES,
   linkedFileProblem,
@@ -15,7 +16,8 @@ import {
   MAX_MESSAGE_IMAGES,
   MAX_UPLOAD_BYTES,
   ConversationErrorCode,
-  NessaAttachmentError,
+  CallFailed,
+  Refusal,
   NessaConversationControlError,
   NessaConversationMutationError,
   NessaRpcError,
@@ -1031,14 +1033,36 @@ const ticket = "cd".repeat(32)
 const bytes = new Blob(["raw"], { type: "image/heic" })
 /** A signal nobody aborts. */
 const live = () => new AbortController().signal
-const owed = { requestId: "r", state: "upload_required", ticket, expiresAtMs: 1 }
+const owed = async ({ requestId }: { requestId: string }) => ({
+  requestId,
+  state: "upload_required" as const,
+  ticket,
+  expiresAtMs: 1,
+  digest: null,
+  mimeType: null,
+  size: null,
+})
+const keeping =
+  (kept: { digest: string; mimeType: string; size: number }) =>
+  async ({ requestId }: { requestId: string }) => ({
+    requestId,
+    state: "stored" as const,
+    ticket: null,
+    expiresAtMs: null,
+    ...kept,
+  })
+const refusedUpload = (code: string) =>
+  new Refusal("PUT /attachments", code, "unknown", { message: code, listed: true })
 function staging(
-  attachments: { begin: unknown; upload?: unknown },
+  {
+    begin,
+    upload = vi.fn(),
+  }: { begin: NonNullable<Answers["attachment.begin"]>; upload?: unknown },
   wait: (ms: number) => Promise<void> = unexpectedWait,
 ) {
+  const { calls } = answeringClient({ "attachment.begin": begin })
   return gatewayEffects(
-    () =>
-      ({ attachments: { upload: vi.fn(), ...attachments } }) as unknown as NessaClient,
+    () => ({ calls, files: { upload } }) as unknown as NessaClient,
     wait,
     panelNow,
   )
@@ -1501,7 +1525,7 @@ it("refuses an unopenable conversation in the panel's words, once, for every wai
 })
 
 it("uploads nothing when the conversation already holds the bytes, and answers with its reference", async () => {
-  const begin = vi.fn(async () => ({ requestId: "r", state: "stored", stored }))
+  const begin = vi.fn(keeping(stored))
   const upload = vi.fn()
   expect(
     await staging({ begin, upload }).stageAttachment(
@@ -1511,15 +1535,16 @@ it("uploads nothing when the conversation already holds the bytes, and answers w
       live(),
     ),
   ).toEqual(stored)
-  expect(begin).toHaveBeenCalledExactlyOnceWith(
-    "00000000-0000-4000-8000-000000000001",
-    file,
-  )
+  expect(begin).toHaveBeenCalledExactlyOnceWith({
+    conversationId: "00000000-0000-4000-8000-000000000001",
+    requestId: expect.any(String),
+    ...file,
+  })
   expect(upload).not.toHaveBeenCalled()
 })
 
 it("uploads the original bytes under the ticket and answers with what was stored", async () => {
-  const begin = vi.fn(async () => owed)
+  const begin = vi.fn(owed)
   const upload = vi.fn(async () => stored)
   const reference = await staging({ begin, upload }).stageAttachment(
     "00000000-0000-4000-8000-000000000001",
@@ -1528,8 +1553,7 @@ it("uploads the original bytes under the ticket and answers with what was stored
     live(),
   )
   expect(upload).toHaveBeenCalledExactlyOnceWith(
-    ticket,
-    { mimeType: "image/heic", bytes },
+    { ticket, mimeType: "image/heic", bytes },
     { signal: expect.any(AbortSignal) },
   )
   // The gateway's reference, not a restatement of what was uploaded.
@@ -1559,8 +1583,8 @@ it.each([
   async (_name, change, reason) => {
     const kept = { ...stored, ...change }
     for (const attachments of [
-      { begin: async () => ({ requestId: "r", state: "stored", stored: kept }) },
-      { begin: async () => owed, upload: async () => kept },
+      { begin: keeping(kept) },
+      { begin: owed, upload: async () => kept },
     ])
       await expect(
         staging(attachments).stageAttachment(
@@ -1576,7 +1600,7 @@ it.each([
 it("keeps an image at exactly the protocol's bound", async () => {
   const kept = { ...stored, size: MAX_IMAGE_ATTACHMENT_BYTES }
   expect(
-    await staging({ begin: async () => owed, upload: async () => kept }).stageAttachment(
+    await staging({ begin: owed, upload: async () => kept }).stageAttachment(
       "00000000-0000-4000-8000-000000000001",
       file,
       bytes,
@@ -1593,18 +1617,22 @@ it.each([
   ["attachment_not_kept", "interrupted"],
   ["upload_unresolved", "interrupted"],
   ["upload_timeout", "interrupted"],
-  ["aborted", "interrupted"],
   ["ticket_invalid", "unavailable"],
   ["storage_unavailable", "unavailable"],
   ["audit_unavailable", "unavailable"],
-  ["unreachable", "unavailable"],
   ["size_mismatch", "rejected"],
   ["digest_mismatch", "rejected"],
-  ["unexpected_response", "rejected"],
-] as const)("maps an upload that failed as %s to %s", async (code, reason) => {
-  const cause = new NessaAttachmentError(code, 400)
+  ["constructor", "rejected"],
+  [new CallFailed("PUT /attachments", "cancelled", "unknown"), "interrupted"],
+  [new CallFailed("PUT /attachments", "timed_out", "unknown"), "interrupted"],
+  [new CallFailed("PUT /attachments", "lost", "unknown"), "unavailable"],
+  [new CallFailed("PUT /attachments", "not_connected", "no"), "unavailable"],
+  [new CallFailed("PUT /attachments", "unreadable", "unknown"), "rejected"],
+  [new TypeError("Media type must be lowercase, without parameters"), "rejected"],
+] as const)("maps an upload that failed as %s to %s", async (failure, reason) => {
+  const cause = typeof failure === "string" ? refusedUpload(failure) : failure
   const upload = vi.fn(() => Promise.reject(cause))
-  const error = await staging({ begin: async () => owed, upload })
+  const error = await staging({ begin: owed, upload })
     .stageAttachment("00000000-0000-4000-8000-000000000001", file, bytes, live())
     .catch((error: unknown) => error)
   expect(error).toBeInstanceOf(AttachmentStagingError)
@@ -1631,11 +1659,11 @@ function manualWait() {
     })
   return { wait, waits, reached }
 }
-const busy = () => new NessaAttachmentError("temporarily_unavailable", 503)
+const busy = () => refusedUpload("temporarily_unavailable")
 
 it("offers the same ticket again after a short wait when the gateway had no room", async () => {
   const clock = manualWait()
-  const begin = vi.fn(async () => owed)
+  const begin = vi.fn(owed)
   const upload = vi
     .fn()
     .mockRejectedValueOnce(busy())
@@ -1658,13 +1686,13 @@ it("offers the same ticket again after a short wait when the gateway had no room
   expect(clock.waits.map((wait) => wait.ms)).toEqual(BUSY_RETRY_DELAYS_MS.slice(0, 2))
   // One begin, one ticket: that refusal is the one that does not spend it.
   expect(begin).toHaveBeenCalledOnce()
-  expect(upload.mock.calls.map(([used]) => used)).toEqual([ticket, ticket, ticket])
+  expect(upload.mock.calls.map(([sent]) => sent.ticket)).toEqual([ticket, ticket, ticket])
 })
 
 it("gives up as busy after a bounded number of tries, and says so on the tile's terms", async () => {
   const clock = manualWait()
   const upload = vi.fn(() => Promise.reject(busy()))
-  const staged = staging({ begin: async () => owed, upload }, clock.wait)
+  const staged = staging({ begin: owed, upload }, clock.wait)
     .stageAttachment("00000000-0000-4000-8000-000000000001", file, bytes, live())
     .catch((error: unknown) => error)
   for (let index = 0; index < BUSY_RETRY_DELAYS_MS.length; index++) {
@@ -1680,11 +1708,13 @@ it("stops offering the ticket when the session went away during the wait", async
   const clock = manualWait()
   const upload = vi.fn(() => Promise.reject(busy()))
   let status = "connected"
+  const { calls } = answeringClient({ "attachment.begin": owed })
   const effects = gatewayEffects(
     () =>
       ({
         connectionState: { status },
-        attachments: { begin: async () => owed, upload },
+        calls,
+        files: { upload },
       }) as unknown as NessaClient,
     clock.wait,
     panelNow,
@@ -1713,10 +1743,7 @@ it.each([
   ["unexpected", "rejected"],
 ] as const)("maps a begin the gateway refused as %s to %s", async (refusal, reason) => {
   const upload = vi.fn()
-  const begin = () =>
-    Promise.reject(
-      new NessaAttachmentError("begin_refused", undefined, undefined, refusal),
-    )
+  const begin = () => Promise.reject(refusing(refusal))
   await expect(
     staging({ begin, upload }).stageAttachment(
       "00000000-0000-4000-8000-000000000001",
@@ -1728,22 +1755,48 @@ it.each([
   expect(upload).not.toHaveBeenCalled()
 })
 
-it("maps an unanswered begin, and one the client would not send, without reaching the upload", async () => {
+it("maps a begin whose answer was lost, without reaching the upload", async () => {
   const upload = vi.fn()
-  for (const [error, reason] of [
-    [new NessaAttachmentError("unreachable"), "unavailable"],
-    // The client refusing to describe these bytes at all; asking again changes nothing.
-    [new TypeError("Media type must be lowercase, without parameters"), "rejected"],
-  ] as const) {
-    await expect(
-      staging({ begin: () => Promise.reject(error), upload }).stageAttachment(
-        "00000000-0000-4000-8000-000000000001",
-        file,
-        bytes,
-        live(),
-      ),
-    ).rejects.toMatchObject({ reason })
-  }
+  await expect(
+    staging({ begin: () => Promise.reject(losing()), upload }).stageAttachment(
+      "00000000-0000-4000-8000-000000000001",
+      file,
+      bytes,
+      live(),
+    ),
+  ).rejects.toMatchObject({ reason: "unavailable" })
+  expect(upload).not.toHaveBeenCalled()
+})
+
+it("tells a begin nobody answered in time as a gateway not reached", async () => {
+  const upload = vi.fn()
+  const late = new CallFailed("attachment.begin", "timed_out", "unknown")
+  const beginAttachmentUpload = () => Promise.reject(late)
+  const effects = gatewayEffects(
+    () =>
+      ({
+        calls: { sessions: { beginAttachmentUpload } },
+        files: { upload },
+      }) as unknown as NessaClient,
+    unexpectedWait,
+    panelNow,
+  )
+  await expect(
+    effects.stageAttachment("00000000-0000-4000-8000-000000000001", file, bytes, live()),
+  ).rejects.toMatchObject({ reason: "unavailable" })
+  expect(upload).not.toHaveBeenCalled()
+})
+
+it("stops waiting for a ticket once the file is not wanted", async () => {
+  const upload = vi.fn()
+  const stopping = new AbortController()
+  const begin = vi.fn(() => new Promise<never>(() => {}))
+  const staged = staging({ begin, upload })
+    .stageAttachment("00000000-0000-4000-8000-000000000001", file, bytes, stopping.signal)
+    .catch((error: unknown) => error)
+  await vi.waitFor(() => expect(begin).toHaveBeenCalled())
+  stopping.abort()
+  expect(await staged).toMatchObject({ reason: "interrupted" })
   expect(upload).not.toHaveBeenCalled()
 })
 
@@ -1759,7 +1812,7 @@ it("reports staging with no live connection as unavailable, asking nothing", asy
     () =>
       ({
         connectionState: { status: "reconnecting" },
-        attachments: { begin },
+        calls: answeringClient({ "attachment.begin": begin }).calls,
       }) as unknown as NessaClient,
   )
   await expect(
@@ -1774,7 +1827,7 @@ it("reports staging with no live connection as unavailable, asking nothing", asy
 })
 
 it("hands the caller's signal to the upload, and stops offering a busy ticket once it is aborted", async () => {
-  const begin = vi.fn(async () => owed)
+  const begin = vi.fn(owed)
   const stopping = new AbortController()
   const upload = vi.fn(async () => {
     // Removed while the gateway had no room: the wait is not worth taking.
@@ -1785,8 +1838,7 @@ it("hands the caller's signal to the upload, and stops offering a busy ticket on
     .stageAttachment("00000000-0000-4000-8000-000000000001", file, bytes, stopping.signal)
     .catch((cause: unknown) => cause)
   expect(upload).toHaveBeenCalledExactlyOnceWith(
-    ticket,
-    { mimeType: file.mimeType, bytes },
+    { ticket, mimeType: file.mimeType, bytes },
     { signal: stopping.signal },
   )
   expect(error).toBeInstanceOf(AttachmentStagingError)
@@ -2067,16 +2119,15 @@ it("tells the follower each note as its row shows it, and nothing it does not", 
 
 it("reads a held file back through the client's verified fetch", async () => {
   const bytes = new Blob(["png"])
-  const fetch = vi.fn(async () => bytes)
-  const effects = effectsOf(() => ({ attachments: { fetch } }) as unknown as NessaClient)
+  const read = vi.fn(async () => bytes)
+  const effects = effectsOf(() => ({ files: { read } }) as unknown as NessaClient)
   const file = { digest: `sha256:${"a".repeat(64)}`, mimeType: "image/png", size: 3 }
   const signal = new AbortController().signal
   expect(
     await effects.readHeldFile("00000000-0000-4000-8000-000000000001", file, signal),
   ).toBe(bytes)
-  expect(fetch).toHaveBeenCalledExactlyOnceWith(
-    "00000000-0000-4000-8000-000000000001",
-    file,
+  expect(read).toHaveBeenCalledExactlyOnceWith(
+    { conversationId: "00000000-0000-4000-8000-000000000001", ...file },
     { signal },
   )
   // No gateway to ask: not now, and said in the panel's words.

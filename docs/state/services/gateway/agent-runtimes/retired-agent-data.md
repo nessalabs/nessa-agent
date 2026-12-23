@@ -11,8 +11,8 @@ summary: "An agent can leave the registry (a snapshot retires it, its digest
   every row and folder, adds no account for an unlisted agent, and finishes owed
   erasures when the agent is listed again."
 sources:
-  - crates/nessa-gateway/src/agents/application/accounts.rs
-  - crates/nessa-gateway/src/agents/infrastructure/accounts/registry.rs
+  - crates/nessa-gateway-machines/src/agents/application/accounts.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/accounts/registry.rs
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-conversation-stores/src/infrastructure/store/acquisition.rs
   - crates/nessa-conversation/src/application/provider_sessions.rs

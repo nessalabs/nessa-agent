@@ -1249,9 +1249,10 @@ fn open_launch_sources(
         .filter(|(_, runtime)| runtime.mock)
         .map(|(agent, _)| agent)
         .collect();
-    let audit =
-        nessa_gateway::agents::infrastructure::DurableLaunchSourceAudit::new(directory, clock)
-            .map_err(|_| RunError::Agent("launch source audit could not be opened".into()))?;
+    let audit = nessa_gateway_machines::agents::infrastructure::DurableLaunchSourceAudit::new(
+        directory, clock,
+    )
+    .map_err(|_| RunError::Agent("launch source audit could not be opened".into()))?;
     LaunchSourcePreferences::open(directory.to_owned(), &seed, Arc::new(audit))
         .map_err(|_| RunError::Agent("launch-sources.json could not be stored".into()))
 }

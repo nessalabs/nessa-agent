@@ -17,13 +17,13 @@ summary: Proposed for phase 1 of several accounts per agent. Readiness is asked
 sources:
   - docs/design/agent-accounts.md
   - docs/state/tla/services/gateway/AgentAccountSignIn.tla
-  - crates/nessa-gateway/src/agents/domain/value_objects/sign_in_evidence.rs
-  - crates/nessa-gateway/src/agents/application/sign_in_evidence.rs
-  - crates/nessa-gateway/src/agents/application/readiness_cache.rs
-  - crates/nessa-gateway/src/agents/infrastructure/local.rs
-  - crates/nessa-gateway/src/agents/infrastructure/claude.rs
-  - crates/nessa-gateway/src/agents/infrastructure/credentialed_claude.rs
-  - crates/nessa-gateway/src/agents/infrastructure/agent_credentials.rs
+  - crates/nessa-gateway-machines/src/agents/domain/value_objects/sign_in_evidence.rs
+  - crates/nessa-gateway-machines/src/agents/application/sign_in_evidence.rs
+  - crates/nessa-gateway-machines/src/agents/application/readiness_cache.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/local.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/claude.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/credentialed_claude.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/agent_credentials.rs
 sourceRevision: "cf177f7e809decf513ef09754bfcb1931671c3d2"
 diagramLinks: {}
 model:

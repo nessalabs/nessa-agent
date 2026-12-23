@@ -142,7 +142,7 @@ export const TENANT_GLOBALS = {
     ),
     STATEMENTS: numbers("AtomicU64", "draws each slowed store statement's delay apart"),
   },
-  "crates/nessa-gateway/src/agents/infrastructure/agent_credentials.rs": {
+  "crates/nessa-gateway-machines/src/agents/infrastructure/agent_credentials.rs": {
     ITEMS: fixed(
       "LazyLock<CredentialItems>",
       "the agents' keychain item names, compiled in",
