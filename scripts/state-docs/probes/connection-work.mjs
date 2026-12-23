@@ -11,9 +11,7 @@ const turnOff = (name, guard, expectedRules) => ({
 export const probes = [
   turnOff("Give a new connection the id of an old one", "IdsAreNew", ["OnlyItsOwn"]),
   turnOff("Keep a connection's work after it ended", "EndLetsGo", ["NothingLeftBehind"]),
-  turnOff("Keep what the last handler held", "LastHoldEnds", [
-    "NothingLeftBehind",
-  ]),
+  turnOff("Keep what the last handler held", "LastHoldEnds", ["NothingLeftBehind"]),
   turnOff("End a connection under a running handler", "EndSparesHolders", [
     "HoldersKeepIt",
   ]),
