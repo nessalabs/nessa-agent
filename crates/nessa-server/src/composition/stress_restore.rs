@@ -12,7 +12,11 @@ use async_trait::async_trait;
 use nessa_local_database::rusqlite::{params, Connection};
 use nessa_local_database::Schema;
 use nessa_local_storage::{create_directory, open, OpenMode};
-use nessa_sdk::application::agent_execution::{
+use nessa_sdk::executions::{ExecutionId, ExecutionOutcome, Initiation, SubmissionMode};
+use nessa_sdk::prompts::{PromptText, UserMessage};
+use nessa_sdk::session_storage::RecordStorage;
+use nessa_sdk::sessions::{ProviderContext, SessionId};
+use nessa_sdk::{
     executions::ExecutionRequest,
     permissions::ActionContext,
     providers::ProviderIdentity,
@@ -20,12 +24,6 @@ use nessa_sdk::application::agent_execution::{
         InvocationRecord, SessionChange, SessionSaveUnit, SessionStorage, SubmissionAcknowledgement,
     },
 };
-use nessa_sdk::domain::agent_execution::executions::{
-    ExecutionId, ExecutionOutcome, Initiation, SubmissionMode,
-};
-use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
-use nessa_sdk::domain::agent_execution::sessions::{ProviderContext, SessionId};
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
 
 use crate::composition::backup::capture_namespace;
 use nessa_backup::application::{AdmissionFailure, AdmissionLease, ExportClock, MutationAdmission};

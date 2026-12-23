@@ -4,12 +4,24 @@
 use super::AgentError;
 use crate::agent_execution::providers::{CleanupReport, CloseOutcome};
 
+/// What a close does with the work the agent still has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Close {
+    /// Take no new work, and close once the work already taken has ended.
+    WhenIdle,
+    /// Cut the work and end it for good: a person or the host is done with it.
+    Now,
+    /// Cut the work for the host's own shutdown, which leaves it owed: the next
+    /// start resumes it.
+    ForRestart,
+}
+
 /// Immutable evidence from one supervised Agent close or suspend transaction.
 ///
 /// The report retains the actual lifecycle cleanup, including executable-use
 /// release still pending, separately from cancellation persistence/audit. A
 /// cleanup diagnostic does not determine physical ownership. Obtain this value
-/// from [`super::Agent::close_report`] or [`super::Agent::suspend_report`].
+/// from [`super::Agent::close_report`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentCloseReport {
     cleanup: CleanupReport,

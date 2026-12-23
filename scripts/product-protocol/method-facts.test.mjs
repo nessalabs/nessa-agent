@@ -17,6 +17,7 @@ import {
   sharedErrorFields,
 } from "./method-types.mjs"
 import { productOutputs } from "./outputs.mjs"
+import { commonTimeLimits, ownedTimeLimits } from "./time-limits.mjs"
 
 const at = (path) => new URL(`../../${path}`, import.meta.url)
 const read = (path) => readFileSync(at(path), "utf8")
@@ -25,7 +26,16 @@ const table = json("method-facts.json").methods
 const sharedErrors = sharedErrorEntries(json("manifest.json").sharedErrors)
 const methods = json("manifest.json").methods
 const defs = json("v1.json").$defs
+const product = await import(
+  new URL("../../packages/nessa-client/src/generated/product.ts", import.meta.url)
+)
+const budgets = JSON.parse(read("protocol/defaults/agent-startup-budgets.json"))
+const timeLimits = {
+  common: commonTimeLimits(json("method-facts.json").timeLimits),
+  owned: ownedTimeLimits(product, budgets),
+}
 const real = {
+  timeLimits,
   facts: table,
   methods,
   defs,
@@ -41,6 +51,7 @@ const CHANGES_WITHOUT_REQUEST_ID = 171
 
 const small = (fact, { hint, name = "things.rename", requestId = {} } = {}) =>
   methodFacts({
+    timeLimits,
     sharedErrors: [],
     errorEnums: {},
     facts: { "a.b": fact },
@@ -173,19 +184,22 @@ test("[CONTRACT-014|test|the-count-only-falls] a new change takes a request id",
   )
 })
 
-test("[CONTRACT-015|test|missing-means-careful] the client's table leaves out only the careful default", () => {
-  const { productMethodRules } = parsed(read(productOutputs.methodRules))
+test("[CONTRACT-015|test|missing-means-careful] the client's table leaves out only the careful default", async () => {
+  const { productMethodRules } = await import(at(productOutputs.methodRules))
   const careful = { changes: true, repeat: "once", requestId: false }
   for (const [method, rule] of Object.entries(facts))
     assert.deepEqual(productMethodRules[method] ?? careful, rule, method)
   assert.equal(Object.hasOwn(productMethodRules, "boat.disconnect"), false)
-  assert.doesNotMatch(typescriptMethodRules({ "a.b": careful }), /"a\.b"/)
+  assert.doesNotMatch(
+    typescriptMethodRules({ "a.b": careful }, timeLimits.common),
+    /"a\.b"/,
+  )
   assert.match(
-    typescriptMethodRules({ "a.b": { ...careful, requestId: true } }),
+    typescriptMethodRules({ "a.b": { ...careful, requestId: true } }, timeLimits.common),
     /"a\.b": \{"changes":true,"repeat":"once","requestId":true\}/,
   )
   assert.match(
-    typescriptMethodRules({ "a.b": { ...careful, errors: ["c"] } }),
+    typescriptMethodRules({ "a.b": { ...careful, errors: ["c"] } }, timeLimits.common),
     /"a\.b": \{.*"errors":\["c"\]\}/,
   )
 })
@@ -364,29 +378,6 @@ test("[CONTRACT-017|test|details-are-declared] details of a shared refusal are a
     /required count/,
   )
 })
-
-function parsed(source) {
-  const rows = [
-    ...source.matchAll(
-      /^ {2}"([^"]+)": \{\s*changes: (\w+),\s*repeat: "(\w+)",\s*requestId: (\w+),?\s*(?:errors: \[([^\]]*)\],?\s*)?\}/gm,
-    ),
-  ]
-  return {
-    productMethodRules: Object.fromEntries(
-      rows.map(([, method, changes, repeat, requestId, errors]) => [
-        method,
-        {
-          changes: changes === "true",
-          repeat,
-          requestId: requestId === "true",
-          ...(errors === undefined
-            ? {}
-            : { errors: [...errors.matchAll(/"([^"]+)"/g)].map(([, code]) => code) }),
-        },
-      ]),
-    ),
-  }
-}
 
 test("[CONTRACT-021|test|what-a-code-says-is-in-its-type] a method's own refusal says what the table names", () => {
   const rust = read(productOutputs.rustMethods)

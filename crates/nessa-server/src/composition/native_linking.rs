@@ -790,7 +790,7 @@ mod tests {
     use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigFiles};
     use nessa_device_pairing::application::LinkingAuditUnavailable;
     use nessa_protocol::relay::DEFAULT_NATIVE_RELAY;
-    use nessa_sdk::infrastructure::clock::RuntimeClock;
+    use nessa_sdk::clock::RuntimeClock;
     use std::sync::Mutex;
 
     /// `config.json` in memory; `held` keeps its lock taken.

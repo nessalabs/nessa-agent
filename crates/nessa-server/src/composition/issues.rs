@@ -43,8 +43,8 @@ impl LinkedWorkNotifier for FeedWake {
 }
 
 pub(super) fn provider_connections() -> Option<nessa_gateway::providers::McpConnections> {
-    let clock = Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new());
-    match nessa_sdk::infrastructure::mcp::McpServers::new(Vec::new(), clock.clone()) {
+    let clock = Arc::new(nessa_sdk::clock::RuntimeClock::new());
+    match nessa_sdk::mcp::McpServers::new(Vec::new(), clock.clone()) {
         Ok(servers) => Some(nessa_gateway::providers::McpConnections {
             over: Arc::new(servers),
             clock,

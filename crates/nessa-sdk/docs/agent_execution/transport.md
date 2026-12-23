@@ -115,7 +115,7 @@ delivery time. With no execution timeout, the one-second write bound still appli
 Actual write failures still require cleanup because partial delivery is uncertain.
 
 Every one of these deadlines, and the audit record's bound, is a moment on
-`AcpConfig::clock` (`infrastructure::clock`): composition supplies
+`AcpConfig::clock` (`clock`): composition supplies
 `RuntimeClock`, and tests a clock that moves only when the test moves it, so a
 deadline passes exactly where a test says and never because the machine was
 slow. Waiting for the process to exit and reaping it stay on real time, since

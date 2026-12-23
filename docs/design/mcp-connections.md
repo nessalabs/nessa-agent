@@ -1002,7 +1002,8 @@ reads; at most 2 inspections at once, a third answered `mcp_servers_busy`.
 `stopping` (shutdown, after the server was started; no tools) — or `bytes`,
 when the answer would pass the frame's 64 KiB and tools were
 dropped from the end until it fits (the product layer measures the frame
-it writes). The client waits the deadline plus its allowance.
+it writes). The method may take the deadline plus its
+allowance, and the client waits a little longer.
 
 It asks for `credential.manage`, as the other methods do. It is audited in
 `…/audit/mcp-servers` with `action: "inspect"`: it runs an executable the

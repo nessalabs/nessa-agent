@@ -19,7 +19,7 @@ use nessa_attachments::{
     },
 };
 use nessa_auth::application::ports::Clock;
-use nessa_sdk::application::agent_execution::providers::UserImageSource;
+use nessa_sdk::providers::UserImageSource;
 use std::{path::Path, sync::Arc};
 
 /// One store, seen four ways.

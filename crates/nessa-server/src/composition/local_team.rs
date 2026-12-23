@@ -25,7 +25,7 @@ use nessa_model_egress::application::{
     BudgetRefusal, BudgetRefusalWatch, TokenMint, TurnRevocations,
 };
 use nessa_model_egress::domain::{BudgetScope, LimitPeriod};
-use nessa_sdk::application::agent_execution::sessions::HostTurnOutcome;
+use nessa_sdk::sessions::HostTurnOutcome;
 use sha2::{Digest, Sha256};
 
 use super::stores::secrets::DeploymentSecrets;

@@ -8,9 +8,21 @@ export interface ProductMethodRule {
   readonly requestId: boolean
   /** The codes this method adds to the ones any method may be refused with. Missing when they are not listed yet. */
   readonly errors?: readonly string[]
+  /** How long the gateway may work on it. Missing when that is the ordinary time. */
+  readonly answeredWithin?: ProductTimeLimit
 }
 
-/** A method missing here changes something, may happen twice when repeated and takes no request id. Its errors are not listed yet. */
+/** A time that holds for every call, only for a call that has one of the params in "with", or on top of the seconds a param says. */
+export interface ProductTimeLimit {
+  readonly ms: number
+  readonly with?: readonly string[]
+  readonly plusSeconds?: string
+}
+
+/** The time the gateway has for a method that names none, and how much longer than the gateway a client waits. */
+export const productTimeLimits = { ordinaryMs: 25000, travelMs: 5000 } as const
+
+/** A method missing here changes something, may happen twice when repeated and takes no request id. Its errors are not listed yet, and it has the ordinary time. */
 export const productMethodRules: { readonly [method: string]: ProductMethodRule } = {
   "auth.session": { changes: false, repeat: "safe", requestId: false },
   "server.health": { changes: false, repeat: "safe", requestId: false },
@@ -184,14 +196,39 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "group_store_unavailable",
     ],
   },
-  "conversation.create": { changes: true, repeat: "once", requestId: true },
+  "conversation.create": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    answeredWithin: { ms: 363000, with: ["channelId", "environment"] },
+  },
   "conversation.read": { changes: false, repeat: "safe", requestId: false },
-  "conversation.recordsHead": { changes: false, repeat: "safe", requestId: false },
-  "conversation.recordsPage": { changes: false, repeat: "safe", requestId: false },
+  "conversation.recordsHead": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    answeredWithin: { ms: 40000 },
+  },
+  "conversation.recordsPage": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    answeredWithin: { ms: 40000 },
+  },
   "conversation.list": { changes: false, repeat: "safe", requestId: false },
   "conversation.observe": { changes: false, repeat: "safe", requestId: false },
-  "conversation.send": { changes: true, repeat: "remembered", requestId: true },
-  "conversation.steer": { changes: true, repeat: "once", requestId: true },
+  "conversation.send": {
+    changes: true,
+    repeat: "remembered",
+    requestId: true,
+    answeredWithin: { ms: 363000 },
+  },
+  "conversation.steer": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    answeredWithin: { ms: 363000 },
+  },
   "conversation.remove": { changes: true, repeat: "once", requestId: true },
   "conversation.stop": { changes: true, repeat: "once", requestId: true },
   "conversation.receipt": { changes: false, repeat: "safe", requestId: false },
@@ -213,7 +250,12 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   "decision.setHelper": { changes: true, repeat: "safe", requestId: false },
   "decision.helperQueue": { changes: false, repeat: "safe", requestId: false },
   "project.rules": { changes: false, repeat: "safe", requestId: false },
-  "conversation.delete": { changes: true, repeat: "safe", requestId: true },
+  "conversation.delete": {
+    changes: true,
+    repeat: "safe",
+    requestId: true,
+    answeredWithin: { ms: 243000 },
+  },
   "conversation.reorder": { changes: true, repeat: "once", requestId: true },
   "artifact.read": { changes: false, repeat: "safe", requestId: false },
   "artifact.get": { changes: false, repeat: "safe", requestId: false },
@@ -257,14 +299,49 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     repeat: "once",
     requestId: true,
   },
-  "conversation.catalogueHead": { changes: false, repeat: "safe", requestId: false },
-  "conversation.catalogueManifest": { changes: false, repeat: "safe", requestId: false },
-  "conversation.catalogueResolve": { changes: false, repeat: "safe", requestId: false },
-  "mcp.callTool": { changes: true, repeat: "once", requestId: true },
-  "mcp.readResource": { changes: true, repeat: "once", requestId: true },
+  "conversation.catalogueHead": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    answeredWithin: { ms: 40000 },
+  },
+  "conversation.catalogueManifest": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    answeredWithin: { ms: 40000 },
+  },
+  "conversation.catalogueResolve": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    answeredWithin: { ms: 40000 },
+  },
+  "mcp.callTool": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    answeredWithin: { ms: 370000 },
+  },
+  "mcp.readResource": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    answeredWithin: { ms: 370000 },
+  },
   "mcp.releaseApp": { changes: true, repeat: "once", requestId: true },
-  "mcp.sendMessage": { changes: true, repeat: "once", requestId: true },
-  "mcp.updateModelContext": { changes: true, repeat: "once", requestId: true },
+  "mcp.sendMessage": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    answeredWithin: { ms: 370000 },
+  },
+  "mcp.updateModelContext": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    answeredWithin: { ms: 370000 },
+  },
   "mcpServers.list": {
     changes: false,
     repeat: "safe",
@@ -338,6 +415,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "mcp_server_insufficient_scope",
       "mcp_server_session_collision",
     ],
+    answeredWithin: { ms: 40000 },
   },
   "mcpServers.authorize": {
     changes: true,
@@ -357,6 +435,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "mcp_servers_discovery_failed",
       "mcp_servers_authorization_incomplete",
     ],
+    answeredWithin: { ms: 120000 },
   },
   "mcpServers.revoke": {
     changes: true,
@@ -370,6 +449,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "mcp_servers_config_too_large",
       "mcp_servers_storage_unavailable",
     ],
+    answeredWithin: { ms: 70000 },
   },
   "apps.trusted": { changes: false, repeat: "safe", requestId: false },
   "apps.untrust": { changes: true, repeat: "once", requestId: true },
@@ -407,6 +487,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "github_live_unavailable",
       "github_live_capacity",
     ],
+    answeredWithin: { ms: 120000 },
   },
   "github.status": {
     changes: false,
@@ -427,6 +508,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "github_audit_unavailable",
       "github_live_unavailable",
     ],
+    answeredWithin: { ms: 70000 },
   },
   "devices.list": { changes: false, repeat: "safe", requestId: false },
   "github.cancel": {
@@ -452,6 +534,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "github_audit_unavailable",
       "github_live_unavailable",
     ],
+    answeredWithin: { ms: 70000 },
   },
   "github.repositories": {
     changes: false,
@@ -463,6 +546,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "github_not_connected",
       "github_unreachable",
     ],
+    answeredWithin: { ms: 120000 },
   },
   "github.feed": {
     changes: false,
@@ -474,6 +558,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "github_not_connected",
       "github_unreachable",
     ],
+    answeredWithin: { ms: 120000 },
   },
   "github.comments": {
     changes: false,
@@ -485,6 +570,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "github_not_connected",
       "github_unreachable",
     ],
+    answeredWithin: { ms: 120000 },
   },
   "github.addComment": {
     changes: true,
@@ -496,6 +582,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "github_not_connected",
       "github_unreachable",
     ],
+    answeredWithin: { ms: 120000 },
   },
   "github.reactComment": {
     changes: true,
@@ -507,6 +594,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "github_not_connected",
       "github_unreachable",
     ],
+    answeredWithin: { ms: 120000 },
   },
   "github.unreactComment": {
     changes: true,
@@ -518,14 +606,25 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "github_not_connected",
       "github_unreachable",
     ],
+    answeredWithin: { ms: 120000 },
   },
   "peer.list": { changes: false, repeat: "safe", requestId: false },
   "remote.list": { changes: false, repeat: "safe", requestId: false },
   "grants.subscribe": { changes: false, repeat: "safe", requestId: false },
   "grants.page": { changes: false, repeat: "safe", requestId: false },
   "grants.unsubscribe": { changes: false, repeat: "safe", requestId: false },
-  "conversation.subscribe": { changes: false, repeat: "safe", requestId: false },
-  "conversation.subscribeList": { changes: false, repeat: "safe", requestId: false },
+  "conversation.subscribe": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    answeredWithin: { ms: 40000 },
+  },
+  "conversation.subscribeList": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    answeredWithin: { ms: 40000 },
+  },
   "conversation.unsubscribe": { changes: false, repeat: "safe", requestId: false },
   "conversation.share": { changes: true, repeat: "remembered", requestId: true },
   "conversation.unshare": { changes: true, repeat: "once", requestId: true },
@@ -549,13 +648,23 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   "channel.icon": { changes: false, repeat: "safe", requestId: false },
   "channel.folderSeed": { changes: true, repeat: "once", requestId: true },
   "replyStyle.read": { changes: false, repeat: "safe", requestId: false },
-  "conversation.subscribeEvents": { changes: false, repeat: "safe", requestId: false },
+  "conversation.subscribeEvents": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    answeredWithin: { ms: 40000 },
+  },
   "conversation.readEarlier": { changes: false, repeat: "safe", requestId: false },
   "conversation.whoami": { changes: false, repeat: "safe", requestId: false },
   "conversation.readTranscript": { changes: false, repeat: "safe", requestId: false },
   "conversation.searchTranscript": { changes: false, repeat: "safe", requestId: false },
   "conversation.readAttachment": { changes: false, repeat: "safe", requestId: false },
-  "conversation.peek": { changes: false, repeat: "safe", requestId: false },
+  "conversation.peek": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    answeredWithin: { ms: 40000 },
+  },
   "conversation.setModel": { changes: true, repeat: "once", requestId: true },
   "conversation.switchAgent": { changes: true, repeat: "once", requestId: true },
   "conversation.startFresh": { changes: true, repeat: "once", requestId: true },
@@ -568,6 +677,42 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   "cloud.aws.read": { changes: false, repeat: "safe", requestId: false },
   "cloud.aws.gateway": { changes: false, repeat: "safe", requestId: false },
   "cloud.boxes.list": { changes: false, repeat: "safe", requestId: false },
+  "cloud.boxes.create": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    answeredWithin: { ms: 240000 },
+  },
+  "cloud.boxes.ensure": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    answeredWithin: { ms: 240000 },
+  },
+  "cloud.boxes.wake": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    answeredWithin: { ms: 150000 },
+  },
+  "cloud.boxes.sleep": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    answeredWithin: { ms: 60000 },
+  },
+  "cloud.boxes.delete": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    answeredWithin: { ms: 60000 },
+  },
+  "conversation.webhook.cursor": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    answeredWithin: { ms: 40000, with: ["includeSourceHead"] },
+  },
   "conversation.resetSandbox": { changes: true, repeat: "once", requestId: true },
   "voice.status": { changes: false, repeat: "safe", requestId: false },
   "voice.read": { changes: false, repeat: "safe", requestId: false },
@@ -683,6 +828,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "invite_token_invalid",
       "enterprise_refused",
     ],
+    answeredWithin: { ms: 120000 },
   },
   "enterprise.repin": {
     changes: true,
@@ -693,6 +839,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "enterprise_unavailable",
       "invite_token_invalid",
     ],
+    answeredWithin: { ms: 120000 },
   },
   "enterprise.invites": {
     changes: false,
@@ -952,10 +1099,20 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   "page.releases": { changes: false, repeat: "safe", requestId: false },
   "page.saves": { changes: false, repeat: "safe", requestId: false },
   "page.visits": { changes: false, repeat: "safe", requestId: false },
-  "page.publish": { changes: true, repeat: "remembered", requestId: true },
+  "page.publish": {
+    changes: true,
+    repeat: "remembered",
+    requestId: true,
+    answeredWithin: { ms: 120000 },
+  },
   "page.restore": { changes: true, repeat: "once", requestId: true },
   "page.restoreSave": { changes: true, repeat: "once", requestId: true },
-  "page.setAccess": { changes: true, repeat: "once", requestId: true },
+  "page.setAccess": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    answeredWithin: { ms: 120000 },
+  },
   "page.setOptions": { changes: true, repeat: "once", requestId: true },
   "page.setLive": { changes: true, repeat: "once", requestId: true },
   "page.setServerUnlock": { changes: true, repeat: "once", requestId: true },
@@ -964,11 +1121,26 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   "page.invite": { changes: true, repeat: "once", requestId: true },
   "page.setRole": { changes: true, repeat: "once", requestId: true },
   "page.removePerson": { changes: true, repeat: "once", requestId: true },
-  "page.publishDraft": { changes: true, repeat: "once", requestId: true },
+  "page.publishDraft": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    answeredWithin: { ms: 120000 },
+  },
   "page.closeDraft": { changes: true, repeat: "once", requestId: true },
   "page.people": { changes: false, repeat: "safe", requestId: false },
-  "page.copy": { changes: true, repeat: "once", requestId: true },
-  "page.checkOut": { changes: true, repeat: "once", requestId: true },
+  "page.copy": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    answeredWithin: { ms: 120000 },
+  },
+  "page.checkOut": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    answeredWithin: { ms: 120000 },
+  },
   "page.standing": { changes: false, repeat: "safe", requestId: false },
   "copies.status": { changes: false, repeat: "safe", requestId: false },
   "copies.set": { changes: true, repeat: "remembered", requestId: true },
@@ -993,10 +1165,82 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   "accountKey.setServerAccess": { changes: true, repeat: "once", requestId: true },
   "accountKey.unlocks": { changes: false, repeat: "safe", requestId: false },
   "nessaCloud.usage": { changes: false, repeat: "safe", requestId: false },
-  "compute.accounts": { changes: false, repeat: "safe", requestId: false },
-  "compute.offers": { changes: false, repeat: "safe", requestId: false },
-  "compute.groups": { changes: false, repeat: "safe", requestId: false },
-  "compute.group": { changes: false, repeat: "safe", requestId: false },
-  "compute.addresses": { changes: false, repeat: "safe", requestId: false },
-  "compute.readJob": { changes: false, repeat: "safe", requestId: false },
+  "compute.accounts": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    answeredWithin: { ms: 150000 },
+  },
+  "compute.connect": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    answeredWithin: { ms: 150000 },
+  },
+  "compute.disconnect": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    answeredWithin: { ms: 150000 },
+  },
+  "compute.offers": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    answeredWithin: { ms: 150000 },
+  },
+  "compute.groups": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    answeredWithin: { ms: 150000 },
+  },
+  "compute.group": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    answeredWithin: { ms: 150000 },
+  },
+  "compute.start": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    answeredWithin: { ms: 2700000 },
+  },
+  "compute.stop": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    answeredWithin: { ms: 150000 },
+  },
+  "compute.addresses": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    answeredWithin: { ms: 2700000 },
+  },
+  "compute.run": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    answeredWithin: { ms: 150000, plusSeconds: "seconds" },
+  },
+  "compute.startJob": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    answeredWithin: { ms: 150000 },
+  },
+  "compute.readJob": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    answeredWithin: { ms: 150000 },
+  },
+  "compute.stopJob": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    answeredWithin: { ms: 150000 },
+  },
 }
