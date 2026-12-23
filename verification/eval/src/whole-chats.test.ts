@@ -52,6 +52,7 @@ describe("whole chats", () => {
       chat([cut, carriedOn, { ...carriedOn, executionId: "3" }], ["f0.md"]),
     ],
     ["a doubled reply", chat([turn("1", "Prompt m0.", "Reply f0.Reply f0.")], ["f0.md"])],
+    ["a completed turn's lost reply", chat([turn("1", "Prompt m0.")], ["f0.md"])],
     ["a doubled file", chat([answered], ["f0.md", "f0.md"])],
     ["a published file that was lost", chat([answered])],
     ["a file in another chat", chat([answered]), chat([], ["f0.md"])],

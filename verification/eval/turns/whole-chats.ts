@@ -107,6 +107,15 @@ export function checkWholeChats(
     )
     assert.ok(files.length <= 1, `${fileOf(script)} is there at most once`)
     assert.ok(replies.length <= 1, `${replyOf(script)} is there at most once`)
+    const answered =
+      origin &&
+      chats
+        .get(origin.chat)
+        ?.messages.some(
+          ({ userText, resumedFrom, status }) =>
+            userText === promptOf(origin) && !resumedFrom && status === "completed",
+        )
+    if (answered) assert.equal(replies.length, 1, `${replyOf(script)} was kept`)
     if (call?.published) assert.equal(files.length, 1, `${fileOf(script)} was kept`)
     for (const chat of files)
       assert.equal(chat, origin?.chat, `${fileOf(script)} is in the chat that made it`)

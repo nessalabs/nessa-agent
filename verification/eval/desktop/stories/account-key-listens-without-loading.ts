@@ -4,8 +4,6 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openChat, runTurn } from "../artifacts.ts"
 import { chatRow } from "../pages/rows.ts"
 
-const LOOK_MS = 3_000
-
 async function reloadWithout(
   page: Page,
   lost: (file: string) => boolean,
@@ -43,18 +41,30 @@ export default story(
     const html = await (await page.request.get(page.url())).text()
 
     await reloadWithout(page, (file) => !html.includes(`/${file}`), abort)
-    await page.waitForTimeout(LOOK_MS)
+    await page.getByText("Library", { exact: true }).first().click()
+    await waitFor(
+      () => page.locator("[data-surface-place]").allInnerTexts(),
+      (cards) => cards.length > 0,
+      abort,
+      "the Library to say it did not load",
+    )
     assert.equal(
       await page.locator("[data-surface-place]").count(),
-      0,
-      "no failure is shown in a window in which nobody opened anything",
+      1,
+      "only the part that was opened says it did not load",
     )
-    await page.getByText("Library", { exact: true }).first().click({ trial: true })
 
+    const failures: string[] = []
+    page.on("console", (message) => failures.push(message.text()))
     await reloadWithout(page, (file) => file.startsWith("night-scene-"), abort)
     await chatRow(page, chat).first().click()
+    await waitFor(
+      () => failures.filter((text) => text.includes("Night scene did not load")),
+      (logged) => logged.length > 0,
+      abort,
+      "the background picture's failure to be handled",
+    )
     await page.locator(".workspace-conversation .workspace-dock textarea").waitFor()
-    await page.waitForTimeout(LOOK_MS)
     assert.equal(
       await page.locator("[data-surface-place]").count(),
       0,
