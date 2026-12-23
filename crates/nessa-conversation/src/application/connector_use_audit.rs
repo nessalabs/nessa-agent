@@ -21,6 +21,7 @@ pub struct ConnectorUseAuditRecord {
     pub principal: Option<String>,
     pub owner_initiated: bool,
     pub allowed: bool,
+    pub undecided: bool,
     pub policies: Vec<String>,
     pub reason: Option<String>,
 }

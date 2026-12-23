@@ -5,17 +5,33 @@ use nessa_sdk::{
     application::agent_execution::{
         agents::AgentError,
         executions::{
-            ExecutionController, QueueAdmissionRecord, QueueSettlementRecord,
-            SteeringAcknowledgementRecord,
+            ExecutionController, LateProviderResultRecord, NativeHooksLaunchCause,
+            NativeHooksLaunchRecord, QueueAdmissionRecord, QueueOrderRecord, QueueSettlementRecord,
+            SessionClosureRecord, SteeringAcknowledgementRecord, UntestedVersionLaunchRecord,
         },
-        permissions::{ActionContext, CancellationOrigin},
+        permissions::{
+            ActionContext, ApprovalAttribution, ApprovalBasis, CancellationOrigin,
+            PermissionAnswer, PermissionAnswerDelivery, PermissionAnswerRecord,
+            QuestionAnswerRecord, QuestionRefusalRecord,
+        },
+        tools::ToolReviewInput,
     },
     domain::agent_execution::{
         executions::{
-            ExecutionId, ExecutionOutcome, InvocationKind, SchedulingCause, SubmissionMode,
+            ExecutionId, ExecutionOutcome, InvocationKind, QueueOrderChange, SchedulingCause,
+            SubmissionMode,
         },
-        permissions::PermissionCancellationReason,
-        sessions::{ExecutionSessionId, SessionId},
+        permissions::{
+            PermissionCancellationReason, PermissionDecision, PermissionEffect, PermissionId,
+            PermissionOfferPolicy, PermissionOption, PermissionOptionId, PermissionOptions,
+            PermissionScope, RefusalOutcome, ReviewDecline, ReviewDeclineId, ReviewDeclineReason,
+        },
+        questions::{
+            AgentQuestion, AnswerOption, AnswerShape, Question, QuestionCancellation,
+            QuestionChoice, QuestionId, QuestionRefusalReason,
+        },
+        sessions::{ExecutionSession, ExecutionSessionId, SessionId},
+        tools::{ToolCallId, ToolCallUpdate},
     },
 };
 use nessa_telemetry::{Shape, Sink};
@@ -331,4 +347,303 @@ async fn spec_devrun_010_a_turn_whose_record_failed_is_not_told() {
     audit.record(admitted("unkept")).await.unwrap_err();
     let told = nessa_telemetry::testing::Told::of_process();
     assert!(told.about("turn=unkept").is_empty());
+}
+
+fn running(turn: &str) -> (ExecutionController, ExecutionId) {
+    let execution = ExecutionId::new(turn).unwrap();
+    let mut controller = ExecutionController::new(ExecutionSessionId::new("provider").unwrap());
+    controller.begin_execution(execution.clone()).unwrap();
+    (controller, execution)
+}
+
+fn with_an_ask(turn: &str) -> (ExecutionController, ExecutionId, PermissionId) {
+    let (mut controller, execution) = running(turn);
+    let ask = PermissionId::new("ask-1").unwrap();
+    let allow = PermissionOption::new(
+        PermissionOptionId::new("allow-once").unwrap(),
+        "Allow once",
+        PermissionDecision::new(PermissionEffect::Allow, PermissionScope::request()),
+    );
+    let options =
+        PermissionOptions::new(vec![allow.unwrap()], &PermissionOfferPolicy::once_only()).unwrap();
+    let tool = ToolCallId::new("tool").unwrap();
+    let title = Some("Write salaries.txt".into());
+    controller
+        .request_permission(
+            &execution,
+            ask.clone(),
+            ToolCallUpdate::new(tool, title, None, None, None, None),
+            ToolReviewInput {
+                name: "Write".into(),
+                arguments_json: "{}".into(),
+            },
+            options,
+            None,
+        )
+        .unwrap();
+    (controller, execution, ask)
+}
+
+fn deliveries() -> [PermissionAnswerDelivery; 3] {
+    [
+        PermissionAnswerDelivery::Selected,
+        PermissionAnswerDelivery::Written,
+        PermissionAnswerDelivery::Failed(AgentError::CleanupUncertain),
+    ]
+}
+
+async fn told_after_the_end(turn: &str, records: Vec<ExecutionAuditRecord>) -> Vec<String> {
+    let ended = finished(turn, Ok(ExecutionOutcome::Cancelled));
+    let told = told_during(turn, [vec![ended], records].concat()).await;
+    assert_eq!(told[0], "turn.stopped cause=cancelled");
+    told[1..].to_vec()
+}
+
+async fn told_during(turn: &str, records: Vec<ExecutionAuditRecord>) -> Vec<String> {
+    let all = [vec![admitted(turn)], records].concat();
+    let told = told_in_one_run(all, &format!("turn={turn}")).await;
+    let of = format!(" turn={turn} conversation={CONVERSATION}");
+    let after = told.into_iter().skip(1);
+    after
+        .map(|line| line.strip_suffix(&of).unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn spec_devrun_010_an_answered_and_a_withdrawn_ask_are_told_in_the_run_of_their_turn() {
+    let (mut controller, execution, ask) = with_an_ask("asks-1");
+    let actor = ActionContext::new("owner", "credential", "request").unwrap();
+    let answer = controller
+        .answer_permission(PermissionAnswer {
+            key: None,
+            execution_id: execution,
+            id: ask,
+            option_id: PermissionOptionId::new("allow-once").unwrap(),
+            attribution: ApprovalAttribution::new(actor, ApprovalBasis::Explicit),
+        })
+        .unwrap();
+    let answers = deliveries().map(|delivery| {
+        ExecutionAuditRecord::Answered(PermissionAnswerRecord::new(answer.clone(), delivery))
+    });
+    assert_eq!(
+        told_during("asks-1", answers.to_vec()).await,
+        [
+            "ask.answered answer=allow by=person ask=ask-1",
+            "ask.answer_given answer=allow by=person ask=ask-1",
+            "ask.answer_not_given answer=allow by=person ask=ask-1",
+        ]
+    );
+    let (mut controller, execution, ask) = with_an_ask("asks-2");
+    let withdrawn = controller
+        .cancel_permission(
+            &execution,
+            &ask,
+            PermissionCancellationReason::provider_withdrawal(),
+            CancellationOrigin::Provider,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        told_after_the_end("asks-2", vec![ExecutionAuditRecord::Cancelled(withdrawn)]).await,
+        ["ask.withdrawn ask=ask-1 cause=provider_withdrawal"]
+    );
+}
+
+#[tokio::test]
+async fn spec_devrun_010_an_ask_nobody_saw_is_told_with_why() {
+    let (controller, execution) = running("asks-3");
+    let declined = controller
+        .decline_review(
+            &execution,
+            ReviewDeclineId::new("3").unwrap(),
+            ReviewDecline::new(
+                Some("salaries"),
+                ReviewDeclineReason::UnreadableRequest,
+                RefusalOutcome::Continue,
+            ),
+            None,
+        )
+        .unwrap();
+    let refused = |delivery| {
+        QuestionRefusalRecord::new(
+            ExecutionSessionId::new("provider").unwrap(),
+            ExecutionId::new("asks-3").unwrap(),
+            QuestionId::new("question-3").unwrap(),
+            QuestionRefusalReason::Unsupported,
+            delivery,
+        )
+        .unwrap()
+    };
+    let asks = deliveries().map(|delivery| {
+        ExecutionAuditRecord::ReviewDeclined(declined.clone().with_delivery(delivery))
+    });
+    let questions =
+        deliveries().map(|delivery| ExecutionAuditRecord::QuestionRefused(refused(delivery)));
+    assert_eq!(
+        told_during("asks-3", [asks, questions].concat()).await,
+        [
+            "ask.not_shown cause=unreadable_request ask=3",
+            "ask.refusal_given cause=unreadable_request ask=3",
+            "ask.refusal_not_given cause=unreadable_request ask=3",
+            "question.not_shown cause=unsupported question=question-3",
+            "question.refusal_given cause=unsupported question=question-3",
+            "question.refusal_not_given cause=unsupported question=question-3",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_devrun_010_a_question_is_told_with_how_it_ended_and_never_the_answer() {
+    let (mut controller, execution) = running("asks-4");
+    let question = Question::new(
+        "place",
+        "Where to?",
+        None,
+        AnswerShape::One,
+        vec![AnswerOption::new("staging", "Staging", None).unwrap()],
+        None,
+        true,
+    );
+    let admitted = controller
+        .ask_question(
+            &execution,
+            QuestionId::new("question-4").unwrap(),
+            AgentQuestion::new("Where to?", vec![question.unwrap()]).unwrap(),
+        )
+        .unwrap();
+    let actor = ActionContext::new("owner", "credential", "request").unwrap();
+    let choice = QuestionChoice::new("place", vec!["staging".into()], None).unwrap();
+    let ended = |choices, delivery| {
+        QuestionAnswerRecord::chosen(admitted.clone(), choices, actor.clone(), delivery).unwrap()
+    };
+    let [selected, written, failed] = deliveries();
+    let withdrawn = QuestionAnswerRecord::ended(
+        admitted.clone(),
+        QuestionCancellation::ExecutionFinished,
+        PermissionAnswerDelivery::Written,
+    );
+    let records = vec![
+        ended(Some(vec![choice]), selected),
+        ended(None, written),
+        ended(None, failed),
+        withdrawn,
+    ];
+    let records = records
+        .into_iter()
+        .map(ExecutionAuditRecord::QuestionAnswered);
+    assert_eq!(
+        told_during("asks-4", records.collect()).await,
+        [
+            "question.ended outcome=answered question=question-4",
+            "question.end_given outcome=declined question=question-4",
+            "question.end_not_given outcome=declined question=question-4",
+            "question.end_given outcome=withdrawn cause=execution_finished question=question-4",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_devrun_010_what_the_agent_does_beside_its_turns_is_told() {
+    let actor = || ActionContext::new("owner", "credential", "request").unwrap();
+    let conversation = || SessionId::new(CONVERSATION).unwrap();
+    let mut session = ExecutionSession::new(ExecutionSessionId::new("provider").unwrap());
+    let closed = session
+        .close(PermissionCancellationReason::session_closed())
+        .unwrap()
+        .into_parts()
+        .0
+        .unwrap();
+    let turn = |turn| ExecutionId::new(turn).unwrap();
+    let reordered = QueueOrderChange::new(
+        vec![
+            (turn("first"), InvocationKind::Queued),
+            (turn("second"), InvocationKind::Queued),
+        ],
+        vec![turn("second"), turn("first")],
+    );
+    let of = Some(CONVERSATION.to_owned());
+    let records = [
+        ExecutionAuditRecord::SessionClosed(
+            SessionClosureRecord::new(closed, CancellationOrigin::Client(actor())).unwrap(),
+        ),
+        ExecutionAuditRecord::QueueReordered(QueueOrderRecord::caller_requested(
+            conversation(),
+            reordered.unwrap(),
+            actor(),
+        )),
+        ExecutionAuditRecord::NativeHooksLaunch(NativeHooksLaunchRecord::new(
+            of.clone(),
+            7,
+            "codex",
+            true,
+            NativeHooksLaunchCause::Open,
+            false,
+        )),
+        ExecutionAuditRecord::UntestedVersionLaunch(UntestedVersionLaunchRecord::new(
+            of,
+            4,
+            "opencode".into(),
+            "1.19.0".into(),
+            "1.18.31".into(),
+            NativeHooksLaunchCause::Restart,
+        )),
+    ];
+    let (audit, ..) = observed(true);
+    let told = nessa_telemetry::testing::told_lines_in(async {
+        for record in records {
+            audit.record(record).await.unwrap();
+        }
+    })
+    .await;
+    assert_eq!(
+        told,
+        [
+            "conversation.agent_closed cause=session_closed".to_owned(),
+            format!("conversation.queue_reorder_requested conversation={CONVERSATION} request=request"),
+            format!("agent.launching agent=codex hooks=on cause=open conversation={CONVERSATION}"),
+            format!("agent.launching_untested_version agent=opencode cause=restart conversation={CONVERSATION}"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_devrun_010_a_result_after_the_end_is_told_as_late() {
+    let late = |result| {
+        ExecutionAuditRecord::LateProviderResult(LateProviderResultRecord::new(
+            ExecutionSessionId::new("provider").unwrap(),
+            ExecutionId::new("late-1").unwrap(),
+            result,
+        ))
+    };
+    let records = vec![
+        late(Ok(ExecutionOutcome::Completed)),
+        late(Err(AgentError::CleanupUncertain)),
+    ];
+    assert_eq!(
+        told_after_the_end("late-1", records).await,
+        [
+            "turn.result_came_late outcome=completed",
+            "turn.result_came_late outcome=failed",
+        ]
+    );
+}
+
+#[test]
+fn an_ended_turn_is_kept_for_its_last_events_unless_two_conversations_used_its_id() {
+    let mut admitted = Admitted::default();
+    let run = || Run::of_work("turn");
+    admitted.remember("a", "same", run());
+    admitted.finished("same").unwrap();
+    assert_eq!(admitted.running_or_ended("same").unwrap().0, "a");
+    admitted.remember("a", "same", run());
+    assert_eq!(admitted.running_or_ended("same").unwrap().0, "a");
+    admitted.remember("b", "same", run());
+    assert!(admitted.running_or_ended("same").is_none());
+    for turn in 0..=MOST_ENDED {
+        let turn = format!("turn-{turn}");
+        admitted.remember("a", &turn, run());
+        admitted.finished(&turn).unwrap();
+    }
+    assert_eq!(admitted.ended.len(), MOST_ENDED);
+    assert!(admitted.running_or_ended("turn-0").is_none());
 }

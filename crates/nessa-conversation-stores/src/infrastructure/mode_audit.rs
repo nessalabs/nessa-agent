@@ -203,15 +203,17 @@ pub(super) async fn write_telling(
     directory: PathBuf,
     id: String,
     value: Value,
-    fact: Fact,
+    fact: impl Into<Option<Fact>>,
 ) -> Result<(), ConversationError> {
-    let new = nessa_telemetry::blocking(move || commit_new(&directory, &id, &value))
-        .await
-        .map_err(|_| ConversationError::Audit)??;
-    if new {
-        Run::here().raise(fact);
-    }
-    Ok(())
+    let fact = fact.into();
+    nessa_telemetry::blocking(move || {
+        if let (true, Some(fact)) = (commit_new(&directory, &id, &value)?, fact) {
+            Run::here().raise(fact);
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|_| ConversationError::Audit)?
 }
 
 /// Commit `value` as the immutable record `id` in `directory`: written once,
@@ -237,7 +239,11 @@ pub fn commit_once(directory: &Path, id: &str, value: &Value) -> Result<(), Conv
     commit_new(directory, id, value).map(|_| ())
 }
 
-fn commit_new(directory: &Path, id: &str, value: &Value) -> Result<bool, ConversationError> {
+pub(super) fn commit_new(
+    directory: &Path,
+    id: &str,
+    value: &Value,
+) -> Result<bool, ConversationError> {
     let destination = directory.join(format!("{id}.json"));
     if agrees(&destination, value)? {
         sync_directory(directory).map_err(|_| ConversationError::Audit)?;
