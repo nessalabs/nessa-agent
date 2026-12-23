@@ -14,12 +14,10 @@ use nessa_conversation_stores::infrastructure::{
 };
 use crate::product::ProductDependencies;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth::application::ports::{
-    AccessReader, AccessSnapshot, Clock, CredentialVerifier, PortFuture,
+use nessa_auth::application::ports::{CredentialEvidence,     AccessReader, AccessSnapshot, Clock, CredentialVerifier, PortFuture,
     VerifiedCredential,
 };
-use nessa_auth::domain::{
-    AudienceId, Credential, CredentialId, Grant, Membership, MembershipId,
+use nessa_auth::domain::{Action,     AudienceId, Credential, CredentialId, Grant, Membership, MembershipId,
     MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
 };
 use nessa_protocol::agents::AgentId;
