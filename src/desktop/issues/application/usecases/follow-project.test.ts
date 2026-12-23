@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "vitest"
 import {
   CallFailed,
   FOLLOW_STEADY_MS,
-  NessaRpcError,
   Refusal,
   type FollowState,
   type IssueCard,
@@ -324,7 +323,7 @@ describe("following a project's issues", () => {
     const refusing = Object.create(gateway) as InMemoryIssues
     refusing.read = () => {
       reads += 1
-      return Promise.reject(new NessaRpcError("issue_not_found", "gone"))
+      return Promise.reject(refusal("issue_not_found"))
     }
     const { store, follower } = harness(refusing)
     await settle()
@@ -713,7 +712,7 @@ describe("an issue's sub-issue rows", () => {
     const { gateway, parent } = family()
     const { store, copy, follower } = harness(gateway)
     await settle()
-    gateway.children = () => Promise.reject(new NessaRpcError("issue_not_found", "gone"))
+    gateway.children = () => Promise.reject(refusal("issue_not_found"))
     store.dispatch(
       issuesActions.detailOpened({ project: "default", issueId: parent.issueId }),
     )
@@ -786,7 +785,7 @@ describe("another owner's board, reached through an issue shared with the person
     let refuse = false
     gateway.read = (...args: Parameters<typeof read>) => {
       reads += 1
-      return refuse ? Promise.reject(new NessaRpcError("forbidden", "no")) : read(...args)
+      return refuse ? Promise.reject(refusal("forbidden")) : read(...args)
     }
     const project = "shared:person:p1@local"
     const store = configureStore({ reducer: { issues: issuesReducer } })

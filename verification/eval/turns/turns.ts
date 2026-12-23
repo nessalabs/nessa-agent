@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { ConversationView } from "@nessa/client/internal"
 import type { Locator } from "playwright"
+import assert from "node:assert/strict"
 import { waitFor, type PersonClient } from "../src/index.ts"
 
 export const STEP_MS = 30_000
@@ -123,6 +124,56 @@ export async function seedConversation(
     `seed turn in ${conversationId} to complete`,
   )
   return { conversationId, firstTurn: settled.turn }
+}
+
+export async function leaveUnsent(
+  client: PersonClient,
+  codex: { queueTurn(turn: unknown): Promise<void> },
+  conversationId: string,
+  abort: AbortSignal,
+): Promise<{ readonly waiting: string; readonly nextReply: string }> {
+  const send = (text: string) =>
+    client.conversation.submit(client.conversation.prepare(conversationId, text))
+  const messageOf = async (text: string) => {
+    const view = await client.conversation.read(conversationId)
+    return view.messages.find((each) => each.userText === text)
+  }
+  const failing = "message that fails while another waits"
+  const waiting = "message waiting behind the failure"
+  const nextReply = "Answered the newer message."
+  await codex.queueTurn({
+    steps: [
+      { do: "pause", ms: 2_500 },
+      { do: "fail", message: "Provider overloaded (529). Try again shortly." },
+    ],
+  })
+  await send(failing)
+  await waitFor(
+    () => messageOf(failing),
+    (message) => message?.status === "running",
+    abort,
+    "the first message to run",
+  )
+  await send(waiting)
+  await waitFor(
+    () => messageOf(waiting),
+    (message) => message?.status === "cancelled" && message.retryOwed === true,
+    abort,
+    "the waiting message to be owed after the failure ahead of it",
+  )
+  await codex.queueTurn({
+    steps: [{ do: "text", chunks: [nextReply] }, { do: "end" }],
+  })
+  await send("message that goes past them both")
+  const left = await waitFor(
+    () => messageOf(waiting),
+    (message) => message?.notSent === true,
+    abort,
+    "the message left behind to read as not sent",
+  )
+  assert.equal(left?.retryOwed, undefined)
+  assert.equal((await messageOf(failing))?.notSent, undefined)
+  return { waiting, nextReply }
 }
 
 export function setAgentIdleSeconds(namespace: string, seconds: number): void {

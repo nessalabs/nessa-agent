@@ -1964,9 +1964,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::SessionRefresh
         | ProductMethod::AgentsFollow
         | ProductMethod::FollowsStop
-        | ProductMethod::GrantsSubscribe
-        | ProductMethod::GrantsPage
-        | ProductMethod::GrantsUnsubscribe
+        | ProductMethod::GrantsFollow
         | ProductMethod::IssueFollow
         | ProductMethod::ArtifactFollow => Box::pin(std::future::ready(nothing_done(
             &frame.id,

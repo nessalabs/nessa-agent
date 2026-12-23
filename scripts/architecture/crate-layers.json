@@ -448,6 +448,9 @@
     "nessa-cognito-aws": {
       "layer": "adapters"
     },
+    "nessa-conversation-local": {
+      "layer": "adapters"
+    },
     "nessa-conversation-stores": {
       "layer": "adapters"
     },
@@ -628,43 +631,13 @@
   "toRemove": [
     {
       "from": "nessa-conversation",
-      "to": "libc",
-      "piece": "V"
-    },
-    {
-      "from": "nessa-conversation",
-      "to": "nessa-https-archives",
-      "piece": "V"
-    },
-    {
-      "from": "nessa-conversation",
-      "to": "nessa-local-storage",
-      "piece": "V"
-    },
-    {
-      "from": "nessa-conversation",
       "to": "nessa-telemetry",
-      "piece": "V"
-    },
-    {
-      "from": "nessa-conversation",
-      "to": "reqwest",
       "piece": "V"
     },
     {
       "from": "nessa-conversation",
       "to": "tempfile",
       "piece": "P"
-    },
-    {
-      "from": "nessa-conversation",
-      "to": "tokio/io-std",
-      "piece": "V"
-    },
-    {
-      "from": "nessa-conversation",
-      "to": "tokio/net",
-      "piece": "V"
     },
     {
       "from": "nessa-conversation",

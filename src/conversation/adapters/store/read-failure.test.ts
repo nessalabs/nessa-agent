@@ -1,3 +1,4 @@
+import { answeringClient, losing } from "@nessa/client/testing"
 import { AttachmentResource } from "./slice"
 import {
   ConversationErrorCode,
@@ -313,10 +314,12 @@ it("lets the next view clear the read failure, notice and all", async () => {
 /** A close whose acknowledgement is lost, with the refresh behind it failing too. */
 function closedWithFailingRead(readCause: unknown) {
   const client = {
-    conversation: {
-      create: async () => ({ conversationId: "00000000-0000-4000-8000-000000000001" }),
-      close: () => Promise.reject(new Error("acknowledgement lost")),
-    },
+    ...answeringClient({
+      "conversation.create": ({ conversationId }) => ({ conversationId }),
+      "conversation.close": () => {
+        throw losing()
+      },
+    }),
     subscriptions: subscribing(() => Promise.reject(readCause)),
   } as unknown as NessaClient
   const store = makeStore(
@@ -342,11 +345,13 @@ it("keeps a failed command and a failed read as two facts that cannot contradict
   // somebody is waiting for is the one shown, and the read never rewrites it.
   const tab = await closedWithFailingRead(new Error("socket closed"))
   expect(tab.failure).toBeUndefined()
-  expect(tab.error).toBe("acknowledgement lost")
+  expect(tab.error).toBe(
+    "Conversation control did not return a trustworthy acknowledgement",
+  )
   expect(tab.readError).toBe("unavailable")
   expect(conversationNotice(tab)).toEqual({
     title: "Conversation needs attention",
-    description: "acknowledgement lost",
+    description: "Conversation control did not return a trustworthy acknowledgement",
     retry: { kind: "refresh" },
   })
 })
@@ -362,7 +367,9 @@ it("never offers a refresh for a conversation the gateway has stopped serving", 
       "setup changed",
     ),
   )
-  expect(tab.error).toBe("acknowledgement lost")
+  expect(tab.error).toBe(
+    "Conversation control did not return a trustworthy acknowledgement",
+  )
   expect(tab.readError).toBe("configuration-changed")
   expect(conversationNotice(tab)).toEqual({
     title: "Conversation setup changed",

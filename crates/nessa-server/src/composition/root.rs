@@ -3,10 +3,7 @@ use crate::conversation::application::{
     CatalogueReadError, ConversationError, RecordReadError, ReviewNoticeAuditor,
 };
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-use crate::desktop_runtime::{
-    application::{restore_retirement, retire},
-    infrastructure::{ConversationDirectory, RetirementFiles},
-};
+use crate::desktop_runtime::application::{restore_retirement, retire};
 use crate::env::Environment;
 use crate::mcp_servers::application::Unfinished;
 use crate::product::ProductRouteState;
@@ -22,6 +19,10 @@ use crate::{
     env::UptimeBackend,
 };
 use axum::{serve::Listener, Extension, Router};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use nessa_conversation_local::desktop_runtime::{ConversationDirectory, RetirementFiles};
+#[cfg(unix)]
+use nessa_conversation_local::mcp_servers::relay_socket;
 use nessa_gateway_endpoint::{
     application::PublishGatewayEndpoint,
     domain::{
@@ -153,8 +154,7 @@ impl CompositionRoot {
                 server,
                 configuration,
             } => {
-                let ended =
-                    crate::mcp_servers::infrastructure::run(&socket, &server, &configuration).await;
+                let ended = relay_socket::run(&socket, &server, &configuration).await;
                 // Exits here rather than returning: the harness's stdin is read
                 // on a blocking thread nothing can cancel, and the runtime
                 // would wait for it on the way out — leaving a relay whose
@@ -586,7 +586,7 @@ impl CompositionRoot {
         // opens a session, and a server process, of its own.
         #[cfg(unix)]
         let mcp_servers = mcp.map(|mcp| {
-            tokio::spawn(mcp.relay.listen(mcp.listener));
+            tokio::spawn(relay_socket::listen(mcp.relay, mcp.listener));
             // Ends by itself once the last holder of the store lets go of it.
             tokio::spawn(
                 crate::mcp_servers::infrastructure::ResourceTicketStore::sweep_periodically(

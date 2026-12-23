@@ -1,4 +1,4 @@
-import { NessaRpcError, type IssueGithubRefresh } from "@nessa/client/internal"
+import { refusalCode, type IssueGithubRefresh } from "@nessa/client/internal"
 import {
   githubPollDelay,
   githubSheetOwesAsk,
@@ -23,7 +23,7 @@ export interface GithubSheetReader {
 }
 
 function codeOf(error: unknown): string {
-  return error instanceof NessaRpcError ? error.code : "issue_source_unreachable"
+  return refusalCode(error) ?? "issue_source_unreachable"
 }
 
 export function githubSheetReader(context: GithubSheetContext): GithubSheetReader {

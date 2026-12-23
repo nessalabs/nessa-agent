@@ -6,6 +6,8 @@
 //! These distinct policies share the monotonic clock port, not a second owner.
 //! `held_files` reads `artifact.read` ranges on the same connection, one
 //! operation per range.
+mod grant_follow;
+pub(crate) use grant_follow::GrantDelivery;
 mod held_files;
 pub(crate) use held_files::read_named;
 mod phone;
@@ -13,7 +15,7 @@ mod session;
 #[cfg(feature = "joined-record-pilot")]
 pub(crate) use session::select_native;
 pub(crate) use session::{
-    subscription_refusal, CommandExchange, DeviceEvidence, GrantDelivery, LocalConnector, Session,
+    subscription_refusal, CommandExchange, DeviceEvidence, LocalConnector, Session,
     SubscriptionDelivery,
 };
 mod sources;

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Native setting receipts and independent source frames remain separate. */
 import { describe, expect, it } from "vitest"
-import { NessaConversationControlError, NessaRpcError } from "@nessa/client/internal"
+import { NessaRpcError } from "@nessa/client/internal"
 import { fakeGateway, row, view } from "./fake-gateway"
 import { gatewaySource, type GatewayClock } from "./gateway-source"
 import type { WorkspaceUpdate } from "../../application/ports"
@@ -124,17 +124,12 @@ describe("gateway selection requests", () => {
       const { gateway, source } = await ready()
       gateway.once("setModel", () =>
         Promise.reject(
-          new NessaConversationControlError(
-            "a",
-            "request",
+          new NessaRpcError(
+            code,
+            "not parsed",
             undefined,
-            new NessaRpcError(
-              code,
-              "not parsed",
-              undefined,
-              undefined,
-              uncertain ? "unknown" : "no",
-            ),
+            undefined,
+            uncertain ? "unknown" : "no",
           ),
         ),
       )

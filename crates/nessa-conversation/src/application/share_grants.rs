@@ -63,39 +63,34 @@ use nessa_auth::domain::{AuthContext, CredentialId, PrincipalId, Resource};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::fence_capture::FenceCapture;
 use nessa_session_view::read_scope::ReadRefusal;
-use std::sync::Arc;
-use tokio::sync::Notify;
+use tokio::sync::watch;
 
-/// The empty grant log's incarnation. The first commit mints another.
-pub const EMPTY_GRANT_INCARNATION: &str = "none";
 /// Grant-log records kept per receiver. Older than this, a resume takes a snapshot.
 pub const GRANT_LOG_RETAINED: u64 = 1024;
 
-/// This receiver's grant log, as the subscription reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GrantStream {
+pub struct GrantLogPlace {
     pub incarnation: String,
-    pub head: u64,
-    /// The oldest retained log position. `None` when the log holds nothing.
-    pub oldest: Option<u64>,
+    pub position: u64,
 }
 
-/// One grant-log record, in commit order. `capabilities` is `None` on a tombstone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GrantLogRead {
+    pub start: bool,
+    pub entries: Vec<GrantLogEntry>,
+    pub head: GrantLogPlace,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GrantLogEntry {
-    pub position: u64,
+    pub position: Option<u64>,
     pub conversation_id: String,
-    pub capabilities: Option<String>,
-    pub policy: Option<String>,
-    pub policy_revision: Option<u64>,
+    pub held: Option<GrantHeld>,
 }
 
-/// One live grant on the receiver, for a full snapshot.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GrantSnapshotEntry {
-    pub conversation_id: String,
+pub struct GrantHeld {
     pub capabilities: String,
-    pub policy: Option<String>,
     pub policy_revision: u64,
 }
 
@@ -603,37 +598,16 @@ pub trait ShareGrants: Send + Sync {
         receiver_id: &'a str,
         policy_revision: u64,
     ) -> ConversationFuture<'a, RevisionHold>;
-    /// Wakes after a grant-log append. A store with no log never wakes.
-    fn grant_log_notify(&self) -> Arc<Notify> {
-        Arc::new(Notify::new())
+    fn grant_log_changes(&self) -> watch::Receiver<u64> {
+        watch::channel(0).1
     }
-    /// This receiver's grant log head. The empty log is incarnation `none` at 0.
-    fn grant_stream<'a>(&'a self, receiver_id: &'a str) -> ConversationFuture<'a, GrantStream> {
-        let _ = receiver_id;
-        Box::pin(async {
-            Ok(GrantStream {
-                incarnation: EMPTY_GRANT_INCARNATION.to_owned(),
-                head: 0,
-                oldest: None,
-            })
-        })
-    }
-    /// Log records with `position` greater than `after`, in order.
-    fn grant_log_after<'a>(
+    fn grant_log_since<'a>(
         &'a self,
         receiver_id: &'a str,
-        after: u64,
-    ) -> ConversationFuture<'a, Vec<GrantLogEntry>> {
+        after: Option<GrantLogPlace>,
+    ) -> ConversationFuture<'a, GrantLogRead> {
         let _ = (receiver_id, after);
-        Box::pin(async { Ok(Vec::new()) })
-    }
-    /// The grants this receiver holds now.
-    fn grant_snapshot<'a>(
-        &'a self,
-        receiver_id: &'a str,
-    ) -> ConversationFuture<'a, Vec<GrantSnapshotEntry>> {
-        let _ = receiver_id;
-        Box::pin(async { Ok(Vec::new()) })
+        Box::pin(async { Err(ConversationError::MethodUnavailable) })
     }
 }
 
