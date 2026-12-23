@@ -12,6 +12,7 @@ import {
   heldFileRefusal,
   NessaHeldFileError,
 } from "../application/held-file-read.js"
+import { sha256Hex } from "../application/sha256-hex.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import type { RpcRequester } from "../ports/session-port.js"
 import { ProductMethod } from "../generated/product.js"
@@ -20,9 +21,11 @@ import {
   attachmentBegin,
   MAX_UPLOAD_BYTES,
   storedAttachment,
+  validArtifactId,
   validDigest,
   validMediaType,
   validSize,
+  validUploadTicket,
   type StoredAttachment,
 } from "../protocol/attachment-validate.js"
 import { conversationIdPattern } from "../protocol/conversation-validate.js"
@@ -154,15 +157,7 @@ export type AttachmentApi = {
   ) => Promise<Blob>
 }
 
-const ticketPattern = /^[0-9a-f]{64}$/
-const artifactIdPattern = /^[0-9a-f]{32}$/
 const utf8 = new TextEncoder()
-
-function hex(digest: ArrayBuffer): string {
-  return Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("")
-}
 
 /**
  * Settles with `work`, or rejects as `aborted` the moment `signal` aborts,
@@ -255,7 +250,7 @@ export function createAttachmentApi(
       }
     },
     async upload(ticket, file, options = {}) {
-      if (!ticketPattern.test(ticket))
+      if (!validUploadTicket(ticket))
         throw new TypeError("Upload ticket must be 64 lowercase hexadecimal digits")
       if (!validMediaType(file.mimeType))
         throw new TypeError("Media type must be lowercase, without parameters")
@@ -287,7 +282,7 @@ export function createAttachmentApi(
     async fetch(holder, file, options = {}) {
       if (typeof holder === "string" && !conversationIdPattern.test(holder))
         throw new TypeError("Conversation ID must be a canonical lowercase UUID")
-      if (typeof holder !== "string" && !artifactIdPattern.test(holder.artifactId))
+      if (typeof holder !== "string" && !validArtifactId(holder.artifactId))
         throw new TypeError("Artifact ID must be 32 lowercase hexadecimal digits")
       const held =
         typeof holder === "string"
@@ -345,7 +340,7 @@ export function createAttachmentApi(
       }
       // The only check that holds for what arrived: every range was the one
       // asked for, but only the whole can say they are the file's bytes.
-      const actual = `sha256:${hex(await crypto.subtle.digest("SHA-256", bytes))}`
+      const actual = `sha256:${await sha256Hex(bytes)}`
       if (signal?.aborted) throw new NessaHeldFileError("aborted")
       if (actual !== digest) throw new NessaHeldFileError("integrity")
       return new Blob([bytes], { type: mimeType })

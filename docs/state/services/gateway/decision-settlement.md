@@ -15,11 +15,11 @@ summary: Every way an agent's ask to its owner ends goes through one settle
   a stable id and closed only after the helper accepted it.
 sources:
   - crates/nessa-conversation-core/src/decision_helper.rs
-  - crates/nessa-conversation/src/application/service/settle.rs
-  - crates/nessa-conversation/src/application/service/auto_picks.rs
-  - crates/nessa-conversation/src/application/service/turn_origins.rs
-  - crates/nessa-conversation/src/application/service/agent_tools.rs
-  - crates/nessa-conversation/src/application/service/shared_use.rs
+  - crates/nessa-conversation/src/application/service/reviewing/settle.rs
+  - crates/nessa-conversation/src/application/service/reviewing/auto_picks.rs
+  - crates/nessa-conversation/src/application/service/sending/turn_origins.rs
+  - crates/nessa-conversation/src/application/service/tools/agent_tools.rs
+  - crates/nessa-conversation/src/application/service/sharing/shared_use.rs
   - crates/nessa-conversation/src/application/service.rs
   - crates/nessa-conversation/src/application/access_policy.rs
   - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/ownership.cedar

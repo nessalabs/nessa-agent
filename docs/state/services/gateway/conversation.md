@@ -7,7 +7,7 @@ summary: "A conversation belongs to its original creator and organization."
 parent: "gateway"
 sources:
   - "crates/nessa-conversation/src/application/service.rs"
-  - "crates/nessa-conversation/src/application/service/model_changes.rs"
+  - "crates/nessa-conversation/src/application/service/moving/model_changes.rs"
   - "crates/nessa-conversation-stores/src/infrastructure/store/model_changes.rs"
   - "crates/nessa-conversation-stores/src/infrastructure/audit_mapping.rs"
   - "crates/nessa-conversation-stores/tests/conversation/audit.rs"

@@ -208,7 +208,7 @@ async fn child_crash_recovery(attempted: bool, observation: RecoveryObservation)
     let output = std::fs::File::create(&log).unwrap();
     let error = output.try_clone().unwrap();
     let mut process = AcceptedCrashChild(Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "application::service::mutation::tests::parent_stop::owned_recovery::accepted_child_crash_probe", "--ignored", "--nocapture"])
+        .args(["--exact", "application::service::sending::mutation::tests::parent_stop::owned_recovery::accepted_child_crash_probe", "--ignored", "--nocapture"])
         .env("NESSA_ACCEPTED_CHILD_CRASH_ROOT", &root)
         .env("NESSA_CHILD_CRASH_PREFIX", if attempted { "attempted" } else { "accepted" })
         .stdout(Stdio::from(output)).stderr(Stdio::from(error)).spawn().unwrap());
