@@ -76,6 +76,11 @@
               "type": "String",
               "required": false
             },
+            "accountPerson": {
+              "type": "Entity",
+              "name": "Actor",
+              "required": false
+            },
             "panelMembershipId": {
               "type": "String",
               "required": false

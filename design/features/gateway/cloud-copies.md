@@ -52,7 +52,8 @@ and the database.
 | What the cloud holds, its run, attempts and revisions | Nessa pages |
 | How much may be kept | Nessa cloud. The gateway only passes on the refusal |
 | Keys, and signing | The account key, `crates/nessa-account-key` |
-| Who may turn copies on or read them | Cedar, `copies.read` and `copies.manage` |
+| Who signed in to Nessa Cloud here | The sign-in kept in the vault |
+| Who may turn copies on or read them | Cedar, `copies.read`, `copies.manage` and `nessa_account.its_person_only` |
 
 ## Decisions
 
@@ -145,6 +146,9 @@ and the database.
   Required scenarios: sent-again-after-the-key-was-taken-back, kept-on-another-computer, sent-again-twice, sent-again-does-not-fit, sent-again-breaks-anywhere
 - **COPY-024**: A change of an artifact, also a file published in a chat, starts being copied about 2 seconds after it, or when the work in hand is done. Changes in between are taken together. If the hint is lost, it is copied within 10 minutes.
   Required scenarios: written-while-resting, published-in-a-chat
+- **COPY-025**: Only the person who signed in to Nessa Cloud here sees the copies or changes them, or changes the account key. Another admin of the same gateway is refused with `forbidden` for every call about the copies and every change of the account key. They can still see the state of the account key, its computers and who waits to be let in, but not act on it. Who that person is, is kept with the sign-in. The address of a sign-in that is still waiting is shown only to the person who started it, so nobody finishes it for another. When somebody else signs in while something is read, the answer is not given. A change is made only in the sign-in it was allowed for: when somebody else signs in just before it lands, it is refused. A refused change of copies is recorded as in COPY-014, and a change of the account key refused because of who is signed in is kept in the account key's history with who asked. Both name the account the change was asked for, not the one that signed in meanwhile. Any admin can still sign this computer out or sign in as themselves, which ends the copies as COPY-005 says. The owner's terminal counts as another person than their window, as it does for chats.
+  Checked in Cedar's table of requests too: `nessa_account.its_person_only`.
+  Required scenarios: another-admin, only-the-person, a-new-sign-in-in-between, a-new-sign-in-while-reading, a-refused-key-change-is-kept, another-admins-window, another-admins-window-in-webkit
 
 ## Order
 
@@ -211,9 +215,10 @@ Reading a piece costs at most two parts, and the last one is kept.
 - `http.rs` runs the story over HTTP. `store.rs` holds SQLite and Postgres to
   the same rules, with the engine's own check of what it needs from a store.
 - `crates/nessa-gateway/tests/product/socket/copies.rs`: COPY-010, COPY-011, COPY-014 and
-  COPY-016 to COPY-021, COPY-023 and COPY-024 with the real methods, account key and artifact store, and a cloud in memory.
+  COPY-016 to COPY-021, COPY-023 to COPY-025 with the real methods, account key and artifact store, and a cloud in memory.
   `tests/nessa_cloud/enrollment.rs`: the order of a sign-out.
 - `crates/nessa-artifacts/tests/artifacts/store.rs`: COPY-022.
+- `verification/eval/desktop/stories/another-admins-cloud.ts` and `another-admins-cloud-webkit.ts`: COPY-025 in another admin's window, in Chromium and in WebKit.
 - `verification/eval/turns/stories/cloud-copies.ts`: COPY-018 through a real gateway.
   `cloud-copies-of-chat-files.ts`: COPY-024, a file an agent publishes in a chat.
 

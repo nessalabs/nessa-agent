@@ -67,16 +67,20 @@ export function refusalFrom(cause: unknown): CloudRefusal {
   return inRun(saidBy(cause), cause instanceof NessaPagesError ? cause.runId : undefined)
 }
 
+function plainly(kind: Plain): CloudRefusal {
+  return { kind } as CloudRefusal
+}
+
 function saidBy(cause: unknown): CloudRefusal {
   if (cause instanceof NessaSessionUnavailableError) return { kind: "offline" }
   if (!(cause instanceof NessaPagesError)) return { kind: "unanswered" }
   if (cause.failure === "not_sent") return { kind: "offline" }
   if (cause.failure === "malformed") return { kind: "malformed" }
   if (cause.refusal === undefined)
-    return { kind: beforePages.get(cause.code) ?? "unanswered" }
+    return plainly(beforePages.get(cause.code) ?? "unanswered")
   const said = refusals[cause.refusal]
   return typeof said === "string"
-    ? { kind: said }
+    ? plainly(said)
     : { kind: "limit_reached", limit: said.limit }
 }
 

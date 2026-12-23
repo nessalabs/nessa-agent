@@ -90,7 +90,12 @@ describe("the sample window's cloud", () => {
         await cloud.publish.contentCopies(pageId)
       }
       await cloud.publish.standing(trip)
-      await cloud.copies.standing()
+      const copies = cloud.copies.standing()
+      if (name === "account-not-yours")
+        await expect(copies).rejects.toMatchObject({
+          refusal: { kind: "not_your_account" },
+        })
+      else await copies
       await cloud.accountKey.standing()
       const { publishedPages } = await cloud.usage.usage("sam")
       expect(publishedPages.used).toBe(pages.length)

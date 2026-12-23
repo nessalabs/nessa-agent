@@ -58,7 +58,9 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<Arc<CopyKeeper>> {
         entropy: Arc::new(OsEntropy),
     };
     let devices = account.routes.devices.clone();
-    let keeper = Arc::new(CopyKeeper::new(ports, devices, config.pages_url.clone()));
+    let signed_in = account.signed_in.clone();
+    let base = config.pages_url.clone();
+    let keeper = Arc::new(CopyKeeper::new(ports, devices, signed_in, base));
     locks.bind(&keeper.copies);
     let departure: Arc<dyn CloudDeparture> = keeper.clone();
     connections.add_departure(Arc::downgrade(&departure));

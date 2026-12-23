@@ -22,8 +22,8 @@ use std::sync::Arc;
 use std::time::Duration;
 pub use store::{asked_what, KeptCopies};
 pub use words::cause_text;
-pub(super) use words::{artifacts_failed, storage_failed};
-use words::{asked_text, why_text};
+use words::why_text;
+pub(super) use words::{artifacts_failed, asked_text, storage_failed};
 
 type EnginePorts = Ports<CopyHost>;
 

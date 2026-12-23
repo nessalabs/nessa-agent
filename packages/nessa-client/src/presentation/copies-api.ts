@@ -29,6 +29,7 @@ export type CopiesApi = {
 }
 
 export class NessaCopiesError extends Error {
+  readonly code: string | undefined
   readonly refusal: CopiesErrorCode | undefined
   readonly isMalformed: boolean
 
@@ -39,6 +40,7 @@ export class NessaCopiesError extends Error {
     const refusal = Object.values(CopiesErrorCode).find((entry) => entry === code)
     super(refusal ? `Copies refused (${refusal})` : "Copies unavailable")
     this.name = "NessaCopiesError"
+    this.code = code
     this.refusal = refusal
     this.runId = failedRun(cause)
     this.isMalformed = cause instanceof NessaAnswerShapeError

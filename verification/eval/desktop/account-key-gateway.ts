@@ -42,7 +42,7 @@ export async function withAccountKey(
 async function signedIn({ world, people, abort }: Context, config: string) {
   const restarted = async () => {
     await world.server.restart({ env: { NESSA_CLOUD_APP: config } })
-    return people.owner.client()
+    return people.owner.app()
   }
   const files = (isOne: (path: string) => boolean) =>
     readdirSync(world.server.directory, { recursive: true, encoding: "utf8" })

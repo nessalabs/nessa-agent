@@ -194,6 +194,7 @@ impl fmt::Debug for AccountToken {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountAccess {
     pub account: String,
+    pub person: String,
     pub username: Option<String>,
     pub device: String,
     pub tier: CloudTier,
@@ -207,6 +208,7 @@ pub struct VerifiedCloudConnection {
     hooks_url: String,
     admission_token: AdmissionToken,
     account_token: Option<AccountToken>,
+    signed_in_by: String,
 }
 
 impl VerifiedCloudConnection {
@@ -223,12 +225,22 @@ impl VerifiedCloudConnection {
             hooks_url,
             admission_token,
             account_token: None,
+            signed_in_by: String::new(),
         })
     }
 
     pub fn with_account_token(mut self, token: Option<AccountToken>) -> Self {
         self.account_token = token;
         self
+    }
+
+    pub fn with_signed_in_by(mut self, person: String) -> Self {
+        self.signed_in_by = person;
+        self
+    }
+
+    pub fn signed_in_by(&self) -> &str {
+        &self.signed_in_by
     }
 
     pub fn account_token(&self) -> Option<&AccountToken> {
@@ -238,6 +250,7 @@ impl VerifiedCloudConnection {
     pub fn account_access(&self) -> Option<AccountAccess> {
         Some(AccountAccess {
             account: self.account.user_id.clone(),
+            person: self.signed_in_by.clone(),
             username: self.account.username.clone(),
             device: self.gateway_key.device_id(),
             tier: self.account.tier,

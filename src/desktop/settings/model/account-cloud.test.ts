@@ -27,7 +27,7 @@ const readRefusals: readonly CloudRefusal[] = [
   { kind: "unavailable" },
   { kind: "locked" },
   { kind: "signed_out" },
-  { kind: "not_allowed" },
+  { kind: "not_your_account" },
 ]
 const refusals: readonly CloudRefusal[] = [
   ...readRefusals,
@@ -96,10 +96,26 @@ describe("what the account's cloud group says and offers", () => {
     never(
       ({ at, change, figures, sync }) =>
         Boolean(at.refusal && !at.asking) &&
+        at.refusal?.kind !== "not_your_account" &&
         change.kind !== "unsure" &&
         !figures?.line &&
         sync.again !== "read",
     )
+  })
+
+  it("[COPY-025|property|only-the-person] says who can sync and doesn't offer to try again", () => {
+    const theirs = all.filter(
+      ({ at, change, figures }) =>
+        at.refusal?.kind === "not_your_account" &&
+        !at.asking &&
+        change.kind === "none" &&
+        !figures?.line,
+    )
+    expect(theirs.length).toBeGreaterThan(0)
+    for (const { sync } of theirs) {
+      expect(sync.text).toBe("Only the person who signed in here can sync.")
+      expect(sync.again).toBeUndefined()
+    }
   })
 
   it("[CLOUDPLAN-004|property|failed-reread] says a press and a read that fail alike in the row that was pressed", () => {
@@ -107,7 +123,7 @@ describe("what the account's cloud group says and offers", () => {
       ({ usage, change, figures }) =>
         figures?.usage !== undefined &&
         change.kind === "unsure" &&
-        change.refusal.kind !== "not_allowed" &&
+        change.refusal.kind !== "not_your_account" &&
         usage?.refusal?.kind === change.refusal.kind,
     )
     expect(alike.length).toBeGreaterThan(0)

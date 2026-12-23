@@ -31,13 +31,10 @@ function validSignIn(signIn: NessaCloudSignInState): boolean {
       Boolean(signIn.cause) && signIn.url === undefined && signIn.provider === undefined
     )
   }
-  const url = signIn.url ?? ""
-  const parsed = URL.canParse(url) ? new URL(url) : null
-  return (
-    signIn.cause === undefined &&
-    parsed !== null &&
-    (parsed.protocol === "https:" || parsed.protocol === "http:")
-  )
+  if (signIn.cause !== undefined) return false
+  if (signIn.url === undefined) return true
+  const parsed = URL.canParse(signIn.url) ? new URL(signIn.url) : null
+  return parsed?.protocol === "https:" || parsed?.protocol === "http:"
 }
 
 function decodeStatus(value: unknown): NessaCloudStatus {

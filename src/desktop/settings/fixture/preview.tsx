@@ -101,6 +101,11 @@ const directoryFixture: NessaCloudStatus["directory"] =
     : directory === "linkingOff" || directory === "noRelay" || directory === "failed"
       ? { state: "notListed", reason: directory }
       : undefined
+const signInElsewhere: NessaCloudStatus = {
+  state: "disconnected",
+  signIn: { state: "waiting", provider: "google" },
+}
+let isOvertaken = params.get("signIn") === "elsewhere"
 const nessaCloudFixture: NessaCloudGateway = {
   pollMs: 2000,
   read: async () =>
@@ -116,16 +121,26 @@ const nessaCloudFixture: NessaCloudGateway = {
           },
           directory: directoryFixture,
         }
-      : { state: "disconnected" },
-  signIn: async (provider) => ({
-    state: "disconnected",
-    signIn: {
-      state: "waiting",
-      url: `https://cloud.nessalabs.ai/desktop/enroll?state=preview${provider ? `&provider=${provider}` : ""}`,
-      ...(provider ? { provider } : {}),
-    },
-  }),
-  cancelSignIn: async () => ({ state: "disconnected" }),
+      : isOvertaken
+        ? signInElsewhere
+        : { state: "disconnected" },
+  signIn: async (provider) => {
+    isOvertaken = params.get("signIn") === "overtaken"
+    return isOvertaken
+      ? signInElsewhere
+      : {
+          state: "disconnected",
+          signIn: {
+            state: "waiting",
+            url: `https://cloud.nessalabs.ai/desktop/enroll?state=preview${provider ? `&provider=${provider}` : ""}`,
+            ...(provider ? { provider } : {}),
+          },
+        }
+  },
+  cancelSignIn: async () => {
+    isOvertaken = false
+    return { state: "disconnected" }
+  },
   disconnect: async () => ({ state: "disconnected" }),
   open: () => {},
 }

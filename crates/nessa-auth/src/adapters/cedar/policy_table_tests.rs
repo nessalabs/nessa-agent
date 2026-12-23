@@ -28,6 +28,7 @@ struct Target {
     organization: &'static str,
     owner: Option<&'static str>,
     panel: Option<&'static str>,
+    account: Option<&'static str>,
     call: Option<AppCall>,
 }
 
@@ -61,6 +62,7 @@ fn gateway() -> Target {
         organization: ORG,
         owner: None,
         panel: None,
+        account: None,
         call: None,
     }
 }
@@ -114,6 +116,9 @@ fn resource(target: &Target) -> Resource {
     }
     if let Some(panel) = target.panel {
         resource = resource.with_panel_membership(MembershipId::new(panel).unwrap());
+    }
+    if let Some(person) = target.account {
+        resource = resource.with_account_person(PrincipalId::new(person).unwrap());
     }
     if let Some(call) = &target.call {
         resource = resource.with_app_call(call.clone());
@@ -297,6 +302,23 @@ fn granted_rows(rows: &mut Vec<Row<Ask>>) {
             "other-organization-refused",
             Ask::Actor(actor(role, &[grant]), action, foreign),
         ));
+    }
+}
+
+fn account_rows(rows: &mut Vec<Row<Ask>>) {
+    let whose = |action, account| {
+        let target = Target {
+            account: Some(account),
+            ..gateway()
+        };
+        Ask::Actor(actor(Admin, &["credential.manage"]), action, target)
+    };
+    for action in ["copies.read", "copies.manage", "accountKey.manage"] {
+        rows.push(allow("account-its-person", whose(action, "principal-1")));
+        rows.push(deny("account-another-admin", whose(action, "principal-2")));
+    }
+    for action in ["accountKey.read", "page.publish"] {
+        rows.push(allow("account-every-admin", whose(action, "principal-2")));
     }
 }
 
@@ -1075,6 +1097,7 @@ fn owner_surface_rows(rows: &mut Vec<Row<Ask>>) {
 fn table() -> Vec<Row<Ask>> {
     let mut rows = Vec::new();
     granted_rows(&mut rows);
+    account_rows(&mut rows);
     app_issue_rows(&mut rows);
     hold_rows(&mut rows);
     issue_rows(&mut rows);
@@ -1117,6 +1140,13 @@ fn spec_authz_001_ungranted_refused() {
 #[test]
 fn spec_authz_001_other_organization_refused() {
     holds("other-organization-refused");
+}
+
+#[test]
+fn spec_copy_025_only_the_person_signed_in_uses_their_copies_and_key() {
+    holds("account-its-person");
+    holds("account-another-admin");
+    holds("account-every-admin");
 }
 
 #[test]
@@ -1263,6 +1293,7 @@ fn every_access_policy_mutant_breaks_a_row() {
         |policy, attribute: &str| (policy, dropped(&format!("resource has {attribute}")));
     let mut invalid = vec![
         unguarded("app_credential.owner_only", "ownerMembershipId"),
+        unguarded("nessa_account.its_person_only", "accountPerson"),
         unguarded("app_call.shape", "appAsks"),
         unguarded("app_use.limits", "appMethod"),
         unguarded("app_use.limits", "appConversations"),

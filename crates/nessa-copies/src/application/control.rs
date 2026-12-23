@@ -1,11 +1,11 @@
 use super::copies::Copies;
-use super::engine::{artifacts_failed, storage_failed, Session, SETTINGS};
+use super::engine::{artifacts_failed, asked_text, storage_failed, Session, SETTINGS};
 use super::sealing::digest_of;
 use super::{CopiesStatus, StatusProblem};
 use crate::domain::{
     ByPerson, Id, KeyProblem, LeaveOut, Phase, Refused, SignedIn, SourceProblem, StoreProblem,
 };
-use nessa_sync::publishing::application::{Left, Why};
+use nessa_sync::publishing::application::{Ask, Left, Why};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChangeProblem {
@@ -80,7 +80,8 @@ impl From<Why> for ChangeProblem {
 }
 
 impl ChangeProblem {
-    pub(super) fn cause(self) -> &'static str {
+    #[must_use]
+    pub fn cause(self) -> &'static str {
         match self {
             Self::VaultLocked => "vault_locked",
             Self::NotConnected => "not_connected",
@@ -107,11 +108,20 @@ impl Copies {
     ) -> Result<CopiesStatus, ChangeProblem> {
         let request = remembered_as(request)?;
         let phase = if on {
-            self.publisher.turn_on(&by, &request, &by.principal).await?
+            self.publisher.turn_on(&by, &request, &by.principal).await
         } else {
-            self.publisher.turn_off(&by, &request).await?
+            self.publisher.turn_off(&by, &request).await
         };
-        self.counted(phase).await
+        match phase {
+            Ok(phase) => self.counted(phase).await,
+            Err(_) if self.is_signed_in_as_another(&by).await => Err(ChangeProblem::NotConnected),
+            Err(why) => Err(why.into()),
+        }
+    }
+
+    async fn is_signed_in_as_another(&self, by: &ByPerson) -> bool {
+        let now = self.ports.signed_in().await;
+        matches!(now, Ok(Some(now)) if !by.may_ask_for(&now.account))
     }
 
     pub async fn set_artifact(
@@ -121,7 +131,7 @@ impl Copies {
         artifact: &str,
         copy: bool,
     ) -> Result<CopiesStatus, ChangeProblem> {
-        let mut account = None;
+        let mut account = by.account.clone();
         let answer = self
             .include(&by, request, artifact, copy, &mut account)
             .await;
@@ -129,22 +139,50 @@ impl Copies {
             Ok(phase) => return self.counted(phase).await,
             Err(problem) => problem,
         };
+        let asked = Self::asked_to_include(copy);
+        let artifact = Some(artifact.to_owned());
+        self.refused(by, account, artifact, asked, problem.cause())
+            .await;
+        Err(problem)
+    }
+
+    #[must_use]
+    pub fn asked_to_turn(on: bool) -> &'static str {
+        asked_text(if on { Ask::TurnOn } else { Ask::TurnOff })
+    }
+
+    #[must_use]
+    pub fn asked_to_include(copy: bool) -> &'static str {
+        if copy {
+            "copy"
+        } else {
+            "leave_out"
+        }
+    }
+
+    pub async fn refused(
+        &self,
+        by: ByPerson,
+        account: Option<String>,
+        artifact: Option<String>,
+        asked: &'static str,
+        cause: &'static str,
+    ) {
         let refused = Refused {
             account,
-            artifact: Some(artifact.to_owned()),
-            asked: Some(if copy { "copy" } else { "leave_out" }),
+            artifact,
+            asked: Some(asked),
             by: Some(by),
-            cause: problem.cause(),
+            cause,
             at_ms: self.now_ms(),
         };
         if let Err(unwritten) = self.ports.store.refused(refused).await {
             tracing::warn!(
                 ?unwritten,
-                ?problem,
+                cause,
                 "cloud copies: a refusal was not recorded"
             );
         }
-        Err(problem)
     }
 
     async fn counted(&self, phase: Phase) -> Result<CopiesStatus, ChangeProblem> {
@@ -163,6 +201,9 @@ impl Copies {
         let pass = self.publisher.pass()?;
         let signed_in = self.ports.signed_in().await?;
         let signed_in = signed_in.ok_or(ChangeProblem::NotConnected)?;
+        if !by.may_ask_for(&signed_in.account) {
+            return Err(ChangeProblem::NotConnected);
+        }
         *account = Some(signed_in.account.clone());
         let request = remembered_as(request)?;
         let wish = LeaveOut {
