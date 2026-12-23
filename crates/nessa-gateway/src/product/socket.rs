@@ -3822,7 +3822,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::DocPresence
         | ProductMethod::DocDone
         | ProductMethod::DocLeave
-        | ProductMethod::DocTypingKey => {
+        | ProductMethod::DocPersonKey => {
             Box::pin(async move { super::docs::dispatch(state, session, frame, places.docs).await })
         }
         ProductMethod::PageList
