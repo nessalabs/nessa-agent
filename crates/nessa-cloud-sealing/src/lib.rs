@@ -5,6 +5,7 @@ mod approval;
 mod bound;
 mod check_code;
 mod content;
+mod ids;
 mod locks;
 mod secrets;
 mod statements;
@@ -16,6 +17,7 @@ pub use approval::{approval_number, approval_promise, Answering, Asking};
 pub use bound::{bound, Field};
 pub use check_code::check_code;
 pub use content::{open_content, seal_content, CONTENT_OVERHEAD};
+pub use ids::{random_id, DEVICE_PREFIX};
 pub use locks::{
     can_be_locked_for, lock_account_secret, lock_artifact_key, lock_sign_in, open_account_secret,
     open_artifact_key, open_sign_in, AccountSecretFor, AccountSecretLock, ArtifactKeyLock,
@@ -26,9 +28,9 @@ pub use secrets::{
 };
 pub use statements::{
     account_key_statement, artifact_key_statement, copy_statement, device_kind_text,
-    device_statement, next_account_key_statement, reach_statement, request_statement,
-    sign_in_promise, sign_in_statement, CopyStatement, DeviceStatement, ReachStatement,
-    RequestStatement, SigningInDevice,
+    device_statement, introduction_statement, next_account_key_statement, reach_statement,
+    request_statement, sign_in_promise, sign_in_statement, CopyStatement, DeviceStatement,
+    IntroductionStatement, ReachStatement, RequestStatement, SigningInDevice,
 };
 pub use text::{digest_bytes, from_text, from_text_32, to_text};
 pub use webhook::{lock_webhook, open_webhook, padded_length, WebhookLock};

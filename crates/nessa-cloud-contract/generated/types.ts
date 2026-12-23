@@ -11,6 +11,8 @@ export type Account = {
   readonly guards: GuardLimits
   readonly used: AccountUse
   readonly on: ServiceSwitches
+  readonly name?: string
+  readonly email?: EmailAddress
   readonly readAtMs: TimeMs
 }
 

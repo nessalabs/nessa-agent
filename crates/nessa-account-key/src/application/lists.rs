@@ -5,7 +5,7 @@ use nessa_cloud_contract::{
     MakeArtifactKeyRequest,
 };
 use nessa_cloud_sealing::{
-    artifact_key_statement, from_text, open_artifact_key, signed_by, to_text,
+    artifact_key_statement, from_text, open_artifact_key, random_id, signed_by, to_text,
     AccountKeys as KeyPairs, ArtifactKeyLock, ArtifactSecret, SealingProblem,
 };
 use tokio::sync::MutexGuard;
@@ -15,7 +15,7 @@ use super::{
     line::{Line, Recorded},
     AccountKeys, KeySecret, KeySeen, Person, SeenKey,
 };
-use crate::domain::{new_id, AccountKeyProblem, KeyServiceProblem};
+use crate::domain::{AccountKeyProblem, KeyServiceProblem};
 
 pub(super) struct List {
     record: ArtifactKey,
@@ -405,7 +405,7 @@ impl AccountKeys {
             );
         }
         let request = MakeArtifactKeyRequest {
-            request_id: new_id(&*self.world.entropy, "request_")?,
+            request_id: random_id(&*self.world.entropy, "request_")?,
             signature: to_text(
                 &keys.sign(&artifact_key_statement(owner, &key, made_for, 1, &holders)?),
             ),
@@ -445,7 +445,7 @@ impl AccountKeys {
         let statement =
             artifact_key_statement(&record.owner, &record.key, record.r#use, next, &holders)?;
         let request = ChangeArtifactKeyRequest {
-            request_id: new_id(&*self.world.entropy, "request_")?,
+            request_id: random_id(&*self.world.entropy, "request_")?,
             revision: record.revision,
             signature: to_text(&keys.sign(&statement)),
             holders,

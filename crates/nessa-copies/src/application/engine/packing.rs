@@ -1,8 +1,6 @@
 use super::{artifacts_failed, CopyHost, Entry, SealedPart};
 use crate::application::engine::shelf::place_of;
-use crate::application::sealing::{
-    contents_digest, new_id, open_part, seal_details, seal_part, FilesOf,
-};
+use crate::application::sealing::{contents_digest, open_part, seal_details, seal_part, FilesOf};
 use crate::application::{CopyKey, CopyKeys, CopySource, SourceArtifact, SourceVersion, Unsigned};
 use crate::domain::{KeyProblem, SourceProblem};
 use nessa_cloud_contract::{CopyDetails, CopyFile, CopyFileKind, CopyPart};
@@ -236,7 +234,7 @@ impl Packing<CopyHost> for ArtifactPacking {
     }
 
     async fn hold(&self, _: &String, _: &Id) -> Result<String, PackingProblem> {
-        new_id(&*self.entropy, "key_").map_err(sealing_failed)
+        nessa_cloud_sealing::random_id(&*self.entropy, "key_").map_err(sealing_failed)
     }
 
     async fn open(&self, held: &String) -> Result<Option<CopyKey>, PackingProblem> {
