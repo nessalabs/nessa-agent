@@ -29,7 +29,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 
 - Each Product method that a plugin may call names its right once, as `right` in
   `protocol/product/manifest.json`. The groups are declared beside it as
-  `rightGroups`, each saying whether it reaches everywhere. The Rust and
+  `rightGroups`, each listing how far its reading and its changing reach. The Rust and
   TypeScript lists of rights, and which right a method needs, are generated from
   there. Rejected: the hand-kept list of methods and one permission each, which
   had to agree in seven places.

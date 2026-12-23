@@ -15,12 +15,18 @@ export function appRights(manifest) {
   for (const [group, spec] of Object.entries(groups)) {
     if (!/^[a-z]+$/.test(group))
       throw new Error(`Right group ${group} must be one lowercase word`)
+    const named = Object.entries(spec ?? {})
     if (
-      !spec ||
-      Object.keys(spec).join() !== "everywhere" ||
-      typeof spec.everywhere !== "boolean"
+      named.length === 0 ||
+      !named.every(
+        ([access, reaches]) =>
+          ACCESSES.includes(access) &&
+          Array.isArray(reaches) &&
+          reaches.length > 0 &&
+          reaches.join() === REACHES.filter((reach) => reaches.includes(reach)).join(),
+      )
     )
-      throw new Error(`Right group ${group} must say only whether it reaches everywhere`)
+      throw new Error(`Right group ${group} must list the reaches of each access it has`)
   }
   const methods = {}
   for (const [method, spec] of Object.entries(manifest.methods)) {
@@ -35,11 +41,14 @@ export function appRights(manifest) {
   const asked = new Set(
     Object.values(methods).map(({ group, access }) => `${group}.${access}`),
   )
-  const rights = Object.entries(groups).flatMap(([group, { everywhere }]) => {
-    const accesses = ACCESSES.filter((access) => asked.has(`${group}.${access}`))
-    if (accesses.length === 0) throw new Error(`Right group ${group} holds no method`)
-    return (everywhere ? REACHES : ["own"]).flatMap((reach) =>
-      accesses.map((access) => ({
+  const rights = Object.entries(groups).flatMap(([group, spec]) => {
+    for (const access of ACCESSES)
+      if (Object.hasOwn(spec, access) !== asked.has(`${group}.${access}`))
+        throw new Error(
+          `Right group ${group} must list ${access} exactly when a method asks for it`,
+        )
+    return REACHES.flatMap((reach) =>
+      ACCESSES.filter((access) => spec[access]?.includes(reach)).map((access) => ({
         name: `${group}.${access}${reach === "own" ? "" : ".everywhere"}`,
         group,
         access,

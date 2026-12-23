@@ -2,21 +2,11 @@
   "version": 1,
   "path": "/session",
   "rightGroups": {
-    "chats": {
-      "everywhere": true
-    },
-    "issues": {
-      "everywhere": true
-    },
-    "artifacts": {
-      "everywhere": false
-    },
-    "records": {
-      "everywhere": false
-    },
-    "workspace": {
-      "everywhere": false
-    }
+    "chats": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] },
+    "issues": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] },
+    "artifacts": { "change": ["own"] },
+    "records": { "read": ["own"], "change": ["own"] },
+    "workspace": { "change": ["own"] }
   },
   "methods": {
     "session.authenticate": {

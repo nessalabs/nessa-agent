@@ -59,7 +59,7 @@ test("event filter bounds and conditional metadata publish from their schema own
 test("[APPRIGHT-001|unit|right-declared-once] a right published for one method reaches both languages", () =>
   fixture((path) => {
     edit(path, "protocol/product/manifest.json", (manifest) => {
-      manifest.rightGroups.issues.everywhere = false
+      manifest.rightGroups.issues = { read: ["own"], change: ["own"] }
       manifest.methods["issue.update"].right = "issues.change"
     })
     const result = generate(path, "generate-product-protocol")
@@ -88,10 +88,13 @@ test("[APPRIGHT-001|unit|unknown-right-refused] an undeclared group, access or r
     [change("issues.change.everywhere"), /declared group/],
     [change(null), /declared group/],
     [
-      (manifest) => (manifest.rightGroups.vault = { everywhere: false }),
-      /holds no method/,
+      (manifest) => (manifest.rightGroups.vault = { read: ["own"] }),
+      /exactly when a method asks for it/,
     ],
-    [(manifest) => (manifest.rightGroups.issues = {}), /reaches everywhere/],
+    [(manifest) => delete manifest.rightGroups.issues.read, /exactly when a method/],
+    [(manifest) => (manifest.rightGroups.issues = {}), /reaches of each access/],
+    [(manifest) => (manifest.rightGroups.issues.read = ["all"]), /reaches of each/],
+    [(manifest) => (manifest.rightGroups.issues.write = ["own"]), /reaches of each/],
   ])
     fixture((path) => {
       edit(path, "protocol/product/manifest.json", spoil)
