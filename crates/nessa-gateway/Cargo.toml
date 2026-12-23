@@ -9,7 +9,9 @@ description = "The Nessa gateway's request path: sockets, product routes, admiss
 [features]
 # Lets nessa-server's tests use the gateway fixtures these tests use.
 test-support = [
+    "dep:nessa-conversation-stores",
     "nessa-conversation/test-support",
+    "nessa-conversation-stores/test-support",
     "nessa-device-pairing/test-support",
 ]
 # Terminals (docs/design/terminals.md). The serving process supervises
@@ -51,6 +53,7 @@ nessa-aws-setup = { path = "../nessa-aws-setup" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-compute = { path = "../nessa-compute" }
 nessa-conversation = { path = "../nessa-conversation" }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", optional = true }
 nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-copies = { path = "../nessa-copies" }
 nessa-changes = { path = "../nessa-changes" }
@@ -177,6 +180,7 @@ nessa-compute = { path = "../nessa-compute", features = ["contract-tests"] }
 nessa-policy-table = { path = "../nessa-policy-table" }
 # The conversation fixtures the gateway's own tests build conversations with.
 nessa-conversation = { path = "../nessa-conversation", features = ["contract-tests", "test-support"] }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 # Ephemeral isolated TLS recipients use real platform verification with a
 # fresh CA and short-lived server-auth leaf, including on macOS.
 rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring"] }

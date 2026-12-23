@@ -59,7 +59,7 @@ pub(crate) const SANDBOXES: SqlStoreSpec = SqlStoreSpec {
 pub(crate) const TEAM_PROFILES: SqlStoreSpec = SqlStoreSpec {
     name: "teamprofiles",
     file: "team-profiles.sqlite3",
-    schema: nessa_gateway::conversation::infrastructure::agent_profiles::SCHEMA,
+    schema: nessa_conversation_stores::infrastructure::agent_profiles::SCHEMA,
     opening: |path, error| opening_sql(crate::core::Dataset::TeamProfiles, path, error),
 };
 
@@ -396,7 +396,7 @@ fn start_older_stores_again(namespace: &Path, auth: Option<&Path>) -> Result<(),
             tracing::warn!("browser sessions were from an older build; browsers sign in once");
         }
     }
-    if crate::conversation::infrastructure::reset_older_stores(
+    if nessa_conversation_stores::infrastructure::reset_older_stores(
         &super::local_auth::conversation_root(namespace),
     )
     .map_err(|error| RunError::Agent(format!("conversation store reset: {error}")))?
@@ -845,7 +845,7 @@ mod tests {
         let conversations = super::super::local_auth::conversation_root(&namespace);
         std::fs::create_dir_all(local_records(&namespace)).unwrap();
         nessa_local_database::rusqlite::Connection::open(
-            conversations.join(crate::conversation::infrastructure::METADATA_FILE),
+            conversations.join(nessa_conversation_stores::infrastructure::METADATA_FILE),
         )
         .unwrap()
         .execute_batch("CREATE TABLE kept (value TEXT); PRAGMA user_version = 1;")

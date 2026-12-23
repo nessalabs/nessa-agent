@@ -14,16 +14,16 @@ summary: Someone in a channel's, conversation's or issue's owner shares it with
 sources:
   - docs/state/tla/services/auth/ResourceShare.tla
   - docs/design/read-grants.md
-  - crates/nessa-conversation/src/infrastructure/store/grants.sql
-  - crates/nessa-conversation/src/infrastructure/store/resource_shares.rs
-  - crates/nessa-conversation/src/infrastructure/share_rows.rs
+  - crates/nessa-conversation-stores/src/infrastructure/store/grants.sql
+  - crates/nessa-conversation-stores/src/infrastructure/store/resource_shares.rs
+  - crates/nessa-conversation-stores/src/infrastructure/share_rows.rs
   - crates/nessa-conversation/src/application/resource_shares.rs
   - crates/nessa-conversation/src/application/service/resource_shares.rs
   - crates/nessa-auth/src/application/resource_shares.rs
   - crates/nessa-gateway/src/product/shares.rs
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/shares.cedar
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/readers.cedar
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/evaluator.rs
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/shares.cedar
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/readers.cedar
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/evaluator.rs
   - crates/nessa-issues/src/infrastructure/cedar/policies.cedar
   - crates/nessa-conversation/src/application/service/shared_use.rs
   - crates/nessa-conversation/src/application/drive_tools.rs

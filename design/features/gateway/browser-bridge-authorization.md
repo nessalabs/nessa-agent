@@ -180,8 +180,8 @@ held, nine negative controls caught.
 ## Verification
 
 - `crates/nessa-conversation/tests/conversation/browser_bridge_grant.rs`
-- `crates/nessa-conversation/tests/conversation/browser_policy_table.rs`
-- `crates/nessa-conversation/tests/conversation/permission_rule_site.rs`
+- `crates/nessa-conversation-stores/tests/conversation/browser_policy_table.rs`
+- `crates/nessa-conversation-stores/tests/conversation/permission_rule_site.rs`
 - `crates/nessa-conversation/tests/conversation/browser_site.rs`
 - The `rule.grant` rows in `permission_rules/cedar/evaluator.rs`.
 

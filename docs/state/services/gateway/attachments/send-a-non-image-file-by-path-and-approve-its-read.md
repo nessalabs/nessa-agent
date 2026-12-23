@@ -12,10 +12,10 @@ sources:
     sage.rs"
   - "packages/nessa-client/src/presentation/conversation-api.ts"
   - "crates/nessa-conversation/src/application/service.rs"
-  - "crates/nessa-conversation/src/infrastructure/file_link_audit.rs"
+  - "crates/nessa-conversation-stores/src/infrastructure/file_link_audit.rs"
   - "crates/nessa-acp/src/executions/prompt_content.rs"
   - "crates/nessa-conversation/tests/conversation/linked_files.rs"
-  - "crates/nessa-conversation/tests/conversation/file_link_audit.rs"
+  - "crates/nessa-conversation-stores/tests/conversation/file_link_audit.rs"
   - "crates/nessa-acp/tests/acp/executions/prompt_link_attacks.rs"
   - "src/panel/ui/use-file-attachments-picker.test.ts"
 diagramLinks: {}
@@ -67,4 +67,4 @@ stateDiagram-v2
 
 ## Bounded rule model
 
-Owns durable path-naming evidence before submission. The model intentionally has no file-read action: path attachment does not prove permission, existence or read. LinkedFile path syntax is a pure contract; actual agent read and approval belong to the SDK/tool permission owner. This finite abstraction checks safety only. It does not execute or verify the implementation, promise eventual completion, or qualify external effects. Existing source checkpoints and historical test receipts retain their earlier scope. The scoped model review inspected `crates/nessa-conversation/src/infrastructure/file_link_audit.rs`, `crates/nessa-conversation/src/application/service.rs`.
+Owns durable path-naming evidence before submission. The model intentionally has no file-read action: path attachment does not prove permission, existence or read. LinkedFile path syntax is a pure contract; actual agent read and approval belong to the SDK/tool permission owner. This finite abstraction checks safety only. It does not execute or verify the implementation, promise eventual completion, or qualify external effects. Existing source checkpoints and historical test receipts retain their earlier scope. The scoped model review inspected `crates/nessa-conversation-stores/src/infrastructure/file_link_audit.rs`, `crates/nessa-conversation/src/application/service.rs`.

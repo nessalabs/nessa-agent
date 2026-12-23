@@ -40,7 +40,7 @@ pub mod application;
 pub mod attachments;
 pub mod desktop_runtime;
 pub mod domain;
-pub mod infrastructure;
+pub mod for_stores;
 pub mod limit_log;
 pub mod mcp_servers;
 pub mod settings;
@@ -48,21 +48,11 @@ pub mod timer;
 #[cfg(unix)]
 pub mod workspaces;
 
-#[cfg(any(test, feature = "test-support"))]
-#[path = "../tests/conversation/support.rs"]
-pub mod conversation_test_support;
-
-#[cfg(any(test, feature = "test-support"))]
-#[path = "../tests/conversation/app_call_support.rs"]
-pub mod app_call_test_support;
-
-#[cfg(any(test, feature = "test-support"))]
-#[path = "../tests/conversation/owner_phone_support.rs"]
-pub mod owner_phone_test_support;
-
-#[cfg(any(test, feature = "test-support"))]
-#[path = "../tests/conversation/catalogue_receiver/store.rs"]
-pub mod catalogue_receiver_store;
+#[cfg(test)]
+#[path = "../../nessa-conversation-stores/src/shared.rs"]
+pub mod stores;
+#[cfg(test)]
+pub use stores::*;
 
 #[cfg(test)]
 #[path = "../tests/conversation/agreement.rs"]

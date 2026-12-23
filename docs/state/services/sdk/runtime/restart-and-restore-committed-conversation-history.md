@@ -23,7 +23,7 @@ sources:
   - "crates/nessa-server/src/composition/root.rs"
   - "docs/design/semantic-record-writer.md"
   - "crates/nessa-sdk/docs/agent_execution/agent.md"
-  - "crates/nessa-conversation/src/infrastructure/schema.sql"
+  - "crates/nessa-conversation-stores/src/infrastructure/schema.sql"
   - "crates/nessa-session-store/tests/session_storage/mod.rs"
   - "crates/nessa-session-store/tests/session_storage/record.rs"
   - "crates/nessa-agent-engine/tests/application/agent_execution/agents/streaming_persistence.rs"

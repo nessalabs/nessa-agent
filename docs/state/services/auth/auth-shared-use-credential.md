@@ -17,7 +17,7 @@ sources:
   - crates/nessa-gateway/src/local_team/infrastructure/run.rs
   - crates/nessa-agent-launch/src/spec.rs
   - crates/nessa-conversation/src/application/resource_shares.rs
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/shares.cedar
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/shares.cedar
   - crates/nessa-server/src/composition/local_auth.rs
 diagramLinks: {}
 model:

@@ -903,7 +903,6 @@ fn code(error: ConversationError) -> ShareErrorCode {
 mod tests {
     use super::*;
     use crate::conversation::application::{ConversationCaller, RequestedConversation};
-    use crate::conversation::infrastructure::LocalConversationStore;
     use crate::enterprise::visitor::{OfferLedger, VisitorRoster, VisitorRosterConfig};
     use crate::product::visitor::VisitorRuntime;
     use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
@@ -917,6 +916,7 @@ mod tests {
     use nessa_auth::application::session::AuthenticateSession;
     use nessa_auth::domain::pairing::DeviceKey;
     use nessa_auth::domain::{AudienceId, ResourceId};
+    use nessa_conversation_stores::infrastructure::LocalConversationStore;
     use nessa_enterprise::application::{
         ApplyAnswer, AuthorityApply, AuthorityFeed, FeedAnswer, OrgBindAnswer,
         VisitorPolicyEvaluator,
@@ -1246,8 +1246,9 @@ mod tests {
                 policy,
                 owner_phone_purpose: auth.clone(),
                 owner_phone_policy: Arc::new(
-                    crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
-                        .unwrap(),
+                    nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new(
+                    )
+                    .unwrap(),
                 ),
                 owner_phone_receivers: None,
                 uptime_clock: crate::app::dependencies::RuntimeDependencies::default().clock,
@@ -1529,8 +1530,9 @@ mod tests {
                 policy,
                 owner_phone_purpose: auth.clone(),
                 owner_phone_policy: Arc::new(
-                    crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
-                        .unwrap(),
+                    nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new(
+                    )
+                    .unwrap(),
                 ),
                 owner_phone_receivers: None,
                 uptime_clock: crate::app::dependencies::RuntimeDependencies::default().clock,
@@ -2678,8 +2680,9 @@ mod tests {
                 policy: policy.clone(),
                 owner_phone_purpose: auth.clone(),
                 owner_phone_policy: Arc::new(
-                    crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
-                        .unwrap(),
+                    nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new(
+                    )
+                    .unwrap(),
                 ),
                 owner_phone_receivers: None,
                 uptime_clock: crate::app::dependencies::RuntimeDependencies::default().clock,
@@ -2809,8 +2812,9 @@ mod tests {
                 policy,
                 owner_phone_purpose: auth,
                 owner_phone_policy: Arc::new(
-                    crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
-                        .unwrap(),
+                    nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new(
+                    )
+                    .unwrap(),
                 ),
                 owner_phone_receivers: None,
                 uptime_clock: crate::app::dependencies::RuntimeDependencies::default().clock,
@@ -3498,8 +3502,9 @@ mod tests {
                 policy,
                 owner_phone_purpose: auth,
                 owner_phone_policy: Arc::new(
-                    crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
-                        .unwrap(),
+                    nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new(
+                    )
+                    .unwrap(),
                 ),
                 owner_phone_receivers: None,
                 uptime_clock: crate::app::dependencies::RuntimeDependencies::default().clock,
@@ -4170,8 +4175,9 @@ mod tests {
                 policy,
                 owner_phone_purpose: auth.clone(),
                 owner_phone_policy: Arc::new(
-                    crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
-                        .unwrap(),
+                    nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new(
+                    )
+                    .unwrap(),
                 ),
                 owner_phone_receivers: None,
                 uptime_clock: crate::app::dependencies::RuntimeDependencies::default().clock,

@@ -21,10 +21,10 @@ pub use nessa_gateway::{
 pub use bootstrap::run;
 
 #[cfg(test)]
-pub(crate) use nessa_conversation::conversation_test_support;
+pub(crate) use nessa_conversation_stores::conversation_test_support;
 
 #[cfg(all(test, unix))]
-pub(crate) use nessa_conversation::app_call_test_support;
+pub(crate) use nessa_conversation_stores::app_call_test_support;
 
 #[cfg(test)]
 mod logging_tests {

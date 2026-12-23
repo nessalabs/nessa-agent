@@ -57,4 +57,4 @@ Sources, each quoted where a rule below rests on it:
 
 ## Verification
 
-- `crates/nessa-conversation/tests/conversation/app_call_table.rs`.
+- `crates/nessa-conversation-stores/tests/conversation/app_call_table.rs`.

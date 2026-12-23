@@ -82,6 +82,7 @@ export const RUST_TEST_PACKAGES = [
   "nessa-auth",
   "nessa-server",
   "nessa-conversation",
+  "nessa-conversation-stores",
   "nessa-gateway",
   "nessa-gateway-frame-core",
   "nessa-gateway-frame",

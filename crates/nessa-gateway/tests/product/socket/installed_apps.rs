@@ -2839,7 +2839,7 @@ mod admission {
         use crate::conversation::domain::{
             ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
         };
-        use crate::conversation::infrastructure::{
+        use nessa_conversation_stores::infrastructure::{
             CedarConversationAccessPolicy, LocalChannelFolders, LocalChannelStore,
         };
         use nessa_apps_core::setup::SetupStep;

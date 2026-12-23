@@ -545,7 +545,7 @@ wire contract is [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls
   synchronously and after its lock, to the injected `DroppedContexts` port —
   the twin of `TicketEvents`. Composition's implementation is an unbounded
   channel drained by `audit_context_drops`
-  (`conversation/infrastructure/context_drops.rs`), modelled on
+  (`nessa-conversation-stores/src/infrastructure/context_drops.rs`), modelled on
   `audit_ticket_ends`: a biased select writes every drop sent before it is
   told to stop. Composition starts both recorders together
   (`McpComposition::start_recorders`) and the gateway's exit finishes them
@@ -774,7 +774,7 @@ Each row has at least one test, named after it.
   reports once
   (`c11_what_a_message_took_is_reported_dropped_as_it_goes_unless_the_agent_was_asked`); the executions in flight
   (`m6b_a_messages_turn_is_in_flight_once_until_its_call_ends`).
-- `crates/nessa-conversation/tests/conversation/context_drops.rs`: the drop
+- `crates/nessa-conversation-stores/tests/conversation/context_drops.rs`: the drop
   recorder writes every drop reported before it stops, in order
   (`a_stopping_recorder_writes_every_drop_already_reported_in_order`,
   `a_recorder_ends_once_every_sender_is_gone_having_written_what_they_sent`),
@@ -792,7 +792,7 @@ Each row has at least one test, named after it.
   and the exit finishes both under the one bound, not one after the other
   (`recorders_finish_together_under_one_bound`). The order — recorders after
   the conversations — is `passive_cleanup`'s, by reading.
-- `crates/nessa-conversation/tests/conversation/mcp_app_audit.rs`: the new phases
+- `crates/nessa-conversation-stores/tests/conversation/mcp_app_audit.rs`: the new phases
   (`every_phase_of_one_request_is_its_own_record`), each drop's cause and
   each message outcome's code
   (`each_context_drop_keeps_its_cause_and_each_message_outcome_its_code`),
@@ -1171,12 +1171,12 @@ leave a release unread.
 Each row above has a test, named after it:
 
 - Policy, one per row: `crates/nessa-conversation/tests/mcp_servers/app_call.rs`
-  for the pure rules, and `crates/nessa-conversation/tests/conversation/app_call_policy.rs`
+  for the pure rules, and `crates/nessa-conversation-stores/tests/conversation/app_call_policy.rs`
   for each Cedar policy id.
 - Reviews: `crates/nessa-conversation/tests/conversation/app_reviews.rs`.
 - The flow, each row of "A tool call" and "A resource read":
   `crates/nessa-conversation/tests/conversation/app_calls.rs`.
-- Audit records: `crates/nessa-conversation/tests/conversation/mcp_app_audit.rs`.
+- Audit records: `crates/nessa-conversation-stores/tests/conversation/mcp_app_audit.rs`.
 - Tickets and the route: `crates/nessa-conversation/tests/mcp_servers/resource_tickets.rs`,
   `http.rs`, and `gateway.rs` (a redeemed ticket in no log line or trace).
 - Lanes over the socket: `mcp_app_lane` in

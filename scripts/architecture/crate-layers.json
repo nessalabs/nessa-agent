@@ -525,7 +525,6 @@
     "nessa-contract-people": "C",
     "nessa-contract-sessions": "C",
     "nessa-contract-work": "C",
-    "nessa-conversation-stores": "V",
     "nessa-gateway-cloud": "cloud",
     "nessa-session-records": "R",
     "nessa-session-view": "C"
@@ -578,11 +577,6 @@
     },
     {
       "from": "nessa-conversation",
-      "to": "nessa-local-database",
-      "piece": "V"
-    },
-    {
-      "from": "nessa-conversation",
       "to": "nessa-local-storage",
       "piece": "V"
     },
@@ -592,9 +586,10 @@
       "piece": "S"
     },
     {
-      "from": "nessa-conversation",
-      "to": "nessa-sql",
-      "piece": "V"
+      "from": "nessa-conversation-stores",
+      "to": "nessa-sdk",
+      "piece": "S",
+      "movedFrom": "nessa-conversation"
     },
     {
       "from": "nessa-conversation",

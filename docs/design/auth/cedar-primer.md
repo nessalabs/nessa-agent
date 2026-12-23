@@ -409,7 +409,7 @@ Some policies are built from stored data: a Drive grant's tool allow and deny
 patterns, the remembered permission rules, and a folder grant's command rules.
 Those are validated with the checked-in bundle once for the exact input they
 were built from, then reused
-([`validated.rs`](../../../crates/nessa-conversation/src/infrastructure/validated.rs)).
+([`validated.rs`](../../../crates/nessa-conversation-stores/src/infrastructure/validated.rs)).
 Each owner has one slot: a Drive grant, the remembered rule set, or the folder
 rule set. A slot holds the input and what validating it gave, a failure
 included. The same input reuses the answer. Any other input, such as a grant
@@ -428,7 +428,7 @@ stateDiagram-v2
 ```
 
 The exhaustive property test in
-[`tests/conversation/validated.rs`](../../../crates/nessa-conversation/tests/conversation/validated.rs)
+[`tests/conversation/validated.rs`](../../../crates/nessa-conversation-stores/tests/conversation/validated.rs)
 checks every sequence of up to six lookups against this model.
 
 There is still a cost. We construct request data, project entities, and evaluate
