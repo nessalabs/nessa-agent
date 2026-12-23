@@ -210,10 +210,6 @@
   opacity: 0;
 }
 
-.workspace-session > .desktop-list-row-leading {
-  margin-top: 1px;
-}
-
 .workspace-session .desktop-list-row-title {
   font-size: var(--desktop-text-body);
   font-weight: 500;
