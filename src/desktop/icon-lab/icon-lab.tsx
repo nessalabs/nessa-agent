@@ -1,5 +1,5 @@
 import { useId, type CSSProperties, type ReactNode } from "react"
-import { Mark } from "../../agents/vendors/icon-lab-marks"
+import { Mark, MarkTile } from "../../agents/vendors/icon-lab-marks"
 import "./icon-lab.css"
 
 export type Look = "solid" | "mono" | "soft" | "mix"
@@ -343,7 +343,11 @@ export function AgentFace({
       aria-hidden="true"
       style={{ width: box, height: box, "--box": `${box}px` } as CSSProperties}
     >
-      <Mark agent={agent} onColour={look === "solid" || look === "mix"} />
+      {look === "solid" || look === "mix" ? (
+        <MarkTile agent={agent} />
+      ) : (
+        <Mark agent={agent} onColour={false} />
+      )}
     </span>
   )
 }

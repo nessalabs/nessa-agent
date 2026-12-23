@@ -214,30 +214,6 @@ html[data-icons="mono"].dark:root,
   background: var(--nessa-chat-accent-ink);
   box-shadow: 0 0 0 1.5px var(--issues-surface, var(--background));
 }
-[data-icons="solid"] .lab-agent {
-  color: #fff;
-  background: linear-gradient(#5b5b63, #3b3b42);
-  box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / 35%),
-    inset 0 0 0 0.5px rgb(0 0 0 / 12%);
-}
-[data-icons="solid"] .lab-agent[data-agent="claude"] {
-  background: linear-gradient(#e38b6e, #cb6846);
-}
-[data-icons="solid"] .lab-agent[data-agent="codex"] {
-  background: linear-gradient(#9d97ff, #6f8dff 45%, #3f49f5);
-}
-[data-icons="solid"] .lab-agent[data-agent="codex"] > svg {
-  width: 76% !important;
-  height: 76% !important;
-}
-[data-icons="solid"] .lab-agent[data-agent="antigravity"] {
-  background: linear-gradient(#fff, #e9eaee);
-  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 16%);
-}
-[data-icons="solid"] .lab-agent[data-agent="kiro"] {
-  background: linear-gradient(#a868ff, #7f35ee);
-}
 [data-icons="mono"] .lab-agent {
   color: var(--foreground);
 }
@@ -374,4 +350,12 @@ html[data-icons="mono"].dark:root,
 [data-icons] .library-row-open {
   gap: 16px;
   height: 60px;
+}
+
+[data-icons="solid"] .lab-agent > svg {
+  width: 100% !important;
+  height: 100% !important;
+}
+[data-icons] .project-tab-icon .lab-agent > svg {
+  width: 100%;
 }
