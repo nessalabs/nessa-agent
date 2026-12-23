@@ -3,7 +3,7 @@
 
 use nessa_product_values::{ErrorCode, Method, ProductLane};
 use nessa_protocol::product::{
-    generated::{action_for_method, EmptyResult, GroupErrorCode, ProductMethod},
+    generated::{action_for_method, EmptyResult, ProductMethod},
     methods,
 };
 use serde_json::{json, Value};
@@ -93,7 +93,7 @@ fn spec_contract_001_every_method_once() {
         methods::GroupList::CHANGES,
     ];
     assert_eq!(changing, [true, false, false]);
-    let refusal: <methods::GroupRename as Method>::Error = GroupErrorCode::GroupNotFound;
+    let refusal: <methods::GroupRename as Method>::Error = methods::GroupRenameError::GroupNotFound;
     assert_eq!(refusal.code(), "group_not_found");
     assert_eq!(refusal.details(), None);
     let unlisted: <methods::ServerHealth as Method>::Error = methods::UnlistedCode("forbidden");

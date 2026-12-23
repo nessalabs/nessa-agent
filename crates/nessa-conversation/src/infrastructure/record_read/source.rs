@@ -5,6 +5,7 @@ use crate::application::conversation_session;
 use crate::application::{
     PrincipalRecordReadSource, PrincipalRecordScope, RecordReadError, RecordReadFuture,
     RecordReadLease, RecordReadOperation, RecordReadResponse, RecordReadSource,
+    DISCOVERY_STEPS_PER_READ, READ_WORK_BUDGET,
 };
 use crate::infrastructure::{
     exact_record_scope,
@@ -115,8 +116,8 @@ impl NessaRecordReadSource {
             origin,
             runtime,
             workers: ReadWorkers::new(),
-            discovery_steps: operation::DISCOVERY_STEPS_PER_READ,
-            work_budget: operation::READ_WORK_BUDGET,
+            discovery_steps: DISCOVERY_STEPS_PER_READ,
+            work_budget: READ_WORK_BUDGET,
             #[cfg(any(test, feature = "test-support"))]
             before_identity: None,
             #[cfg(any(test, feature = "test-support"))]

@@ -14,7 +14,7 @@ import { productOutputs } from "./outputs.mjs"
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8")
 const { methods, sharedErrors } = JSON.parse(read("protocol/product/manifest.json"))
 const { $defs } = JSON.parse(read("protocol/product/v1.json"))
-const facts = JSON.parse(read("protocol/product/method-facts.json"))
+const facts = JSON.parse(read("protocol/product/method-facts.json")).methods
 const names = Object.keys(methods)
 
 const published = [
@@ -99,7 +99,7 @@ test("[CONTRACT-007|test|every-method-in-the-client] the client map names every 
   const map = read(productOutputs.methodMap)
   const rows = [
     ...map.matchAll(
-      /^  "([^"]+)": \{\s*params: ([^;\n]+)[;\n]\s*result: ([^\n}]+?)\s*\}?$/gm,
+      /^  "([^"]+)": \{\s*params: ([^;\n]+)[;\n]\s*result: ([^;\n}]+?)(?:[;\n]\s*errors:[^}]*?)?\s*\}?$/gm,
     ),
   ]
   assert.deepEqual(
@@ -133,7 +133,7 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
     { "a.x": "AErrorCode", "a.y": "BErrorCode", "ab.z": null },
   )
   const expected = errorEnumByMethod(names, $defs)
-  for (const { name, error } of published)
+  for (const { name, error } of published.filter((method) => !facts[method.name].errors))
     assert.equal(error.split("::").at(-1), expected[name] ?? "UnlistedCode", name)
   assert.equal(expected["group.rename"], "GroupErrorCode")
   assert.equal(expected["org.policy.set"], "OrgPolicyErrorCode")
@@ -146,16 +146,16 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
 
 const UNLISTED_METHODS = 182
 
-test("[CONTRACT-010|test|the-count-only-falls] no method is added without listed errors", () => {
-  const unlisted = published.filter(({ error }) => error === "UnlistedCode")
+test("[CONTRACT-010|test|no-enum-is-lost] a method keeps the error type it has", () => {
+  const unlisted = published.filter(({ error }) => error === "UnlistedCode").length
   assert.ok(
-    unlisted.length <= UNLISTED_METHODS,
-    `${unlisted.length} methods have unlisted errors; name the new method's error enum in method-errors.mjs`,
+    unlisted <= UNLISTED_METHODS,
+    `${unlisted} methods have UnlistedCode; list the errors of the new one`,
   )
   assert.equal(
-    unlisted.length,
+    unlisted,
     UNLISTED_METHODS,
-    `only ${unlisted.length} methods have unlisted errors now; lower UNLISTED_METHODS`,
+    `only ${unlisted} methods have UnlistedCode now; lower UNLISTED_METHODS`,
   )
 })
 
