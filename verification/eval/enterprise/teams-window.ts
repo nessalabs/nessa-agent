@@ -26,7 +26,7 @@ export async function deleteSelectedTeam(page: Page): Promise<void> {
   await page.getByRole("menuitem", { name: "Delete team…" }).click({ timeout: 10_000 })
   await page
     .locator('[data-slot="dialog"]')
-    .getByRole("button", { name: "Delete", exact: true })
+    .getByRole("button", { name: "Delete team", exact: true })
     .click({ timeout: 10_000 })
 }
 
