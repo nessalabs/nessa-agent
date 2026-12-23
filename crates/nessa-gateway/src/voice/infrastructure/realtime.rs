@@ -16,7 +16,6 @@ use crate::voice::domain::{
     CallGrant, CallTransport, VoiceKey, MODEL, SECRET_SECONDS, TRANSCRIPTION_MODEL,
     TRANSCRIPTION_PROMPT, VOICE,
 };
-use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const CALL_TIMEOUT: Duration = Duration::from_secs(20);
@@ -110,9 +109,8 @@ pub struct RealtimeHttps {
 
 impl RealtimeHttps {
     /// `None` when no HTTP client can be built on this machine.
-    pub fn new(endpoint: RealtimeEndpoint) -> Option<Self> {
-        install_tls_backend();
-        reqwest::Client::builder()
+    pub fn new(endpoint: RealtimeEndpoint, https: reqwest::ClientBuilder) -> Option<Self> {
+        https
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(CALL_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())

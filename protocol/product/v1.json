@@ -23226,6 +23226,7 @@
       "required": ["issue", "version"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -23243,6 +23244,7 @@
           "description": "The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since."
         },
         "title": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
@@ -23250,14 +23252,20 @@
           "description": "A new title."
         },
         "description": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 0,
           "maxLength": 16384,
           "x-utf8MaxBytes": 16384,
           "description": "A new description."
         },
-        "priority": { "$ref": "#/$defs/IssuePriority", "description": "A new priority." },
+        "priority": {
+          "x-refuses-null": true,
+          "$ref": "#/$defs/IssuePriority",
+          "description": "A new priority."
+        },
         "labels": {
+          "x-refuses-null": true,
           "type": "array",
           "maxItems": 16,
           "items": {
@@ -23270,6 +23278,7 @@
           "description": "The labels, replacing the old ones."
         },
         "parent": {
+          "x-keeps-null": true,
           "type": ["string", "null"],
           "minLength": 1,
           "maxLength": 36,
@@ -23294,6 +23303,7 @@
       "required": ["issue", "version", "action"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -23333,6 +23343,7 @@
       "required": ["issue", "version"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -23350,6 +23361,7 @@
           "description": "The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since."
         },
         "threadId": {
+          "x-keeps-null": true,
           "type": ["string", "null"],
           "minLength": 1,
           "maxLength": 256,
@@ -23357,6 +23369,7 @@
           "description": "The existing conversation to lead the issue (it is sent the issue), or null to take the lead back (work in progress then waits in todo). Exactly one of threadId and startLead."
         },
         "startLead": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/IssueStartLead",
           "description": "Start a new thread to lead the issue. Exactly one of threadId and startLead."
         }
@@ -23378,6 +23391,7 @@
       "required": ["issue", "version", "threadId", "helping"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -23632,6 +23646,7 @@
       "required": ["issue", "body"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -23650,6 +23665,7 @@
           "description": "What the comment says, in Markdown."
         },
         "intent": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/IssueIntent",
           "description": "What it is for; note when absent."
         }
@@ -23690,6 +23706,7 @@
       "required": ["issue", "version", "external", "linked"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -24233,6 +24250,7 @@
       "required": ["issue"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -24435,6 +24453,7 @@
           "description": "The issue: its identity, or its number as digits (12 for #12)."
         },
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issue. Omitted is the caller; a guest from another gateway must name it."
         },
@@ -24513,6 +24532,7 @@
       "required": ["issue", "refresh"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -28215,10 +28235,27 @@
       "pattern": "^[0-9a-f]{32}$",
       "description": "One folder of artifacts: 128 random bits as 32 lowercase hexadecimal digits. Never reused."
     },
+    "ArtifactErrorCode": {
+      "type": "string",
+      "enum": [
+        "artifact_not_found",
+        "conversation_not_found",
+        "capabilities_refused",
+        "comment_target_gone",
+        "quota",
+        "rate_limited",
+        "idempotency_conflict",
+        "stale_version",
+        "replace_required",
+        "not_a_document",
+        "version_cap",
+        "attachment_not_found"
+      ],
+      "description": "Why the gateway refused to read what an artifact holds, or to comment on it or record a new version. artifact_not_found and conversation_not_found also answer for one the caller may not reach, and conversation_not_found for a chat that was deleted. capabilities_refused: the chat is one another gateway shares, and it can't be changed from here. comment_target_gone: the artifact, or the comment that was answered, is no longer there. quota: the artifact holds as many comments, or the gateway as many bytes, as it keeps. rate_limited: the person wrote too many comments in a minute. idempotency_conflict: the request id was already used for something else. stale_version: a newer version came after baseVersion. replace_required: someone else changed the same text since baseVersion. not_a_document: only a markdown or HTML artifact can be revised. version_cap: the artifact has as many versions as the gateway keeps. attachment_not_found: the uploaded bytes are not held."
+    },
     "LibraryErrorCode": {
       "type": "string",
       "enum": [
-        "not_available_yet",
         "invalid_request",
         "artifact_not_found",
         "folder_not_found",
@@ -28231,15 +28268,10 @@
         "library_limit_reached",
         "artifact_storage_full",
         "links_full",
-        "subscription_capacity",
-        "subscription_duplicate",
-        "unknown_subscription",
         "request_conflict",
-        "attachment_cleanup_unavailable",
-        "library_storage_unavailable",
-        "library_audit_unavailable"
+        "library_storage_unavailable"
       ],
-      "description": "Why the gateway refused to change or list artifacts and folders. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found, folder_not_found, project_not_found and conversation_not_found also answer for one the caller may not reach. stale_change: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. different_owner: a folder holds only what its own owner, a person or a team, has. type_changed: a new name keeps the artifact's type, which its extension says. library_limit_reached: the owner has as many folders, or folders inside each other, as the gateway keeps. artifact_storage_full: the artifacts hold as many bytes as the gateway keeps. links_full: the chat links as many artifacts as it may. subscription_capacity, subscription_duplicate and unknown_subscription mean what they mean for conversation.subscribe. attachment_cleanup_unavailable: the artifact is gone, and its bytes are still to be erased; the same request again finishes it. request_conflict: the request id was already used for something else. library_storage_unavailable: the store did not answer, so a change may have been made; the same request again answers what became of it. library_audit_unavailable: the change's record could not be written, so it was not made."
+      "description": "Why the gateway refused to change or list artifacts and folders. artifact_not_found, folder_not_found, project_not_found and conversation_not_found also answer for one the caller may not reach. stale_change: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. different_owner: a folder holds only what its own owner, a person or a team, has. type_changed: a new name keeps the artifact's type, which its extension says. library_limit_reached: the owner has as many folders, or folders inside each other, as the gateway keeps. artifact_storage_full: the artifacts hold as many bytes as the gateway keeps. links_full: the chat links as many artifacts as it may. request_conflict: the request id was already used for something else. library_storage_unavailable: the store did not answer, so a change may have been made; the same request again answers what became of it."
     },
     "ArtifactPlace": {
       "type": "object",

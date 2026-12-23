@@ -619,16 +619,11 @@ async fn dispatch(
     match right.group {
         AppRightGroup::Agents => super::socket::agents(state, app, method, frame).await,
         AppRightGroup::Artifacts => match method {
-            ProductMethod::ArtifactSave => super::app_artifacts::save(state, session, frame).await,
             ProductMethod::ArtifactRead => {
                 super::attachment::dispatch_read(state, app, frame).await
             }
-            ProductMethod::ArtifactLibrary => {
-                super::artifact_library::dispatch(state, app, frame).await
-            }
             ProductMethod::AttachmentBegin => super::attachment::dispatch(state, app, frame).await,
             ProductMethod::AttachmentWrite => super::attachment::dispatch_write(state, frame).await,
-            ProductMethod::ArtifactDelete => super::artifacts::dispatch(state, app, frame).await,
             _ => in_chats(state, app, frame, client).await,
         },
         AppRightGroup::Compute => super::compute::dispatch(state, app, frame).await,

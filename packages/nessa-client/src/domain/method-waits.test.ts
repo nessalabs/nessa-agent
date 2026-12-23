@@ -25,6 +25,7 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "conversation.delete": 243_000 + travelMs,
     "conversation.send": 363_000 + travelMs,
     "conversation.steer": 363_000 + travelMs,
+    "artifact.save": 363_000 + travelMs,
     "conversation.subscribe": 45_000,
     "conversation.subscribeList": 45_000,
     "credential.issue": 45_000,
@@ -56,6 +57,7 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "github.addComment": 120_000 + travelMs,
     "github.reactComment": 120_000 + travelMs,
     "github.unreactComment": 120_000 + travelMs,
+    "issue.readGithub": 120_000 + travelMs,
     "github.status": 150_000 + travelMs,
     "github.liveEvents": 150_000 + travelMs,
     "github.connect": 150_000 + travelMs,
@@ -100,6 +102,9 @@ it("reads the parameters where they decide the wait", () => {
     conversationWorkspaceTimeoutMs,
   )
   expect(wait("conversation.create", { conversationId: "c" })).toBeUndefined()
+  expect(wait("issue.handOff", { startLead: {} })).toBe(conversationWorkspaceTimeoutMs)
+  expect(wait("issue.handOff", { threadId: null })).toBeUndefined()
+  expect(wait("issue.readGithub")).toBe(120_000 + travelMs)
   expect(wait("conversation.webhook.cursor", { includeSourceHead: true })).toBe(45_000)
   expect(wait("conversation.webhook.cursor")).toBeUndefined()
   expect(

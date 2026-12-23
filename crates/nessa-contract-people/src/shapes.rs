@@ -1027,11 +1027,6 @@ impl MembershipState {
         }
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationCapabilitiesRefusedDetails {
-    pub policies: Vec<String>,
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ConversationCapability {
     #[serde(rename = "read")]

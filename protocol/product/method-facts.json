@@ -1,10 +1,24 @@
 {
-  "timeLimits": { "ordinarySeconds": 25, "travelSeconds": 5 },
-  "sharedErrorDetails": { "revision_moved": "GroupRevisionConflictDetails" },
+  "timeLimits": {
+    "ordinarySeconds": 25,
+    "travelSeconds": 5
+  },
+  "sharedErrorDetails": {
+    "revision_moved": "GroupRevisionConflictDetails"
+  },
   "errorDetails": {
-    "app_record_conflict": { "shape": "AppRecordConflict", "always": true },
-    "enterprise_refused": { "shape": "EnterpriseRefusedDetails", "always": true },
-    "mcp_servers_invalid": { "shape": "McpServersInvalidDetails", "always": true },
+    "app_record_conflict": {
+      "shape": "AppRecordConflict",
+      "always": true
+    },
+    "enterprise_refused": {
+      "shape": "EnterpriseRefusedDetails",
+      "always": true
+    },
+    "mcp_servers_invalid": {
+      "shape": "McpServersInvalidDetails",
+      "always": true
+    },
     "mcp_servers_revision_conflict": {
       "shape": "McpServersRevisionConflictDetails",
       "always": true
@@ -25,23 +39,64 @@
       "shape": "McpServersAuthorizationHeldDetails",
       "always": true
     },
-    "mcp_server_remote_error": { "shape": "McpRemoteErrorDetails", "always": false },
+    "mcp_remote_error": {
+      "shape": "McpRemoteErrorDetails",
+      "always": false
+    },
+    "mcp_server_remote_error": {
+      "shape": "McpRemoteErrorDetails",
+      "always": false
+    },
+    "agent_exited": {
+      "shape": "ConversationAgentExit",
+      "always": false
+    },
     "capabilities_refused": {
       "shape": "ConversationCapabilitiesRefusedDetails",
       "always": true
     }
   },
   "methods": {
-    "session.authenticate": { "changes": true, "repeat": "once" },
-    "auth.session": { "changes": false, "repeat": "safe" },
-    "session.refresh": { "changes": true, "repeat": "once" },
-    "server.health": { "changes": false, "repeat": "safe" },
-    "server.reach": { "changes": false, "repeat": "safe" },
-    "providers.closeIssue": { "changes": true, "repeat": "once" },
-    "providers.probe": { "changes": true, "repeat": "once" },
-    "server.activity": { "changes": false, "repeat": "safe" },
-    "server.drain": { "changes": true, "repeat": "once" },
-    "server.reopen": { "changes": true, "repeat": "once" },
+    "session.authenticate": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "auth.session": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "session.refresh": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "server.health": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "server.reach": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "providers.closeIssue": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "providers.probe": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "server.activity": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "server.drain": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "server.reopen": {
+      "changes": true,
+      "repeat": "once"
+    },
     "credential.issue": {
       "changes": true,
       "repeat": "once",
@@ -108,7 +163,11 @@
       "guard": "revision",
       "errors": ["person_not_found", "person_capacity", "person_store_unavailable"]
     },
-    "person.membership": { "changes": false, "repeat": "safe", "errors": [] },
+    "person.membership": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
     "person.invite": {
       "changes": true,
       "repeat": "once",
@@ -251,7 +310,10 @@
         "with": ["channelId", "environment"]
       }
     },
-    "conversation.read": { "changes": false, "repeat": "safe" },
+    "conversation.read": {
+      "changes": false,
+      "repeat": "safe"
+    },
     "conversation.recordsHead": {
       "changes": false,
       "repeat": "safe",
@@ -262,8 +324,14 @@
       "repeat": "safe",
       "answeredWithin": "passiveRead"
     },
-    "conversation.list": { "changes": false, "repeat": "safe" },
-    "conversation.observe": { "changes": false, "repeat": "safe" },
+    "conversation.list": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "conversation.observe": {
+      "changes": false,
+      "repeat": "safe"
+    },
     "conversation.send": {
       "changes": true,
       "repeat": "remembered",
@@ -278,9 +346,18 @@
       "repeat": "once",
       "answeredWithin": "workspaceStart"
     },
-    "conversation.remove": { "changes": true, "repeat": "once" },
-    "conversation.stop": { "changes": true, "repeat": "once" },
-    "conversation.receipt": { "changes": false, "repeat": "safe" },
+    "conversation.remove": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "conversation.stop": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "conversation.receipt": {
+      "changes": false,
+      "repeat": "safe"
+    },
     "conversation.message": {
       "changes": true,
       "repeat": "remembered",
@@ -288,43 +365,193 @@
         "crates/nessa-gateway/tests/product/socket/subscriptions.rs::a_retried_note_answers_its_first_receipt_and_another_conflicts"
       ]
     },
-    "conversation.messageStatus": { "changes": false, "repeat": "safe" },
-    "conversation.answer": { "changes": true, "repeat": "once" },
-    "conversation.permissionReview": { "changes": false, "repeat": "safe" },
-    "conversation.questionReview": { "changes": false, "repeat": "safe" },
-    "conversation.answerQuestion": { "changes": true, "repeat": "once" },
-    "conversation.cancel": { "changes": true, "repeat": "once" },
-    "conversation.close": { "changes": true, "repeat": "once" },
-    "conversation.archive": { "changes": true, "repeat": "once" },
-    "conversation.unarchive": { "changes": true, "repeat": "once" },
-    "conversation.rename": { "changes": true, "repeat": "once" },
-    "conversation.decisions": { "changes": false, "repeat": "safe" },
-    "conversation.pauseAutoPick": { "changes": true, "repeat": "once" },
-    "decision.explain": { "changes": true, "repeat": "once" },
-    "decision.log": { "changes": false, "repeat": "safe" },
-    "decision.overview": { "changes": false, "repeat": "safe" },
-    "decision.helperSettings": { "changes": false, "repeat": "safe" },
-    "decision.setHelper": { "changes": true, "repeat": "safe", "guard": "baseRev" },
-    "decision.helperQueue": { "changes": false, "repeat": "safe" },
-    "decision.showAnyway": { "changes": true, "repeat": "once" },
-    "decision.forgetNote": { "changes": true, "repeat": "once" },
-    "project.rules": { "changes": false, "repeat": "safe" },
-    "rule.change": { "changes": true, "repeat": "once" },
+    "conversation.messageStatus": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "conversation.answer": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "conversation.permissionReview": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "conversation.questionReview": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "conversation.answerQuestion": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "conversation.cancel": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "conversation.close": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "conversation.archive": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "conversation.unarchive": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "conversation.rename": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "conversation.decisions": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "conversation.pauseAutoPick": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "decision.explain": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "decision.log": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "decision.overview": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "decision.helperSettings": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "decision.setHelper": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "baseRev"
+    },
+    "decision.helperQueue": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "decision.showAnyway": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "decision.forgetNote": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "project.rules": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "rule.change": {
+      "changes": true,
+      "repeat": "once"
+    },
     "conversation.delete": {
       "changes": true,
       "repeat": "safe",
       "ends": "conversationId",
       "answeredWithin": "chatDeletion"
     },
-    "conversation.reorder": { "changes": true, "repeat": "once" },
-    "artifact.read": { "changes": false, "repeat": "safe" },
-    "artifact.get": { "changes": false, "repeat": "safe" },
-    "artifact.versions": { "changes": false, "repeat": "safe" },
-    "artifact.library": { "changes": false, "repeat": "safe" },
-    "artifact.opened": { "changes": true, "repeat": "once" },
-    "artifact.revise": { "changes": true, "repeat": "once" },
-    "artifact.save": { "changes": true, "repeat": "once" },
-    "tab.open": { "changes": true, "repeat": "once" },
+    "conversation.reorder": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "artifact.read": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "artifact.get": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["artifact_not_found", "conversation_not_found"]
+    },
+    "artifact.versions": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["artifact_not_found", "conversation_not_found"]
+    },
+    "artifact.library": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "artifact.opened": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["artifact_not_found", "conversation_not_found"]
+    },
+    "artifact.revise": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "artifact_not_found",
+        "conversation_not_found",
+        "capabilities_refused",
+        "quota",
+        "idempotency_conflict",
+        "stale_version",
+        "replace_required",
+        "not_a_document",
+        "version_cap",
+        "attachment_not_found"
+      ]
+    },
+    "artifact.save": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": "workspaceStart",
+      "errors": [
+        "conversation_not_found",
+        "conversation_deleted",
+        "conversation_storage_unavailable",
+        "conversation_state_unreadable",
+        "conversation_configuration_changed",
+        "conversation_capacity",
+        "conversation_closed",
+        "audit_unavailable",
+        "approval_mode_uncertain",
+        "approval_request_conflict",
+        "agent_unsupported",
+        "agent_not_configured",
+        "agent_unavailable",
+        "agent_operation_failed",
+        "agent_startup_deadline",
+        "agent_sign_in_required",
+        "agent_exited",
+        "model_unavailable",
+        "model_not_offered_by_provider",
+        "approval_mode_unavailable",
+        "sandbox_unavailable",
+        "deferred_source_unavailable",
+        "deferred_source_changed",
+        "environment_not_configured",
+        "environment_unavailable",
+        "channel_not_found",
+        "owner_required",
+        "method_unavailable",
+        "app_limit_reached",
+        "revoked",
+        "submission_conflict",
+        "submission_unresolved",
+        "idempotency_conflict",
+        "replace_required",
+        "version_cap",
+        "quota",
+        "outputs_full"
+      ]
+    },
+    "tab.open": {
+      "changes": true,
+      "repeat": "once"
+    },
     "record.list": {
       "changes": false,
       "repeat": "safe",
@@ -355,21 +582,73 @@
         "apps_storage_unavailable"
       ]
     },
-    "reference.open": { "changes": true, "repeat": "once" },
-    "artifact.comments": { "changes": false, "repeat": "safe" },
-    "artifact.replies": { "changes": false, "repeat": "safe" },
+    "reference.open": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "artifact.comments": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["artifact_not_found", "conversation_not_found"]
+    },
+    "artifact.replies": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["artifact_not_found", "conversation_not_found", "comment_target_gone"]
+    },
     "artifact.comment": {
       "changes": true,
       "repeat": "remembered",
       "proofs": [
         "crates/nessa-artifacts/tests/artifacts/comments.rs::spec_artstore_017_a_retried_comment_writes_nothing_more"
+      ],
+      "errors": [
+        "artifact_not_found",
+        "conversation_not_found",
+        "capabilities_refused",
+        "comment_target_gone",
+        "quota",
+        "rate_limited",
+        "idempotency_conflict"
       ]
     },
-    "artifact.reply": { "changes": true, "repeat": "once" },
-    "artifact.resolve": { "changes": true, "repeat": "once" },
-    "attachment.begin": { "changes": true, "repeat": "once" },
-    "attachment.write": { "changes": true, "repeat": "once" },
-    "agentAccount.list": { "changes": false, "repeat": "safe" },
+    "artifact.reply": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "artifact_not_found",
+        "conversation_not_found",
+        "capabilities_refused",
+        "comment_target_gone",
+        "quota",
+        "rate_limited",
+        "idempotency_conflict"
+      ]
+    },
+    "artifact.resolve": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "artifact_not_found",
+        "conversation_not_found",
+        "capabilities_refused",
+        "comment_target_gone",
+        "rate_limited",
+        "idempotency_conflict"
+      ]
+    },
+    "attachment.begin": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "attachment.write": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "agentAccount.list": {
+      "changes": false,
+      "repeat": "safe"
+    },
     "agentAccount.add": {
       "changes": true,
       "repeat": "remembered",
@@ -382,7 +661,10 @@
       "repeat": "safe",
       "guard": "expectedRevision"
     },
-    "agentAccount.setDefault": { "changes": true, "repeat": "once" },
+    "agentAccount.setDefault": {
+      "changes": true,
+      "repeat": "once"
+    },
     "agentAccount.setKey": {
       "changes": true,
       "repeat": "remembered",
@@ -395,24 +677,64 @@
       "repeat": "safe",
       "guard": "expectedRevision"
     },
-    "agentAccount.signInCommand": { "changes": false, "repeat": "safe" },
-    "agents.list": { "changes": false, "repeat": "safe" },
-    "agents.describe": { "changes": false, "repeat": "safe" },
-    "agents.applyLaunchSources": { "changes": true, "repeat": "once" },
-    "agents.setLaunchSource": { "changes": true, "repeat": "once" },
-    "agents.setNativeHooks": { "changes": true, "repeat": "once" },
+    "agentAccount.signInCommand": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "agents.list": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "agents.describe": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "agents.applyLaunchSources": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "agents.setLaunchSource": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "agents.setNativeHooks": {
+      "changes": true,
+      "repeat": "once"
+    },
     "agents.follow": {
       "changes": false,
       "repeat": "safe",
       "errors": ["follow_limit_reached"]
     },
-    "follows.stop": { "changes": false, "repeat": "safe", "errors": [] },
-    "agents.runtimeStatus": { "changes": false, "repeat": "safe" },
-    "agents.recheckRuntimes": { "changes": true, "repeat": "once" },
-    "agents.setExecutablePath": { "changes": true, "repeat": "once" },
-    "agents.setEnabled": { "changes": true, "repeat": "once" },
-    "conversation.setApprovalMode": { "changes": true, "repeat": "once" },
-    "conversation.setUsageLimitAutoContinue": { "changes": true, "repeat": "once" },
+    "follows.stop": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "agents.runtimeStatus": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "agents.recheckRuntimes": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "agents.setExecutablePath": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "agents.setEnabled": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "conversation.setApprovalMode": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "conversation.setUsageLimitAutoContinue": {
+      "changes": true,
+      "repeat": "once"
+    },
     "conversation.catalogueHead": {
       "changes": false,
       "repeat": "safe",
@@ -428,18 +750,177 @@
       "repeat": "safe",
       "answeredWithin": "passiveRead"
     },
-    "mcp.callTool": { "changes": true, "repeat": "once", "answeredWithin": "appCall" },
+    "mcp.callTool": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": "appCall",
+      "errors": [
+        "conversation_not_found",
+        "conversation_deleted",
+        "conversation_storage_unavailable",
+        "conversation_state_unreadable",
+        "conversation_configuration_changed",
+        "conversation_capacity",
+        "conversation_closed",
+        "audit_unavailable",
+        "approval_mode_uncertain",
+        "approval_request_conflict",
+        "agent_unsupported",
+        "agent_not_configured",
+        "agent_unavailable",
+        "agent_operation_failed",
+        "model_unavailable",
+        "model_not_offered_by_provider",
+        "approval_mode_unavailable",
+        "sandbox_unavailable",
+        "deferred_source_unavailable",
+        "deferred_source_changed",
+        "environment_not_configured",
+        "environment_unavailable",
+        "mcp_app_unknown",
+        "mcp_server_mismatch",
+        "mcp_cancelled",
+        "mcp_tool_not_for_app",
+        "mcp_request_too_large",
+        "mcp_approval_denied",
+        "mcp_approval_expired",
+        "mcp_session_unavailable",
+        "mcp_timed_out",
+        "mcp_result_too_large",
+        "mcp_unreachable",
+        "mcp_unauthorized",
+        "mcp_insufficient_scope",
+        "mcp_remote_error"
+      ]
+    },
     "mcp.readResource": {
       "changes": true,
       "repeat": "once",
-      "answeredWithin": "appCall"
+      "answeredWithin": "appCall",
+      "errors": [
+        "conversation_not_found",
+        "conversation_deleted",
+        "conversation_storage_unavailable",
+        "conversation_state_unreadable",
+        "conversation_configuration_changed",
+        "conversation_capacity",
+        "conversation_closed",
+        "audit_unavailable",
+        "approval_mode_uncertain",
+        "approval_request_conflict",
+        "agent_unsupported",
+        "agent_not_configured",
+        "agent_unavailable",
+        "agent_operation_failed",
+        "model_unavailable",
+        "model_not_offered_by_provider",
+        "approval_mode_unavailable",
+        "sandbox_unavailable",
+        "deferred_source_unavailable",
+        "deferred_source_changed",
+        "environment_not_configured",
+        "environment_unavailable",
+        "mcp_app_unknown",
+        "mcp_server_mismatch",
+        "mcp_cancelled",
+        "mcp_session_unavailable",
+        "mcp_timed_out",
+        "mcp_result_too_large",
+        "mcp_unreachable",
+        "mcp_unauthorized",
+        "mcp_insufficient_scope",
+        "mcp_remote_error"
+      ]
     },
-    "mcp.releaseApp": { "changes": true, "repeat": "once" },
-    "mcp.sendMessage": { "changes": true, "repeat": "once", "answeredWithin": "appCall" },
+    "mcp.releaseApp": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "conversation_not_found",
+        "conversation_deleted",
+        "conversation_storage_unavailable",
+        "conversation_configuration_changed"
+      ]
+    },
+    "mcp.sendMessage": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": "appCall",
+      "errors": [
+        "conversation_not_found",
+        "conversation_deleted",
+        "conversation_storage_unavailable",
+        "conversation_state_unreadable",
+        "conversation_configuration_changed",
+        "conversation_capacity",
+        "conversation_closed",
+        "audit_unavailable",
+        "approval_mode_uncertain",
+        "approval_request_conflict",
+        "agent_unsupported",
+        "agent_not_configured",
+        "agent_unavailable",
+        "agent_operation_failed",
+        "model_unavailable",
+        "model_not_offered_by_provider",
+        "approval_mode_unavailable",
+        "sandbox_unavailable",
+        "deferred_source_unavailable",
+        "deferred_source_changed",
+        "environment_not_configured",
+        "environment_unavailable",
+        "mcp_app_unknown",
+        "mcp_server_mismatch",
+        "mcp_cancelled",
+        "mcp_request_too_large",
+        "mcp_approval_denied",
+        "mcp_approval_expired",
+        "turn_running",
+        "submission_conflict",
+        "submission_unresolved",
+        "approval_mode_not_applied",
+        "model_change_uncertain",
+        "agent_exited",
+        "context_not_restored",
+        "profile_required",
+        "profile_not_usable",
+        "model_account_missing",
+        "app_limit_reached",
+        "revoked"
+      ]
+    },
     "mcp.updateModelContext": {
       "changes": true,
       "repeat": "once",
-      "answeredWithin": "appCall"
+      "answeredWithin": "appCall",
+      "errors": [
+        "conversation_not_found",
+        "conversation_deleted",
+        "conversation_storage_unavailable",
+        "conversation_state_unreadable",
+        "conversation_configuration_changed",
+        "conversation_capacity",
+        "conversation_closed",
+        "audit_unavailable",
+        "approval_mode_uncertain",
+        "approval_request_conflict",
+        "agent_unsupported",
+        "agent_not_configured",
+        "agent_unavailable",
+        "agent_operation_failed",
+        "model_unavailable",
+        "model_not_offered_by_provider",
+        "approval_mode_unavailable",
+        "sandbox_unavailable",
+        "deferred_source_unavailable",
+        "deferred_source_changed",
+        "environment_not_configured",
+        "environment_unavailable",
+        "mcp_app_unknown",
+        "mcp_server_mismatch",
+        "mcp_cancelled",
+        "mcp_request_too_large"
+      ]
     },
     "mcpServers.list": {
       "changes": false,
@@ -546,40 +1027,144 @@
         "mcp_servers_storage_unavailable"
       ]
     },
-    "apps.trusted": { "changes": false, "repeat": "safe" },
-    "apps.untrust": { "changes": true, "repeat": "once" },
-    "apps.starter": { "changes": false, "repeat": "safe" },
-    "apps.review": { "changes": false, "repeat": "safe" },
-    "apps.install": { "changes": true, "repeat": "once" },
-    "apps.update": { "changes": true, "repeat": "once" },
-    "apps.installed": { "changes": false, "repeat": "safe" },
-    "apps.read": { "changes": false, "repeat": "safe" },
-    "apps.catalogue": { "changes": false, "repeat": "safe" },
-    "apps.catalogueRead": { "changes": false, "repeat": "safe" },
-    "apps.uninstall": { "changes": true, "repeat": "once" },
-    "apps.approveVersion": { "changes": true, "repeat": "once" },
-    "apps.blockSource": { "changes": true, "repeat": "once" },
-    "apps.setMounted": { "changes": true, "repeat": "once" },
-    "apps.permissions": { "changes": false, "repeat": "safe" },
-    "apps.setPermission": { "changes": true, "repeat": "once" },
-    "apps.issueCredential": { "changes": true, "repeat": "once" },
-    "apps.revokeCredentials": { "changes": true, "repeat": "once" },
-    "apps.stop": { "changes": true, "repeat": "once" },
-    "apps.transferBegin": { "changes": true, "repeat": "once" },
-    "apps.transferWrite": { "changes": true, "repeat": "once" },
-    "apps.transferRead": { "changes": true, "repeat": "once" },
-    "phone.endpoint": { "changes": false, "repeat": "safe" },
-    "phone.authorize": { "changes": true, "repeat": "once" },
-    "phone.status": { "changes": false, "repeat": "safe" },
-    "pairing.create": { "changes": true, "repeat": "once" },
-    "pairing.pending": { "changes": false, "repeat": "safe" },
-    "pairing.status": { "changes": false, "repeat": "safe" },
-    "pairing.approve": { "changes": true, "repeat": "once" },
-    "pairing.deny": { "changes": true, "repeat": "safe", "ends": "invitationId" },
-    "pairing.cancel": { "changes": true, "repeat": "safe", "ends": "invitationId" },
-    "pairing.setLinking": { "changes": true, "repeat": "once" },
-    "pairing.setTunnel": { "changes": true, "repeat": "once" },
-    "pairing.tunnel": { "changes": false, "repeat": "safe" },
+    "apps.trusted": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "apps.untrust": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "apps.starter": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "apps.review": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "apps.install": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "apps.update": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "apps.installed": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "apps.read": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "apps.catalogue": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "apps.catalogueRead": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "apps.uninstall": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "apps.approveVersion": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "apps.blockSource": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "apps.setMounted": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "apps.permissions": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "apps.setPermission": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "apps.issueCredential": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "apps.revokeCredentials": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "apps.stop": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "apps.transferBegin": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "apps.transferWrite": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "apps.transferRead": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "phone.endpoint": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "phone.authorize": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "phone.status": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "pairing.create": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "pairing.pending": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "pairing.status": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "pairing.approve": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "pairing.deny": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "invitationId"
+    },
+    "pairing.cancel": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "invitationId"
+    },
+    "pairing.setLinking": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "pairing.setTunnel": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "pairing.tunnel": {
+      "changes": false,
+      "repeat": "safe"
+    },
     "github.liveEvents": {
       "changes": true,
       "repeat": "once",
@@ -611,7 +1196,10 @@
         "github_live_unavailable"
       ]
     },
-    "devices.list": { "changes": false, "repeat": "safe" },
+    "devices.list": {
+      "changes": false,
+      "repeat": "safe"
+    },
     "github.cancel": {
       "changes": true,
       "repeat": "once",
@@ -702,15 +1290,42 @@
         "github_unreachable"
       ]
     },
-    "peer.enroll": { "changes": true, "repeat": "once" },
-    "peer.list": { "changes": false, "repeat": "safe" },
-    "peer.forget": { "changes": true, "repeat": "once" },
-    "peer.relay": { "changes": true, "repeat": "once" },
-    "peer.follow": { "changes": true, "repeat": "once" },
-    "remote.list": { "changes": false, "repeat": "safe" },
-    "remote.add": { "changes": true, "repeat": "once" },
-    "remote.remove": { "changes": true, "repeat": "once" },
-    "remote.credential": { "changes": true, "repeat": "once" },
+    "peer.enroll": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "peer.list": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "peer.forget": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "peer.relay": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "peer.follow": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "remote.list": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "remote.add": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "remote.remove": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "remote.credential": {
+      "changes": true,
+      "repeat": "once"
+    },
     "grants.follow": {
       "changes": false,
       "repeat": "safe",
@@ -726,7 +1341,10 @@
       "repeat": "safe",
       "answeredWithin": "passiveRead"
     },
-    "conversation.unsubscribe": { "changes": false, "repeat": "safe" },
+    "conversation.unsubscribe": {
+      "changes": false,
+      "repeat": "safe"
+    },
     "conversation.share": {
       "changes": true,
       "repeat": "remembered",
@@ -792,13 +1410,34 @@
       "repeat": "safe",
       "errors": ["directory_unavailable"]
     },
-    "conversation.permissionRules": { "changes": false, "repeat": "safe" },
-    "conversation.revokePermissionRule": { "changes": true, "repeat": "once" },
-    "workspace.publish": { "changes": true, "repeat": "once" },
-    "workspace.answer": { "changes": true, "repeat": "once" },
-    "workspace.arrange": { "changes": true, "repeat": "once" },
-    "workspace.closePane": { "changes": true, "repeat": "once" },
-    "channel.create": { "changes": true, "repeat": "once" },
+    "conversation.permissionRules": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "conversation.revokePermissionRule": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "workspace.publish": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "workspace.answer": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "workspace.arrange": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "workspace.closePane": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "channel.create": {
+      "changes": true,
+      "repeat": "once"
+    },
     "owner.transfer": {
       "changes": true,
       "repeat": "once",
@@ -811,73 +1450,252 @@
         "profile_not_usable"
       ]
     },
-    "owner.choices": { "changes": false, "repeat": "safe", "errors": [] },
-    "owner.people": { "changes": false, "repeat": "safe", "errors": [] },
-    "channel.list": { "changes": false, "repeat": "safe" },
-    "channel.setCoordinator": { "changes": true, "repeat": "once" },
-    "channel.setDefaults": { "changes": true, "repeat": "once" },
-    "channel.setHome": { "changes": true, "repeat": "safe", "guard": "expectedVersion" },
-    "channel.folderPack": { "changes": true, "repeat": "once" },
-    "channel.folderRead": { "changes": false, "repeat": "safe" },
-    "channel.icon": { "changes": false, "repeat": "safe" },
-    "channel.folderSeed": { "changes": true, "repeat": "once" },
-    "replyStyle.read": { "changes": false, "repeat": "safe" },
-    "replyStyle.set": { "changes": true, "repeat": "once" },
+    "owner.choices": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "owner.people": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "channel.list": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "channel.setCoordinator": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "channel.setDefaults": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "channel.setHome": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "expectedVersion"
+    },
+    "channel.folderPack": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "channel.folderRead": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "channel.icon": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "channel.folderSeed": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "replyStyle.read": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "replyStyle.set": {
+      "changes": true,
+      "repeat": "once"
+    },
     "conversation.subscribeEvents": {
       "changes": false,
       "repeat": "safe",
       "answeredWithin": "passiveRead"
     },
-    "conversation.readEarlier": { "changes": false, "repeat": "safe" },
-    "conversation.whoami": { "changes": false, "repeat": "safe" },
-    "conversation.readTranscript": { "changes": false, "repeat": "safe" },
-    "conversation.searchTranscript": { "changes": false, "repeat": "safe" },
-    "conversation.readAttachment": { "changes": false, "repeat": "safe" },
+    "conversation.readEarlier": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "conversation.whoami": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "conversation.readTranscript": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "conversation.searchTranscript": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "conversation.readAttachment": {
+      "changes": false,
+      "repeat": "safe"
+    },
     "conversation.peek": {
       "changes": false,
       "repeat": "safe",
       "answeredWithin": "passiveRead"
     },
-    "conversation.setModel": { "changes": true, "repeat": "once" },
-    "conversation.switchAgent": { "changes": true, "repeat": "once" },
-    "conversation.startFresh": { "changes": true, "repeat": "once" },
-    "conversation.fork": { "changes": true, "repeat": "once" },
-    "vault.status": { "changes": false, "repeat": "safe" },
-    "vault.setup": { "changes": true, "repeat": "once" },
-    "vault.unlock": { "changes": true, "repeat": "once" },
-    "vault.changePassphrase": { "changes": true, "repeat": "once" },
-    "vault.makeRecoveryCode": { "changes": true, "repeat": "once" },
-    "vault.confirmRecoveryCode": { "changes": true, "repeat": "once" },
-    "vault.unlockWithRecoveryCode": { "changes": true, "repeat": "once" },
-    "vault.lock": { "changes": true, "repeat": "once" },
-    "boat.status": { "changes": false, "repeat": "safe" },
-    "boat.save": { "changes": true, "repeat": "once" },
-    "boat.signIn": { "changes": true, "repeat": "once" },
-    "boat.cancelSignIn": { "changes": true, "repeat": "once" },
-    "boat.disconnect": { "changes": true, "repeat": "once" },
-    "agent37.status": { "changes": false, "repeat": "safe" },
-    "agent37.save": { "changes": true, "repeat": "once" },
-    "agent37.disconnect": { "changes": true, "repeat": "once" },
-    "cloud.read": { "changes": false, "repeat": "safe" },
-    "cloud.choose": { "changes": true, "repeat": "once" },
-    "preview.open": { "changes": true, "repeat": "once" },
-    "cloud.aws.profiles": { "changes": false, "repeat": "safe" },
-    "cloud.aws.begin": { "changes": true, "repeat": "once" },
-    "cloud.aws.read": { "changes": false, "repeat": "safe" },
-    "cloud.aws.plan": { "changes": true, "repeat": "once" },
-    "cloud.aws.back": { "changes": true, "repeat": "once" },
-    "cloud.aws.approve": { "changes": true, "repeat": "once" },
-    "cloud.aws.remove": { "changes": true, "repeat": "once" },
-    "cloud.aws.again": { "changes": true, "repeat": "once" },
-    "cloud.aws.close": { "changes": true, "repeat": "once" },
-    "cloud.aws.gateway": { "changes": false, "repeat": "safe" },
-    "cloud.boxes.list": { "changes": false, "repeat": "safe" },
-    "cloud.boxes.create": { "changes": true, "repeat": "once", "answeredWithin": 240 },
-    "cloud.boxes.ensure": { "changes": true, "repeat": "once", "answeredWithin": 240 },
-    "cloud.boxes.wake": { "changes": true, "repeat": "once", "answeredWithin": 150 },
-    "cloud.boxes.sleep": { "changes": true, "repeat": "once", "answeredWithin": 60 },
-    "cloud.boxes.rename": { "changes": true, "repeat": "once" },
-    "cloud.boxes.delete": { "changes": true, "repeat": "once", "answeredWithin": 60 },
+    "conversation.setModel": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "conversation.switchAgent": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "conversation.startFresh": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "conversation.fork": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "vault.status": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "vault.setup": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "vault.unlock": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "vault.changePassphrase": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "vault.makeRecoveryCode": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "vault.confirmRecoveryCode": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "vault.unlockWithRecoveryCode": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "vault.lock": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "boat.status": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "boat.save": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "boat.signIn": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "boat.cancelSignIn": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "boat.disconnect": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "agent37.status": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "agent37.save": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "agent37.disconnect": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "cloud.read": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "cloud.choose": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "preview.open": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "cloud.aws.profiles": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "cloud.aws.begin": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "cloud.aws.read": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "cloud.aws.plan": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "cloud.aws.back": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "cloud.aws.approve": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "cloud.aws.remove": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "cloud.aws.again": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "cloud.aws.close": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "cloud.aws.gateway": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "cloud.boxes.list": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "cloud.boxes.create": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 240
+    },
+    "cloud.boxes.ensure": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 240
+    },
+    "cloud.boxes.wake": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150
+    },
+    "cloud.boxes.sleep": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 60
+    },
+    "cloud.boxes.rename": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "cloud.boxes.delete": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 60
+    },
     "cloud.boxes.remove": {
       "changes": true,
       "repeat": "safe",
@@ -896,70 +1714,277 @@
         "cloud_box_storage_unavailable"
       ]
     },
-    "conversation.webhook.cursor": { "changes": true, "repeat": "once" },
     "conversation.webhook.cursor": {
       "changes": true,
       "repeat": "once",
-      "answeredWithin": { "limit": "passiveRead", "with": ["includeSourceHead"] }
+      "answeredWithin": {
+        "limit": "passiveRead",
+        "with": ["includeSourceHead"]
+      }
     },
     "conversation.webhook.reset": {
       "changes": true,
       "repeat": "once",
       "requestIdOf": "the frozen capture that conversation.webhook.cursor answered with"
     },
-    "conversation.resetSandbox": { "changes": true, "repeat": "once" },
-    "voice.status": { "changes": false, "repeat": "safe" },
-    "voice.saveKey": { "changes": true, "repeat": "once" },
-    "voice.forgetKey": { "changes": true, "repeat": "once" },
-    "voice.startCall": { "changes": true, "repeat": "once" },
-    "voice.read": { "changes": false, "repeat": "safe" },
-    "voice.renewCall": { "changes": true, "repeat": "once" },
-    "voice.endCall": { "changes": true, "repeat": "safe", "ends": "grantId" },
-    "terminal.open": { "changes": true, "repeat": "once" },
-    "terminal.list": { "changes": false, "repeat": "safe" },
-    "terminal.attach": { "changes": true, "repeat": "once" },
-    "terminal.focus": { "changes": true, "repeat": "once" },
-    "terminal.fit": { "changes": true, "repeat": "once" },
-    "terminal.detach": { "changes": true, "repeat": "once" },
-    "terminal.input": { "changes": true, "repeat": "once" },
-    "terminal.history": { "changes": false, "repeat": "safe" },
+    "conversation.resetSandbox": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "voice.status": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "voice.saveKey": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "voice.forgetKey": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "voice.startCall": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "voice.read": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "voice.renewCall": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "voice.endCall": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "grantId"
+    },
+    "terminal.open": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "terminal.list": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "terminal.attach": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "terminal.focus": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "terminal.fit": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "terminal.detach": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "terminal.input": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "terminal.history": {
+      "changes": false,
+      "repeat": "safe"
+    },
     "terminal.read": {
       "changes": false,
       "repeat": "safe",
       "errors": ["terminal_unavailable", "terminal_not_found", "terminal_limit"]
     },
-    "terminal.close": { "changes": true, "repeat": "safe", "ends": "terminalId" },
-    "terminal.rename": { "changes": true, "repeat": "once" },
-    "terminal.resumeSettings": { "changes": false, "repeat": "safe" },
-    "terminal.setResumeSettings": { "changes": true, "repeat": "once" },
-    "terminal.forgetSaved": { "changes": true, "repeat": "once" },
-    "issue.create": { "changes": true, "repeat": "once" },
-    "issue.list": { "changes": false, "repeat": "safe" },
-    "issue.read": { "changes": false, "repeat": "safe" },
-    "issue.slot": { "changes": true, "repeat": "once" },
-    "issue.slotCall": { "changes": true, "repeat": "once" },
-    "issue.slotClose": { "changes": true, "repeat": "safe", "ends": "page" },
-    "issue.readText": { "changes": false, "repeat": "safe" },
-    "issue.update": { "changes": true, "repeat": "safe", "guard": "version" },
-    "issue.setStatus": { "changes": true, "repeat": "safe", "guard": "version" },
-    "issue.handOff": { "changes": true, "repeat": "once" },
-    "issue.setHelper": { "changes": true, "repeat": "safe", "guard": "version" },
-    "issue.comment": { "changes": true, "repeat": "once" },
-    "issue.linkExternal": { "changes": true, "repeat": "safe", "guard": "version" },
-    "changes.read": { "changes": false, "repeat": "safe" },
-    "changes.file": { "changes": false, "repeat": "safe" },
-    "changes.guide.read": { "changes": false, "repeat": "safe" },
-    "changes.guide.set": { "changes": true, "repeat": "once" },
-    "issue.readSource": { "changes": false, "repeat": "safe" },
-    "issue.setSource": { "changes": true, "repeat": "once" },
-    "issue.sync": { "changes": true, "repeat": "once" },
-    "issue.readGithub": { "changes": false, "repeat": "safe" },
+    "terminal.close": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "terminalId"
+    },
+    "terminal.rename": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "terminal.resumeSettings": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "terminal.setResumeSettings": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "terminal.forgetSaved": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "issue.create": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "issue.list": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "issue.read": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "issue.slot": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "issue.slotCall": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "issue.slotClose": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "page"
+    },
+    "issue.readText": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["issue_not_found", "issue_not_permitted", "issues_unavailable"]
+    },
+    "issue.update": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "version",
+      "errors": [
+        "issue_not_found",
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_stale",
+        "issue_unchanged",
+        "issue_mirror_field",
+        "issue_own_parent",
+        "issue_parent_cycle",
+        "issue_parent_too_deep",
+        "issue_parent_other_project",
+        "issue_project_external"
+      ]
+    },
+    "issue.setStatus": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "version",
+      "errors": [
+        "issue_not_found",
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_stale",
+        "issue_status_move"
+      ]
+    },
+    "issue.handOff": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": {
+        "limit": "workspaceStart",
+        "with": ["startLead"]
+      },
+      "errors": [
+        "issue_not_found",
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_stale",
+        "issue_closed",
+        "issue_already_there",
+        "issue_not_there",
+        "issue_thread_not_found",
+        "issue_thread_not_started"
+      ]
+    },
+    "issue.setHelper": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "version",
+      "errors": [
+        "issue_not_found",
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_stale",
+        "issue_closed",
+        "issue_already_there",
+        "issue_not_there",
+        "issue_too_many_helpers",
+        "issue_thread_not_found"
+      ]
+    },
+    "issue.comment": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["issue_not_found", "issue_not_permitted", "issues_unavailable"]
+    },
+    "issue.linkExternal": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "version",
+      "errors": [
+        "issue_not_found",
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_stale",
+        "issue_already_there",
+        "issue_not_there",
+        "issue_too_many_links",
+        "issue_mirror_field"
+      ]
+    },
+    "changes.read": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "changes.file": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "changes.guide.read": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "changes.guide.set": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "issue.readSource": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "issue.setSource": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "issue.sync": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "issue.readGithub": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 120,
+      "errors": [
+        "issue_not_found",
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_source_not_connected",
+        "issue_source_unauthorized",
+        "issue_source_unreachable",
+        "issue_source_rate_limited"
+      ]
+    },
     "issue.follow": {
       "changes": false,
       "repeat": "safe",
       "errors": ["follow_limit_reached", "issue_not_permitted"]
     },
-    "issue.children": { "changes": false, "repeat": "safe" },
+    "issue.children": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["issue_not_found", "issue_not_permitted", "issues_unavailable"]
+    },
     "share.grant": {
       "changes": true,
       "repeat": "once",
@@ -996,7 +2021,11 @@
       "repeat": "safe",
       "errors": ["share_store_unavailable"]
     },
-    "org.keys": { "changes": false, "repeat": "safe", "errors": [] },
+    "org.keys": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
     "org.attestGateway": {
       "changes": true,
       "repeat": "once",
@@ -1335,14 +2364,42 @@
         "view_too_old"
       ]
     },
-    "budget.list": { "changes": false, "repeat": "safe" },
-    "budget.set": { "changes": true, "repeat": "safe", "guard": "revision" },
-    "budget.remove": { "changes": true, "repeat": "safe", "guard": "revision" },
-    "modelUsage.list": { "changes": false, "repeat": "safe" },
-    "usage.summary": { "changes": false, "repeat": "safe" },
-    "modelAccount.get": { "changes": false, "repeat": "safe" },
-    "modelAccount.setKey": { "changes": true, "repeat": "safe", "guard": "revision" },
-    "modelAccount.clearKey": { "changes": true, "repeat": "safe", "guard": "revision" },
+    "budget.list": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "budget.set": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "revision"
+    },
+    "budget.remove": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "revision"
+    },
+    "modelUsage.list": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "usage.summary": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "modelAccount.get": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "modelAccount.setKey": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "revision"
+    },
+    "modelAccount.clearKey": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "revision"
+    },
     "profile.list": {
       "changes": false,
       "repeat": "safe",
@@ -1426,7 +2483,10 @@
         "connector_forbidden"
       ]
     },
-    "conversation.setProfile": { "changes": true, "repeat": "once" },
+    "conversation.setProfile": {
+      "changes": true,
+      "repeat": "once"
+    },
     "connector.authorize": {
       "changes": true,
       "repeat": "once",
@@ -1468,35 +2528,121 @@
         "github_app_unavailable"
       ]
     },
-    "nessaCloud.status": { "changes": false, "repeat": "safe" },
-    "nessaCloud.signIn": { "changes": true, "repeat": "once" },
-    "nessaCloud.cancelSignIn": { "changes": true, "repeat": "once" },
-    "nessaCloud.disconnect": { "changes": true, "repeat": "once" },
-    "nessaCloudHooks.list": { "changes": false, "repeat": "safe" },
-    "nessaCloudHooks.create": { "changes": true, "repeat": "once" },
-    "nessaCloudHooks.revoke": { "changes": true, "repeat": "safe", "ends": "hookId" },
-    "nessaCloudHooks.setSigningSecret": { "changes": true, "repeat": "once" },
-    "nessaCloudHooks.deadLetters": { "changes": false, "repeat": "safe" },
-    "nessaCloudHooks.dismissDeadLetter": { "changes": true, "repeat": "once" },
+    "nessaCloud.status": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "nessaCloud.signIn": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "nessaCloud.cancelSignIn": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "nessaCloud.disconnect": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "nessaCloudHooks.list": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "nessaCloudHooks.create": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "nessaCloudHooks.revoke": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "hookId"
+    },
+    "nessaCloudHooks.setSigningSecret": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "nessaCloudHooks.deadLetters": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "nessaCloudHooks.dismissDeadLetter": {
+      "changes": true,
+      "repeat": "once"
+    },
     "artifact.create": {
       "changes": true,
       "repeat": "remembered",
       "proofs": [
         "crates/nessa-conversation/tests/conversation/artifact_library/places.rs::spec_folder_009_a_new_artifact_needs_no_chat_and_is_made_once"
+      ],
+      "errors": [
+        "artifact_not_found",
+        "folder_not_found",
+        "project_not_found",
+        "different_owner",
+        "artifact_storage_full",
+        "request_conflict",
+        "library_storage_unavailable"
       ]
     },
-    "artifact.rename": { "changes": true, "repeat": "once" },
+    "artifact.rename": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "artifact_not_found",
+        "stale_change",
+        "type_changed",
+        "request_conflict",
+        "library_storage_unavailable"
+      ]
+    },
     "artifact.move": {
       "changes": true,
       "repeat": "remembered",
       "proofs": [
         "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_a_request_sent_again_gets_its_first_answer"
+      ],
+      "errors": [
+        "artifact_not_found",
+        "folder_not_found",
+        "project_not_found",
+        "different_owner",
+        "request_conflict",
+        "library_storage_unavailable"
       ]
     },
-    "artifact.delete": { "changes": true, "repeat": "safe", "ends": "artifactId" },
-    "artifact.chats": { "changes": false, "repeat": "safe" },
-    "artifact.link": { "changes": true, "repeat": "once" },
-    "artifact.unlink": { "changes": true, "repeat": "once" },
+    "artifact.delete": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "artifactId",
+      "errors": ["artifact_not_found", "library_storage_unavailable"]
+    },
+    "artifact.chats": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["artifact_not_found", "library_storage_unavailable"]
+    },
+    "artifact.link": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "artifact_not_found",
+        "conversation_not_found",
+        "links_full",
+        "request_conflict",
+        "library_storage_unavailable"
+      ]
+    },
+    "artifact.unlink": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "artifact_not_found",
+        "conversation_not_found",
+        "request_conflict",
+        "library_storage_unavailable"
+      ]
+    },
     "artifact.follow": {
       "changes": false,
       "repeat": "safe",
@@ -1557,20 +2703,62 @@
       "ends": "folderId",
       "errors": ["folder_not_found", "request_conflict", "library_storage_unavailable"]
     },
-    "doc.join": { "changes": true, "repeat": "once" },
-    "doc.keep": { "changes": true, "repeat": "once" },
-    "doc.personKey": { "changes": true, "repeat": "once" },
-    "doc.part": { "changes": false, "repeat": "safe" },
-    "doc.change": { "changes": true, "repeat": "once" },
-    "doc.presence": { "changes": true, "repeat": "once" },
-    "doc.done": { "changes": true, "repeat": "once" },
-    "doc.leave": { "changes": true, "repeat": "once" },
-    "page.list": { "changes": false, "repeat": "safe" },
-    "page.find": { "changes": false, "repeat": "safe" },
-    "page.read": { "changes": false, "repeat": "safe" },
-    "page.releases": { "changes": false, "repeat": "safe" },
-    "page.saves": { "changes": false, "repeat": "safe" },
-    "page.visits": { "changes": false, "repeat": "safe" },
+    "doc.join": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "doc.keep": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "doc.personKey": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "doc.part": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "doc.change": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "doc.presence": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "doc.done": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "doc.leave": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "page.list": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "page.find": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "page.read": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "page.releases": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "page.saves": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "page.visits": {
+      "changes": false,
+      "repeat": "safe"
+    },
     "page.publish": {
       "changes": true,
       "repeat": "remembered",
@@ -1579,25 +2767,86 @@
       ],
       "answeredWithin": 120
     },
-    "page.restore": { "changes": true, "repeat": "once" },
-    "page.restoreSave": { "changes": true, "repeat": "once" },
-    "page.setAccess": { "changes": true, "repeat": "once", "answeredWithin": 120 },
-    "page.replaceLink": { "changes": true, "repeat": "once" },
-    "page.setOptions": { "changes": true, "repeat": "once" },
-    "page.setLive": { "changes": true, "repeat": "once" },
-    "page.setServerUnlock": { "changes": true, "repeat": "once" },
-    "page.takeDown": { "changes": true, "repeat": "once" },
-    "page.delete": { "changes": true, "repeat": "once" },
-    "page.invite": { "changes": true, "repeat": "once" },
-    "page.setRole": { "changes": true, "repeat": "once" },
-    "page.removePerson": { "changes": true, "repeat": "once" },
-    "page.publishDraft": { "changes": true, "repeat": "once", "answeredWithin": 120 },
-    "page.closeDraft": { "changes": true, "repeat": "once" },
-    "page.people": { "changes": false, "repeat": "safe" },
-    "page.copy": { "changes": true, "repeat": "once", "answeredWithin": 120 },
-    "page.checkOut": { "changes": true, "repeat": "once", "answeredWithin": 120 },
-    "page.standing": { "changes": false, "repeat": "safe" },
-    "copies.status": { "changes": false, "repeat": "safe" },
+    "page.restore": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "page.restoreSave": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "page.setAccess": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 120
+    },
+    "page.replaceLink": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "page.setOptions": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "page.setLive": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "page.setServerUnlock": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "page.takeDown": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "page.delete": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "page.invite": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "page.setRole": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "page.removePerson": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "page.publishDraft": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 120
+    },
+    "page.closeDraft": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "page.people": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "page.copy": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 120
+    },
+    "page.checkOut": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 120
+    },
+    "page.standing": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "copies.status": {
+      "changes": false,
+      "repeat": "safe"
+    },
     "copies.set": {
       "changes": true,
       "repeat": "remembered",
@@ -1605,50 +2854,170 @@
         "crates/nessa-copies/tests/copies/changes.rs::the_same_request_gives_the_same_answer_and_a_reused_one_is_refused"
       ]
     },
-    "copies.setArtifact": { "changes": true, "repeat": "once" },
-    "copies.computers": { "changes": false, "repeat": "safe" },
-    "copies.list": { "changes": false, "repeat": "safe" },
-    "copies.find": { "changes": false, "repeat": "safe" },
-    "copies.read": { "changes": false, "repeat": "safe" },
-    "accountKey.status": { "changes": false, "repeat": "safe" },
-    "accountKey.create": { "changes": true, "repeat": "once" },
-    "accountKey.requestApproval": { "changes": true, "repeat": "once" },
-    "accountKey.confirmRequest": { "changes": true, "repeat": "once" },
-    "accountKey.cancelRequest": { "changes": true, "repeat": "once" },
-    "accountKey.approvals": { "changes": false, "repeat": "safe" },
-    "accountKey.approve": { "changes": true, "repeat": "once" },
-    "accountKey.deny": { "changes": true, "repeat": "once" },
-    "accountKey.recover": { "changes": true, "repeat": "once" },
-    "accountKey.devices": { "changes": false, "repeat": "safe" },
-    "accountKey.removeDevice": { "changes": true, "repeat": "once" },
-    "accountKey.signOutDevice": { "changes": true, "repeat": "once" },
-    "accountKey.replaceCode": { "changes": true, "repeat": "once" },
-    "accountKey.acceptReplaced": { "changes": true, "repeat": "once" },
-    "accountKey.setServerAccess": { "changes": true, "repeat": "once" },
-    "accountKey.unlocks": { "changes": false, "repeat": "safe" },
-    "nessaCloud.usage": { "changes": false, "repeat": "safe" },
-    "workspace.read": { "changes": false, "repeat": "safe" },
-    "compute.accounts": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
+    "copies.setArtifact": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "copies.computers": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "copies.list": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "copies.find": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "copies.read": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "accountKey.status": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "accountKey.create": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "accountKey.requestApproval": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "accountKey.confirmRequest": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "accountKey.cancelRequest": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "accountKey.approvals": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "accountKey.approve": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "accountKey.deny": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "accountKey.recover": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "accountKey.devices": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "accountKey.removeDevice": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "accountKey.signOutDevice": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "accountKey.replaceCode": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "accountKey.acceptReplaced": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "accountKey.setServerAccess": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "accountKey.unlocks": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "nessaCloud.usage": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "workspace.read": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "compute.accounts": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 150
+    },
     "compute.prices": {
       "changes": false,
       "repeat": "safe",
       "errors": ["compute_not_configured"]
     },
-    "compute.offers": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
-    "compute.groups": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
-    "compute.group": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
-    "compute.addresses": { "changes": false, "repeat": "safe", "answeredWithin": 2700 },
-    "compute.readJob": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
-    "compute.connect": { "changes": true, "repeat": "once", "answeredWithin": 150 },
-    "compute.disconnect": { "changes": true, "repeat": "once", "answeredWithin": 150 },
-    "compute.start": { "changes": true, "repeat": "once", "answeredWithin": 2700 },
-    "compute.stop": { "changes": true, "repeat": "once", "answeredWithin": 150 },
+    "compute.offers": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 150
+    },
+    "compute.groups": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 150
+    },
+    "compute.group": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 150
+    },
+    "compute.addresses": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 2700
+    },
+    "compute.readJob": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 150
+    },
+    "compute.connect": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150
+    },
+    "compute.disconnect": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150
+    },
+    "compute.start": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 2700
+    },
+    "compute.stop": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150
+    },
     "compute.run": {
       "changes": true,
       "repeat": "once",
-      "answeredWithin": { "limit": 150, "plus": "seconds" }
+      "answeredWithin": {
+        "limit": 150,
+        "plus": "seconds"
+      }
     },
-    "compute.startJob": { "changes": true, "repeat": "once", "answeredWithin": 150 },
-    "compute.stopJob": { "changes": true, "repeat": "once", "answeredWithin": 150 }
+    "compute.startJob": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150
+    },
+    "compute.stopJob": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 150
+    }
   }
 }

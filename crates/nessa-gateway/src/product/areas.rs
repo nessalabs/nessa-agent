@@ -165,6 +165,38 @@ answered_by_areas! {
     RecordRead
     RecordWrite
     RecordDelete
+    ArtifactSave
+    McpCallTool
+    McpReadResource
+    McpSendMessage
+    McpUpdateModelContext
+    McpReleaseApp
+    ArtifactGet
+    ArtifactVersions
+    ArtifactComments
+    ArtifactReplies
+    ArtifactComment
+    ArtifactReply
+    ArtifactResolve
+    ArtifactRevise
+    ArtifactLibrary
+    ArtifactOpened
+    ArtifactChats
+    ArtifactCreate
+    ArtifactRename
+    ArtifactMove
+    ArtifactDelete
+    ArtifactLink
+    ArtifactUnlink
+    IssueReadText
+    IssueChildren
+    IssueReadGithub
+    IssueUpdate
+    IssueSetStatus
+    IssueHandOff
+    IssueSetHelper
+    IssueComment
+    IssueLinkExternal
 }
 
 pub(super) use answered_by_an_area;

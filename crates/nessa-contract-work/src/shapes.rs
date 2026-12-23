@@ -1,8 +1,9 @@
 #![allow(clippy::enum_variant_names)]
 use nessa_product_values::shapes::{
-    ArtifactActor, ArtifactActorKind, ArtifactCommentId, ArtifactFolderId, ArtifactId,
-    ArtifactKind, ArtifactPlace, ArtifactVersion, ConversationArtifact, FollowId, FollowPlace,
-    IssueSource, IssueSourceView, ListCursor, ReferenceKind, WorkOwner,
+    ArtifactActorKind, ArtifactAnchor, ArtifactComment, ArtifactCommentCursor, ArtifactCommentId,
+    ArtifactCommentReply, ArtifactFolderId, ArtifactId, ArtifactKind, ArtifactPlace,
+    ArtifactVersion, ConversationArtifact, FollowId, FollowPlace, IssueSource, IssueSourceView,
+    ListCursor, ReferenceKind, WorkOwner,
 };
 use serde::{Deserialize, Serialize};
 
@@ -207,40 +208,6 @@ pub struct ArtifactSaveResult {
     pub artifact_id: ArtifactId,
     pub version: ArtifactVersion,
 }
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactAnchor {
-    pub quote: String,
-    pub prefix: String,
-    pub suffix: String,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactCommentReply {
-    pub reply_id: ArtifactCommentId,
-    pub author: ArtifactActor,
-    pub text: String,
-    pub created_at: u64,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactComment {
-    pub comment_id: ArtifactCommentId,
-    pub artifact_id: ArtifactId,
-    pub version: ArtifactVersion,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub anchor: Option<ArtifactAnchor>,
-    pub outdated: bool,
-    pub author: ArtifactActor,
-    pub text: String,
-    pub created_at: u64,
-    pub replies: Vec<ArtifactCommentReply>,
-    pub reply_count: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub earlier: Option<ArtifactCommentCursor>,
-    pub resolved: bool,
-}
-pub type ArtifactCommentCursor = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactCommentsParams {
@@ -453,12 +420,6 @@ pub struct McpReadResourceResult {
     pub domain: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prefers_border: Option<bool>,
-}
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct McpRemoteErrorDetails {
-    pub code: i64,
-    pub message: String,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum McpServerKind {
@@ -2458,20 +2419,44 @@ pub struct IssueReadResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueUpdateParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub title: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub description: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub priority: Option<IssuePriority>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub labels: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub parent: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub parent: Option<Option<String>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2481,7 +2466,11 @@ pub struct IssueUpdateResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSetStatusParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
@@ -2495,13 +2484,25 @@ pub struct IssueSetStatusResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueHandOffParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub thread_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub thread_id: Option<Option<String>>,
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub start_lead: Option<IssueStartLead>,
 }
 #[derive(Deserialize, Serialize)]
@@ -2512,7 +2513,11 @@ pub struct IssueHandOffResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSetHelperParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
@@ -2610,11 +2615,19 @@ pub struct IssueSlotCallResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueCommentParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub body: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub intent: Option<IssueIntent>,
 }
 #[derive(Deserialize, Serialize)]
@@ -2627,7 +2640,11 @@ pub struct IssueCommentResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueLinkExternalParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
@@ -2754,7 +2771,11 @@ pub struct IssueEntryAck {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueReadTextParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2826,7 +2847,11 @@ pub struct IssueChildrenCursor {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueChildrenParams {
     pub issue: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<IssueChildrenCursor>,
@@ -2868,7 +2893,11 @@ impl IssueGithubRefresh {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueReadGithubParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub refresh: IssueGithubRefresh,
@@ -2928,9 +2957,57 @@ pub struct IssueStartLead {
     pub model: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ArtifactErrorCode {
+    #[serde(rename = "artifact_not_found")]
+    ArtifactNotFound,
+    #[serde(rename = "conversation_not_found")]
+    ConversationNotFound,
+    #[serde(rename = "capabilities_refused")]
+    CapabilitiesRefused,
+    #[serde(rename = "comment_target_gone")]
+    CommentTargetGone,
+    #[serde(rename = "quota")]
+    Quota,
+    #[serde(rename = "rate_limited")]
+    RateLimited,
+    #[serde(rename = "idempotency_conflict")]
+    IdempotencyConflict,
+    #[serde(rename = "stale_version")]
+    StaleVersion,
+    #[serde(rename = "replace_required")]
+    ReplaceRequired,
+    #[serde(rename = "not_a_document")]
+    NotADocument,
+    #[serde(rename = "version_cap")]
+    VersionCap,
+    #[serde(rename = "attachment_not_found")]
+    AttachmentNotFound,
+}
+impl ArtifactErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::CommentTargetGone => "comment_target_gone",
+            Self::Quota => "quota",
+            Self::RateLimited => "rate_limited",
+            Self::IdempotencyConflict => "idempotency_conflict",
+            Self::StaleVersion => "stale_version",
+            Self::ReplaceRequired => "replace_required",
+            Self::NotADocument => "not_a_document",
+            Self::VersionCap => "version_cap",
+            Self::AttachmentNotFound => "attachment_not_found",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for ArtifactErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum LibraryErrorCode {
-    #[serde(rename = "not_available_yet")]
-    NotAvailableYet,
     #[serde(rename = "invalid_request")]
     InvalidRequest,
     #[serde(rename = "artifact_not_found")]
@@ -2955,25 +3032,14 @@ pub enum LibraryErrorCode {
     ArtifactStorageFull,
     #[serde(rename = "links_full")]
     LinksFull,
-    #[serde(rename = "subscription_capacity")]
-    SubscriptionCapacity,
-    #[serde(rename = "subscription_duplicate")]
-    SubscriptionDuplicate,
-    #[serde(rename = "unknown_subscription")]
-    UnknownSubscription,
     #[serde(rename = "request_conflict")]
     RequestConflict,
-    #[serde(rename = "attachment_cleanup_unavailable")]
-    AttachmentCleanupUnavailable,
     #[serde(rename = "library_storage_unavailable")]
     LibraryStorageUnavailable,
-    #[serde(rename = "library_audit_unavailable")]
-    LibraryAuditUnavailable,
 }
 impl LibraryErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::NotAvailableYet => "not_available_yet",
             Self::InvalidRequest => "invalid_request",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::FolderNotFound => "folder_not_found",
@@ -2986,13 +3052,8 @@ impl LibraryErrorCode {
             Self::LibraryLimitReached => "library_limit_reached",
             Self::ArtifactStorageFull => "artifact_storage_full",
             Self::LinksFull => "links_full",
-            Self::SubscriptionCapacity => "subscription_capacity",
-            Self::SubscriptionDuplicate => "subscription_duplicate",
-            Self::UnknownSubscription => "unknown_subscription",
             Self::RequestConflict => "request_conflict",
-            Self::AttachmentCleanupUnavailable => "attachment_cleanup_unavailable",
             Self::LibraryStorageUnavailable => "library_storage_unavailable",
-            Self::LibraryAuditUnavailable => "library_audit_unavailable",
         }
     }
 }

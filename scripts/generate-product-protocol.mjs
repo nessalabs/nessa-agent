@@ -425,6 +425,10 @@ for (const field of ["maxPayloadBytes", "maxRecordBytes"]) {
 }
 const snake = (name) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
 validateRefusedNulls(schema.$defs)
+function optionalRust(node) {
+  const rust = type(node, true)
+  return `Option<${node["x-keeps-null"] ? rust : rust.replace(/^Option<(.*)>$/, "$1")}>`
+}
 function type(node, rust) {
   // A pairing byte array is the owner's fixed width, so serde refuses any other length.
   if (Object.hasOwn(node, "x-pairing-byte-array"))
@@ -544,7 +548,7 @@ for (const [name, def] of Object.entries(schema.$defs)) {
     const optional = !def.required.includes(field)
     ts += doc(node.description)
     ts += `  ${field}${optional ? "?" : ""}: ${type(node, false)}\n`
-    rust += `${optional ? `#[serde(default, ${node["x-refuses-null"] ? 'deserialize_with = "PRESENT", ' : ""}skip_serializing_if = "Option::is_none")]\n` : Array.isArray(node.type) || nullableReference(node) ? '#[serde(deserialize_with = "Option::deserialize")]\n' : ""}pub ${rustField(field)}: ${optional ? `Option<${type(node, true).replace(/^Option<(.*)>$/, "$1")}>` : type(node, true)},\n`
+    rust += `${optional ? `#[serde(default, ${node["x-refuses-null"] || node["x-keeps-null"] ? 'deserialize_with = "PRESENT", ' : ""}skip_serializing_if = "Option::is_none")]\n` : Array.isArray(node.type) || nullableReference(node) ? '#[serde(deserialize_with = "Option::deserialize")]\n' : ""}pub ${rustField(field)}: ${optional ? optionalRust(node) : type(node, true)},\n`
   }
   ts += "}\n"
   rustPieces.shape(name, `${rust}}\n`)

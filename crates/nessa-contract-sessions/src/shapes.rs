@@ -1,9 +1,9 @@
 #![allow(clippy::enum_variant_names)]
 use nessa_product_values::shapes::{
     ApprovalMode, ApprovalModeChoice, ArtifactCommentId, ArtifactId, ArtifactVersion, BudgetPeriod,
-    CloudPageId, ConversationArtifact, ConversationQuestionEntry, ConversationSummary,
-    ConversationViewCursor, IssueSource, IssueSourceView, NativeHooksChoice, OwnerAsk, PageAccess,
-    PageKind, RecordScope, WorkOwner,
+    CloudPageId, ConversationAgentExit, ConversationArtifact, ConversationQuestionEntry,
+    ConversationSummary, ConversationViewCursor, IssueSource, IssueSourceView, NativeHooksChoice,
+    OwnerAsk, PageAccess, PageKind, RecordScope, WorkOwner,
 };
 use serde::{Deserialize, Serialize};
 
@@ -128,14 +128,6 @@ pub struct ConversationStartupFailure {
     pub message: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit: Option<ConversationAgentExit>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationAgentExit {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub code: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub signal: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

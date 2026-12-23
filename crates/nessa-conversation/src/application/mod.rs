@@ -304,7 +304,7 @@ pub use mcp_apps::{
 };
 pub use passive_read::access_refusal;
 pub use passive_read::{AdmitPassiveRead, PassiveRead, PassiveReadGrants, ReceiverAuthority};
-pub use refusal_causes::refusal_causes;
+pub use refusal_causes::{refusal_causes, trace_refusal_causes};
 pub use setup_steps::{Sending as SetupSending, SetupEnd, SetupOpening, SetupStep, SetupSteps};
 // Composed only by the Unix gateway (`composition/local_auth.rs`).
 pub use app_call_policy::{

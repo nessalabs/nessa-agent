@@ -5072,10 +5072,10 @@ dependencies = [
  "nessa-github",
  "nessa-github-access",
  "nessa-host-core",
- "nessa-https-archives",
  "nessa-images",
  "nessa-installed-apps",
  "nessa-issues",
+ "nessa-issues-wire",
  "nessa-keychain",
  "nessa-local-database",
  "nessa-local-storage",
@@ -5355,16 +5355,20 @@ dependencies = [
  "nessa-github",
  "nessa-github-access",
  "nessa-installed-apps",
+ "nessa-issues",
+ "nessa-issues-wire",
  "nessa-local-storage",
  "nessa-mcp-authorization",
  "nessa-product-codecs",
  "nessa-product-values",
  "nessa-protocol",
+ "nessa-session-view",
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
  "nessa-vault",
  "ring",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5534,6 +5538,19 @@ dependencies = [
 [[package]]
 name = "nessa-issues-core"
 version = "0.1.0"
+
+[[package]]
+name = "nessa-issues-wire"
+version = "0.1.0"
+dependencies = [
+ "nessa-auth",
+ "nessa-contract-work",
+ "nessa-issues",
+ "nessa-product-values",
+ "nessa-types",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "nessa-keychain"
@@ -5838,6 +5855,7 @@ dependencies = [
  "nessa-sync",
  "serde",
  "serde_json",
+ "uuid",
 ]
 
 [[package]]
@@ -6068,6 +6086,7 @@ dependencies = [
  "nessa-contract-machines",
  "nessa-contract-people",
  "nessa-contract-sessions",
+ "nessa-contract-work",
  "nessa-conversation",
  "nessa-conversation-local",
  "nessa-conversation-stores",
@@ -6096,6 +6115,7 @@ dependencies = [
  "nessa-images",
  "nessa-installed-apps",
  "nessa-issues",
+ "nessa-issues-wire",
  "nessa-keychain",
  "nessa-kms-aws",
  "nessa-lambda-client",

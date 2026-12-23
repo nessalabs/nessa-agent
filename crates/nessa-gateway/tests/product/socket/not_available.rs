@@ -222,7 +222,7 @@ async fn a_paired_device_cannot_reach_the_library_or_live_docs() {
         Arc::new(GrantedConversation(String::new())),
         conversation_support::access_policy(),
     );
-    let state = crate::product::library_door::tests::with_folders_area(state);
+    let state = crate::product::library_door::tests::with_library_areas(state);
     for (method, params) in library_and_docs().into_iter().chain(arranging()) {
         assert_eq!(
             answers(&state, &session, method, params).await,

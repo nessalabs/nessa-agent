@@ -24,6 +24,16 @@ export const methodErrorEnums = {
     "agents.setEnabled",
   ],
   AppRecordErrorCode: ["record."],
+  ArtifactErrorCode: [
+    "artifact.get",
+    "artifact.versions",
+    "artifact.comments",
+    "artifact.replies",
+    "artifact.comment",
+    "artifact.reply",
+    "artifact.resolve",
+    "artifact.revise",
+  ],
   AppsErrorCode: [
     "apps.starter",
     "apps.review",
@@ -67,6 +77,7 @@ export const methodErrorEnums = {
   CredentialErrorCode: ["credential.", "browser.loginCode"],
   CloudUsageErrorCode: ["nessaCloud.usage"],
   ConnectorErrorCode: ["connector.", "githubApp."],
+  ConversationErrorCode: ["artifact.save", "conversation.send", "mcp."],
   CopiesErrorCode: ["copies."],
   DirectoryErrorCode: ["directory.search", "directory.teams"],
   DocErrorCode: ["doc."],
@@ -106,6 +117,8 @@ export const methodErrorEnums = {
     "issue.readGithub",
   ],
   LibraryErrorCode: [
+    "artifact.library",
+    "artifact.opened",
     "artifact.create",
     "artifact.rename",
     "artifact.move",

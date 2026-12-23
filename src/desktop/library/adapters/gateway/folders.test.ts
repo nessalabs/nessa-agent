@@ -145,7 +145,7 @@ function scriptedGateway(count = 1) {
     asked.push({ method, params })
     if (weather.kind === "slow")
       await new Promise<void>((resolve) => void ports.after(1, resolve))
-    if (weather.kind === "absent") throw refusing("not_available_yet")
+    if (weather.kind === "absent") throw refusing("unknown_method")
     const answer = answers[method]
     const gave =
       "requestId" in params

@@ -206,6 +206,22 @@ no area sets up fails the test that composes a real server.
 - `record.*`: a write or a delete refused for its key, its value, a conflict, a full
   store or an app that is gone says that nothing happened. A person whose params can't
   be read is refused as `invalid_request` instead of `forbidden`.
+- `artifact.library`, `.opened`, `.chats`, `.create`, `.rename`, `.move`, `.delete`,
+  `.link` and `.unlink`: a gateway without chats, or without a store for artifacts,
+  refuses them as `unknown_method`. A change that was refused says that nothing
+  happened, and one whose end the store didn't tell says that it may have. Opening in a
+  chat that was deleted says `conversation_not_found`.
+- `artifact.get`, `.versions`, `.comments`, `.replies`, `.comment`, `.reply`, `.resolve`
+  and `.revise`: a gateway without chats, or without a store for artifacts, refuses them
+  as `unknown_method`, and a deleted chat is `conversation_not_found`. What the store
+  can't answer is `temporarily_unavailable`, also when it was an agent that did not start.
+- `issue.readText`, `.children`, `.readGithub`, `.update`, `.setStatus`, `.handOff`,
+  `.setHelper`, `.comment` and `.linkExternal`: params that can't be read are refused as
+  `invalid_request` before it is asked whose issues they are. A change whose save didn't
+  answer says that it may have happened, and so does a hand-off to a new thread when it
+  isn't known whether the thread was started. That thread is deleted, unless it does lead the issue.
+  `.readGithub` has two minutes, because it may ask GitHub many times, and a hand-off to a
+  new thread as long as starting a chat.
 - An installed app or a visitor gets the same treatment for a method that has moved: a
   deadline, an answer when the handler breaks, and `temporarily_unavailable` when the
   gateway is full. A visitor's answer that is too large to send is refused as

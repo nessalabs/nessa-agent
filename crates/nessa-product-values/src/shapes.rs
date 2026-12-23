@@ -178,6 +178,14 @@ pub struct SessionTermination {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_after_ms: Option<u64>,
 }
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationAgentExit {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signal: Option<u64>,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum NativeHooksChoice {
     #[serde(rename = "off")]
@@ -304,7 +312,41 @@ impl ArtifactKind {
         }
     }
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactAnchor {
+    pub quote: String,
+    pub prefix: String,
+    pub suffix: String,
+}
 pub type ArtifactCommentId = String;
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactCommentReply {
+    pub reply_id: ArtifactCommentId,
+    pub author: ArtifactActor,
+    pub text: String,
+    pub created_at: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactComment {
+    pub comment_id: ArtifactCommentId,
+    pub artifact_id: ArtifactId,
+    pub version: ArtifactVersion,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<ArtifactAnchor>,
+    pub outdated: bool,
+    pub author: ArtifactActor,
+    pub text: String,
+    pub created_at: u64,
+    pub replies: Vec<ArtifactCommentReply>,
+    pub reply_count: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<ArtifactCommentCursor>,
+    pub resolved: bool,
+}
+pub type ArtifactCommentCursor = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationQuestionEntry {
@@ -432,11 +474,22 @@ pub struct ConversationSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub questions: Option<Vec<ConversationQuestionEntry>>,
 }
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationCapabilitiesRefusedDetails {
+    pub policies: Vec<String>,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationMutationResult {
     pub request_id: String,
     pub applied: bool,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct McpRemoteErrorDetails {
+    pub code: i64,
+    pub message: String,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ReferenceKind {
@@ -760,6 +813,11 @@ impl ConversationErrorCode {
             Self::RuleQuestionNotAllowed => "rule_question_not_allowed",
             Self::AskNotReturned => "ask_not_returned",
         }
+    }
+}
+impl crate::ErrorCode for ConversationErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]

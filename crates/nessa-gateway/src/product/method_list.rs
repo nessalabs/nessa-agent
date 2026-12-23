@@ -5099,6 +5099,7 @@ impl ProductMethod {
             ProductMethod::ConversationDelete => {
                 within::<nessa_contract_sessions::methods::ConversationDelete>()
             }
+            ProductMethod::ArtifactSave => within::<nessa_contract_work::methods::ArtifactSave>(),
             ProductMethod::ConversationCatalogueHead => {
                 within::<nessa_contract_sessions::methods::ConversationCatalogueHead>()
             }
@@ -5187,6 +5188,10 @@ impl ProductMethod {
             }
             ProductMethod::ConversationWebhookCursor => {
                 within::<nessa_contract_sessions::methods::ConversationWebhookCursor>()
+            }
+            ProductMethod::IssueHandOff => within::<nessa_contract_work::methods::IssueHandOff>(),
+            ProductMethod::IssueReadGithub => {
+                within::<nessa_contract_work::methods::IssueReadGithub>()
             }
             ProductMethod::EnterpriseJoin => {
                 within::<nessa_contract_people::methods::EnterpriseJoin>()

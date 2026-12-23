@@ -15,6 +15,7 @@ nessa-contract-work = { path = "../nessa-contract-work" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-sync = { workspace = true }
+uuid = "1"
 base64 = "0.22"
 serde_json = "1"
 

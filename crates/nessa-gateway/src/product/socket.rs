@@ -1622,29 +1622,13 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ConversationSetModel
         | ProductMethod::ConversationSwitchAgent
         | ProductMethod::ConversationStartFresh
-        | ProductMethod::ConversationFork
-        | ProductMethod::ArtifactRevise => {
+        | ProductMethod::ConversationFork => {
             let client = places.client;
             Box::pin(async move {
                 super::conversation::dispatch_from(state, session, frame, initiation, client).await
             })
         }
-        ProductMethod::ArtifactGet
-        | ProductMethod::ArtifactVersions
-        | ProductMethod::ArtifactComments
-        | ProductMethod::ArtifactReplies
-        | ProductMethod::ArtifactComment
-        | ProductMethod::ArtifactReply
-        | ProductMethod::ArtifactResolve => {
-            let client = places.client;
-            Box::pin(async move {
-                if super::artifacts::names_no_chat(&frame) {
-                    return super::artifacts::dispatch_without_chat(state, session, frame).await;
-                }
-                super::conversation::dispatch_from(state, session, frame, initiation, client).await
-            })
-        }
-        ProductMethod::ArtifactSave | ProductMethod::TabOpen | ProductMethod::ReferenceOpen => {
+        ProductMethod::TabOpen | ProductMethod::ReferenceOpen => {
             Box::pin(async move { nothing_done(&frame.id, "forbidden") })
         }
         ProductMethod::AttachmentWrite => {
@@ -1656,24 +1640,11 @@ fn dispatch_authorized<'a>(
         ProductMethod::ArtifactRead => {
             Box::pin(async move { super::attachment::dispatch_read(state, session, frame).await })
         }
-        ProductMethod::ArtifactLibrary => {
-            Box::pin(async move { super::artifact_library::dispatch(state, session, frame).await })
-        }
-        ProductMethod::ArtifactOpened => {
-            Box::pin(async move { super::artifact_opened::dispatch(state, session, frame).await })
-        }
         ProductMethod::ChangesRead
         | ProductMethod::ChangesFile
         | ProductMethod::ChangesGuideRead
         | ProductMethod::ChangesGuideSet => {
             Box::pin(async move { super::changes::dispatch(state, session, frame).await })
-        }
-        ProductMethod::McpCallTool
-        | ProductMethod::McpReadResource
-        | ProductMethod::McpReleaseApp
-        | ProductMethod::McpSendMessage
-        | ProductMethod::McpUpdateModelContext => {
-            Box::pin(async move { super::mcp_apps::dispatch(state, session, frame).await })
         }
         ProductMethod::Agent37Status
         | ProductMethod::Agent37Save
@@ -1760,15 +1731,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::NessaCloudHooksDeadLetters
         | ProductMethod::NessaCloudHooksDismissDeadLetter => {
             Box::pin(async move { super::nessa_cloud_hooks::dispatch(state, session, frame).await })
-        }
-        ProductMethod::ArtifactCreate
-        | ProductMethod::ArtifactRename
-        | ProductMethod::ArtifactMove
-        | ProductMethod::ArtifactDelete
-        | ProductMethod::ArtifactChats
-        | ProductMethod::ArtifactLink
-        | ProductMethod::ArtifactUnlink => {
-            Box::pin(async move { super::artifacts::dispatch(state, session, frame).await })
         }
         ProductMethod::DocJoin
         | ProductMethod::DocPart
@@ -1911,21 +1873,12 @@ fn dispatch_authorized<'a>(
         ProductMethod::IssueCreate
         | ProductMethod::IssueList
         | ProductMethod::IssueRead
-        | ProductMethod::IssueReadText
-        | ProductMethod::IssueChildren
         | ProductMethod::IssueSlot
         | ProductMethod::IssueSlotCall
         | ProductMethod::IssueSlotClose
-        | ProductMethod::IssueUpdate
-        | ProductMethod::IssueSetStatus
-        | ProductMethod::IssueHandOff
-        | ProductMethod::IssueSetHelper
-        | ProductMethod::IssueComment
-        | ProductMethod::IssueLinkExternal
         | ProductMethod::IssueReadSource
         | ProductMethod::IssueSetSource
-        | ProductMethod::IssueSync
-        | ProductMethod::IssueReadGithub => {
+        | ProductMethod::IssueSync => {
             Box::pin(async move { super::issues::dispatch(state, session, frame).await })
         }
         ProductMethod::SessionAuthenticate

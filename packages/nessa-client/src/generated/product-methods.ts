@@ -1011,19 +1011,84 @@ export interface ProductMethods {
     requestId: true
   }
   "artifact.read": { params: ArtifactReadParams; result: ArtifactReadResult }
-  "artifact.get": { params: ArtifactGetParams; result: ArtifactGetResult }
-  "artifact.versions": { params: ArtifactVersionsParams; result: ArtifactVersionsResult }
-  "artifact.library": { params: ArtifactLibraryParams; result: ArtifactLibraryResult }
-  "artifact.opened": { params: ArtifactOpenedParams; result: ArtifactOpenedResult }
+  "artifact.get": {
+    params: ArtifactGetParams
+    result: ArtifactGetResult
+    errors: "artifact_not_found" | "conversation_not_found"
+  }
+  "artifact.versions": {
+    params: ArtifactVersionsParams
+    result: ArtifactVersionsResult
+    errors: "artifact_not_found" | "conversation_not_found"
+  }
+  "artifact.library": {
+    params: ArtifactLibraryParams
+    result: ArtifactLibraryResult
+    errors: never
+  }
+  "artifact.opened": {
+    params: ArtifactOpenedParams
+    result: ArtifactOpenedResult
+    errors: "artifact_not_found" | "conversation_not_found"
+  }
   "artifact.revise": {
     params: Omit<ArtifactReviseParams, "requestId">
     result: ArtifactWriteResult
     requestId: true
+    errors:
+      | "artifact_not_found"
+      | "conversation_not_found"
+      | "capabilities_refused"
+      | "quota"
+      | "idempotency_conflict"
+      | "stale_version"
+      | "replace_required"
+      | "not_a_document"
+      | "version_cap"
+      | "attachment_not_found"
   }
   "artifact.save": {
     params: Omit<ArtifactSaveParams, "requestId">
     result: ArtifactSaveResult
     requestId: true
+    errors:
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "conversation_storage_unavailable"
+      | "conversation_state_unreadable"
+      | "conversation_configuration_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "audit_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "agent_unsupported"
+      | "agent_not_configured"
+      | "agent_unavailable"
+      | "agent_operation_failed"
+      | "agent_startup_deadline"
+      | "agent_sign_in_required"
+      | "agent_exited"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "sandbox_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "channel_not_found"
+      | "owner_required"
+      | "method_unavailable"
+      | "app_limit_reached"
+      | "revoked"
+      | "submission_conflict"
+      | "submission_unresolved"
+      | "idempotency_conflict"
+      | "replace_required"
+      | "version_cap"
+      | "quota"
+      | "outputs_full"
   }
   "tab.open": { params: TabOpenParams; result: TabOpenResult }
   "record.list": {
@@ -1055,22 +1120,53 @@ export interface ProductMethods {
       | "apps_storage_unavailable"
   }
   "reference.open": { params: ReferenceOpenParams; result: ReferenceOpenResult }
-  "artifact.comments": { params: ArtifactCommentsParams; result: ArtifactCommentsResult }
-  "artifact.replies": { params: ArtifactRepliesParams; result: ArtifactRepliesResult }
+  "artifact.comments": {
+    params: ArtifactCommentsParams
+    result: ArtifactCommentsResult
+    errors: "artifact_not_found" | "conversation_not_found"
+  }
+  "artifact.replies": {
+    params: ArtifactRepliesParams
+    result: ArtifactRepliesResult
+    errors: "artifact_not_found" | "conversation_not_found" | "comment_target_gone"
+  }
   "artifact.comment": {
     params: Omit<ArtifactCommentParams, "requestId">
     result: ArtifactCommentResult
     requestId: true
+    errors:
+      | "artifact_not_found"
+      | "conversation_not_found"
+      | "capabilities_refused"
+      | "comment_target_gone"
+      | "quota"
+      | "rate_limited"
+      | "idempotency_conflict"
   }
   "artifact.reply": {
     params: Omit<ArtifactReplyParams, "requestId">
     result: ArtifactCommentResult
     requestId: true
+    errors:
+      | "artifact_not_found"
+      | "conversation_not_found"
+      | "capabilities_refused"
+      | "comment_target_gone"
+      | "quota"
+      | "rate_limited"
+      | "idempotency_conflict"
   }
   "artifact.resolve": {
     params: Omit<ArtifactResolveParams, "requestId">
     result: ArtifactCommentResult
     requestId: true
+    errors:
+      | "artifact_not_found"
+      | "conversation_not_found"
+      | "capabilities_refused"
+      | "comment_target_gone"
+      | "rate_limited"
+      | "idempotency_conflict"
   }
   "attachment.begin": {
     params: Omit<AttachmentBeginParams, "requestId">
@@ -1165,26 +1261,169 @@ export interface ProductMethods {
     params: Omit<McpCallToolParams, "requestId">
     result: McpCallToolResult
     requestId: true
+    errors:
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "conversation_storage_unavailable"
+      | "conversation_state_unreadable"
+      | "conversation_configuration_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "audit_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "agent_unsupported"
+      | "agent_not_configured"
+      | "agent_unavailable"
+      | "agent_operation_failed"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "sandbox_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "mcp_app_unknown"
+      | "mcp_server_mismatch"
+      | "mcp_cancelled"
+      | "mcp_tool_not_for_app"
+      | "mcp_request_too_large"
+      | "mcp_approval_denied"
+      | "mcp_approval_expired"
+      | "mcp_session_unavailable"
+      | "mcp_timed_out"
+      | "mcp_result_too_large"
+      | "mcp_unreachable"
+      | "mcp_unauthorized"
+      | "mcp_insufficient_scope"
+      | "mcp_remote_error"
   }
   "mcp.readResource": {
     params: Omit<McpReadResourceParams, "requestId">
     result: McpReadResourceResult
     requestId: true
+    errors:
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "conversation_storage_unavailable"
+      | "conversation_state_unreadable"
+      | "conversation_configuration_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "audit_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "agent_unsupported"
+      | "agent_not_configured"
+      | "agent_unavailable"
+      | "agent_operation_failed"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "sandbox_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "mcp_app_unknown"
+      | "mcp_server_mismatch"
+      | "mcp_cancelled"
+      | "mcp_session_unavailable"
+      | "mcp_timed_out"
+      | "mcp_result_too_large"
+      | "mcp_unreachable"
+      | "mcp_unauthorized"
+      | "mcp_insufficient_scope"
+      | "mcp_remote_error"
   }
   "mcp.releaseApp": {
     params: Omit<McpReleaseAppParams, "requestId">
     result: ConversationMutationResult
     requestId: true
+    errors:
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "conversation_storage_unavailable"
+      | "conversation_configuration_changed"
   }
   "mcp.sendMessage": {
     params: Omit<McpSendMessageParams, "requestId">
     result: McpSendMessageResult
     requestId: true
+    errors:
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "conversation_storage_unavailable"
+      | "conversation_state_unreadable"
+      | "conversation_configuration_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "audit_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "agent_unsupported"
+      | "agent_not_configured"
+      | "agent_unavailable"
+      | "agent_operation_failed"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "sandbox_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "mcp_app_unknown"
+      | "mcp_server_mismatch"
+      | "mcp_cancelled"
+      | "mcp_request_too_large"
+      | "mcp_approval_denied"
+      | "mcp_approval_expired"
+      | "turn_running"
+      | "submission_conflict"
+      | "submission_unresolved"
+      | "approval_mode_not_applied"
+      | "model_change_uncertain"
+      | "agent_exited"
+      | "context_not_restored"
+      | "profile_required"
+      | "profile_not_usable"
+      | "model_account_missing"
+      | "app_limit_reached"
+      | "revoked"
   }
   "mcp.updateModelContext": {
     params: Omit<McpUpdateModelContextParams, "requestId">
     result: ConversationMutationResult
     requestId: true
+    errors:
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "conversation_storage_unavailable"
+      | "conversation_state_unreadable"
+      | "conversation_configuration_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "audit_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "agent_unsupported"
+      | "agent_not_configured"
+      | "agent_unavailable"
+      | "agent_operation_failed"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "sandbox_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "mcp_app_unknown"
+      | "mcp_server_mismatch"
+      | "mcp_cancelled"
+      | "mcp_request_too_large"
   }
   "mcpServers.list": {
     params: Record<string, never>
@@ -1779,15 +2018,82 @@ export interface ProductMethods {
   "issue.slot": { params: IssueSlotParams; result: IssueSlotResult }
   "issue.slotCall": { params: IssueSlotCallParams; result: IssueSlotCallResult }
   "issue.slotClose": { params: IssueSlotCloseParams; result: EmptyResult }
-  "issue.readText": { params: IssueReadTextParams; result: IssueReadTextResult }
-  "issue.update": { params: IssueUpdateParams; result: IssueUpdateResult }
-  "issue.setStatus": { params: IssueSetStatusParams; result: IssueSetStatusResult }
-  "issue.handOff": { params: IssueHandOffParams; result: IssueHandOffResult }
-  "issue.setHelper": { params: IssueSetHelperParams; result: IssueSetHelperResult }
-  "issue.comment": { params: IssueCommentParams; result: IssueCommentResult }
+  "issue.readText": {
+    params: IssueReadTextParams
+    result: IssueReadTextResult
+    errors: "issue_not_found" | "issue_not_permitted" | "issues_unavailable"
+  }
+  "issue.update": {
+    params: IssueUpdateParams
+    result: IssueUpdateResult
+    errors:
+      | "issue_not_found"
+      | "issue_not_permitted"
+      | "issues_unavailable"
+      | "issue_stale"
+      | "issue_unchanged"
+      | "issue_mirror_field"
+      | "issue_own_parent"
+      | "issue_parent_cycle"
+      | "issue_parent_too_deep"
+      | "issue_parent_other_project"
+      | "issue_project_external"
+  }
+  "issue.setStatus": {
+    params: IssueSetStatusParams
+    result: IssueSetStatusResult
+    errors:
+      | "issue_not_found"
+      | "issue_not_permitted"
+      | "issues_unavailable"
+      | "issue_stale"
+      | "issue_status_move"
+  }
+  "issue.handOff": {
+    params: IssueHandOffParams
+    result: IssueHandOffResult
+    errors:
+      | "issue_not_found"
+      | "issue_not_permitted"
+      | "issues_unavailable"
+      | "issue_stale"
+      | "issue_closed"
+      | "issue_already_there"
+      | "issue_not_there"
+      | "issue_thread_not_found"
+      | "issue_thread_not_started"
+  }
+  "issue.setHelper": {
+    params: IssueSetHelperParams
+    result: IssueSetHelperResult
+    errors:
+      | "issue_not_found"
+      | "issue_not_permitted"
+      | "issues_unavailable"
+      | "issue_stale"
+      | "issue_closed"
+      | "issue_already_there"
+      | "issue_not_there"
+      | "issue_too_many_helpers"
+      | "issue_thread_not_found"
+  }
+  "issue.comment": {
+    params: IssueCommentParams
+    result: IssueCommentResult
+    errors: "issue_not_found" | "issue_not_permitted" | "issues_unavailable"
+  }
   "issue.linkExternal": {
     params: IssueLinkExternalParams
     result: IssueLinkExternalResult
+    errors:
+      | "issue_not_found"
+      | "issue_not_permitted"
+      | "issues_unavailable"
+      | "issue_stale"
+      | "issue_already_there"
+      | "issue_not_there"
+      | "issue_too_many_links"
+      | "issue_mirror_field"
   }
   "changes.read": { params: ChangesReadParams; result: ChangesReadResult }
   "changes.file": { params: ChangesFileParams; result: ChangesFileResult }
@@ -1796,14 +2102,29 @@ export interface ProductMethods {
   "issue.readSource": { params: IssueReadSourceParams; result: IssueSourceResult }
   "issue.setSource": { params: IssueSetSourceParams; result: IssueSourceResult }
   "issue.sync": { params: IssueSyncParams; result: IssueSyncResult }
-  "issue.readGithub": { params: IssueReadGithubParams; result: IssueReadGithubResult }
+  "issue.readGithub": {
+    params: IssueReadGithubParams
+    result: IssueReadGithubResult
+    errors:
+      | "issue_not_found"
+      | "issue_not_permitted"
+      | "issues_unavailable"
+      | "issue_source_not_connected"
+      | "issue_source_unauthorized"
+      | "issue_source_unreachable"
+      | "issue_source_rate_limited"
+  }
   "issue.follow": {
     params: IssueFollowParams
     result: EmptyResult
     change: IssueFollowed
     errors: "follow_limit_reached" | "issue_not_permitted"
   }
-  "issue.children": { params: IssueChildrenParams; result: IssueChildrenResult }
+  "issue.children": {
+    params: IssueChildrenParams
+    result: IssueChildrenResult
+    errors: "issue_not_found" | "issue_not_permitted" | "issues_unavailable"
+  }
   "share.grant": {
     params: Omit<ShareGrantParams, "requestId">
     result: ShareChangeResult
@@ -2300,32 +2621,69 @@ export interface ProductMethods {
     params: Omit<ArtifactCreateParams, "requestId">
     result: ArtifactPlacement
     requestId: true
+    errors:
+      | "artifact_not_found"
+      | "folder_not_found"
+      | "project_not_found"
+      | "different_owner"
+      | "artifact_storage_full"
+      | "request_conflict"
+      | "library_storage_unavailable"
   }
   "artifact.rename": {
     params: Omit<ArtifactRenameParams, "requestId">
     result: ArtifactPlacement
     requestId: true
+    errors:
+      | "artifact_not_found"
+      | "stale_change"
+      | "type_changed"
+      | "request_conflict"
+      | "library_storage_unavailable"
   }
   "artifact.move": {
     params: Omit<ArtifactMoveParams, "requestId">
     result: ArtifactPlacement
     requestId: true
+    errors:
+      | "artifact_not_found"
+      | "folder_not_found"
+      | "project_not_found"
+      | "different_owner"
+      | "request_conflict"
+      | "library_storage_unavailable"
   }
   "artifact.delete": {
     params: Omit<ArtifactDeleteParams, "requestId">
     result: LibraryChangeResult
     requestId: true
+    errors: "artifact_not_found" | "library_storage_unavailable"
   }
-  "artifact.chats": { params: ArtifactChatsParams; result: ArtifactChatsResult }
+  "artifact.chats": {
+    params: ArtifactChatsParams
+    result: ArtifactChatsResult
+    errors: "artifact_not_found" | "library_storage_unavailable"
+  }
   "artifact.link": {
     params: Omit<ArtifactLinkParams, "requestId">
     result: LibraryChangeResult
     requestId: true
+    errors:
+      | "artifact_not_found"
+      | "conversation_not_found"
+      | "links_full"
+      | "request_conflict"
+      | "library_storage_unavailable"
   }
   "artifact.unlink": {
     params: Omit<ArtifactLinkParams, "requestId">
     result: LibraryChangeResult
     requestId: true
+    errors:
+      | "artifact_not_found"
+      | "conversation_not_found"
+      | "request_conflict"
+      | "library_storage_unavailable"
   }
   "artifact.follow": {
     params: ArtifactFollowParams

@@ -11052,9 +11052,24 @@ export interface DirectoryTeamsResult {
 export type ListCursor = string
 /** One folder of artifacts: 128 random bits as 32 lowercase hexadecimal digits. Never reused. */
 export type ArtifactFolderId = string
-/** Why the gateway refused to change or list artifacts and folders. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found, folder_not_found, project_not_found and conversation_not_found also answer for one the caller may not reach. stale_change: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. different_owner: a folder holds only what its own owner, a person or a team, has. type_changed: a new name keeps the artifact's type, which its extension says. library_limit_reached: the owner has as many folders, or folders inside each other, as the gateway keeps. artifact_storage_full: the artifacts hold as many bytes as the gateway keeps. links_full: the chat links as many artifacts as it may. subscription_capacity, subscription_duplicate and unknown_subscription mean what they mean for conversation.subscribe. attachment_cleanup_unavailable: the artifact is gone, and its bytes are still to be erased; the same request again finishes it. request_conflict: the request id was already used for something else. library_storage_unavailable: the store did not answer, so a change may have been made; the same request again answers what became of it. library_audit_unavailable: the change's record could not be written, so it was not made. */
+/** Why the gateway refused to read what an artifact holds, or to comment on it or record a new version. artifact_not_found and conversation_not_found also answer for one the caller may not reach, and conversation_not_found for a chat that was deleted. capabilities_refused: the chat is one another gateway shares, and it can't be changed from here. comment_target_gone: the artifact, or the comment that was answered, is no longer there. quota: the artifact holds as many comments, or the gateway as many bytes, as it keeps. rate_limited: the person wrote too many comments in a minute. idempotency_conflict: the request id was already used for something else. stale_version: a newer version came after baseVersion. replace_required: someone else changed the same text since baseVersion. not_a_document: only a markdown or HTML artifact can be revised. version_cap: the artifact has as many versions as the gateway keeps. attachment_not_found: the uploaded bytes are not held. */
+export const ArtifactErrorCode = {
+  ArtifactNotFound: "artifact_not_found",
+  ConversationNotFound: "conversation_not_found",
+  CapabilitiesRefused: "capabilities_refused",
+  CommentTargetGone: "comment_target_gone",
+  Quota: "quota",
+  RateLimited: "rate_limited",
+  IdempotencyConflict: "idempotency_conflict",
+  StaleVersion: "stale_version",
+  ReplaceRequired: "replace_required",
+  NotADocument: "not_a_document",
+  VersionCap: "version_cap",
+  AttachmentNotFound: "attachment_not_found",
+} as const
+export type ArtifactErrorCode = (typeof ArtifactErrorCode)[keyof typeof ArtifactErrorCode]
+/** Why the gateway refused to change or list artifacts and folders. artifact_not_found, folder_not_found, project_not_found and conversation_not_found also answer for one the caller may not reach. stale_change: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. different_owner: a folder holds only what its own owner, a person or a team, has. type_changed: a new name keeps the artifact's type, which its extension says. library_limit_reached: the owner has as many folders, or folders inside each other, as the gateway keeps. artifact_storage_full: the artifacts hold as many bytes as the gateway keeps. links_full: the chat links as many artifacts as it may. request_conflict: the request id was already used for something else. library_storage_unavailable: the store did not answer, so a change may have been made; the same request again answers what became of it. */
 export const LibraryErrorCode = {
-  NotAvailableYet: "not_available_yet",
   InvalidRequest: "invalid_request",
   ArtifactNotFound: "artifact_not_found",
   FolderNotFound: "folder_not_found",
@@ -11067,13 +11082,8 @@ export const LibraryErrorCode = {
   LibraryLimitReached: "library_limit_reached",
   ArtifactStorageFull: "artifact_storage_full",
   LinksFull: "links_full",
-  SubscriptionCapacity: "subscription_capacity",
-  SubscriptionDuplicate: "subscription_duplicate",
-  UnknownSubscription: "unknown_subscription",
   RequestConflict: "request_conflict",
-  AttachmentCleanupUnavailable: "attachment_cleanup_unavailable",
   LibraryStorageUnavailable: "library_storage_unavailable",
-  LibraryAuditUnavailable: "library_audit_unavailable",
 } as const
 export type LibraryErrorCode = (typeof LibraryErrorCode)[keyof typeof LibraryErrorCode]
 /** Where an artifact or folder is: in a folder, or at the top of a project, or, with neither, at the top of the Library outside any project. Naming both is refused invalid_request, since a folder is already in one place. */

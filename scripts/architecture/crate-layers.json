@@ -340,6 +340,10 @@
       "beside": ["nessa-auth"],
       "whole": true
     },
+    "nessa-issues-wire": {
+      "layer": "use cases",
+      "only": ["nessa-contract-work", "nessa-issues", "nessa-product-values"]
+    },
     "nessa-mcp-authorization": {
       "layer": "use cases",
       "whole": true
@@ -789,11 +793,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-https-archives",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-images",
       "piece": "P"
     },
@@ -893,6 +892,11 @@
       "to": "nessa-keychain",
       "piece": "P",
       "movedFrom": "nessa-gateway"
+    },
+    {
+      "from": "nessa-gateway",
+      "to": "nessa-issues-wire",
+      "piece": "P"
     }
   ]
 }

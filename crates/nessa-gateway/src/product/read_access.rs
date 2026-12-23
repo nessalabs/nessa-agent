@@ -641,6 +641,9 @@ pub(super) async fn shared_standing(
         Ok(CommandStanding::Owner) => Ok(Initiation::owner()),
         Ok(CommandStanding::Shared { person, .. }) => Ok(Initiation::shared(person)),
         Err(SharedRefusal::NotFound) => Err(ConversationErrorCode::ConversationNotFound.as_str()),
+        Err(SharedRefusal::Deleted) if frame.method.starts_with("artifact.") => {
+            Err(ConversationErrorCode::ConversationNotFound.as_str())
+        }
         Err(SharedRefusal::Deleted) => Err(ConversationErrorCode::ConversationDeleted.as_str()),
         Err(SharedRefusal::CommentOnly) => Err(ConversationErrorCode::ShareCommentOnly.as_str()),
         Err(SharedRefusal::Forbidden) => Err("forbidden"),

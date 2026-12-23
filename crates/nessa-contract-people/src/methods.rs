@@ -583,7 +583,7 @@ impl ErrorCode for GrantsFollowError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConversationShareError {
-    CapabilitiesRefused(shapes::ConversationCapabilitiesRefusedDetails),
+    CapabilitiesRefused(nessa_product_values::shapes::ConversationCapabilitiesRefusedDetails),
     ConversationDeleted,
     ConversationNotFound,
     ConversationStorageUnavailable,

@@ -1,7 +1,9 @@
 {
   "shapes": {
     "shared": [
-      "ConversationErrorCode",
+      "ArtifactAnchor",
+      "ArtifactComment",
+      "ArtifactCommentReply",
       "ConversationSubscriptionErrorCode",
       "ConversationViewCursor",
       "ProductSessionReady",

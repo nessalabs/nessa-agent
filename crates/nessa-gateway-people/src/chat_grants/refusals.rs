@@ -1,9 +1,9 @@
 use nessa_contract_people::methods::{
     ConversationShareError, ConversationSharesError, ConversationUnshareError,
 };
-use nessa_contract_people::shapes::ConversationCapabilitiesRefusedDetails;
 use nessa_conversation::application::ConversationError;
 use nessa_gateway_frame::Refused;
+use nessa_product_values::shapes::ConversationCapabilitiesRefusedDetails;
 
 use super::invalid;
 

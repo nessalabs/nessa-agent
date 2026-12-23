@@ -36,6 +36,7 @@ eval = ["nessa-eval-control/active", "nessa-enterprise/eval"]
 [dependencies]
 nessa-contract-machines = { path = "../nessa-contract-machines" }
 nessa-contract-people = { path = "../nessa-contract-people" }
+nessa-contract-work = { path = "../nessa-contract-work" }
 nessa-session-view = { path = "../nessa-session-view" }
 url = "2"
 nessa-host-core = { path = "../nessa-host-core" }
@@ -79,6 +80,7 @@ nessa-changes = { path = "../nessa-changes" }
 nessa-changes-git = { path = "../nessa-changes-git" }
 # Issues (nessa-agent#1540), composed in composition/issues.rs.
 nessa-issues = { path = "../nessa-issues" }
+nessa-issues-wire = { path = "../nessa-issues-wire" }
 nessa-app-package = { path = "../nessa-app-package" }
 nessa-installed-apps = { path = "../nessa-installed-apps" }
 nessa-apps-core = { path = "../nessa-apps-core" }

@@ -253,7 +253,7 @@ impl Method for ConversationSend {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(363000));
     type Params = shapes::ConversationSendParams;
     type Answer = shapes::ConversationReceipt;
-    type Error = UnlistedCode;
+    type Error = nessa_product_values::shapes::ConversationErrorCode;
 }
 pub struct ConversationSteer;
 impl Method for ConversationSteer {

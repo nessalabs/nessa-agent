@@ -675,7 +675,7 @@ impl ProductRouteState {
         admission.hold(credential).await.map(Some)
     }
 
-    pub(super) fn owner_moves(&self) -> OwnerMoves {
+    pub fn owner_moves(&self) -> OwnerMoves {
         self.conversation
             .service
             .as_ref()

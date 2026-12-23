@@ -977,6 +977,82 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn spec_workarea_025_a_saved_reply_that_cannot_be_read_back_may_have_happened() {
+    use crate::application::{ArtifactReach, CommentAsk, CommentReader};
+    use nessa_artifacts::application::ArtifactBytes;
+    use nessa_artifacts::domain::{CommentAnchor, CommentText};
+    use nessa_artifacts::infrastructure::{MemoryBytes, MemoryRecords};
+    let bytes = Arc::new(MemoryBytes::default());
+    let held = bytes.clone();
+    let fixture = published_over(move |service| {
+        let store = ArtifactStore::new(Arc::new(MemoryRecords::default()), held);
+        crate::conversation_test_support::bind_artifact_store(service, store.clone());
+        store
+    })
+    .await;
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    fs::write(fixture.folder.path().join("plan.md"), b"# Plan\n\nOne.\n").unwrap();
+    let first = tools.call("publish_file", json!({"path": "plan.md"})).await;
+    let id = structured(&first)["artifactId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let artifact = ArtifactId::parse(&id).unwrap();
+    let reach = || ArtifactReach::Chat(fixture.source.clone(), CommentReader::Checked);
+    let say = |action: &'static str, ask: CommentAsk| {
+        fixture.service.write_artifact_comment(
+            reach(),
+            caller(action),
+            caller(action),
+            artifact,
+            ask,
+        )
+    };
+    let started = say(
+        "start",
+        CommentAsk::Thread {
+            version: 1,
+            anchor: Some(CommentAnchor::new("One.", "", "").unwrap()),
+            text: CommentText::new("Say more.").unwrap(),
+        },
+    )
+    .await
+    .unwrap();
+    let thread = started.thread.thread.id;
+    let edited = tools
+        .call(
+            "edit_artifact",
+            json!({"artifactId": id, "edits": [{"old": "One.", "new": "One, and more."}]}),
+        )
+        .await;
+    assert_eq!(structured(&edited)["version"], 2);
+    for blob in bytes.list().await.unwrap() {
+        bytes.remove(blob).await.unwrap();
+    }
+    let lost = say(
+        "reply",
+        CommentAsk::Reply {
+            thread,
+            text: CommentText::new("Kept.").unwrap(),
+        },
+    )
+    .await;
+    assert!(
+        matches!(lost, Err(ConversationError::AfterItBegan(_))),
+        "{lost:?}"
+    );
+    let kept = fixture
+        .service
+        .artifact_replies(reach(), caller("read"), artifact, thread, u64::MAX >> 1)
+        .await
+        .unwrap();
+    assert_eq!(kept.page.replies.len(), 1);
+    let _ = release.send(());
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_it() {
     use crate::application::CommentAsk;
     use nessa_artifacts::domain::CommentText;

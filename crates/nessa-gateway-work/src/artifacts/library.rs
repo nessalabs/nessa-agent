@@ -1,60 +1,77 @@
-use super::{
-    read_access::library_reader,
-    socket::{failure, success},
-    state::ProductRouteState,
-};
-use crate::conversation::application::{
-    error_code, ArtifactKind as Kind, ConversationError, LibraryAsk, LibraryCursor, LibraryPage,
-    LibraryReach, LibraryRow, LibrarySort,
-};
-use crate::conversation::domain::ChannelId;
-use crate::conversation::library_wire::place_told;
+use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactSource;
 use nessa_artifacts::{application::LibraryPlace, domain::FolderId};
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_contract_work::methods::{
+    ArtifactChats, ArtifactChatsError, ArtifactLibrary, ArtifactLibraryError,
+};
 use nessa_contract_work::{
     limits::{DEFAULT_LIBRARY_PAGE, LIBRARY_PAGE_BYTES, MAX_LIBRARY_PAGE, MAX_LIBRARY_QUERY_CHARS},
     shapes::{
-        ArtifactLibraryCursor, ArtifactLibraryParams, ArtifactLibraryResult, ArtifactLibraryRow,
-        ArtifactLibrarySort, ArtifactReach,
+        ArtifactChat, ArtifactChatsParams, ArtifactChatsResult, ArtifactLibraryCursor,
+        ArtifactLibraryParams, ArtifactLibraryResult, ArtifactLibraryRow, ArtifactLibrarySort,
+        ArtifactReach,
     },
 };
+use nessa_conversation::application::{
+    ArtifactChatRow, ArtifactKind as Kind, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach,
+    LibraryRow, LibrarySort,
+};
+use nessa_conversation::domain::ChannelId;
+use nessa_conversation::library_wire::{kind_told, place_told};
+use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::{ArtifactActorKind, ArtifactKind};
-use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_product_values::SharedRefusal;
 use nessa_types::app_identity::ExtensionAppId;
 
-pub(super) async fn dispatch(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    frame: RequestFrame,
-) -> OutgoingMessage {
-    if let Err(code) = library_reader(state, session).await {
-        return failure(&frame.id, code);
-    }
-    let Some(service) = state.conversation.service.as_ref() else {
-        return failure(&frame.id, "conversations_not_configured");
-    };
-    let Ok(params) = serde_json::from_value::<ArtifactLibraryParams>(frame.params) else {
-        return failure(&frame.id, "invalid_request");
-    };
-    let caller = super::conversation::caller(session, frame.id.clone());
-    let answer = match ask(params) {
-        Ok(ask) => {
-            let sort = ask.sort;
-            service
-                .artifact_library(&caller, ask)
-                .await
-                .and_then(|page| fitted(sort, page))
-        }
-        Err(error) => Err(error),
-    };
-    match answer {
-        Ok(result) => success(&frame.id, &result),
-        Err(error) => failure(&frame.id, error_code(&error).as_str()),
+use super::refusals::unread;
+use super::{artifact, chat, malformed, ArtifactsArea};
+
+#[async_trait]
+impl Handle<ArtifactLibrary> for ArtifactsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: ArtifactLibraryParams,
+    ) -> Result<ArtifactLibraryResult, Refused<ArtifactLibraryError>> {
+        let (reader, artifacts) = self.acting(caller, caller.frame()).await?;
+        let ask = ask(params).ok_or_else(malformed)?;
+        let sort = ask.sort;
+        let page = artifacts.library(reader, ask).await.map_err(unread)?;
+        fitted(sort, page).map_err(|_| Refused::Shared(SharedRefusal::Unavailable))
     }
 }
 
-fn ask(params: ArtifactLibraryParams) -> Result<LibraryAsk, ConversationError> {
+#[async_trait]
+impl Handle<ArtifactChats> for ArtifactsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: ArtifactChatsParams,
+    ) -> Result<ArtifactChatsResult, Refused<ArtifactChatsError>> {
+        let (reader, artifacts) = self.acting(caller, caller.frame()).await?;
+        let after = params.cursor.as_deref().map(chat).transpose()?;
+        let page = artifacts
+            .chats(reader, artifact(&params.artifact_id)?, after)
+            .await
+            .map_err(unread)?;
+        Ok(ArtifactChatsResult {
+            artifact_id: params.artifact_id,
+            chats: page
+                .rows
+                .into_iter()
+                .map(|ArtifactChatRow { link, made, title }| ArtifactChat {
+                    conversation_id: link.conversation.to_string(),
+                    title,
+                    made,
+                    linked_at: link.linked_at_ms,
+                })
+                .collect(),
+            next: page.next.map(|chat| chat.to_string()),
+        })
+    }
+}
+
+fn ask(params: ArtifactLibraryParams) -> Option<LibraryAsk> {
     let sort = match params.sort {
         ArtifactLibrarySort::Newest => LibrarySort::Newest,
         ArtifactLibrarySort::Recent => LibrarySort::Recent,
@@ -62,8 +79,7 @@ fn ask(params: ArtifactLibraryParams) -> Result<LibraryAsk, ConversationError> {
     let limit = match params.limit {
         Some(limit) => usize::try_from(limit)
             .ok()
-            .filter(|limit| (1..=MAX_LIBRARY_PAGE).contains(limit))
-            .ok_or(ConversationError::InvalidInput)?,
+            .filter(|limit| (1..=MAX_LIBRARY_PAGE).contains(limit))?,
         None => DEFAULT_LIBRARY_PAGE,
     };
     if params
@@ -71,65 +87,57 @@ fn ask(params: ArtifactLibraryParams) -> Result<LibraryAsk, ConversationError> {
         .as_ref()
         .is_some_and(|query| query.chars().count() > MAX_LIBRARY_QUERY_CHARS)
     {
-        return Err(ConversationError::InvalidInput);
+        return None;
     }
     let cursor = match params.cursor {
         Some(cursor) => Some(LibraryCursor {
             incarnation: cursor.incarnation,
-            seq: i64::try_from(cursor.seq)
-                .map(i64::unsigned_abs)
-                .map_err(|_| ConversationError::InvalidInput)?,
-            at: cursor
-                .at
-                .map(|at| {
-                    i64::try_from(at)
-                        .map(i64::unsigned_abs)
-                        .map_err(|_| ConversationError::InvalidInput)
-                })
-                .transpose()?,
+            seq: listed(cursor.seq)?,
+            at: match cursor.at {
+                Some(at) => Some(listed(at)?),
+                None => None,
+            },
         }),
         None => None,
     };
-    Ok(LibraryAsk {
+    Some(LibraryAsk {
         sort,
         cursor,
         limit,
-        channel: params
-            .channel_id
-            .map(|channel| ChannelId::new(&channel).map_err(|_| ConversationError::InvalidInput))
-            .transpose()?,
-        folder: params
-            .folder_id
-            .map(|id| FolderId::parse(&id).ok_or(ConversationError::InvalidInput))
-            .transpose()?,
+        channel: match params.channel_id {
+            Some(channel) => Some(ChannelId::new(&channel).ok()?),
+            None => None,
+        },
+        folder: match params.folder_id {
+            Some(id) => Some(FolderId::parse(&id)?),
+            None => None,
+        },
         reach: params.reach.map(|reach| match reach {
             ArtifactReach::Own => LibraryReach::Own,
             ArtifactReach::Group => LibraryReach::Group,
             ArtifactReach::Share => LibraryReach::Share,
         }),
         kind: params.kind.map(domain_kind),
-        app: params
-            .app
-            .map(|app| ExtensionAppId::new(app).map_err(|_| ConversationError::InvalidInput))
-            .transpose()?,
+        app: match params.app {
+            Some(app) => Some(ExtensionAppId::new(app).ok()?),
+            None => None,
+        },
         query: params.query,
     })
 }
 
-fn fitted(
-    sort: LibrarySort,
-    page: LibraryPage,
-) -> Result<ArtifactLibraryResult, ConversationError> {
+fn listed(place: u64) -> Option<u64> {
+    i64::try_from(place).ok().map(i64::unsigned_abs)
+}
+
+fn fitted(sort: LibrarySort, page: LibraryPage) -> serde_json::Result<ArtifactLibraryResult> {
     let count = page.rows.len();
     let mut rows: Vec<(LibraryPlace, ArtifactLibraryRow)> = Vec::with_capacity(count);
     let mut used = 0_usize;
     for row in page.rows {
         let place = row.artifact.at;
         let wire = wire_row(sort, row);
-        let bytes = serde_json::to_vec(&wire)
-            .map_err(|_| ConversationError::Metadata)?
-            .len()
-            + 1;
+        let bytes = serde_json::to_vec(&wire)?.len() + 1;
         if !rows.is_empty() && used + bytes > LIBRARY_PAGE_BYTES {
             break;
         }
@@ -155,7 +163,7 @@ fn fitted(
         whole: page.whole,
         kinds: page
             .kinds
-            .map(|kinds| kinds.into_iter().map(wire_kind).collect()),
+            .map(|kinds| kinds.into_iter().map(kind_told).collect()),
         apps: page
             .apps
             .map(|apps| apps.iter().map(|app| app.as_str().to_owned()).collect()),
@@ -173,7 +181,7 @@ fn wire_row(sort: LibrarySort, row: LibraryRow) -> ArtifactLibraryRow {
         name: row.artifact.name.as_str().to_owned(),
         title: row.artifact.title.map(|title| title.as_str().to_owned()),
         mime_type: row.artifact.file.media_type().as_str().to_owned(),
-        kind: wire_kind(row.kind),
+        kind: kind_told(row.kind),
         size: row.artifact.file.size(),
         version: u64::from(row.artifact.version),
         digest: row.artifact.file.digest().to_string(),
@@ -216,26 +224,6 @@ fn domain_kind(kind: ArtifactKind) -> Kind {
     }
 }
 
-pub(super) fn wire_kind(kind: Kind) -> ArtifactKind {
-    match kind {
-        Kind::Document => ArtifactKind::Document,
-        Kind::Page => ArtifactKind::Page,
-        Kind::Dashboard => ArtifactKind::Dashboard,
-        Kind::Text => ArtifactKind::Text,
-        Kind::Word => ArtifactKind::Word,
-        Kind::Spreadsheet => ArtifactKind::Spreadsheet,
-        Kind::Slides => ArtifactKind::Slides,
-        Kind::Pdf => ArtifactKind::Pdf,
-        Kind::Image => ArtifactKind::Image,
-        Kind::Video => ArtifactKind::Video,
-        Kind::Audio => ArtifactKind::Audio,
-        Kind::Code => ArtifactKind::Code,
-        Kind::Data => ArtifactKind::Data,
-        Kind::Archive => ArtifactKind::Archive,
-        Kind::Other => ArtifactKind::Other,
-    }
-}
-
 #[cfg(test)]
-#[path = "../../tests/product/artifact_library.rs"]
+#[path = "../../tests/artifacts/library.rs"]
 mod tests;
