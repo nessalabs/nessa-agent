@@ -253,8 +253,13 @@ impl std::io::Write for Lines {
     }
 }
 
+fn keep_lines_of_every_thread() {
+    let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry());
+}
+
 #[tokio::test]
 async fn spec_sessarea_013_causes_are_logged() {
+    keep_lines_of_every_thread();
     let lines = Lines::default();
     let writer = lines.clone();
     let subscriber = tracing_subscriber::fmt()
