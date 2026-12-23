@@ -54,7 +54,7 @@ update_plan ──checked──▶ admit (Cedar plan.write) ──record_plan─
 
 ## Who owns what
 
-- **What a valid plan is** is `plan::checked` in nessa-protocol. The tool
+- **What a valid plan is** is `plan::checked` in nessa-session-view. The tool
   refuses with it, and the projection reads the saved steps back through it.
 - **The plan** is the `update_plan` handler's. It admits the call as an
   agent tool of the turn (Cedar `plan.write`: any turn of the owner's agent
@@ -229,7 +229,7 @@ a removed pill stays removed only while the plan is the same record.
   exactly while the version is the one removed) and the row's fit, and the
   Storybook play tests cover opening, closing, the "+N" stack and removal,
   folding and unfolding a plan, and the running mark being one arc.
-- `plan.rs` in nessa-protocol tests every status, the trim, the byte bound and
+- `plan.rs` in nessa-session-view tests every status, the trim, the byte bound and
   each refusal; `plan_tool.rs` tests the answer and that the server name is
   the one the view looks for.
 - `model/plan-sighting.test.ts` replays every sequence of up to four draw,

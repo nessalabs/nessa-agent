@@ -884,9 +884,9 @@ what both ends of a gateway connection agree on and nothing only one end does.
 It holds the wire frames and generated payloads (`protocol/`), the product
 contract's outcome values (`product_contract/`), the product DTOs, handshake
 rules and read codecs (`product/`), native pairing framing, codec, channel and
-socket (`pairing/`), the monotonic `Clock` port (`clock.rs`), and the
-conversation read model with the agent names it uses (`conversation/`,
-`agents/`). `nessa-server` depends on it; it depends on neither the gateway nor
+socket (`pairing/`), and the monotonic `Clock` port (`clock.rs`). The conversation read model is
+[`nessa-session-view`](../crates/nessa-session-view/README.md), and agent names are
+`nessa-types`. `nessa-server` depends on it; it depends on neither the gateway nor
 any client. See the [protocol crate](../crates/nessa-protocol/README.md) and
 [ADR 483](adr/done/483-protocol-and-client-core-crates.md).
 
@@ -2043,7 +2043,7 @@ the auth registry resolves current identity and access state on every admission.
 start here, before there is a session to authenticate with.
 `AgentId` — which carries the one name an agent is known by outside the
 server, because configuration, this route, the socket and the conversation
-records on disk must all spell it the same way — is `nessa_protocol::agents`,
+records on disk must all spell it the same way — is `nessa_types::agents`,
 since a device reads that name too. `domain/value_objects/` owns the host's
 three-way `HostAnswer`, and the `Readiness` rule that turns two answers into one
 thing to tell the person;
@@ -2726,7 +2726,7 @@ record store it gives the enrollment client, a purge before the record goes. The
 SQLite adapter under `infrastructure/cache/` retains catalogue values, SDK
 checkpoints, pending physical records and their atomic progress. Offline
 transcript views use the shared bounded passive projection,
-`nessa_session_view::projection`; `infrastructure/cache/purge.rs` deletes a receiver's rows with the
+`nessa_projection::projection`; `infrastructure/cache/purge.rs` deletes a receiver's rows with the
 receipt that fences it. Cache/command evidence lives under
 `crates/nessa-client-core/tests/read_only_sync/infrastructure/`; the [example design](design/read-only-sync-example.md)
 names ordering and resource evidence. Real paired-credential client/gateway
@@ -2835,7 +2835,7 @@ new/resume contracts and public Agent queue/storage restoration live in
 `crates/nessa-acp/tests/acp/contracts/{codex,agents}.rs` and
 `crates/nessa-agent-engine/tests/application/agent_execution/agents/initialization.rs`.
 Live/restored projection regressions live in
-`crates/nessa-conversation/tests/conversation/projection.rs`. The desktop
+`crates/nessa-projection/tests/projection.rs`. The desktop
 maps the refused execution identity and latest published input across dispatched
 and pending inputs, then draws
 the shared `src/provider-authentication/ui/provider-sign-in.tsx` (on the

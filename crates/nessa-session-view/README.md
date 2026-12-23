@@ -11,6 +11,7 @@ nessa-session-view ──▶ nessa-conversation-core, nessa-auth-core, nessa-typ
 
 Arrows are compile-time dependencies.
 
-**Admission rule.** Values and their checks: no IO, no wire frames and no runtime.
+**Admission rule.** Values, their checks, and `FenceCapture`, the port a deletion
+tells its committed fence to: no IO, no wire frames and no runtime.
 Running a conversation belongs in `nessa-conversation`, and folding its records
 into a view in `nessa-projection`.

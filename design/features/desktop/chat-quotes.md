@@ -19,7 +19,7 @@ its comment before the message; the sent bubble shows the same chips.
   field changes.
 - The desktop writes and reads that block in one pure module
   (`src/desktop/workspace/model/quoted-selections.ts`); the gateway reads it
-  only to title and preview a conversation (`nessa-protocol`
+  only to title and preview a conversation (`nessa-session-view`
   `QuotedMessage`), by the message's words, else its first comment, else its
   first quote. Both read the shared cases in
   `crates/nessa-session-view/tests/quoted-message.json`, so neither can

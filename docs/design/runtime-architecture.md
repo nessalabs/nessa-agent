@@ -1731,7 +1731,8 @@ forwarded to the surface's own loopback, for the life of the lease.
   stream, or to the principal's control stream for creation. Streams have
   incarnations and cursors; a cursor from another incarnation is a typed
   refusal, not a guess.
-- One fold. `nessa-protocol` owns `ConversationView` and the projection.
+- One fold. `nessa-session-view` owns `ConversationView` and
+  `nessa-projection` the fold into it.
   Every surface draws from it; nothing keeps a second transcript model.
 - Delivery is replay then live, from the client's last applied cursor, in
   bounded batches, with the subscription closed when the client lags and
