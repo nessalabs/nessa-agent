@@ -1,18 +1,19 @@
 use super::*;
 use crate::nessa_cloud::usage::UsageRefusal;
 use crate::nessa_cloud::usage_tests::{example, reader, ACCOUNT};
+use nessa_cloud_contract::{Account, Plan};
 
 async fn asked(
     role: MembershipRole,
     grants: &[&str],
-    answer: Option<Result<Value, UsageRefusal>>,
+    answer: Option<Result<Account, UsageRefusal>>,
     params: Value,
 ) -> Value {
     let (state, authority) = fixture(role);
     *authority.snapshot.lock().unwrap() = snapshot_with(role, MembershipStatus::Active, grants);
     let session = authenticate(&state).await;
     let state = match answer {
-        Some(answer) => state.with_nessa_cloud_usage(reader(answer)),
+        Some(answer) => state.with_nessa_cloud_usage(reader(answer).await),
         None => state,
     };
     let mut frame = request("asked", "nessaCloud.usage");
@@ -35,39 +36,54 @@ async fn cloud_usage_is_the_clouds_own_answer_in_the_wires_words() {
         answer["payload"],
         json!({
             "account": ACCOUNT,
+            "username": ACCOUNT,
+            "needsUsername": false,
             "tier": "free",
             "publishing": "allowed",
-            "pages": {"used": 12, "limit": 10},
-            "liveSeconds": {"used": 0, "limit": 72_000},
-            "copiedBytes": {"used": 50_331_648, "limit": 262_144_000},
-            "publishesToday": {"used": 3, "limit": 50},
-            "liveBytes": 10_485_760,
-            "pageBytes": 5_242_880,
-            "readAt": 1_797_933_600_000_u64,
+            "pages": {"used": 1, "limit": 3},
+            "liveSeconds": {"used": 600, "limit": 360_000},
+            "storedBytes": {"used": 5_000, "limit": 104_857_600},
+            "publishesToday": {"used": 2, "limit": 20},
+            "liveBytes": 26_214_400,
+            "pageBytes": 20_971_520,
+            "readAt": 1_798_016_400_000_u64,
         })
     );
-    for (paused, publishing) in [
-        ("on", "allowed"),
-        ("paused_for_account", "paused"),
-        ("paused_for_everyone", "paused"),
-    ] {
-        let mut body = example();
-        body["features"]["publishing"] = json!(paused);
-        let answer = asked(MembershipRole::Admin, MANAGES, Some(Ok(body)), json!({})).await;
+    for (on, publishing) in [(true, "allowed"), (false, "paused")] {
+        let mut account = example();
+        account.on.publishing = on;
+        let answer = asked(MembershipRole::Admin, MANAGES, Some(Ok(account)), json!({})).await;
         assert_eq!(answer["payload"]["publishing"], publishing);
     }
-    for plan in ["free", "pro", "max", "custom"] {
-        let mut body = example();
-        body["plan"] = json!(plan);
-        let answer = asked(MembershipRole::Admin, MANAGES, Some(Ok(body)), json!({})).await;
-        assert_eq!(answer["payload"]["tier"], plan);
+    for (plan, tier) in [
+        (Plan::Free, "free"),
+        (Plan::Pro, "pro"),
+        (Plan::Max, "max"),
+        (Plan::Custom, "custom"),
+    ] {
+        let mut account = example();
+        account.plan = plan;
+        let answer = asked(MembershipRole::Admin, MANAGES, Some(Ok(account)), json!({})).await;
+        assert_eq!(answer["payload"]["tier"], tier);
+    }
+}
+
+#[tokio::test]
+async fn cloud_usage_says_a_username_is_missing_only_when_the_cloud_does() {
+    for needs_username in [true, false] {
+        let mut account = example();
+        account.username = None;
+        account.needs_username = needs_username;
+        let answer = asked(MembershipRole::Admin, MANAGES, Some(Ok(account)), json!({})).await;
+        assert_eq!(answer["payload"]["needsUsername"], needs_username);
+        assert!(answer["payload"].get("username").is_none());
     }
 }
 
 #[tokio::test]
 async fn cloud_usage_says_why_it_has_no_numbers() {
     let mut beyond = example();
-    beyond["used"]["copyBytes"]["used"] = json!(1_u64 << 53);
+    beyond.used.stored_bytes = 1 << 53;
     let admin = MembershipRole::Admin;
     for (answer, params, code) in [
         (

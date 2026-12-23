@@ -109,13 +109,6 @@ impl PagesAudit for Kept {
     }
 }
 
-struct NoWait;
-
-#[async_trait]
-impl Pauses for NoWait {
-    async fn pause(&self, _time: Duration) {}
-}
-
 struct Fixed;
 
 impl Entropy for Fixed {
@@ -154,6 +147,7 @@ impl Publishing {
             account: Account {
                 id: "user_1".into(),
                 username: Some("saurav".into()),
+                needs_username: false,
                 badge: true,
             },
             pages: cloud.clone(),
@@ -167,7 +161,6 @@ impl Publishing {
             shared: Arc::new(AppsStay),
             ledger: Arc::new(SqliteLedger::open(&private.join("pages.sqlite3")).unwrap()),
             audit: audit.clone(),
-            pauses: Arc::new(NoWait),
             entropy: Arc::new(Fixed),
         }));
         let (state, authority) = fixture(MembershipRole::Admin);
@@ -700,6 +693,7 @@ async fn spec_pagepub_015_a_first_publish_needs_an_access_and_a_username() {
     );
     if let Ok(session) = publishing.signed.0.lock().unwrap().as_mut() {
         session.account.username = None;
+        session.account.needs_username = true;
     }
     assert_eq!(
         agents.prepare(&turn(), wants(APP), 1).await,

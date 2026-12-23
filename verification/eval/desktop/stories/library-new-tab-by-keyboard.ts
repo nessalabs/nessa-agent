@@ -59,7 +59,7 @@ export default story(
     await page.keyboard.press("Enter")
     await waitFor(
       () => tabNames(page),
-      (names) => names.join() === "Library,Plan",
+      (names) => names.join() === "Library,The plan",
       abort,
       "the plan to take that place in turn",
     )

@@ -16,7 +16,7 @@ impl Pages {
         let (seen, listed) = self
             .sighted(
                 &session,
-                || self.read(|| session.pages.list_pages(after)),
+                || self.read(session.pages.list_pages(after)),
                 |listed| {
                     let pages = listed.items.iter();
                     pages
@@ -76,9 +76,7 @@ impl Pages {
     ) -> Result<ReleaseList, PageProblem> {
         let session = self.session().await?;
         let now = self.read_page(&session, page).await?;
-        let listed = self
-            .read(|| session.pages.list_releases(page, after))
-            .await?;
+        let listed = self.read(session.pages.list_releases(page, after)).await?;
         let notes = self
             .world
             .ledger
@@ -113,7 +111,7 @@ impl Pages {
 
     pub async fn visits(&self, page: &str) -> Result<Vec<VisitDay>, PageProblem> {
         let session = self.session().await?;
-        let visits = self.read(|| session.pages.visits(page)).await?;
+        let visits = self.read(session.pages.visits(page)).await?;
         Ok(visits
             .days
             .into_iter()

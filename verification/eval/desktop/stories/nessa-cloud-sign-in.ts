@@ -2,12 +2,12 @@ import assert from "node:assert/strict"
 import { readdirSync } from "node:fs"
 import { gateway, story, waitFor } from "../../src/index.ts"
 import { openSettingsTab } from "../../src/window-settings.ts"
-import { cloudUser, startStandInCloud } from "../stand-in-cloud.ts"
+import { startStandInCloud } from "../stand-in-cloud.ts"
 
 export default story(
   {
     rule: "NCLOUD-003",
-    scenario: "modal-launches-provider-in-external-browser",
+    scenario: "modal-opens-the-sign-in-page-in-the-browser",
     needs: ["world.local", "world.window.chromium"],
     world: { gateway: gateway.local() },
   },
@@ -40,28 +40,15 @@ export default story(
       )
       await signInButton.click()
 
-      const googleButton = page.locator('[data-nessa-cloud-provider="google"]')
-      await waitFor(
-        () => googleButton.count(),
-        (count) => count === 1,
-        abort,
-        "native Nessa Cloud modal provider buttons to appear",
-      )
-
       const popupPromise = page.context().waitForEvent("page")
-      await googleButton.click()
+      await page.locator('[data-nessa-cloud="continue"]').click()
       const popup = await popupPromise
-      await popup.waitForLoadState("domcontentloaded")
-      const popupText = await popup.locator("body").innerText()
-      assert.match(popupText, /Nessa is connected to Nessa Cloud/)
-      const kept = new URL(popup.url()).searchParams.get("bundle") ?? ""
-      assert.ok(kept.length > 0)
-      const readable = Buffer.from(kept, "base64url").toString("latin1")
-      for (const said of ["eval-octo", cloudUser, cloud.accountToken()])
-        assert.ok(!readable.includes(said), "the browser's address says who signed in")
+      await popup.getByText("Nessa is connected to Nessa Cloud").first().waitFor()
+      const { pathname, search, hash } = new URL(popup.url())
+      assert.deepEqual([pathname, search, hash], ["/nessa-cloud/callback", "", ""])
       await popup.close()
 
-      assert.deepEqual(cloud.providers, ["google"])
+      assert.equal(cloud.devices.names.length, 1)
 
       const row = page.locator('[data-setting="nessa-cloud"]')
       await waitFor(
@@ -82,6 +69,12 @@ export default story(
         (count) => count === 1,
         abort,
         "Disconnect to return row to Sign in…",
+      )
+      await waitFor(
+        () => cloud.devices.names.length,
+        (count) => count === 0,
+        abort,
+        "Nessa Cloud to hear that this computer signed out",
       )
 
       const auditFiles = readdirSync(world.server.directory, {

@@ -28,7 +28,7 @@ pub struct AccountIntroduction {
 }
 impl AccountIntroduction {
     /// Carry verified introduction facts: the phone's name and platform, its
-    /// Nessa Cloud account key, and the digest of the attestation it showed.
+    /// Nessa Cloud key, and the digest of the attestation or statement it showed.
     pub fn new(
         device_name: String,
         platform: String,
@@ -50,11 +50,13 @@ impl AccountIntroduction {
     pub fn platform(&self) -> &str {
         &self.platform
     }
-    /// The phone's Nessa Cloud account key, as the issuer attested it.
+    /// The phone's Nessa Cloud key: the one its phone token names, or the
+    /// signing key the account's device list names for it.
     pub fn phone_key(&self) -> &[u8; 32] {
         &self.phone_key
     }
-    /// SHA-256 of the phone token the introduction was signed over.
+    /// SHA-256 of the phone token the introduction was signed over, or of the
+    /// statement a listed phone signed.
     pub fn digest(&self) -> &[u8; 32] {
         &self.digest
     }

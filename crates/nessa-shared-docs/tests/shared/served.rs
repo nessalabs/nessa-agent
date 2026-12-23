@@ -5,38 +5,39 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use nessa_account_key::application::{Session, SignIn, SignedIn};
-use nessa_account_key::infrastructure::stand_in::StandInSignIns;
+use nessa_account_key::application::{SignIn, SignedIn};
+use nessa_account_key::infrastructure::cloud::CloudCalls;
+use nessa_account_key::infrastructure::stand_in::{sign_in_of, StandInSignIns};
+use nessa_cloud_client::{CloudClient, DeviceToken, HttpTransport, ServiceAddress};
 use nessa_cloud_contract::{
-    MemberPage, Refused, ReplaceContentRequest, ReplacedContent, RoomKeyRequest, UploadedContent,
+    MemberPage, Refusal, Refused, ReplaceContentRequest, ReplacedContent, RoomKeyRequest,
+    UploadedContent,
 };
 use nessa_shared_docs::application::{Answer, LiveService, NewContent, ServiceProblem};
-use nessa_shared_docs::infrastructure::HttpLive;
+use nessa_shared_docs::infrastructure::CloudLive;
 use nessa_shared_docs::stand_ins::StandInLive;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Arc;
-use url::Url;
-use zeroize::Zeroizing;
 
 pub fn signed_in(account: &str) -> SignIn {
-    SignIn {
-        session: Session {
-            account: account.to_owned(),
-            device: "device".into(),
-        },
-        person: "person".into(),
-        token: Zeroizing::new(account.to_owned()),
-    }
+    sign_in_of(account, "device")
 }
 
 pub fn sign_ins(account: &str) -> StandInSignIns {
     StandInSignIns::of((!account.is_empty()).then(|| signed_in(account)))
 }
 
-fn live_for(base: &Url, account: &str) -> HttpLive {
+pub fn calls_to(base: &str) -> CloudCalls {
+    let address = ServiceAddress::read(base).unwrap();
+    let transport = HttpTransport::new("Nessa-Tests").unwrap();
+    let client = CloudClient::builder(address, transport).tries(1).build();
+    CloudCalls::new(client.unwrap())
+}
+
+fn live_for(base: &str, account: &str) -> CloudLive {
     let signed_in = SignedIn::new(Arc::new(sign_ins(account)));
-    HttpLive::new(base.clone(), Arc::new(signed_in)).unwrap()
+    CloudLive::new(calls_to(base), Arc::new(signed_in))
 }
 
 type Served = State<StandInLive>;
@@ -49,7 +50,11 @@ fn answered<Out: Serialize>(answer: Answer<Out>) -> Response {
     match problem {
         ServiceProblem::Unavailable => StatusCode::BAD_GATEWAY.into_response(),
         ServiceProblem::Malformed => "{\"not\": ".into_response(),
-        ServiceProblem::SignInRequired => StatusCode::UNAUTHORIZED.into_response(),
+        ServiceProblem::SignInRequired => {
+            let message = "Sign in again.".into();
+            let error = Refusal::SignInRequired { message };
+            (StatusCode::UNAUTHORIZED, Json(Refused { error })).into_response()
+        }
         ServiceProblem::Refused(error) => {
             let refused = Json(Refused { error: *error });
             (StatusCode::CONFLICT, refused).into_response()
@@ -59,7 +64,8 @@ fn answered<Out: Serialize>(answer: Answer<Out>) -> Response {
 
 fn caller(to: &StandInLive, headers: &HeaderMap) -> StandInLive {
     let sent = headers.get("authorization").unwrap().to_str().unwrap();
-    to.as_account(sent.strip_prefix("Bearer ").unwrap())
+    let token = DeviceToken::read(sent.strip_prefix("Bearer ").unwrap()).unwrap();
+    to.as_account(token.account())
 }
 
 async fn page(State(to): Served, headers: HeaderMap, Path(page): Path<String>) -> Response {
@@ -165,14 +171,14 @@ async fn people(
     )
 }
 
-async fn serve(app: Router) -> Url {
+async fn serve(app: Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    Url::parse(&base).unwrap()
+    base
 }
 
-pub async fn people_served(pages: Vec<MemberPage>) -> HttpLive {
+pub async fn people_served(pages: Vec<MemberPage>) -> CloudLive {
     let app = Router::new()
         .route("/_api/v1/live/pages/{page}/people", get(people))
         .with_state(Arc::new(pages));
@@ -187,7 +193,7 @@ pub async fn over_http(live: &StandInLive, accounts: &[&str]) -> Vec<Arc<dyn Liv
     adapters.collect()
 }
 
-pub async fn served(live: &StandInLive) -> Url {
+pub async fn served(live: &StandInLive) -> String {
     let routes = Router::new()
         .route("/pages/{page}", get(page))
         .route("/rooms/{room}/key", post(set_key))

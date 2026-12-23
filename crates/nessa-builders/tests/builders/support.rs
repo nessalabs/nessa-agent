@@ -9,7 +9,7 @@ use nessa_builders::domain::{BuildersProblem, PageHosts};
 use nessa_builders::infrastructure::stand_in::{
     StandInKeys, StandInMaker, StandInPages, StandInService, StandInShelf, StandInWire,
 };
-use nessa_builders::infrastructure::{SqlReleaseRecords, WirePages, SCHEMA};
+use nessa_builders::infrastructure::{SqlReleaseRecords, SCHEMA};
 use nessa_cloud_contract::{Page, PageKind, PageRole};
 use nessa_deployment::Epoch;
 use nessa_sql::SqlStore;
@@ -187,7 +187,7 @@ impl Nessa {
     fn on(disk: TempDir, pages: Arc<StandInPages>, shelf: Arc<StandInShelf>, via: Via) -> Self {
         let cloud: Arc<dyn Pages> = match via {
             Via::Direct => pages.clone(),
-            Via::Wire => Arc::new(WirePages::new(Arc::new(StandInWire::new(pages.clone())))),
+            Via::Wire => Arc::new(StandInWire::pages(pages.clone())),
         };
         let keys = StandInKeys::new(Handed::NoKeyNeeded);
         let audit = Arc::new(KeptAudit::default());

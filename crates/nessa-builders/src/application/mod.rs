@@ -16,5 +16,5 @@ pub use ports::{
     ReleaseMaker, ReleaseRecord, ReleaseRecords, Shelf, TakenHow, TakenRecord, VersionHere,
 };
 pub use saves::PutBack;
-pub use service::{BuildersParts, PageBuilders};
+pub use service::{BuildersParts, PageBuilders, SignedInParts};
 pub use standing::StandingHere;

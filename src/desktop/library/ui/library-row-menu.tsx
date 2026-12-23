@@ -111,7 +111,7 @@ export function RowShell({
                   ref={more}
                   type="button"
                   className={moreClassName}
-                  aria-label={`More for ${artifactTitleOf(row.name)}`}
+                  aria-label={`More for ${artifactTitleOf(row)}`}
                 >
                   <DesktopIcon name="moreHorizontal" size={15} />
                 </button>

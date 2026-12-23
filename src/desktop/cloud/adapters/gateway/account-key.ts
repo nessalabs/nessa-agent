@@ -190,7 +190,8 @@ function paceAfter(pace: Pace, answer: Answer, changed: boolean): Pace {
       ? { ...pace, failures: pace.failures + 1 }
       : quiet
   const awaits =
-    answer.kind === "waiting" || (answer.kind === "open" && answer.requests.length > 0)
+    answer.kind === "waiting" ||
+    (answer.kind === "open" && (answer.requests.length > 0 || answer.numberPending))
       ? "someone"
       : answer.kind === "open" && answer.servers === "changing"
         ? "keys"
@@ -211,7 +212,9 @@ function pollAfterMs({ awaits, same, failures }: Pace): number {
 
 function said(answer: Answer): string {
   return JSON.stringify(
-    answer instanceof CloudRefused ? { ...answer.refusal, runId: undefined } : answer,
+    answer instanceof CloudRefused
+      ? { ...answer.refusal, runId: undefined }
+      : { ...answer, numberPending: undefined },
   )
 }
 
@@ -241,7 +244,7 @@ async function standingOf(api: Api): Promise<AccountKeyStanding> {
           : state === AccountKeyState.Changing
             ? "changing"
             : "only_me",
-        requests: await requestsOf(api),
+        ...(await askingOf(api)),
         ...(newCodeWaiting ? { codeWaits: true } : {}),
       }
     case AccountKeyState.Replaced:
@@ -252,12 +255,19 @@ async function standingOf(api: Api): Promise<AccountKeyStanding> {
   }
 }
 
-async function requestsOf(api: Api): Promise<readonly KeyRequest[]> {
+async function askingOf(
+  api: Api,
+): Promise<{ requests: readonly KeyRequest[]; numberPending?: true }> {
+  let pending = false
   const all = await everyPage(async (after) => {
-    const { approvals, next } = await api.approvals(after)
+    const { approvals, next, numberPending } = await api.approvals(after)
+    pending ||= numberPending === true
     return { rows: approvals.map(requestOf), next }
   })
-  return [...new Map(all.map((each) => [each.requestId, each])).values()]
+  return {
+    requests: [...new Map(all.map((each) => [each.requestId, each])).values()],
+    ...(pending ? { numberPending: true } : {}),
+  }
 }
 
 async function devicesOf(api: Api): Promise<readonly KeyDevice[]> {

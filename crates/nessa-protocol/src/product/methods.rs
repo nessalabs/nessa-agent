@@ -4862,7 +4862,7 @@ impl Method for NessaCloudSignIn {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    type Params = dto::NessaCloudSignInParams;
+    type Params = NoParams;
     type Answer = dto::NessaCloudStatus;
     type Error = dto::NessaCloudErrorCode;
 }

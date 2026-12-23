@@ -135,6 +135,10 @@ impl StandInCloud {
         self.0.state.lock().expect("a test holds no lock")
     }
 
+    pub(super) fn address(&self) -> &ServiceAddress {
+        &self.0.address
+    }
+
     pub fn next(&self, faults: impl IntoIterator<Item = Fault>) {
         self.state().faults.extend(faults);
     }

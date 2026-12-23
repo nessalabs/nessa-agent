@@ -151,7 +151,7 @@ struct Shown {
 
 impl LibraryAsk {
     fn keeps(&self, row: &ListedArtifact, name_holds: Option<&FoldedName>) -> bool {
-        name_holds.is_none_or(|part| FoldedName::of(row.name.as_str()).holds(part))
+        name_holds.is_none_or(|part| row.named_with(part))
             && self
                 .kind
                 .is_none_or(|kind| kind == artifact_kind(row.file.media_type().as_str()))

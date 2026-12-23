@@ -4529,7 +4529,6 @@
     "ProfileSaveParams": "AgentProfilesSaveParams",
     "UsageSummaryParams": "UsageGetSummaryParams",
     "UsageSummaryResult": "UsageGetSummaryResult",
-    "NessaCloudSignInParams": "CloudSignInParams",
     "NessaCloudHookCreateParams": "WebhooksCreateParams",
     "NessaCloudHookCreateResult": "WebhooksCreateResult",
     "NessaCloudHookRevokeParams": "WebhooksRevokeParams",
@@ -5107,7 +5106,6 @@
     "ProfileSaveParams": { "revision": "ifRevision" },
     "UsageRow": { "chatsActive": "sessionsActive", "chatsCreated": "sessionsCreated" },
     "UsageSummaryParams": { "cursor": "after" },
-    "NessaCloudAccount": { "expiresAt": "expiresAtSeconds" },
     "NessaCloudHookSummary": {
       "conversationId": "sessionId",
       "createdAt": "createdAtSeconds",
