@@ -2922,7 +2922,7 @@ impl Method for McpServersSave {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
     type Params = dto::McpServersSaveParams;
     type Answer = dto::McpServersWriteResult;
     type Error = McpServersSaveError;
@@ -2933,7 +2933,7 @@ impl Method for McpServersRemove {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
     type Params = dto::McpServersRemoveParams;
     type Answer = dto::McpServersWriteResult;
     type Error = McpServersRemoveError;
@@ -3351,7 +3351,7 @@ impl Method for GithubLiveEvents {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::GithubLiveEventsParams;
     type Answer = dto::GithubConnection;
     type Error = GithubLiveEventsError;
@@ -3362,7 +3362,7 @@ impl Method for GithubStatus {
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = NoParams;
     type Answer = dto::GithubConnection;
     type Error = GithubStatusError;
@@ -3373,7 +3373,7 @@ impl Method for GithubConnect {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = NoParams;
     type Answer = dto::GithubConnection;
     type Error = GithubConnectError;
@@ -3395,7 +3395,7 @@ impl Method for GithubCancel {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = NoParams;
     type Answer = dto::GithubConnection;
     type Error = GithubCancelError;
@@ -3406,7 +3406,7 @@ impl Method for GithubDisconnect {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = NoParams;
     type Answer = dto::GithubConnection;
     type Error = GithubDisconnectError;

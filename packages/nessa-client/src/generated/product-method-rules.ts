@@ -371,6 +371,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "mcp_servers_stopping",
       "mcp_servers_authorization_held",
     ],
+    answeredWithin: { ms: 70000 },
   },
   "mcpServers.remove": {
     changes: true,
@@ -389,6 +390,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "mcp_servers_stopping",
       "mcp_servers_authorization_held",
     ],
+    answeredWithin: { ms: 70000 },
   },
   "mcpServers.inspect": {
     changes: true,
@@ -487,13 +489,14 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "github_live_unavailable",
       "github_live_capacity",
     ],
-    answeredWithin: { ms: 120000 },
+    answeredWithin: { ms: 150000 },
   },
   "github.status": {
     changes: false,
     repeat: "safe",
     requestId: false,
     errors: ["github_not_configured", "vault_locked", "github_live_unavailable"],
+    answeredWithin: { ms: 150000 },
   },
   "github.connect": {
     changes: true,
@@ -508,7 +511,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "github_audit_unavailable",
       "github_live_unavailable",
     ],
-    answeredWithin: { ms: 70000 },
+    answeredWithin: { ms: 150000 },
   },
   "devices.list": { changes: false, repeat: "safe", requestId: false },
   "github.cancel": {
@@ -522,6 +525,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "github_audit_unavailable",
       "github_live_unavailable",
     ],
+    answeredWithin: { ms: 150000 },
   },
   "github.disconnect": {
     changes: true,
@@ -534,7 +538,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "github_audit_unavailable",
       "github_live_unavailable",
     ],
-    answeredWithin: { ms: 70000 },
+    answeredWithin: { ms: 150000 },
   },
   "github.repositories": {
     changes: false,

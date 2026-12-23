@@ -19947,12 +19947,16 @@ impl ProductMethod {
             ProductMethod::McpUpdateModelContext => {
                 TimeLimit::Always(Duration::from_millis(370000))
             }
+            ProductMethod::McpServersSave => TimeLimit::Always(Duration::from_millis(70000)),
+            ProductMethod::McpServersRemove => TimeLimit::Always(Duration::from_millis(70000)),
             ProductMethod::McpServersInspect => TimeLimit::Always(Duration::from_millis(40000)),
             ProductMethod::McpServersAuthorize => TimeLimit::Always(Duration::from_millis(120000)),
             ProductMethod::McpServersRevoke => TimeLimit::Always(Duration::from_millis(70000)),
-            ProductMethod::GithubLiveEvents => TimeLimit::Always(Duration::from_millis(120000)),
-            ProductMethod::GithubConnect => TimeLimit::Always(Duration::from_millis(70000)),
-            ProductMethod::GithubDisconnect => TimeLimit::Always(Duration::from_millis(70000)),
+            ProductMethod::GithubLiveEvents => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::GithubStatus => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::GithubConnect => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::GithubCancel => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::GithubDisconnect => TimeLimit::Always(Duration::from_millis(150000)),
             ProductMethod::GithubRepositories => TimeLimit::Always(Duration::from_millis(120000)),
             ProductMethod::GithubFeed => TimeLimit::Always(Duration::from_millis(120000)),
             ProductMethod::GithubComments => TimeLimit::Always(Duration::from_millis(120000)),

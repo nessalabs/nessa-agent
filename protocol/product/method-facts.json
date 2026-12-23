@@ -385,6 +385,7 @@
     "mcpServers.save": {
       "changes": true,
       "repeat": "once",
+      "answeredWithin": 70,
       "errors": [
         "mcp_servers_not_configured",
         "mcp_servers_invalid",
@@ -403,6 +404,7 @@
     "mcpServers.remove": {
       "changes": true,
       "repeat": "once",
+      "answeredWithin": 70,
       "errors": [
         "mcp_servers_not_configured",
         "mcp_servers_reserved_name",
@@ -512,7 +514,7 @@
     "github.liveEvents": {
       "changes": true,
       "repeat": "once",
-      "answeredWithin": 120,
+      "answeredWithin": 150,
       "errors": [
         "github_not_configured",
         "vault_locked",
@@ -523,12 +525,13 @@
     "github.status": {
       "changes": false,
       "repeat": "safe",
+      "answeredWithin": 150,
       "errors": ["github_not_configured", "vault_locked", "github_live_unavailable"]
     },
     "github.connect": {
       "changes": true,
       "repeat": "once",
-      "answeredWithin": 70,
+      "answeredWithin": 150,
       "errors": [
         "github_not_configured",
         "vault_locked",
@@ -543,6 +546,7 @@
     "github.cancel": {
       "changes": true,
       "repeat": "once",
+      "answeredWithin": 150,
       "errors": [
         "github_not_configured",
         "vault_locked",
@@ -554,7 +558,7 @@
     "github.disconnect": {
       "changes": true,
       "repeat": "once",
-      "answeredWithin": 70,
+      "answeredWithin": 150,
       "errors": [
         "github_not_configured",
         "vault_locked",
