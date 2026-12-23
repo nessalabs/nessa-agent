@@ -12,6 +12,7 @@ default = []
 otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp", "dep:rustls", "dep:sha2"]
 # HTTP calls to a service, made in the run they belong to.
 http = ["dep:reqwest"]
+test-support = []
 
 [dependencies]
 getrandom = "0.3"
