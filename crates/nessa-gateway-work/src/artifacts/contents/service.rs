@@ -6,13 +6,13 @@ use nessa_artifacts::application::Written;
 use nessa_artifacts::domain::CommentId;
 use nessa_conversation::application::{
     comes_before_the_work, error_code, trace_refusal_causes, ArtifactCommentsView, ArtifactListing,
-    ArtifactReach, ArtifactRepliesView, ArtifactRevise, CommentAnswer, CommentAsk,
+    ArtifactReach, ArtifactRepliesView, ArtifactRevise as Revision, CommentAnswer, CommentAsk,
     ConversationCaller, ConversationError, ConversationService,
 };
 use nessa_product_values::Method;
 use nessa_protocol::product::methods::{
     ArtifactComment, ArtifactComments, ArtifactReplies, ArtifactReply, ArtifactResolve,
-    ArtifactRevise as Revise, ArtifactVersions,
+    ArtifactRevise, ArtifactVersions,
 };
 use nessa_session_view::domain::ConversationId;
 
@@ -106,12 +106,12 @@ impl Contents for ServiceContents {
         &self,
         by: ConversationCaller,
         chat: ConversationId,
-        ask: ArtifactRevise,
+        ask: Revision,
     ) -> Result<Written, Failed> {
         self.0
             .revise(chat, by, ask)
             .await
-            .map_err(|error| failed(Revise::NAME, error))
+            .map_err(|error| failed(ArtifactRevise::NAME, error))
     }
 }
 

@@ -14,14 +14,14 @@ use nessa_artifacts::domain::CommentId;
 use nessa_auth::application::people_admin::PersonAdmin;
 use nessa_auth::domain::{PersonName, PrincipalId};
 use nessa_conversation::application::{
-    ArtifactCommentsView, ArtifactListing, ArtifactReach, ArtifactRepliesView, ArtifactRevise,
-    CommentAnswer, CommentAsk, CommentReader, ConversationCaller,
+    ArtifactCommentsView, ArtifactListing, ArtifactReach, ArtifactRepliesView,
+    ArtifactRevise as Revision, CommentAnswer, CommentAsk, CommentReader, ConversationCaller,
 };
 use nessa_gateway_frame::{AdmittedAs, Caller, Refused, Routes};
 use nessa_product_values::{ErrorCode, Method, SharedRefusal};
 use nessa_protocol::product::methods::{
     ArtifactComment, ArtifactComments, ArtifactGet, ArtifactReplies, ArtifactReply,
-    ArtifactResolve, ArtifactRevise as Revise, ArtifactVersions,
+    ArtifactResolve, ArtifactRevise, ArtifactVersions,
 };
 use nessa_session_view::domain::ConversationId;
 
@@ -93,7 +93,7 @@ pub trait Contents: Send + Sync {
         &self,
         by: ConversationCaller,
         chat: ConversationId,
-        ask: ArtifactRevise,
+        ask: Revision,
     ) -> Result<Written, Failed>;
 }
 
@@ -179,7 +179,7 @@ impl ContentsArea {
             .on::<ArtifactComment, _>(&area)
             .on::<ArtifactReply, _>(&area)
             .on::<ArtifactResolve, _>(&area)
-            .on::<Revise, _>(&area)
+            .on::<ArtifactRevise, _>(&area)
     }
 
     fn contents<E>(&self) -> Result<&dyn Contents, Refused<E>> {
