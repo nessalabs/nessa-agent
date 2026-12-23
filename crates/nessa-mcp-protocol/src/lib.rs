@@ -3,13 +3,12 @@
 //! server answers the skills methods.
 //!
 //! ```text
-//! nessa-conversation (built-in servers) ─┐
-//! nessa-gateway (`nessa mcp`) ───────────┼──▶ nessa-mcp-protocol ──▶ nessa-agent-domain (skill values)
-//! nessa-github-provider ─────────────────┤
-//! nessa-mcp-client (revisions it speaks) ┘
+//! our MCP servers ──▶ nessa-sdk ──▶ nessa-mcp-client ──▶ nessa-mcp-protocol ──▶ nessa-agent-domain
 //! ```
 //!
-//! Arrows mean "depends on". Talking to a server is `nessa-mcp-client`'s.
+//! Arrows mean "depends on". Our MCP servers are the built-in ones in
+//! nessa-conversation, `nessa mcp` in nessa-gateway and nessa-github-provider.
+//! The client uses the revisions, the servers all of it. Talking to a server is `nessa-mcp-client`'s.
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 #![deny(missing_docs)]
 
