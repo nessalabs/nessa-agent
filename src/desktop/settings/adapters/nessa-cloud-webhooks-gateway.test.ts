@@ -71,6 +71,13 @@ describe("nessaCloudWebhooksGateway", () => {
     )
     expect(deadLetterDetail({ ...entry, reason, count: 12 })).not.toContain("12")
     expect(deadLetterDetail(entry)).not.toContain("webhooks.")
+    const unconfirmed = NessaCloudDeadLetterReason.TurnUnconfirmed
+    expect(deadLetterDetail({ ...entry, reason: unconfirmed }, "Fix login")).toBe(
+      "It may have reached Fix login. Look there before you send it again.",
+    )
+    expect(deadLetterDetail({ ...entry, reason: unconfirmed, count: 2 })).toBe(
+      "It may have reached a chat. Look for it before you send it again. This happened to 2 webhooks.",
+    )
     expect(deadLetterDetail({ ...entry, count: 3 })).toMatch(/ 3 webhooks\.$/)
   })
 

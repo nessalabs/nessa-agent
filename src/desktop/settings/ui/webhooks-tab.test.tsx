@@ -100,7 +100,7 @@ describe("WebhooksTab", () => {
     let hooks: NessaCloudHookSummary[] = []
     let deadLetters = [
       {
-        id: "dl_9",
+        id: "dl_8",
         hookId: "hook_existing",
         hookLabel: "Old hook",
         provider: NessaCloudHookProvider.Github,
@@ -148,6 +148,10 @@ describe("WebhooksTab", () => {
       }),
       deadLetters: vi.fn(async () => ({ items: deadLetters })),
       dismissDeadLetter: vi.fn(async (id) => {
+        if (id === "dl_8") {
+          deadLetters = deadLetters.map((item) => ({ ...item, id: "dl_9" }))
+          throw new Error("no such line")
+        }
         deadLetters = deadLetters.filter((item) => item.id !== id)
         return { items: deadLetters }
       }),
@@ -174,6 +178,10 @@ describe("WebhooksTab", () => {
     expect(host.textContent).toContain("Idle")
     expect(host.textContent).toContain("Old hook")
 
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-webhooks="dismiss-dl_8"]')?.click()
+    })
+    expect(host.textContent).toContain("Could not dismiss it.")
     await act(async () => {
       document.querySelector<HTMLButtonElement>('[data-webhooks="dismiss-dl_9"]')?.click()
     })

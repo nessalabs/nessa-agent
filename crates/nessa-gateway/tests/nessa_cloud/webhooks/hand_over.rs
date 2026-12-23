@@ -286,7 +286,9 @@ fn spec_nchook_006_a_flood_of_unsigned_webhooks_takes_one_line() {
             DeadLetterReason::InvalidSignature
         ]
     );
-    assert_eq!(world.vault.saved().dead_letters[1].count(), 500);
+    let line = &world.vault.saved().dead_letters[1];
+    assert_eq!(line.count(), 500);
+    assert_eq!(line.id(), format!("webhook_{:032x}", 2));
     assert_eq!(world.chats.turns().len(), 1);
 }
 

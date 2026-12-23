@@ -126,8 +126,7 @@ const deadLetterReasons: Record<NessaCloudDeadLetterReason, string> = {
   [NessaCloudDeadLetterReason.ConversationUnavailable]:
     "Its chat was deleted or can’t be written to.",
   [NessaCloudDeadLetterReason.TurnRefused]: "The chat didn’t take it.",
-  [NessaCloudDeadLetterReason.TurnUnconfirmed]:
-    "It may have reached the chat. Look there before you send it again.",
+  [NessaCloudDeadLetterReason.TurnUnconfirmed]: mayHaveReached(undefined),
   [NessaCloudDeadLetterReason.EventIdReused]:
     "It has the id of an earlier webhook, with another message.",
 }
@@ -144,7 +143,8 @@ const refusals: Record<NessaCloudHooksErrorCode, string> = {
     "You have as many webhooks as you can have. Remove one first.",
   [NessaCloudHooksErrorCode.HookNotFound]:
     "That webhook was already removed from this gateway.",
-  [NessaCloudHooksErrorCode.DeadLetterNotFound]: "That was already dismissed.",
+  [NessaCloudHooksErrorCode.DeadLetterNotFound]:
+    "This list has changed since you opened it. This is the newest one.",
   [NessaCloudHooksErrorCode.ConversationNotFound]:
     "The selected chat could not be found.",
   [NessaCloudHooksErrorCode.ConversationForbidden]:
@@ -173,10 +173,21 @@ export function deadLetterReasonText(reason: NessaCloudDeadLetterReason): string
     : "Delivery could not be verified."
 }
 
-export function deadLetterDetail(entry: NessaCloudDeadLetter): string {
-  const reason = deadLetterReasonText(entry.reason)
+function mayHaveReached(chat: string | undefined): string {
+  return chat === undefined
+    ? "It may have reached a chat. Look for it before you send it again."
+    : `It may have reached ${chat}. Look there before you send it again.`
+}
+
+export function deadLetterDetail(entry: NessaCloudDeadLetter, chat?: string): string {
+  const reason =
+    entry.reason === NessaCloudDeadLetterReason.TurnUnconfirmed
+      ? mayHaveReached(chat)
+      : deadLetterReasonText(entry.reason)
   const isTheTitle = entry.reason === NessaCloudDeadLetterReason.GivenUp
-  return entry.count === 1 || isTheTitle ? reason : `${reason} ${entry.count} webhooks.`
+  return entry.count === 1 || isTheTitle
+    ? reason
+    : `${reason} This happened to ${entry.count} webhooks.`
 }
 
 export function nessaCloudHooksErrorText(

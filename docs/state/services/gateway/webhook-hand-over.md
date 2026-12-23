@@ -8,6 +8,8 @@ summary: A gateway takes what waits in its inbox at Nessa Cloud, starts a turn
   or sets the webhook aside, saves how far it is, and only then confirms.
 sources:
   - crates/nessa-gateway/src/nessa_cloud/webhooks/application/service.rs
+  - crates/nessa-gateway/src/nessa_cloud/webhooks/application/round.rs
+  - crates/nessa-gateway/src/nessa_cloud/webhooks/domain/state.rs
   - crates/nessa-gateway/src/nessa_cloud/webhooks/domain/place.rs
 diagramLinks: {}
 model:

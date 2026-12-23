@@ -438,6 +438,8 @@ pub struct DeadLetterHook {
     pub provider: Option<HookProvider>,
 }
 
+const FOLDED: &str = "several_";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeadLetterEntry {
     id: String,
@@ -492,6 +494,7 @@ impl DeadLetterEntry {
     }
 
     pub fn together_with(mut self, earlier: &Self) -> Self {
+        self.id.clone_from(&earlier.id);
         self.count = (self.count + earlier.count).min(MAX_EXPIRES_AT_SECONDS);
         self.at_seconds = self.at_seconds.max(earlier.at_seconds);
         self
@@ -501,7 +504,11 @@ impl DeadLetterEntry {
         let hook = self.hook.clone().filter(|_| self.hook == earlier.hook);
         let chat = self.conversation_id.clone();
         let chat = chat.filter(|_| self.conversation_id == earlier.conversation_id);
+        let newest = self.id.trim_start_matches(FOLDED);
+        let mut id = format!("{FOLDED}{newest}");
+        id.truncate(MAX_DEAD_LETTER_ID_BYTES);
         Self {
+            id,
             hook,
             conversation_id: chat,
             ..self.together_with(earlier)

@@ -419,7 +419,11 @@ export function WebhooksTab() {
 
   const handleDismissDeadLetter = (id: string) =>
     act(async (active, isCurrent) => {
-      const next = await active.dismissDeadLetter(id)
+      const next = await active.dismissDeadLetter(id).catch(async (cause: unknown) => {
+        const newest = await active.deadLetters().catch(() => undefined)
+        if (newest && isCurrent()) setDeadLetters(newest.items)
+        throw cause
+      })
       if (!isCurrent()) return
       setDeadLetters(next.items)
     }, "Could not dismiss it. Try again.")
@@ -610,7 +614,12 @@ export function WebhooksTab() {
                   key={item.id}
                   data-dead-letter-row={item.id}
                   label={deadLetterTitle(item)}
-                  detail={deadLetterDetail(item)}
+                  detail={deadLetterDetail(
+                    item,
+                    item.conversationId === undefined
+                      ? undefined
+                      : conversationName(item.conversationId),
+                  )}
                   control={
                     <RowAction
                       disabled={busy}

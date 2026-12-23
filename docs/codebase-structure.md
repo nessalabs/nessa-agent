@@ -2980,26 +2980,24 @@ and shared bounds are `protocol/defaults/github-relays.json` and
 [ADR 1117](adr/todo/1117-github-relay.md) describe limits and operations.
 
 The optional `crates/nessa-gateway/src/nessa_cloud` context owns signing in to
-Nessa Cloud, HPKE encrypted incoming webhooks, this computer's row in the account's
+Nessa Cloud, taking incoming webhooks from its inbox there, this computer's row in the account's
 list of devices and phone introductions
 ([contract](design/nessa-cloud.md)). `domain/` has the account and the sign-ins the
 gateway keeps, `application/connections.rs` signs in and out through
 `nessa-cloud-client`, `sign_ins.rs` hands the sign-in to those who work under it, and
-`webhooks/` owns the hooks and their inbox stream. `infrastructure/` has
+`webhooks/` owns the webhook addresses, how far this gateway is in the inbox and what was set aside. `infrastructure/` has
 the `<namespace>/nessa-cloud/gateway-key` Ed25519 identity, the vault entries
 `nessa-cloud.sign-ins` and `nessa-cloud.device` (`vault_store.rs`),
-`nessa-cloud.inbox-keys` (`N-1` X25519 HPKE
-keys), and `nessa-cloud.webhooks`, RFC 9180 HPKE (`DHKEM(X25519, HKDF-SHA256)` +
-`HKDF-SHA256` + `ChaCha20Poly1305`) + PADME + bounded `zstd` envelope opening,
-constant-time provider signature verification and `<= 16 KiB` extraction,
+and one `nessa-cloud.webhook-inbox.<account>` for each account
+(`webhooks/infrastructure/vault_hooks.rs`), opening webhooks with this device's own
+key through `nessa-cloud-sealing`, constant-time provider signature verification and `<= 16 KiB` extraction,
 `ResumeSession` + `EventBinding::admit` turn delivery,
 `directory/{domain,application,infrastructure}` (`NessaCloudDirectory`, which
 keeps this computer's name and address in the account's list of devices),
 `usage/` (`CloudUsageReader`, which reads Nessa Cloud's record of
 the signed-in account and keeps nothing,
 [rules](../design/features/gateway/nessa-cloud-usage.md)),
-`infrastructure/service_http.rs` (the one HTTP client setup and answer limit for
-calls to Nessa's own services), `infrastructure/phone_introduction.rs` (the phone
+`infrastructure/phone_introduction.rs` (the phone
 introduction verifier and audit native pairing binds; a phone that signs with its
 own key is looked up through the directory's `AccountDevices` port), ephemeral
 `/nessa-cloud/callback` listener, and durable private audit records under
