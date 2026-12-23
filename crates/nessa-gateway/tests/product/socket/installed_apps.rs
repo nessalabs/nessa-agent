@@ -3731,11 +3731,12 @@ mod admission {
         let gateway = with_an_app_that(AppRight::Everything).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        let waiting = board.state.methods_not_set_up();
         let open: Vec<_> = ProductMethod::ALL
             .iter()
             .filter(|method| method.right().is_some())
             .map(|method| method.as_str())
-            .filter(|method| !["cloud.read", "cloud.choose", "devices.list"].contains(method))
+            .filter(|method| !waiting.contains(method))
             .collect();
         assert_eq!(ready["payload"]["methods"], json!(open), "{ready}");
         assert_eq!(
