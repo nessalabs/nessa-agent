@@ -1,7 +1,9 @@
+use nessa_cloud_client::{CallError, CloudRequest, SignedCalls};
 use nessa_copies::application::{
     ArtifactCopyState, Copies, CopiesStore, CopyPorts, CopyReader, Turn,
 };
-use nessa_copies::domain::{ByPerson, CopyEvent, Id, Item, SignedIn, Span};
+use nessa_copies::application::{SignedIn, Span};
+use nessa_copies::domain::{ByPerson, CopyEvent, Id, Item};
 use nessa_copies::infrastructure::{SqlCopies, SCHEMA};
 use nessa_copies::stand_ins::{
     Faults, FaultyStore, ManualClock, MemorySource, SeededEntropy, StandInCloud, StandInKeys,
@@ -18,12 +20,20 @@ pub const DESK: &str = "device_desk";
 pub const LAPTOP: &str = "device_laptop";
 pub const PERSON: &str = "person";
 
+pub struct NoCalls;
+
+#[async_trait::async_trait]
+impl SignedCalls for NoCalls {
+    async fn send(&self, _: &CloudRequest) -> Result<Vec<u8>, CallError> {
+        panic!("the stand-in's cloud is asked without a request")
+    }
+}
+
 pub fn signed_in(account: &str, gateway: &str) -> SignedIn {
     SignedIn {
         account: account.into(),
         gateway: gateway.into(),
-        base: "https://pages.invalid".parse().unwrap(),
-        token: String::from("token").into(),
+        calls: Arc::new(NoCalls),
         span: Span::default(),
     }
 }

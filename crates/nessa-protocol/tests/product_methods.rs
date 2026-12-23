@@ -96,7 +96,7 @@ fn spec_contract_001_every_method_once() {
     let refusal: <methods::GroupRename as Method>::Error = methods::GroupRenameError::GroupNotFound;
     assert_eq!(refusal.code(), "group_not_found");
     assert_eq!(refusal.details(), None);
-    let unlisted: <methods::ServerHealth as Method>::Error = methods::UnlistedCode("forbidden");
+    let unlisted: <methods::AgentsList as Method>::Error = methods::UnlistedCode("forbidden");
     assert_eq!(unlisted.code(), "forbidden");
     let answer: <methods::ServerReopen as Method>::Answer = EmptyResult {};
     assert_eq!(serde_json::to_value(answer).unwrap(), json!({}));

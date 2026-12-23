@@ -640,9 +640,9 @@ fn create(
     let changed = Changed { id: *id, change: 1 };
     let seq = event.keep(tx, AuditAction::Created, changed, None, Some(name.as_str()))?;
     tx.execute(
-        "INSERT INTO artifacts(id, organization, owner_kind, owner, app, name, name_folded, folder,
-                               project, made_in, created_at, change, newest, held, seq, recent_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?)",
+        "INSERT INTO artifacts(id, organization, owner_kind, owner, app, name, name_folded, renamed,
+                               folder, project, made_in, created_at, change, newest, held, seq, recent_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 1, 1, ?, ?, ?)",
         params![
             id.to_string(),
             owner.owner.organization().as_str(),

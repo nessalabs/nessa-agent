@@ -126,7 +126,7 @@ pub struct WindowReading {
 impl ConversationService {
     /// Where every connection's window is held, for the socket to publish into.
     pub fn workspace_windows(&self) -> Arc<WorkspaceWindows> {
-        self.inner.workspace_windows.clone()
+        self.inner.tools.workspace_windows.clone()
     }
 
     pub async fn open_windows(
@@ -152,6 +152,7 @@ impl ConversationService {
         }
         Ok(self
             .inner
+            .tools
             .workspace_windows
             .of(&caller.organization_id, owner))
     }
@@ -210,7 +211,7 @@ impl ConversationService {
         &self,
         audit: Arc<dyn crate::application::WindowControlAudit>,
     ) {
-        let _ = self.inner.window_control_audit.set(audit);
+        let _ = self.inner.tools.window_control_audit.set(audit);
     }
 
     /// Asks one of `caller`'s windows to make `action`, and waits for it to
@@ -229,6 +230,7 @@ impl ConversationService {
         let owner = via.owner(caller);
         let audit = self
             .inner
+            .tools
             .window_control_audit
             .get()
             .cloned()
@@ -282,6 +284,7 @@ impl ConversationService {
             }
             let windows = self
                 .inner
+                .tools
                 .workspace_windows
                 .of(&caller.organization_id, owner);
             let chosen = match target {
@@ -307,7 +310,7 @@ impl ConversationService {
             .record(record.clone())
             .await
             .map_err(WindowControlError::Conversation)?;
-        let answer = match self.inner.workspace_windows.command(
+        let answer = match self.inner.tools.workspace_windows.command(
             &caller.organization_id,
             owner,
             &window,
@@ -350,7 +353,7 @@ impl ConversationService {
         // so the caller hears once it is held: the window answers only after
         // its publication was taken, so this is at once unless that
         // connection has since closed (withdrawn) or a later one is slow.
-        let held = self.inner.workspace_windows.published(
+        let held = self.inner.tools.workspace_windows.published(
             &caller.organization_id,
             owner,
             &window,

@@ -4,7 +4,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use nessa_gateway_frame::testing::{owner, person, KeptEnds, StandInGate, StandInWire, Told};
+use nessa_gateway_frame::testing::{
+    connected as on_a_connection, owner, person, KeptEnds, StandInGate, StandInWire, Told,
+};
 use nessa_gateway_frame::{LaneSizes, Lanes, Refusal, WayIn};
 use nessa_gateway_frame_core::Happened;
 use nessa_gateway_work::github::{
@@ -390,7 +392,13 @@ impl Desk {
 async fn ask(area: &WayIn<StandInWire>, method: &str, params: Value) -> Told {
     let ends = Arc::new(KeptEnds::default());
     let request = area
-        .request(method, "frame".into(), params, person("ann", "org"), ends)
+        .request(
+            method,
+            "frame".into(),
+            params,
+            on_a_connection(person("ann", "org")),
+            ends,
+        )
         .expect("the area has the method");
     let lanes = Lanes::new(LaneSizes {
         requests: 1,

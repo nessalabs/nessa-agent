@@ -10,7 +10,7 @@ const numbers: CloudUsage = {
   publishing: "on",
   publishedPages: { used: 7, most: 10 },
   liveSeconds: { used: 0, most: 72_000 },
-  copiedBytes: { used: 0, most: 262_144_000 },
+  storedBytes: { used: 0, most: 262_144_000 },
   readAt: 0,
 }
 const standing = (state: CopiesStanding["state"]): CopiesStanding => ({

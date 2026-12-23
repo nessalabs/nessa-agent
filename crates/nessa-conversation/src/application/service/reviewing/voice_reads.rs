@@ -412,10 +412,7 @@ impl ConversationService {
             ));
         };
         let files: Arc<dyn crate::application::DirectoryFiles> = self
-            .inner
-            .directory_files
-            .get()
-            .cloned()
+            .directory_files()
             .ok_or(VoiceReadFailure::Unavailable)?;
         let folder = folder.to_string_lossy().into_owned();
         nessa_telemetry::blocking(move || match files.folder(&folder) {

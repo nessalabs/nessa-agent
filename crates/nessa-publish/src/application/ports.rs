@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_cloud_contract::{
@@ -87,6 +86,7 @@ pub trait PagesService: Send + Sync {
 pub struct Account {
     pub id: String,
     pub username: Option<String>,
+    pub needs_username: bool,
     pub badge: bool,
 }
 
@@ -482,9 +482,4 @@ impl From<AuditUnavailable> for PageProblem {
 #[async_trait]
 pub trait PagesAudit: Send + Sync {
     async fn record(&self, record: &AuditRecord) -> Result<(), AuditUnavailable>;
-}
-
-#[async_trait]
-pub trait Pauses: Send + Sync {
-    async fn pause(&self, time: Duration);
 }

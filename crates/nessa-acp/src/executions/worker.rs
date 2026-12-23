@@ -55,7 +55,7 @@ use nessa_agent_domain::agent_execution::questions::{
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities;
 use nessa_agent_ports::agent_execution::permissions::{
-    admit_configured_outcome, remember_effect, ApprovalAttribution, ApprovalBasis,
+    admit_configured_outcome, once_option, remember_effect, ApprovalAttribution, ApprovalBasis,
     ApprovalRuleReference, CancellationOrigin, ConfiguredRefusal, DeclinedReview, PermissionAnswer,
     PermissionAnswerDelivery, PermissionAnswerRecord, PermissionCaller, PermissionCancellation,
     PermissionCancellationRequest, PermissionResolution, PermissionSelectionState, QuestionAnswer,
@@ -3459,7 +3459,7 @@ impl<P: AcpProfile> Worker<P> {
                 .config
                 .permission_rules
                 .offers_remember(self.session_key.as_deref().unwrap_or(""), &execution_id);
-        let admitted = match permission_wire::admit(
+        let options = match permission_wire::admit(
             &params,
             &self.config.permissions,
             if source.is_some() {
@@ -3469,7 +3469,7 @@ impl<P: AcpProfile> Worker<P> {
             },
             remember,
         ) {
-            Ok(admitted) => admitted,
+            Ok(options) => options,
             Err(_) => {
                 return self
                     .decline_review(
@@ -3482,8 +3482,6 @@ impl<P: AcpProfile> Worker<P> {
                     .await
             }
         };
-        let options = admitted.options;
-        let persistent = admitted.persistent;
         #[allow(deprecated, reason = "Rust 1.89 MSRV; try_update requires Rust 1.95")]
         let sequence = self
             .permission_sequence
@@ -3556,9 +3554,8 @@ impl<P: AcpProfile> Worker<P> {
         } else {
             None
         };
-        let once_allow =
-            permission_wire::once_option(&options, PermissionEffect::Allow, &persistent);
-        let once_deny = permission_wire::once_option(&options, PermissionEffect::Deny, &persistent);
+        let [once_allow, once_deny] = [PermissionEffect::Allow, PermissionEffect::Deny]
+            .map(|effect| once_option(options.choices(), effect).map(|option| option.id().clone()));
         let once = ruled.as_ref().and_then(|rule| match rule.effect() {
             PermissionEffect::Allow => once_allow.clone(),
             PermissionEffect::Deny => once_deny.clone(),

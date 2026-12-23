@@ -53,7 +53,7 @@ impl Pages {
             access: making.access.clone(),
         };
         let page = match self
-            .answered(tried_before, || session.pages.create_page(&call))
+            .answered(tried_before, session.pages.create_page(&call))
             .await
         {
             Err(problem) => {
@@ -200,7 +200,7 @@ impl Pages {
         };
         let holds = |now: &Page| has_access(now, access, username);
         let changed = match self
-            .answered(again, || session.pages.change_page_mode(page, &call))
+            .answered(again, session.pages.change_page_mode(page, &call))
             .await
         {
             Ok(Ok(page)) if !again => Ok(page),
@@ -279,7 +279,7 @@ impl Pages {
             };
         }
         let page = &mine.page.page;
-        let live = self.read(|| session.pages.live_page(page)).await?;
+        let live = self.read(session.pages.live_page(page)).await?;
         if live.together != first.together || live.anyone != first.anyone {
             let call = LiveSettingsRequest {
                 request_id: request_id(request, &format!("live:{}", live.revision)),
@@ -288,7 +288,7 @@ impl Pages {
                 anyone: first.anyone,
             };
             let answered = self
-                .answered(again, || session.pages.change_live_settings(page, &call))
+                .answered(again, session.pages.change_live_settings(page, &call))
                 .await;
             self.world.shared.live_changed(page);
             answered?.map_err(Refused::unseen)?;
@@ -313,7 +313,7 @@ impl Pages {
             options: options.clone(),
         };
         match self
-            .answered(again, || session.pages.change_page_options(page, &call))
+            .answered(again, session.pages.change_page_options(page, &call))
             .await?
         {
             Ok(page) => Ok(page),

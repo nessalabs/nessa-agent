@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { waitFor, type PersonClient } from "../../src/index.ts"
+import { walkThroughSignIn } from "../sign-in-answer.ts"
 
 export const VAULT_PASSWORD = "eval-pages-vault-passphrase"
 
@@ -18,7 +19,7 @@ export async function signInAgain(
 ): Promise<void> {
   const { signIn: started } = await client.nessaCloud.signIn()
   assert.ok(started?.url, "the gateway names where to sign in")
-  await fetch(started.url, { signal: abort })
+  await walkThroughSignIn(started.url, abort)
   await waitFor(
     () => client.nessaCloud.status(),
     (status) => status.state === "connected",
