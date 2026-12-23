@@ -1,5 +1,5 @@
 import { createNessaPage, type NessaPage } from "../presentation/nessa-page.js"
-import { createAttachmentApi } from "../presentation/attachment-api.js"
+import { chatFiles } from "../application/client-files.js"
 import type { PageHostContext, PageTheme } from "../protocol/page-messages.js"
 import { PageLink } from "../application/page-link.js"
 import type { PagePort } from "../ports/page-port.js"
@@ -34,24 +34,23 @@ export function openNessaPage({ port, theme, wear, random }: PageHost): NessaPag
   const link = new PageLink(port)
   const session = new PageSession(link)
   const newId = () => uuid(random)
-  const client = groupsOf(
-    pluginGroups,
-    new Calls<ProductMethods>({
-      connection: session,
-      clock: systemClock,
-      ids: { requestId: newId },
-      rules: productMethodRules,
-      sharedRefusals,
-      timeoutMs: new NessaClientConfig().requestTimeoutMs,
-      longestWait,
-      readAnswer: checkedAnswer,
-    }),
-  )
-  const attachments = createAttachmentApi(
-    session,
-    pieceUpload(session),
-    newId,
-    systemClock.after,
-  )
-  return createNessaPage(link, { client, attachments }, theme, wear)
+  const calls = new Calls<ProductMethods>({
+    connection: session,
+    clock: systemClock,
+    ids: { requestId: newId },
+    rules: productMethodRules,
+    sharedRefusals,
+    timeoutMs: new NessaClientConfig().requestTimeoutMs,
+    longestWait,
+    readAnswer: checkedAnswer,
+  })
+  const files = chatFiles({
+    upload: pieceUpload((piece, options) =>
+      calls.request("attachment.write", piece, options),
+    ),
+    readRange: (range, options) => calls.request("artifact.read", range, options),
+    clock: systemClock,
+  })
+  const client = Object.freeze({ ...groupsOf(pluginGroups, calls), files })
+  return createNessaPage(link, client, theme, wear)
 }

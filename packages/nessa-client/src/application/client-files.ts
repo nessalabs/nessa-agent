@@ -56,24 +56,28 @@ export class FileMismatch extends Error {
   }
 }
 
-export interface ClientFiles {
+export interface ChatFiles {
   upload(file: FileUpload, options?: FileOptions): Promise<StoredAttachment>
   read(file: HeldFileParams, options?: FileOptions): Promise<Blob>
+}
+
+export interface ClientFiles extends ChatFiles {
   readAppResource(
     resource: AppResourceParams,
     options?: FileOptions,
   ): Promise<Uint8Array<ArrayBuffer>>
 }
 
-export type FileParts = {
+export type ChatFileParts = {
   readonly upload: AttachmentUploadTransport
-  readonly resources: McpResourceTransport
   readonly readRange: (
     range: ArtifactReadParams,
     options: FileOptions,
   ) => Promise<ArtifactReadResult>
   readonly clock: Clock
 }
+
+export type FileParts = ChatFileParts & { readonly resources: McpResourceTransport }
 
 const UPLOAD = "PUT /attachments"
 const RESOURCE = "GET /mcp-resources"
@@ -101,10 +105,12 @@ function overHttp<Reply>(
     {
       aborted: () => failed(method, "cancelled", applied, signal?.reason),
       timeout: () => failed(method, "timed_out", applied),
-      unreachable: (cause) =>
-        cause instanceof NessaSessionUnavailableError
+      unreachable: (cause) => {
+        if (cause instanceof Refusal || cause instanceof CallFailed) return cause
+        return cause instanceof NessaSessionUnavailableError
           ? failed(method, "not_connected", "no", cause)
-          : failed(method, "lost", applied, cause),
+          : failed(method, "lost", applied, cause)
+      },
     },
   )
 }
@@ -141,12 +147,7 @@ function heldFile(file: HeldFileParams): HeldFileParams {
   return { ...holder, digest, mimeType, size }
 }
 
-export function clientFiles({
-  upload,
-  resources,
-  readRange,
-  clock,
-}: FileParts): ClientFiles {
+export function chatFiles({ upload, readRange, clock }: ChatFileParts): ChatFiles {
   async function rangeWhenFree(range: ArtifactReadParams, options: FileOptions) {
     for (let tried = 0; ; tried++) {
       try {
@@ -209,6 +210,12 @@ export function clientFiles({
       if (actual !== digest) throw mismatched(READ, "no")
       return new Blob([bytes], { type: mimeType })
     },
+  })
+}
+
+export function clientFiles({ resources, clock, ...parts }: FileParts): ClientFiles {
+  return Object.freeze({
+    ...chatFiles({ ...parts, clock }),
     async readAppResource(
       { ticket, size, sha256 }: AppResourceParams,
       { signal }: FileOptions = {},
