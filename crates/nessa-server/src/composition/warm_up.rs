@@ -12,8 +12,8 @@ use crate::{
     conversation::application::{ConversationAgent, ConversationError, RuntimeReadiness},
 };
 use nessa_auth::application::ports::Clock;
-use nessa_sdk::application::agent_execution::providers::AgentProvider;
-use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_sdk::providers::AgentProvider;
+use nessa_sdk::session_storage::InMemoryStorage;
 use std::{
     future::Future,
     pin::Pin,
@@ -134,7 +134,9 @@ impl CurrentKeyedWarmUp {
                     agent.execution_audit.clone(),
                     WarmUpSessionPorts {
                         storage: Arc::new(InMemoryStorage::new()),
-                        message_commit_clock: Arc::new(nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new()),
+                        message_commit_clock: Arc::new(
+                            nessa_sdk::session_storage::RuntimeMessageCommitClock::new(),
+                        ),
                     },
                     self.inner.records.clone(),
                     self.inner.audit.clone(),

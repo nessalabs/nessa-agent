@@ -19,7 +19,7 @@ use nessa_publish::{
     application::{AccountProblem, Ledger, Pages, SharedContent, World},
     infrastructure::SqliteLedger,
 };
-use nessa_sdk::application::agent_execution::sessions::PublishedFile;
+use nessa_sdk::sessions::PublishedFile;
 use nessa_sql::SqlStore;
 use url::Url;
 

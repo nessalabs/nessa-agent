@@ -38,7 +38,7 @@ and its ordering tables are in
   Required scenarios: gated-calls
 - **MCPPORT-008**: Revoking a grant ends every session registered under it, once. One that registers afterwards is refused.
   Required scenarios: revoked-with-sessions, revoked-before-registering
-- **MCPPORT-009**: Outside tests, no crate but the SDK's front and the composition names the MCP client as a dependency or in its source.
+- **MCPPORT-009**: Outside tests, no crate but the SDK's front names the MCP client as a dependency or in its source.
   Required scenarios: only-composition
 
 ## Plan

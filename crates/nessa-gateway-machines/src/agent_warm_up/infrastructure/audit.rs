@@ -2,7 +2,7 @@
 use crate::agent_warm_up::application::{
     ProviderFailure, WarmUpAudit, WarmUpAuditRecord, WarmUpError, WarmUpFuture,
 };
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     agents::{AgentError, AttachmentFailureCode, AttachmentPhase},
     permissions::ActionContext,
 };
@@ -113,9 +113,9 @@ fn error(failure: &AgentError) -> Value {
             "kind": "usage_limit",
             "provider": limit.provider().agent().name(),
             "recovery": match limit.recovery() {
-                nessa_agent_engine::agent_execution::agents::UsageLimitRecovery::TimedReset => "timed_reset",
-                nessa_agent_engine::agent_execution::agents::UsageLimitRecovery::UserAction => "user_action",
-                nessa_agent_engine::agent_execution::agents::UsageLimitRecovery::Unknown => "unknown",
+                nessa_agent_ports::agent_execution::agents::UsageLimitRecovery::TimedReset => "timed_reset",
+                nessa_agent_ports::agent_execution::agents::UsageLimitRecovery::UserAction => "user_action",
+                nessa_agent_ports::agent_execution::agents::UsageLimitRecovery::Unknown => "unknown",
             },
             "resetsAtMs": limit.resets_at_ms(),
         }),

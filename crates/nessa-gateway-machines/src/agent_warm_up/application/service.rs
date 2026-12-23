@@ -7,11 +7,15 @@ use super::{
 };
 use crate::agent_warm_up::domain::{RuntimeFingerprint, WarmUpCause, WarmUpState};
 use nessa_agent_engine::agent_execution::{
-    agents::{Agent, AgentError, AgentInitializationError, AttachmentRequest},
+    agents::{Agent, AgentInitializationError, AttachmentRequest},
+    sessions::SessionManager,
+};
+use nessa_agent_ports::agent_execution::{
+    agents::AgentError,
     executions::ExecutionAudit,
     permissions::ActionContext,
     providers::AgentProvider,
-    sessions::{MessageCommitClock, SessionManager, SessionStorage},
+    sessions::{MessageCommitClock, SessionStorage},
 };
 use nessa_auth::application::ports::Clock;
 use std::sync::{
