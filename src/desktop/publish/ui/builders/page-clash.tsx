@@ -41,7 +41,7 @@ export function PageClash({
   onClose: () => void
   onSettled: () => void
 }) {
-  const { dismiss, reread } = sharing
+  const { dismiss, reread, readAfresh, isOutdated } = sharing
   const { read, change, isWaiting: isHeldUp, press, note } = useBuilding(sharing)
   const onClose = () => {
     dismiss()
@@ -51,13 +51,12 @@ export function PageClash({
   const page = read.kind === "read" ? read.value.page : null
   const clash = read.kind === "read" ? read.value.clash : null
   useEffect(() => {
-    if (page) setWatch((now) => watchMerge(now, { page, clash }, change))
-  }, [page, clash, change])
-  const cleared = clash === null ? watch?.cleared : undefined
-  useEffect(() => {
-    if (cleared) reread()
-  }, [cleared, reread])
-  const step = page ? stepAfter(watch, { page, clash }) : undefined
+    if (!page) return
+    const next = watchMerge(watch, { page, clash }, change)
+    if (next?.isCleared && !watch?.isCleared) readAfresh()
+    setWatch(next)
+  }, [watch, page, clash, change, readAfresh])
+  const step = page ? stepAfter(watch, { page, clash }, isOutdated) : undefined
   useVisibilityPoll({
     enabled: step?.kind === "merging",
     intervalMs: mergeLookMs,

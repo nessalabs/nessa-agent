@@ -198,10 +198,19 @@ export function gatewayPublish({
           const call = await changesAsked(requestId, change, () =>
             pageCall(client, chats, change),
           )
+          const merges = change.kind === "merge" ? change.pageId : undefined
+          const before = merges === undefined ? undefined : mergesAsked.get(merges)
+          const askedAt = (at: number | undefined) => {
+            if (merges === undefined) return
+            if (at === undefined) mergesAsked.delete(merges)
+            else mergesAsked.set(merges, at)
+          }
           try {
+            askedAt(now())
             await call(client.pages, requestId)
-            if (change.kind === "merge") mergesAsked.set(change.pageId, now())
+            askedAt(now())
           } catch (cause) {
+            askedAt(mayHaveHappened(refusalFrom(cause)) ? now() : before)
             throw await sharper(client, change, cause)
           }
         }),

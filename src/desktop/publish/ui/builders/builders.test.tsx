@@ -267,6 +267,63 @@ describe("the two-changes box", () => {
     },
   )
 
+  it("[BUILDUI-002|test|merged-through-the-gateway] doesn't take a read that began before the clash cleared for the one that says what was merged", async () => {
+    const { publish } = worldOf("build-merge")
+    const live = await publish.page(pageId)
+    const behind = await publish.clash(pageId)
+    if (!live.ready || !behind) throw new Error("Nothing to merge")
+    let isMerging = false
+    const pages: (() => void)[] = []
+    const clashes: (() => void)[] = []
+    let version = live.ready.version
+    let clash: typeof behind | null = behind
+    let look: () => void = () => {}
+    const held = (go: (() => void)[], isHeld: boolean) =>
+      new Promise<void>((resolve) => (isHeld ? go.push(resolve) : resolve()))
+    const { show } = worldOf("build-merge", {
+      change: async () => {
+        version = 5
+        clash = { ...behind, change: behind.change + 1, merge: { kind: "merging" } }
+      },
+      page: async () => {
+        await held(pages, isMerging)
+        return { ...live, ready: { version, at: testNow } }
+      },
+      clash: async () => {
+        await held(clashes, isMerging)
+        return clash
+      },
+      follow: (changed) => {
+        look = changed
+        return () => {}
+      },
+    })
+    const letGo = async (waiting: (() => void)[], many: number) => {
+      await act(async () => waiting.splice(0, many).forEach((go) => go()))
+      await settle()
+    }
+    const onSettled = vi.fn()
+    await show(clashBox({ onSettled }))
+    await press("Merge with agent")
+    expect(button("Merging…")).toBeDefined()
+    isMerging = true
+    act(look)
+    act(look)
+    await settle()
+    await letGo(pages, 2)
+    version = 6
+    clash = null
+    await letGo(clashes, 1)
+    expect(button("Merging…")).toBeDefined()
+    await letGo(clashes, 1)
+    expect(button("Merging…")).toBeDefined()
+    expect(onSettled).not.toHaveBeenCalled()
+    isMerging = false
+    await letGo(pages, 9)
+    expect(button("Publish version 6")).toBeDefined()
+    expect(onSettled).not.toHaveBeenCalled()
+  })
+
   it("[BUILDUI-002|test|merged-through-the-gateway] looks again every few seconds while the agent merges, and only then", async () => {
     vi.useFakeTimers()
     try {

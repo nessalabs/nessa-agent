@@ -70,7 +70,7 @@ stateDiagram-v2
 - **CLOUDUI-001** [property]: A press is done at most once. A retry carries the same id, and one id carries one change.
   Required scenarios: every-order-of-answers, retry-with-a-new-id-is-caught, a-server-that-forgets-is-caught, same-press-again, id-used-twice, lost-answer, try-again, every-way-out, offline-retry
 - **CLOUDUI-002** [property]: A change that was done stays open on the screen until a read asked after it is answered, so the old state is never shown as the result.
-  Required scenarios: an-early-read-is-caught, told-of-changes, settled-by-reading, changed-elsewhere, deleted, reads-again-when-told
+  Required scenarios: an-early-read-is-caught, told-of-changes, settled-by-reading, changed-elsewhere, deleted, reads-again-when-told, read-afresh
 - **CLOUDUI-003**: An answer to another change, to an earlier read, or to a screen that closed changes nothing.
   Required scenarios: another-changes-answer-is-caught, reopened-screen, closed-and-opened, opened-twice
 - **CLOUDUI-004**: Every refusal says its kind. A lost or unreadable answer and an outage may have happened; a refused first send changed nothing. A refused retry leaves the first send open, because the retry may have been refused before anyone looked at its id.
@@ -92,7 +92,7 @@ stateDiagram-v2
 - **CLOUDUI-012**: Publishing through a gateway says why it is stopped before the press, gives each refusal of the gateway its own meaning, and sends a retry as the same call. A read follows a change made here, a return to the window and a timer. The list of published pages is one computer's: at the page limit it is the list of the computer that holds the artifact.
   Required scenarios: pages-of-one-computer, refusals-told-apart, stops, same-press, not-yet, people-not-yet, one-gateway-signed-out, no-client, follows, connection-loads-when-used
 - **CLOUDUI-013**: Merging takes the live version over yours and asks the app's own chat, once for each press, to put both together and not to publish. When that chat stops without a merged version, the screen says so, and asking again takes nothing twice.
-  Required scenarios: merge-asks-the-chat, merge-stopped, merge-superseded, merge-no-chat
+  Required scenarios: merge-asks-the-chat, merge-stopped, merge-superseded, merge-no-chat, merge-just-asked
 - **CLOUDUI-014**: A window on a gateway reads and changes copies through it, with every page and each refusal's own reason. Each artifact is asked for on its own computer. Where that computer has no Nessa Cloud account its artifacts say off, and one that can't be reached fails the read instead of guessing. It asks again every 30 seconds, every 5 while copies are on their way, and when the window is returned to. Its code is loaded by the first question.
   Required scenarios: connection-loads-when-used, whole-lists, each-on-its-own-computer, opened-in-pieces, asked-again, gateway-refusals, turned-on-in-the-window
 

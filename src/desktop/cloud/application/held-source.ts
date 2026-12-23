@@ -20,6 +20,7 @@ export interface HeldSource<T, C> {
   readonly subscribe: (listener: () => void) => () => void
   readonly open: () => () => void
   readonly reread: () => void
+  readonly readAfresh: () => void
   readonly send: (change: C) => boolean
   readonly retry: () => boolean
   readonly dismiss: () => void
@@ -85,6 +86,11 @@ export function heldSource<T, C>(ports: HeldPorts<T, C>): HeldSource<T, C> {
       }
     },
     reread,
+    readAfresh: () => {
+      if (openers === 0) return
+      take({ type: "outdate" })
+      reread()
+    },
     send: (change) => {
       if (openers === 0 || !ports.change || !maySend(state.change)) return false
       take({ type: "send", id: ports.newId(), change })

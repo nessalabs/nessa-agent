@@ -62,7 +62,7 @@ export function clashStep({ page, clash }: Building): ClashStep {
 export interface MergeWatch {
   readonly last: Building & { readonly clash: PageClash }
   readonly isRunning: boolean
-  readonly cleared?: Building
+  readonly isCleared: boolean
 }
 
 export function watchMerge(
@@ -72,20 +72,21 @@ export function watchMerge(
 ): MergeWatch | null {
   const { page, clash } = building
   if (clash === null)
-    return watch?.isRunning && !watch.cleared ? { ...watch, cleared: building } : watch
+    return watch?.isRunning && !watch.isCleared ? { ...watch, isCleared: true } : watch
   const isSameRead = watch?.last.page === page && watch.last.clash === clash
-  const isAsked =
-    press.kind === "sending" &&
-    press.change.kind === "merge" &&
-    press.change.overClash === clash.change
+  const isAsked = press.kind === "sending" && press.change.kind === "merge"
   const wasRunning = isSameRead && watch.isRunning && press.kind !== "refused"
   const isRunning = clash.merge.kind === "merging" || isAsked || wasRunning
   return isSameRead && watch.isRunning === isRunning
     ? watch
-    : { last: { page, clash }, isRunning }
+    : { last: { page, clash }, isRunning, isCleared: false }
 }
 
-export function stepAfter(watch: MergeWatch | null, building: Building): ClashStep {
+export function stepAfter(
+  watch: MergeWatch | null,
+  building: Building,
+  isOutdated: boolean,
+): ClashStep {
   const { page, clash } = building
   const wasRunning =
     clash === null &&
@@ -93,8 +94,8 @@ export function stepAfter(watch: MergeWatch | null, building: Building): ClashSt
     watch.last.page.pageId === page.pageId &&
     page.state === "live"
   if (!wasRunning) return clashStep(building)
-  const { last, cleared } = watch
-  if (!cleared || cleared.page === page) return { kind: "merging", clash: last.clash }
+  const { last, isCleared } = watch
+  if (!isCleared || isOutdated) return { kind: "merging", clash: last.clash }
   const { ready } = page
   return ready && ready.version > (last.page.ready?.version ?? 0)
     ? clashStep({
