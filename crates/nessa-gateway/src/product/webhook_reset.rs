@@ -20,8 +20,9 @@ use nessa_auth::{
 use nessa_contract_sessions::shapes::{
     ConversationRecordsHeadResult, ConversationWebhookCursorParams,
     ConversationWebhookCursorResult, ConversationWebhookResetParams,
-    ConversationWebhookResetResult, RecordScope,
+    ConversationWebhookResetResult,
 };
+use nessa_product_values::shapes::RecordScope;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sync::replication::domain::Scope;
 use nessa_webhooks::{

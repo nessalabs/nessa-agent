@@ -140,5 +140,5 @@ pub fn request(value: PhoneOriginal) -> Result<OwnerPhoneRequest, PhoneDtoError>
 }
 
 #[cfg(test)]
-#[path = "../tests/owner_phone.rs"]
+#[path = "../tests/codecs/owner_phone.rs"]
 mod tests;

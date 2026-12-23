@@ -2627,7 +2627,7 @@ under the existing private directory/operation/publisher owner. The core
 `pairing/owner_phone.rs` consumes these ports without network, preserving the
 original signed proof and refusing missing/incomplete restoration. Matching
 fixtures live in Auth `tests/adapters/private_state/owner_phone.rs`, core
-`tests/pairing/owner_phone.rs` and `crates/nessa-product-codecs/tests/owner_phone.rs`.
+`tests/pairing/owner_phone.rs` and `crates/nessa-product-codecs/tests/codecs/owner_phone.rs`.
 Auth's `application/pairing/owner_phone_adoption.rs` publishes the explicit local
 adoption port and independent acknowledgement/failure receipts.
 `adapters/pairing/private_state/owner_phone/adoption.rs` validates the actual

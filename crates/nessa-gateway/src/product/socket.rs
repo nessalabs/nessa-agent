@@ -2508,9 +2508,10 @@ mod tests {
         MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
     };
     use nessa_contract_sessions::shapes::{
-        ConversationRecordsPageResult, RecordPageRequest, RecordScope, RecordWireRecord,
+        ConversationRecordsPageResult, RecordPageRequest, RecordWireRecord,
     };
     use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
+    use nessa_product_values::shapes::RecordScope;
     use nessa_protocol::clock::Clock as UptimeClock;
     use nessa_protocol::product::passive_read::encode_response;
     use nessa_sdk::application::agent_execution::permissions::{
@@ -6705,7 +6706,10 @@ mod tests {
         assert!(wire_shape_product_session_ready(&payload));
         assert_eq!(payload["complete"], true);
         assert_eq!(payload["grants"].as_array().unwrap().len(), 17);
-        ready.grants.resize(2048, ready.grants[0].clone());
+        let first = payload["grants"][0].clone();
+        ready
+            .grants
+            .resize_with(2048, || serde_json::from_value(first.clone()).unwrap());
         let OutgoingMessage::Response(frame) = bounded_success("r", &ready) else {
             panic!("response expected")
         };
@@ -7640,8 +7644,8 @@ mod tests {
     async fn the_store_refuses_an_unsupported_issue_as_a_credential_conflict() {
         use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
         use nessa_auth::application::dto::{
-            MembershipInputDto, MembershipRoleDto, OrganizationInputDto, PrincipalInputDto,
-            PrincipalKindDto,
+            MembershipInputDto, MembershipRoleDto, MembershipStateDto, OrganizationInputDto,
+            PrincipalInputDto, PrincipalKindDto,
         };
         let directory = tempfile::tempdir().unwrap();
         let auth = directory.path().join("auth");

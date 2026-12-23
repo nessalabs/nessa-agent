@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 
 fn manifest() -> serde_json::Map<String, Value> {
     let manifest: Value =
-        serde_json::from_str(include_str!("../../../protocol/product/manifest.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../protocol/product/manifest.json")).unwrap();
     manifest["methods"].as_object().unwrap().clone()
 }
 
@@ -42,7 +42,7 @@ fn every_manifest_method_is_one_variant_with_its_grant_and_lane() {
 #[test]
 fn spec_contract_002_every_method_decodes() {
     let fixtures: Value =
-        serde_json::from_str(include_str!("../../../protocol/product/fixtures.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../protocol/product/fixtures.json")).unwrap();
     let mut decoded = 0;
     for (name, spec) in manifest() {
         let method = ProductMethod::parse(&name).unwrap();
