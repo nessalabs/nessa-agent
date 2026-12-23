@@ -195,6 +195,7 @@ export class NessaClient {
   readonly issues: IssueApi
   /** The gateway's realtime voice key, and the voice calls it starts. */
   readonly voice: VoiceApi
+  /** Rented GPU machines: connect Modal or Lambda, see offers, start and stop groups, and run jobs. */
   readonly compute: ComputeApi
   /** Connection-owned local vault controls; no secret-read API. */
   readonly vault: VaultApi

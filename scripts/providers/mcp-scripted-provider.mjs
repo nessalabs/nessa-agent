@@ -1,8 +1,12 @@
-import { readFileSync, writeFileSync } from "node:fs"
+import { readFileSync, renameSync, writeFileSync } from "node:fs"
 import { createInterface } from "node:readline"
 
 const world = () => JSON.parse(readFileSync("world.json", "utf8"))
-const save = (state) => writeFileSync("world.json", JSON.stringify(state, null, 2))
+const save = (state) => {
+  const next = `world.json.${process.pid}`
+  writeFileSync(next, JSON.stringify(state, null, 2))
+  renameSync(next, "world.json")
+}
 
 function result(value) {
   return {
