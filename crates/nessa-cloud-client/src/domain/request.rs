@@ -193,7 +193,7 @@ impl CloudRequest {
     }
 }
 
-fn on_a_slow_line(bytes: usize) -> Duration {
+pub(crate) fn on_a_slow_line(bytes: usize) -> Duration {
     Duration::from_secs((bytes / SLOWEST_BYTES_A_SECOND) as u64)
 }
 
