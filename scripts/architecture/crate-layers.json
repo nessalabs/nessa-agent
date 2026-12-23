@@ -9,10 +9,14 @@
     "front",
     "composition"
   ],
-  "pieces": ["A", "C", "F", "M", "P", "R", "S", "V", "cloud"],
+  "pieces": ["A", "C", "E", "F", "M", "P", "R", "S", "V", "cloud"],
   "crates": {
     "nessa-account-key-core": {
       "layer": "domain"
+    },
+    "nessa-agent-core": {
+      "layer": "domain",
+      "only": []
     },
     "nessa-agent-credentials": {
       "layer": "domain",
@@ -20,7 +24,7 @@
     },
     "nessa-agent-domain": {
       "layer": "domain",
-      "only": ["nessa-types"]
+      "only": ["nessa-agent-core", "nessa-types"]
     },
     "nessa-apps-core": {
       "layer": "domain"
@@ -141,7 +145,7 @@
     },
     "nessa-agent-ports": {
       "layer": "ports",
-      "only": ["nessa-agent-domain", "nessa-timer"]
+      "only": ["nessa-agent-core", "nessa-agent-domain", "nessa-timer"]
     },
     "nessa-deployment": {
       "layer": "ports",
@@ -174,7 +178,13 @@
     },
     "nessa-agent-engine": {
       "layer": "use cases",
-      "only": ["nessa-agent-domain", "nessa-agent-ports", "nessa-timer", "nessa-types"]
+      "only": [
+        "nessa-agent-core",
+        "nessa-agent-domain",
+        "nessa-agent-ports",
+        "nessa-timer",
+        "nessa-types"
+      ]
     },
     "nessa-app-package": {
       "layer": "use cases",
@@ -481,6 +491,7 @@
   },
   "expected": {
     "nessa-acp": "S",
+    "nessa-agent-core": "E",
     "nessa-agent-domain": "S",
     "nessa-agent-engine": "S",
     "nessa-agent-ports": "S",

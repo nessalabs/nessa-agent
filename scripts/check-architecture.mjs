@@ -62,6 +62,12 @@ import {
   crateLayerBase,
   crateLayerFailures,
 } from "./architecture/crate-layers.mjs"
+import {
+  REBUILD_BUDGETS,
+  crateSizes,
+  rebuildBudgetFailures,
+  rebuildCosts,
+} from "./architecture/rebuild-cost.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const src = join(root, "src")
@@ -644,6 +650,12 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
     })),
     crateLayers,
     crateLayerBase(process.env, show, () => gitBase((args) => show(args) ?? null)),
+  ))
+    failures.push(failure)
+  for (const failure of rebuildBudgetFailures(
+    rebuildCosts(metadata.packages, crateSizes(metadata.packages)),
+    JSON.parse(headText(REBUILD_BUDGETS)),
+    new Set(Object.keys(crateLayers.crates)),
   ))
     failures.push(failure)
   for (const failure of catalogRevisionFailures({
