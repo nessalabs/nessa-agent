@@ -974,7 +974,7 @@ async fn signing_a_connector_in_says_what_is_left_to_do() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_membership_is_held_through_a_save_and_never_while_a_service_is_asked() {
+async fn a_membership_is_held_through_a_save_and_a_revoke_but_not_a_sign_in_or_a_clean_up() {
     let World { area, registry } = world();
     say::<ConnectorAuthorize>(&area, one_connector())
         .await
