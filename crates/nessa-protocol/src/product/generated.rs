@@ -1694,12 +1694,15 @@ pub struct ArtifactVersionsParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversation_id: Option<String>,
     pub artifact_id: ArtifactId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<ArtifactVersion>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactVersionsResult {
     pub artifact_id: ArtifactId,
     pub versions: Vec<ConversationArtifact>,
+    pub more: bool,
     pub change: u64,
 }
 #[derive(Deserialize, Serialize)]

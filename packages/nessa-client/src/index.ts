@@ -896,7 +896,7 @@ export {
 export { PersonErrorCode, type PersonRenameResult } from "./generated/product.js"
 export type { ChangesApi } from "./presentation/changes-api.js"
 export { artifactBounds } from "./presentation/artifacts-api.js"
-export type { ArtifactsApi } from "./presentation/artifacts-api.js"
+export type { ArtifactsApi, ArtifactVersionsWhole } from "./presentation/artifacts-api.js"
 export type { LibraryApi } from "./presentation/library-api.js"
 export { NessaLibraryError } from "./presentation/library-api.js"
 export {
