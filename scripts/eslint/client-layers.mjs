@@ -15,13 +15,10 @@ export const CLIENT_FOLDERS = {
   application: INSIDE,
   transport: INSIDE,
   presentation: [...INSIDE, "application"],
-  composition: "everything",
   entrances: "everything",
 }
 
-export const NOT_YET = {
-  "presentation/nessa-client.ts": ["composition"],
-}
+export const NOT_YET = {}
 
 const own = (table, key) => (Object.hasOwn(table, key) ? table[key] : undefined)
 

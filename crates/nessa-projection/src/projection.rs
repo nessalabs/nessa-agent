@@ -1,6 +1,22 @@
 use crate::records;
 use crate::tool_uis::{McpToolUis, NoMcpToolUis};
 use crate::view_of::{IntoView, ViewOf};
+use nessa_agent_domain::agent_execution::leases::{
+    EnvironmentRef, LeaseCleanup, LeaseEndCause, LeasePhase, LeaseRefusal, LeaseRevision,
+    SandboxProfile,
+};
+use nessa_agent_engine::agent_execution::permissions::{
+    is_remember_option, ApprovalRuleReference, CancellationOrigin, DeclinedReview,
+    PermissionCancellation,
+};
+use nessa_agent_engine::agent_execution::{
+    agents::{owed_turn_ids, resumed_request, AgentError, UsageLimit, UsageLimitRecovery},
+    executions::{ExecutionEvent, ExecutionUpdate, SubmissionMode},
+    sessions::{
+        CommittedSession, CommittedStatus, CurrentLease, CurrentLeaseState, InvocationRecord,
+        LeaseRecord, PlanRecord, SessionSnapshot,
+    },
+};
 use nessa_agent_launch::protocol::{
     BudgetPeriodKind, BudgetScopeKind, PayerKind, TurnFactsRecord, TurnOutcomeRecord,
 };
@@ -31,28 +47,12 @@ use nessa_protocol::conversation::view::{
     MAX_STRUCTURED_CONTENT_BYTES, MAX_TOOL_CHANGES, MAX_TOOL_CHANGE_PATH_BYTES,
     MAX_TOOL_CHANGE_SIDE_BYTES, MAX_TOOL_STEPS,
 };
-use nessa_sdk::application::agent_execution::permissions::{
-    is_remember_option, ApprovalRuleReference, CancellationOrigin, DeclinedReview,
-    PermissionCancellation,
-};
-use nessa_sdk::application::agent_execution::{
-    agents::{owed_turn_ids, resumed_request, AgentError, UsageLimit, UsageLimitRecovery},
-    executions::{ExecutionEvent, ExecutionUpdate, SubmissionMode},
-    sessions::{
-        CommittedSession, CommittedStatus, CurrentLease, CurrentLeaseState, InvocationRecord,
-        LeaseRecord, PlanRecord, SessionSnapshot,
-    },
-};
-use nessa_sdk::domain::agent_execution::leases::{
-    EnvironmentRef, LeaseCleanup, LeaseEndCause, LeasePhase, LeaseRefusal, LeaseRevision,
-    SandboxProfile,
-};
 // The schema's bound on `ConversationTool.input` is the SDK's bound on the
 // input an agent reports. A review's input past it is left off the tool row;
 // the review still offers all of it.
-use nessa_sdk::domain::agent_execution::prompts::MessageSender;
-use nessa_sdk::domain::agent_execution::tools::{McpTool, MAX_TOOL_INPUT_BYTES};
-use nessa_sdk::domain::agent_execution::{
+use nessa_agent_domain::agent_execution::prompts::MessageSender;
+use nessa_agent_domain::agent_execution::tools::{McpTool, MAX_TOOL_INPUT_BYTES};
+use nessa_agent_domain::agent_execution::{
     executions::{
         ExecutionId, ExecutionOutcome, InvocationStage, MessageChunk, MessageKind, Resumption,
     },
@@ -85,7 +85,7 @@ pub const MAX_VIEW_ARTIFACTS: usize = 64;
 pub const MAX_VIEW_NOTES: usize = 64;
 /// Most handoffs the view lists: as many as a conversation keeps.
 pub const MAX_VIEW_HANDOFFS: usize =
-    nessa_sdk::application::agent_execution::sessions::HandoffRecord::MAX_PER_CONVERSATION;
+    nessa_agent_engine::agent_execution::sessions::HandoffRecord::MAX_PER_CONVERSATION;
 pub use nessa_protocol::conversation::view::MAX_VIEW_BYTES;
 pub use nessa_protocol::product::generated::{
     MAX_LISTED_REVIEWS, MAX_REVIEW_ENTRY_TOOL_NAME_BYTES,
@@ -547,7 +547,7 @@ fn permission_deadline(
         return None;
     }
     Some(ConversationPermissionDeadline {
-        wait_ms: nessa_sdk::domain::agent_execution::permissions::wait_ms(deadline.wait()),
+        wait_ms: nessa_agent_domain::agent_execution::permissions::wait_ms(deadline.wait()),
         due_at_ms: deadline.due_at_ms()?,
         effect: ConversationPermissionOptionEffect::view_of(deadline.effect()),
         reason: deadline.reason().to_owned(),
@@ -722,7 +722,7 @@ fn authentication_independent_failure(record: &InvocationRecord) -> bool {
     report_error.as_ref().is_some_and(|error| error != refusal) || refusal != final_error
 }
 fn turn_facts(
-    facts: &nessa_sdk::domain::agent_execution::executions::HostTurnFacts,
+    facts: &nessa_agent_domain::agent_execution::executions::HostTurnFacts,
 ) -> Option<nessa_protocol::conversation::view::ConversationTurnFacts> {
     let record = TurnFactsRecord::decode(facts.as_bytes())?;
     use nessa_protocol::conversation::view::{ConversationPayerKind, ConversationTurnFacts};
@@ -965,13 +965,13 @@ fn selection_of_snapshot(snapshot: &SessionSnapshot) -> Option<ConversationSelec
         .as_ref()
         .and_then(|configuration| configuration.after().approval_mode())
         .map(|mode| match mode {
-            nessa_sdk::application::agent_execution::providers::ApprovalMode::Ask => {
+            nessa_agent_engine::agent_execution::providers::ApprovalMode::Ask => {
                 ConversationApprovalMode::Ask
             }
-            nessa_sdk::application::agent_execution::providers::ApprovalMode::Auto => {
+            nessa_agent_engine::agent_execution::providers::ApprovalMode::Auto => {
                 ConversationApprovalMode::Auto
             }
-            nessa_sdk::application::agent_execution::providers::ApprovalMode::Full => {
+            nessa_agent_engine::agent_execution::providers::ApprovalMode::Full => {
                 ConversationApprovalMode::Full
             }
         })

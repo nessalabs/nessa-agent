@@ -324,6 +324,9 @@ jobs:
       - name: Build and run the outside example as somebody else would
         if: ${{ !cancelled() && needs.changes.outputs.sdk != 'false' }}
         run: node scripts/outside-example.mjs
+      - name: Compile nessa-sdk with each adapter alone and with none
+        if: ${{ !cancelled() && needs.changes.outputs.sdk != 'false' }}
+        run: node scripts/check-sdk-features.mjs
       # The official client and protocol checks do not require the desktop UI's
       # separate repository. Install only their tooling in an isolated harness.
       - name: Prepare gateway contract harness
