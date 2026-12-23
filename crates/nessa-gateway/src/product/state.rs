@@ -901,6 +901,11 @@ impl ProductRouteState {
         self
     }
 
+    pub fn with_follow_name(mut self, name: nessa_gateway_follows::GatewayName) -> Self {
+        self.follow_name = Arc::new(name);
+        self
+    }
+
     pub fn with_guests(mut self, guests: Arc<GuestRoutes>) -> Self {
         self.accounts.guests = Some(guests);
         self

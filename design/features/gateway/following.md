@@ -50,10 +50,11 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
   store's name and what the caller may read. When either is different, the caller gets
   a fresh start. So a project shared with someone later brings its older issues too.
 - **After a restore, every place stops counting.** The gateway has one random name. It
-  makes one when it finds none, and keeps it in a file no backup carries. A restore
-  removes that file. The engine puts the name in front of every place and compares it
-  before the source sees the place. So no store needs a new name of its own, and a second
-  restore of the same copy counts as another one.
+  makes one when it finds none, and keeps it in `follow-name.txt`, which no backup
+  carries. A restore removes that file before it puts the first database in place. The
+  engine puts the name in front of every place and compares it before the source sees
+  the place. So no store needs a new name of its own, and a second restore of the same
+  copy counts as another one.
 - **Every open gets a first answer,** also when nothing changed. It then has no
   `change` and no `more`. The state is `live` once that answer
   is complete and the caller took all of it. Changes made after that do not end it.
@@ -337,6 +338,9 @@ retires the page and its model, or cuts them down to what is left.
 - **FOLLOW-026**: Whoever may read a project's issues can follow them. A project shared with a person, and an owner's phone, are told the issues but neither the source nor GitHub work. Access that ended, also to a project where nothing changes, and a gateway without issues, end the follow for good. When the gateway can't learn what it may tell, it asks to follow again.
   Required scenarios: a-shared-project-tells-its-tasks-but-not-its-source-or-github, an-owner-phone-follows-the-tasks-without-their-source-or-github, an-owner-phones-follow-ends-once-its-tasks-are-no-longer-permitted, a-follow-that-can-not-learn-what-it-may-tell-is-asked-for-again, a-gateway-without-tasks-says-so-for-good
   Tier: pr
+- **FOLLOW-027**: A gateway keeps its name through a restart, and every restore gives it a new one, also a second restore of the same copy. A name that can't be kept is a new one at each start, so no place counts too long. A gateway whose stores are on a database server gets a new name at each start.
+  Required scenarios: every-restore-gives-the-gateway-a-new-name-and-a-restart-does-not, a-name-stays-through-a-restart-until-it-is-forgotten, a-name-that-can-not-be-used-is-replaced, a-name-that-can-not-be-kept-is-a-new-one-each-time
+  Tier: pr
 
 The model's own runs are replayed on the same code in `scripts/state-docs/replays/follow.mjs`.
 
@@ -348,7 +352,6 @@ The rules below get their numbers with the code that proves them.
 | Comes with | Rule | Check |
 |---|---|---|
 | Gateway | Each real source passes `log_contract` or `whole_contract` | With each source |
-| Gateway | A copy is restored while a follower is connected, the follower takes a change, and the same copy is restored again: a fresh start each time | Server test |
 | Both | Gateway restarts and cut connections while chats run: every follower ends with exactly the stored records, and never more than 16 wait | Evaluation suite, seeded |
 
 ## Order of the work

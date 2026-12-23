@@ -25,6 +25,10 @@ impl GatewayName {
         (plain && !name.is_empty()).then_some(Self(name))
     }
 
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
     pub(crate) fn mark(&self, place: &Place) -> Option<Place> {
         let marked = format!("{}{}{}", self.0, Self::BETWEEN, place.0);
         (marked.len() <= Place::MOST_BYTES).then_some(Place(marked))

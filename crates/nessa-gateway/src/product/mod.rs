@@ -70,6 +70,7 @@ pub use chat_access::ChatAccess;
 pub(crate) use following::MOST_ANSWERS_WAITING;
 pub use guest::follow_guests;
 pub use guest_bridge_route::serve_bridge;
+pub use nessa_gateway_follows::GatewayName;
 pub use operational_limits::ConfiguredLimits;
 pub use operational_limits::{InvalidOperationalLimits, OperationalLimits};
 pub use shares::restore_enterprise_offers;

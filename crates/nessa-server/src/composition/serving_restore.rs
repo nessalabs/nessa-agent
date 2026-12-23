@@ -148,6 +148,7 @@ fn begin_install(namespace: &Path, live: &Path) -> Result<(), String> {
             ));
         }
     }
+    super::follow_name::forget(namespace).map_err(|error| error.to_string())?;
     for name in ["conversations", "auth"] {
         let directory = namespace.join(name);
         create_directory(&directory).map_err(|error| error.to_string())?;
