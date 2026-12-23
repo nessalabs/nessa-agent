@@ -31,10 +31,10 @@ file icons in full colour, and each agent's logo centred on a coloured tile.
 ## Requirements
 
 - **DRAWNICON-001**: Every face in tabs, lists and headers is a square tile of one size for one asked size. An agent's face is its provider's published logo, unaltered, with the middle of its ink within 0.25 px of the middle of its tile; an agent with no published logo shows its initial on a grey tile.
-  Required scenarios: agent-tiles-place-published-logos, agent-without-a-logo-shows-its-initial
+  Required scenarios: agent-tiles-place-published-logos, antigravity-picture-fills-its-box, agent-without-a-logo-shows-its-initial
 - **DRAWNICON-002**: Wherever the Library shows a file as an icon (every row of the list, and grid cards of kinds with no sketched preview), it is the icon of the file's kind. Every Library kind has a symbol of its own and, except for the plain ones, which are grey, a colour of its own. A chat's files and an open artifact use the same drawings for the kinds a chat knows: document, page, dashboard, and a blank grey sheet for anything else.
   Required scenarios: every-file-kind-is-told-apart
-- **DRAWNICON-003**: A project's folder is one drawing in the Library and on the Projects page. It glows in the hue of the project's icon, or of its name when it has none, the same in both places; an icon with no colour gives a folder with no glow. It follows the window's dark and light themes.
+- **DRAWNICON-003**: A project's folder is one drawing in the Library and on the Projects page. It glows in the hue of the project's icon, or of its name when it has none or its icon is not known yet, the same in both places; an icon with no colour gives a folder with no glow. It follows the window's dark and light themes.
   Required scenarios: folder-glows-in-the-project-hue
 - **DRAWNICON-004**: In the app's own window, in Chromium and WebKit, a published file shows its kind's icon in the middle of its place in the Library, a project's folder has one hue in the Library and on the Projects page and changes with the theme, and an agent's tab shows a square tile with the logo's ink within 0.25 px of its middle.
   Required scenarios: drawn-icons-in-the-window, drawn-icons-in-the-window-webkit

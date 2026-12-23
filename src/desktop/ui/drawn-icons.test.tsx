@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs"
+import { inflateSync } from "node:zlib"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { MARKS } from "../../agents/vendors/marks"
@@ -16,6 +18,48 @@ function drawn(node: React.ReactElement): Element {
   const first = host.firstElementChild
   if (!first) throw new Error("nothing drawn")
   return first
+}
+
+function inkBox(file: string) {
+  const png = readFileSync(file)
+  const width = png.readUInt32BE(16)
+  const height = png.readUInt32BE(20)
+  expect([...png.subarray(24, 29)]).toEqual([8, 6, 0, 0, 0])
+  const data: Buffer[] = []
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at))
+    if (png.toString("latin1", at + 4, at + 8) === "IDAT")
+      data.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)))
+  const raw = inflateSync(Buffer.concat(data))
+  const stride = width * 4
+  const pixels = new Uint8Array(stride * height)
+  const byte = (row: number, column: number) =>
+    row < 0 || column < 0 ? 0 : (pixels[row * stride + column] ?? 0)
+  const columns: number[] = []
+  const lines: number[] = []
+  for (let y = 0; y < height; y += 1) {
+    const start = y * (stride + 1)
+    for (let x = 0; x < stride; x += 1) {
+      const left = byte(y, x - 4)
+      const up = byte(y - 1, x)
+      const corner = byte(y - 1, x - 4)
+      const guess = left + up - corner
+      const toLeft = Math.abs(guess - left)
+      const toUp = Math.abs(guess - up)
+      const toCorner = Math.abs(guess - corner)
+      const paeth =
+        toLeft <= toUp && toLeft <= toCorner ? left : toUp <= toCorner ? up : corner
+      const added = [0, left, up, (left + up) >> 1, paeth][raw[start] ?? 0] ?? 0
+      pixels[y * stride + x] = (raw[start + 1 + x] ?? 0) + added
+      if (x % 4 === 3 && byte(y, x) > 12) {
+        columns.push((x - 3) / 4)
+        lines.push(y)
+      }
+    }
+  }
+  return {
+    middleX: (Math.min(...columns) + Math.max(...columns) + 1) / 2 / width,
+    middleY: (Math.min(...lines) + Math.max(...lines) + 1) / 2 / height,
+  }
 }
 
 const plainKinds = ["text", "other", "file"]
@@ -40,6 +84,14 @@ describe("agent tiles", () => {
       const { art } = tileOf(mark)
       expect(art && "path" in art ? art.path : null).toBe(MARKS[mark]?.path)
     }
+  })
+
+  it("[DRAWNICON-001|test|antigravity-picture-fills-its-box] has its ink in the middle of its picture", () => {
+    const { middleX, middleY } = inkBox("src/agents/vendors/antigravity-colour.png")
+    const { art } = tileOf("antigravity")
+    const drawnSize = ((art?.size ?? 0) / TILE_SIDE) * 45
+    expect(Math.abs(middleX - 0.5) * drawnSize).toBeLessThan(0.25)
+    expect(Math.abs(middleY - 0.5) * drawnSize).toBeLessThan(0.25)
   })
 
   it("[DRAWNICON-001|test|agent-without-a-logo-shows-its-initial] shows the initial of an agent with no logo", () => {
