@@ -25,5 +25,5 @@ struct Client {
 pub(super) fn of_a_deletion() -> Duration {
     let budgets: Budgets = serde_json::from_str(BUDGETS).expect("agent startup budgets must parse");
     Duration::from_millis(budgets.deletion.worst_case_ms)
-        .saturating_add(Duration::from_millis(budgets.client.margin_ms))
+        .saturating_add(Duration::from_millis(budgets.client.margin_ms / 2))
 }

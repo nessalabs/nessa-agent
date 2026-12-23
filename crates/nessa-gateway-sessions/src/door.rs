@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use nessa_conversation::application::{AccessAction, ConversationCaller};
 use nessa_gateway_frame::{Caller, Refused};
-use nessa_product_values::{ErrorCode, SharedRefusal};
+use nessa_product_values::{ErrorCode, Method, SharedRefusal};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::methods::UnlistedCode;
 
@@ -39,6 +39,7 @@ impl Shut {
 pub trait ChatDoor: Send + Sync {
     async fn open(
         &self,
+        method: &'static str,
         caller: &Caller,
         chat: ConversationId,
         request_id: String,
@@ -61,7 +62,7 @@ pub(crate) fn themselves(caller: &Caller, action_id: String) -> ConversationCall
     ConversationCaller::signed_in(caller.session(), action_id)
 }
 
-pub(crate) async fn open(
+pub(crate) async fn open<M: Method>(
     door: &dyn ChatDoor,
     caller: &Caller,
     chat: &str,
@@ -71,7 +72,7 @@ pub(crate) async fn open(
     let chat =
         ConversationId::new(chat).map_err(|_| Refused::Shared(SharedRefusal::InvalidRequest))?;
     Ok(door
-        .open(caller, chat, request_id.to_owned(), when_deleted)
+        .open(M::NAME, caller, chat, request_id.to_owned(), when_deleted)
         .await?)
 }
 

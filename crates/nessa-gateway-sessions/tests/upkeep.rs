@@ -182,6 +182,12 @@ async fn spec_sessarea_001_asked_once() {
         assert_eq!(
             setup.door.asked(),
             [Asked {
+                method: match method {
+                    Method::Rename => "conversation.rename",
+                    Method::Archive => "conversation.archive",
+                    Method::Unarchive => "conversation.unarchive",
+                    Method::Delete => "conversation.delete",
+                },
                 principal: "person".to_owned(),
                 chat: chat(),
                 request_id: "request".to_owned(),

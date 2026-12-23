@@ -5,6 +5,7 @@ use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_gateway_frame::testing::{person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{LaneSizes, Lanes, Routes, WayIn};
+use nessa_gateway_frame_core::Happened;
 use nessa_gateway_sessions::stand_ins::StandInDoor;
 use nessa_gateway_sessions::{ChatUpkeep, Failed, Opened, UpkeepArea};
 use nessa_protocol::conversation::domain::ConversationTitle;
@@ -33,6 +34,11 @@ impl ChatUpkeep for SlowAgent {
 fn longest_deletion() -> Duration {
     let budgets: Value = serde_json::from_str(BUDGETS).unwrap();
     Duration::from_millis(budgets["deletion"]["worstCaseMs"].as_u64().unwrap())
+}
+
+fn margin() -> Duration {
+    let budgets: Value = serde_json::from_str(BUDGETS).unwrap();
+    Duration::from_millis(budgets["client"]["marginMs"].as_u64().unwrap())
 }
 
 async fn deleted_after(took: Duration) -> Told {
@@ -77,5 +83,15 @@ async fn spec_sessarea_015_the_longest_deletion() {
 #[tokio::test(start_paused = true)]
 async fn spec_sessarea_015_a_deletion_without_end() {
     let refused = deleted_after(longest_deletion() * 2).await;
-    assert!(matches!(refused, Told::Refusal(_)), "{refused:?}");
+    let Told::Refusal(refused) = refused else {
+        panic!("{refused:?}")
+    };
+    assert_eq!(refused.happened, Happened::Unknown);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_sessarea_015_before_the_client_gives_up() {
+    let started = tokio::time::Instant::now();
+    deleted_after(longest_deletion() * 2).await;
+    assert!(started.elapsed() < longest_deletion() + margin());
 }

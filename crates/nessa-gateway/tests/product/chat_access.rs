@@ -17,12 +17,17 @@ struct Door(ChatAccess);
 impl ChatDoor for Door {
     async fn open(
         &self,
+        method: &'static str,
         caller: &Caller,
         chat: ConversationId,
         request_id: String,
         when_deleted: AccessAction,
     ) -> Result<Opened, Shut> {
-        match self.0.open(caller, &chat, request_id, when_deleted).await {
+        match self
+            .0
+            .open(method, caller, &chat, request_id, when_deleted)
+            .await
+        {
             Ok(acting) => Ok(Opened { chat, acting }),
             Err(code) => Err(Shut::told(code)),
         }

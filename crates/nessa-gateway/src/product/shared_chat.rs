@@ -1698,7 +1698,13 @@ mod tests {
             ] {
                 let caller = admitted(session.clone(), admitted_as);
                 let opened = door
-                    .open(&caller, &chat, "change-1".to_owned(), when_deleted)
+                    .open(
+                        "conversation.rename",
+                        &caller,
+                        &chat,
+                        "change-1".to_owned(),
+                        when_deleted,
+                    )
                     .await;
                 assert_eq!(opened, Err(code));
             }

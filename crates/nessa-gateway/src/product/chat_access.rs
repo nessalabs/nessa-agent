@@ -6,9 +6,7 @@ use super::conversation::trace_refusal_causes;
 use super::read_access::admit_command_target;
 use super::shared_chat::refuse_write;
 use super::state::ProductRouteState;
-use crate::conversation::application::{
-    error_code, AccessAction, ConversationCaller, ConversationError,
-};
+use crate::conversation::application::{error_code, AccessAction, ConversationCaller};
 
 pub struct ChatAccess(ProductRouteState);
 
@@ -19,6 +17,7 @@ impl ChatAccess {
 
     pub async fn open(
         &self,
+        method: &'static str,
         caller: &Caller,
         chat: &ConversationId,
         request_id: String,
@@ -33,14 +32,12 @@ impl ChatAccess {
             return Err("forbidden");
         }
         admit_command_target(state, session, chat, when_deleted).await?;
-        refuse_write(state, session, chat).await.map_err(told)?;
+        refuse_write(state, session, chat).await.map_err(|error| {
+            trace_refusal_causes(method, &error);
+            error_code(&error).as_str()
+        })?;
         Ok(ConversationCaller::signed_in(session, request_id))
     }
-}
-
-fn told(error: ConversationError) -> &'static str {
-    trace_refusal_causes("a change to a chat", &error);
-    error_code(&error).as_str()
 }
 
 #[cfg(test)]

@@ -10,6 +10,7 @@ use crate::door::{themselves, ChatDoor, Opened, Shut};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asked {
+    pub method: &'static str,
     pub principal: String,
     pub chat: ConversationId,
     pub request_id: String,
@@ -50,6 +51,7 @@ impl StandInDoor {
 impl ChatDoor for StandInDoor {
     async fn open(
         &self,
+        method: &'static str,
         caller: &Caller,
         chat: ConversationId,
         request_id: String,
@@ -59,6 +61,7 @@ impl ChatDoor for StandInDoor {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(Asked {
+                method,
                 principal: caller.principal().as_str().to_owned(),
                 chat: chat.clone(),
                 request_id: request_id.clone(),

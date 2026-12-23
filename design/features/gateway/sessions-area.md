@@ -18,10 +18,10 @@ use a temporary folder where the real store needs one.
 
 ## Observations and assumptions
 
-- Who may touch a chat is decided today by three functions in nessa-gateway, in
-  this order: who the chat is opened as, whether a paired phone may use it, and
-  whether it is another gateway's copy that is only read here. The door is one
-  question in front of all three. Their rules and Cedar's stay where they are.
+- Who may touch a chat is decided by functions of nessa-gateway: whether a paired
+  phone may use it, and whether it is another gateway's copy that is only read
+  here. The door is one question in front of them. Their rules and Cedar's stay
+  where they are.
 - The door names the person the work is done as. A person a share let in works
   as the chat's owner, so a handler never works that out from the connection.
 - The conversation service says why it refused, not whether it had begun. Which
@@ -69,13 +69,13 @@ use a temporary folder where the real store needs one.
 - **SESSAREA-014**: Through a running gateway, a person's app names, archives and deletes a chat, remembers an answer, lists and revokes it, and chooses a reply style, each answered as before.
   Required scenarios: a-chat-from-name-to-deletion
 
-- **SESSAREA-015**: A deletion is answered with its own result for as long as one may take, which is longer than other methods get, because the chat's agent is stopped and asked to delete its session first.
-  Required scenarios: the-longest-deletion, a-deletion-without-end
+- **SESSAREA-015**: A deletion is answered with its own result for as long as one may take, which is longer than other methods get, because the chat's agent is stopped and asked to delete its session first. One that never ends is refused as unknown before the client stops waiting.
+  Required scenarios: the-longest-deletion, a-deletion-without-end, before-the-client-gives-up
 
 ## Plan
 
 - `area.rs`: `SessionsArea` puts the area together, for the server and for the
-  gateway's own tests. Each brings only its door.
+  gateway's own tests. Each hands it a door, the service and the stores.
 - `door.rs`: `ChatDoor`. It answers `Opened`, the chat and who acts on it. A
   port that touches a chat takes an `Opened` and nothing else about the caller,
   so skipping the door means making one up by hand. The tests hold that it is asked.

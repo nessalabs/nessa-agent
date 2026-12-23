@@ -28,6 +28,7 @@ nessa-conversation = { path = "../nessa-conversation", features = [
 ] }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
+nessa-gateway-frame-core = { path = "../nessa-gateway-frame-core" }
 nessa-gateway-sessions = { path = ".", features = ["contract-tests"] }
 nessa-types = { path = "../nessa-types" }
 nessa-local-storage = { path = "../nessa-local-storage" }
