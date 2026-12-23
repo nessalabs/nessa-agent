@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::watch;
 
 mod apply;
 mod resume;
@@ -745,7 +745,7 @@ impl TerminalHub {
         owner: TerminalOwner,
         connection: u64,
     ) -> (TerminalLink, TerminalSignals) {
-        let (out, output) = mpsc::channel(CONNECTION_QUEUE);
+        let (out, output) = super::view_queue(CONNECTION_QUEUE);
         let (listed, list_changes) = watch::channel(0);
         let link = TerminalLink {
             hub: self.me.clone(),
@@ -1474,6 +1474,7 @@ impl TerminalHub {
             if !live.views.contains_key(&key) && live.views.len() >= MAX_VIEWS_PER_TERMINAL {
                 return Err(TerminalError::Limit);
             }
+            link.out.shows_again(id, view);
             live.running.send(EngineCommand::Attach {
                 key: key.clone(),
                 out: link.out.clone(),
@@ -2008,7 +2009,7 @@ impl TerminalHub {
         view: &str,
     ) -> Result<(), TerminalError> {
         self.with_terminal_tx(id, || {
-            let (out, _output) = mpsc::channel(1);
+            let (out, _output) = super::view_queue(1);
             self.with_terminal(owner, id, |live| {
                 let key = ViewKey {
                     connection: 1,
@@ -2037,7 +2038,7 @@ pub struct TerminalLink {
     hub: std::sync::Weak<TerminalHub>,
     connection: u64,
     owner: TerminalOwner,
-    out: mpsc::Sender<TerminalSignal>,
+    out: super::ViewSender,
     listed: Arc<watch::Sender<u64>>,
     listening: AtomicBool,
 }
@@ -2145,7 +2146,7 @@ impl Drop for Reservation<'_> {
 /// What one connection is sent: its views' output, in order, and word that
 /// the owner's list changed. Several changes while nobody reads are one.
 pub struct TerminalSignals {
-    output: mpsc::Receiver<TerminalSignal>,
+    output: super::ViewReceiver,
     /// `None` once the link went.
     listed: Option<watch::Receiver<u64>>,
 }
@@ -2176,6 +2177,6 @@ impl TerminalSignals {
                 return Some(TerminalSignal::Listed);
             }
         }
-        self.output.try_recv().ok()
+        self.output.try_recv()
     }
 }

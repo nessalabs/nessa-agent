@@ -684,6 +684,14 @@ impl TerminalHub {
                 Err(TerminalError::Unavailable | TerminalError::Unknown) => {
                     RestoreOpen::Unavailable
                 }
+                Err(TerminalError::StartUnsure(reason)) => {
+                    tracing::warn!(
+                        terminal = %id,
+                        reason,
+                        "kept terminal program may have started"
+                    );
+                    RestoreOpen::Unavailable
+                }
                 Ok(entry) => {
                     tracing::info!(
                         terminal = %entry.id,

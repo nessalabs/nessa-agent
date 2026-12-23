@@ -12,6 +12,7 @@ sources:
   - crates/nessa-gateway-frame/src/connection.rs
   - crates/nessa-gateway-desk/src/terminal/hub.rs
   - crates/nessa-gateway-desk/src/terminal_methods/connection.rs
+  - crates/nessa-gateway-desk/src/terminal/view_queue.rs
   - crates/nessa-gateway/src/product/socket.rs
   - crates/nessa-gateway/src/product/socket/connection_work.rs
   - docs/state/tla/services/gateway/ConnectionWork.tla
@@ -132,9 +133,9 @@ Neither is an area that never tells what it has.
 
 The events in the model are one stream, such as one view's output. "The list
 changed" is different: only the newest counts, so several become one, and it may
-pass output that waits. A terminal's last event, its exit, is dropped today when
-the area has no room, and nothing notes it. That breaks `NoneLostUnknown` and is
-still to be corrected.
+pass output that waits. What a view hears last, that the terminal helper ended, is
+kept outside the queue when the queue is full and is told after everything in it.
+A view that is shown again no longer hears its old ending.
 
 The model has two cases, since they do not touch. One is about whose work it is
 and how long it stays: two connections, open together or one after the other, and

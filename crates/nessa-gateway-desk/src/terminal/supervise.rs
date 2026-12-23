@@ -13,7 +13,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
-use tokio::sync::mpsc;
 
 const OPEN_WAIT: Duration = Duration::from_secs(5);
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(5);
@@ -34,7 +33,7 @@ enum Phase {
 
 struct LiveSession {
     events: Arc<dyn EngineEvents>,
-    views: HashMap<ViewKey, mpsc::Sender<TerminalSignal>>,
+    views: HashMap<ViewKey, super::ViewSender>,
     redraw_pending: HashSet<ViewKey>,
 }
 
@@ -718,7 +717,7 @@ impl RunningTerminal for RemoteTerminal {
             Attach {
                 message: HelperMessage,
                 key: super::ViewKey,
-                out: mpsc::Sender<TerminalSignal>,
+                out: super::ViewSender,
             },
             Detach {
                 message: HelperMessage,
@@ -805,7 +804,7 @@ impl RemoteTerminal {
         &self,
         message: HelperMessage,
         key: super::ViewKey,
-        out: mpsc::Sender<TerminalSignal>,
+        out: super::ViewSender,
     ) -> Result<(), TerminalError> {
         {
             let mut state = self.supervisor.lock();
@@ -1329,22 +1328,12 @@ impl Supervisor {
         for (id, session) in sessions {
             session.events.exited(&id, None, None);
             for (key, out) in session.views {
-                send_view(
-                    &out,
-                    TerminalSignal::Output {
-                        terminal_id: id.clone(),
-                        view_id: key.view.clone(),
-                        message: error.clone(),
-                    },
-                );
-                send_view(
-                    &out,
-                    TerminalSignal::Output {
-                        terminal_id: id.clone(),
-                        view_id: key.view,
-                        message: exit.clone(),
-                    },
-                );
+                let said = |message: &String| TerminalSignal::Output {
+                    terminal_id: id.clone(),
+                    view_id: key.view.clone(),
+                    message: message.clone(),
+                };
+                out.end(vec![said(&error), said(&exit)]);
             }
         }
     }
@@ -1884,10 +1873,6 @@ fn child_exited(child: &Mutex<Box<dyn HelperChild>>) -> bool {
         .try_wait()
 }
 
-fn send_view(out: &mpsc::Sender<TerminalSignal>, signal: TerminalSignal) {
-    let _ = out.try_send(signal);
-}
-
 struct SocketClose(UnixStream);
 
 impl Drop for SocketClose {
@@ -2060,7 +2045,6 @@ mod delivery {
     use std::sync::atomic::AtomicU32;
     use std::sync::{Arc, Condvar, Mutex};
     use std::time::Duration;
-    use tokio::sync::mpsc;
 
     struct Idle;
 
@@ -2176,7 +2160,7 @@ mod delivery {
             connection: 7,
             view: "pane".into(),
         };
-        let (out, _incoming) = mpsc::channel(1);
+        let (out, _incoming) = crate::terminal::view_queue(1);
         {
             let mut state = engine.supervisor.lock();
             state.writer = None;
@@ -2354,7 +2338,7 @@ mod delivery {
             true,
             Arc::new(AtomicU32::new(0)),
         );
-        let (out, mut incoming) = mpsc::channel(1);
+        let (out, mut incoming) = crate::terminal::view_queue(1);
         let key = ViewKey {
             connection: 7,
             view: "pane".into(),
@@ -2401,7 +2385,7 @@ mod delivery {
             "pane".into(),
             vec![serde_json::json!({"seq": 1})],
         );
-        assert!(incoming.try_recv().is_err());
+        assert!(incoming.try_recv().is_none());
         engine.supervisor.deliver_output(
             2,
             "t".into(),
@@ -2410,7 +2394,7 @@ mod delivery {
             vec![serde_json::json!({"seq": 2})],
         );
         match incoming.try_recv() {
-            Ok(TerminalSignal::Output { message, .. }) => assert!(message.contains('2')),
+            Some(TerminalSignal::Output { message, .. }) => assert!(message.contains('2')),
             other => panic!("replacement socket did not deliver: {other:?}"),
         }
         let _ = std::fs::remove_file(&path);
@@ -2439,7 +2423,7 @@ mod delivery {
         for _ in 0..DATA_QUEUE {
             assert!(mailbox.try_push(pad()));
         }
-        let (out, mut incoming) = mpsc::channel(4);
+        let (out, mut incoming) = crate::terminal::view_queue(4);
         let key = ViewKey {
             connection: 7,
             view: "pane".into(),
@@ -2485,7 +2469,7 @@ mod delivery {
             .unwrap();
         waiter.join().unwrap();
         match incoming.try_recv() {
-            Ok(TerminalSignal::Output {
+            Some(TerminalSignal::Output {
                 view_id, message, ..
             }) => {
                 assert_eq!(view_id, "pane");
@@ -2507,7 +2491,7 @@ mod delivery {
     fn a_rejected_attach_enqueue_does_not_leave_that_view_registered() {
         let (engine, mailbox) = ready_session();
         mailbox.close();
-        let (out, _incoming) = mpsc::channel(1);
+        let (out, _incoming) = crate::terminal::view_queue(1);
         let key = ViewKey {
             connection: 7,
             view: "pane".into(),
@@ -2534,9 +2518,40 @@ mod delivery {
     }
 
     #[test]
+    fn a_window_with_no_room_still_hears_that_the_helper_ended() {
+        let (engine, _mailbox) = ready_session();
+        let (out, mut incoming) = crate::terminal::view_queue(1);
+        out.try_send(TerminalSignal::Listed).unwrap();
+        let sessions = {
+            let mut state = engine.supervisor.lock();
+            let key = ViewKey {
+                connection: 7,
+                view: "pane".into(),
+            };
+            state.sessions.get_mut("t").unwrap().views.insert(key, out);
+            std::mem::take(&mut state.sessions)
+        };
+        engine
+            .supervisor
+            .finish_sessions(sessions, std::collections::HashMap::new());
+        assert_eq!(incoming.try_recv(), Some(TerminalSignal::Listed));
+        for message in crate::terminal::ended_messages() {
+            assert_eq!(
+                incoming.try_recv(),
+                Some(TerminalSignal::Output {
+                    terminal_id: "t".into(),
+                    view_id: "pane".into(),
+                    message,
+                })
+            );
+        }
+        assert_eq!(incoming.try_recv(), None);
+    }
+
+    #[test]
     fn a_saturated_redraw_is_not_lost_when_the_data_queue_is_full() {
         let (engine, mailbox) = ready_session();
-        let (out, _incoming) = mpsc::channel(1);
+        let (out, _incoming) = crate::terminal::view_queue(1);
         assert!(out.try_send(TerminalSignal::Listed).is_ok());
         let key = ViewKey {
             connection: 7,

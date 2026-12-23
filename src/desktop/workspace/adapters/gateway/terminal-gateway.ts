@@ -53,6 +53,14 @@ const openFailures: Readonly<Record<string, TerminalOpenFailure>> = {
   conversation_not_found: "not-found",
 }
 
+function openFailure(error: unknown): TerminalOpenFailure {
+  if (!(error instanceof NessaRpcError) || !Object.hasOwn(openFailures, error.code)) {
+    return "unavailable"
+  }
+  const failure = openFailures[error.code]
+  return failure === "start-failed" && error.applied !== "no" ? "start-unsure" : failure
+}
+
 export function terminalEntry(summary: TerminalSummary): TerminalEntry {
   return {
     id: summary.terminalId,
@@ -296,10 +304,7 @@ export function terminalGateway(options: {
         })
         return terminalEntry(summary)
       } catch (error) {
-        const code = error instanceof NessaRpcError ? error.code : undefined
-        throw new TerminalOpenError(
-          code && Object.hasOwn(openFailures, code) ? openFailures[code] : "unavailable",
-        )
+        throw new TerminalOpenError(openFailure(error))
       }
     },
     view(terminalId): TerminalView {

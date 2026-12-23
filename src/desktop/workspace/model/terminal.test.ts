@@ -168,6 +168,7 @@ describe("terminal open failure words and next steps", () => {
       "folder-missing": "channel-settings",
       "not-found": null,
       "start-failed": "retry",
+      "start-unsure": "terminal-list",
     })
   })
 

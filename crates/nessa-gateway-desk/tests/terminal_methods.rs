@@ -8,8 +8,8 @@ use nessa_gateway_desk::terminal::{
     EngineCommand, EngineEvents, MemoryResumeStore, ProcessFacts, Processes, RecordedRename,
     ResumeParts, ResumeRecord, ResumeSettings, ResumeStore, ResumeWrite, RunningTerminal,
     SavedKind, SavedRecord, SavedTerminal, SessionClose, StartSpec, TerminalClock, TerminalEngine,
-    TerminalError, TerminalHost, TerminalHub, TerminalSignal, ViewKey, MAX_TERMINALS_PER_OWNER,
-    MAX_VIEWS_PER_TERMINAL,
+    TerminalError, TerminalHost, TerminalHub, TerminalSignal, ViewKey, ViewSender,
+    MAX_TERMINALS_PER_OWNER, MAX_VIEWS_PER_TERMINAL,
 };
 use nessa_gateway_desk::{NoPlace, StartsIn, TerminalPlaces, TerminalsArea};
 use nessa_gateway_frame::testing::{
@@ -23,7 +23,6 @@ use nessa_product_values::{ErrorCode, Method};
 use nessa_protocol::product::methods::*;
 use nessa_timer::clock;
 use serde_json::{json, Value};
-use tokio::sync::mpsc;
 
 const CHAT: &str = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
 
@@ -90,7 +89,7 @@ impl ResumeStore for Store {
 struct Engine {
     started: Mutex<Vec<StartSpec>>,
     asked: Arc<Mutex<Vec<String>>>,
-    views: Arc<Mutex<Vec<(ViewKey, mpsc::Sender<TerminalSignal>)>>>,
+    views: Arc<Mutex<Vec<(ViewKey, ViewSender)>>>,
     next_start: Mutex<Option<TerminalError>>,
     next_close: Mutex<Option<TerminalError>>,
     next_rename: Mutex<Option<TerminalError>>,
@@ -99,7 +98,7 @@ struct Engine {
 
 struct Running {
     asked: Arc<Mutex<Vec<String>>>,
-    views: Arc<Mutex<Vec<(ViewKey, mpsc::Sender<TerminalSignal>)>>>,
+    views: Arc<Mutex<Vec<(ViewKey, ViewSender)>>>,
     helper_gone: Arc<AtomicBool>,
 }
 
@@ -727,12 +726,11 @@ async fn a_window_is_told_what_its_views_show_and_that_the_list_changed() {
     let window = setup.window("ada");
     let id = setup.attached(&window, "r").await;
     let (key, out) = setup.engine.views.lock().unwrap()[0].clone();
-    out.send(TerminalSignal::Output {
+    out.try_send(TerminalSignal::Output {
         terminal_id: id.clone(),
         view_id: key.view,
         message: "{}".into(),
     })
-    .await
     .unwrap();
     let shown = json!({ "terminalId": id, "viewId": "pane", "message": "{}" });
     assert_eq!(window.told().await, ("terminal.output".to_owned(), shown));
@@ -756,12 +754,11 @@ async fn a_window_with_no_room_gets_its_output_later_and_in_order() {
     let id = setup.attached(&window, "r").await;
     let (key, out) = setup.engine.views.lock().unwrap()[0].clone();
     for message in ["one", "two", "three"] {
-        out.send(TerminalSignal::Output {
+        out.try_send(TerminalSignal::Output {
             terminal_id: id.clone(),
             view_id: key.view.clone(),
             message: message.into(),
         })
-        .await
         .unwrap();
     }
     let mut told = Vec::new();

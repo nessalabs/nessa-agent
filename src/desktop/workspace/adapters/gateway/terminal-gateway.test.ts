@@ -272,11 +272,20 @@ describe("the gateway's terminals", () => {
     ]
     for (const [code, reason] of cases) {
       const { gateway, source } = setup()
-      gateway.client.terminals.open = () => Promise.reject(new NessaRpcError(code, code))
+      gateway.client.terminals.open = () =>
+        Promise.reject(new NessaRpcError(code, code, undefined, undefined, "no"))
       await expect(
         source.open({ kind: "shell" }, "r", { cols: 1, rows: 1 }),
       ).rejects.toMatchObject({ reason })
     }
+    const unsure = setup()
+    unsure.gateway.client.terminals.open = () =>
+      Promise.reject(
+        new NessaRpcError("terminal_start_failed", "", undefined, undefined, "unknown"),
+      )
+    await expect(
+      unsure.source.open({ kind: "shell" }, "r", { cols: 1, rows: 1 }),
+    ).rejects.toMatchObject({ reason: "start-unsure" })
     const { gateway, source } = setup()
     gateway.client.terminals.open = () => Promise.reject(new Error("transport reset"))
     await expect(

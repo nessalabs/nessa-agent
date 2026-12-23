@@ -256,11 +256,7 @@ impl RunningTerminal for DirectTerminal {
     }
 }
 
-fn bridge_slot(
-    id: &str,
-    key: &ViewKey,
-    out: tokio::sync::mpsc::Sender<TerminalSignal>,
-) -> Arc<BatchSlot> {
+fn bridge_slot(id: &str, key: &ViewKey, out: super::ViewSender) -> Arc<BatchSlot> {
     let slot = BatchSlot::new();
     let queued = Arc::downgrade(&slot);
     let id = id.to_owned();

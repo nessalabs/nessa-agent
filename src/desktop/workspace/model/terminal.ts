@@ -190,7 +190,12 @@ export function firstShellChannel(
 }
 
 export type TerminalOpenFailure =
-  "unavailable" | "limit" | "folder-missing" | "not-found" | "start-failed"
+  | "unavailable"
+  | "limit"
+  | "folder-missing"
+  | "not-found"
+  | "start-failed"
+  | "start-unsure"
 
 export class TerminalOpenError extends Error {
   readonly reason: TerminalOpenFailure
@@ -210,6 +215,8 @@ export const terminalOpenFailureWords: Readonly<Record<TerminalOpenFailure, stri
   "folder-missing": "The chat's folder is gone.",
   "not-found": "This chat is gone.",
   "start-failed": "The shell didn't start.",
+  "start-unsure":
+    "The shell may have started. Check your terminals before you try again.",
 }
 
 export const terminalOpenFailures = Object.keys(
@@ -226,6 +233,7 @@ export const terminalOpenFailureNextStep: Readonly<
   "folder-missing": "channel-settings",
   "not-found": null,
   "start-failed": "retry",
+  "start-unsure": "terminal-list",
 }
 
 export function terminalOpenFailureReason(error: unknown): TerminalOpenFailure {

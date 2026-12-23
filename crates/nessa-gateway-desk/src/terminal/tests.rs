@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 #[derive(Default)]
 struct Recorded(
     Mutex<Vec<String>>,
-    Mutex<Vec<tokio::sync::mpsc::Sender<TerminalSignal>>>,
+    Mutex<Vec<ViewSender>>,
     std::sync::atomic::AtomicUsize,
 );
 
@@ -534,7 +534,7 @@ fn a_kept_program_stays_kept_when_the_helper_went_away_as_it_started() {
         (TerminalError::Unavailable, true),
         (TerminalError::Unknown, true),
         (TerminalError::Spawn("no such shell".into()), false),
-        (TerminalError::StartUnsure("no answer".into()), false),
+        (TerminalError::StartUnsure("no answer".into()), true),
     ] {
         let store = Arc::new(MemoryResumeStore::default());
         store
