@@ -55,6 +55,7 @@ impl<'a> Waiting<'a> {
     }
 
     fn done(&mut self) -> bool {
+        self.woken.0.store(false, Ordering::SeqCst);
         let waker = Waker::from(self.woken.clone());
         self.wait
             .as_mut()
@@ -129,6 +130,8 @@ pub fn review_board_contract<B: ReviewBoard + ReviewNotices>(board: &B) {
     assert!(!board.is_current(before, seen));
 
     let (settled, _) = board.current();
+    assert!(!refiltered.done());
+    assert!(!refiltered.was_woken());
     board.recheck_visibility();
     assert!(refiltered.was_woken(), "a reshare wakes a waiter");
     assert!(refiltered.done());
@@ -136,10 +139,6 @@ pub fn review_board_contract<B: ReviewBoard + ReviewNotices>(board: &B) {
     assert!(!board.is_current(settled, seen));
     assert!(board.is_current(settled, board.visibility()));
     assert!(Waiting::on(board.wait_for_visibility(seen)).done());
-    assert!(
-        !board.is_current(u64::MAX, board.visibility()) && !board.is_current(settled, u64::MAX),
-        "a spent version never matches"
-    );
 
     board.clear("b", &execution("turn"), &permission("review"));
     for review in 0..=MAX_WAITING_REVIEWS {

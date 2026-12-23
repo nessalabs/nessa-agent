@@ -204,6 +204,16 @@ mod tests {
     }
 
     #[test]
+    fn a_spent_version_never_matches() {
+        for (generation, visibility) in [(u64::MAX, 0), (0, u64::MAX)] {
+            let rules = StandInPermissionRules::default();
+            rules.held().generation = generation;
+            rules.held().visibility = visibility;
+            assert!(!rules.is_current(generation, visibility));
+        }
+    }
+
+    #[test]
     fn the_stand_in_keeps_the_rule_catalog_contract() {
         let stored = ["first", "second", "third"];
         let rules =
