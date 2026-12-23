@@ -1242,10 +1242,18 @@ it.each([
   },
 )
 
-it("reports the client refusing a message's images as a certain refusal", async () => {
-  // The client validates a message's images before anything reaches the wire —
-  // one boundary — and answers a bad argument with a TypeError. Nothing was
-  // sent, so this is as certain as a refusal gets: not "delivery unknown".
+const aMessage = () =>
+  prepareSubmission({
+    mode: "queued",
+    conversationId: "00000000-0000-4000-8000-000000000001",
+    executionId: "execution",
+    requestId: "action",
+    text: "look",
+    attachments: [],
+    files: [],
+  })
+
+it("reports a message that was never prepared as a certain refusal", async () => {
   const effects = effectsAnswering({})
   const unprepared = {
     mode: "queued",
@@ -1253,18 +1261,15 @@ it("reports the client refusing a message's images as a certain refusal", async 
     executionId: "execution",
     requestId: "action",
     text: "look",
-    attachments: [{ ...stored, size: MAX_IMAGE_ATTACHMENT_BYTES + 1 }],
+    attachments: [],
     files: [],
   }
-  expect(() =>
-    prepareSubmission(unprepared as Parameters<typeof prepareSubmission>[0]),
-  ).toThrow(TypeError)
   const error = await settling(
     effects.submit(unprepared as unknown as ReturnType<typeof prepareSubmission>),
   )
   expect(error).toBeInstanceOf(SubmissionRefusedError)
   expect(error).toMatchObject({ reason: "invalid-request" })
-  expect((error as Error).message).toBe(((error as Error).cause as Error).message)
+  expect((error as Error).message).toMatch(/prepared/)
 })
 
 it.each([
@@ -1300,28 +1305,124 @@ it.each([
   })
 })
 
-it("knows a message was not sent when the connection was gone before it left", async () => {
-  const effects = effectsOf(
-    () =>
-      ({
-        chat: {
-          send: () =>
-            Promise.reject(new CallFailed("conversation.send", "not_connected", "no")),
-        },
-      }) as unknown as NessaClient,
-  )
-  const submission = prepareSubmission({
-    mode: "queued",
-    conversationId: "00000000-0000-4000-8000-000000000001",
-    executionId: "execution",
-    requestId: "action",
-    text: "look",
-    attachments: [],
-    files: [],
+it("sends a message whose answer was lost again under the IDs it had, and takes the answer that comes", async () => {
+  let tries = 0
+  const send = vi.fn((_sent: object) => {
+    tries += 1
+    if (tries === 1) throw losing()
+    return { executionId: "execution", disposition: "queued" as const }
   })
-  expect(await settling(effects.submit(submission))).toBeInstanceOf(
-    ConversationUnavailableError,
+  const effects = effectsAnswering({ "conversation.send": send })
+  await effects.submit(aMessage())
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(send.mock.calls[1]).toEqual(send.mock.calls[0])
+})
+
+it("does not call a message refused when an earlier try of it may have arrived", async () => {
+  let tries = 0
+  const effects = effectsAnswering({
+    "conversation.send": () => {
+      tries += 1
+      throw tries === 1 ? losing() : refusing("agent_startup_deadline")
+    },
+  })
+  const error = await settling(effects.submit(aMessage()))
+  expect(tries).toBe(2)
+  expect(error).toBeInstanceOf(Error)
+  expect(error).not.toBeInstanceOf(SubmissionRefusedError)
+  expect(error).toMatchObject({ cause: { applied: "unknown" } })
+})
+
+it.each([
+  ["not_connected", "no", true],
+  ["not_connected", "unknown", false],
+  ["too_large", "no", false],
+] as const)(
+  "reads a send that ended as %s, applied %s",
+  async (reason, applied, unavailable) => {
+    const send = () =>
+      Promise.reject(new CallFailed("conversation.send", reason, applied))
+    const effects = effectsOf(() => ({ chat: { send } }) as unknown as NessaClient)
+    const error = await settling(effects.submit(aMessage()))
+    expect(error instanceof ConversationUnavailableError).toBe(unavailable)
+    expect(error).toBeInstanceOf(Error)
+  },
+)
+
+it("sends each control as its own call, with exactly what it was given", async () => {
+  const conversationId = "00000000-0000-4000-8000-000000000001"
+  const { calls, chat, asked } = answeringClient({
+    "conversation.stop": ({ requestId }) => ({ requestId, stage: "accepted" }),
+    "conversation.remove": applied,
+    "conversation.answer": applied,
+    "conversation.cancel": applied,
+    "conversation.close": applied,
+    "conversation.reorder": ({ requestId }) => ({ requestId, outcome: "applied" }),
+    "conversation.setApprovalMode": ({ requestId, mode }) => ({ requestId, mode }),
+  })
+  const effects = effectsOf(() => ({ calls, chat }) as unknown as NessaClient)
+  const [turn] = executionTargets({
+    conversationId,
+    messages: [],
+    pending: [{ executionId: "execution" }],
+  })
+  await effects.stop(turn!)
+  await effects.remove(turn!)
+  await effects.answer(reviewTarget(), "option")
+  await effects.cancel(reviewTarget())
+  await effects.close(conversationId)
+  await effects.reorder(conversationId, ["second", "first"])
+  await expect(effects.setApprovalMode(conversationId, "auto")).resolves.toBe("auto")
+  const sent = { conversationId, requestId: expect.any(String) }
+  const review = {
+    ...sent,
+    executionId: "execution",
+    permissionId: "permission",
+    review: "0".repeat(32),
+  }
+  expect(asked).toEqual([
+    { method: "conversation.stop", params: { ...sent, executionId: "execution" } },
+    { method: "conversation.remove", params: { ...sent, executionId: "execution" } },
+    { method: "conversation.answer", params: { ...review, optionId: "option" } },
+    {
+      method: "conversation.cancel",
+      params: { ...review, reason: "Dismissed from the conversation panel" },
+    },
+    { method: "conversation.close", params: sent },
+    {
+      method: "conversation.reorder",
+      params: { ...sent, executionIds: ["second", "first"] },
+    },
+    { method: "conversation.setApprovalMode", params: { ...sent, mode: "auto" } },
+  ])
+})
+
+it("stops reading a review and a question once nobody follows the conversation", async () => {
+  const gateway = subscribing()
+  const signals: (AbortSignal | undefined)[] = []
+  const read = (_what: object, options?: { signal?: AbortSignal }) => {
+    signals.push(options?.signal)
+    return new Promise(() => {})
+  }
+  Object.assign(gateway.client, { chat: { readReview: read, readQuestion: read } })
+  const stop = effectsOf(() => gateway.client).follow(
+    gatewayView().conversationId,
+    told().follower,
   )
+  await settle()
+  const key = "0123456789abcdef0123456789abcdef"
+  gateway.opens[0]!.handlers.view({
+    cursor: cursor("1"),
+    view: {
+      ...gatewayView(),
+      permissions: [{ review: key, origin: "harness", toolName: "Write" }],
+      questions: [{ question: key, message: "Which environment?" }],
+    },
+  })
+  await settle()
+  expect(signals.map((signal) => signal?.aborted)).toEqual([false, false])
+  stop()
+  expect(signals.map((signal) => signal?.aborted)).toEqual([true, true])
 })
 
 const answerRefused = (code: string, selectionState: string) =>

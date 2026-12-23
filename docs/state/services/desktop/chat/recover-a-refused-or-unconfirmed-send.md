@@ -41,7 +41,7 @@ modelCheck:
 
 A known refusal means the send was not accepted. Nessa can restore the unsent draft if doing so would not overwrite a newer draft.
 
-A missing reply means the outcome is unknown. The original message may already be running. Explicit Retry uses its original IDs and content to recover the same submission. Reconnecting alone never resends it. Changing the content is a new action, not recovery of the old one.
+A missing reply means the outcome is unknown. The original message may already be running. Explicit Retry uses its original IDs and content to recover the same submission. While the send still waits, a connection that comes back lets the client ask again under the same IDs, which the gateway answers from the one submission ([calls](../../client/call.md)); if that ends without an answer too, the outcome is unknown. From then on, reconnecting alone never resends it. Changing the content is a new action, not recovery of the old one.
 
 ```mermaid
 stateDiagram-v2
@@ -64,7 +64,7 @@ stateDiagram-v2
     Recovered --> [*]: Refresh authoritative view
     note right of Unknown
         Reconnect restores transport and the tab's follow.
-        It does not replay commands.
+        It does not resend a message shown as unknown.
     end note
 ```
 
