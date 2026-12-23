@@ -356,7 +356,12 @@ test("a crate that is one whole layer obeys that layer's rules without a layer f
     'fn read() { std::fs::read("file"); }',
   ])
     assert.ok(rustBoundaryViolations(domain, source).length, source)
-  for (const adapter of ["nessa_acp", "nessa_mcp_client", "nessa_session_store"]) {
+  for (const adapter of [
+    "nessa_acp",
+    "nessa_mcp_client",
+    "nessa_session_records",
+    "nessa_session_store",
+  ]) {
     const source = `use ${adapter}::Adapter;`
     assert.ok(rustBoundaryViolations(domain, source).length, source)
     assert.ok(rustBoundaryViolations(engine, source).length, source)

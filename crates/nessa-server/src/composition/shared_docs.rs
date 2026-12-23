@@ -38,7 +38,7 @@ pub(super) fn start(inputs: Inputs, ledger: Arc<dyn Ledger>) -> Option<Arc<Pages
         artifacts,
     };
     let documents = SharedDocuments::start(SharedDocParts {
-        access: account.access,
+        base: account.base,
         account_keys: account.keys,
         signed_in: account.signed_in,
         docs,

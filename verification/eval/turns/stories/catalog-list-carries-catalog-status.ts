@@ -21,16 +21,18 @@ export default story(
     assert.ok(world.gateway)
     const client = await people.owner.app()
     const frames: Listed[] = []
-    const subscription = await client.subscriptions.agents({
-      catalog: (listed) => frames.push(listed),
-      ended: () => undefined,
-    })
+    const stopping = new AbortController()
+    const following = (async () => {
+      const { signal } = stopping
+      for await (const { changes } of client.agents.follow({ signal }))
+        frames.push(...changes)
+    })()
     try {
       const first = await waitFor(
         () => frames.at(-1),
         (frame) => frame !== undefined,
         abort,
-        "the first agents.listed frame",
+        "the agents as they are",
       )
       assert.ok(first)
       assert.equal(first.catalog.source, "baseline")
@@ -43,7 +45,7 @@ export default story(
         () => frames.at(-1),
         (frame) => frame !== undefined && addedModel(frame) !== undefined,
         abort,
-        "agents.listed after the override",
+        "the agents after the override",
       )
       assert.ok(pushed)
       assert.ok(pushed.snapshotId > first.snapshotId)
@@ -62,7 +64,8 @@ export default story(
         "agents.list answers the same snapshot",
       )
     } finally {
-      await subscription.close()
+      stopping.abort()
+      await following
     }
   },
 )

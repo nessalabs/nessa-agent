@@ -157,13 +157,13 @@ impl Publishing {
                 badge: true,
             },
             pages: cloud.clone(),
+            builders: Arc::new(JustMe::new("user_1")),
         }))));
         let audit = Arc::new(Kept::default());
         let pages = Arc::new(Pages::new(World {
             accounts: signed.clone(),
             artifacts: Arc::new(Held),
             keys: Arc::new(OneKey),
-            builders: Arc::new(JustMe::new("user_1")),
             shared: Arc::new(AppsStay),
             ledger: Arc::new(SqliteLedger::open(&private.join("pages.sqlite3")).unwrap()),
             audit: audit.clone(),

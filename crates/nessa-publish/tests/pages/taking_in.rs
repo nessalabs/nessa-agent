@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use crate::support::*;
 use nessa_cloud_contract::{Mode, Page, PageAccess, PageRole, PageStanding, ReleaseContent};
 use nessa_publish::{
@@ -440,7 +438,7 @@ async fn spec_pagepub_019_nothing_goes_live_without_what_is_live() {
         .publish(&caller(), &again("request_two", "planner", 2, &one))
         .await
         .unwrap();
-    fixture.world.builders = Arc::new(Others {
+    fixture.builds_with(Others {
         has_live: false,
         holds: None,
     });
@@ -489,7 +487,7 @@ async fn spec_pagepub_017_a_builder_locks_with_the_owners_key() {
     let page = &view.page.page;
     let taken = take("request_take", &view, "planner", Mode::Private);
     fixture.pages.take_in(&caller(), &taken).await.unwrap();
-    fixture.world.builders = Arc::new(Others {
+    fixture.builds_with(Others {
         has_live: true,
         holds: None,
     });
@@ -531,7 +529,7 @@ async fn spec_pagepub_010_a_live_version_somebody_else_made_moves_once_it_is_her
         (None, Err(PageProblem::ArtifactNotFound)),
         (Some(2), Ok(Some(2))),
     ] {
-        fixture.world.builders = Arc::new(Others {
+        fixture.builds_with(Others {
             has_live: true,
             holds,
         });

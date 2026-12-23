@@ -17,6 +17,7 @@ import {
   type Queue,
 } from "@nessalabs/nessa-sync-web/model"
 import { describe, expect, it } from "vitest"
+import { answersTheRunnerBetweenTests } from "../../../test/answers-the-runner"
 import { checkReachable, type Invariant } from "../../model/check-reachable"
 import {
   deliveryStep,
@@ -531,6 +532,8 @@ const explore = (step: Stepper, trouble: Trouble) =>
     invariants,
     maxStates: 400_000,
   })
+
+answersTheRunnerBetweenTests()
 
 describe("[DOCWIRE-001|test|every-order] [DOCAWAY-001|test|every-order] a document's delivery in every order", () => {
   it.each([

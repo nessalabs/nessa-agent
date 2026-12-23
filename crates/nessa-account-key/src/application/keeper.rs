@@ -9,8 +9,8 @@ use zeroize::Zeroizing;
 use super::keys::hold;
 use super::requests::{digest_of, ForSomethingElse, Request, Requests};
 use super::{
-    AccountKeys, Action, Admitted, ApprovalView, Caller, DeviceView, Initiator, Order, Progress,
-    Session, SignInSpan, SignedIn, Status, StatusView, StoreProblem, Upkept,
+    AccountKeys, Action, ApprovalView, Caller, DeviceView, Holding, Initiator, Order, Pass,
+    Progress, Session, SignedIn, Status, StatusView, StoreProblem, Upkept,
 };
 use crate::domain::{AccountKeyProblem, KeyServiceProblem};
 
@@ -121,7 +121,7 @@ pub struct AccountKeeper {
 }
 
 struct Known {
-    whose: (u64, Session),
+    pass: u64,
     status: StatusView,
 }
 
@@ -146,9 +146,9 @@ impl AccountKeeper {
         }
     }
 
-    pub async fn keys(&self) -> Result<&AccountKeys, AccountKeyProblem> {
-        self.present().await?;
-        Ok(&self.keys)
+    #[must_use]
+    pub fn keys(&self) -> &AccountKeys {
+        &self.keys
     }
 
     pub fn looks_soon(&self) {
@@ -159,9 +159,9 @@ impl AccountKeeper {
         let Err(pause) = self.keys.may_go_on_by_itself(&order.session().account) else {
             return self.reads_status(order).await;
         };
-        self.keys.still(order)?;
+        order.holding.still()?;
         let known = hold(&self.known);
-        let known = known.as_ref().filter(|one| one.whose == order.whose());
+        let known = known.as_ref().filter(|one| one.pass == order.pass());
         known.map(|one| one.status.clone()).ok_or(pause)
     }
 
@@ -178,7 +178,7 @@ impl AccountKeeper {
     async fn reads_status(&self, order: &Order) -> Result<StatusView, AccountKeyProblem> {
         let status = self.keys.status_for(order).await?;
         *hold(&self.known) = Some(Known {
-            whose: order.whose(),
+            pass: order.pass(),
             status: status.clone(),
         });
         Ok(status)
@@ -197,7 +197,7 @@ impl AccountKeeper {
     pub async fn change(
         &self,
         caller: Caller,
-        admitted: Admitted,
+        holding: Arc<Holding>,
         request: &str,
         change: Change,
     ) -> Result<StatusView, ChangeProblem> {
@@ -211,19 +211,12 @@ impl AccountKeeper {
             return Err(ChangeProblem::NotConfirmed);
         }
         let request = Request {
-            account: admitted.session.account.clone(),
+            account: holding.pass().session().account.clone(),
             principal: caller.principal_id.clone(),
             id: request.to_owned(),
         };
         let mut requests = self.requests.lock().await;
-        let order = match self.admits_within(admitted.span, &caller).await {
-            Ok(order) => order,
-            Err(problem) => {
-                self.records_refusal(caller, admitted.session, change, problem.cause())
-                    .await?;
-                return Err(problem.into());
-            }
-        };
+        let order = Order::new(Initiator::Person(caller), holding);
         let before = requests
             .starts(&request, digest_of(&change.words()))
             .map_err(|ForSomethingElse| ChangeProblem::RequestReused)?;
@@ -262,19 +255,6 @@ impl AccountKeeper {
         drop(requests);
         let status = self.reads_status(&order).await;
         Ok(status.map_err(as_told_after_sending)?)
-    }
-
-    async fn admits_within(
-        &self,
-        span: SignInSpan,
-        caller: &Caller,
-    ) -> Result<Order, AccountKeyProblem> {
-        let order = self.admits(Initiator::Person(caller.clone())).await?;
-        if span.is_still(&self.signed_in) {
-            Ok(order)
-        } else {
-            Err(AccountKeyProblem::NotConnected)
-        }
     }
 
     pub async fn records_refusal(
@@ -327,19 +307,7 @@ impl AccountKeeper {
     }
 
     pub async fn admits(&self, initiator: Initiator) -> Result<Order, AccountKeyProblem> {
-        self.present().await?;
-        self.keys.admits(initiator)
-    }
-
-    pub fn still(&self, order: &Order) -> Result<(), AccountKeyProblem> {
-        self.keys.still(order)
-    }
-
-    async fn present(&self) -> Result<Session, AccountKeyProblem> {
-        self.signed_in
-            .look()
-            .await?
-            .ok_or(AccountKeyProblem::NotConnected)
+        self.keys.admits(initiator).await
     }
 
     pub async fn run(keeper: Weak<Self>) {
@@ -356,7 +324,7 @@ impl AccountKeeper {
         if self.keys.writes_every_end().await.is_err() {
             return Ended::Failed;
         }
-        let status = match self.keys.admits(Initiator::Upkeep) {
+        let status = match self.keys.admits(Initiator::Upkeep).await {
             Ok(order) => self.reads_status(&order).await,
             Err(problem) => Err(problem),
         };
@@ -378,7 +346,7 @@ impl AccountKeeper {
 
 struct Works {
     began: clock::Instant,
-    present: Option<(u64, Session)>,
+    present: Option<Pass>,
     pace: Pace,
     signalled: bool,
 }
@@ -399,21 +367,23 @@ impl Works {
     }
 
     async fn looks(&mut self, keeper: &AccountKeeper) {
-        let looked = keeper.signed_in.look().await;
-        let is_known = looked != Err(StoreProblem::Unavailable);
-        let present = keeper.signed_in.generation().zip(looked.ok().flatten());
-        if is_known && (present.is_none() || self.present != present) {
+        let looked = keeper.signed_in.pass().await;
+        let is_known = !matches!(looked, Err(StoreProblem::Unavailable));
+        let present = looked.ok().flatten();
+        let is_the_same =
+            self.present.as_ref().map(Pass::number) == present.as_ref().map(Pass::number);
+        if is_known && (present.is_none() || !is_the_same) {
             keeper.keys.nobody_is_ready();
         }
-        if is_known && self.present != present {
+        if is_known && !is_the_same {
             self.present = present;
             self.pace = Pace::default();
         }
         let wait = match &self.present {
-            Some((_, session)) if is_known => Duration::from_millis(
+            Some(pass) if is_known => Duration::from_millis(
                 self.pace
                     .wait_ms(self.signalled, self.now_ms())
-                    .max(keeper.keys.pause_left_ms(&session.account)),
+                    .max(keeper.keys.pause_left_ms(&pass.session().account)),
             ),
             _ => LOOKS_AT_THE_VAULT_EVERY,
         };

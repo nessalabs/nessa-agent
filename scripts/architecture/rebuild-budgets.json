@@ -30,6 +30,16 @@
     }
   },
   {
+    "edit": "the session record format",
+    "crate": "nessa-session-records",
+    "most": 502000,
+    "goal": {
+      "crate": "nessa-session-records",
+      "most": 320000,
+      "piece": "R"
+    }
+  },
+  {
     "edit": "the agent engine",
     "crate": "nessa-agent-engine",
     "most": 583000,
@@ -61,8 +71,8 @@
   },
   {
     "edit": "a sessions handler",
-    "crate": "nessa-gateway",
-    "most": 233000,
+    "crate": "nessa-gateway-sessions",
+    "most": 43500,
     "goal": {
       "crate": "nessa-gateway-sessions",
       "most": 70000,

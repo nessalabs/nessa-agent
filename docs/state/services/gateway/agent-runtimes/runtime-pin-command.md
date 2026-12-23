@@ -129,8 +129,8 @@ Single flight of the capture itself is `HostEnvironment`'s.
 
 ## Status on the wire
 
-`agents.runtimeStatus`, `agents.list` (`runtimes`) and every `agents.listed`
-frame read the one published status. The agents subscription wakes on
+`agents.runtimeStatus`, `agents.list` (`runtimes`) and every `agents.follow`
+frame read the one published status. A follow of the agents wakes on
 `HostRuntimes::changes()`, so a window waiting for a Re-check or pin
 generation receives it there.
 

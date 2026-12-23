@@ -28,6 +28,9 @@ import {
   launchSourceRequestId,
   nativeHooksRequestId,
 } from "../protocol/agents-validate.js"
+import type { Follower } from "../application/connection-follows.js"
+import type { Following, FollowOptions } from "../application/following.js"
+import { checkedChange } from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
 
 export type AgentEnablementChoice =
@@ -37,6 +40,7 @@ export type AgentEnablementChoice =
 export type AgentsApi = {
   /** Read the gateway's current choices. Each model carries its verified presets. */
   list(): Promise<AgentsListResult>
+  follow(options?: Omit<FollowOptions, "after">): Following<AgentsListResult>
   /** Read every agent this gateway's build knows, with its facts, in listing
    * order. Surfaces read agent facts only from this answer. */
   describe(): Promise<AgentsDescribeResult>
@@ -85,7 +89,7 @@ export type AgentsApi = {
   applyLaunchSources(requestId: string): Promise<AgentsApplyLaunchSourcesResult>
 }
 
-export function createAgentsApi(port: RpcRequester): AgentsApi {
+export function createAgentsApi(port: RpcRequester, follower: Follower): AgentsApi {
   const session = checkedRequests(port)
   return {
     runtimeStatus: async () =>
@@ -117,6 +121,15 @@ export function createAgentsApi(port: RpcRequester): AgentsApi {
       ),
     describe: async () =>
       agentsDescribe(await session.request(ProductMethod.AgentsDescribe, {})),
+    follow: (options) =>
+      follower.follow(
+        {
+          method: ProductMethod.AgentsFollow,
+          params: {},
+          read: (change) => agentsList(checkedChange("agents.follow", change)),
+        },
+        options,
+      ),
     list: async () => agentsList(await session.request(ProductMethod.AgentsList, {})),
     setNativeHooks: async (agent, enabled, requestId) =>
       agentsSetNativeHooks(

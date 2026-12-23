@@ -3,23 +3,28 @@ import type { FollowHeard, FollowLink, FollowTiming, LinkHeard } from "./follow-
 
 export type FakeRefusal = { readonly code: string }
 
-export class FakeFollowGateway implements FollowLink<number, FakeRefusal> {
+export class FakeFollowGateway<
+  Change = number,
+  Refusal = FakeRefusal,
+> implements FollowLink<Change, Refusal> {
   readonly opened: { readonly open: number; readonly after: string | undefined }[] = []
-  readonly served = new Map<number, FollowHeard<number, FakeRefusal>>()
+  readonly served = new Map<number, FollowHeard<Change, Refusal>>()
   readonly strayStops: number[] = []
   listeners = 0
   whenOpened: (() => void) | undefined
   whenStopped: (() => void) | undefined
   breaks: { [call in "watch" | "open" | "stop" | "unwatch"]?: Error } = {}
-  private heard: LinkHeard<FakeRefusal> | undefined
+  private gone: { readonly refusal: Refusal } | undefined
+  private heard: LinkHeard<Refusal> | undefined
 
   constructor(private connected = true) {}
 
-  watch(heard: LinkHeard<FakeRefusal>): () => void {
+  watch(heard: LinkHeard<Refusal>): () => void {
     if (this.breaks.watch) throw this.breaks.watch
     this.listeners += 1
     this.heard = heard
-    heard.connected(this.connected)
+    if (this.gone) heard.gone(this.gone.refusal)
+    else heard.connected(this.connected)
     return () => {
       this.listeners -= 1
       this.heard = undefined
@@ -30,7 +35,7 @@ export class FakeFollowGateway implements FollowLink<number, FakeRefusal> {
   open(
     open: number,
     after: string | undefined,
-    heard: FollowHeard<number, FakeRefusal>,
+    heard: FollowHeard<Change, Refusal>,
   ): void {
     this.opened.push({ open, after })
     this.served.set(open, heard)
@@ -50,8 +55,9 @@ export class FakeFollowGateway implements FollowLink<number, FakeRefusal> {
     this.heard?.connected(connected)
   }
 
-  giveUp(refusal: FakeRefusal): void {
+  giveUp(refusal: Refusal): void {
     this.connected = false
+    this.gone = { refusal }
     this.served.clear()
     this.heard?.gone(refusal)
   }
@@ -64,14 +70,14 @@ export class FakeFollowGateway implements FollowLink<number, FakeRefusal> {
     return [...this.served.keys()].at(-1)
   }
 
-  tell(...parts: readonly Part<number>[]): void {
+  tell(...parts: readonly Part<Change>[]): void {
     for (const part of parts) {
       const open = this.newest()
       if (open !== undefined) this.served.get(open)?.part(part)
     }
   }
 
-  end(ending: Ending<FakeRefusal>): void {
+  end(ending: Ending<Refusal>): void {
     const open = this.newest()
     if (open === undefined) return
     const heard = this.served.get(open)

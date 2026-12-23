@@ -13,6 +13,7 @@ sources:
   - crates/nessa-conversation/src/infrastructure/record_read/source.rs
   - crates/nessa-session-store/src/terminal_discovery.rs
   - crates/nessa-session-store/src/record_source.rs
+  - crates/nessa-session-records/src/physical_record.rs
   - crates/nessa-conversation/tests/conversation/record_read/source.rs
   - docs/adr/done/746-a-busy-source-does-not-end-the-watch.md
   - docs/design/bounded-terminal-discovery.md

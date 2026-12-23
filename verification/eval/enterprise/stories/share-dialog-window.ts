@@ -96,8 +96,8 @@ const SESSION_READY = {
     "apps.installed",
     "auth.session",
     "agents.list",
-    "agents.subscribe",
-    "agents.unsubscribe",
+    "agents.follow",
+    "follows.stop",
     "conversation.subscribeList",
     "conversation.unsubscribe",
     "conversation.shares",
@@ -308,14 +308,9 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         return { ok: true, payload: { keySaved: false, model: "gpt-realtime" } }
       case "agents.list":
         return { ok: true, payload: agentsList }
-      case "agents.subscribe":
-        subscriptions += 1
-        return { ok: true, payload: { subscriptionId: String(subscriptions) } }
-      case "agents.unsubscribe":
-        return {
-          ok: true,
-          payload: { subscriptionId: String(params.subscriptionId ?? "") },
-        }
+      case "agents.follow":
+      case "follows.stop":
+        return { ok: true, payload: {} }
       case "conversation.subscribeList":
         subscriptions += 1
         return { ok: true, payload: { subscriptionId: String(subscriptions) } }
@@ -430,17 +425,18 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         readonly payload?: { readonly subscriptionId?: string }
       }
       socket.send(JSON.stringify({ type: "res", id: frame.id, ...result }))
-      if (frame.method === "agents.subscribe" && result.ok) {
+      if (frame.method === "agents.follow" && result.ok) {
         seq += 1
         socket.send(
           JSON.stringify({
             type: "event",
-            event: "agents.listed",
+            event: "follows.changed",
             seq,
             stateVersion: 0,
             payload: {
-              subscriptionId: result.payload?.subscriptionId,
-              catalog: agentsList,
+              followId: frame.params?.followId,
+              whole: true,
+              change: agentsList,
             },
           }),
         )

@@ -33,7 +33,6 @@ export {
   type AgentsApi,
   type AgentAccountsApi,
   type RecordReadApi,
-  type AgentsSubscriptionHandlers,
   type ArtifactSubscription,
   type ArtifactSubscriptionHandlers,
   type ListSubscriptionHandlers,
@@ -479,6 +478,9 @@ export type {
   McpServersWriteResult,
 } from "./generated/product.js"
 export { CallFailed, Refusal } from "./application/call-errors.js"
+export { following, type Following, type FollowOptions } from "./application/following.js"
+export type { FollowHeard, FollowLink, LinkHeard } from "./ports/follow-link.js"
+export type { FollowState, Taken } from "./domain/model/follow.js"
 export { isRefusal } from "./application/product-refusal.js"
 export type { Applied, CallFailure } from "./domain/model/call.js"
 export type { CallOptions, Requester } from "./ports/requester.js"

@@ -694,17 +694,18 @@
       "lane": "requests",
       "result": "AgentsSetNativeHooksResult"
     },
-    "agents.subscribe": {
-      "params": null,
+    "agents.follow": {
+      "params": "AgentsFollowParams",
       "grant": "server.read",
       "lane": "requests",
-      "result": "ConversationSubscribeResult"
+      "result": "EmptyResult",
+      "change": "AgentsListResult"
     },
-    "agents.unsubscribe": {
-      "params": "ConversationUnsubscribeParams",
-      "grant": "server.read",
+    "follows.stop": {
+      "params": "FollowsStopParams",
+      "grant": null,
       "lane": "requests",
-      "result": "ConversationSubscribeResult"
+      "result": "EmptyResult"
     },
     "agents.runtimeStatus": {
       "params": null,
@@ -2914,7 +2915,8 @@
     "session.terminated": "SessionTermination",
     "conversation.view": "ConversationViewed",
     "conversation.listed": "ConversationListed",
-    "agents.listed": "AgentsListed",
+    "follows.changed": "FollowsChanged",
+    "follows.ended": "FollowsEnded",
     "conversation.subscriptionEnded": "ConversationSubscriptionEnded",
     "grants.changed": "GrantsChanged",
     "grants.subscriptionEnded": "ConversationSubscriptionEnded",

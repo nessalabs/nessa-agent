@@ -4,13 +4,13 @@ use super::app_script::{read_answer, Ending, Given, MOVING_COMMAND};
 use super::live_http::MOST_CONTENT_BYTES;
 use crate::application::{AppChange, AppMoving, Bytes, MovingProblem};
 use async_trait::async_trait;
+use nessa_telemetry::blocking;
 use nessa_timer::clock;
 use std::io;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 use tokio::sync::Semaphore;
-use tokio::task::spawn_blocking;
 
 const ROOM_FOR_THE_LOCK: usize = 1 << 10;
 const MOST_ANSWER_BYTES: usize = MOST_CONTENT_BYTES - ROOM_FOR_THE_LOCK;
@@ -70,7 +70,7 @@ impl ProcessAppMoving {
         let pipes = engine.0.stdin.take().zip(engine.0.stdout.take());
         let (mut stdin, mut stdout) = pipes.ok_or(io::ErrorKind::BrokenPipe)?;
         let most = self.limits.answer_bytes;
-        let talk = spawn_blocking(move || {
+        let talk = blocking(move || {
             given.write(&mut stdin)?;
             read_answer(&mut stdout, most)
         });

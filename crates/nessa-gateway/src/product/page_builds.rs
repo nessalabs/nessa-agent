@@ -215,7 +215,7 @@ pub(super) async fn dispatch(
         }
     }
     let caller = caller(session);
-    let builders = &routes.builders;
+    let builders = routes.builders.for_one_sign_in().await;
     let after_change = async |page: &str| {
         routes
             .views
