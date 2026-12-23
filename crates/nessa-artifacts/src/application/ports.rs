@@ -9,13 +9,13 @@ use crate::domain::{
     BlobName, CommentId, CommentRefusal, FoldedName, FolderId, ProjectId, Refusal, RoomLeft,
 };
 use async_trait::async_trait;
-use nessa_auth::domain::Owner;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_domain::common::value_objects::Sha256Digest;
+use nessa_agent_engine::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, PublishedFile},
 };
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_auth::domain::Owner;
+use nessa_conversation_core::ConversationId;
 use std::{
     collections::{HashMap, HashSet},
     fmt,

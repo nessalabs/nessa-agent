@@ -11,7 +11,7 @@ sources:
   - "packages/nessa-client/src/application/product-connect-flow.ts"
   - "packages/nessa-client/src/application/connect-retry.ts"
   - "packages/nessa-client/src/application/managed-session.test.ts"
-  - "packages/nessa-client/src/composition/connect-retry.test.ts"
+  - "packages/nessa-client/src/entrances/connect-retry.test.ts"
 diagramLinks: {}
 model:
   spec: tla/services/client/Connection.tla

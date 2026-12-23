@@ -11,9 +11,9 @@ use crate::{
     application::{ReleaseCause, ReleaseEvidence, RetiredHold, RetirementEvidence, RevertCause},
     domain::{Attachment, Caller, Hold, MediaType, RetiredFrom},
 };
+use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_conversation_core::ConversationId;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Whether a saved hold may be used.

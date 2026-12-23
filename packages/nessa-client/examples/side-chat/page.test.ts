@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import conversationRead from "../../../../protocol/product/samples/conversation-read.json"
-import { openNessaPage } from "../../src/composition/page.js"
+import { openNessaPage } from "../../src/entrances/page-client.js"
 import { bounds } from "../../src/generated/product.js"
 
 const html = readFileSync(

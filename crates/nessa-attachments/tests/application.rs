@@ -16,7 +16,7 @@ use crate::test_support::{
     RecordingAudit, StubNormalizer, CONVERSATION, NOW_MS, OTHER_CONVERSATION,
 };
 use futures_util::FutureExt;
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
+use nessa_agent_engine::agent_execution::permissions::ActionContext;
 use serde_json::Value;
 use std::{
     io::Write,
@@ -861,7 +861,7 @@ async fn spec_catalog_010_an_image_is_fitted_to_its_own_conversations_model() {
     normalizer.only = Some(nessa_types::agents::AgentId::CLAUDE);
     let fixture = Fixture::with_normalizer(AttachmentLimits::default(), normalizer);
     fixture.ownership.models.lock().unwrap().insert(
-        nessa_protocol::conversation::domain::ConversationId::new(OTHER_CONVERSATION).unwrap(),
+        nessa_conversation_core::ConversationId::new(OTHER_CONVERSATION).unwrap(),
         ImageModel::new(
             nessa_types::agents::AgentId::OPENCODE,
             "opencode/minimax-m3",

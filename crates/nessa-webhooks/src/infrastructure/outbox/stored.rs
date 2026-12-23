@@ -2,8 +2,8 @@
 use super::{capacity, codec, cursor, invalid, unavailable, uuid};
 use crate::application::OutboxError;
 use crate::domain::{Delivery, Phase};
+use nessa_conversation_core::ConversationId;
 use nessa_local_database::rusqlite::{Connection, OptionalExtension, Result as SqlResult, Row};
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sync::replication::domain::Scope;
 use uuid::Uuid;
 

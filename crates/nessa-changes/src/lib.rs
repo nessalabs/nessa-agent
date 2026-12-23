@@ -2,3 +2,7 @@
 pub mod application;
 pub mod domain;
 pub mod infrastructure;
+
+#[cfg(test)]
+#[path = "../tests/plain_guides.rs"]
+mod plain_guides;

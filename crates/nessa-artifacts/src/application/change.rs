@@ -1,13 +1,13 @@
 use super::{ArtifactOwner, VersionDraft};
 use crate::domain::{CommentId, Place, ProjectId};
 use crate::domain::{WholeWriter, WriteAsk};
-use nessa_auth::domain::Owner;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_domain::common::value_objects::Sha256Digest;
+use nessa_agent_engine::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, ArtifactName, ArtifactReplacement},
 };
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_auth::domain::Owner;
+use nessa_conversation_core::ConversationId;
 use sha2::{Digest, Sha256};
 
 pub(crate) fn owner_text(owner: &Owner) -> String {
