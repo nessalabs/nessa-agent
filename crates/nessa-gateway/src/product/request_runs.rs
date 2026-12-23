@@ -14,6 +14,22 @@ pub(super) fn begin(runs: &Runs, frame: &RequestFrame) -> Run {
     )
 }
 
+pub(crate) async fn of_http(
+    runs: Runs,
+    name: &'static str,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let run = runs.begin(None, StartedBy::Request(name));
+    let span = tracing::error_span!("run", id = %run.id());
+    let answer = run.carry(next.run(request)).instrument(span).await;
+    if answer.status().is_server_error() && !run.has_failed() {
+        let failure = Failure::of_request(name, answer.status().as_str());
+        run.raise_failed(failure, Some(run.age()));
+    }
+    answer
+}
+
 fn run_method(frame: &RequestFrame) -> &'static str {
     ProductMethod::parse(&frame.method).map_or(UNKNOWN, ProductMethod::as_str)
 }
@@ -87,6 +103,80 @@ mod tests {
                 .as_str(),
             "my secret"
         );
+    }
+
+    #[tokio::test]
+    async fn spec_devrun_002_what_an_http_request_starts_is_in_its_one_run() {
+        use axum::{body::Body, extract::Request, http::StatusCode, routing::put, Router};
+        use nessa_telemetry::{testing::Told, Fact};
+        use tower::ServiceExt;
+
+        let told = Told::new();
+        let runs = told.runs();
+        let handler = async || {
+            Run::here().raise(Fact::new("test.asked"));
+            let work = nessa_telemetry::spawn(async {
+                Run::here().raise(Fact::new("test.done"));
+            });
+            work.await.unwrap();
+            StatusCode::NO_CONTENT
+        };
+        let layer = axum::middleware::from_fn(move |request, next| {
+            of_http(runs.clone(), "test.upload", request, next)
+        });
+        let request = Request::put("/").body(Body::empty()).unwrap();
+        let answer = Router::new()
+            .route("/", put(handler).layer(layer))
+            .oneshot(request)
+            .await
+            .unwrap();
+        assert_eq!(answer.status(), StatusCode::NO_CONTENT);
+        let facts = told.about("test.");
+        assert_eq!(facts.len(), 2);
+        assert_eq!(facts[0].0, facts[1].0);
+        assert_eq!(told.works("test.asked")[0].0, "test.upload");
+    }
+
+    #[tokio::test]
+    async fn spec_devrun_001_an_http_outage_is_told_once() {
+        use axum::{body::Body, extract::Request, http::StatusCode, routing::get, Router};
+        use nessa_telemetry::{Event, Shape, Sink, Telemetry};
+        use std::sync::{Arc, Mutex};
+        use tower::ServiceExt;
+
+        #[derive(Clone, Default)]
+        struct Kept(Arc<Mutex<Vec<String>>>);
+        impl Sink for Kept {
+            fn emit(&self, event: &Event) {
+                if let Shape::Failed { failure, .. } = event.shape() {
+                    let told = format!("{} {}", failure.step(), failure.problem());
+                    self.0.lock().unwrap().push(told);
+                }
+            }
+        }
+        let kept = Kept::default();
+        let telemetry = Telemetry::new(vec![Box::new(kept.clone())], 8).unwrap();
+        let runs = Runs::new(telemetry.clone());
+        let bare = async || StatusCode::SERVICE_UNAVAILABLE;
+        let told_before = async || {
+            Run::here().raise_failed(Failure::new("store", "write", "full"), None);
+            StatusCode::SERVICE_UNAVAILABLE
+        };
+        let refused = async || StatusCode::UNAUTHORIZED;
+        let layer = axum::middleware::from_fn(move |request, next| {
+            of_http(runs.clone(), "test.upload", request, next)
+        });
+        let router = Router::new()
+            .route("/bare", get(bare))
+            .route("/told", get(told_before))
+            .route("/refused", get(refused))
+            .layer(layer);
+        for path in ["/bare", "/told", "/refused"] {
+            let request = Request::get(path).body(Body::empty()).unwrap();
+            router.clone().oneshot(request).await.unwrap();
+        }
+        assert!(telemetry.flush(std::time::Duration::from_secs(10)));
+        assert_eq!(*kept.0.lock().unwrap(), ["test.upload 503", "write full"]);
     }
 
     #[tokio::test]

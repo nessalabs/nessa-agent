@@ -528,3 +528,54 @@ fn substitutable_retirement_reports_refuse_contradictory_inputs() {
         assert!(RemovedBlob::new(vec![other, valid]).is_none());
     }
 }
+
+#[tokio::test]
+async fn spec_devrun_010_an_attachment_tells_what_became_of_it() {
+    let disk = tempfile::tempdir().unwrap();
+    let audit =
+        DurableAttachmentAudit::new(disk.path().join("audit"), Arc::new(ManualClock::at(1_000)))
+            .unwrap();
+    let told = nessa_telemetry::testing::told_lines_in(async {
+        for record in [
+            AttachmentAuditRecord::TicketIssued { ticket: ticket() },
+            AttachmentAuditRecord::UploadRejected {
+                ticket: ticket(),
+                reason: UploadRejection::DigestMismatch,
+            },
+            AttachmentAuditRecord::HoldCreated { hold: hold() },
+            AttachmentAuditRecord::TicketWithdrawn {
+                ticket: ticket(),
+                release: release(),
+            },
+        ] {
+            audit.record(record).await.unwrap();
+        }
+    })
+    .await;
+    let of = format!("conversation={CONVERSATION}");
+    assert_eq!(
+        told,
+        [
+            format!("attachment.upload_allowed {of}"),
+            format!("attachment.upload_refused {of} cause=digest_mismatch"),
+            format!("attachment.stored {of}"),
+            format!("attachment.upload_withdrawn {of} cause=conversation_closed"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_devrun_010_an_attachment_whose_record_is_not_kept_is_not_told() {
+    let disk = tempfile::tempdir().unwrap();
+    let in_the_way = disk.path().join("audit");
+    let clock = Arc::new(ManualClock::at(1_000));
+    let audit = DurableAttachmentAudit::new(in_the_way.clone(), clock).unwrap();
+    fs::remove_dir_all(&in_the_way).unwrap();
+    fs::write(&in_the_way, b"a file").unwrap();
+    let told = nessa_telemetry::testing::told_lines_in(async {
+        let record = AttachmentAuditRecord::HoldCreated { hold: hold() };
+        audit.record(record).await.unwrap_err();
+    })
+    .await;
+    assert!(told.is_empty());
+}
