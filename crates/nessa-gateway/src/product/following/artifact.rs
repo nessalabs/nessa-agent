@@ -1,7 +1,5 @@
 use super::access::request_turn;
-use crate::conversation::application::{
-    error_code, ArtifactIndexEntry, ConversationError, ConversationService,
-};
+use crate::conversation::application::{error_code, ArtifactIndexEntry, ConversationService};
 use crate::product::{conversation::caller, state::ProductRouteState};
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
