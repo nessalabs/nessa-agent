@@ -196,7 +196,7 @@ export default story(
       .getAttribute("data-run-exit")
     assert.notEqual(stoppedExit, "0", "stopped run does not report exit 0")
 
-    await prints.locator("[data-run-button]").click()
+    await waits.locator("[data-run-button]").click()
     await waitFor(
       async () =>
         (await client.terminals.list()).filter(
@@ -206,9 +206,15 @@ export default story(
       abort,
       "Run again to start a new run",
     )
+    await waitFor(
+      () => waits.getAttribute("data-run-state"),
+      (state) => state === "running",
+      abort,
+      "the window to show the new run",
+    )
 
     const panesBefore = await page.locator(PANE).count()
-    await prints.getByRole("button", { name: "Open Beside" }).click()
+    await waits.getByRole("button", { name: "Open Beside" }).click()
     const terminalPane = page.locator(".workspace-terminal-pane")
     await waitFor(
       () => terminalPane.count(),
@@ -222,7 +228,7 @@ export default story(
       "Open Beside adds a pane beside the chat",
     )
     assert.equal(
-      await prints.locator("[data-run-output]").count(),
+      await waits.locator("[data-run-output]").count(),
       0,
       "Run hides inline output while shown in a pane",
     )
