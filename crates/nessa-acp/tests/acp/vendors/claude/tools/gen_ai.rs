@@ -2,8 +2,8 @@ use super::{retained_tool_arguments, retained_tool_name, tool_call, ParentTools}
 use crate::executions::usage::reported_usage;
 use crate::profile::AcpProfile;
 use crate::vendors::claude::sessions::profile::ClaudeProfile;
-use nessa_agent_engine::agent_execution::providers::ApprovalMode;
-use nessa_agent_engine::agent_execution::traces::{
+use nessa_agent_ports::agent_execution::providers::ApprovalMode;
+use nessa_agent_ports::agent_execution::traces::{
     ContentCapture, FinishReason, LocalTraceStore, ToolFact, ToolProgress, TraceRecorder,
     TurnIdentity,
 };

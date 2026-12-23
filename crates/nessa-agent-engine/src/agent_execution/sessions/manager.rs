@@ -39,6 +39,7 @@ use nessa_agent_domain::agent_execution::{
     prompts::{ArtifactAsk, ArtifactShown, CarriedHistory, NoteContext},
     sessions::SessionId,
 };
+use nessa_agent_ports::runner::checked_load;
 use std::{
     collections::{HashMap, HashSet},
     fmt,
@@ -582,7 +583,7 @@ impl SessionManager {
         if saved.state() == SessionLoadState::Unfinished {
             return Err(AgentError::Storage(StorageError::Unresolved));
         }
-        let (snapshot, _) = saved.into_checked(&self.id).map_err(AgentError::Storage)?;
+        let (snapshot, _) = checked_load(saved, &self.id).map_err(AgentError::Storage)?;
         Ok(snapshot.and_then(|snapshot| snapshot.current_configuration))
     }
 
@@ -597,7 +598,7 @@ impl SessionManager {
         if saved.state() == SessionLoadState::Unfinished {
             return Err(AgentError::Storage(StorageError::Unresolved));
         }
-        let (snapshot, _) = saved.into_checked(&self.id).map_err(AgentError::Storage)?;
+        let (snapshot, _) = checked_load(saved, &self.id).map_err(AgentError::Storage)?;
         Ok(snapshot.and_then(|snapshot| snapshot.model_change))
     }
 
@@ -623,7 +624,7 @@ impl SessionManager {
         if saved.state() == SessionLoadState::Unfinished {
             return Err(AgentError::Storage(StorageError::Unresolved));
         }
-        let (saved, generation) = saved.into_checked(&self.id).map_err(AgentError::Storage)?;
+        let (saved, generation) = checked_load(saved, &self.id).map_err(AgentError::Storage)?;
         let Some(snapshot) = saved else {
             return Ok(());
         };
@@ -736,7 +737,7 @@ impl SessionManager {
         // completed as this plan (design row O12).
         let unfinished = saved.state() == SessionLoadState::Unfinished;
         let (saved, mut save_generation) =
-            saved.into_checked(&self.id).map_err(AgentError::Storage)?;
+            checked_load(saved, &self.id).map_err(AgentError::Storage)?;
         let compacted = saved;
         let identity = provider.identity();
         // A different provider name or model is refused before launch (S1,

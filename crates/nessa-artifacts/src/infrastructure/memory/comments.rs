@@ -7,7 +7,7 @@ use crate::domain::{
     CommentThread, Refusal,
 };
 use nessa_agent_domain::common::value_objects::Sha256Digest;
-use nessa_agent_engine::agent_execution::sessions::ArtifactId;
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_conversation_core::ConversationId;
 use std::collections::HashMap;
 

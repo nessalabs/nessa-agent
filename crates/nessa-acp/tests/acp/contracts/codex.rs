@@ -3,8 +3,8 @@
 use super::support::*;
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_agent_domain::agent_execution::tools::ToolContent;
-use nessa_agent_engine::agent_execution::providers::ApprovalMode;
-use nessa_agent_engine::dto::{ModelMetadataDto, ReasoningDto};
+use nessa_agent_ports::agent_execution::providers::ApprovalMode;
+use nessa_agent_ports::dto::{ModelMetadataDto, ReasoningDto};
 
 #[tokio::test]
 async fn codex_verified_presets_are_selected_on_open_and_resume() {

@@ -19,7 +19,7 @@ use super::{
 #[cfg(test)]
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_agent_domain::agent_execution::{executions::ExecutionId, sessions::SessionId};
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     providers::{
         ApprovalMode, ExecutionReport, ModelChange, ModelChangeRecord, ModelChangeTiming,
         ModelConfiguration, SessionConfigurationKind, SessionConfigurationRecord,
@@ -259,7 +259,7 @@ struct WireBatch<C = WireChange> {
 fn encode_result(
     value: &Result<
         nessa_agent_domain::agent_execution::executions::ExecutionOutcome,
-        nessa_agent_engine::agent_execution::agents::AgentError,
+        nessa_agent_ports::agent_execution::agents::AgentError,
     >,
 ) -> Result<Outcome, SavedError> {
     value.clone().map(Into::into).map_err(Into::into)
@@ -447,7 +447,7 @@ impl TryFrom<WireChange> for SessionChange {
                 handoff,
             } => Self::HandoffTaken {
                 execution_id: ExecutionId::new(execution_id).map_err(corrupt)?,
-                handoff: nessa_agent_engine::agent_execution::sessions::HandoffId::new(handoff)
+                handoff: nessa_agent_ports::agent_execution::sessions::HandoffId::new(handoff)
                     .map_err(corrupt)?,
             },
             WireChange::CancellationAcknowledged { execution_id } => {
@@ -758,7 +758,7 @@ mod tests {
         tools::{McpTool, ToolCallId},
     };
     use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
-    use nessa_agent_engine::agent_execution::{
+    use nessa_agent_ports::agent_execution::{
         executions::{ExecutionEvent, ExecutionRequest, ExecutionUpdate, SubmissionMode},
         permissions::{ActionContext, ApprovalRuleReference, DeclinedReview},
         providers::ProviderIdentity,
@@ -1083,7 +1083,7 @@ mod tests {
         let mut stopped = record.clone();
         stopped.submission = SubmissionMode::Immediate;
         stopped.cancellation = Some(
-            nessa_agent_engine::agent_execution::sessions::InvocationCancellationEvent {
+            nessa_agent_ports::agent_execution::sessions::InvocationCancellationEvent {
                 cause:
                     nessa_agent_domain::agent_execution::executions::SchedulingCause::TurnStopped,
                 actor: None,
@@ -1648,7 +1648,7 @@ mod tests {
             "ProviderObservation": {
                 "message_id": null,
                 "execution_id": "one",
-                "update": {"Text": "x".repeat(nessa_agent_engine::agent_execution::executions::ExecutionEvent::MAX_MESSAGE_CHUNK_BYTES + 1)}
+                "update": {"Text": "x".repeat(nessa_agent_ports::agent_execution::executions::ExecutionEvent::MAX_MESSAGE_CHUNK_BYTES + 1)}
             }
         });
         let bytes = serde_json::to_vec(&serde_json::json!({
@@ -1715,7 +1715,7 @@ mod tests {
 
     #[test]
     fn model_and_later_settings_round_trip_with_exact_actor_and_before_state() {
-        use nessa_agent_engine::agent_execution::providers::{
+        use nessa_agent_ports::agent_execution::providers::{
             ApprovalMode, ModelChange, ModelChangeRecord, ModelChangeTiming, ModelConfiguration,
             SessionConfigurationKind, SessionConfigurationRecord,
         };
@@ -1742,12 +1742,12 @@ mod tests {
             decode_one(&encode_one(&changed).unwrap(), &ProviderContext::Absent).unwrap(),
             changed
         );
-        let initial = nessa_agent_engine::agent_execution::sessions::records::fold_changes(
+        let initial = nessa_agent_ports::agent_execution::sessions::records::fold_changes(
             None,
             &[opened_change()],
         )
         .unwrap();
-        let selected = nessa_agent_engine::agent_execution::sessions::records::fold_changes(
+        let selected = nessa_agent_ports::agent_execution::sessions::records::fold_changes(
             Some(&initial),
             std::slice::from_ref(&changed),
         )
@@ -1770,7 +1770,7 @@ mod tests {
             .unwrap(),
             changed_mode
         );
-        let latest = nessa_agent_engine::agent_execution::sessions::records::fold_changes(
+        let latest = nessa_agent_ports::agent_execution::sessions::records::fold_changes(
             Some(&selected),
             std::slice::from_ref(&changed_mode),
         )
@@ -1782,14 +1782,14 @@ mod tests {
             &mode_actor
         );
         assert!(
-            nessa_agent_engine::agent_execution::sessions::records::fold_changes(
+            nessa_agent_ports::agent_execution::sessions::records::fold_changes(
                 Some(&latest),
                 &[changed_mode]
             )
             .is_err()
         );
         assert!(
-            nessa_agent_engine::agent_execution::sessions::records::fold_changes(
+            nessa_agent_ports::agent_execution::sessions::records::fold_changes(
                 Some(&selected),
                 &[changed]
             )
@@ -1803,11 +1803,11 @@ mod tests {
     #[test]
     fn configuration_relationships_match_semantic_fold_and_checkpoint_restore() {
         use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
-        use nessa_agent_engine::agent_execution::providers::{
+        use nessa_agent_ports::agent_execution::providers::{
             ApprovalMode, ModelChange, ModelChangeRecord, ModelConfiguration,
             SessionConfigurationKind, SessionConfigurationRecord,
         };
-        use nessa_agent_engine::agent_execution::sessions::records::fold_changes;
+        use nessa_agent_ports::agent_execution::sessions::records::fold_changes;
         let configuration = |mode, effort: &str| {
             ModelConfiguration::new(Some(mode), Some(EffortLevel::new(effort.into()).unwrap()))
         };

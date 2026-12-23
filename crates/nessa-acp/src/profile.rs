@@ -5,13 +5,13 @@ use nessa_agent_domain::agent_execution::permissions::DeadlineDenyPreference;
 use nessa_agent_domain::agent_execution::tools::{ToolCallId, ToolCallUpdate};
 use nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities;
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
-use nessa_agent_engine::agent_execution::agents::{AccountPlan, AgentError};
-use nessa_agent_engine::agent_execution::executions::ExecutionRequest;
-use nessa_agent_engine::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::agents::{AccountPlan, AgentError};
+use nessa_agent_ports::agent_execution::executions::ExecutionRequest;
+use nessa_agent_ports::agent_execution::providers::{
     ApprovalMode, ModelChangeTiming, NativeHookSuppressionCapability, PermissionDenialCapability,
     ProviderOperationCapabilities, ProviderPermissionDeferralCapability,
 };
-use nessa_agent_engine::agent_execution::tools::ToolReviewInput;
+use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
 use serde_json::Value;
 
 /// Infrastructure strategy for differences between ACP implementations.

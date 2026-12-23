@@ -14,7 +14,7 @@ use nessa_agent_domain::agent_execution::{
     executions::ExecutionId,
     sessions::{ProviderContext, SessionId},
 };
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     records::{affected_execution, FactKind},
     CommittedFreshness, CommittedSession, CommittedStatus, CommittedTransactionState,
     CommittedTranscript, CommittedViewState, LeaseRecord, SessionChange, SessionSnapshot,
@@ -450,7 +450,7 @@ impl TranscriptFold {
 
     fn finish_fact(
         &mut self,
-        key: &nessa_agent_engine::agent_execution::sessions::records::FactKey,
+        key: &nessa_agent_ports::agent_execution::sessions::records::FactKey,
         body: &[u8],
         position: u64,
         semantic: &mut CommittedTransactionState,
@@ -1131,7 +1131,7 @@ mod tests {
         sessions::{ExecutionSession, ExecutionSessionId, SessionId},
         tools::{ToolCallId, ToolCallUpdate, ToolObservation},
     };
-    use nessa_agent_engine::agent_execution::{
+    use nessa_agent_ports::agent_execution::{
         agents::AgentError,
         executions::{ExecutionEvent, ExecutionRequest, ExecutionUpdate, SubmissionMode},
         permissions::{ActionContext, CancellationOrigin, PermissionCancellation},
@@ -2055,7 +2055,7 @@ mod tests {
     #[test]
     fn a_note_survives_a_checkpoint_and_its_restore() {
         use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiator};
-        use nessa_agent_engine::agent_execution::sessions::{
+        use nessa_agent_ports::agent_execution::sessions::{
             NoteDelivery, NoteId, NoteRecord, NoteText,
         };
         let scope = scope();
@@ -2323,7 +2323,7 @@ mod tests {
             AgentWork, EnvironmentRef, LeaseCleanup, LeaseDeadline, LeaseEndCause, LeaseGrants,
             LeaseId, LeaseRevision, LeaseTerms, LeaseWork, SandboxProfile,
         };
-        use nessa_agent_engine::agent_execution::sessions::{CurrentLease, LeaseRecord};
+        use nessa_agent_ports::agent_execution::sessions::{CurrentLease, LeaseRecord};
         let terms = LeaseTerms {
             environment: EnvironmentRef::Here,
             work: LeaseWork::Agent(AgentWork::new("claude", "sonnet").unwrap()),
@@ -2466,7 +2466,7 @@ mod tests {
             sessions::ExecutionSessionId,
             tools::{McpTool, ToolCallId, ToolCallUpdate},
         };
-        use nessa_agent_engine::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
+        use nessa_agent_ports::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
         let app = McpAppSource::new(
             ExecutionId::new("input-0").unwrap(),
             ToolCallId::new("call-0").unwrap(),
@@ -3686,7 +3686,7 @@ mod tests {
     #[test]
     fn a_save_unit_with_a_repeated_json_field_is_one_gap() {
         use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiator};
-        use nessa_agent_engine::agent_execution::sessions::{
+        use nessa_agent_ports::agent_execution::sessions::{
             NoteDelivery, NoteId, NoteRecord, NoteText,
         };
         let note = |text: &str| {
@@ -3738,7 +3738,7 @@ mod tests {
                 LeaseRevision, LeaseTerms, LeaseWork, SandboxProfile,
             },
         };
-        use nessa_agent_engine::agent_execution::sessions::{
+        use nessa_agent_ports::agent_execution::sessions::{
             CurrentLeaseState, LeaseRecord, NoteDelivery, NoteId, NoteRecord, NoteText,
         };
         let scope = scope();
@@ -3806,7 +3806,7 @@ mod tests {
             AgentWork, EnvironmentRef, LeaseDeadline, LeaseGrants, LeaseId, LeaseRevision,
             LeaseTerms, LeaseWork, SandboxProfile,
         };
-        use nessa_agent_engine::agent_execution::sessions::{CurrentLeaseState, LeaseRecord};
+        use nessa_agent_ports::agent_execution::sessions::{CurrentLeaseState, LeaseRecord};
         let scope = scope();
         let mut fold = TranscriptFold::new(scope.clone()).unwrap();
         fold.apply(&records(&scope, 1, &save_frames(opened(), 0, 0)))
@@ -3907,7 +3907,7 @@ mod tests {
         assert_eq!(fold.unreadable().len(), 1);
         assert!(matches!(
             fold.snapshot().unwrap().lease.as_ref().unwrap().state(),
-            nessa_agent_engine::agent_execution::sessions::CurrentLeaseState::Unreadable { kind } if kind == "not-a-lease-kind"
+            nessa_agent_ports::agent_execution::sessions::CurrentLeaseState::Unreadable { kind } if kind == "not-a-lease-kind"
         ));
         let later = save_frames(recorded_context(), fold.applied(), 2);
         fold.apply(&records(&scope, fold.downloaded() + 1, &later))

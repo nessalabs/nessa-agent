@@ -7,7 +7,7 @@ use nessa_agent_domain::agent_execution::executions::{
     GrantInitiator, Initiation as DomainInitiation, Initiator as DomainInitiator, SharedInitiator,
     ToolChecking as DomainToolChecking,
 };
-use nessa_agent_engine::agent_execution::sessions::StorageError;
+use nessa_agent_ports::agent_execution::sessions::StorageError;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]

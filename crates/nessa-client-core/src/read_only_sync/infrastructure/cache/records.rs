@@ -6,7 +6,7 @@ use crate::read_only_sync::{
     },
     domain::CacheReset,
 };
-use nessa_agent_engine::agent_execution::sessions::{CommittedStatus, StorageError};
+use nessa_agent_ports::agent_execution::sessions::{CommittedStatus, StorageError};
 use nessa_auth::application::ports::Clock;
 use nessa_local_database::{
     rusqlite::{Connection, TransactionBehavior},
@@ -787,7 +787,7 @@ mod tests {
     use nessa_agent_domain::agent_execution::sessions::{
         ExecutionSessionId, ProviderContext, SessionId,
     };
-    use nessa_agent_engine::agent_execution::{
+    use nessa_agent_ports::agent_execution::{
         providers::ProviderIdentity,
         sessions::{SessionChange, SessionSaveUnit, SessionStorage},
     };

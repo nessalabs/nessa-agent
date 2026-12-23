@@ -1,7 +1,8 @@
 //! Reusable agent contracts: model metadata, capability validation, execution domain objects, and injected ports.
 //!
 //! ```text
-//! nessa-sdk ──▶ nessa-acp, nessa-mcp-client, nessa-session-store ──▶ nessa-agent-engine ──▶ nessa-agent-domain
+//! nessa-sdk ──▶ nessa-agent-engine ───────────────────────────────┐
+//!     └───────▶ nessa-acp, nessa-mcp-client, nessa-session-store ──┴──▶ nessa-agent-ports ──▶ nessa-agent-domain
 //!     └───────▶ nessa-session-records, which nessa-session-store uses too ──▶ nessa-agent-engine
 //!                    nessa-mcp-client ──▶ nessa-mcp-protocol ──▶ nessa-agent-domain
 //! ```

@@ -218,20 +218,21 @@ Each layer is its own crate, and `nessa-sdk` is the front they are used through:
 it re-exports them under one set of paths and holds no code of its own.
 
 ```text
-nessa-sdk ──▶ nessa-acp ───────────┐
-    ├───────▶ nessa-mcp-client ────┤
-    ├───────▶ nessa-session-store ─┼──▶ nessa-agent-engine ──▶ nessa-agent-domain
-    │                 │            │
-    │                 ▼            │
-    ├───────▶ nessa-session-records┤
-    └──────────────────────────────┘
+nessa-sdk ──▶ nessa-agent-engine ────┐
+    ├───────▶ nessa-acp ─────────────┤
+    ├───────▶ nessa-mcp-client ──────┼──▶ nessa-agent-ports ──▶ nessa-agent-domain
+    ├───────▶ nessa-session-store ───┤
+    └───────▶ nessa-session-records ─┘
+nessa-session-store ──▶ nessa-session-records
 nessa-mcp-client ──▶ nessa-mcp-protocol ──▶ nessa-agent-domain
 ```
 
-Arrows mean "depends on". No adapter depends on another.
-`nessa-session-records` is no adapter: it says what a saved record means, and the
-store keeps such records. What two of them need
-sits in the engine: the clock, MCP server settings, forwarded results, and the
+Arrows mean "depends on". `nessa-agent-ports` holds the traits an agent needs
+from outside, and the records and errors that cross them. The engine calls those
+traits and the adapters implement them, so neither depends on the other, and no
+adapter depends on another. `nessa-session-records` is no adapter: it says what a
+saved record means, and the store keeps such records. What two of them need sits
+with the ports: the clock, MCP server settings, forwarded results, and the
 bounded JSON and provider field checks.
 
 - `nessa-agent-domain/src/model_metadata/`: one feature boundary, organized by DDD role:
@@ -334,8 +335,8 @@ bounded JSON and provider field checks.
   borrowed text by their core owner, including its compact retained storage.
   The crate also owns shared read/write admission and full shutdown.
   Semantic committed state and lifecycle validation live inward in
-  `nessa-agent-engine/src/agent_execution/sessions/`.
-- `nessa-agent-engine/src/model_metadata_json.rs`: JSON parsing into application input DTOs, including required
+  `nessa-agent-ports/src/agent_execution/sessions/`.
+- `nessa-agent-ports/src/model_metadata_json.rs`: JSON parsing into application input DTOs, including required
   fields, unknown fields, and read errors. The host owns filesystem selection and
   injects the loaded catalog at composition.
 

@@ -1,5 +1,5 @@
 use crate::support::*;
-use nessa_agent_engine::agent_execution::sessions::ArtifactId;
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::{
     application::{
         Arrange, ArrangeAsk, Arranged, ArtifactStoreError, AuditAction, ChatArtifacts,
@@ -102,7 +102,7 @@ async fn spec_folder_001_two_moves_that_close_a_loop_end_with_one_made() {
                 ask(&world, &one, move_folder(a, Place::Folder(b))),
                 world.store.arrange(ArrangeAsk {
                     arrange: move_folder(b, Place::Folder(a)),
-                    by: nessa_agent_engine::agent_execution::permissions::ActionContext::new(
+                    by: nessa_agent_ports::agent_execution::permissions::ActionContext::new(
                         "bo", "desktop", two,
                     )
                     .unwrap(),

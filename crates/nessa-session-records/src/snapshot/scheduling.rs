@@ -3,7 +3,7 @@ use super::{permissions::Actor, tools::corrupt};
 use nessa_agent_domain::agent_execution::executions::{
     ExecutionId, InvocationKind, InvocationStage, SchedulingCause,
 };
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     InvocationSchedulingEvent, SteeringFailure, StorageError,
 };
 use serde::{Deserialize, Serialize};

@@ -13,7 +13,7 @@ sources:
   - docs/state/tla/services/sdk/SignInRecovery.tla
   - crates/nessa-acp/src/executions/authentication.rs
   - crates/nessa-acp/src/executions/worker.rs
-  - crates/nessa-agent-engine/src/agent_execution/agents/error.rs
+  - crates/nessa-agent-ports/src/agent_execution/agents/error.rs
   - crates/nessa-projection/src/projection.rs
   - src/provider-authentication/model/recovery.ts
   - src/provider-authentication/ui/provider-sign-in.tsx

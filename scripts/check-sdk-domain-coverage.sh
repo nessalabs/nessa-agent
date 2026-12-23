@@ -59,8 +59,8 @@ skip=(--skip link_attack_tests)
 # `nessa-local-database` is the SQLite opener behind ownership snapshots, the
 # same kind of dependency as `nessa-local-storage`. `nessa-timer` is the shared
 # monotonic deadline implementation, not SDK domain code.
-CARGO_TARGET_DIR="$coverage_target" cargo llvm-cov -p nessa-agent-domain -p nessa-agent-engine -p nessa-session-records -p nessa-session-store -p nessa-mcp-client -p nessa-acp -p nessa-sdk --locked \
-  --ignore-filename-regex '/(tests|examples|verification)/|/scripts/rust-test-support/|/nessa-(agent-engine|session-records|session-store|mcp-client|acp|sdk)/|/nessa-local-storage/|/nessa-local-database/|/nessa-timer/' \
+CARGO_TARGET_DIR="$coverage_target" cargo llvm-cov -p nessa-agent-domain -p nessa-agent-ports -p nessa-agent-engine -p nessa-session-records -p nessa-session-store -p nessa-mcp-client -p nessa-acp -p nessa-sdk --locked \
+  --ignore-filename-regex '/(tests|examples|verification)/|/scripts/rust-test-support/|/nessa-(agent-engine|agent-ports|session-records|session-store|mcp-client|acp|sdk)/|/nessa-local-storage/|/nessa-local-database/|/nessa-timer/' \
   --fail-under-lines 100 \
   --fail-under-functions 100 \
   --fail-under-regions 100 \

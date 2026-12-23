@@ -15,10 +15,10 @@ use nessa_agent_domain::mcp_apps::{ListedTool, ToolUi, UiResource, UiResourceUri
 use nessa_agent_domain::mcp_skills::{
     DirectoryChild, SkillEntry, SkillFileUri, SkillResources, SkillUri, SkillsCapability,
 };
-use nessa_agent_engine::agent_execution::caller_wake::contain_caller_wake;
-use nessa_agent_engine::agent_execution::mcp_servers::{ForwardedResults, StandInGrant};
-use nessa_agent_engine::agent_execution::providers::OpenCredentials;
-use nessa_agent_engine::clock::{within, Clock};
+use nessa_agent_ports::agent_execution::caller_wake::contain_caller_wake;
+use nessa_agent_ports::agent_execution::mcp_servers::{ForwardedResults, StandInGrant};
+use nessa_agent_ports::agent_execution::providers::OpenCredentials;
+use nessa_agent_ports::clock::{within, Clock};
 use serde_json::{json, Map, Value};
 use std::{
     collections::BTreeMap,
@@ -875,7 +875,7 @@ impl McpServers {
         process: Option<ServerProcess>,
         server: String,
         owner: Option<McpOwner>,
-        deadline: nessa_agent_engine::clock::ClockInstant,
+        deadline: nessa_agent_ports::clock::ClockInstant,
         configured: bool,
     ) -> Result<McpSession, McpError> {
         let inner = &self.inner;

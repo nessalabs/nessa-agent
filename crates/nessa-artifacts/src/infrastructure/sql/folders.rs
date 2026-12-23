@@ -8,7 +8,7 @@ use crate::application::{
     FolderAuditEntry, FolderWalk, ListedFolder, RecordsError,
 };
 use crate::domain::{FoldedName, FolderId, Place, ProjectId, Refusal, MAX_RECEIPTS};
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, ArtifactName},
 };

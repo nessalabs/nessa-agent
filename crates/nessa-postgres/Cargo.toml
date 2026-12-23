@@ -25,7 +25,7 @@ tokio-postgres = { version = "=0.7.19", default-features = false, features = ["r
 
 [dev-dependencies]
 async-trait = "0.1"
-nessa-agent-engine = { path = "../nessa-agent-engine", features = ["contract-tests"] }
+nessa-agent-ports = { path = "../nessa-agent-ports", features = ["contract-tests"] }
 nessa-deployment = { path = "../nessa-deployment", features = ["contract-tests"] }
 nessa-placement = { path = "../nessa-placement", features = ["contract-tests"] }
 nessa-sdk = { path = "../nessa-sdk", features = ["postgres"] }

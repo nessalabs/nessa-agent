@@ -2,8 +2,8 @@ use crate::application::{DocVersions, NewVersion, NewestVersion, VersionRefusal,
 use crate::domain::{Author, AuthorKind, DocId, NoRoom, ThreadId};
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::{executions::ExecutionId, leases::LeaseId};
-use nessa_agent_engine::agent_execution::permissions::ActionContext;
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::sessions::{
     ArtifactId, ArtifactReplacement, ArtifactSource,
 };
 use nessa_artifacts::application::{

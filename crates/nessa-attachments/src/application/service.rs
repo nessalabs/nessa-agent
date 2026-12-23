@@ -12,7 +12,7 @@ use crate::domain::{
 use futures_util::future::FutureExt;
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use nessa_agent_domain::common::value_objects::Sha256Digest;
-use nessa_agent_engine::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_auth::{
     application::ports::Clock,
     domain::{OrganizationId, PrincipalId},

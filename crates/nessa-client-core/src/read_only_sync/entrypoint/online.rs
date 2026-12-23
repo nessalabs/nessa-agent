@@ -8,7 +8,7 @@ use crate::read_only_sync::application::{
     driver::{CatalogueRun, RecordDriverCause, RecordDriverError, RecordRun},
     CacheError, CachedProgress, GatewayAttempt,
 };
-use nessa_agent_engine::agent_execution::sessions::CommittedStatus;
+use nessa_agent_ports::agent_execution::sessions::CommittedStatus;
 use nessa_projection::ViewOf;
 use nessa_protocol::conversation::view::ConversationTranscriptState;
 use nessa_sync::replication::catalogue::{CatalogueError, CatalogueProgress};

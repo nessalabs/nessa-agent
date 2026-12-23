@@ -261,23 +261,23 @@ const mcpServerRules = {}
   const rules = schema["x-mcpServerRules"]
   const owners = {
     maxServers: [
-      "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+      "nessa-agent-ports/src/agent_execution/mcp_servers/server.rs",
       "MAX_MCP_SERVERS",
     ],
     nameMaxBytes: [
-      "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+      "nessa-agent-ports/src/agent_execution/mcp_servers/server.rs",
       "MAX_MCP_SERVER_NAME_BYTES",
     ],
     maxArgs: [
-      "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+      "nessa-agent-ports/src/agent_execution/mcp_servers/server.rs",
       "MAX_MCP_SERVER_ARGS",
     ],
     argMaxBytes: [
-      "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+      "nessa-agent-ports/src/agent_execution/mcp_servers/server.rs",
       "MAX_MCP_SERVER_ARG_BYTES",
     ],
     environmentNameMaxBytes: [
-      "nessa-agent-engine/src/agent_execution/mcp_servers/launch.rs",
+      "nessa-agent-ports/src/agent_execution/mcp_servers/launch.rs",
       "MAX_MCP_ENVIRONMENT_NAME_BYTES",
     ],
   }
@@ -793,7 +793,7 @@ if (schema.$defs.TabOpenParams.properties.url["x-utf8MaxBytes"] !== maxTabUrlByt
 const planSteps = (() => {
   const owned = Number(
     readFileSync(
-      resolve(root, "crates/nessa-agent-engine/src/agent_execution/executions/events.rs"),
+      resolve(root, "crates/nessa-agent-ports/src/agent_execution/executions/events.rs"),
       "utf8",
     )
       .match(/pub const MAX_STEPS: u16 = ([0-9_]+);/)?.[1]

@@ -1,6 +1,6 @@
 use crate::Projection;
 use nessa_agent_domain::common::value_objects::MediaType;
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     HandoffKind, InvocationRecord, PublishedFile, SessionSnapshot,
 };
 use nessa_projection_core::pagination::{

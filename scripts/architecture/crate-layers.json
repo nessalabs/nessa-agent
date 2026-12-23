@@ -157,7 +157,7 @@
     },
     "nessa-agent-ports": {
       "layer": "ports",
-      "only": ["nessa-agent-core", "nessa-agent-domain", "nessa-timer"]
+      "only": ["nessa-agent-core", "nessa-agent-domain", "nessa-timer", "nessa-types"]
     },
     "nessa-deployment": {
       "layer": "ports",
@@ -548,7 +548,6 @@
     }
   },
   "expected": {
-    "nessa-agent-ports": "S",
     "nessa-contract-cloud": "C",
     "nessa-contract-desk": "C",
     "nessa-contract-machines": "C",
@@ -559,31 +558,6 @@
     "nessa-session-view": "C"
   },
   "toRemove": [
-    {
-      "from": "nessa-acp",
-      "to": "nessa-agent-engine",
-      "piece": "S"
-    },
-    {
-      "from": "nessa-artifacts",
-      "to": "nessa-agent-engine",
-      "piece": "S"
-    },
-    {
-      "from": "nessa-attachments",
-      "to": "nessa-agent-engine",
-      "piece": "S"
-    },
-    {
-      "from": "nessa-catalog",
-      "to": "nessa-agent-engine",
-      "piece": "S"
-    },
-    {
-      "from": "nessa-client-core",
-      "to": "nessa-agent-engine",
-      "piece": "S"
-    },
     {
       "from": "nessa-conversation",
       "to": "nessa-https-archives",
@@ -609,11 +583,6 @@
       "from": "nessa-conversation",
       "to": "nessa-telemetry",
       "piece": "V"
-    },
-    {
-      "from": "nessa-docs",
-      "to": "nessa-agent-engine",
-      "piece": "S"
     },
     {
       "from": "nessa-gateway",
@@ -861,30 +830,9 @@
       "piece": "M"
     },
     {
-      "from": "nessa-mcp-client",
-      "to": "nessa-agent-engine",
-      "piece": "S"
-    },
-    {
-      "from": "nessa-projection",
-      "to": "nessa-agent-engine",
-      "piece": "S"
-    },
-    {
       "from": "nessa-protocol",
       "to": "nessa-conversation-core",
       "piece": "C"
-    },
-    {
-      "from": "nessa-session-records",
-      "to": "nessa-agent-engine",
-      "piece": "S",
-      "movedFrom": "nessa-session-store"
-    },
-    {
-      "from": "nessa-session-store",
-      "to": "nessa-agent-engine",
-      "piece": "S"
     }
   ]
 }

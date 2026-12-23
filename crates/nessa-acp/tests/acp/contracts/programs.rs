@@ -1,6 +1,6 @@
 use super::support::*;
 use crate::vendors::{AcpProgram, BindingRequest};
-use nessa_agent_engine::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::providers::{
     AgentProgram, CredentialEnvironment, NativeHooksSwitch, ProcessAdmission, ProviderOpenRequest,
 };
 use nessa_types::agents::{

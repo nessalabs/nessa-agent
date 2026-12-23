@@ -10,8 +10,8 @@ use event_stream::{
     LifecycleOperationId, LifecycleRequest, NewEvent, Payload, RetentionOperationId, StreamId,
 };
 use nessa_agent_domain::agent_execution::sessions::{ProviderContext, SessionId};
-use nessa_agent_engine::agent_execution::sessions::SessionStorage;
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::sessions::SessionStorage;
+use nessa_agent_ports::agent_execution::{
     providers::ProviderIdentity,
     sessions::{
         records::{FactKey, FactKind},

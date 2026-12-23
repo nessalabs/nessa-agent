@@ -1,5 +1,5 @@
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
-use nessa_agent_engine::agent_execution::mcp_servers::{attach_arguments, attach_forwarded};
+use nessa_agent_ports::agent_execution::mcp_servers::{attach_arguments, attach_forwarded};
 
 use super::super::{
     fields,
@@ -26,11 +26,11 @@ use super::{
     steering::{self, PendingSteering},
     wire,
 };
-use nessa_agent_engine::agent_execution::agents::{
+use nessa_agent_ports::agent_execution::agents::{
     AgentError, AgentExit, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
     ProviderDiagnostic,
 };
-use nessa_agent_engine::agent_execution::executions::{
+use nessa_agent_ports::agent_execution::executions::{
     AdmittedQuestion, ExecutionAudit, ExecutionAuditRecord, ExecutionController, ExecutionEvent,
     ExecutionRequest, ExecutionUpdate, LateProviderResultRecord, NativeHooksLaunchCause,
     NativeHooksLaunchRecord, PermissionAuthoritySource, PlanProgress, UntestedVersionLaunchRecord,
@@ -54,7 +54,7 @@ use nessa_agent_domain::agent_execution::questions::{
 };
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities;
-use nessa_agent_engine::agent_execution::permissions::{
+use nessa_agent_ports::agent_execution::permissions::{
     admit_configured_outcome, remember_effect, ApprovalAttribution, ApprovalBasis,
     ApprovalRuleReference, CancellationOrigin, ConfiguredRefusal, DeclinedReview, PermissionAnswer,
     PermissionAnswerDelivery, PermissionAnswerRecord, PermissionCaller, PermissionCancellation,
@@ -62,17 +62,17 @@ use nessa_agent_engine::agent_execution::permissions::{
     QuestionAnswerRecord, QuestionRefusalRecord, RefusedAsk, RememberError, RememberRequest,
     ReviewDeclineRecord, ReviewNotice, StopKind,
 };
-use nessa_agent_engine::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::providers::{
     ApprovalMode, CleanupReport, ExecutionReport, ImageInputRefusal, ModelChange, ModelChangeCause,
     ModelChangeEffect, NativeExecutionHandoff, ObservationFailureCause, OperationCapabilities,
     PromptUsage, ProviderExecutionReply, ProviderOperationCapabilities, ProviderOperationFailure,
     ProviderOperationResult, ProviderSessionState, ReportedVersion, ResourceCleanup,
     SessionCloseRequest, SteeringOutcome, VersionFit,
 };
-use nessa_agent_engine::agent_execution::traces::{
+use nessa_agent_ports::agent_execution::traces::{
     LocalTraceStore, PermissionFact, TraceRecorder, TurnIdentity,
 };
-use nessa_agent_engine::clock::{within, Clock, ClockInstant, ClockSleep};
+use nessa_agent_ports::clock::{within, Clock, ClockInstant, ClockSleep};
 use nessa_types::agents::runtimes::RuntimeRefusal;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -150,7 +150,7 @@ pub(crate) fn admission_refused(code: impl std::fmt::Display) -> AgentError {
 
 pub(crate) fn executable_refused(
     check: &str,
-    error: &nessa_agent_engine::agent_execution::providers::ExecutableUseError,
+    error: &nessa_agent_ports::agent_execution::providers::ExecutableUseError,
 ) -> AgentError {
     if error.is_agent_unavailable() {
         AgentError::AgentUnavailable
@@ -1482,7 +1482,7 @@ impl<P: AcpProfile> Worker<P> {
             admitted.check_session().map_err(|refusal| {
                 executable_refused(
                     "session check",
-                    &nessa_agent_engine::agent_execution::providers::ExecutableUseError::new(
+                    &nessa_agent_ports::agent_execution::providers::ExecutableUseError::new(
                         refusal.code(),
                     ),
                 )
@@ -5473,7 +5473,7 @@ mod remember_tests {
     use super::{accepted_remember, PermissionContext};
     use nessa_agent_domain::agent_execution::executions::ExecutionId;
     use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, PermissionOptionId};
-    use nessa_agent_engine::agent_execution::agents::AgentError;
+    use nessa_agent_ports::agent_execution::agents::AgentError;
 
     fn context(once_allow: bool, once_deny: bool) -> PermissionContext {
         PermissionContext {

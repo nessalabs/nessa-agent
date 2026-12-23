@@ -6,8 +6,8 @@ use super::Harness;
 use crate::{McpError, McpServerLaunch, McpServers};
 use nessa_agent_domain::agent_execution::tools::McpTool;
 use nessa_agent_domain::mcp_apps::UiResourceUri;
-use nessa_agent_engine::agent_execution::mcp_servers::StdioMcpServer;
-use nessa_agent_engine::clock::RuntimeClock;
+use nessa_agent_ports::agent_execution::mcp_servers::StdioMcpServer;
+use nessa_agent_ports::clock::RuntimeClock;
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Duration};
 

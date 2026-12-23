@@ -27,7 +27,7 @@ sources:
   - crates/nessa-conversation/tests/conversation/mutation_commands.rs
   - crates/nessa-agent-engine/src/agent_execution/commands/mutation.rs
   - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs
-  - crates/nessa-agent-engine/src/agent_execution/sessions/storage.rs
+  - crates/nessa-agent-ports/src/agent_execution/sessions/storage.rs
   - crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs
   - crates/nessa-protocol/src/conversation/domain/conversation_summary.rs
 diagramLinks: {}

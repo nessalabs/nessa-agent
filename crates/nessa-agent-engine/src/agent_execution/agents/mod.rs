@@ -45,41 +45,32 @@ mod attachment_evidence;
 mod audit_observation;
 mod closing;
 mod coordination;
-mod error;
-mod error_limits;
-mod faults;
-mod usage_limit;
-#[doc(hidden)]
-pub use error_limits::DiagnosticTreeLimits;
 mod initialization;
 pub(crate) mod lifecycle;
-mod lifetime;
 mod resumption;
-mod saved_turns;
 mod scheduling;
 mod submissions;
 
 pub use agent::{Agent, AgentEvents};
 pub use attachment::{
-    AgentExit, AttachmentAuthorization, AttachmentCancellation, AttachmentFailure,
-    AttachmentFailureCode, AttachmentPhase, AttachmentRequest, AttachmentStatus, AttachmentWait,
+    AttachmentAuthorization, AttachmentCancellation, AttachmentRequest, AttachmentWait,
 };
 pub use closing::AgentCloseReport;
-pub use error::{
-    AgentError, AgentFuture, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
-    ProviderDiagnostic,
-};
 pub use initialization::AgentInitializationError;
-pub use lifetime::{lifetime_disposition, LifetimeDisposition, OwnedCleanupScope, OwnedLifetime};
-pub(crate) use resumption::validate_saved_resumption;
-pub use resumption::{owed_turn_ids, resumed_request, resumed_turn_id, OwedTurn, Resumed};
-pub(crate) use saved_turns::stopped_owed;
+#[doc(hidden)]
+pub use nessa_agent_ports::agent_execution::agents::DiagnosticTreeLimits;
+pub use nessa_agent_ports::agent_execution::agents::{
+    lifetime_disposition, owed_turn_ids, resumed_request, resumed_turn_id, AccountPlan, AgentError,
+    AgentExit, AgentFuture, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
+    AttachmentFailure, AttachmentFailureCode, AttachmentPhase, AttachmentStatus,
+    LifetimeDisposition, OwnedCleanupScope, OwnedLifetime, ProviderDiagnostic, UsageLimit,
+    UsageLimitKind, UsageLimitProvider, UsageLimitRecovery,
+};
+use nessa_agent_ports::agent_execution::agents::{saved_resumption, saved_turns};
+pub use resumption::{OwedTurn, Resumed};
 pub use scheduling::{
     AdmissionEvidence, AdmissionEvidenceFailure, QueueAdmission, QueueRemoval, QueueReorder,
     SteeringDelivery, SteeringEvidence,
-};
-pub use usage_limit::{
-    AccountPlan, UsageLimit, UsageLimitKind, UsageLimitProvider, UsageLimitRecovery,
 };
 
 mod models;

@@ -19,8 +19,8 @@ use nessa_agent_domain::agent_execution::executions::{ExecutionId, MessageChunk,
 use nessa_agent_domain::agent_execution::tools::{
     ToolCallId, ToolCallUpdate, ToolContent, ToolKind, ToolStatus,
 };
-use nessa_agent_engine::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
-use nessa_agent_engine::agent_execution::sessions::SessionSnapshot;
+use nessa_agent_ports::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
+use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 use nessa_protocol::conversation::view::{ConversationView, MAX_TOOL_STEPS};
 use serde_json::Value;
 
