@@ -1220,6 +1220,8 @@ connection and passes its requests on. Beside it in `product/socket/`,
 `sign_in.rs` proves who connects, `standing.rs` asks again what that session may
 do now, `writer.rs` puts messages on the wire in their order and in time,
 `forwarding.rs` sends what the gateway wants to say on its own,
+`connection_work.rs` tells the areas that a connection opened, takes their events
+for it and tells them it ended,
 `passive_reads.rs` answers record reads and `app_mounts.rs` limits the app
 calls of one connection.
 
@@ -1232,7 +1234,7 @@ calls of one connection.
 | `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice. `door.rs` asks who may touch a chat, `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../design/features/gateway/sessions-area.md)) |
 | `crates/nessa-gateway-work` | The handlers for the Library's folders, and the store and the audit of plugins. Its handlers for artifacts, issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-installed-apps` | What installing, updating, setting up and removing a plugin does, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
-| `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews. `terminal/` is the person's terminals ([terminals](design/terminals.md)); its engine runs in `nessa-terminal-helper`, which names this crate and not the gateway. `host_client/` is `nessa host`, which sets a gateway up on another machine over SSH. The gateway still names this crate, until its socket reaches terminals through the way in |
+| `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews. `terminal_methods/` answers the `terminal.` methods. `terminal/` is the person's terminals ([terminals](design/terminals.md)); its engine runs in `nessa-terminal-helper`, which names this crate and not the gateway. `host_client/` is `nessa host`, which sets a gateway up on another machine over SSH. The gateway still names this crate, to ask whether a terminal is open before the server stops, and for `nessa host` |
 | `crates/nessa-processes` | What the operating system says about a process: its parent, start, account and folder |
 
 ```text

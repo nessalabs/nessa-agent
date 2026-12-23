@@ -5,8 +5,8 @@ use nessa_gateway_frame::{
     UntilItEnds,
 };
 use nessa_product_values::NoParams;
-use nessa_protocol::product::generated::GroupListResult;
-use nessa_protocol::product::methods::{GroupList, GroupListError};
+use nessa_protocol::product::generated::{GroupListResult, GroupMembersParams, GroupMembersResult};
+use nessa_protocol::product::methods::{GroupList, GroupListError, GroupMembers, GroupMembersError};
 use tokio::sync::Notify;
 
 use super::*;
@@ -18,6 +18,7 @@ struct Area {
     opened: std::sync::Mutex<Vec<Opened>>,
     asked_by: std::sync::Mutex<Vec<(ConnectionId, Option<String>)>>,
     ended: Arc<Notify>,
+    holding: Notify,
 }
 
 struct SaysItEnded(Arc<Notify>);
@@ -52,6 +53,21 @@ impl Handle<GroupList> for Area {
     }
 }
 
+#[async_trait]
+impl Handle<GroupMembers> for Area {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: GroupMembersParams,
+    ) -> Result<GroupMembersResult, Refused<GroupMembersError>> {
+        let tell = self.opened.lock().unwrap()[0].tell.clone();
+        self.holding.notify_one();
+        std::future::pending::<()>().await;
+        drop(tell);
+        unreachable!()
+    }
+}
+
 struct Connected {
     area: Arc<Area>,
     tell: Arc<dyn Tell>,
@@ -64,7 +80,9 @@ async fn connect(role: MembershipRole) -> Connected {
     let (state, _) = fixture(role);
     let area = Arc::new(Area::default());
     let state = state
-        .with_areas(Routes::new().on::<GroupList, _>(&area))
+        .with_areas(Routes::new()
+                .on::<GroupList, _>(&area)
+                .on::<GroupMembers, _>(&area))
         .with_connection_work(OnConnections::default().and("notes", area.clone()));
     let session = authenticate(&state).await;
     let (stalled, gate) = tokio::sync::oneshot::channel();
@@ -90,6 +108,13 @@ async fn connect(role: MembershipRole) -> Connected {
 }
 
 impl Connected {
+    async fn ask(&self, method: &str, params: Value) {
+        let ask = json!({ "type": "req", "id": "1", "method": method, "params": params });
+        let sent = Message::Text(ask.to_string().into());
+        let peer = self.peer.lock().await;
+        peer.as_ref().unwrap().input.send(Ok(sent)).unwrap();
+    }
+
     fn flows(&self) {
         if let Some(stalled) = self.stalled.lock().unwrap().take() {
             let _ = stalled.send(());
@@ -160,13 +185,9 @@ async fn spec_connwork_008_a_window_that_has_gone_is_told_nothing() {
 }
 
 #[tokio::test]
-async fn a_request_carries_the_connection_its_area_heard_of() {
+async fn spec_connwork_009_the_id_it_heard_of() {
     let connection = connect(MembershipRole::Admin).await;
-    let ask = json!({ "type": "req", "id": "1", "method": "group.list", "params": {} });
-    let sent = Message::Text(ask.to_string().into());
-    let peer = connection.peer.lock().await;
-    peer.as_ref().unwrap().input.send(Ok(sent)).unwrap();
-    drop(peer);
+    connection.ask("group.list", json!({})).await;
     loop {
         let message = connection.next().await.expect("an answer");
         if message["id"] == "1" {
@@ -179,4 +200,18 @@ async fn a_request_carries_the_connection_its_area_heard_of() {
     assert_eq!(asked_by.len(), 1);
     assert_eq!(asked_by[0].0, heard);
     assert!(asked_by[0].1.is_some());
+}
+
+#[tokio::test]
+async fn spec_connwork_008_closes_while_a_handler_holds() {
+    let connection = connect(MembershipRole::Admin).await;
+    let params = json!({ "groupId": "group" });
+    connection.ask("group.members", params).await;
+    timeout(
+        Duration::from_secs(10),
+        connection.area.holding.notified(),
+    )
+    .await
+    .expect("the handler runs");
+    connection.end().await;
 }

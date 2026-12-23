@@ -44,6 +44,21 @@ describe("the gateway's terminals", () => {
     expect(lists.at(-1)).toEqual([])
   })
 
+  it("keep a newer list that arrives before the answer to an older question", async () => {
+    const { gateway, source } = setup()
+    const answer = deferred<Awaited<ReturnType<TerminalClient["terminals"]["list"]>>>()
+    const older = await gateway.client.terminals.list()
+    gateway.client.terminals.list = () => answer.promise
+    const lists: (readonly TerminalEntry[])[] = []
+    source.follow((list) => lists.push(list))
+    const opened = await source.open({ kind: "shell" }, "r1", { cols: 80, rows: 24 })
+    await settle()
+    answer.resolve(older)
+    await settle()
+    expect(older).toEqual([])
+    expect(lists.at(-1)?.map((terminal) => terminal.id)).toEqual([opened.id])
+  })
+
   it("show a view only once it is measured, and route its output to it alone", async () => {
     const { source } = setup()
     const opened = await source.open({ kind: "shell" }, "r1", { cols: 80, rows: 24 })

@@ -106,6 +106,7 @@ export function terminalGateway(options: {
   let pendingRestore: TerminalClient | null = null
   let stopFollowingClient: (() => void) | undefined
   let connectionRevision = 0
+  let listChanges = 0
 
   const route = (terminalId: string, viewId: string) => `${terminalId} ${viewId}`
   const tell = (terminals: readonly TerminalSummary[]) => {
@@ -116,16 +117,19 @@ export function terminalGateway(options: {
     console.warn(`A terminal ${what} was not taken`, error)
   const list = (client: TerminalClient) => {
     const revision = connectionRevision
+    const changes = listChanges
+    const newest = () =>
+      bound === client && revision === connectionRevision && changes === listChanges
     void client.terminals.list().then(
       (entries) => {
-        if (bound === client && revision === connectionRevision) tell(entries)
+        if (newest()) tell(entries)
       },
       (error: unknown) => {
         if (
           error instanceof NessaRpcError &&
           (error.code === "terminal_unavailable" || error.code === "method_not_found")
         ) {
-          if (bound === client && revision === connectionRevision) tell([])
+          if (newest()) tell([])
           return
         }
         warn("list")(error)
@@ -189,7 +193,10 @@ export function terminalGateway(options: {
         }
         for (const listener of view.listeners) listener(message)
       }),
-      next.on("terminal.listed", (listed) => tell(listed.terminals)),
+      next.on("terminal.listed", (listed) => {
+        listChanges++
+        tell(listed.terminals)
+      }),
       next.onConnectionStateChange((state) => {
         // The client recovered its socket: the gateway's side is new.
         if (state.status === "connected" && lastStatus !== "connected") {

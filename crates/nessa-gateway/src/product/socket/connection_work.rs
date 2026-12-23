@@ -41,7 +41,7 @@ impl ConnectionWork {
         (id, Box::new((live, kept)))
     }
 
-    pub(super) fn connected(
+    pub(in crate::product) fn connected(
         &self,
         session: &AuthenticatedSession,
         connection: Option<ConnectionId>,

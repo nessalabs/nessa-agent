@@ -74,7 +74,7 @@ emulator of its own, so both always show the same screen.
 ```mermaid
 sequenceDiagram
     participant Pane as Desktop pane
-    participant Gateway as Gateway (product/terminal.rs)
+    participant Gateway as Gateway (terminal_methods in nessa-gateway-desk)
     participant Cedar
     participant Helper as nessa-terminal-helper
     Pane->>Gateway: terminal.open {requestId, channelId | conversationId+command, cols, rows}

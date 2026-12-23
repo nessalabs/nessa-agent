@@ -1142,3 +1142,37 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
     drop(guest.input);
     timeout(EXPECTED, guest.socket).await.unwrap().unwrap();
 }
+
+#[derive(Default)]
+struct Heard(std::sync::Mutex<Vec<String>>);
+
+impl nessa_gateway_frame::OnConnection for Heard {
+    fn opened(&self, connection: nessa_gateway_frame::Opened) -> nessa_gateway_frame::UntilItEnds {
+        let who = connection.principal.as_str().to_owned();
+        self.0.lock().unwrap().push(who);
+        Box::new(())
+    }
+}
+
+#[tokio::test]
+async fn spec_connwork_010_a_guest_connects() {
+    let Linked {
+        fixture,
+        state,
+        org,
+        journal: _journal,
+        ..
+    } = linked().await;
+    share_with_kai(&fixture, &fixture.id).await;
+    let heard = Arc::new(Heard::default());
+    let areas = nessa_gateway_frame::OnConnections::default().and("heard", heard.clone());
+    let state = state.with_connection_work(areas);
+    let key = identity(43).device_key();
+    let now = state.clock.unix_milliseconds();
+    let mut guest = Guest::open(state, key);
+    let ready = guest.authenticate(&org.session(&key, now, 1)).await;
+    assert_eq!(ready["ok"], true, "{ready}");
+    let read = json!({"conversationId": fixture.id.to_string()});
+    guest.call("conversation.read", read).await.unwrap();
+    assert_eq!(heard.0.lock().unwrap().len(), 1);
+}
