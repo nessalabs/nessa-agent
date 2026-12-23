@@ -181,16 +181,18 @@ export function WebhooksTab() {
   const [confirmRevoke, setConfirmRevoke] = useState<NessaCloudHookSummary>()
   const [copiedHookId, setCopiedHookId] = useState("")
   const page = useRef<HTMLDivElement>(null)
-  const hasRemovedLine = useRef(false)
+  const pressed = useRef<string>(undefined)
 
   useEffect(() => {
-    if (busy || confirmRevoke || !hasRemovedLine.current) return
-    hasRemovedLine.current = false
+    if (busy || confirmRevoke || pressed.current === undefined) return
+    const choices = [pressed.current, "open-create"]
+    pressed.current = undefined
     const settled = setTimeout(() => {
       if (document.activeElement !== document.body) return
-      page.current
-        ?.querySelector<HTMLButtonElement>('[data-webhooks="open-create"]')
-        ?.focus()
+      const buttons = choices.map((name) =>
+        page.current?.querySelector<HTMLButtonElement>(`[data-webhooks="${name}"]`),
+      )
+      buttons.find((button) => button)?.focus()
     })
     return () => clearTimeout(settled)
   }, [busy, confirmRevoke])
@@ -422,10 +424,10 @@ export function WebhooksTab() {
 
   const handleRevoke = (hookId: string) =>
     act(async (active, isCurrent) => {
+      pressed.current = `more-${hookId}`
       try {
         const listed = await active.revoke(hookId)
         if (!isCurrent()) return
-        hasRemovedLine.current = true
         setListResult(listed)
       } finally {
         if (isCurrent()) setConfirmRevoke(undefined)
@@ -434,13 +436,13 @@ export function WebhooksTab() {
 
   const handleDismissDeadLetter = (id: string) =>
     act(async (active, isCurrent) => {
+      pressed.current = `dismiss-${id}`
       const next = await active.dismissDeadLetter(id).catch(async (cause: unknown) => {
         const newest = await active.deadLetters().catch(() => undefined)
         if (newest && isCurrent()) setDeadLetters(newest.items)
         throw cause
       })
       if (!isCurrent()) return
-      hasRemovedLine.current = true
       setDeadLetters(next.items)
     }, "Could not dismiss it. Try again.")
 
