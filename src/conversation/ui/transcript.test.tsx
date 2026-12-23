@@ -206,3 +206,55 @@ it("does not re-render historical turns when streaming a chunk or updating the d
   expect(userContentRenders).toEqual([])
   expect(replyRenders).toEqual([])
 })
+
+it("[TURN-019|test|panel-says-not-sent] says a message left behind was not sent, and sends its words again", async () => {
+  const sentAgain: string[] = []
+  const show = (words: string | undefined) =>
+    React.act(async () => {
+      root.render(
+        <Provider store={store as never}>
+          <ClockProvider now={() => 0} elapsed={() => 0}>
+            <Transcript
+              conversation={{
+                ...conversation("tab"),
+                turns: [
+                  {
+                    id: "left:user",
+                    from: "user",
+                    content: textContent("Plot May"),
+                    executionId: "left",
+                    receipt: "delivered",
+                    notSent: words === undefined ? {} : { words },
+                  },
+                  {
+                    id: "left:assistant",
+                    from: "assistant",
+                    text: "",
+                    parts: [],
+                    status: "cancelled",
+                    executionId: "left",
+                  },
+                ],
+              }}
+              ground="paper"
+              animateMount={false}
+              streamText
+              emptyState={false}
+              statusLabel=""
+              gatewayAvailable
+              onOpenPaste={() => {}}
+              onSendAgain={(text) => sentAgain.push(text)}
+            />
+          </ClockProvider>
+        </Provider>,
+      )
+    })
+  const row = () => container.querySelector("[data-message-not-sent]")
+  await show("Plot May")
+  expect(row()?.textContent).toBe("Not sent·Send again")
+  expect(container.textContent).not.toMatch(/Cancelled|Seen/)
+  await React.act(async () => row()?.querySelector("button")?.click())
+  expect(sentAgain).toEqual(["Plot May"])
+  await show(undefined)
+  expect(row()?.textContent).toBe("Not sent")
+})

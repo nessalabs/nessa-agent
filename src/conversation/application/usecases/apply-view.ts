@@ -68,6 +68,8 @@ function sameUserTurn(a: UserTurn, b: UserTurn): boolean {
     a.actionId === b.actionId &&
     a.observedInput === b.observedInput &&
     a.mode === b.mode &&
+    a.notSent?.words === b.notSent?.words &&
+    (a.notSent === undefined) === (b.notSent === undefined) &&
     a.steeringTarget === b.steeringTarget &&
     a.steeringOffset === b.steeringOffset &&
     a.error === b.error &&
@@ -91,6 +93,20 @@ function sameAssistantTurn(a: AssistantTurn, b: AssistantTurn): boolean {
     sameUsageLimit(a.usageLimit, b.usageLimit) &&
     sameAgentParts(a.parts, b.parts)
   )
+}
+
+function leftBehind(
+  message: ConversationView["messages"][number],
+): NonNullable<UserTurn["notSent"]> {
+  const wordsAlone =
+    message.userText.trim() !== "" &&
+    message.app === undefined &&
+    message.agent === undefined &&
+    message.plugin === undefined &&
+    message.attachments.length === 0 &&
+    message.files.length === 0 &&
+    (message.uploads ?? []).length === 0
+  return wordsAlone ? { words: message.userText } : {}
 }
 
 /** Replace server facts while preserving unsent drafts and unacknowledged local submissions. */
@@ -141,6 +157,7 @@ export function applyView(current: Conversation, view: ConversationView): Conver
         mode: local?.mode,
         steeringTarget: message.steeringTarget,
         steeringOffset: message.steeringOffset,
+        ...(message.notSent === true ? { notSent: leftBehind(message) } : {}),
       }
       projected.push(local && sameUserTurn(local, nextUser) ? local : nextUser)
     }
