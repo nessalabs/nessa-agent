@@ -47,11 +47,17 @@ pub struct Probe {
     pub(crate) mcp: Option<McpSource>,
 }
 
+#[derive(Clone)]
+pub struct McpConnections {
+    pub over: Arc<dyn nessa_sdk::application::agent_execution::mcp_servers::McpOverStreams>,
+    pub clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
+}
+
 pub(crate) struct McpSource {
     pub(crate) scopes: Vec<String>,
     pub(crate) mirrors: Arc<dyn nessa_issues::application::MirrorStore>,
     pub(crate) journal: Arc<dyn nessa_issues::application::ProviderWriteJournal>,
-    pub(crate) clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
+    pub(crate) connections: McpConnections,
     pub(crate) run: String,
 }
 
@@ -212,7 +218,7 @@ impl Probe {
         scopes: Vec<String>,
         mirrors: Arc<dyn nessa_issues::application::MirrorStore>,
         journal: Arc<dyn nessa_issues::application::ProviderWriteJournal>,
-        clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
+        connections: McpConnections,
     ) -> Option<Self> {
         let unique: std::collections::BTreeSet<&String> = scopes.iter().collect();
         if scopes.is_empty()
@@ -227,7 +233,7 @@ impl Probe {
             scopes,
             mirrors,
             journal,
-            clock,
+            connections,
             run: Uuid::new_v4().to_string(),
         });
         Some(self)

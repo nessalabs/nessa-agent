@@ -325,3 +325,26 @@ fn hints_read_back_exactly_as_the_tool_gave_them() {
     assert_eq!(listed.hints().read_only_hint(), None);
     assert_eq!(listed.hints().destructive_hint(), None);
 }
+
+#[test]
+fn a_name_listed_twice_is_one_tool_seen_only_where_every_entry_says_so() {
+    let entry = |name, page, model, app| {
+        ListedTool::new(
+            McpTool::new("s", name).unwrap(),
+            ToolUi::new(Some(uri(page)), UiVisibility::new(model, app)),
+        )
+    };
+    let listed = [
+        entry("other", "ui://s/other.html", true, true),
+        entry("twice", "ui://s/first.html", true, true),
+        entry("twice", "ui://s/second.html", true, false),
+    ];
+    let twice = ListedTool::named(&listed, "twice").unwrap();
+    assert_eq!(twice.ui().resource_uri(), Some(&uri("ui://s/first.html")));
+    assert_eq!(twice.ui().visibility(), UiVisibility::new(true, false));
+    assert_eq!(
+        ListedTool::named(&listed, "other").as_ref(),
+        Some(&listed[0])
+    );
+    assert_eq!(ListedTool::named(&listed, "none"), None);
+}

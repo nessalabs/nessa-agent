@@ -584,7 +584,7 @@ async fn a_revoked_grant_closes_its_sessions_and_no_others() {
         let session = servers.open("fixture", owner.clone()).await.unwrap();
         session.list_tools().await.unwrap();
         assert!(servers.tool_ui(&only, &chart_call()).is_some());
-        servers.revoke(&owner);
+        owner.revoke();
         assert_eq!(servers.tool_ui(&only, &chart_call()), None);
     }
     let (servers, launcher, _) = servers(Behaviour::default());
@@ -598,7 +598,7 @@ async fn a_revoked_grant_closes_its_sessions_and_no_others() {
         .open("fixture", McpOwner::new(a.clone()))
         .await
         .unwrap();
-    servers.revoke(&revoked_owner);
+    revoked_owner.revoke();
     // Calls on it end at once; its server is closed as a stand-in ending
     // would close it.
     assert_eq!(revoked.list_tools().await, Err(McpError::Closed));
@@ -674,12 +674,12 @@ async fn no_session_outlives_a_revocation_racing_its_opening() {
             async move { servers.open("fixture", owner).await }
         });
         let revoking = tokio::spawn({
-            let (servers, owner) = (servers.clone(), owner.clone());
+            let owner = owner.clone();
             async move {
                 for _ in 0..round % 7 {
                     tokio::task::yield_now().await;
                 }
-                servers.revoke(&owner);
+                owner.revoke();
             }
         });
         revoking.await.unwrap();
@@ -717,7 +717,7 @@ async fn a_grant_revoked_before_its_session_opens_launches_nothing() {
     use nessa_agent_domain::agent_execution::sessions::SessionId;
     let (servers, launcher, _) = servers(Behaviour::default());
     let owner = McpOwner::new(SessionId::new("a").unwrap());
-    servers.revoke(&owner);
+    owner.revoke();
     assert!(matches!(
         servers.open("fixture", owner).await,
         Err(McpError::Closed)
@@ -739,7 +739,7 @@ async fn a_grant_revoked_while_its_session_opens_refuses_that_opening() {
     eventually("launched", || launcher.launches() == 1).await;
     let server = launcher.server(0);
     server.arrived("initialize", 1).await;
-    servers.revoke(&owner);
+    owner.revoke();
     let asked = server.with_method("initialize")[0]["id"].clone();
     server.send(json!({ "jsonrpc": "2.0", "id": asked,
         "result": { "protocolVersion": "2025-06-18", "capabilities": {},

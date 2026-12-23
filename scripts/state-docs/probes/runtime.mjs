@@ -132,6 +132,17 @@ export const probes = [
       ),
   },
   {
+    document: "mcp-sessions",
+    name: "Revoke a grant and leave its open session",
+    expectedRules: ["NoOpenAfterRevoke"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        'phase\' = (IF phase = "Opening" THEN "Opening" ELSE "Closed")',
+        "phase' = phase",
+      ),
+  },
+  {
     document: "mcp-skills",
     name: "Deliver a skill without verifying manifest approval",
     expectedRules: ["LoadedMatchesRetainedAndApproved"],

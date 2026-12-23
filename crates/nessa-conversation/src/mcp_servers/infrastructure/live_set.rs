@@ -1,33 +1,12 @@
-//! What the stored servers are launched as — the one place a
-//! [`ConfiguredMcpServer`] becomes an [`McpServerLaunch`], at startup, after
-//! each change, and for an inspection — and the live set port over the SDK's
-//! [`McpServers`].
-//!
-//! ```text
-//! ConfiguredMcpServer ──LaunchSettings::launch_set──▶ McpServerLaunch ──▶ McpServers::replace
-//!                                                       └ McpServerLaunch::problem_in (the SDK's rules)
-//! ```
-//!
-//! The managed server (`nessa`) is the one the gateway started with: the
-//! desktop's bundled one, or — on a gateway without the desktop — the one
-//! stored under that name at startup, turned on or off. It is checked and
-//! counted with the stored servers whether on or off, as a stored server is,
-//! and launched only when on; no edit names it, and a stored entry under its
-//! name is never launched in its place
-//! (`a_stored_nessa_on_a_headless_gateway_is_the_managed_server_on_or_off`).
-//! On the desktop the managed server is bundled ([`LiveServerSet::bundled`]),
-//! so a stored entry under its name is never used, and the next change drops
-//! it from the file
-//! (`a_desktop_change_drops_a_stored_nessa_and_its_audit_says_so`).
 use crate::mcp_servers::application::{LiveServerSet, LiveSetKept, ServerProblem};
 use crate::mcp_servers::domain::{
     ConfiguredMcpServer, StdioServer, StoredMcpServer, MANAGED_SERVER_NAME,
 };
-use nessa_sdk::{
-    application::agent_execution::mcp_servers::{McpServerProblem, StdioMcpServer},
-    infrastructure::mcp::{configuration_problem, McpServerLaunch, McpServers, RemoteMcpServer},
+use nessa_sdk::application::agent_execution::mcp_servers::{
+    configuration_problem, McpError, McpServerLaunch, McpServerProblem, McpServerSet,
+    RemoteMcpServer, StdioMcpServer,
 };
-use std::{collections::BTreeMap, ffi::OsString, path::PathBuf};
+use std::{collections::BTreeMap, ffi::OsString, path::PathBuf, sync::Arc};
 
 /// `server` as the SDK holds it.
 pub fn sdk_server(server: &StdioServer) -> StdioMcpServer {
@@ -147,7 +126,7 @@ impl LaunchSettings {
             .map(|remote| RemoteMcpServer::new(remote.id(), remote.name(), remote.url()))
             .collect::<Result<_, _>>()
             .map_err(|error| match error {
-                nessa_sdk::infrastructure::mcp::McpError::InvalidConfiguration(problem) => problem,
+                McpError::InvalidConfiguration(problem) => problem,
                 _ => McpServerProblem::Url {
                     server: "remote".into(),
                 },
@@ -174,12 +153,12 @@ impl LaunchSettings {
 /// The SDK's live set, replaced with what [`LaunchSettings`] makes of the
 /// stored servers.
 pub struct LiveMcpServers {
-    servers: McpServers,
+    servers: Arc<dyn McpServerSet>,
     launches: LaunchSettings,
 }
 
 impl LiveMcpServers {
-    pub fn new(servers: McpServers, launches: LaunchSettings) -> Self {
+    pub fn new(servers: Arc<dyn McpServerSet>, launches: LaunchSettings) -> Self {
         Self { servers, launches }
     }
 }
