@@ -1,6 +1,6 @@
 //! JSON representation of a local stop, paired with its invocation and lifecycle stage.
 use super::{permissions::Actor, scheduling::Cause};
-use nessa_agent_engine::agent_execution::sessions::{InvocationCancellationEvent, StorageError};
+use nessa_agent_ports::agent_execution::sessions::{InvocationCancellationEvent, StorageError};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]

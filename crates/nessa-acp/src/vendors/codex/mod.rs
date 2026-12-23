@@ -29,7 +29,7 @@ use crate::executions::usage_limit::UsageLimitFrame;
 use crate::wire::ErrorReading;
 use nessa_agent_domain::common::value_objects::ImageMediaType;
 use nessa_agent_domain::model_metadata::{value_objects::ImageInputLimits, MetadataError};
-use nessa_agent_engine::agent_execution::agents::{AgentError, UsageLimit};
+use nessa_agent_ports::agent_execution::agents::{AgentError, UsageLimit};
 use serde_json::Value;
 
 /// Codex's wire: its own sign-in, usage-limit and failed-turn reports.

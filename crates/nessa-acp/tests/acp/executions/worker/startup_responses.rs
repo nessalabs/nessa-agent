@@ -1,6 +1,6 @@
 //! Nested startup replies share the RPC deadline even when the real stdin pipe is full.
 use super::*;
-use nessa_agent_engine::agent_execution::traces::{ContentCapture, LocalTraceStore, TraceRecorder};
+use nessa_agent_ports::agent_execution::traces::{ContentCapture, LocalTraceStore, TraceRecorder};
 use std::{
     fs::File,
     io::{BufRead, BufReader, ErrorKind, Write},
@@ -200,12 +200,12 @@ async fn nested_startup_response_writes_observe_remaining_rpc_deadline() {
                     correlation_sequence: 0,
                     failure_cause: ObservationFailureCause::ExecutionFailed,
                     launch_id: 0,
-                    launch_cause: nessa_agent_engine::agent_execution::executions::NativeHooksLaunchCause::Open,
+                    launch_cause:
+                        nessa_agent_ports::agent_execution::executions::NativeHooksLaunchCause::Open,
                     session_key: None,
                     admitted_version: None,
                     hold_remembered_allows: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-                    traces: TraceRecorder::new(LocalTraceStore::new(), ContentCapture::off(),
-                    ),
+                    traces: TraceRecorder::new(LocalTraceStore::new(), ContentCapture::off()),
                 };
                 let mut execution = (method == "session/set_config_option").then(|| {
                     ExecutionController::new(ExecutionSessionId::new("restored-context").unwrap())

@@ -12,7 +12,7 @@ nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-catalog-core = { path = "../nessa-catalog-core" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-model-egress = { path = "../nessa-model-egress" }
-nessa-agent-engine = { path = "../nessa-agent-engine" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-types = { path = "../nessa-types" }
 regex = "1"

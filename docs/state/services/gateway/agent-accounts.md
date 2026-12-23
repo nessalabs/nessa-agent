@@ -18,7 +18,7 @@ sources:
   - crates/nessa-gateway/src/agents/application/ports.rs
   - crates/nessa-conversation/src/application/service/parking.rs
   - crates/nessa-acp/src/process.rs
-  - crates/nessa-agent-engine/src/agent_execution/providers/executable_use.rs
+  - crates/nessa-agent-ports/src/agent_execution/providers/executable_use.rs
 sourceRevision: "cf177f7e809decf513ef09754bfcb1931671c3d2"
 diagramLinks: {}
 diagramDetails:
@@ -252,7 +252,7 @@ does not stop it while someone follows the chat. A harness runs in its own
 process group
 ([`process.rs`](../../../../crates/nessa-acp/src/process.rs)), so
 a gateway killed outright can leave it running. Today
-[`executable_use.rs`](../../../../crates/nessa-agent-engine/src/agent_execution/providers/executable_use.rs)
+[`executable_use.rs`](../../../../crates/nessa-agent-ports/src/agent_execution/providers/executable_use.rs)
 keeps a record per process generation but not per account; the per-account
 process record is new work in this plan.
 

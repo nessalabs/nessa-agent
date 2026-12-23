@@ -4,7 +4,7 @@
 
 use super::{fixtures::sql, opened};
 use nessa_agent_domain::agent_execution::sessions::{ExecutionSessionId, SessionId};
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     executions::ExecutionUpdate,
     sessions::{ProviderContext, SessionChange, SessionSaveUnit, SessionStorage},
 };

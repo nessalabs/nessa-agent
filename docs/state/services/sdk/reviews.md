@@ -8,7 +8,7 @@ parent: "sdk"
 sources:
   - "crates/nessa-agent-domain/src/agent_execution/permissions/entities/permissio\
     n_request.rs"
-  - "crates/nessa-agent-engine/src/agent_execution/permissions/answer.rs"
+  - "crates/nessa-agent-ports/src/agent_execution/permissions/answer.rs"
   - "crates/nessa-acp/src/executions/worker.rs"
   - "crates/nessa-acp/tests/acp/contracts/permissions/answers.rs"
 diagramLinks: {}
@@ -61,7 +61,7 @@ stateDiagram-v2
 
 ## Further reading
 
-[Source](../../../../crates/nessa-agent-domain/src/agent_execution/permissions/entities/permission_request.rs) · [Related source](../../../../crates/nessa-agent-engine/src/agent_execution/permissions/answer.rs) · [Related tests](../../../../crates/nessa-acp/tests/acp/contracts/permissions/answers.rs)
+[Source](../../../../crates/nessa-agent-domain/src/agent_execution/permissions/entities/permission_request.rs) · [Related source](../../../../crates/nessa-agent-ports/src/agent_execution/permissions/answer.rs) · [Related tests](../../../../crates/nessa-acp/tests/acp/contracts/permissions/answers.rs)
 
 ## Model coverage
 

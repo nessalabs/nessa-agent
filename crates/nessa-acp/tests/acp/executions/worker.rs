@@ -3,12 +3,12 @@ use crate::{
     executions::event_queue::EventQueueBudget,
     tests::profile_substitution::{profile_setup, TestAcpProfile},
 };
-use nessa_agent_engine::agent_execution::agents::AgentFuture;
-use nessa_agent_engine::agent_execution::permissions::ActionContext;
-use nessa_agent_engine::agent_execution::traces::{
+use nessa_agent_ports::agent_execution::agents::AgentFuture;
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::traces::{
     ContentCapture, FinishReason, LocalTraceStore, TraceRecorder,
 };
-use nessa_agent_engine::clock::manual::ManualClock;
+use nessa_agent_ports::clock::manual::ManualClock;
 use std::time::Duration;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -271,7 +271,7 @@ async fn worker_initial_and_fallback_cancellation_share_grace_with_a_full_pipe()
             failure_cause: ObservationFailureCause::ExecutionFailed,
             launch_id: 0,
             launch_cause:
-                nessa_agent_engine::agent_execution::executions::NativeHooksLaunchCause::Open,
+                nessa_agent_ports::agent_execution::executions::NativeHooksLaunchCause::Open,
             session_key: None,
             admitted_version: None,
             hold_remembered_allows: Arc::new(std::sync::atomic::AtomicBool::new(false)),

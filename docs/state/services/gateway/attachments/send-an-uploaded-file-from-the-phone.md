@@ -10,7 +10,7 @@ parent: "gateway-attachments"
 sources:
   - "crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/uploaded\
     _file.rs"
-  - "crates/nessa-agent-engine/src/agent_execution/providers/session.rs"
+  - "crates/nessa-agent-ports/src/agent_execution/providers/session.rs"
   - "crates/nessa-acp/src/sessions/binding.rs"
   - "crates/nessa-acp/tests/acp/contracts/input_files.rs"
   - "crates/nessa-agent-engine/src/agent_execution/agents/lifecycle.rs"

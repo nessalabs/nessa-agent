@@ -1,5 +1,5 @@
 use super::{StartStderr, TAIL_BYTES};
-use nessa_agent_engine::clock::{Clock, RuntimeClock};
+use nessa_agent_ports::clock::{Clock, RuntimeClock};
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 

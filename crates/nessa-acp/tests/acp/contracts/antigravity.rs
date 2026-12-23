@@ -5,8 +5,8 @@ use super::support::*;
 use crate::vendors::{bind as bind_agent, BindingRequest};
 use nessa_agent_domain::model_metadata::entities::ModelMetadata;
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
-use nessa_agent_engine::agent_execution::providers::NativeHooksSwitch;
-use nessa_agent_engine::model_metadata_json::load_catalog;
+use nessa_agent_ports::agent_execution::providers::NativeHooksSwitch;
+use nessa_agent_ports::model_metadata_json::load_catalog;
 use std::{fs::File, path::PathBuf};
 
 fn gemini(model_id: &str) -> ModelMetadata {

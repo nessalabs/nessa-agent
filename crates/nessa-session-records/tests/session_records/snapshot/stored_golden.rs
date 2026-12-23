@@ -1,7 +1,7 @@
 //! AGENT-003 (e): a saved usage limit keeps the provider spelling records
 //! already on disk carry.
 use super::SavedUsageLimitProvider;
-use nessa_agent_engine::agent_execution::agents::UsageLimitProvider;
+use nessa_agent_ports::agent_execution::agents::UsageLimitProvider;
 use serde_json::{Map, Value};
 
 use crate::golden;
@@ -40,7 +40,7 @@ fn spec_agent_034_a_limit_of_an_agent_with_no_driver_round_trips_by_name() {
 #[test]
 fn spec_agent_021_antigravity_limit_plan_row_the_plan_is_saved_with_the_limit() {
     use super::SavedAccountPlan;
-    use nessa_agent_engine::agent_execution::agents::AccountPlan;
+    use nessa_agent_ports::agent_execution::agents::AccountPlan;
     let plan = AccountPlan::new(
         "Google AI Pro",
         Some("https://antigravity.google/g1-upgrade"),
@@ -64,7 +64,7 @@ fn spec_agent_021_antigravity_limit_plan_row_the_plan_is_saved_with_the_limit() 
 
 #[test]
 fn spec_agent_031_a_saved_agent_unavailable_reads_back_as_itself() {
-    use nessa_agent_engine::agent_execution::agents::AgentError;
+    use nessa_agent_ports::agent_execution::agents::AgentError;
     let saved =
         serde_json::to_value(super::SavedError::from(AgentError::AgentUnavailable)).unwrap();
     assert_eq!(saved, serde_json::json!("AgentUnavailable"));
@@ -77,7 +77,7 @@ fn spec_agent_031_a_saved_agent_unavailable_reads_back_as_itself() {
 
 #[test]
 fn spec_agent_031_a_saved_attachment_refused_as_not_offered_reads_back_as_itself() {
-    use nessa_agent_engine::agent_execution::agents::{AttachmentFailureCode, AttachmentPhase};
+    use nessa_agent_ports::agent_execution::agents::{AttachmentFailureCode, AttachmentPhase};
     let phase = AttachmentPhase::Failed(AttachmentFailureCode::AgentUnavailable);
     let saved = serde_json::to_value(super::AttachmentState::from(phase)).unwrap();
     assert_eq!(saved, serde_json::json!({ "Failed": "AgentUnavailable" }));
