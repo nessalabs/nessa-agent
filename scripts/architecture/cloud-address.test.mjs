@@ -46,6 +46,12 @@ test("test code, sample data and words in comments may say it", () => {
   assert.equal(found(publish, `#[cfg(test)]\nmod tests { fn a() { ${asked} } }`), 0)
   assert.equal(found("src/desktop/settings/fixture/preview.tsx", asked), 0)
   assert.equal(found("src/desktop/settings/ui/webhooks-tab.tsx", asked), 1)
+  for (const shown of [
+    "<code>https://api.nessalabs.ai/x</code>",
+    'const A: &str = r#"{"url":"https://api.nessalabs.ai/x"}"#;',
+    'const q = /"/; const u = "https://api.nessalabs.ai/x"',
+  ])
+    assert.equal(found("src/desktop/settings/ui/a.tsx", shown), 1, shown)
   assert.equal(found(publish, "// asks /_api/v1/pages"), 0)
   assert.equal(found(publish, "/* reqwest::Client */"), 0)
 })

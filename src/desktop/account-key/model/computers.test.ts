@@ -284,6 +284,15 @@ describe("the person's computers", () => {
       step: "sign_out_too",
       computer: { opens: false },
     })
+    const { opens: _, ...untold } = left
+    expect(
+      computersView(
+        { value: [untold], refusal: undefined },
+        { kind: "none" },
+        device("mini"),
+      ),
+      "nothing says that it lost the key",
+    ).toMatchObject({ kind: "remove", step: "sign_out" })
     expect(
       computersView(
         { value: [device("here"), left], refusal: undefined },

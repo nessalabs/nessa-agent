@@ -58,7 +58,7 @@ export function computersView(
     return {
       kind: "remove",
       computer,
-      step: computer.opens ? "take_key" : removing.opens ? "sign_out_too" : "sign_out",
+      step: stepFor(computer, removing),
       busy: outcome.kind === "busy",
       alert:
         outcome.kind === "refused" && outcome.refusal.kind === "gone"
@@ -74,6 +74,14 @@ export function computersView(
     alert: refusal ? refusalText(refusal) : undefined,
     runId: refusal && runOf(refusal),
   }
+}
+
+function stepFor(
+  now: Computer,
+  asked: Computer,
+): Extract<ComputersView, { kind: "remove" }>["step"] {
+  if (now.opens) return "take_key"
+  return asked.opens && now.opens === false ? "sign_out_too" : "sign_out"
 }
 
 function labelled(computers: readonly KeyDevice[]): Computer[] {

@@ -21,7 +21,7 @@ use crate::nessa_cloud::{
         },
         infrastructure::CloudDevices,
     },
-    domain::shown_name,
+    domain::{listed_name, shown_name},
 };
 
 const RELAY: &str = "tcp://relay.nessalabs.ai:443";
@@ -533,6 +533,9 @@ fn spec_ndev_072_a_name_from_the_list_always_fits_and_hides_nothing() {
     let long = shown_name(&"é".repeat(60)).unwrap();
     assert_eq!(long, "é".repeat(32));
     let turned = shown_name("  Ada\u{202E}\u{200B}’s\niPhone ").unwrap();
-    assert_eq!(turned, "Ada’siPhone");
-    assert_eq!(shown_name("\u{200B}\u{2066} "), None);
+    assert_eq!(turned, "Ada’s iPhone");
+    assert_eq!(shown_name("\u{200B}\u{2066} \u{3164}"), None);
+    let joined = Some("👩\u{200D}💻 Mac".to_owned());
+    assert_eq!(listed_name(joined), "👩💻 Mac");
+    assert_eq!(listed_name(Some("\n".into())), "Nessa");
 }

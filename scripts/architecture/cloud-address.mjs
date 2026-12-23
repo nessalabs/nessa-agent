@@ -21,7 +21,7 @@ const SENDS =
   /\b(?:reqwest|tokio_tungstenite|tungstenite|hyper|ureq)\b|\bTcpStream\s*::\s*connect\b/
 const A_ROUTE = /\bnessa_cloud_contract\s*::[^;]*\b[A-Z]+_[A-Z_]+\b/
 const TEXT_OR_COMMENT =
-  /("(?:\\[\s\S]|[^"\\])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g
+  /("(?:\\[\s\S]|[^"\\])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`)|(?<!:)\/\/[^\n]*|\/\*[\s\S]*?\*\//g
 
 const CALL_THROUGH_THE_CLIENT = [
   "crates/nessa-account-key/src/",

@@ -127,7 +127,9 @@ struct Known {
 
 fn as_told_after_sending(problem: AccountKeyProblem) -> AccountKeyProblem {
     match problem {
-        AccountKeyProblem::VaultLocked | AccountKeyProblem::NotConnected => {
+        AccountKeyProblem::VaultLocked
+        | AccountKeyProblem::NotConnected
+        | AccountKeyProblem::Service(KeyServiceProblem::SignInRequired) => {
             KeyServiceProblem::Unavailable.into()
         }
         problem => problem,
