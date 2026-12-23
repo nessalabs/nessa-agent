@@ -108,11 +108,6 @@ function hasCurrentHome(state: WorkspaceState, sessionId: string): boolean {
   return !local || Boolean(channelOf(state, local.channelId))
 }
 
-/**
- * Whether a message typed now has to stay in its box: the window can't yet say
- * which agent and model it is for, or a change of them is on its way. Send
- * says so instead of taking a press that does nothing.
- */
 export function sendWaits(state: WorkspaceState, sessionId: string): boolean {
   const model = modelForNextTurn(state, sessionId)
   if (!model || !hasCurrentHome(state, sessionId) || modelChanging(state, sessionId))
