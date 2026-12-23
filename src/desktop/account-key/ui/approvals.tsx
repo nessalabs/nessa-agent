@@ -1,15 +1,11 @@
-import { Suspense, useCallback, useReducer, useState, type ReactNode } from "react"
+import { useCallback, useReducer, useState, type ReactNode } from "react"
 import { PortalContainerProvider } from "@nessa-ui/react/lib/portal-container"
 import { CloudSourcesOf, type CloudSources } from "../../cloud"
-import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
+import { SurfaceBoundary } from "../../lazy/lazy-surface"
 import { askingReplacedReducer, notAsking } from "../model/replaced"
 import { ReplacedAsked } from "./replaced-asked"
+import { WaitingApprovals } from "./waiting-approvals"
 import "./account-key.css"
-
-export const waitingApprovalsSurface = lazySurface(
-  "Approve a computer",
-  () => import("./waiting-approvals"),
-)
 
 export function AccountKeyApprovals({
   sources,
@@ -40,13 +36,11 @@ export function AccountKeyApprovals({
           <CloudSourcesOf sources={sources}>
             <ReplacedAsked.Provider value={unheard}>
               <SurfaceBoundary place="overlay" onClose={() => setOff(true)}>
-                <Suspense fallback={null}>
-                  <waitingApprovalsSurface.Surface
-                    replaced={replaced}
-                    tellReplaced={tellReplaced}
-                    onInFront={setIsInFront}
-                  />
-                </Suspense>
+                <WaitingApprovals
+                  replaced={replaced}
+                  tellReplaced={tellReplaced}
+                  onInFront={setIsInFront}
+                />
               </SurfaceBoundary>
             </ReplacedAsked.Provider>
           </CloudSourcesOf>

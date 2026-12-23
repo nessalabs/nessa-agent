@@ -39,6 +39,7 @@ export interface PublishSeed {
   readonly ending: string
   readonly longestName: number
   readonly mergesQuietly: boolean
+  readonly keepCopy?: (from: ArtifactRef, to: ArtifactRef) => void
 }
 
 export interface InMemoryPublish extends PublishSource {
@@ -178,7 +179,9 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     if (!found || found.page.access === "private" || found.page.state !== "live")
       return refuse({ kind: "gone" })
     if (!found.page.options.copies) refuse({ kind: "copies_off" })
-    return { artifact: newArtifact(), version: 1 }
+    const made = newArtifact()
+    if (found.page.artifact) seed.keepCopy?.(found.page.artifact, made)
+    return { artifact: made, version: 1 }
   }
   const liveHere = ({
     pageId,

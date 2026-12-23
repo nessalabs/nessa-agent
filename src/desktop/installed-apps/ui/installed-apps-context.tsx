@@ -213,14 +213,17 @@ export function InstalledAppsProvider({
       const epoch = (mountEpoch.current.get(appId) ?? 0) + 1
       mountEpoch.current.set(appId, epoch)
       changes.current += 1
-      const updated = await targetGateway.setMounted(appId, sidebar, makeRequestId())
-      if (
+      const overtaken = () =>
         !mountedRef.current ||
         gatewayRef.current !== targetGateway ||
         mountEpoch.current.get(appId) !== epoch
-      ) {
-        return undefined
-      }
+      const updated = await targetGateway
+        .setMounted(appId, sidebar, makeRequestId())
+        .catch((cause: unknown) => {
+          if (overtaken()) return undefined
+          throw cause
+        })
+      if (!updated || overtaken()) return undefined
       changes.current += 1
       revision.current += 1
       setRead((prev) =>

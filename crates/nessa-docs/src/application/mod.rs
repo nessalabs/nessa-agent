@@ -10,8 +10,8 @@ pub use nessa_sync::shared_log::application::{MergeProblem, WhenEnded};
 pub use nessa_sync::shared_log::domain::Piece;
 pub use ports::{
     AccessAsk, ClaimedLog, DocAccess, DocClock, DocLog, DocLogError, DocMerge, DocPorts,
-    DocVersions, LiveEvent, LiveEvents, LogEntry, LoggedDoc, MergedDoc, NewVersion, NewestVersion,
-    OwedRecord, Receipt, SavedChange, VersionRefusal, VersionsLeft,
+    DocVersions, Draws, LiveEvent, LiveEvents, LogEntry, LoggedDoc, MergedDoc, NewVersion,
+    NewestVersion, OwedRecord, Receipt, SavedChange, VersionRefusal, VersionsLeft,
 };
 pub use service::{JoinedDoc, LiveDocs, LiveId, NewText, Outside, OutsidePresence, Save};
 pub use tending::{keep_tended, TEND_EVERY};

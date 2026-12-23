@@ -8,9 +8,11 @@ import {
   type AppChangeGateway,
   type InstalledAppsGateway,
 } from "../adapters/installed-apps-gateway"
+import { useRaiseFailure } from "../../toasts"
 import {
   appChangesAfter,
   noAppChanges,
+  unseenRefusal,
   type AppChangeAsked,
   type AppChanges,
   type AppChangesEvent,
@@ -25,6 +27,7 @@ export interface AppChangesOwner {
   ) => Promise<void>
   readonly live: () => AppChangeGateway | undefined
   readonly dismiss: () => void
+  readonly watch: () => () => void
 }
 
 export const unownedAppChanges: AppChangesOwner = {
@@ -32,6 +35,7 @@ export const unownedAppChanges: AppChangesOwner = {
   run: async () => {},
   live: () => undefined,
   dismiss: () => {},
+  watch: () => () => {},
 }
 
 export function useAppChangesOwner(
@@ -40,6 +44,14 @@ export function useAppChangesOwner(
 ): AppChangesOwner {
   const [state, setState] = useState(noAppChanges)
   const held = useRef(state)
+  const raise = useRaiseFailure()
+  const watchers = useRef(0)
+  const watch = useCallback(() => {
+    watchers.current += 1
+    return () => {
+      watchers.current -= 1
+    }
+  }, [])
   const send = useCallback((event: AppChangesEvent) => {
     held.current = appChangesAfter(held.current, event)
     setState(held.current)
@@ -61,25 +73,31 @@ export function useAppChangesOwner(
       if (!gateway || held.current.running !== undefined) return
       send({ type: "ask", ...asked })
       const seq = held.current.asked
+      const isCurrent = () => held.current.running?.seq === seq
       markChanged()
       try {
-        await work(whileLive(gateway, () => held.current.running?.seq === seq))
+        await work(whileLive(gateway, isCurrent))
         send({ type: "ended", seq })
       } catch (cause) {
         if (cause instanceof GatewayReplacedError) return
+        const said = words(cause)
+        if (isCurrent() && watchers.current === 0) raise(unseenRefusal(asked, said))
         send({
           type: "ended",
           seq,
           refused: {
-            words: words(cause),
+            words: said,
             installed: cause instanceof AppNotPlacedError,
             ...(goneFrom(cause) ? { gone: true } : {}),
           },
         })
       }
     },
-    [gateway, markChanged, send],
+    [gateway, markChanged, raise, send],
   )
   const dismiss = useCallback(() => send({ type: "dismiss" }), [send])
-  return useMemo(() => ({ state, run, live, dismiss }), [state, run, live, dismiss])
+  return useMemo(
+    () => ({ state, run, live, dismiss, watch }),
+    [state, run, live, dismiss, watch],
+  )
 }

@@ -62,6 +62,7 @@ export interface InMemoryArtifacts extends ArtifactSource, ArtifactChanges {
   text(artifactId: string): string | undefined
   publish(key: ArtifactKey, text: string, by: "person" | "agent"): number
   unpublish(key: ArtifactKey): void
+  copy(from: string, to: string): void
 }
 
 const person: ArtifactAuthor = { kind: "person", person: "you", personName: "You" }
@@ -221,6 +222,19 @@ export function inMemoryArtifacts({
   }
 
   return {
+    copy(from, to) {
+      const { version, text } = newestOf(
+        find({ gatewayId: LOCAL_GATEWAY_ID, artifactId: from }),
+      )
+      const file = { artifactId: to, name: version.name, mimeType: version.mimeType }
+      held.set(to, {
+        listed: { kind: "page", reach: "own", publisher: "person", agoMs: 0 },
+        versions: [{ version: versionOf(file, 1, text, person), text }],
+        comments: [],
+        change: 1,
+        gone: false,
+      })
+    },
     bytes(digest) {
       for (const found of held.values())
         for (const entry of found.versions)

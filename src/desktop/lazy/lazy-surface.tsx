@@ -48,6 +48,12 @@ export type SurfaceBoundaryProps = { readonly children: ReactNode } & (
       readonly container?: HTMLElement | null
     }
   | { readonly place: "inline"; readonly onClose?: never; readonly container?: never }
+  | {
+      readonly place: "decoration"
+      readonly fallback: ReactNode
+      readonly onClose?: never
+      readonly container?: never
+    }
 )
 
 export interface WindowFailure {
@@ -162,6 +168,7 @@ export class SurfaceBoundary extends Component<
   render() {
     const { failure } = this.state
     if (!failure) return this.props.children
+    if (this.props.place === "decoration") return this.props.fallback
     const loading = failure.error instanceof SurfaceLoadFailure
     const { onClose, container } = this.props
     const drawn = (

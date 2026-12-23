@@ -414,6 +414,13 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
       answers.set(body.requestId, drafted)
       return answer(response, 200, drafted)
     }
+    if (parts[4] === "delete") {
+      if (body.revision !== page.view.revision)
+        return refuse(response, 409, { code: "changed", current: page.view.revision })
+      pages.delete(page.view.page)
+      answers.set(body.requestId, {})
+      return answer(response, 200, {})
+    }
     if (parts[4] !== "switch") return refuse(response, 404, { code: "not_found" })
     if (body.revision !== page.view.revision)
       return refuse(response, 409, { code: "changed", current: page.view.revision })
