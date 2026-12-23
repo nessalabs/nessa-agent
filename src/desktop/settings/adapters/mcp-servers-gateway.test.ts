@@ -1,25 +1,17 @@
-/**
- * The window's client read into the Integrations model: each refusal and
- * problem in the model's words, the connection followed, and a save sent as
- * the wire takes it.
- */
 import {
   McpServerProblemCode,
   McpServersErrorCode,
-  NessaMcpServersError,
-  NessaRpcError,
   type ConnectionState,
-  type McpServersApi,
 } from "@nessa/client/internal"
-import { describe, expect, it, vi } from "vitest"
+import { answeringClient, refusing, type Answers } from "@nessa/client/testing"
+import { describe, expect, it } from "vitest"
 import {
   failureOf,
   mcpServersGateway,
   type McpServersClient,
 } from "./mcp-servers-gateway"
 
-const refusal = (code: string, details?: unknown) =>
-  new NessaMcpServersError("mcpServers.save", new NessaRpcError(code, "refused", details))
+const refusal = (code: string, details?: unknown) => refusing(code, { details })
 
 describe("failureOf", () => {
   it("reads every refusal code into the model's words", () => {
@@ -135,11 +127,12 @@ describe("failureOf", () => {
   })
 })
 
-function client(api: Partial<McpServersApi> = {}) {
+function client(answers: Answers = {}) {
+  const { calls, asked } = answeringClient(answers)
   let state: ConnectionState = { status: "connected" }
   const handlers = new Set<(state: ConnectionState) => void>()
   const value: McpServersClient = {
-    mcpServers: api as McpServersApi,
+    calls,
     get connectionState() {
       return state
     },
@@ -150,12 +143,22 @@ function client(api: Partial<McpServersApi> = {}) {
   }
   return {
     value,
+    asked,
     set(next: ConnectionState) {
       state = next
       for (const handler of [...handlers]) handler(next)
     },
     handlers,
   }
+}
+
+function over(answers: Answers) {
+  const { value, asked } = client(answers)
+  const gateway = mcpServersGateway({
+    connected: () => Promise.resolve(value),
+    after: () => () => {},
+  })
+  return { gateway, asked }
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -209,11 +212,8 @@ describe("mcpServersGateway", () => {
   })
 
   it("sends a save as the wire takes it, a stdio server", async () => {
-    const save = vi.fn(() => Promise.resolve({ revision: "r2", live: false }))
-    const gateway = mcpServersGateway({
-      connected: () => Promise.resolve(client({ save }).value),
-      after: () => () => {},
-    })
+    const save = () => ({ revision: "r2", live: false })
+    const { gateway, asked } = over({ "mcpServers.save": save })
     await expect(
       gateway.save({
         revision: "r1",
@@ -228,7 +228,7 @@ describe("mcpServersGateway", () => {
         },
       }),
     ).resolves.toEqual({ ok: true, value: { live: false } })
-    expect(save).toHaveBeenCalledWith({
+    expect(asked[0]?.params).toEqual({
       revision: "r1",
       previousName: "a",
       server: {
@@ -247,11 +247,8 @@ describe("mcpServersGateway", () => {
       { revision: "r2", live: true },
       { revision: "r3", live: false },
     ]
-    const remove = vi.fn(() => Promise.resolve(answers.shift()!))
-    const gateway = mcpServersGateway({
-      connected: () => Promise.resolve(client({ remove }).value),
-      after: () => () => {},
-    })
+    const remove = () => answers.shift()!
+    const { gateway, asked } = over({ "mcpServers.remove": remove })
     await expect(gateway.remove({ revision: "r1", name: "a" })).resolves.toEqual({
       ok: true,
       value: { live: true },
@@ -260,40 +257,35 @@ describe("mcpServersGateway", () => {
       ok: true,
       value: { live: false },
     })
-    expect(remove).toHaveBeenCalledWith({ revision: "r1", name: "a" })
+    expect(asked[0]?.params).toEqual({ revision: "r1", name: "a" })
   })
 
   it("reads an inspection's CSP lists that are not empty, and the permissions asked for", async () => {
-    const inspect = vi.fn(() =>
-      Promise.resolve({
-        complete: true,
-        tools: [
-          {
-            name: "show_chart",
-            readOnlyHint: true,
-            ui: {
-              uri: "ui://c",
-              csp: {
-                connectDomains: ["https://a"],
-                resourceDomains: [],
-                frameDomains: [],
-                baseUriDomains: [],
-              },
-              permissions: {
-                camera: false,
-                microphone: false,
-                geolocation: false,
-                clipboardWrite: true,
-              },
+    const inspect = () => ({
+      complete: true,
+      tools: [
+        {
+          name: "show_chart",
+          readOnlyHint: true,
+          ui: {
+            uri: "ui://c",
+            csp: {
+              connectDomains: ["https://a"],
+              resourceDomains: [],
+              frameDomains: [],
+              baseUriDomains: [],
+            },
+            permissions: {
+              camera: false,
+              microphone: false,
+              geolocation: false,
+              clipboardWrite: true,
             },
           },
-        ],
-      }),
-    )
-    const gateway = mcpServersGateway({
-      connected: () => Promise.resolve(client({ inspect }).value),
-      after: () => () => {},
+        },
+      ],
     })
+    const { gateway } = over({ "mcpServers.inspect": inspect })
     expect(await gateway.inspect("charts")).toEqual({
       ok: true,
       value: {
@@ -314,35 +306,30 @@ describe("mcpServersGateway", () => {
   })
 
   it("names every CSP list and permission the protocol has, in the table's order", async () => {
-    const inspect = vi.fn(() =>
-      Promise.resolve({
-        complete: true,
-        tools: [
-          {
-            name: "all",
-            ui: {
-              uri: "ui://all",
-              csp: {
-                connectDomains: ["https://c"],
-                resourceDomains: ["https://r"],
-                frameDomains: ["https://f"],
-                baseUriDomains: ["https://b"],
-              },
-              permissions: {
-                camera: true,
-                microphone: true,
-                geolocation: true,
-                clipboardWrite: true,
-              },
+    const inspect = () => ({
+      complete: true,
+      tools: [
+        {
+          name: "all",
+          ui: {
+            uri: "ui://all",
+            csp: {
+              connectDomains: ["https://c"],
+              resourceDomains: ["https://r"],
+              frameDomains: ["https://f"],
+              baseUriDomains: ["https://b"],
+            },
+            permissions: {
+              camera: true,
+              microphone: true,
+              geolocation: true,
+              clipboardWrite: true,
             },
           },
-        ],
-      }),
-    )
-    const gateway = mcpServersGateway({
-      connected: () => Promise.resolve(client({ inspect }).value),
-      after: () => () => {},
+        },
+      ],
     })
+    const { gateway } = over({ "mcpServers.inspect": inspect })
     const answered = await gateway.inspect("all")
     if (!answered.ok) throw new Error("refused")
     expect(answered.value.tools[0].ui).toEqual({

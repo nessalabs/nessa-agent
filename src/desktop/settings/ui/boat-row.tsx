@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from "react"
-import { NessaBoatError, type BoatStatus } from "@nessa/client/internal"
-import type { BoatGateway } from "../adapters/boat-gateway"
+import type { BoatStatus } from "@nessa/client/internal"
+import { boatSignInUnavailable, type BoatGateway } from "../adapters/boat-gateway"
 import { useVisibilityPoll } from "../../../clock"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import { setting } from "../model/settings-catalogue"
@@ -113,9 +113,7 @@ export function useBoatConnection(
       await work(gateway)
     } catch (cause) {
       setError(
-        cause instanceof NessaBoatError && cause.refusal === "boat_sign_in_unavailable"
-          ? "This Nessa build can't sign in to Boat."
-          : failed,
+        boatSignInUnavailable(cause) ? "This Nessa build can't sign in to Boat." : failed,
       )
     } finally {
       setBusy(false)

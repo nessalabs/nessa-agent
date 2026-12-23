@@ -1,5 +1,5 @@
+import { refusalAmong } from "../application/refusal-code.js"
 import type { RpcRequester } from "../ports/session-port.js"
-import { NessaRpcError } from "../ports/rpc-error.js"
 import {
   ConnectorErrorCode,
   ProductMethod,
@@ -145,15 +145,4 @@ export function createTeamApi(port: RpcRequester, newRequestId: () => string): T
   }
 }
 
-const refusals = new Set<string>([
-  ...Object.values(ProfileErrorCode),
-  ...Object.values(ConnectorErrorCode),
-])
-
-export function teamRefusal(
-  error: unknown,
-): ProfileErrorCode | ConnectorErrorCode | undefined {
-  return error instanceof NessaRpcError && refusals.has(error.code)
-    ? (error.code as ProfileErrorCode | ConnectorErrorCode)
-    : undefined
-}
+export const teamRefusal = refusalAmong({ ...ProfileErrorCode, ...ConnectorErrorCode })

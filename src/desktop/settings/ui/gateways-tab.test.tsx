@@ -2,7 +2,11 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { GatewayRegistryPort, GatewaySnapshot } from "../../workspace"
+import {
+  GatewayRegistryError,
+  type GatewayRegistryPort,
+  type GatewaySnapshot,
+} from "../../workspace"
 import { GatewaysTab } from "./gateways-tab"
 import { GatewayRegistryProvider } from "./settings-wiring"
 
@@ -60,6 +64,39 @@ function setInput(input: HTMLInputElement | null, value: string) {
 }
 
 describe("GatewaysTab", () => {
+  it("leaves a cloud's answer to the box's own row, and says anything else once", async () => {
+    const box: GatewaySnapshot = {
+      ...localGateway,
+      gatewayId: "box",
+      label: "Box",
+      isLocal: false,
+      cloudBox: { boxId: "22222222-3333-4444-5555-666666666666", cloud: "boat" },
+    }
+    const sleepCloudBox = vi
+      .fn(async () => {})
+      .mockRejectedValueOnce(new GatewayRegistryError("said-on-row", "Still at work"))
+      .mockRejectedValueOnce(new GatewayRegistryError("offline", "Not now"))
+    const registry = stubRegistry({ list: () => [box], sleepCloudBox })
+    await act(async () =>
+      root.render(
+        <GatewayRegistryProvider registry={registry}>
+          <GatewaysTab />
+        </GatewayRegistryProvider>,
+      ),
+    )
+    const sleep = () =>
+      act(async () =>
+        [...host.querySelectorAll("button")]
+          .find((button) => button.textContent === "Sleep")
+          ?.click(),
+      )
+    await sleep()
+    expect(sleepCloudBox).toHaveBeenCalledTimes(1)
+    expect(host.textContent).not.toContain("Still at work")
+    await sleep()
+    expect(host.textContent).toContain("Not now")
+  })
+
   it("places Connect at the top, opens a modal dialog, and submits a remote gateway", async () => {
     const add = vi.fn(async () => localGateway)
     const registry = stubRegistry({ add })

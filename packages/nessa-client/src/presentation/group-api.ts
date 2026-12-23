@@ -1,5 +1,5 @@
+import { refusalAmong } from "../application/refusal-code.js"
 import type { RpcRequester } from "../ports/session-port.js"
-import { NessaRpcError } from "../ports/rpc-error.js"
 import {
   GroupErrorCode,
   ProductMethod,
@@ -64,11 +64,4 @@ export function createGroupApi(port: RpcRequester): GroupApi {
   }
 }
 
-const refusals = new Set<string>(Object.values(GroupErrorCode))
-
-/** The typed reason a group call was refused, when it was one this build knows. */
-export function groupRefusal(error: unknown): GroupErrorCode | undefined {
-  return error instanceof NessaRpcError && refusals.has(error.code)
-    ? (error.code as GroupErrorCode)
-    : undefined
-}
+export const groupRefusal = refusalAmong(GroupErrorCode)

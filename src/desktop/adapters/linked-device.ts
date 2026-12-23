@@ -32,24 +32,32 @@ function accessOf(actions: readonly string[]): LinkedDevice["access"] | undefine
   return undefined
 }
 
-export async function linkedDevicesOf({
-  connection,
+export async function everyCredential({
   organization,
-}: Pick<ClientGroups, "connection" | "organization">): Promise<readonly LinkedDevice[]> {
-  const session = connection.get()
-  const devices: LinkedDevice[] = []
+}: Pick<ClientGroups, "organization">): Promise<{
+  readonly credentials: readonly CredentialMetadata[]
+  readonly outdated: ReadonlySet<string>
+}> {
+  const credentials: CredentialMetadata[] = []
+  const outdated = new Set<string>()
   let after: string | undefined
   do {
-    const [{ credentialId }, page] = await Promise.all([
-      session,
-      organization.listCredentials(after === undefined ? {} : { after }),
-    ])
-    const outdated = new Set(page.outdated)
-    for (const credential of page.credentials) {
-      const device = linkedDeviceOf(credential, credentialId, outdated)
-      if (device) devices.push(device)
-    }
+    const page = await organization.listCredentials(after === undefined ? {} : { after })
+    credentials.push(...page.credentials)
+    for (const id of page.outdated ?? []) outdated.add(id)
     after = page.next
   } while (after !== undefined)
-  return devices
+  return { credentials, outdated }
+}
+
+export async function linkedDevicesOf(
+  calls: Pick<ClientGroups, "connection" | "organization">,
+): Promise<readonly LinkedDevice[]> {
+  const [session, { credentials, outdated }] = await Promise.all([
+    calls.connection.get(),
+    everyCredential(calls),
+  ])
+  return credentials.flatMap(
+    (credential) => linkedDeviceOf(credential, session.credentialId, outdated) ?? [],
+  )
 }
