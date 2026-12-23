@@ -21,7 +21,7 @@ const shapes: Record<PageShape, { w: number; h: number; ink: number; drop: numbe
   square: { w: 16, h: 16, ink: 1, drop: 0 },
 }
 const shape: PageShape =
-  askedShape && Object.hasOwn(shapes, askedShape) ? (askedShape as PageShape) : "square"
+  askedShape && Object.hasOwn(shapes, askedShape) ? (askedShape as PageShape) : "wide"
 const page = shapes[shape]
 
 function pagePaths({ w, h }: { w: number; h: number }) {
@@ -204,10 +204,15 @@ export function FileGlyph({
   )
 }
 
-export const back =
-  "M4 15.5C4 9.7 6.7 7 12.5 7h23.2c3 0 5.2.9 7.3 2.9l3.6 3.4c1.6 1.5 3.2 2.1 5.4 2.1h55.5c5.8 0 8.5 2.7 8.5 8.5V75c0 5.8-2.7 8.5-8.5 8.5h-95C6.7 83.5 4 80.8 4 75Z"
-export const front =
-  "M4 39.5C4 33.7 6.7 31 12.5 31h95c5.8 0 8.5 2.7 8.5 8.5v36c0 6.3-2.9 9.5-9.5 9.5h-93C6.900 85 4 81.8 4 75.500Z"
+const askedTall = Number(
+  new URLSearchParams(globalThis.location?.search).get("tall") ?? 12,
+)
+export const extra = Number.isFinite(askedTall) ? askedTall : 12
+export const folderBox = `0 0 120 ${90 + extra}`
+export const back = `M4 15.5C4 9.7 6.7 7 12.5 7h23.2c3 0 5.2.9 7.3 2.9l3.6 3.4c1.6 1.5 3.2 2.1 5.4 2.1h55.5c5.8 0 8.5 2.7 8.5 8.5V${75 + extra}c0 5.8-2.7 8.5-8.5 8.5h-95c-5.8 0-8.5-2.7-8.5-8.5Z`
+export const frontFrom = (top: number) =>
+  `M4 ${top + 8.5}c0-5.8 2.7-8.5 8.5-8.5h95c5.8 0 8.5 2.7 8.5 8.5V${75.5 + extra}c0 6.3-2.9 9.5-9.5 9.5h-93c-6.6 0-9.5-3.2-9.5-9.5Z`
+export const front = frontFrom(31)
 
 export function FolderArt({
   hue,
@@ -232,7 +237,7 @@ export function FolderArt({
         } as CSSProperties
       }
     >
-      <svg viewBox="0 0 120 90" aria-hidden="true">
+      <svg viewBox={folderBox} aria-hidden="true">
         <defs>
           <linearGradient id={`${id}f`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" className="lab-ftop" />

@@ -1,10 +1,9 @@
 import { useId } from "react"
-import { back, front } from "./icon-lab"
+import { back, extra, folderBox, front, frontFrom } from "./icon-lab"
 
 export type FolderStyle = "pages" | "tab" | "glass" | "cover" | "outline"
 
-const shortFront =
-  "M4 50.500C4 44.700 6.700 42 12.500 42h95c5.800 0 8.500 2.700 8.500 8.500v25c0 6.300-2.900 9.500-9.500 9.500h-93C6.900 85 4 81.800 4 75.500Z"
+const shortFront = frontFrom(43)
 
 export function StyledFolder({
   style,
@@ -78,7 +77,7 @@ export function StyledFolder({
     </g>
   )
   return (
-    <svg viewBox="0 0 120 90" aria-hidden="true">
+    <svg viewBox={folderBox} aria-hidden="true">
       <defs>
         {edge}
         <clipPath id={`${id}clip`}>
@@ -113,10 +112,7 @@ export function StyledFolder({
         <>
           <path d={back} fill={url("colour")} clipPath={url("top")} />
           <path d={front} transform="translate(0 -6.500)" fill="rgb(0 0 0 / 22%)" />
-          <path
-            d="M4 32.500C4 26.700 6.700 24 12.500 24h95c5.800 0 8.500 2.700 8.500 8.500v43c0 6.300-2.900 9.500-9.500 9.500h-93C6.900 85 4 81.800 4 75.500Z"
-            fill={url("front")}
-          />
+          <path d={frontFrom(24)} fill={url("front")} />
         </>
       ) : null}
       {style === "glass" ? (
@@ -129,7 +125,7 @@ export function StyledFolder({
               x="14"
               y="12"
               width="92"
-              height="58"
+              height={58 + extra}
               rx="8"
               fill={tone(0.66, 0.12)}
               opacity=".72"
@@ -150,7 +146,7 @@ export function StyledFolder({
               <image
                 href={src}
                 x="-6"
-                y="-8"
+                y={-8 + extra / 2}
                 width="132"
                 height="132"
                 preserveAspectRatio="xMidYMid slice"
@@ -159,7 +155,7 @@ export function StyledFolder({
             ) : (
               <g filter={url("far")}>
                 <circle cx="22" cy="34" r="26" fill={tone(0.88, 0.09, 18)} />
-                <circle cx="104" cy="82" r="30" fill={tone(0.52, 0.14, -18)} />
+                <circle cx="104" cy={82 + extra} r="30" fill={tone(0.52, 0.14, -18)} />
               </g>
             )}
           </g>
