@@ -25,10 +25,10 @@
 //! ```
 #![deny(missing_docs)]
 
+use super::storage::StreamIncarnation;
 use super::{SessionChange, StorageError};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
-use nessa_sync::replication::domain::Id;
 use std::{fmt, future::Future, pin::Pin};
 
 const MAX_PAGE_EVENTS: usize = 256;
@@ -40,7 +40,7 @@ const MAX_PAGE_EVENTS: usize = 256;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CommittedEventCursor {
     session: SessionId,
-    incarnation: Id,
+    incarnation: StreamIncarnation,
     position: u64,
     change_index: Option<u64>,
 }
@@ -50,7 +50,7 @@ impl CommittedEventCursor {
     /// change index within a semantic unit. The reader rejects invented locations.
     pub fn new(
         session: SessionId,
-        incarnation: Id,
+        incarnation: StreamIncarnation,
         position: u64,
         change_index: Option<u64>,
     ) -> Self {
@@ -89,7 +89,8 @@ impl CommittedEventCursor {
         if stored != session.as_str() {
             return Err(EventReadError::InvalidCursor);
         }
-        let incarnation = Id::new(incarnation).map_err(|_| EventReadError::InvalidCursor)?;
+        let incarnation =
+            StreamIncarnation::new(incarnation).map_err(|_| EventReadError::InvalidCursor)?;
         let cursor = Self::new(session.clone(), incarnation, position, index);
         if cursor.encode() != token {
             return Err(EventReadError::InvalidCursor);
@@ -101,7 +102,7 @@ impl CommittedEventCursor {
         &self.session
     }
     /// Actual storage incarnation, replaced on erasure/reset.
-    pub fn incarnation(&self) -> &Id {
+    pub fn incarnation(&self) -> &StreamIncarnation {
         &self.incarnation
     }
     /// Adapter location of the unit terminal or outer-save boundary.

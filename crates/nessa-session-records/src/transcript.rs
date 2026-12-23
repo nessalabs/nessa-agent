@@ -8,6 +8,7 @@ use super::{
     snapshot,
     stream_fact::{self, FrameStep, FrameValidator},
 };
+use crate::stream_incarnation::stream_incarnation;
 use event_stream::{EventId, NewEvent, Payload};
 use nessa_agent_domain::agent_execution::{
     executions::ExecutionId,
@@ -679,7 +680,7 @@ impl TranscriptFold {
         CommittedSession::from_transcript(
             SessionId::new(self.scope.stream().as_str())
                 .map_err(|_| StorageError::IdentityMismatch)?,
-            self.scope.incarnation().clone(),
+            stream_incarnation(self.scope.incarnation()),
             self.downloaded(),
             observed_head,
             self.applied(),
@@ -1239,7 +1240,7 @@ mod tests {
     fn framed_save(payload: &[u8], base: u64, generation: u64, start: u64) -> Vec<NewEvent> {
         let scope = scope();
         let binding = SessionSaveGeneration::record(
-            scope.stream().clone(),
+            SessionId::new(scope.stream().as_str()).unwrap(),
             *Uuid::parse_str(scope.incarnation().as_str())
                 .unwrap()
                 .as_bytes(),
@@ -2651,7 +2652,7 @@ mod tests {
         complete: bool,
     ) -> Vec<Record> {
         let binding = SessionSaveGeneration::record(
-            fold.scope.stream().clone(),
+            SessionId::new(fold.scope.stream().as_str()).unwrap(),
             *Uuid::parse_str(fold.scope.incarnation().as_str())
                 .unwrap()
                 .as_bytes(),
@@ -3352,7 +3353,7 @@ mod tests {
     ) -> (Vec<Record>, Vec<Record>) {
         let payload = snapshot::encode_semantic_batch(changes).unwrap();
         let binding = SessionSaveGeneration::record(
-            fold.scope.stream().clone(),
+            SessionId::new(fold.scope.stream().as_str()).unwrap(),
             *Uuid::parse_str(fold.scope.incarnation().as_str())
                 .unwrap()
                 .as_bytes(),
@@ -4435,7 +4436,7 @@ mod tests {
         facts: &[Option<&[SessionChange]>],
     ) -> Vec<Record> {
         let binding = SessionSaveGeneration::record(
-            fold.scope.stream().clone(),
+            SessionId::new(fold.scope.stream().as_str()).unwrap(),
             *Uuid::parse_str(fold.scope.incarnation().as_str())
                 .unwrap()
                 .as_bytes(),
