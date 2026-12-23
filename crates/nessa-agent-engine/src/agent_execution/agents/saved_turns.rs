@@ -145,8 +145,8 @@ pub(super) fn owed(history: &[InvocationRecord], live: impl Fn(&ExecutionId) -> 
 
 /// Every message that can still matter, by the place of its first turn, and
 /// for each such place the newest turn of that message. Messages that can
-/// change nothing are let go each time the kept ones have doubled, so reading
-/// does not grow with the settled ones.
+/// change nothing are let go each time the kept ones have doubled, so what is
+/// kept does not grow with the settled ones. Reading is linear in the history.
 fn read(history: &[InvocationRecord]) -> (Messages<usize>, Vec<usize>) {
     let mut messages = Messages::default();
     let mut first: Vec<_> = (0..history.len()).collect();
