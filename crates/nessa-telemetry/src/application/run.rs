@@ -7,8 +7,8 @@
 //! ```
 //!
 //! The work finds its run by itself ([`Run::here`]), so no function passes one
-//! on. A spawned task has no run until [`Run::carry`] gives it one, and a
-//! blocking one until [`blocking`] or [`Run::within`] does. Whoever
+//! on. A spawned task has no run until [`spawn`] or [`Run::carry`] gives it one, and
+//! a blocking one until [`blocking`] or [`Run::within`] does. Whoever
 //! begins runs is given its [`Runs`]. Only what nobody can hand anything to, an
 //! error line, a panic and work without a run, raises through what
 //! [`Runs::serve_process`] set.
@@ -100,8 +100,12 @@ impl Run {
 
     /// The run this work is part of, or one of its own.
     pub fn here() -> Self {
-        Self::current()
-            .unwrap_or_else(|| Runs::of_process().begin(None, StartedBy::Work("background")))
+        Self::current().unwrap_or_else(|| Self::of_work("background"))
+    }
+
+    /// A new run of work that nobody waits for: `name` says which.
+    pub fn of_work(name: &'static str) -> Self {
+        Runs::of_process().begin(None, StartedBy::Work(name))
     }
 
     /// Do `work` as part of this run.
@@ -166,6 +170,17 @@ impl Run {
 
     fn trail(&self) -> std::sync::MutexGuard<'_, Trail> {
         self.0.trail.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Do `work` in a task of its own, as part of the run it is asked in.
+pub fn spawn<Work>(work: Work) -> tokio::task::JoinHandle<Work::Output>
+where
+    Work: Future<Output: Send + 'static> + Send + 'static,
+{
+    match Run::current() {
+        Some(run) => tokio::spawn(run.carry(work)),
+        None => tokio::spawn(work),
     }
 }
 

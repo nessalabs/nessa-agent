@@ -98,3 +98,56 @@ async fn an_app_revoke_names_its_server_and_a_contradicting_rewrite_is_refused()
     assert_eq!(kept["outcome"]["outcome"], "failed");
     assert!(audit.record(record("huddle")).await.is_err());
 }
+
+#[tokio::test]
+async fn spec_devrun_010_a_setting_is_told_without_what_a_person_typed() {
+    let directory = tempfile::tempdir().unwrap();
+    let audit =
+        DurableSettingsAudit::new(directory.path().join("settings"), Arc::new(At(7))).unwrap();
+    let applied = |changed| SettingsOutcome::Applied {
+        changed,
+        coordinator: None,
+    };
+    let untrust = SettingsChange::AppUntrust {
+        server: "their-own-server".into(),
+    };
+    let made = SettingsChange::ChannelMade {
+        channel: ChannelId::from_random([1; 10]),
+        name: "Secret plan".into(),
+        folder: crate::domain::ChannelPath::new("/home/person/secret".into()).unwrap(),
+    };
+    let steps = [
+        ("op-1", untrust.clone(), SettingsOutcome::Requested),
+        ("op-1", untrust, applied(false)),
+        ("op-2", made.clone(), SettingsOutcome::Requested),
+        ("op-2", made.clone(), applied(true)),
+        ("op-3", made, SettingsOutcome::Failed),
+    ];
+
+    let told = crate::told_facts::told_in(async {
+        for (operation, change, outcome) in steps {
+            let record = SettingsAuditRecord {
+                operation_id: operation.into(),
+                caller: caller(),
+                change,
+                outcome,
+            };
+            audit.record(record.clone()).await.unwrap();
+            audit.record(record).await.unwrap();
+        }
+    })
+    .await;
+
+    let channel = ChannelId::from_random([1; 10]);
+    let made = format!("setting=channel_made channel={}", channel.as_str());
+    assert_eq!(
+        told,
+        [
+            "settings.change_requested setting=app_untrust request=op-1".to_owned(),
+            "settings.unchanged setting=app_untrust request=op-1".to_owned(),
+            format!("settings.change_requested {made} request=op-2"),
+            format!("settings.changed {made} request=op-2"),
+            format!("settings.change_failed {made} request=op-3"),
+        ]
+    );
+}
