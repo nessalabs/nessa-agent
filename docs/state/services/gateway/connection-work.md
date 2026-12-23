@@ -2,7 +2,7 @@
 id: connection-work
 title: Keep work with the connection it belongs to
 kind: statechart
-status: proposed
+status: implemented
 sourceRevision: a3a09f11bdd91938b5041aadf85b6dfe33ae94d8
 parent: gateway
 summary: An area hears that a connection opened, tells it events in order, and
@@ -11,7 +11,9 @@ summary: An area hears that a connection opened, tells it events in order, and
 sources:
   - crates/nessa-gateway-frame/src/connection.rs
   - crates/nessa-gateway-desk/src/terminal/hub.rs
+  - crates/nessa-gateway-desk/src/terminal_methods/connection.rs
   - crates/nessa-gateway/src/product/socket.rs
+  - crates/nessa-gateway/src/product/socket/connection_work.rs
   - docs/state/tla/services/gateway/ConnectionWork.tla
 model:
   spec: tla/services/gateway/ConnectionWork.tla
@@ -30,7 +32,7 @@ diagramLinks: {}
 modelCheck:
   sourceRevision: "a3a09f11bdd91938b5041aadf85b6dfe33ae94d8"
   checker: tlc-1.7.4
-  date: 2026-12-23T14:35:31.876Z
+  date: 2026-12-23T16:30:48.803Z
   config: tla/services/gateway/ConnectionWork.cfg
   modelDigest: ff2f4f8238c289a6b3f0c4d2524054ea875e844a40d1765832b24f9600d7333d
   states: 608
@@ -51,9 +53,9 @@ modelCheck:
 Some methods belong to the connection they came in on. `terminal.attach` starts
 output that only this window may get, and that stops when the window goes. This
 page follows what an area keeps for one connection, from the moment the socket
-opens until nothing of it is left. The ports and the keeper exist. Nothing uses them yet: the socket and the
-terminals move onto them next, so this page is a proposal, and its
-`sourceRevision` is the commit before them. How a request is allowed and
+opens until nothing of it is left. The socket tells
+every area of every connection, and the terminals are the first area that keeps
+something for one. How a request is allowed and
 answered is
 [Carry one request through the gateway](gateway-call.md).
 
@@ -132,7 +134,7 @@ The events in the model are one stream, such as one view's output. "The list
 changed" is different: only the newest counts, so several become one, and it may
 pass output that waits. A terminal's last event, its exit, is dropped today when
 the area has no room, and nothing notes it. That breaks `NoneLostUnknown` and is
-corrected when the terminal methods move here.
+still to be corrected.
 
 The model has two cases, since they do not touch. One is about whose work it is
 and how long it stays: two connections, open together or one after the other, and
