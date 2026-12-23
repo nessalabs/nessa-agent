@@ -1,7 +1,11 @@
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { useEffect, useRef, useState } from "react"
-import type { ReplyStyleChoice, ReplyStyleRole, ReplyStyles } from "@nessa/client"
+import type {
+  ReplyStyleChoice,
+  ReplyStyleRole,
+  ReplyStyles,
+} from "@nessa/client/internal"
 import { nessaChoice, type ReplyStyleGateway } from "../adapters/reply-style-gateway"
 import { Choice, ItemRow } from "./settings-controls"
 

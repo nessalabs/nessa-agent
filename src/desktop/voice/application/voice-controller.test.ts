@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import type { VoiceCall } from "@nessa/client"
+import type { VoiceCall } from "@nessa/client/internal"
 import {
   TransportRefused,
   VoiceStartRefused,

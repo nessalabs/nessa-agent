@@ -1,4 +1,4 @@
-import type { BoatApi, BoatStatus } from "@nessa/client"
+import type { BoatApi, BoatStatus } from "@nessa/client/internal"
 /** Narrow settings dependency. Boat is connected only by Sign in with Boat:
  * the gateway holds the sign-in, and the window never sees a token. */
 export interface BoatGateway {

@@ -1,6 +1,6 @@
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
-import type { NessaClient } from "@nessa/client"
+import type { NessaClient } from "@nessa/client/internal"
 
 type Instance = { readonly id: string; readonly tags: unknown }
 

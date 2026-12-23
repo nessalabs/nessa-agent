@@ -3,7 +3,7 @@ import {
   executionTargets,
   permissionTargets,
   questionTargets,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   IMAGE_ATTACHMENT_TYPES,
   linkedFileProblem,
@@ -24,7 +24,7 @@ import {
   type ConversationView,
   type ConversationViewCursor,
   type ViewSubscriptionHandlers,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import {
   AttachmentStagingError,

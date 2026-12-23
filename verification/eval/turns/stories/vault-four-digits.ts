@@ -8,7 +8,7 @@ const FOUR_DIGITS = "7391"
 const NEW_FOUR_DIGITS = "8046"
 
 async function refusal(call: Promise<unknown>): Promise<string | undefined> {
-  const { NessaVaultError } = await import("@nessa/client")
+  const { NessaVaultError } = await import("@nessa/client/internal")
   return call.then(
     () => assert.fail("the vault must refuse"),
     (cause: unknown) => {

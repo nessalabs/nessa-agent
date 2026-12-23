@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useId, useRef, useState } from "react"
-import type { ComputeCloud, ComputeGroupSummary } from "@nessa/client"
+import type { ComputeCloud, ComputeGroupSummary } from "@nessa/client/internal"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { useNow } from "../../../clock"

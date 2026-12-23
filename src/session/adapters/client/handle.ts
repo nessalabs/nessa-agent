@@ -1,4 +1,4 @@
-import type { NessaClient } from "@nessa/client"
+import type { NessaClient } from "@nessa/client/internal"
 
 /** One live transport per application instance, never a process-global service. */
 export function createSessionHandle() {

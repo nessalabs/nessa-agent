@@ -5,7 +5,7 @@ import type {
   TerminalResumeRule,
   TerminalResumeSettings,
   TerminalResumeState,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
 import { setting } from "../model/settings-catalogue"
 import {

@@ -2,7 +2,7 @@ import {
   NessaRpcError,
   type ChangesFileParams,
   type ChangesReadParams,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import type { ChangedFile } from "../../model/changes"
 import { qualifyEntityId } from "../../model/gateway-id"

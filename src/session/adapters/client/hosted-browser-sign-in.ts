@@ -1,4 +1,4 @@
-import { HostedSignIn, type HostedAuthorizationRequest } from "@nessa/client"
+import { HostedSignIn, type HostedAuthorizationRequest } from "@nessa/client/internal"
 import { returnedFromProvider } from "./hosted-browser-return"
 
 type StoragePort = Pick<Storage, "getItem" | "setItem" | "removeItem">

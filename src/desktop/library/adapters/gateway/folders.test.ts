@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaRpcError, RetryableConnectError } from "@nessa/client"
+import { NessaRpcError, RetryableConnectError } from "@nessa/client/internal"
 import { createLibraryApi } from "../../../../../packages/nessa-client/src/presentation/library-api"
 import { cloudChangesMs } from "../../../cloud/adapters/gateway/follow"
 import { CloudRefused } from "../../../cloud/model/refusal"

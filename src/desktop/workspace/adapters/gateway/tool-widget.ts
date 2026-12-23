@@ -12,7 +12,7 @@
  * `executionId` is its caller's to choose, so two conversations' calls under
  * one would otherwise share a widget (#384).
  */
-import type { ConversationTool } from "@nessa/client"
+import type { ConversationTool } from "@nessa/client/internal"
 import { toolWidget, type Part } from "../../model/transcript"
 
 export function gatewayToolWidget(

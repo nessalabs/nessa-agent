@@ -1,4 +1,4 @@
-import { NessaHeldFileError, type AttachmentApi } from "@nessa/client"
+import { NessaHeldFileError, type AttachmentApi } from "@nessa/client/internal"
 import { HeldFileReadError } from "../../application/ports"
 import type { HeldFile, HeldFileFailure } from "../../model"
 

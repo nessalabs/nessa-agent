@@ -1,4 +1,8 @@
-import { NessaHeldFileError, NessaRpcError, type AttachmentApi } from "@nessa/client"
+import {
+  NessaHeldFileError,
+  NessaRpcError,
+  type AttachmentApi,
+} from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { artifactHolder, artifactIn } from "../../model/artifacts"
 import { qualifyEntityId } from "../../model/gateway-id"

@@ -7,7 +7,7 @@ import {
   productBounds,
   type TerminalResumeSettings,
   type TerminalResumeState,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
 import { RuleRefused } from "../model/terminal-resume"
 import { TerminalResumeRows } from "./terminal-resume-rows"

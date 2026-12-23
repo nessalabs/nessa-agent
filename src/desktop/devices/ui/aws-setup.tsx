@@ -11,7 +11,11 @@ import { Input } from "@nessa-ui/react/input"
 import { LoadingText } from "@nessa-ui/react/loading-text"
 import { PageHeader } from "@nessa-ui/react/page-header"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
-import { AwsSetupErrorCode, type AwsProfile, type AwsSetupView } from "@nessa/client"
+import {
+  AwsSetupErrorCode,
+  type AwsProfile,
+  type AwsSetupView,
+} from "@nessa/client/internal"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useVisibilityPoll } from "../../../clock"
 import { RadioList } from "../../teams/ui/radio-list"

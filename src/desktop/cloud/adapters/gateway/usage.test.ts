@@ -4,7 +4,7 @@ import {
   NessaCloudUsageError,
   NessaRpcError,
   type NessaCloudUsage,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { refusalOf } from "../../model/refusal"
 import { windowReturns } from "./follow"
 import { gatewayUsage } from "./usage"

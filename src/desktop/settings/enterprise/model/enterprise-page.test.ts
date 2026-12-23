@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { NessaRpcError, type EnterpriseStatusResult } from "@nessa/client"
+import { NessaRpcError, type EnterpriseStatusResult } from "@nessa/client/internal"
 import { reachableStates } from "../../../model/check-reachable"
 import {
   noRead,

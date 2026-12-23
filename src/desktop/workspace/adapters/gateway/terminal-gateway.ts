@@ -18,7 +18,7 @@ import {
   type TerminalApi,
   type TerminalOutput,
   type TerminalSummary,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type {
   TerminalFit,
   TerminalProtocolMessage,

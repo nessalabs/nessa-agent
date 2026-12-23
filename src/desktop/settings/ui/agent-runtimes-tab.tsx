@@ -7,7 +7,7 @@ import type {
   AgentRuntimeInvalidReason,
   AgentRuntimeNote,
   AgentRuntimeStatus,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { RuntimeCommandProblem } from "../adapters/agent-runtimes-gateway"
 import type { CatalogLaunch } from "../model/catalog-enable"
 import {

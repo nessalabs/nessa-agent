@@ -9,7 +9,7 @@ import {
   AgentStartedSource,
   type AgentsApi,
   type ConnectionState,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { agentChoices, type AgentId } from "../../../onboarding/model/onboarding"
 
 /** What Settings asks of the window's gateway client. */

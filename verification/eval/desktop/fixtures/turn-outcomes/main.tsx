@@ -2,7 +2,7 @@ import {
   NessaConversationMutationError,
   NessaRpcError,
   type ConversationView,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
 import { ClockProvider, monotonicElapsed } from "../../../../../src/clock"

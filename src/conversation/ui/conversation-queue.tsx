@@ -1,4 +1,4 @@
-import { executionTargets } from "@nessa/client"
+import { executionTargets } from "@nessa/client/internal"
 import { useState } from "react"
 import {
   Sheet,
