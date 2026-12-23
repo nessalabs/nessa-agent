@@ -5063,6 +5063,7 @@ dependencies = [
  "nessa-artifacts",
  "nessa-auth",
  "nessa-conversation",
+ "nessa-conversation-stores",
  "nessa-gateway-frame",
  "nessa-gateway-sessions",
  "nessa-product-values",
