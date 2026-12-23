@@ -86,7 +86,7 @@ say so first. Each default has a builder method. A host such as nessa-server set
   Model rules: sdk-agent-handles#ClosedHoldsNoWork, sdk-agent-handles#DrainingTakesNothingNew, sdk-agent-handles#OnlyAnAskedCloseCuts, sdk-agent-handles#FirstCauseStays, sdk-agent-handles#ReleasedIsTrue, sdk-agent-handles#CloseCanFinish
 - **EMBED-002** [model]: In the model of every start and every moment a caller may leave, start answers with a usable agent or with one its caller can still close, and dropping handles never cuts a turn or leaves an agent nobody can end.
   Model rules: sdk-agent-start-and-drop#OkMeansUsable, sdk-agent-start-and-drop#FailedStartSaysWhatIsLeft, sdk-agent-start-and-drop#FailedStartCanBeEnded, sdk-agent-start-and-drop#ClosedLeavesNothing, sdk-agent-start-and-drop#WorkKeepsTheAgent, sdk-agent-start-and-drop#LeavingCutsNothing, sdk-agent-start-and-drop#StartCanAnswer, sdk-agent-start-and-drop#LeftAgentCanGo
-- **EMBED-003** [model]: In the model of one message through lost saves, a silent agent, closes and restarts, the agent is given the words at most once, and an answer of "nothing happened" is true for good.
+- **EMBED-003** [model]: In the model of one message through lost saves, a silent agent, closes and restarts, the agent is given the words at most once unless recovery resumes a turn that was cut, and an answer of "nothing happened" is true for good.
   Model rules: sdk-agent-send#GivenOnce, sdk-agent-send#NoMeansNever, sdk-agent-send#OkMeansKept, sdk-agent-send#TakenIsSaved
 - **EMBED-004** [model]: In the model of a slow, late or repeated reader, a turn's events never miss one silently, never end early, and never hide the result.
   Model rules: sdk-turn-events#GapIsTold, sdk-turn-events#GivenInOrder, sdk-turn-events#EndsOnlySettled, sdk-turn-events#LastIsGiven, sdk-turn-events#ResultNeedsSettlement, sdk-turn-events#ReaderCanFinish, sdk-turn-events#ResultCanBeRead
@@ -104,6 +104,8 @@ Each becomes a requirement above in the pull request that makes it true.
 | EMBED-009: A `Turn` gives its own turn's events only, from the first. | builder and handles | engine tests with two turns and a slow reader |
 | EMBED-010: A closed agent stays closed. | builder and handles | engine test over every handle's calls |
 | EMBED-011: Every public name of nessa-sdk is on a checked list, documented, and usable without another Nessa crate. | public surface | a test that reads the list, `deny(missing_docs)`, and an example built outside the workspace |
+| EMBED-014: What became of a message is decided in one place, one saved step at a time; `applied()`, `owed()` and recovery all read it. | the fate core | a Kani proof of one step from any valid state in nessa-agent-core, and a test that `AgentError` and `resumption.rs` decide nothing themselves |
+| EMBED-015: The agent sees a repeated message only behind the notice that says so. | the fate core | tests over every resume, already in `resumption` |
 | EMBED-012: nessa-server uses only names from nessa-sdk's root and the listed ports. | callers | the architecture check |
 | EMBED-013: Whether a failed turn is owed, blocks an immediate resume, or hit a usage limit is the same answer as today for every saved turn that can be built. | errors | the decision on the whole record (`resumption.rs`), old against new over every shape and cause, before `AgentError` goes; and a save and load of every `TurnError` |
 
@@ -115,7 +117,8 @@ Each becomes a requirement above in the pull request that makes it true.
 nothing can still happen, `Unknown` otherwise. "It happened, but its record was
 not saved" is also `Unknown`, because repeating it would do it twice. So is a turn
 that is still owed: recovery may run it, so sending it again could run it twice.
-The answer comes from the saved record and not from the name of the variant.
+The answer comes from the message's saved history and not from the name of the
+variant.
 
 | Type | Returned by | Variants | `applied()` |
 | --- | --- | --- | --- |
@@ -140,11 +143,9 @@ warm-up and conversation code both keep the agent for exactly this.
 
 A host decides three things from a failed turn: whether it is still owed
 (`leaves_work_owed`), whether to hold off resuming it
-(`blocks_immediate_resume`), and which usage limit it hit (`usage_limit`). All
-three move to `TurnError` under names a reader can guess: `owed()`,
-`waits_before_resume()` and `usage_limit()`. Whether a cut turn is owed depends on
-why it was cut, which the saved scheduling step holds. So `TurnError::Closed` and
-`NotStarted` carry that cause, taken from the saved step when a session is loaded.
+(`blocks_immediate_resume`), and which usage limit it hit (`usage_limit`).
+`TurnError` answers them as `owed()`, `waits_before_resume()` and
+`usage_limit()`, all read from [one answer](#what-became-of-a-message).
 
 `CloseError` carries the same report that a good close returns, so a caller
 always learns what was released and what was not.
@@ -162,15 +163,46 @@ operations cannot produce.
 | `EvidenceFault` | which required record is missing | `Audit`, `Store` |
 | `Leftover` | what could not be released | `Program`, `ExecutableUse` |
 | `NotReady` | why the agent cannot take a call now | `NotStarted`, `Starting`, `Failed(StartFault)`; a send is queued in the first two, so `SendError` carries the `StartFault` alone |
-| `Aftermath` | what else failed after the first failure | at most one `ProviderFault`, one `EvidenceFault`, one `Leftover`, and the failed hooks |
+| `Aftermath` | what else failed after the first failure, in order | a list of at most 32 faults, the last of which can say that more were cut |
 
 `Aftermath` replaces today's five variants that box another `AgentError`. Those
-nest without a bound, which is why a diagnostic limit of 128 nodes and 32
-levels exists. A flat value needs neither. Every `TurnError` variant that something
-can follow has one, and `owed()`, `waits_before_resume()` and `usage_limit()` read
-both the variant and what followed. Two provider faults after the first one would
-lose the last. If EMBED-013 finds that two faults of one kind can be built,
-`Aftermath` changes to hold both; the comparison does not change.
+nest without a bound, which is why a diagnostic limit of 128 nodes and 32 levels
+exists. It is a list and not one slot for each kind, because production can build
+two faults of one kind: the audit sink can refuse twice, or a save can fail and
+then an audit. The list is for people to read. No decision reads it.
+
+### What became of a message
+
+One pure function decides it, in a new crate with no dependencies,
+`nessa-agent-core`, with generic ids. It takes the saved steps of a message and of
+every turn that resumed it, one at a time, and keeps a fixed state:
+
+| State | Meaning |
+| --- | --- |
+| `given` | the agent may have been given the words, in any of those turns |
+| `ending` | still live, finished, cut and by what, failed, or declined |
+| `retryable` | every fault that counts against owing so far can be retried |
+| `limit` | a usage limit that holds back an immediate resume |
+| `saved` | the ending is in the store |
+
+Each step is constant work. A fault counts against owing or not when it enters
+the function, before the list for people is cut: today a fault beside a known
+result does not count (`ExecutionObservation` with a result,
+`StorageAfterExecution`), and any other does. The store's saved nesting still says
+which it was, so the saved form does not change.
+
+A second fold of the same kind reads the finished chains of a session in order
+and keeps three positions: the newest turn that ended for good, whether a usage
+limit holds what waits behind it, and the newest message. Recovery lists a
+turn as owed when its chain says so and those positions do not rule it out, as
+`OwedHistory` does today.
+
+`leaves_work_owed`, `blocks_immediate_resume`, `usage_limit` and the owed
+decisions in `resumption.rs` move into this crate and leave nothing behind. The
+engine puts the answer on every `SendError` and `TurnError` it returns.
+`applied()` is `No` only for never given, not owed and saved. `applied()` and
+`owed()` look at the chain alone, so a turn that a later message has overtaken
+still answers `Unknown`; that is the safe side.
 
 Ports get their own answers and never see an operation's error. An audit sink
 answers `EvidenceFault::Audit`. The store answers `StorageError`, and its save
@@ -191,7 +223,7 @@ beside the ports. The other operation types live in the engine.
 | `SubmissionConflict` | `SendError::IdTaken` |
 | `SubmissionUnresolved` | `SendError::Unresolved`; `TurnError::Interrupted` when a task died |
 | `ExecutionObservation` | `TurnError::AfterEnd` when the outcome is known; `TurnError::Interrupted` when not |
-| `MultipleOperationFailures` | the first failure's own variant, with the rest in `Aftermath` |
+| `MultipleOperationFailures` | the first failure's own variant, with the rest in `Aftermath` in order |
 | `OperationAndCleanupFailure` | the same, with `Leftover` in `Aftermath` |
 | `Scheduling` | `Full` in `SendError`, `RecoveryError`; `Duplicate` becomes `SendError::IdTaken`; `InvalidCapacity` is `StartFault::Settings` |
 | `StorageDuringClose` | `CloseError::Unrecorded` |
@@ -230,7 +262,7 @@ beside the ports. The other operation types live in the engine.
 | `BeforeInvocationHook` | `TurnError::HookRefused` |
 | `AfterInvocationHooks` | `TurnError::AfterEnd` with the hooks in `Aftermath` |
 
-`TurnError::AfterEnd` keeps the outcome the turn reached. It stays an error: a
+`TurnError::AfterEnd` keeps the outcome the turn reached, good or failed. It stays an error: a
 turn whose required record is missing is never reported as a success.
 
 ## Handles
@@ -270,11 +302,13 @@ also carries files, notes, an id, and facts about who sent it.
 Handles are one reference and an id. Sending, stopping and answering stay at
 today's cost; the queue holds at most 64 entries. Each `Turn` keeps at most 256
 unread events, where today one stream of 256 is shared by all turns. An
-`Aftermath` holds one record, one leftover and one entry for each hook.
+`Aftermath` holds at most 32 faults. The answer for a message is a fixed-size
+state, folded in constant work for each saved step.
 
 ## Plan
 
 - [x] `model` Model the handles, start and drop, one message, and a turn's events, with a control for each rule.
+- [ ] `core` Add nessa-agent-core with the two folds and their proofs, and move `resumption.rs` onto it. A crate of its own, so it does not wait for the split.
 - [ ] `errors` Add the operation types and shared causes, move every producer over, and delete `AgentError`. Waits for step 1 of the crate split; step 2 of the split waits for it.
 - [ ] `handles` Add the builder, `Draining`, and the handles over the one state machine.
 - [ ] `callers` Move nessa-conversation, nessa-gateway and nessa-server, one handle at a time, in an order agreed with the owner of nessa-conversation's layout. Then delete the old methods.
@@ -308,6 +342,13 @@ A second round found that `applied()` had been given to names and not to what th
 record says: a taken id and a turn cut by a failure ahead of it could both be
 answered "nothing happened" wrongly. The rule is now stated on the record, and
 the model has both cases. It also kept the failure's cause after a clean close.
+
+A third round found the cause behind most of these: the plan kept reducing a
+history to its latest value, and each error type then worked out its own answer.
+A resumed turn hid that an earlier one had the words, an ending in memory stood
+for one that was never saved, and one slot for each kind of fault lost the second.
+The answer now comes from one function over the whole history, and recovery uses
+the same one.
 
 ## Verification
 

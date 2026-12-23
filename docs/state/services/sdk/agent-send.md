@@ -19,10 +19,10 @@ model:
   config: tla/services/sdk/AgentSend.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T08:18:56.632Z
+  date: 2026-12-23T08:25:46.470Z
   config: tla/services/sdk/AgentSend.cfg
-  modelDigest: 1f1bdcb33725cbd504a35abfc90c810ded1659f52a2bc066ee778346ab6c86cb
-  states: 75
+  modelDigest: a03ac1ce5eff9a5b0be43cac9ba1fefd9e59aee53449f5a7412e1bf21be02378
+  states: 105
   held:
     - TypeOK
     - GivenOnce
@@ -54,10 +54,26 @@ the [agent API plan](../../../../design/features/agents/agent-api.md).
 | Whether the agent took a steered message | the agent's answer, recorded on that message |
 | What the caller was told | derived from those two, never stored apart |
 
-`applied()` follows the record, not the name of the error. It is `No` only when
-the id has no record, or its record is final: the agent was never offered the
-words and nobody owes them. A saved id is answered from its record before the
-agent asks whether it is closed, full or not ready.
+## One answer from the whole history
+
+A message can have more than one turn: a turn that was cut is resumed by a new
+one. So `applied()` never looks at the newest record alone. One pure function
+reads the saved steps of the message and of every turn that resumed it, in
+order, and keeps a small fixed state:
+
+| What it keeps | Set by |
+| --- | --- |
+| the words may have been given | a turn that ran, or a steer that was offered and not refused |
+| the work is still owed | a cut or failure that leaves it owed; cleared by a resume, an ending or a decline |
+| the ending is saved | the saved step itself |
+
+`applied()` is `No` only when the words were never given, nothing is owed and the
+ending is saved. An ending that is only in memory is always `Unknown`: the saved
+record still says the turn is live, and recovery will find it. Recovery reads the
+same function, so it cannot disagree with what the caller was told.
+
+A saved id is answered from its history before the agent asks whether it is
+closed, full or not ready.
 
 ## States and events
 
@@ -73,13 +89,15 @@ stateDiagram-v2
     Offering --> Joined: the agent took it (Ok)
     Offering --> Queued: the agent declined it (Ok)
     Offering --> Ended: it was never handed over (No)
-    Offering --> Ended: the agent never answered (Unknown)
-    Offering --> Ended: the process stopped
-    Queued --> Ended: it ran
-    Queued --> Owed: the process stopped, or a close for restart (Unknown)
-    Queued --> Owed: the turn ahead or the start failed and may be tried again (Unknown)
-    Queued --> Ended: any other cut before it ran (No)
-    Owed --> Queued: recovery
+    Offering --> Ended: no answer, or the process stopped (Unknown)
+    Queued --> Running: it is given to the agent
+    Running --> Ended: it finished
+    Queued --> Owed: cut and still owed, or the ending was not saved (Unknown)
+    Running --> Owed: cut and still owed, or the ending was not saved (Unknown)
+    Queued --> Ended: cut for good (No, unless an earlier turn had the words)
+    Running --> Ended: cut for good (Unknown)
+    Owed --> Queued: recovery resumes it
+    Owed --> Ended: declined (No, unless an earlier turn had the words)
 ```
 
 ## What happens when two things meet
@@ -91,21 +109,28 @@ stateDiagram-v2
 | a steer never gets an answer | the same id is sent again | still unknown; it is never queued or offered twice |
 | a message may have reached the agent | the same id comes from another sender, or as a send after a steer | the id is taken, and the answer stays unknown |
 | the process stops while a steer is offered | it starts again | the message is not offered again |
-| the process stops with a message queued | it starts again | the message is owed and runs once |
-| a message waits | a close for restart | it is owed, so the answer is unknown; recovery runs it once |
-| a message waits | the turn ahead of it, or the start, fails | owed if that failure may be tried again, else it never ran |
-| a message waits | any other cutting close | it never ran and never will: nothing happened |
+| the process stops with a message queued or running | it starts again | the message is owed, and recovery resumes it |
+| a message waits | a close for restart, or a failure worth retrying | it is owed, so the answer is unknown |
+| a message waits | any other cut | it never ran and never will: nothing happened |
+| a turn was cut and resumed | the new turn is cut before it runs | unknown: the first turn had the words |
+| a turn is cut | its ending cannot be saved | unknown: recovery still finds it |
+| a turn is owed | the host declines it | nothing happened, if no turn ever had the words |
 | an answer of nothing happened | the words go out under a new id | the agent gets them once in total |
 
 ## Bounded rule model
 
 [AgentSend.tla](../../tla/services/sdk/AgentSend.tla) follows one message, sent
 or steered, through a save that is confirmed, refused or unanswered, an agent
-that takes, declines or ignores it, a caller that leaves, closes, and restarts.
+that takes, declines or ignores it, a caller that leaves, cuts whose ending may be
+lost, restarts, and recovery that resumes or declines.
+
+Recovery is the one exception to "once". It resumes a turn that was cut while it
+ran, so the agent can see the same words again, behind a notice that says so. That
+is what the code does today, on purpose. The docs of `send` and `recovery` say it.
 
 | Rule | What it says |
 | --- | --- |
-| `GivenOnce` | The agent is given the words at most once, counting a resend after "nothing happened". |
+| `GivenOnce` | The agent is given the words at most once, counting a resend after "nothing happened" and not counting recovery. |
 | `NoMeansNever` | "Nothing happened" means the agent was not given the words and will not be. |
 | `OkMeansKept` | Ok is answered only for a saved message. |
 | `TakenIsSaved` | The agent is given only words that were saved first. |
@@ -118,4 +143,6 @@ It assumes that a save that never answered has either landed or not by the time
 the same id is sent again. The session makes this true today by settling
 its pending writes before it reads the record. A caller that uses a new id after
 `Unknown` can give the words twice; the SDK cannot prevent that. How a steered
-message meets a stop is in [mid-turn input](mid-turn-input.md).
+message meets a stop is in [mid-turn input](mid-turn-input.md). A steer that
+fell back to the queue and was then cut is never resumed today; the model lets it
+be, and the answer is `Unknown` either way.

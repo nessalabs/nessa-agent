@@ -6,10 +6,15 @@ export const probes = [
     name: "Queue a steered message the agent never answered",
     expectedRules: ["GivenOnce"],
     mutate: (spec) =>
-      spec.replace(
-        `  /\\ Offered /\\ effects' \\in {effects, effects + 1} /\\ place' = "Ended"`,
-        `  /\\ Offered /\\ effects' \\in {effects, effects + 1} /\\ place' = "Queued"`,
-      ),
+      spec
+        .replace(
+          `/\\ Offered /\\ had' \\in BOOLEAN /\\ place' = "Ended"`,
+          `/\\ Offered /\\ had' = FALSE /\\ place' = "Queued"`,
+        )
+        .replace(
+          `  /\\ effects' = IF had' THEN effects + 1 ELSE effects\n  /\\ call' = Answered("Unknown")`,
+          `  /\\ effects' = effects + 1\n  /\\ call' = Answered("Unknown")`,
+        ),
   },
   {
     document,
@@ -17,8 +22,8 @@ export const probes = [
     expectedRules: ["NoMeansNever"],
     mutate: (spec) =>
       spec.replace(
-        `/\\ place' = "Ended"\n  /\\ call' = Answered("Unknown")`,
-        `/\\ place' = "Ended"\n  /\\ call' = Answered("No")`,
+        `/\\ call' = Answered("Unknown") /\\ UNCHANGED <<record, fresh, down>>`,
+        `/\\ call' = Answered("No") /\\ UNCHANGED <<record, fresh, down>>`,
       ),
   },
   {
@@ -27,8 +32,8 @@ export const probes = [
     expectedRules: ["NoMeansNever"],
     mutate: (spec) =>
       spec.replace(
-        `  /\\ Arriving /\\ call' = Answered("Unknown")`,
-        `  /\\ Arriving /\\ call' = Answered("No")`,
+        `/\\ Arriving /\\ call' = Answered("Unknown")`,
+        `/\\ Arriving /\\ call' = Answered("No")`,
       ),
   },
   {
@@ -37,8 +42,8 @@ export const probes = [
     expectedRules: ["GivenOnce"],
     mutate: (spec) =>
       spec.replace(
-        `place = "Offering" /\\ place' = "Ended" /\\ effects'`,
-        `place = "Offering" /\\ place' = "Owed" /\\ effects'`,
+        `/\\ place = "Offering" /\\ place' = "Ended" /\\ had' \\in BOOLEAN`,
+        `/\\ place = "Offering" /\\ place' = "Offering" /\\ had' \\in BOOLEAN`,
       ),
   },
   {
@@ -47,8 +52,8 @@ export const probes = [
     expectedRules: ["OkMeansKept"],
     mutate: (spec) =>
       spec.replace(
-        `  /\\ Arriving /\\ call' = Answered("Unknown")`,
-        `  /\\ Arriving /\\ call' = Answered("Ok")`,
+        `/\\ Arriving /\\ call' = Answered("Unknown")`,
+        `/\\ Arriving /\\ call' = Answered("Ok")`,
       ),
   },
   {
@@ -57,15 +62,9 @@ export const probes = [
     expectedRules: ["TakenIsSaved"],
     mutate: (spec) =>
       spec.replace(
-        `  /\\ Arriving /\\ record' = "Saved" /\\ place' = First`,
-        `  /\\ Arriving /\\ record' = "No" /\\ place' = First`,
+        `/\\ Arriving /\\ record' = "Saved" /\\ place' = First`,
+        `/\\ Arriving /\\ record' = "No" /\\ place' = First`,
       ),
-  },
-  {
-    document,
-    name: "Say nothing happened for a message a restart close left owed",
-    expectedRules: ["NoMeansNever"],
-    mutate: (spec) => spec.replace(`ELSE IF owed THEN "Unknown" ELSE "No"`, `ELSE "No"`),
   },
   {
     document,
@@ -75,6 +74,36 @@ export const probes = [
       spec.replace(
         `record = "Saved" /\\ call' = "Unknown"`,
         `record = "Saved" /\\ call' = "No"`,
+      ),
+  },
+  {
+    document,
+    name: "Say nothing happened for a message that is still owed",
+    expectedRules: ["NoMeansNever"],
+    mutate: (spec) =>
+      spec.replace(
+        `IF ~given /\\ ~owed /\\ kept THEN "No"`,
+        `IF ~given /\\ kept THEN "No"`,
+      ),
+  },
+  {
+    document,
+    name: "Say nothing happened when the ending was not saved",
+    expectedRules: ["NoMeansNever"],
+    mutate: (spec) =>
+      spec.replace(
+        `IF ~given /\\ ~owed /\\ kept THEN "No"`,
+        `IF ~given /\\ ~owed THEN "No"`,
+      ),
+  },
+  {
+    document,
+    name: "Judge only the last turn of a message that was resumed",
+    expectedRules: ["NoMeansNever"],
+    mutate: (spec) =>
+      spec.replace(
+        `IF ~given /\\ ~owed /\\ kept THEN "No"`,
+        `IF ~owed /\\ kept THEN "No"`,
       ),
   },
 ]

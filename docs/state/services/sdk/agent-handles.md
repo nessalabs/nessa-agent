@@ -85,7 +85,8 @@ could not be started again.
 A new message is refused with `Closed` once somebody asked for a close. When a
 failure ended the agent instead, it answers `NotReady` with that failure, also
 after its cleanup finished, so a caller can still tell a sign-in from a program
-that exited. A message whose id is already saved is answered from its record.
+that exited. It keeps that answer when somebody closes it later: the first cause
+stays. A message whose id is already saved is answered from its history.
 
 | Call | Open | Draining | Closing or Stuck | Closed |
 | --- | --- | --- | --- | --- |
@@ -96,7 +97,7 @@ that exited. A message whose id is already saved is answered from its record.
 | `queue().reorder`, `remove` | done | done | `Closed` | `Closed` |
 | `reviews().answer` | delivered | delivered | `NotWaiting` | `NotWaiting` |
 | `settings()` reads | the value | the value | the last value | the last value |
-| `settings()` changes, `recovery()` | done | `Closed` | `Closed` | `Closed` |
+| `settings()` changes, `recovery()` | done | `Closed` | `Closed`, or `NotReady` with the failure | the same |
 | `close` | begins | joins, or cuts if asked to | joins or retries | the same report again |
 
 A turn a restart close cut leaves its work owed. A new agent on the same session
