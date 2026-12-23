@@ -661,3 +661,45 @@ async fn an_owner_whose_provider_turn_was_dropped_confirms_it_stopped_before_ano
     assert_eq!(processes.started.load(Ordering::SeqCst), 2);
     assert!(opened.finish().await);
 }
+
+#[tokio::test]
+async fn the_provider_starts_with_its_own_sign_in_and_folder() {
+    use crate::core::local_programs::stand_in::StandInPrograms;
+    use tokio::io::AsyncReadExt;
+    let programs = StandInPrograms::default().install("/nessa", |program| {
+        assert_eq!(program.arguments, ["issue-provider", "github"]);
+        assert_eq!(program.workspace, Path::new("/owner"));
+        program
+            .environment
+            .iter()
+            .map(|(name, value)| format!("{name}={value}\n"))
+            .collect::<String>()
+            .into_bytes()
+    });
+    let lease = SignIns::new(true, Renewed::Gone).lease().unwrap();
+    let serve = |executable: &str| {
+        ServeGithub::new(
+            executable.into(),
+            vec![
+                ("PATH".to_owned(), "/bin".to_owned()),
+                (HANDED_TOKEN.to_owned(), "someone-elses".to_owned()),
+            ],
+            Arc::new(programs.clone()),
+        )
+        .unwrap()
+        .start(Path::new("/owner"), &lease)
+    };
+    let mut report = String::new();
+    serve("/nessa")
+        .unwrap()
+        .output
+        .read_to_string(&mut report)
+        .await
+        .unwrap();
+    assert_eq!(
+        report,
+        "PATH=/bin\nNESSA_PROVIDER_DATA=/owner\nNESSA_PROVIDER_GITHUB_TOKEN=token\n\
+         NESSA_PROVIDER_GITHUB_ACCOUNT=1\nNESSA_PROVIDER_GITHUB_LOGIN=octo\n"
+    );
+    assert_eq!(serve("/elsewhere").err(), Some(NotStarted::Failed));
+}

@@ -1,8 +1,4 @@
 //! Nessa gateway with mandatory credential authentication and per-operation authorization.
-//!
-//! This crate is composition only: it reads configuration, wires the gateway
-//! (`nessa-gateway`) to its stores and features, and starts it. The gateway's
-//! modules are re-exported under their old paths.
 // Outside tests, time is read only through nessa_timer::clock and a process is
 // started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]

@@ -17,6 +17,9 @@ test("spec_program_002 adapter-not-named: naming the adapter, or a module that h
     "use nessa_sdk::{application::Agent, infrastructure};",
     "use nessa_sdk::{infrastructure, application::Agent};",
     "use nessa_sdk as sdk;",
+    "use nessa_sdk::{application::Agent, self as sdk};",
+    "use ::nessa_sdk::{infrastructure::{clock::{Clock, RuntimeClock}, acp}};",
+    `fn f(x: &'static str, q: char) { if q == '"' { g("https://a", nessa_acp::vendors::bind()) } }`,
     "use nessa_sdk::*;",
     "use nessa_acp as programs;",
     "use nessa_sdk::infrastructure::workspace_paths::FilesystemPaths;",
@@ -28,6 +31,19 @@ test("spec_program_002 adapter-not-named: ports, prose and composition are left 
   for (const [path, source] of [
     [gateway, "use nessa_sdk::application::agent_execution::providers::AgentProgram;"],
     [gateway, "use nessa_sdk::infrastructure::{clock::RuntimeClock, mcp::McpServers};"],
+    [gateway, "fn f(x: &'static str) {}\n// was nessa_acp::vendors"],
+    [
+      gateway,
+      "let c = Parts { clock: nessa_sdk::infrastructure::clock::RuntimeClock::new(), workspace_paths: paths };",
+    ],
+    [
+      gateway,
+      "fn f(clock: &nessa_sdk::infrastructure::clock::RuntimeClock) { let acp = 1; }",
+    ],
+    [
+      gateway,
+      "use nessa_sdk::{infrastructure::mcp::{self, McpServers}, application::Agent};",
+    ],
     [gateway, "// nessa_acp::vendors speaks ACP\nuse std::sync::Arc;"],
     [gateway, 'const LEVELS: &str = "nessa_acp=warn";'],
     [

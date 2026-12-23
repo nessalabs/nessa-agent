@@ -838,3 +838,29 @@ fn spec_program_001_a_program_for_another_agent_is_refused() {
     assert!(matches!(launched, Err(AgentError::Configuration(_))));
     assert_eq!(credentials.reads.load(Ordering::SeqCst), 0);
 }
+
+#[tokio::test]
+async fn spec_program_001_discovery_reads_the_credential_and_stops_when_it_cannot() {
+    let composed = || BTreeMap::from([("ANTHROPIC_API_KEY".into(), "composed".into())]);
+    let rotating = Arc::new(RotatingCredentials(AtomicUsize::new(0)));
+    assert_eq!(
+        current_credentials(AgentId::CLAUDE, composed(), rotating).await,
+        Some(BTreeMap::from([(
+            "ANTHROPIC_API_KEY".into(),
+            "key-1".into()
+        )]))
+    );
+    let unreadable = Arc::new(CountingCredentials {
+        reads: AtomicUsize::new(0),
+        failure: Some(AgentCredentialFailure::Unavailable),
+    });
+    assert_eq!(
+        current_credentials(AgentId::CLAUDE, composed(), unreadable.clone()).await,
+        None
+    );
+    assert_eq!(
+        current_credentials(AgentId::CODEX, composed(), unreadable.clone()).await,
+        Some(composed())
+    );
+    assert_eq!(unreadable.reads.load(Ordering::SeqCst), 1);
+}
