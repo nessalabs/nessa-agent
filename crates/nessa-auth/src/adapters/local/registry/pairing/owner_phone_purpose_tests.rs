@@ -128,7 +128,7 @@ fn spec_authz_008_a_phone_paired_before_the_split_reads_back() {
         )
         .unwrap()
     };
-    let before = f.request.clone().as_signed_before().unwrap();
+    let before = f.request.clone().into_signed_before().unwrap();
     let text = value.to_string();
     let signed = text.replace(&of(&f.request), &of(&before));
     assert_ne!(text, signed);

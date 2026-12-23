@@ -75,7 +75,7 @@ impl StoredOwnerPhoneOriginal {
         if self.signed(&request) {
             return Ok(request);
         }
-        let before = request.as_signed_before()?;
+        let before = request.into_signed_before()?;
         if self.signed(&before) {
             return Ok(before);
         }

@@ -107,7 +107,7 @@ impl OwnerPhoneRequest {
     /// The same request as a phone signed it before each kind of work had its own
     /// permission. For reading a recorded request back only: a new one is always
     /// made by [`Self::new`].
-    pub(crate) fn as_signed_before(self) -> Result<Self, PairingError> {
+    pub(crate) fn into_signed_before(self) -> Result<Self, PairingError> {
         let capabilities = ConsentClass::retired_phone_grants(&self.source.resource)?;
         Ok(Self {
             capabilities,
