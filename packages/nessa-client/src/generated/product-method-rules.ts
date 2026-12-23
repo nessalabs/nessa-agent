@@ -4,7 +4,7 @@
 export interface ProductMethodRule {
   readonly changes: boolean
   readonly repeat: "safe" | "remembered" | "once"
-  /** Whether the change carries the id of its call. A read that asks about a request keeps that id in its params. */
+  /** Whether the change carries the id of its call. An id that names an earlier request stays in the params. */
   readonly requestId: boolean
 }
 
@@ -185,7 +185,6 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   "cloud.aws.read": { changes: false, repeat: "safe", requestId: false },
   "cloud.aws.gateway": { changes: false, repeat: "safe", requestId: false },
   "cloud.boxes.list": { changes: false, repeat: "safe", requestId: false },
-  "conversation.webhook.reset": { changes: true, repeat: "once", requestId: true },
   "conversation.resetSandbox": { changes: true, repeat: "once", requestId: true },
   "voice.status": { changes: false, repeat: "safe", requestId: false },
   "voice.read": { changes: false, repeat: "safe", requestId: false },

@@ -21,9 +21,9 @@ const real = {
 }
 const facts = methodFacts(real)
 
-const CHANGES_WITHOUT_REQUEST_ID = 163
+const CHANGES_WITHOUT_REQUEST_ID = 164
 
-const small = (fact, { hint, name = "things.rename" } = {}) =>
+const small = (fact, { hint, name = "things.rename", requestId = {} } = {}) =>
   methodFacts({
     facts: { "a.b": fact },
     methods: { "a.b": { params: "P" } },
@@ -33,7 +33,7 @@ const small = (fact, { hint, name = "things.rename" } = {}) =>
           revision: { type: "integer" },
           digest: { type: "string" },
           thingId: {},
-          requestId: {},
+          requestId,
           note: {},
         },
         required: ["revision", "digest", "thingId", "requestId"],
@@ -177,6 +177,32 @@ test("[CONTRACT-016|test|only-a-changes-own-id] only the id of the call itself l
   assert.equal(params("conversation.send"), 'Omit<ConversationSendParams, "requestId">')
   assert.equal(params("conversation.receipt"), "ConversationReceiptParams")
   assert.equal(params("group.rename"), "GroupRenameParams")
+  assert.equal(
+    params("conversation.webhook.reset"),
+    real.methods["conversation.webhook.reset"].params,
+  )
+  const flagged = [...map.matchAll(/^ {2}"([^"]+)": \{([^}]*)\}/gm)]
+    .filter(([, , body]) => /requestId: true/.test(body))
+    .map(([, method]) => method)
+  assert.deepEqual(
+    flagged,
+    Object.keys(facts).filter((method) => facts[method].requestId),
+  )
+  const once = { changes: true, repeat: "once" }
+  const issued = { requestId: { pattern: "^x$" } }
+  assert.throws(() => small(once, issued), /say with requestIdOf what it names/)
+  const named = { ...once, requestIdOf: "a capture" }
+  assert.equal(small(named, issued)["a.b"].requestId, false)
+  assert.equal(small(once)["a.b"].requestId, true)
+  assert.throws(() => small({ ...named, requestIdOf: "" }), /what its requestId names/)
+  assert.throws(
+    () => small({ changes: false, repeat: "safe", requestIdOf: "a" }),
+    /for a change/,
+  )
+  assert.throws(
+    () => small({ ...named, repeat: "remembered", proofs: ["crates/a/b.rs::c"] }),
+    /of its own call/,
+  )
 })
 
 function parsed(source) {

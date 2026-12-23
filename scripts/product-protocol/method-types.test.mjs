@@ -117,7 +117,7 @@ test("[CONTRACT-007|test|every-method-in-the-client] the client map names every 
     )
   }
   assert.match(
-    typescriptMethodMap({ "a.b": { params: null, result: null } }, {}),
+    typescriptMethodMap({ "a.b": { params: null, result: null } }, { "a.b": {} }),
     /"a\.b": \{ params: Record<string, never>; result: unknown \}/,
   )
 })

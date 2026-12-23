@@ -88,7 +88,7 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: the-count-only-falls
 - **CONTRACT-015**: At run time the client knows this for each method. One it does not find changes something, may happen twice and takes no request id.
   Required scenarios: missing-means-careful
-- **CONTRACT-016**: The request id of a change is given with the call, not among its params. A read that asks about a request keeps that id in its params.
+- **CONTRACT-016**: The request id of a change is given with the call, not among its params. An id that names an earlier request, such as the capture a webhook reset takes, stays a param.
   Required scenarios: only-a-changes-own-id
 
 ## Checks

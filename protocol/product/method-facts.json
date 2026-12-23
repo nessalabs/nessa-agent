@@ -306,7 +306,11 @@
   "cloud.boxes.rename": { "changes": true, "repeat": "once" },
   "cloud.boxes.delete": { "changes": true, "repeat": "once" },
   "conversation.webhook.cursor": { "changes": true, "repeat": "once" },
-  "conversation.webhook.reset": { "changes": true, "repeat": "once" },
+  "conversation.webhook.reset": {
+    "changes": true,
+    "repeat": "once",
+    "requestIdOf": "the frozen capture that conversation.webhook.cursor answered with"
+  },
   "conversation.resetSandbox": { "changes": true, "repeat": "once" },
   "voice.status": { "changes": false, "repeat": "safe" },
   "voice.saveKey": { "changes": true, "repeat": "once" },

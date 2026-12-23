@@ -1,5 +1,5 @@
 const promises = ["safe", "remembered", "once"]
-const fields = ["changes", "repeat", "guard", "ends", "proofs"]
+const fields = ["changes", "repeat", "guard", "ends", "proofs", "requestIdOf"]
 const endingVerb = /^(delete|remove|revoke|cancel|close|end|deny)([A-Z]|$)/
 
 export function methodFacts({ facts, methods, defs, hints, names }) {
@@ -18,7 +18,7 @@ export function methodFacts({ facts, methods, defs, hints, names }) {
       }
       for (const key of Object.keys(fact))
         if (!fields.includes(key)) refuse(`unknown field ${key}`)
-      const { changes, repeat, guard, ends, proofs } = fact
+      const { changes, repeat, guard, ends, proofs, requestIdOf } = fact
       if (typeof changes !== "boolean") refuse("changes must be true or false")
       if (!promises.includes(repeat))
         refuse(`repeat must be one of ${promises.join(", ")}`)
@@ -28,6 +28,15 @@ export function methodFacts({ facts, methods, defs, hints, names }) {
       const takes = params === null ? {} : (defs[params].properties ?? {})
       const required = params === null ? [] : (defs[params].required ?? [])
       const reasons = [guard, ends, proofs].filter((reason) => reason !== undefined)
+      const takesId = Object.hasOwn(takes, "requestId")
+      if (requestIdOf !== undefined) {
+        if (typeof requestIdOf !== "string" || requestIdOf.trim() === "")
+          refuse("requestIdOf says what its requestId names")
+        if (!changes || !takesId) refuse("requestIdOf is for a change with a requestId")
+        if (repeat === "remembered")
+          refuse("remembered needs a requestId of its own call")
+      } else if (changes && takesId && takes.requestId.pattern !== undefined)
+        refuse("its requestId has a fixed form, so say with requestIdOf what it names")
       if (!changes) {
         if (repeat !== "safe" || reasons.length)
           refuse("a method that changes nothing is safe to repeat, for no other reason")
@@ -59,7 +68,10 @@ export function methodFacts({ facts, methods, defs, hints, names }) {
           refuse("remembered names the tests that prove it, as path::test")
         if (!required.includes("requestId")) refuse("remembered needs a requestId")
       }
-      return [method, { changes, repeat, requestId: Object.hasOwn(takes, "requestId") }]
+      return [
+        method,
+        { changes, repeat, requestId: takesId && requestIdOf === undefined },
+      ]
     }),
   )
 }
@@ -80,7 +92,7 @@ export function typescriptMethodRules(facts) {
 export interface ProductMethodRule {
   readonly changes: boolean
   readonly repeat: "safe" | "remembered" | "once"
-  /** Whether the change carries the id of its call. A read that asks about a request keeps that id in its params. */
+  /** Whether the change carries the id of its call. An id that names an earlier request stays in the params. */
   readonly requestId: boolean
 }
 

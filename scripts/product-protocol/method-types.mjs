@@ -76,11 +76,11 @@ export function typescriptMethodMap(methods, facts) {
   }
   const rows = Object.entries(methods).map(
     ([method, { params, result }]) =>
-      `  ${JSON.stringify(method)}: { params: ${paramsOf(method, params)}; result: ${result === null ? "unknown" : [result].flat().join(" | ")} }`,
+      `  ${JSON.stringify(method)}: { params: ${paramsOf(method, params)}; result: ${result === null ? "unknown" : [result].flat().join(" | ")}${facts[method].requestId ? "; requestId: true" : ""} }`,
   )
   return `import type { ${[...imports].sort().join(", ")} } from "./product"
 
-/** Every product method by its wire name, with the params it takes and what it answers. The request id of a change belongs to the call, so it is not among the params. */
+/** Every product method by its wire name, with the params it takes and what it answers. Where requestId is true, the request id belongs to the call and is not among the params. */
 export interface ProductMethods {
 ${rows.join("\n")}
 }
