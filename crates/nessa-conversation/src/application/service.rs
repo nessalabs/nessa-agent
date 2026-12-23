@@ -9,45 +9,34 @@ mod sending;
 mod sharing;
 pub(super) mod tools;
 use self::records::SelectionHeld;
-use self::sending::mutation::SubmissionPermit;
 use super::background_tasks::BackgroundTarget;
-use super::metadata_target::{load_conversation, validate_target};
+use super::metadata_target::load_conversation;
 use super::session_key::conversation_session;
 use super::source_permits::SourcePermits;
 use super::AskedOf;
 use super::{
-    app_reviews::{AppReviews, ReviewAnswer, ReviewAnswerer, Taken},
-    drive_tools::{checked_source, AdmittedPolicies, DriveToolHook, DriveTools},
-    environment::{
-        confirmed_despite, issue, open_lease, AgentEnd, LeaseIssueError, LeaseRequest, LiveLease,
-    },
+    app_reviews::{AppReviews, ReviewAnswerer, Taken},
+    drive_tools::{AdmittedPolicies, DriveTools},
+    environment::{confirmed_despite, AgentEnd, LiveLease},
     live_changes::LiveChanges,
     mcp_apps::{McpAppError, McpAppInitiator, McpAppPorts, McpAppRef},
     placement::Environments,
-    provider_sessions::{ProviderSessionErasers, ProviderSessionHandler},
+    provider_sessions::ProviderSessionErasers,
     retries::{Claim, DeletionRetries, Waiting},
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    AgentToolAudit, AttachmentRelease, AttachmentReleaseCause, CatalogueHead,
-    ConversationAccessPolicyEvaluator, ConversationAttachments, ConversationCreationAudit,
-    ConversationDeletionAudit, ConversationDeletionAuditRecord, ConversationDeletionCause,
-    ConversationError, ConversationFileLinkAudit, ConversationFileLinkAuditRecord,
-    ConversationFileLinkCause, ConversationFileLinkState, ConversationListing,
-    ConversationModeApplication, ConversationModeAudit, ConversationModeAuditPhase,
-    ConversationModeRequest, ConversationModeRequestState, ConversationOwnershipState,
-    ConversationRepository, ConversationSummaries, ConversationTurnOriginAudit,
-    ConversationTurnOriginAuditRecord, DeletionFailures, ListedConversation, ObservationCursor,
-    ObservedConversations, OwnerAccess, PairedAccess, PairedParty, Reader, RevisionHold,
-    RuntimeReadiness, ShareGrants, StopFailure, SubmittedMessage, UnfinishedDeletions,
+    AgentToolAudit, ConversationAccessPolicyEvaluator, ConversationAttachments,
+    ConversationCreationAudit, ConversationDeletionAudit, ConversationError,
+    ConversationFileLinkAudit, ConversationListing, ConversationModeAudit, ConversationModeRequest,
+    ConversationModeRequestState, ConversationRepository, ConversationSummaries,
+    ConversationTurnOriginAudit, DeletionFailures, ListedConversation, OwnerAccess, PairedAccess,
+    PairedParty, Reader, RuntimeReadiness, StopFailure, SubmittedMessage,
 };
-use crate::application::{AnswerAttempt, ConversationAgentSwitch, SwitchAuditPhase};
-use crate::domain::{
-    Conversation, ConversationDeletion, Creation, ProviderSessionErasure, ProviderSessionLink,
-    ToolSource,
-};
+use crate::application::ConversationAgentSwitch;
+use crate::domain::{Conversation, ConversationDeletion, ToolSource};
 use creating::opening_resources::OpeningResources;
 pub use creating::owned_threads::CREATE_STEP;
 pub use creating::reply_styles::{PinnedStart, ReplyStyleStore};
-use futures_util::{future::join_all, FutureExt};
+use futures_util::FutureExt;
 pub use moving::channels::{
     AgentBrief, AgentPlace, ChannelError, ChannelFolders, ChannelListing, ChannelStore,
     CopyRefusal, DefaultChannel, FolderPack, FolderRefusal, HomeBoxHold, HomeBoxes, PlaceWrite,
@@ -57,82 +46,36 @@ pub use moving::group_owners::{
     ChannelWork, ChannelWorkStore, ChannelWorkStores, OwnerTransferred, TransferredWork,
 };
 use nessa_agent_domain::agent_execution::{
-    executions::{
-        AgentSource, ExecutionId, ExecutionOutcome, GrantInitiator, Initiation, Initiator,
-        InvocationKind, InvocationStage, MessageKind,
-    },
-    leases::{
-        AgentWork, EnvironmentRef, LeaseCleanup, LeaseEndCause, SandboxProfile, SandboxProfiles,
-    },
-    permissions::{
-        CustomPermissionCancellationReason, PermissionCancellationReason, PermissionId,
-        PermissionOptionId,
-    },
-    prompts::{
-        ArtifactAsk, ImageReference, LinkedFile, McpAppSource, MessageSender, PromptText,
-        UploadedFileReference, UserMessage,
-    },
-    questions::{QuestionChoice, QuestionId},
-    sessions::{ExecutionSessionId, SessionId},
+    executions::{AgentSource, ExecutionId, Initiation, Initiator, InvocationStage},
+    leases::{LeaseCleanup, LeaseEndCause, SandboxProfiles},
+    prompts::{McpAppSource, MessageSender},
+    sessions::SessionId,
 };
-use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
-use nessa_agent_engine::agent_execution::{
-    agents::{
-        AdmissionEvidence, AdmissionEvidenceFailure, Agent, AttachmentRequest, QueueAdmission,
-        QueueRemoval, QueueReorder, SteeringDelivery, SteeringEvidence,
-    },
-    executions::Submitter,
-    sessions::{LeaseCommit, SessionManager},
-};
-use nessa_agent_ports::agent_execution::commands::MutationPlan;
+use nessa_agent_engine::agent_execution::agents::Agent;
 use nessa_agent_ports::agent_execution::{
-    agents::{
-        AgentError, AttachmentFailure, AttachmentFailureCode, AttachmentPhase, OwnedLifetime,
-    },
+    agents::{AgentError, AttachmentFailure, AttachmentFailureCode, AttachmentPhase},
     commands::{CreationStorage, CreationTaskFault},
-    executions::{
-        AdmissionNotice, AfterSaveCheck, AfterSaveRefusal, ExecutionAudit, ExecutionRequest,
-        ExecutionUpdate,
-    },
-    permissions::{
-        is_remember_option, ActionContext, ApprovalAttribution, ApprovalBasis, PermissionAnswer,
-        PermissionCaller, PermissionCancellationRequest, PermissionRules, QuestionAnswer,
-    },
-    providers::{
-        AgentProvider, ApprovalMode as ProviderApprovalMode, CloseOutcome, OperationCapabilities,
-        ProviderIdentity, ProviderOperationStage, SessionConfigurationKind,
-    },
-    sessions::{
-        CommittedCompleteness, CommittedFreshness, CommittedSession, InvocationRecord,
-        MessageCommitClock, SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
-    },
+    executions::{ExecutionAudit, ExecutionUpdate},
+    permissions::{ActionContext, PermissionRules},
+    providers::{AgentProvider, ApprovalMode as ProviderApprovalMode, ProviderIdentity},
+    sessions::{InvocationRecord, MessageCommitClock, SessionSnapshot, SessionStorage},
 };
-use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AppNamespace, AuthContext, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_projection::{
-    agent_question, agent_review, bound_view, clipped, earlier_turns, question_entry, review_entry,
-    CommittedCursor, IntoView, McpToolUis, NoMcpToolUis, Projection, MAX_TEXT,
+    agent_review, question_entry, review_entry, McpToolUis, NoMcpToolUis, Projection,
 };
 use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
-use nessa_session_view::domain::{
-    ConversationApprovalMode, ConversationModelId, ConversationSummary, ConversationTitle,
-};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::fence_capture::FenceCapture;
-use nessa_session_view::nudge;
 use nessa_session_view::view::{
-    ConversationAgentExit, ConversationApprovalModeChangeStatus,
-    ConversationApprovalModeChangeView, ConversationAttachmentEvidenceFailure,
-    ConversationAttachmentEvidenceFailureCode, ConversationBound, ConversationCapabilities,
-    ConversationDisposition, ConversationEarlier, ConversationLifecycle,
-    ConversationLifecyclePhase, ConversationList, ConversationListEntry, ConversationObservation,
-    ConversationObservationCursor, ConversationPermission, ConversationQuestion,
-    ConversationQuestionEntry, ConversationReorderOutcome, ConversationReviewEntry,
-    ConversationReviewKind, ConversationRuntime, ConversationSelectionView,
-    ConversationStartupFailure, ConversationStartupFailureCode, ConversationView, DecisionActor,
-    ListedPlan, Settlement, SubmissionReceipt,
+    ConversationAgentExit, ConversationAttachmentEvidenceFailure,
+    ConversationAttachmentEvidenceFailureCode, ConversationDisposition, ConversationLifecycle,
+    ConversationLifecyclePhase, ConversationListEntry, ConversationObservationCursor,
+    ConversationQuestionEntry, ConversationReviewEntry, ConversationReviewKind,
+    ConversationStartupFailure, ConversationStartupFailureCode, ListedPlan, SubmissionReceipt,
 };
 use nessa_types::agents::AgentId;
 use nessa_types::app_identity::ExtensionAppId;
@@ -219,7 +162,7 @@ use std::{
     pin::Pin,
     sync::{
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
-        Arc, OnceLock, Weak,
+        Arc, OnceLock,
     },
     time::Duration,
 };
@@ -241,12 +184,11 @@ pub use tools::workspace_windows::{
 
 use tokio::{
     sync::{
-        oneshot, watch, Mutex, Notify, OnceCell, OwnedMutexGuard, OwnedRwLockWriteGuard,
-        OwnedSemaphorePermit, RwLock, RwLockReadGuard, Semaphore,
+        oneshot, watch, Mutex, Notify, OnceCell, OwnedMutexGuard, OwnedRwLockWriteGuard, RwLock,
+        Semaphore,
     },
     task::JoinHandle,
 };
-use uuid::Uuid;
 
 fn provider_approval_mode(mode: ConversationApprovalMode) -> ProviderApprovalMode {
     match mode {
@@ -2686,7 +2628,6 @@ fn awaits_uploaded_input(snapshot: Option<&SessionSnapshot>) -> bool {
     })
 }
 
-use ending::parking::ParkWhen;
 pub use publishing::artifact_changes::{ArtifactChatRow, ArtifactChatsPage};
 pub use publishing::library_places::{library_place, FoldersPage, LibraryChange, NewArtifact};
 pub use reading::activity::{Drain, GatewayActivity};

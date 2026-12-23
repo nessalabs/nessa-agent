@@ -5,7 +5,6 @@ use crate::desktop_runtime::{
     application::{retire, RetirementAudit, RetirementRecord},
     domain::{RetirementRequest, RunningRuntime},
 };
-use nessa_agent_ports::agent_execution::providers::CloseOutcome;
 use nessa_agent_ports::agent_execution::providers::SessionCloseRequest;
 use std::{future::Future, pin::Pin};
 use uuid::Uuid;

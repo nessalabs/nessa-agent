@@ -1,65 +1,41 @@
-use super::super::carried;
-use super::super::deleter;
-use super::super::deletion_actor;
-use super::super::due_again_after;
-use super::super::supervise;
-use super::super::supervised;
-use super::super::waiting_for;
-use super::super::AskFailure;
-use super::super::BackgroundTry;
-use super::super::ConfirmedClose;
-use super::super::ConversationCaller;
-use super::super::ConversationService;
-use super::super::DeletionsLeft;
-use super::super::Fence;
-use super::super::FenceFailure;
-use super::super::Inner;
-use super::super::RepositoryFailure;
-use super::super::StopBy;
-use super::super::DELETION_ATTEMPTS;
-use super::super::DELETION_RETRY_DELAY;
-use crate::application::environment::confirmed_despite;
-use crate::application::environment::AgentEnd;
+use super::super::{
+    carried, deleter, deletion_actor, due_again_after, supervise, supervised, waiting_for,
+    AskFailure, BackgroundTry, ConfirmedClose, ConversationCaller, ConversationService,
+    DeletionsLeft, Fence, FenceFailure, Inner, RepositoryFailure, StopBy, DELETION_ATTEMPTS,
+    DELETION_RETRY_DELAY,
+};
+use crate::application::environment::{confirmed_despite, AgentEnd};
 use crate::application::mcp_apps::McpAppInitiator;
 use crate::application::metadata_target::load_conversation;
 use crate::application::provider_sessions::ProviderSessionHandler;
-use crate::application::retries::DeletionRetries;
-use crate::application::retries::Waiting;
+use crate::application::retries::{DeletionRetries, Waiting};
 use crate::application::session_key::conversation_session;
-use crate::application::AttachmentRelease;
-use crate::application::AttachmentReleaseCause;
-use crate::application::ConversationDeletionAuditRecord;
-use crate::application::ConversationDeletionCause;
-use crate::application::ConversationError;
-use crate::application::ConversationOwnershipState;
-use crate::application::DeletionFailures;
-use crate::application::StopFailure;
-use crate::application::UnfinishedDeletions;
-use crate::domain::Conversation;
-use crate::domain::ConversationDeletion;
-use crate::domain::ProviderSessionErasure;
-use crate::domain::ProviderSessionLink;
+use crate::application::{
+    AttachmentRelease, AttachmentReleaseCause, ConversationDeletionAuditRecord,
+    ConversationDeletionCause, ConversationError, ConversationOwnershipState, DeletionFailures,
+    StopFailure, UnfinishedDeletions,
+};
+use crate::domain::{
+    Conversation, ConversationDeletion, ProviderSessionErasure, ProviderSessionLink,
+};
 use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::leases::LeaseEndCause;
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_agent_engine::agent_execution::agents::QueueRemoval;
 use nessa_agent_ports::agent_execution::agents::AgentError;
-use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
-use nessa_agent_ports::agent_execution::sessions::SessionStorageLease;
-use nessa_agent_ports::agent_execution::sessions::StorageError;
+use nessa_agent_ports::agent_execution::sessions::{
+    SessionSnapshot, SessionStorageLease, StorageError,
+};
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_conversation_core::ConversationId;
-use nessa_projection::IntoView;
 use nessa_session_view::fence_capture::FenceCapture;
 use std::future::Future;
 use std::mem;
 use std::panic::AssertUnwindSafe;
-use std::sync::Arc;
-use std::sync::Weak;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
-use tokio::sync::watch;
-use tokio::sync::OwnedSemaphorePermit;
+use tokio::sync::{watch, OwnedSemaphorePermit};
 
 /// An agent slot taken for one ask. Released on drop, however the ask ends,
 /// and its release wakes deletions waiting for a slot
@@ -268,7 +244,7 @@ impl ConversationService {
 
     /// Reconcile the deletion inventory. A refusal or a failed append is
     /// logged. The tombstone is unchanged, and the caller keeps its result.
-    pub(in crate::application::service) async fn record_inventory(&self) {
+    async fn record_inventory(&self) {
         let Some(capture) = self.inner.fence_capture.get() else {
             return;
         };
@@ -495,7 +471,7 @@ impl ConversationService {
     /// whoever holds it is carrying this deletion, and a finisher waiting its
     /// turn would put a whole attempt between that one and a person's delete
     /// queued behind it (`a_person_s_delete_is_never_queued_behind_a_background_try`).
-    pub(in crate::application::service) async fn finish_deletion_in_background(
+    async fn finish_deletion_in_background(
         &self,
         id: &ConversationId,
     ) -> Result<BackgroundTry, ConversationError> {
@@ -590,7 +566,7 @@ impl ConversationService {
         }
     }
 
-    pub(in crate::application::service) async fn finish_deletion_steps(
+    async fn finish_deletion_steps(
         &self,
         record: Conversation,
         deleted_by: &McpAppInitiator,
@@ -854,7 +830,7 @@ impl ConversationService {
     /// erased. `None` for a conversation whose history was never opened —
     /// there is nothing to erase, and asking creates nothing
     /// (`deleting_a_conversation_that_never_opened_creates_no_history_lock`).
-    pub(in crate::application::service) async fn erasure_lease(
+    async fn erasure_lease(
         &self,
         id: &ConversationId,
     ) -> Result<Option<Box<dyn SessionStorageLease>>, StorageError> {
@@ -904,7 +880,7 @@ impl ConversationService {
     /// not hold, is refused and nothing is kept from it
     /// (`a_history_that_names_another_session_is_refused_and_nothing_is_erased`).
     /// `lease` is `None` when the history was never opened: it named nothing.
-    pub(in crate::application::service) async fn read_provider_session(
+    async fn read_provider_session(
         &self,
         record: &Conversation,
         lease: Option<&dyn SessionStorageLease>,
@@ -933,7 +909,7 @@ impl ConversationService {
     /// Settle what becomes of the agent's own record of the provider session
     /// the tombstone read, if that is not settled yet, and keep it in the
     /// tombstone. A failure is kept in `failures` and leaves it unsettled.
-    pub(in crate::application::service) async fn settle_provider_session(
+    async fn settle_provider_session(
         &self,
         record: Conversation,
         failures: &mut DeletionFailures,
@@ -1074,9 +1050,7 @@ impl ConversationService {
 
     /// The deletion record a tombstone stands for, or `None` while what it
     /// says about the provider session is not settled.
-    pub(in crate::application::service) fn deletion_record(
-        record: &Conversation,
-    ) -> Option<ConversationDeletionAuditRecord> {
+    fn deletion_record(record: &Conversation) -> Option<ConversationDeletionAuditRecord> {
         let deletion = record.deletion()?;
         let provider_erasure = deletion.provider_erasure()?;
         let provider_session_id = match deletion.provider_session() {

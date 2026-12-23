@@ -1,13 +1,10 @@
-use super::super::ConversationService;
-use super::super::LiveConversation;
+use super::super::{ConversationService, LiveConversation};
 use crate::application::drive_tools::DriveTools;
 use crate::application::ConversationError;
-use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::executions::GrantInitiator;
 use nessa_agent_ports::agent_execution::agents::AttachmentPhase;
 use nessa_agent_ports::agent_execution::providers::ApprovalMode as ProviderApprovalMode;
 use nessa_conversation_core::ConversationId;
-use nessa_projection::IntoView;
 
 impl ConversationService {
     /// [`Self::submit`], written by `writer`. A message admitted while the

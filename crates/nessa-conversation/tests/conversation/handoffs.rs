@@ -2,7 +2,6 @@
 //! metadata store and record storage (issue #1080,
 //! `docs/design/conversation-handoffs.md`).
 use super::*;
-use crate::application::SwitchAuditPhase;
 use crate::application::{
     ConversationAgentSwitch, ConversationAgentSwitchState, FailureBackoff, HistoryGeneration,
     PlanToken, RequestedConversation, ScheduleActor, ScheduleSettlement, ScheduledMessageStore,
@@ -15,14 +14,11 @@ use crate::conversation_test_support::{
     TestClock, DELETION_BUDGETS,
 };
 use crate::infrastructure::{LocalConversationStore, LocalScheduledMessages};
-use nessa_agent_domain::agent_execution::prompts::PromptText;
-use nessa_agent_domain::agent_execution::prompts::UserMessage;
 use nessa_agent_domain::agent_execution::tools::{McpTool, ToolCallId};
 use nessa_agent_ports::agent_execution::agents::{UsageLimit, UsageLimitKind, UsageLimitProvider};
 use nessa_agent_ports::agent_execution::commands::{
     CreationFailure, CreationStorage, MutationOutcome,
 };
-use nessa_agent_ports::agent_execution::executions::ExecutionRequest;
 use nessa_agent_ports::agent_execution::providers::{
     ExecutionReport, ObservationFailure, ObservationFailureCause, ProviderExecutionReply,
     ProviderSessionState,

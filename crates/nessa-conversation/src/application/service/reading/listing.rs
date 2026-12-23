@@ -1,36 +1,20 @@
-use super::super::asked_of;
-use super::super::list_entries;
-use super::super::listed_ids;
-use super::super::question_entries;
-use super::super::ConversationCaller;
-use super::super::ConversationService;
-use super::super::LiveConversation;
-use super::super::LiveTurn;
-use super::super::ObservationPage;
-use super::super::MAX_LISTED_CONVERSATIONS;
-use crate::application::CatalogueHead;
-use crate::application::ConversationAccessPolicyEvaluator;
-use crate::application::ConversationError;
-use crate::application::ListedConversation;
-use crate::application::ObservationCursor;
-use crate::application::ObservedConversations;
-use crate::application::Reader;
-use futures_util::FutureExt;
-use nessa_agent_domain::agent_execution::executions::InvocationKind;
-use nessa_agent_domain::agent_execution::executions::InvocationStage;
+use super::super::{
+    asked_of, list_entries, listed_ids, question_entries, ConversationCaller, ConversationService,
+    LiveConversation, LiveTurn, ObservationPage, MAX_LISTED_CONVERSATIONS,
+};
+use crate::application::{
+    CatalogueHead, ConversationAccessPolicyEvaluator, ConversationError, ListedConversation,
+    ObservationCursor, ObservedConversations, Reader,
+};
+use nessa_agent_domain::agent_execution::executions::{InvocationKind, InvocationStage};
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
-use nessa_agent_ports::agent_execution::sessions::InvocationRecord;
-use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
-use nessa_auth::domain::Owner;
-use nessa_auth::domain::PrincipalId;
+use nessa_agent_ports::agent_execution::sessions::{InvocationRecord, SessionSnapshot};
+use nessa_auth::domain::{Owner, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_projection::IntoView;
-use nessa_session_view::view::ConversationList;
-use nessa_session_view::view::ConversationObservation;
-use nessa_session_view::view::ConversationObservationCursor;
-use nessa_session_view::view::ListedPlan;
-use std::collections::HashMap;
-use std::collections::HashSet;
+use nessa_session_view::view::{
+    ConversationList, ConversationObservation, ConversationObservationCursor, ListedPlan,
+};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {

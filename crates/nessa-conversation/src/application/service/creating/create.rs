@@ -1,35 +1,20 @@
 use super::super::ending::parking::ParkWhen;
-use super::super::moving::channels::AgentBrief;
-use super::super::moving::channels::AgentPlace;
-use super::super::supervised;
-use super::super::ConversationCaller;
-use super::super::ConversationService;
-use super::super::Halt;
-use super::super::LiveConversation;
-use super::super::RequestedAgent;
-use super::super::RequestedConversation;
-use super::super::Slot;
+use super::super::moving::channels::{AgentBrief, AgentPlace};
+use super::super::{
+    supervised, ConversationCaller, ConversationService, Halt, LiveConversation, RequestedAgent,
+    RequestedConversation, Slot,
+};
 use crate::application::environment::AgentEnd;
-use crate::application::mcp_apps::McpAppError;
-use crate::application::mcp_apps::McpAppInitiator;
-use crate::application::metadata_target::load_conversation;
-use crate::application::metadata_target::validate_target;
-use crate::application::ConversationError;
-use crate::application::ConversationOwnershipState;
-use crate::application::StopFailure;
-use crate::domain::Conversation;
-use crate::domain::Creation;
-use futures_util::FutureExt;
+use crate::application::mcp_apps::{McpAppError, McpAppInitiator};
+use crate::application::metadata_target::{load_conversation, validate_target};
+use crate::application::{ConversationError, StopFailure};
+use crate::domain::{Conversation, Creation};
 use nessa_agent_domain::agent_execution::leases::LeaseEndCause;
-use nessa_agent_engine::agent_execution::agents::Agent;
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_auth::domain::Owner;
 use nessa_conversation_core::ConversationId;
-use nessa_projection::IntoView;
-use nessa_session_view::domain::ConversationApprovalMode;
-use nessa_session_view::domain::ConversationModelId;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 /// One creation's place among the live conversations, held from its capacity

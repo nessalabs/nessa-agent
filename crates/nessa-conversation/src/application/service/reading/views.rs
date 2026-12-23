@@ -1,33 +1,22 @@
-use super::super::agent_question_entries;
-use super::super::agent_review_entries;
-use super::super::lifecycle_view;
 use super::super::records::SelectionHeld;
-use super::super::ConversationCaller;
-use super::super::ConversationService;
-use super::super::LiveConversation;
-use super::super::ReadOpening;
-use super::super::Slot;
+use super::super::{
+    agent_question_entries, agent_review_entries, lifecycle_view, ConversationCaller,
+    ConversationService, LiveConversation, ReadOpening, Slot,
+};
 use crate::application::metadata_target::load_conversation;
 use crate::application::ConversationError;
 use crate::domain::Conversation;
-use futures_util::FutureExt;
-use nessa_agent_engine::agent_execution::agents::Agent;
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_conversation_core::ConversationId;
-use nessa_projection::bound_view;
-use nessa_projection::earlier_turns;
-use nessa_projection::CommittedCursor;
-use nessa_projection::IntoView;
+use nessa_projection::{bound_view, earlier_turns, CommittedCursor, IntoView};
 use nessa_session_view::domain::ConversationSummary;
-use nessa_session_view::view::ConversationBound;
-use nessa_session_view::view::ConversationCapabilities;
-use nessa_session_view::view::ConversationEarlier;
-use nessa_session_view::view::ConversationSelectionView;
-use nessa_session_view::view::ConversationView;
+use nessa_session_view::view::{
+    ConversationBound, ConversationCapabilities, ConversationEarlier, ConversationSelectionView,
+    ConversationView,
+};
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use tokio::sync::watch;
 
 impl ConversationService {
     /// Read a bounded current replacement projection; never replay provider input to reconstruct it.
@@ -103,7 +92,7 @@ impl ConversationService {
         Ok((view, cursor))
     }
 
-    pub(in crate::application::service) async fn read_at_without_setup(
+    async fn read_at_without_setup(
         &self,
         id: ConversationId,
         caller: ConversationCaller,
@@ -352,7 +341,7 @@ impl ConversationService {
         Ok((view, cursor))
     }
 
-    pub(in crate::application::service) async fn project_unopened(
+    async fn project_unopened(
         &self,
         record: &Conversation,
     ) -> Result<(ConversationView, Option<CommittedCursor>), ConversationError> {

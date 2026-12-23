@@ -410,7 +410,7 @@ was.
 `mcp.sendMessage` puts an app's text into its conversation as the person's
 turn, written by the app; `mcp.updateModelContext` holds what a mount gives
 the model until a message carries it. Both run in the conversation service
-(`service/tools/app_calls.rs`, with the submission path in `service.rs`), and what
+(`service/tools/app_calls.rs`, with the submission path in `service/sending/submit.rs`), and what
 a conversation's apps hold is `app_reviews.rs`'s, under its one lock. The
 wire contract is [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls).
 

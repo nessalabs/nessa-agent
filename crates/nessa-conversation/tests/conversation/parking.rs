@@ -4,7 +4,6 @@
 //! (`park_idle`) so each test decides when one looks, and the service's clock
 //! is moved by hand so each test decides how long the agent sat idle.
 use super::*;
-use crate::application::service::ending::parking::ParkWhen;
 use crate::application::session_key::conversation_session;
 use crate::application::SubmittedMessage;
 use crate::conversation_test_support::{
@@ -19,7 +18,6 @@ use nessa_agent_ports::agent_execution::sessions::{
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_session_store::InMemoryStorage;
-use nessa_session_view::view::ConversationView;
 use nessa_session_view::view::SubmissionReceipt;
 use nessa_session_view::view::{
     ConversationLeaseCause, ConversationLeaseState, ConversationMessageStatus,

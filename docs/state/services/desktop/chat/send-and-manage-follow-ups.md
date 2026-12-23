@@ -11,6 +11,8 @@ sources:
   - "src/conversation/ui/conversation-queue.tsx"
   - "src/conversation/adapters/store/slice.ts"
   - "crates/nessa-conversation/src/application/service.rs"
+  - "crates/nessa-conversation/src/application/service/sending/submit.rs"
+  - "crates/nessa-conversation/src/application/service/reading/summaries.rs"
   - "crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs"
   - "crates/nessa-agent-engine/src/agent_execution/agents/coordination.rs"
   - "crates/nessa-agent-ports/src/agent_execution/providers/steering.rs"

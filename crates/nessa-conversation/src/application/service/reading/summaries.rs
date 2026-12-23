@@ -1,20 +1,12 @@
-use super::super::supervised;
-use super::super::ConversationCaller;
-use super::super::ConversationService;
+use super::super::{supervised, ConversationCaller, ConversationService};
 use crate::application::metadata_target::load_conversation;
 use crate::application::ConversationError;
-use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_agent_domain::agent_execution::prompts::LinkedFile;
-use nessa_agent_domain::agent_execution::prompts::UserMessage;
+use nessa_agent_domain::agent_execution::prompts::{LinkedFile, UserMessage};
 use nessa_agent_engine::agent_execution::agents::QueueReorder;
 use nessa_conversation_core::ConversationId;
-use nessa_projection::IntoView;
-use nessa_session_view::domain::ConversationSummary;
-use nessa_session_view::domain::ConversationTitle;
-use nessa_session_view::view::ConversationReorderOutcome;
-use nessa_session_view::view::DecisionActor;
-use nessa_session_view::view::Settlement;
+use nessa_session_view::domain::{ConversationSummary, ConversationTitle};
+use nessa_session_view::view::{ConversationReorderOutcome, DecisionActor, Settlement};
 use tokio::sync::OwnedMutexGuard;
 
 impl ConversationService {
@@ -100,7 +92,7 @@ impl ConversationService {
             .await;
     }
 
-    pub(in crate::application::service) async fn change_summary_with_settler(
+    async fn change_summary_with_settler(
         &self,
         id: &ConversationId,
         writes: Option<OwnedMutexGuard<()>>,

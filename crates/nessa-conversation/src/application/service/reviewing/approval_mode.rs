@@ -1,23 +1,19 @@
-use super::super::contain_mode_terminal;
-use super::super::pending_for;
-use super::super::provider_approval_mode;
 use super::super::records::SelectionHeld;
-use super::super::supervised;
-use super::super::ConversationCaller;
-use super::super::ConversationService;
+use super::super::{
+    contain_mode_terminal, pending_for, provider_approval_mode, supervised, ConversationCaller,
+    ConversationService,
+};
 use crate::application::metadata_target::load_conversation;
-use crate::application::ConversationError;
-use crate::application::ConversationModeApplication;
-use crate::application::ConversationModeAuditPhase;
-use crate::application::ConversationModeRequest;
-use crate::application::ConversationModeRequestState;
-use futures_util::FutureExt;
+use crate::application::{
+    ConversationError, ConversationModeApplication, ConversationModeAuditPhase,
+    ConversationModeRequest, ConversationModeRequestState,
+};
 use nessa_agent_ports::agent_execution::agents::AttachmentPhase;
-use nessa_agent_ports::agent_execution::providers::ProviderOperationStage;
-use nessa_agent_ports::agent_execution::providers::SessionConfigurationKind;
+use nessa_agent_ports::agent_execution::providers::{
+    ProviderOperationStage, SessionConfigurationKind,
+};
 use nessa_agent_ports::agent_execution::sessions::CommittedSession;
 use nessa_conversation_core::ConversationId;
-use nessa_projection::IntoView;
 use nessa_session_view::domain::ConversationApprovalMode;
 
 impl ConversationService {

@@ -3,10 +3,8 @@
 //! its history goes, and a repeat finishes whatever did not.
 use super::*;
 use crate::application::provider_sessions::ProviderSessionHandler;
-use crate::application::session_key::conversation_session;
 use crate::application::AttachmentRelease;
 use crate::application::ConversationDeletionAuditRecord;
-use crate::application::ConversationModeApplication;
 use crate::application::ConversationOwnershipState;
 use crate::application::SubmittedMessage;
 use crate::application::{

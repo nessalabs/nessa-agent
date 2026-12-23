@@ -19,7 +19,6 @@ use nessa_agent_ports::agent_execution::sessions::{CurrentLease, LeaseRecord};
 use nessa_conversation_core::selection::Cause;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_session_view::domain::ConversationModelId;
-use nessa_session_view::view::ConversationView;
 use std::sync::Mutex as StdMutex;
 use uuid::Uuid;
 

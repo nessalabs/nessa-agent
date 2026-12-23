@@ -1,39 +1,23 @@
-use super::super::supervised;
-use super::super::ConversationCaller;
-use super::super::ConversationService;
-use super::super::LiveConversation;
-use super::super::QuestionChoiceInput;
-use crate::application::app_reviews::ReviewAnswer;
-use crate::application::app_reviews::ReviewAnswerer;
-use crate::application::AskedOf;
-use crate::application::ConversationError;
-use futures_util::FutureExt;
-use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_agent_domain::agent_execution::executions::Initiation;
-use nessa_agent_domain::agent_execution::executions::Initiator;
-use nessa_agent_domain::agent_execution::permissions::CustomPermissionCancellationReason;
-use nessa_agent_domain::agent_execution::permissions::PermissionCancellationReason;
-use nessa_agent_domain::agent_execution::permissions::PermissionId;
-use nessa_agent_domain::agent_execution::permissions::PermissionOptionId;
-use nessa_agent_domain::agent_execution::questions::QuestionChoice;
-use nessa_agent_domain::agent_execution::questions::QuestionId;
+use super::super::{
+    supervised, ConversationCaller, ConversationService, LiveConversation, QuestionChoiceInput,
+};
+use crate::application::app_reviews::{ReviewAnswer, ReviewAnswerer};
+use crate::application::{AskedOf, ConversationError};
+use nessa_agent_domain::agent_execution::executions::{ExecutionId, Initiation, Initiator};
+use nessa_agent_domain::agent_execution::permissions::{
+    CustomPermissionCancellationReason, PermissionCancellationReason, PermissionId,
+    PermissionOptionId,
+};
+use nessa_agent_domain::agent_execution::questions::{QuestionChoice, QuestionId};
 use nessa_agent_ports::agent_execution::agents::AgentError;
-use nessa_agent_ports::agent_execution::permissions::is_remember_option;
-use nessa_agent_ports::agent_execution::permissions::ActionContext;
-use nessa_agent_ports::agent_execution::permissions::ApprovalAttribution;
-use nessa_agent_ports::agent_execution::permissions::ApprovalBasis;
-use nessa_agent_ports::agent_execution::permissions::PermissionAnswer;
-use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
-use nessa_agent_ports::agent_execution::permissions::PermissionCancellationRequest;
-use nessa_agent_ports::agent_execution::permissions::QuestionAnswer;
-use nessa_auth::domain::Owner;
+use nessa_agent_ports::agent_execution::permissions::{
+    is_remember_option, ActionContext, ApprovalAttribution, ApprovalBasis, PermissionAnswer,
+    PermissionCaller, PermissionCancellationRequest, QuestionAnswer,
+};
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
-use nessa_projection::agent_question;
-use nessa_projection::agent_review;
-use nessa_projection::IntoView;
-use nessa_session_view::view::ConversationPermission;
-use nessa_session_view::view::ConversationQuestion;
+use nessa_projection::{agent_question, agent_review};
+use nessa_session_view::view::{ConversationPermission, ConversationQuestion};
 
 async fn answer_asked(
     id: &ConversationId,

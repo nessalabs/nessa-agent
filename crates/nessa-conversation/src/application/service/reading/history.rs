@@ -1,17 +1,12 @@
-use super::super::ConversationService;
-use super::super::COMMITTED_HISTORY_READS;
+use super::super::{ConversationService, COMMITTED_HISTORY_READS};
 use crate::application::session_key::conversation_session;
 use crate::application::ConversationError;
-use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_agent_ports::agent_execution::sessions::CommittedCompleteness;
-use nessa_agent_ports::agent_execution::sessions::CommittedFreshness;
-use nessa_agent_ports::agent_execution::sessions::CommittedSession;
-use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
-use nessa_agent_ports::agent_execution::sessions::StorageError;
+use nessa_agent_ports::agent_execution::sessions::{
+    CommittedCompleteness, CommittedFreshness, CommittedSession, SessionSnapshot, StorageError,
+};
 use nessa_conversation_core::ConversationId;
-use nessa_projection::IntoView;
-use nessa_projection::Projection;
+use nessa_projection::{IntoView, Projection};
 use nessa_session_view::view::ConversationCapabilities;
 
 impl ConversationService {

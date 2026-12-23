@@ -8,6 +8,8 @@ sourceRevision: "aa91831b5331d3461969f6a7be723a6d3325f29b"
 parent: "sdk-runtime"
 sources:
   - "crates/nessa-conversation/src/application/service.rs"
+  - "crates/nessa-conversation/src/application/service/creating/create.rs"
+  - "crates/nessa-conversation/src/application/service/creating/open.rs"
   - "crates/nessa-server/src/composition/current_agent.rs"
   - "crates/nessa-server/src/composition/host_adapter.rs"
   - "crates/nessa-agent-engine/src/agent_execution/agents/agent.rs"

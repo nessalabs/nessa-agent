@@ -3,7 +3,6 @@
 //! docs/design/conversation-admission.md.
 use super::*;
 use crate::application::lease_tests::{FailingRecords, RecordsLease};
-use crate::application::AttachmentRelease;
 use crate::application::{AttachmentReleaseCause, SubmittedMessage};
 use crate::conversation_test_support::{
     mode_agents, AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit,

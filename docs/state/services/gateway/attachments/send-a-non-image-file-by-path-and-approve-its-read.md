@@ -12,6 +12,7 @@ sources:
     sage.rs"
   - "packages/nessa-client/src/presentation/conversation-api.ts"
   - "crates/nessa-conversation/src/application/service.rs"
+  - "crates/nessa-conversation/src/application/service/sending/submit.rs"
   - "crates/nessa-conversation-stores/src/infrastructure/file_link_audit.rs"
   - "crates/nessa-acp/src/executions/prompt_content.rs"
   - "crates/nessa-conversation/tests/conversation/linked_files.rs"

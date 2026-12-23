@@ -1,25 +1,16 @@
-use super::super::pending_for;
-use super::super::ConversationCaller;
-use super::super::ConversationService;
-use super::super::Slot;
-use crate::application::environment::confirmed_despite;
-use crate::application::environment::AgentEnd;
+use super::super::{pending_for, ConversationCaller, ConversationService, Slot};
+use crate::application::environment::{confirmed_despite, AgentEnd};
 use crate::application::mcp_apps::McpAppInitiator;
 use crate::application::metadata_target::load_conversation;
-use crate::application::ConversationError;
-use crate::application::StopFailure;
-use futures_util::FutureExt;
+use crate::application::{ConversationError, StopFailure};
 use nessa_agent_domain::agent_execution::leases::LeaseEndCause;
-use nessa_agent_engine::agent_execution::agents::Agent;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_conversation_core::ConversationId;
-use nessa_projection::CommittedCursor;
-use nessa_projection::IntoView;
-use nessa_projection::Projection;
-use nessa_session_view::view::ConversationApprovalModeChangeStatus;
-use nessa_session_view::view::ConversationApprovalModeChangeView;
-use nessa_session_view::view::ConversationCapabilities;
-use nessa_session_view::view::ConversationView;
+use nessa_projection::{CommittedCursor, IntoView, Projection};
+use nessa_session_view::view::{
+    ConversationApprovalModeChangeStatus, ConversationApprovalModeChangeView,
+    ConversationCapabilities, ConversationView,
+};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -123,7 +114,7 @@ impl ConversationService {
         self.read_pending_mode_change(id, caller).await
     }
 
-    pub(in crate::application::service) async fn read_pending_mode_change(
+    async fn read_pending_mode_change(
         &self,
         id: &ConversationId,
         caller: &ConversationCaller,

@@ -1,83 +1,48 @@
-use super::super::carried;
 use super::super::moving::channels::AgentBrief;
-use super::super::offers_notes;
-use super::super::provider_approval_mode;
 use super::super::records::SelectionHeld;
-use super::super::settler_principal_for;
-use super::super::Carried;
-use super::super::ConversationCaller;
-use super::super::ConversationService;
-use super::super::Halt;
-use super::super::LiveConversation;
-use super::super::Reach;
-use super::super::Reopen;
-use super::super::SpanHandOff;
-use super::super::SubmissionMode;
-use super::super::SubmitFailure;
-use super::super::Unadmitted;
-use super::super::Writer;
+use super::super::{
+    offers_notes, provider_approval_mode, settler_principal_for, Carried, ConversationCaller,
+    ConversationService, Halt, LiveConversation, Reach, Reopen, SpanHandOff, SubmissionMode,
+    SubmitFailure, Unadmitted, Writer,
+};
 use super::mutation::SubmissionPermit;
 use crate::application::mcp_apps::McpAppError;
 use crate::application::metadata_target::load_conversation;
-use crate::application::retries::Waiting;
-use crate::application::AnswerAttempt;
-use crate::application::ConversationError;
-use crate::application::ConversationFileLinkAuditRecord;
-use crate::application::ConversationFileLinkCause;
-use crate::application::ConversationFileLinkState;
-use crate::application::ConversationTurnOriginAuditRecord;
-use crate::application::RevisionHold;
-use crate::application::ShareGrants;
-use crate::application::SubmittedMessage;
+use crate::application::{
+    AnswerAttempt, ConversationError, ConversationFileLinkAuditRecord, ConversationFileLinkCause,
+    ConversationFileLinkState, ConversationTurnOriginAuditRecord, RevisionHold, ShareGrants,
+    SubmittedMessage,
+};
 use futures_util::FutureExt;
-use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
-use nessa_agent_domain::agent_execution::executions::Initiation;
-use nessa_agent_domain::agent_execution::executions::Initiator;
-use nessa_agent_domain::agent_execution::executions::MessageKind;
-use nessa_agent_domain::agent_execution::prompts::ArtifactAsk;
-use nessa_agent_domain::agent_execution::prompts::ImageReference;
-use nessa_agent_domain::agent_execution::prompts::LinkedFile;
-use nessa_agent_domain::agent_execution::prompts::PromptText;
-use nessa_agent_domain::agent_execution::prompts::UploadedFileReference;
-use nessa_agent_domain::agent_execution::prompts::UserMessage;
-use nessa_agent_domain::common::value_objects::ImageMediaType;
-use nessa_agent_domain::common::value_objects::Sha256Digest;
-use nessa_agent_engine::agent_execution::agents::AdmissionEvidence;
-use nessa_agent_engine::agent_execution::agents::AdmissionEvidenceFailure;
-use nessa_agent_engine::agent_execution::agents::Agent;
-use nessa_agent_engine::agent_execution::agents::QueueAdmission;
-use nessa_agent_engine::agent_execution::agents::SteeringDelivery;
-use nessa_agent_engine::agent_execution::agents::SteeringEvidence;
+use nessa_agent_domain::agent_execution::executions::{
+    ExecutionId, ExecutionOutcome, Initiation, Initiator, MessageKind,
+};
+use nessa_agent_domain::agent_execution::prompts::{
+    ArtifactAsk, ImageReference, LinkedFile, PromptText, UploadedFileReference, UserMessage,
+};
+use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
+use nessa_agent_engine::agent_execution::agents::{
+    AdmissionEvidence, AdmissionEvidenceFailure, QueueAdmission, SteeringDelivery, SteeringEvidence,
+};
 use nessa_agent_engine::agent_execution::executions::Submitter;
-use nessa_agent_ports::agent_execution::agents::AgentError;
-use nessa_agent_ports::agent_execution::agents::AttachmentFailureCode;
-use nessa_agent_ports::agent_execution::agents::AttachmentPhase;
+use nessa_agent_ports::agent_execution::agents::{
+    AgentError, AttachmentFailureCode, AttachmentPhase,
+};
 use nessa_agent_ports::agent_execution::commands::MutationPlan;
-use nessa_agent_ports::agent_execution::executions::AdmissionNotice;
-use nessa_agent_ports::agent_execution::executions::AfterSaveCheck;
-use nessa_agent_ports::agent_execution::executions::AfterSaveRefusal;
-use nessa_agent_ports::agent_execution::executions::ExecutionRequest;
-use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
+use nessa_agent_ports::agent_execution::executions::{
+    AdmissionNotice, AfterSaveCheck, AfterSaveRefusal, ExecutionRequest, ExecutionUpdate,
+};
 use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
-use nessa_auth::domain::Owner;
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
-use nessa_projection::clipped;
-use nessa_projection::IntoView;
-use nessa_projection::MAX_TEXT;
+use nessa_projection::{clipped, MAX_TEXT};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::nudge;
-use nessa_session_view::view::ConversationDisposition;
-use nessa_session_view::view::SubmissionReceipt;
+use nessa_session_view::view::{ConversationDisposition, SubmissionReceipt};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::sync::Weak;
-use std::time::Duration;
-use tokio::sync::Mutex;
 use tokio::sync::OwnedMutexGuard;
 
 enum SubmissionDelivery {
@@ -514,7 +479,7 @@ impl ConversationService {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(in crate::application::service) fn submission_future_permitted(
+    fn submission_future_permitted(
         &self,
         id: ConversationId,
         caller: ConversationCaller,

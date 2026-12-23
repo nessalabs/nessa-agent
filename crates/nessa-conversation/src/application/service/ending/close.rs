@@ -1,43 +1,25 @@
-use super::super::awaits_uploaded_input;
-use super::super::initiator_of;
-use super::super::let_go;
-use super::super::supervised;
-use super::super::ConfirmedClose;
-use super::super::ConversationCaller;
-use super::super::ConversationService;
-use super::super::LiveConversation;
-use super::super::Reopen;
-use super::super::Slot;
-use super::super::StopBy;
-use super::super::Submissions;
-use super::super::RETIRING_AT_ONCE;
-use crate::application::environment::confirmed_despite;
-use crate::application::environment::AgentEnd;
+use super::super::{
+    awaits_uploaded_input, initiator_of, let_go, supervised, ConfirmedClose, ConversationCaller,
+    ConversationService, LiveConversation, Reopen, Slot, StopBy, Submissions, RETIRING_AT_ONCE,
+};
+use crate::application::environment::{confirmed_despite, AgentEnd};
 use crate::application::mcp_apps::McpAppInitiator;
 use crate::application::metadata_target::load_conversation;
 use crate::application::session_key::conversation_session;
-use crate::application::AttachmentRelease;
-use crate::application::AttachmentReleaseCause;
-use crate::application::ConversationError;
-use crate::application::StopFailure;
+use crate::application::{
+    AttachmentRelease, AttachmentReleaseCause, ConversationError, StopFailure,
+};
 use futures_util::future::join_all;
-use futures_util::FutureExt;
-use nessa_agent_domain::agent_execution::leases::LeaseCleanup;
-use nessa_agent_domain::agent_execution::leases::LeaseEndCause;
-use nessa_agent_engine::agent_execution::agents::Agent;
+use nessa_agent_domain::agent_execution::leases::{LeaseCleanup, LeaseEndCause};
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::providers::CloseOutcome;
 use nessa_agent_ports::agent_execution::sessions::StorageError;
 use nessa_conversation_core::ConversationId;
-use nessa_projection::IntoView;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::sync::Weak;
 use std::time::Duration;
-use tokio::sync::oneshot;
-use tokio::sync::OwnedMutexGuard;
-use tokio::sync::Semaphore;
+use tokio::sync::{oneshot, OwnedMutexGuard};
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
@@ -435,7 +417,7 @@ impl ConversationService {
     /// A release that fails after the caller has gone is logged with its
     /// error: the attempt was made, and the failure is not discarded
     /// (`a_pending_mode_close_past_its_budget_still_asks_to_let_the_uploads_go_when_that_fails`).
-    pub(in crate::application::service) async fn finish_pending_close(
+    async fn finish_pending_close(
         &self,
         id: &ConversationId,
         slot: Arc<Slot>,
@@ -515,7 +497,7 @@ impl ConversationService {
     /// Let go of the uploads `caller` closed `id` to hold. One release, used
     /// by the caller when the close finishes within its budget and by the
     /// carry-on when it confirms later.
-    pub(in crate::application::service) async fn release_closed_uploads(
+    async fn release_closed_uploads(
         &self,
         id: &ConversationId,
         caller: &ConversationCaller,
@@ -540,10 +522,7 @@ impl ConversationService {
     /// carries on until the close is confirmed
     /// (`a_stop_that_runs_past_its_budget_carries_on_and_lets_the_agent_go`).
     /// A panic, or the runtime ending the task, is cleanup unconfirmed.
-    pub(in crate::application::service) async fn join_stop(
-        &self,
-        stop: JoinHandle<Result<(), AgentError>>,
-    ) -> Result<(), StopFailure> {
+    async fn join_stop(&self, stop: JoinHandle<Result<(), AgentError>>) -> Result<(), StopFailure> {
         match nessa_timer::clock::timeout(self.inner.deletion_budgets.stop, stop).await {
             Ok(Ok(stopped)) => stopped.map_err(StopFailure::Failed),
             Ok(Err(_ended)) => Err(StopFailure::Failed(AgentError::CleanupUncertain)),
@@ -554,7 +533,7 @@ impl ConversationService {
     // The registered lifetime owner must retain the same Agent/SessionManager
     // across failed evidence writes. Only deletion's explicit erasure handoff
     // consumes unsaved history; ordinary unowned release keeps its contract.
-    pub(in crate::application::service) fn close_releases_owner(
+    fn close_releases_owner(
         &self,
         id: &ConversationId,
         closed: &Result<(), AgentError>,

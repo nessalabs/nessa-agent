@@ -1,57 +1,36 @@
-use super::super::carried;
-use super::super::lifecycle_view;
-use super::super::provider_approval_mode;
-use super::super::report_opening_failure;
-use super::super::AttachmentOwner;
-use super::super::ConversationService;
-use super::super::LiveConversation;
-use super::super::ModelBudget;
-use super::super::OpenPreparation;
-use super::super::OpeningFailure;
-use super::super::Slot;
+use super::super::{
+    lifecycle_view, provider_approval_mode, report_opening_failure, AttachmentOwner,
+    ConversationService, LiveConversation, ModelBudget, OpenPreparation, OpeningFailure, Slot,
+};
 use crate::application::background_tasks::BackgroundTarget;
-use crate::application::drive_tools::checked_source;
-use crate::application::drive_tools::AdmittedPolicies;
-use crate::application::drive_tools::DriveToolHook;
-use crate::application::environment::issue;
-use crate::application::environment::open_lease;
-use crate::application::environment::AgentEnd;
-use crate::application::environment::LeaseIssueError;
-use crate::application::environment::LeaseRequest;
-use crate::application::environment::LiveLease;
+use crate::application::drive_tools::{checked_source, AdmittedPolicies, DriveToolHook};
+use crate::application::environment::{
+    issue, open_lease, AgentEnd, LeaseIssueError, LeaseRequest, LiveLease,
+};
 use crate::application::mcp_apps::McpAppInitiator;
 use crate::application::metadata_target::load_conversation;
 use crate::application::session_key::conversation_session;
-use crate::application::ConversationError;
-use crate::application::SwitchAuditPhase;
+use crate::application::{ConversationError, SwitchAuditPhase};
 use futures_util::FutureExt;
-use nessa_agent_domain::agent_execution::leases::AgentWork;
-use nessa_agent_domain::agent_execution::leases::EnvironmentRef;
-use nessa_agent_domain::agent_execution::leases::LeaseEndCause;
-use nessa_agent_domain::agent_execution::leases::SandboxProfile;
-use nessa_agent_engine::agent_execution::agents::Agent;
-use nessa_agent_engine::agent_execution::agents::AttachmentRequest;
-use nessa_agent_engine::agent_execution::sessions::LeaseCommit;
-use nessa_agent_engine::agent_execution::sessions::SessionManager;
-use nessa_agent_ports::agent_execution::agents::AgentError;
-use nessa_agent_ports::agent_execution::agents::AttachmentPhase;
-use nessa_agent_ports::agent_execution::agents::OwnedLifetime;
+use nessa_agent_domain::agent_execution::leases::{
+    AgentWork, EnvironmentRef, LeaseEndCause, SandboxProfile,
+};
+use nessa_agent_engine::agent_execution::agents::{Agent, AttachmentRequest};
+use nessa_agent_engine::agent_execution::sessions::{LeaseCommit, SessionManager};
+use nessa_agent_ports::agent_execution::agents::{AgentError, AttachmentPhase, OwnedLifetime};
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::providers::OperationCapabilities;
 use nessa_conversation_core::ConversationId;
-use nessa_projection::IntoView;
-use nessa_projection::Projection;
-use nessa_session_view::view::ConversationCapabilities;
-use nessa_session_view::view::ConversationRuntime;
-use nessa_session_view::view::ConversationSelectionView;
+use nessa_projection::{IntoView, Projection};
+use nessa_session_view::view::{
+    ConversationCapabilities, ConversationRuntime, ConversationSelectionView,
+};
 use nessa_types::agents::AgentId;
 use std::collections::HashSet;
 use std::mem;
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
-use std::sync::OnceLock;
-use std::sync::Weak;
+use std::sync::{Arc, OnceLock};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
@@ -627,7 +606,7 @@ impl ConversationService {
     /// stopped once the slot is let go, stopping, or holds another opening;
     /// `ends` also resolves when the lease ends, so this never outlives the
     /// opening.
-    pub(in crate::application::service) fn stop_when_environment_ends(
+    fn stop_when_environment_ends(
         &self,
         id: ConversationId,
         slot: std::sync::Weak<Slot>,
