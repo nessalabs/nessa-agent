@@ -1,9 +1,5 @@
 use super::socket::{failure, failure_with_details, success, LaunchSourceCaller};
 use super::state::ProductRouteState;
-use crate::agents::application::{
-    pin_executable, CommandInitiator, EnablementCommand, EnablementRefusal, ExecutablePin,
-    LaunchSourceChange, LaunchSourceSetting, PinRefusal, PinStoreFailure, RecheckRefusal,
-};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_machines::{
     limits::MAX_RUNTIME_REQUEST_ID_BYTES,
@@ -15,6 +11,10 @@ use nessa_contract_machines::{
         AgentsSetEnabledParams, AgentsSetEnabledResult, AgentsSetExecutablePathParams,
         AgentsSetExecutablePathResult,
     },
+};
+use nessa_gateway_machines::agents::application::{
+    pin_executable, CommandInitiator, EnablementCommand, EnablementRefusal, ExecutablePin,
+    LaunchSourceChange, LaunchSourceSetting, PinRefusal, PinStoreFailure, RecheckRefusal,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::agents::runtimes::{self, InvalidReason, RuntimeState};

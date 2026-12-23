@@ -6,10 +6,32 @@ rust-version = "1.89"
 publish = false
 description = "The gateway's handlers for the machines and agent programs a gateway uses"
 
+[features]
+test-support = []
+
 [dependencies]
 nessa-product-values = { path = "../nessa-product-values" }
-nessa-agent-engine = { path = "../nessa-agent-engine" }
+nessa-agent-credentials = { path = "../nessa-agent-credentials" }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-agent-launch = { path = "../nessa-agent-launch" }
+nessa-catalog = { path = "../nessa-catalog" }
+nessa-compute = { path = "../nessa-compute" }
+nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
+nessa-login-shell = { path = "../nessa-login-shell" }
+nessa-processes = { path = "../nessa-processes" }
+nessa-types = { path = "../nessa-types" }
+nessa-conversation = { path = "../nessa-conversation" }
+nessa-vault = { path = "../nessa-vault" }
+async-trait = "0.1"
+getrandom = "0.3"
+sha2 = "0.10"
+tempfile = "3"
+zeroize = "=1.9.0"
+cedar-policy = { version = "=4.12.0", default-features = false }
+hex = "0.4"
+toml_edit = { version = "=0.25.13", default-features = false, features = ["parse", "display"] }
+nessa-agent-engine = { path = "../nessa-agent-engine" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-protocol = { path = "../nessa-protocol" }
@@ -24,34 +46,34 @@ tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(unix)'.dependencies]
-nessa-conversation = { path = "../nessa-conversation" }
 nessa-host-release = { path = "../nessa-host-release" }
-nessa-vault = { path = "../nessa-vault" }
-async-trait = "0.1"
 base64 = "0.22"
 futures-util = "0.3"
-getrandom = "0.3"
 libc = "0.2"
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "http2", "json", "rustls-no-provider", "stream"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-sha2 = "0.10"
-tempfile = "3"
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
 url = "2"
 workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9968e07bf6b168fcdd3fedee890e09057821f0", features = ["agent37"] }
-zeroize = "=1.9.0"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nessa-keychain = { path = "../nessa-keychain" }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+security-framework = "3.7"
 
 [dev-dependencies]
-nessa-types = { path = "../nessa-types" }
+nessa-acp = { path = "../nessa-acp" }
+nessa-compute = { path = "../nessa-compute", features = ["contract-tests"] }
+nessa-policy-table = { path = "../nessa-policy-table" }
+regex = "1"
 nessa-session-view = { path = "../nessa-session-view" }
-nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 nessa-session-store = { path = "../nessa-session-store" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 axum = { version = "0.8", features = ["ws"] }
-tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 

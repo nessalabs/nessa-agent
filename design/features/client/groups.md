@@ -121,7 +121,7 @@ Sources:
   it is rebuilt in the same step.
 - [x] `files` (piece D) What travels as bytes, at `client.files`.
 - [ ] `screens` (piece D) Our own screens move, and the class goes. Moved:
-  shares, devices.
+  shares, devices, and sending and reading back the files of a chat.
 
 ## Verification
 

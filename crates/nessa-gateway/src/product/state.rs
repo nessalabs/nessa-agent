@@ -1,8 +1,6 @@
 use super::admission::Admission;
 use super::operational_limits::OperationalLimits;
 use super::turn_timing::TurnTimings;
-use crate::agents::application::{AgentProbe, AgentReadinessCache};
-use crate::agents::infrastructure::NativeHooksPreferences;
 use crate::attachments::http::UploadRoute;
 use crate::conversation::application::{
     CatalogueReadSource, ConversationAccessPolicyEvaluator, ConversationMetadataReader,
@@ -36,6 +34,8 @@ use nessa_auth::{
 use nessa_contract_machines::shapes::AgentsListResult;
 use nessa_device_pairing::application::NativeLinking;
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
+use nessa_gateway_machines::agents::application::{AgentProbe, AgentReadinessCache};
+use nessa_gateway_machines::agents::infrastructure::NativeHooksPreferences;
 use nessa_mcp_authorization::application::team_owner::TeamConnectorOwner;
 use nessa_mcp_authorization::infrastructure::central_callback::ConsentCallbackHost;
 use nessa_peer_gateways::infrastructure::PeerCommands;
@@ -201,16 +201,17 @@ pub struct ReadRoutes {
 
 #[derive(Clone, Default)]
 pub struct AgentRoutes {
-    pub runtimes: crate::agents::application::SharedHostRuntimes,
-    pub rechecks: Arc<crate::agents::application::RecheckCommands>,
-    pub gateway_catalog: crate::agents::application::GatewayCatalog,
+    pub runtimes: nessa_gateway_machines::agents::application::SharedHostRuntimes,
+    pub rechecks: Arc<nessa_gateway_machines::agents::application::RecheckCommands>,
+    pub gateway_catalog: nessa_gateway_machines::agents::application::GatewayCatalog,
     pub catalog: Option<Arc<dyn crate::product::agents_listing::AgentsListing>>,
     /// Claude and Codex native-hook choices. None when this route has no
     /// conversation directory. OpenCode is not in the store.
     pub native_hooks: Option<Arc<NativeHooksPreferences>>,
     /// Which program each agent starts from at the next gateway start.
-    pub launch_sources: Option<Arc<crate::agents::infrastructure::LaunchSourcePreferences>>,
-    pub enablements: Option<Arc<crate::agents::application::EnablementCommands>>,
+    pub launch_sources:
+        Option<Arc<nessa_gateway_machines::agents::infrastructure::LaunchSourcePreferences>>,
+    pub enablements: Option<Arc<nessa_gateway_machines::agents::application::EnablementCommands>>,
     /// The run's own restart, which `agents.applyLaunchSources` schedules.
     /// None where the gateway cannot start itself again.
     pub restart: Option<Arc<crate::core::self_restart::SelfRestart>>,
@@ -220,10 +221,12 @@ pub struct AgentRoutes {
     pub restart_commands: Arc<tokio::sync::Mutex<()>>,
     /// The registry's principal kinds, for the native-hooks audit. None in a
     /// route that has no registry; a change then records `unknown`.
-    pub caller_kinds: Option<Arc<dyn crate::agents::application::CallerKindSource>>,
+    pub caller_kinds:
+        Option<Arc<dyn nessa_gateway_machines::agents::application::CallerKindSource>>,
     /// The account registry, for `agentAccount.*`.
-    pub accounts: Option<Arc<crate::agents::application::AgentAccounts>>,
-    pub standard_sign_ins: Option<Arc<crate::agents::application::StandardSignIns>>,
+    pub accounts: Option<Arc<nessa_gateway_machines::agents::application::AgentAccounts>>,
+    pub standard_sign_ins:
+        Option<Arc<nessa_gateway_machines::agents::application::StandardSignIns>>,
 }
 
 /// Attachments: uploads in pieces, and held files read back.
@@ -298,7 +301,7 @@ pub struct MachineRoutes {
     pub workspaces: Option<Arc<nessa_gateway_machines::workspaces::application::Workspaces>>,
     #[cfg(unix)]
     pub cloud_boxes: Option<Arc<nessa_gateway_machines::workspaces::application::CloudBoxes>>,
-    pub compute: Option<Arc<crate::compute::application::ComputeDesk>>,
+    pub compute: Option<Arc<nessa_gateway_machines::compute::application::ComputeDesk>>,
     pub cloud_aws: Option<Arc<nessa_aws_setup::application::Desk>>,
     pub remote_gateways: Option<Arc<crate::remote_gateways::application::RemoteGateways>>,
 }
@@ -382,7 +385,7 @@ impl FromRef<ProductRouteState> for ResourceRoute {
     }
 }
 
-impl FromRef<ProductRouteState> for crate::agents::application::GatewayCatalog {
+impl FromRef<ProductRouteState> for nessa_gateway_machines::agents::application::GatewayCatalog {
     fn from_ref(state: &ProductRouteState) -> Self {
         state.agents.gateway_catalog.clone()
     }
@@ -944,7 +947,10 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_compute(mut self, desk: Arc<crate::compute::application::ComputeDesk>) -> Self {
+    pub fn with_compute(
+        mut self,
+        desk: Arc<nessa_gateway_machines::compute::application::ComputeDesk>,
+    ) -> Self {
         self.machines.compute = Some(desk);
         self
     }
@@ -1120,15 +1126,16 @@ impl ProductRouteState {
 
     pub fn with_host_runtimes(
         mut self,
-        runtimes: Arc<dyn crate::agents::application::HostRuntimes>,
+        runtimes: Arc<dyn nessa_gateway_machines::agents::application::HostRuntimes>,
     ) -> Self {
-        self.agents.runtimes = crate::agents::application::SharedHostRuntimes(runtimes);
+        self.agents.runtimes =
+            nessa_gateway_machines::agents::application::SharedHostRuntimes(runtimes);
         self
     }
 
     pub fn with_standard_sign_ins(
         mut self,
-        sign_ins: Arc<crate::agents::application::StandardSignIns>,
+        sign_ins: Arc<nessa_gateway_machines::agents::application::StandardSignIns>,
     ) -> Self {
         self.agents.rechecks.follow(sign_ins.clone());
         self.agents.standard_sign_ins = Some(sign_ins);
@@ -1137,7 +1144,7 @@ impl ProductRouteState {
 
     pub fn with_gateway_catalog(
         mut self,
-        catalog: crate::agents::application::GatewayCatalog,
+        catalog: nessa_gateway_machines::agents::application::GatewayCatalog,
     ) -> Self {
         self.agents.gateway_catalog = catalog;
         self
@@ -1193,7 +1200,9 @@ impl ProductRouteState {
     /// The stored launch sources `agents.setLaunchSource` changes.
     pub fn with_launch_sources(
         mut self,
-        launch_sources: Arc<crate::agents::infrastructure::LaunchSourcePreferences>,
+        launch_sources: Arc<
+            nessa_gateway_machines::agents::infrastructure::LaunchSourcePreferences,
+        >,
     ) -> Self {
         self.agents.launch_sources = Some(launch_sources);
         self
@@ -1201,7 +1210,7 @@ impl ProductRouteState {
 
     pub fn with_agent_enablements(
         mut self,
-        enablements: Arc<crate::agents::application::EnablementCommands>,
+        enablements: Arc<nessa_gateway_machines::agents::application::EnablementCommands>,
     ) -> Self {
         self.agents.enablements = Some(enablements);
         self
@@ -1210,7 +1219,7 @@ impl ProductRouteState {
     /// The account registry, started before the gateway serves.
     pub fn with_agent_accounts(
         mut self,
-        accounts: Arc<crate::agents::application::AgentAccounts>,
+        accounts: Arc<nessa_gateway_machines::agents::application::AgentAccounts>,
     ) -> Self {
         self.agents.accounts = Some(accounts);
         self
@@ -1234,7 +1243,7 @@ impl ProductRouteState {
     /// Where a native-hooks change reads the caller's kind.
     pub fn with_caller_kinds(
         mut self,
-        caller_kinds: Arc<dyn crate::agents::application::CallerKindSource>,
+        caller_kinds: Arc<dyn nessa_gateway_machines::agents::application::CallerKindSource>,
     ) -> Self {
         self.agents.caller_kinds = Some(caller_kinds);
         self
@@ -1250,7 +1259,7 @@ impl ProductRouteState {
             .native_hooks
             .as_ref()
             .map(|hooks| hooks.selection())
-            .unwrap_or_else(crate::agents::application::NativeHooksSelection::off);
+            .unwrap_or_else(nessa_gateway_machines::agents::application::NativeHooksSelection::off);
         catalog["nativeHooks"] = native_hooks_value(selection);
         let wire = self.agents.gateway_catalog.wire_of(&snapshot);
         catalog["snapshotId"] = wire.snapshot_id.into();
@@ -1462,7 +1471,9 @@ impl Default for SessionSettings {
     }
 }
 
-fn native_hooks_value(selection: crate::agents::application::NativeHooksSelection) -> Value {
+fn native_hooks_value(
+    selection: nessa_gateway_machines::agents::application::NativeHooksSelection,
+) -> Value {
     use nessa_product_values::shapes::NativeHooksChoice;
     let choice = |enabled| {
         if enabled {
@@ -1484,7 +1495,7 @@ fn native_hooks_value(selection: crate::agents::application::NativeHooksSelectio
 }
 
 pub fn catalog_status(
-    wire: &crate::agents::application::CatalogWire,
+    wire: &nessa_gateway_machines::agents::application::CatalogWire,
 ) -> nessa_contract_machines::shapes::AgentCatalogStatus {
     nessa_contract_machines::shapes::AgentCatalogStatus {
         revision: wire.revision,

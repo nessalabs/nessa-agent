@@ -2,7 +2,6 @@ use super::guest_bridge_route::bridge_admits;
 use super::session_journal::SocketJournal;
 use super::state::{ProductDependencies, ProductRouteState};
 use super::{second_right, shares};
-use crate::agents::application::{AgentProbe, AgentProbeEvidence};
 use crate::product::method_list::ProductMethod;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::dto::CredentialTransitionDto;
@@ -21,6 +20,7 @@ use nessa_auth::domain::{
     MembershipId, MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
     Resource, ResourceId,
 };
+use nessa_gateway_machines::agents::application::{AgentProbe, AgentProbeEvidence};
 use nessa_product_values::shapes::SessionCloseReason;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::agents::AgentId;

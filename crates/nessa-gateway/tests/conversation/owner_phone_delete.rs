@@ -1,6 +1,5 @@
 //! Owner-phone command targets ask current policy before reads and receipt replay.
 use super::{fixture, ActualHolding};
-use crate::agents_test_support::StubAgentProbe;
 use crate::conversation::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, ConversationAccessPolicyEvaluator,
     ConversationLimits,
@@ -13,6 +12,7 @@ use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
 use nessa_gateway_frame::Refused;
+use nessa_gateway_machines::agents_test_support::StubAgentProbe;
 use nessa_product_values::UnlistedCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::{json, Value};

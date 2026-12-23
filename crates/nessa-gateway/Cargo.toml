@@ -13,6 +13,7 @@ test-support = [
     "nessa-conversation/test-support",
     "nessa-conversation-stores/test-support",
     "nessa-device-pairing/test-support",
+    "nessa-gateway-machines/test-support",
 ]
 
 [dependencies]
@@ -31,10 +32,6 @@ nessa-github = { path = "../nessa-github" }
 nessa-github-access = { path = "../nessa-github-access" }
 nessa-gateway-follows = { path = "../nessa-gateway-follows" }
 nessa-gateway-machines = { path = "../nessa-gateway-machines" }
-nessa-login-shell = { path = "../nessa-login-shell" }
-# Sets the in-memory credential store in a saved Codex key's home config by
-# TOML key, wherever and however the existing file spells it.
-toml_edit = { version = "=0.25.13", default-features = false, features = ["parse", "display"] }
 tempfile = "3"
 nessa-vault = { path = "../nessa-vault" }
 nessa-builders = { path = "../nessa-builders" }
@@ -102,7 +99,6 @@ nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-o
 nessa-gateway-endpoint = { path = "../nessa-gateway-endpoint" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-enterprise = { path = "../nessa-enterprise" }
-nessa-agent-credentials = { path = "../nessa-agent-credentials" }
 axum = { version = "0.8", features = ["ws"] }
 # Name the bounded HTTP-body rejection separately from transport read failures.
 http-body-util = "0.1"
@@ -133,9 +129,6 @@ hex = "0.4"
 # A resolved Windows path without the `\\?\` prefix, so a channel's folder is
 # kept, shown and handed to an agent as the person knows it.
 dunce = "1"
-# The tool policy's evaluator (nessa-conversation-stores, infrastructure/tool_policy/cedar),
-# the same pinned build nessa-auth and nessa-backup embed.
-cedar-policy = { version = "=4.12.0", default-features = false }
 # Keying each MCP server's configuration digest with a per-process secret,
 # so a stand-in's arguments say nothing about its variables' values.
 hmac = "0.12"
@@ -147,10 +140,6 @@ ruzstd = "0.9"
 # Parsing a pinned archive URL, rather than matching on its spelling.
 url = "2"
 
-# Already built for cedar-policy. The example client refuses an acknowledged
-# watch identity outside the schema-published pattern; tests match minted
-# identities against the same pattern.
-regex = "1"
 jsonschema = { version = "0.60.2", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
@@ -158,13 +147,8 @@ workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9
 # Opening the gateway log without following a link where it should be.
 libc = "0.2"
 
-[target.'cfg(target_os = "macos")'.dependencies]
-nessa-keychain = { path = "../nessa-keychain" }
-
-[target.'cfg(target_os = "macos")'.dev-dependencies]
-security-framework = "3.7"
-
 [dev-dependencies]
+nessa-gateway-machines = { path = "../nessa-gateway-machines", features = ["test-support"] }
 nessa-keychain = { path = "../nessa-keychain" }
 nessa-mcp-client = { path = "../nessa-mcp-client" }
 nessa-apps-core = { path = "../nessa-apps-core" }
@@ -180,7 +164,6 @@ nessa-vault = { path = "../nessa-vault", features = ["test-support"] }
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
 nessa-compute = { path = "../nessa-compute", features = ["contract-tests"] }
-nessa-policy-table = { path = "../nessa-policy-table" }
 # The conversation fixtures the gateway's own tests build conversations with.
 nessa-conversation = { path = "../nessa-conversation", features = ["contract-tests", "test-support"] }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }

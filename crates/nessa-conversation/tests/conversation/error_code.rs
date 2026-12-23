@@ -132,12 +132,6 @@ fn attachment_readiness_and_stale_internal_authority_have_stable_codes() {
     }
 }
 
-/// The other side of these codes is `REFUSALS` in
-/// `packages/nessa-client/src/application/conversation-mutation-error.ts`, which
-/// hardcodes each string and turns it into the sentence a person reads. They
-/// cross a language boundary nothing else checks, so a rename on either side
-/// fails here rather than at runtime — the same guard the readiness names have
-/// in `tests/agents/http.rs`.
 #[test]
 fn every_refusal_this_gateway_states_is_understood_by_the_client() {
     let client = include_str!(

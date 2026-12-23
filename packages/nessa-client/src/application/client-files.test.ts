@@ -8,7 +8,7 @@ import { ManualClock } from "../ports/testing/manual-clock.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { UPLOAD_DEADLINE_MS } from "./attachment-upload.js"
 import { CallFailed, Refusal } from "./call-errors.js"
-import { clientFiles, type FileParts } from "./client-files.js"
+import { clientFiles, FileMismatch, type FileParts } from "./client-files.js"
 import {
   HELD_FILE_BUSY_RETRY_DELAYS_MS,
   HELD_FILE_RANGE_BYTES,
@@ -309,6 +309,7 @@ it("[GROUPS-009|test|held-file-as-named] hands over nothing when the bytes are n
   const error = await failure(files({ readRange: holding(value) }).files.read(other))
   expect(error).toBeInstanceOf(CallFailed)
   expect(error).toMatchObject({ method: "artifact.read", reason: "unreadable" })
+  expect((error as Error).cause).toBeInstanceOf(FileMismatch)
 })
 
 it("[GROUPS-009|test|busy-range-asked-again] asks a busy range again after each wait, and starts over for the next", async () => {

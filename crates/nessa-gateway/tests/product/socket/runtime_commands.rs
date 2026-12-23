@@ -1,11 +1,11 @@
 use super::*;
-use crate::agents::application::{
+use nessa_gateway_machines::agents::application::{
     AdmittedRuntime, CandidateRefusal, HostRuntimes,
     LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange, LaunchSourceEvidence,
     LaunchSourcePhase, LaunchSourceRestart, LaunchSourceRestartPhase,
     RuntimeCommandRefusal, RECHECKS_PER_WINDOW,
 };
-use crate::agents::infrastructure::LaunchSourcePreferences;
+use nessa_gateway_machines::agents::infrastructure::LaunchSourcePreferences;
 use nessa_catalog::application::CatalogAdmission;
 use nessa_types::agents::runtimes::{AgentRuntimeStatus, InvalidReason, RuntimeRefusal, RuntimeState};
 use nessa_types::agents::AgentId;
