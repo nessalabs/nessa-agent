@@ -6,7 +6,7 @@ import {
   NessaClientConfig,
   Stage,
   SurfaceKind,
-} from "@nessa/client"
+} from "@nessa/client/node"
 import { Dashboard } from "./dashboard.js"
 
 const tasks = ["write the report", "review the build", "plan the week"]

@@ -167,7 +167,7 @@ test("store subscriptions and code outside src are not gateway streams", () => {
     ["src/desktop/voice/adapters/calls.ts", "for (const s of this.subscriptions) s()"],
     ["src/desktop/voice/adapters/calls.ts", "return this.subscriptions\n"],
     [
-      "packages/nessa-client/src/presentation/nessa-client.ts",
+      "packages/nessa-client/src/presentation/gateway-client.ts",
       "openThreadSubscription(s, id)",
     ],
   ])

@@ -3,7 +3,7 @@ import { act, createElement } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ArtifactSaveResult, Issue } from "@nessa/client"
-import { openNessaPage } from "../../../src/composition/page"
+import { openNessaPage } from "../../../src/entrances/page-client"
 import { askForHelp, saveStudySheet, useHost, type Host } from "./host"
 
 const PROJECT = "ch_abcdefgh27"

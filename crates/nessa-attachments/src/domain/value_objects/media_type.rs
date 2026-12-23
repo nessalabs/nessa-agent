@@ -1,5 +1,5 @@
 use crate::domain::AttachmentError;
-use nessa_sdk::domain::common::value_objects::{ImageMediaType, MediaType as Declared};
+use nessa_agent_domain::common::value_objects::{ImageMediaType, MediaType as Declared};
 use std::fmt;
 
 /// A declared media type: lowercase `type/subtype`, no parameters. The rule

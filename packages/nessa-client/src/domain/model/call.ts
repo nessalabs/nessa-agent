@@ -1,5 +1,7 @@
+import type { Applied as AppliedWords } from "../../generated/protocol.js"
+
 export type Repeat = "safe" | "remembered" | "once"
-export type Applied = "no" | "unknown"
+export type Applied = (typeof AppliedWords)[keyof typeof AppliedWords]
 
 export type CallFailure =
   "not_connected" | "too_large" | "lost" | "unreadable" | "cancelled" | "timed_out"

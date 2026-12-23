@@ -43,6 +43,17 @@ const limit = (changes = {}) => ({
 })
 
 test("[REBUILD-001] an edit costs the crate and all that reach it, each once, without tests", () => {
+  const lent = { name: "base", kind: null, optional: true }
+  const withFeatures = (features) =>
+    rebuildCosts(
+      [crate("base"), { ...crate("user", lent), features }],
+      new Map([
+        ["base", 1],
+        ["user", 5],
+      ]),
+    )
+  assert.equal(withFeatures({ "test-support": ["dep:base"] }).get("base").lines, 1)
+  assert.equal(withFeatures({ fast: ["dep:base"] }).get("base").lines, 6)
   assert.deepEqual(Object.fromEntries(costs), {
     base: { own: 1, dependents: 4, lines: 11111 },
     left: { own: 10, dependents: 1, lines: 10010 },
