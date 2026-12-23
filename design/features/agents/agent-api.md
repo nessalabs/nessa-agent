@@ -56,9 +56,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Its defaults: sessions are kept in memory, audit goes to a local sink that
-always accepts, the clock is the system clock, access asks about every write.
-Each has a builder method. A host such as nessa-server sets all of them.
+Its defaults: sessions are kept in memory, the clock is the system clock, access
+asks about every write, and **there is no audit trail**: the default sink accepts
+every record and keeps none. The `audit` method on the builder and the guide both
+say so first. Each default has a builder method. A host such as nessa-server sets all of them.
 
 ## Observations and assumptions
 
@@ -168,7 +169,8 @@ nest without a bound, which is why a diagnostic limit of 128 nodes and 32
 levels exists. A flat value needs neither. Every `TurnError` variant that something
 can follow has one, and `owed()`, `waits_before_resume()` and `usage_limit()` read
 both the variant and what followed. Two provider faults after the first one would
-lose the last; the comparison in EMBED-013 says whether that can be built.
+lose the last. If EMBED-013 finds that two faults of one kind can be built,
+`Aftermath` changes to hold both; the comparison does not change.
 
 Ports get their own answers and never see an operation's error. An audit sink
 answers `EvidenceFault::Audit`. The store answers `StorageError`, and its save
@@ -246,11 +248,12 @@ turn whose required record is missing is never reported as a success.
 | `recovery()` | `owed_turns`, `resume_turn`, `resume_turn_at`, `decline_turn`, `retry_declined_turns`, `retry_cancelled_receipts` | `list`, `resume`, `decline`, `retry` |
 | `session()` | `session_manager` | reading history, notes and leases: only what callers use today |
 
-Opening and starting apart (`open()`) is an addition to the shared contract, which
-names one finishing method. `session()` is not in the shared contract either. nessa-conversation reaches through
+`open()` checks everything once; `start()` does not check again. Both `open()` and
+`session()` are now in the shared contract. nessa-conversation reaches through
 `session_manager()` in 45 places, mostly to read a snapshot, so the accessor
 cannot go until something narrower takes its place. Its calls are listed by name
-in the public surface file, and the list may only shrink.
+in the public surface file, and the list may only shrink. Its docs mark leases as
+a host matter, so an embedder does not think they need one.
 
 Every call that changes something is recorded with who asked. The builder takes
 one default actor for the simple program; `agent.acting_as(actor)` is a cheap
