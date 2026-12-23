@@ -455,37 +455,68 @@ function addedLines(base, path) {
 
 const crateOf = (path) => /^crates\/[^/]+\//u.exec(path)?.[0] ?? null
 
-function removedLines(base, crate) {
-  const fork = execFileSync("git", ["merge-base", base, "HEAD"], {
-    encoding: "utf8",
-  }).trim()
-  const diff = execFileSync(
-    "git",
-    ["diff", "--histogram", "-U0", fork, "--", `${crate}*.rs`],
-    { encoding: "utf8", maxBuffer: 1 << 28 },
-  )
-  const lines = new Map()
-  let inHunk = false
-  for (const line of diff.split("\n")) {
-    if (line.startsWith("diff --git ")) inHunk = false
-    else if (line.startsWith("@@ ")) inHunk = true
-    else if (inHunk && line.startsWith("-")) {
-      const text = line.slice(1).trim()
-      lines.set(text, (lines.get(text) ?? 0) + 1)
-    }
+export function commentBlocks(text, path) {
+  const lines = text.split("\n")
+  const commented = new Set()
+  for (const [start, end] of commentRanges(text, path)) {
+    const last = end > start ? end - 1 : start
+    for (let line = lineOf(text, start); line <= lineOf(text, last); line += 1)
+      commented.add(line)
   }
-  return lines
+  const blocks = []
+  let block = null
+  for (const line of commented) {
+    if (block?.at(-1) === line - 1) block.push(line)
+    else blocks.push((block = [line]))
+  }
+  return blocks.map((at) => {
+    const about = (lines[at.at(-1)] ?? "")
+      .trim()
+      .replace(/^pub(?:\([^)]*\))? |\b(?:super|self|crate)::/gu, "")
+    const item =
+      /^(?:async |const |unsafe )*(?:fn|struct|enum|trait|type|const|static|mod) \w+/u
+    return {
+      lines: at,
+      key: [
+        ...at.map((line) => lines[line - 1].trim()),
+        item.exec(about)?.[0] ?? about.slice(0, 16),
+      ].join("\n"),
+    }
+  })
 }
 
-export function withoutMoved(text, lines, removed) {
-  const all = text.split("\n")
-  return lines.filter((line) => {
-    const moved = all[line - 1].trim()
-    const left = removed.get(moved) ?? 0
-    if (left === 0) return true
-    removed.set(moved, left - 1)
-    return false
-  })
+function blocksOfCrate(base, crate) {
+  const git = (...args) =>
+    execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 })
+  const fork = git("merge-base", base, "HEAD").trim()
+  const changed = (filter) =>
+    git("diff", "--name-only", "--no-renames", filter, fork, "--", `${crate}*.rs`)
+      .split("\n")
+      .filter(Boolean)
+  const count = (texts) => {
+    const counts = new Map()
+    for (const [path, text] of texts)
+      for (const { key } of commentBlocks(text, path))
+        counts.set(key, (counts.get(key) ?? 0) + 1)
+    return counts
+  }
+  return {
+    before: count(
+      changed("--diff-filter=MD").map((path) => [path, git("show", `${fork}:${path}`)]),
+    ),
+    after: count(
+      changed("--diff-filter=AM").map((path) => [path, readFileSync(path, "utf8")]),
+    ),
+  }
+}
+
+export function withoutMoved(text, path, lines, { before, after }) {
+  const moved = new Set(
+    commentBlocks(text, path)
+      .filter(({ key }) => (after.get(key) ?? 0) <= (before.get(key) ?? 0))
+      .flatMap((block) => block.lines),
+  )
+  return lines.filter((line) => !moved.has(line))
 }
 
 export function isDoc(text, [start, end]) {
@@ -823,16 +854,17 @@ function main(argv) {
     const baseAt = rest.indexOf("--base")
     if (baseAt !== -1) {
       const base = rest[baseAt + 1]
-      const removedIn = new Map()
+      const blocksIn = new Map()
       for (const path of changedSources(base)) {
         const text = readFileSync(path, "utf8")
         const crate = path.endsWith(".rs") ? crateOf(path) : null
         const found = addedProse(text, path, addedLines(base, path))
-        if (crate && found.length && !removedIn.has(crate))
-          removedIn.set(crate, removedLines(base, crate))
-        const added = crate
-          ? withoutMoved(text, found, removedIn.get(crate) ?? new Map())
-          : found
+        if (crate && found.length && !blocksIn.has(crate))
+          blocksIn.set(crate, blocksOfCrate(base, crate))
+        const added =
+          crate && found.length
+            ? withoutMoved(text, path, found, blocksIn.get(crate))
+            : found
         for (const line of added) failures.push(`${path}:${line}`)
       }
     }

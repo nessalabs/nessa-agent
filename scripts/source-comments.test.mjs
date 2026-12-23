@@ -444,14 +444,38 @@ test("a comment that moves to another file of its crate is not a new one, and a 
     git("add", "-A")
     git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "base")
     write("crates/one/src/lib.rs", kept)
-    write("crates/one/src/part/waiting.rs", ["impl A {", ...moved, "}"])
+    write("crates/one/src/part/waiting.rs", [
+      "impl A {",
+      moved[0],
+      "    pub(super) fn waits() {}",
+      "}",
+    ])
     const inTheCrate = check()
     assert.equal(inTheCrate.status, 0, inTheCrate.stderr)
     write("crates/one/src/part/copied.rs", ["impl B {", ...moved, "}"])
     const copied = check()
     assert.equal(copied.status, 1)
-    assert.equal(copied.stderr.match(/^crates\/one\/src\/part\/\w+\.rs:2$/gmu)?.length, 1)
+    assert.match(copied.stderr, /^crates\/one\/src\/part\/copied\.rs:2$/mu)
     rmSync(join(repo, "crates/one/src/part/copied.rs"))
+    write("crates/one/src/part/waiting.rs", [
+      "impl A {",
+      moved[0],
+      "    fn other() {}",
+      "}",
+    ])
+    const onOtherCode = check()
+    assert.equal(onOtherCode.status, 1)
+    assert.match(onOtherCode.stderr, /^crates\/one\/src\/part\/waiting\.rs:2$/mu)
+    write("crates/one/src/part/waiting.rs", [
+      "impl A {",
+      moved[0],
+      "    /// And a line more.",
+      moved[1],
+      "}",
+    ])
+    const longer = check()
+    assert.equal(longer.status, 1)
+    assert.match(longer.stderr, /^crates\/one\/src\/part\/waiting\.rs:3$/mu)
     rmSync(join(repo, "crates/one/src/part/waiting.rs"))
     write("crates/two/src/part/waiting.rs", ["impl A {", ...moved, "}"])
     const elsewhere = check()

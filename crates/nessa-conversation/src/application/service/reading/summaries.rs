@@ -1,12 +1,10 @@
 use super::super::{supervised, ConversationCaller, ConversationService};
 use crate::application::metadata_target::load_conversation;
 use crate::application::ConversationError;
-use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::prompts::{LinkedFile, UserMessage};
-use nessa_agent_engine::agent_execution::agents::QueueReorder;
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationSummary, ConversationTitle};
-use nessa_session_view::view::{ConversationReorderOutcome, DecisionActor, Settlement};
+use nessa_session_view::view::{DecisionActor, Settlement};
 use tokio::sync::OwnedMutexGuard;
 
 impl ConversationService {
@@ -179,37 +177,6 @@ impl ConversationService {
         // A view shows the summary's title.
         self.inner.live_changes.publish(id);
         Ok(())
-    }
-
-    /// Reorder the complete pending queue without changing message identities or priority.
-    /// Dispatch/removal races return QueueChanged; failed writes may have applied the move.
-    pub async fn reorder(
-        &self,
-        id: ConversationId,
-        caller: ConversationCaller,
-        executions: Vec<String>,
-    ) -> Result<ConversationReorderOutcome, ConversationError> {
-        let service = self.clone();
-        supervised(async move {
-            let _admission = service.admit().await?;
-            if executions.len() > 64 {
-                return Err(ConversationError::InvalidInput);
-            }
-            let order = executions
-                .into_iter()
-                .map(|value| ExecutionId::new(value).map_err(|_| ConversationError::InvalidInput))
-                .collect::<Result<Vec<_>, _>>()?;
-            let actor = caller.actor()?;
-            let live = service.resolve(&id, &caller).await?;
-            let result = live.agent.reorder_queued(order, actor).await?;
-            Ok(match result {
-                QueueReorder::Applied => ConversationReorderOutcome::Applied,
-                QueueReorder::Unchanged => ConversationReorderOutcome::Unchanged,
-                QueueReorder::QueueChanged => ConversationReorderOutcome::QueueChanged,
-                QueueReorder::PriorityConflict => ConversationReorderOutcome::PriorityConflict,
-            })
-        })
-        .await
     }
 
     /// Archive the conversation, or unarchive it: whether `list` shows it by

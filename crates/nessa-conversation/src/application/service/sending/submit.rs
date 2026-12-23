@@ -1,9 +1,9 @@
 use super::super::moving::channels::AgentBrief;
 use super::super::records::SelectionHeld;
 use super::super::{
-    offers_notes, provider_approval_mode, settler_principal_for, Carried, ConversationCaller,
-    ConversationService, Halt, LiveConversation, Reach, Reopen, SpanHandOff, SubmissionMode,
-    SubmitFailure, Unadmitted, Writer,
+    offers_notes, provider_approval_mode, settler_principal_for, supervised, Carried,
+    ConversationCaller, ConversationService, Halt, LiveConversation, Reach, Reopen, SpanHandOff,
+    SubmissionMode, SubmitFailure, Unadmitted, Writer,
 };
 use super::mutation::SubmissionPermit;
 use crate::application::mcp_apps::McpAppError;
@@ -22,7 +22,8 @@ use nessa_agent_domain::agent_execution::prompts::{
 };
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
 use nessa_agent_engine::agent_execution::agents::{
-    AdmissionEvidence, AdmissionEvidenceFailure, QueueAdmission, SteeringDelivery, SteeringEvidence,
+    AdmissionEvidence, AdmissionEvidenceFailure, QueueAdmission, QueueReorder, SteeringDelivery,
+    SteeringEvidence,
 };
 use nessa_agent_engine::agent_execution::executions::Submitter;
 use nessa_agent_ports::agent_execution::agents::{
@@ -38,7 +39,9 @@ use nessa_conversation_core::ConversationId;
 use nessa_projection::{clipped, MAX_TEXT};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::nudge;
-use nessa_session_view::view::{ConversationDisposition, SubmissionReceipt};
+use nessa_session_view::view::{
+    ConversationDisposition, ConversationReorderOutcome, SubmissionReceipt,
+};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -304,6 +307,37 @@ impl ConversationService {
                 .transpose()?,
         );
         Ok((execution, message))
+    }
+
+    /// Reorder the complete pending queue without changing message identities or priority.
+    /// Dispatch/removal races return QueueChanged; failed writes may have applied the move.
+    pub async fn reorder(
+        &self,
+        id: ConversationId,
+        caller: ConversationCaller,
+        executions: Vec<String>,
+    ) -> Result<ConversationReorderOutcome, ConversationError> {
+        let service = self.clone();
+        supervised(async move {
+            let _admission = service.admit().await?;
+            if executions.len() > 64 {
+                return Err(ConversationError::InvalidInput);
+            }
+            let order = executions
+                .into_iter()
+                .map(|value| ExecutionId::new(value).map_err(|_| ConversationError::InvalidInput))
+                .collect::<Result<Vec<_>, _>>()?;
+            let actor = caller.actor()?;
+            let live = service.resolve(&id, &caller).await?;
+            let result = live.agent.reorder_queued(order, actor).await?;
+            Ok(match result {
+                QueueReorder::Applied => ConversationReorderOutcome::Applied,
+                QueueReorder::Unchanged => ConversationReorderOutcome::Unchanged,
+                QueueReorder::QueueChanged => ConversationReorderOutcome::QueueChanged,
+                QueueReorder::PriorityConflict => ConversationReorderOutcome::PriorityConflict,
+            })
+        })
+        .await
     }
 
     /// Admit one SDK-owned queued/steering input. Its completion outlives this call and its socket.

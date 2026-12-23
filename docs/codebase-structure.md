@@ -1341,7 +1341,7 @@ what all of them share: the service's state, how it is built, and who may see a 
 | `sharing/` | Lets other people, teams and apps use a chat, and keeps a team's profiles and connectors |
 | `moving/` | Changes a chat's agent, model, folder, channel or owner, and keeps the channels themselves |
 | `ending/` | Ends what a turn started and parks idle agents. The Stop command is a turn's own, in `sending/mutation.rs` |
-| `reading/` | Lists, follows and reads chats, their folder's changes with the guide to them, and what the gateway is doing |
+| `reading/` | Lists, names, archives, follows and reads chats, their folder's changes with the guide to them, and what the gateway is doing |
 | `publishing/` | Artifacts: saving, comments, the library, documents and pages |
 
 The conversation's summary,
