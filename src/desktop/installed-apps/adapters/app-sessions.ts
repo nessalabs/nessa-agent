@@ -1,4 +1,8 @@
-import { NessaRpcError, type AppRelayApi } from "@nessa/client/internal"
+import {
+  NessaRpcError,
+  pageSessionClosed,
+  type AppRelayApi,
+} from "@nessa/client/internal"
 import {
   issueEnds,
   shareStep,
@@ -24,7 +28,7 @@ export interface AppSessions {
 }
 
 export class AppSessionClosed extends Error {
-  readonly code = "app_session_closed"
+  readonly code = pageSessionClosed
 }
 
 interface Shared {

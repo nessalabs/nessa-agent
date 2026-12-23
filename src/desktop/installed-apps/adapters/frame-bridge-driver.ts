@@ -4,6 +4,7 @@ import {
   NessaRpcError,
   NessaSessionUnavailableError,
   pageMessages,
+  pageSessionClosed,
   type PageCommand,
   type PageContext,
 } from "@nessa/client/internal"
@@ -16,6 +17,7 @@ import {
   retainedBytesLimit,
   type BridgeAnswer,
   type BridgeEvent,
+  type BridgeRefusal,
   type BridgeShown,
   type FrameCall,
 } from "../model/frame-bridge"
@@ -58,9 +60,13 @@ function refusalOf(cause: unknown): Extract<BridgeAnswer, { kind: "error" }> {
     return { kind: "error", code, message, details, applied }
   }
   if (cause instanceof AppSessionClosed)
-    return { kind: "error", code: "app_session_closed", applied: "no" }
+    return { kind: "error", code: cause.code, applied: "no" }
   if (cause instanceof NessaConnectionClosedError)
-    return { kind: "error", code: "app_session_closed", applied: "unknown" }
+    return {
+      kind: "error",
+      code: pageSessionClosed satisfies BridgeRefusal,
+      applied: "unknown",
+    }
   if (cause instanceof NessaRequestTooLargeError)
     return {
       kind: "error",

@@ -38,8 +38,14 @@ Sources:
   call. A page that reads none takes `unknown`.
 - `nessa.calls` is for now. In one step it becomes `nessa.client` and every plugin
   moves ([the plan](../client/groups.md#plan)), so no plugin is written for it.
-- A lost app session is a refusal, `app_session_closed`, and not a lost connection,
-  so the page does not repeat the call by itself.
+- A closed app session is a lost connection to `nessa.calls`, not a refusal. So a
+  read, or a change the gateway remembers by its request ID, is asked again by
+  the rules of every call ([calls](../client/calls.md)), and the window opens the next
+  session for it. The app signs in as one principal however often its session is
+  replaced, so the repeat comes from the same caller. To `nessa.client`,
+  which repeats nothing, it stays the refusal `app_session_closed`.
+- Two windows with one plugin close each other's sessions, so a repeat in one can end a
+  call that is out in the other. No call is asked more than three times, so it stops.
 - A request says how long it may take (`atLeastMs`), as it does over a socket.
   Otherwise the window would give up on starting a chat in its project while the
   gateway is still at it.
@@ -101,6 +107,12 @@ Sources:
   it on, and `unknown` when it was sent and the answer lost, or when the window
   cannot tell whether it left.
   Required scenarios: call-is-relayed, request-id-in-the-page, wait-reaches-the-window, window-waits-as-usual, refusal-says-applied, close-ends-the-calls, page-works-through-the-calls
+- **PAGECLIENT-009**: When the plugin's session closes before a call of
+  `nessa.calls` was answered, the page asks again for a read or a remembered
+  change, with the same request ID and at most three times in all. Any other
+  change fails as lost, and may have happened. A call the window never sent on
+  fails at once as not connected.
+  Required scenarios: lost-read-asked-again, remembered-keeps-its-id, other-change-asked-once, never-sent-fails-at-once, asks-end, closed-session-in-a-window
 
 ## Order
 
@@ -110,7 +122,8 @@ Sources:
 | Subscribed to context alone | a command arrives | Kept, and given to the first command subscriber |
 | A command is kept | another is picked | The later one is kept, as the window keeps one |
 | A call is out | the client is closed | The call rejects as closed; its late answer changes nothing |
-| A call is out | the app's session is replaced | Rejected `app_session_closed`; the next call opens a session |
+| A call is out | the app's session is replaced | In `nessa.client`, rejected `app_session_closed`; the next call opens a session |
+| A call by topic is out | the app's session is replaced | Asked again if it is a read or remembered; otherwise it fails as lost |
 
 ## Verification
 
@@ -120,6 +133,8 @@ Sources:
   `src/desktop/installed-apps/model/frame-bridge.test.ts`,
   `src/session/adapters/client/dev-session.test.ts`, and
   `verification/eval/desktop/stories/app-page-calls.ts`.
+- PAGECLIENT-009: `packages/nessa-client/src/entrances/page-client.test.ts` and
+  `verification/eval/desktop/stories/app-page-session-closed.ts`.
 - PAGECLIENT-001: `src/desktop/widgets/app/sandbox/page-client.test.ts` (the script
   as the window ships it, run in a page) and
   `src/desktop/widgets/app/ui/sandboxed-document-frame.test.tsx`.

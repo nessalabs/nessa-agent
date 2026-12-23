@@ -1,10 +1,8 @@
 import { appliedOf } from "../domain/model/call.js"
+import type { SendNews } from "../ports/connection.js"
 import type { PagePort } from "../ports/page-port.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
-
-export type PageAnswer =
-  | { readonly type: "answered"; readonly payload: unknown }
-  | { readonly type: "refused"; readonly error: NessaRpcError }
+import { pageSessionClosed } from "../protocol/page-messages.js"
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null
@@ -25,8 +23,15 @@ function refusal(error: unknown): NessaRpcError {
   )
 }
 
+function unanswered(error: NessaRpcError): SendNews {
+  if (error.code !== pageSessionClosed) return { type: "refused", error }
+  return error.applied === "no"
+    ? { type: "not_sent", reason: "not_connected", error }
+    : { type: "lost", error }
+}
+
 export class PageLink {
-  private readonly waiting = new Map<string, (answer: PageAnswer) => void>()
+  private readonly waiting = new Map<string, (news: SendNews) => void>()
   private readonly heard = new Map<string, (params: unknown) => void>()
   private asked = 0
 
@@ -42,7 +47,7 @@ export class PageLink {
     id: string,
     method: string,
     params: unknown,
-    hear: (answer: PageAnswer) => void,
+    hear: (news: SendNews) => void,
   ): void {
     this.port.post({ jsonrpc: "2.0", id, method, params })
     this.waiting.set(id, hear)
@@ -54,8 +59,8 @@ export class PageLink {
 
   ask(method: string, params: unknown): Promise<unknown> {
     return new Promise((resolve, reject) => {
-      this.send(this.newId(), method, params, (answer) =>
-        answer.type === "answered" ? resolve(answer.payload) : reject(answer.error),
+      this.send(this.newId(), method, params, (news) =>
+        news.type === "answered" ? resolve(news.payload) : reject(news.error),
       )
     })
   }
@@ -81,7 +86,7 @@ export class PageLink {
     this.waiting.delete(message.id)
     hear(
       Object.hasOwn(message, "error")
-        ? { type: "refused", error: refusal(message.error) }
+        ? unanswered(refusal(message.error))
         : { type: "answered", payload: message.result },
     )
   }
