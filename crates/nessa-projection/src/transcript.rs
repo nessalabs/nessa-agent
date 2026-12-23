@@ -1,4 +1,8 @@
 use crate::Projection;
+use nessa_agent_domain::common::value_objects::MediaType;
+use nessa_agent_engine::agent_execution::sessions::{
+    HandoffKind, InvocationRecord, PublishedFile, SessionSnapshot,
+};
 use nessa_projection_core::pagination::{
     fit_tool_cap, next_fit_budget, resolve_transcript_end, PageStep, TranscriptPageStepper,
     TRANSCRIPT_PAGE_BYTES as PAGE_BYTES,
@@ -8,10 +12,6 @@ pub use nessa_protocol::product::generated::{
     SessionChild, SessionIdentity, TranscriptAttachment, TranscriptAttachmentRange, TranscriptPage,
     TranscriptTool, TranscriptTurn,
 };
-use nessa_sdk::application::agent_execution::sessions::{
-    HandoffKind, InvocationRecord, PublishedFile, SessionSnapshot,
-};
-use nessa_sdk::domain::common::value_objects::MediaType;
 
 pub enum PageError {
     InvalidCursor,
