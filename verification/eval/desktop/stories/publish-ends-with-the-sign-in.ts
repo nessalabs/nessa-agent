@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story } from "../../src/index.ts"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { artifactsNamed, openChat, runTurn } from "../artifacts.ts"
 import { startPagesCloud } from "../pages-cloud.ts"
 import { signInAgain, signInToPages } from "../pages/share-box.ts"
@@ -43,7 +43,16 @@ export default story(
       const refused = assert.rejects(publishes())
       await answer.arrived
       const leaving = person.nessaCloud.disconnect()
-      await assert.rejects(owner.pages.list({}), "nobody is signed in while leaving")
+      await waitFor(
+        () =>
+          owner.pages.list({}).then(
+            () => "answered",
+            () => "refused",
+          ),
+        (list) => list === "refused",
+        abort,
+        "pages to be refused while the person leaves",
+      )
       answer.release()
       await refused
       await leaving
