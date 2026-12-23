@@ -608,12 +608,7 @@ ts += `export const nessaRelay = ${JSON.stringify(nessaRelay)} as const\n`
 // Subscription capacity and delivery deadline are product policy too: the
 // server reads these constants, and the desktop keeps within the same limit.
 const subscriptionLimits = schema["x-subscriptionLimits"]
-const subscriptionLimitNames = [
-  "conversationTargets",
-  "listTargets",
-  "grantTargets",
-  "deliveryTimeoutMs",
-]
+const subscriptionLimitNames = ["conversationTargets", "listTargets", "deliveryTimeoutMs"]
 for (const name of subscriptionLimitNames) {
   if (
     !subscriptionLimits ||
@@ -630,9 +625,6 @@ rustPieces.limit(
 )
 rustPieces.limit(
   `pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = ${subscriptionLimits.listTargets};\n`,
-)
-rustPieces.limit(
-  `pub const MAX_CONNECTION_GRANT_SUBSCRIPTIONS: usize = ${subscriptionLimits.grantTargets};\n`,
 )
 rustPieces.limit(
   `pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = ${subscriptionLimits.deliveryTimeoutMs};\n`,

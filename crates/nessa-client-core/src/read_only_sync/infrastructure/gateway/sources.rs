@@ -2,7 +2,7 @@
 use super::session::{CommandExchange, RpcKind, Session};
 use crate::read_only_sync::application::{
     follow::{Subscribed, Wait},
-    GatewayAttempt, GatewayError, GatewayOutcome, SubscriptionRefusal,
+    GatewayAttempt, GatewayError, GatewayOutcome,
 };
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_contract_sessions::shapes::{
@@ -14,7 +14,6 @@ use nessa_contract_sessions::shapes::{
 };
 use nessa_contract_sessions::shapes::{CatalogueReadErrorCode, RecordReadErrorCode};
 use nessa_product_codecs::{catalogue_read, record_read};
-use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_protocol::product::passive_read::ReadWireError;
 use nessa_session_records::physical_record_schema;
 use nessa_session_view::{
@@ -158,66 +157,18 @@ impl GatewayConnection {
             first,
         })
     }
-    /// Open the grant subscription and keep frames that arrived with the reply.
-    pub(crate) fn subscribe_grants(
-        &self,
-        after: Option<&nessa_contract_people::shapes::GrantStreamCursor>,
-        request_live_page: bool,
-    ) -> Result<bool, GatewayError> {
-        let open = |request_live_page: bool| {
-            let params = nessa_contract_people::shapes::GrantsSubscribeParams {
-                after: after.map(|cursor| nessa_contract_people::shapes::GrantStreamCursor {
-                    incarnation: cursor.incarnation.clone(),
-                    position: cursor.position.clone(),
-                }),
-                request_live_page: request_live_page.then_some(true),
-            };
-            settled(self.run(|| {
-                self.0
-                    .try_borrow_mut()
-                    .map_err(|_| GatewayError::Busy)?
-                    .subscribe_grants(&params)
-            })?)
-        };
-        match open(request_live_page) {
-            Err(GatewayError::Subscription(SubscriptionRefusal::Conversation(
-                ConversationErrorCode::InvalidRequest,
-            ))) if request_live_page => open(false),
-            result => result,
-        }
-    }
-    /// The next grant frame or the subscription's end, as its own operation.
-    pub(crate) fn grant_page(
-        &self,
-        snapshot_id: &str,
-        after: Option<&nessa_contract_people::shapes::GrantStreamCursor>,
-    ) -> Result<(), GatewayError> {
-        let id = self
-            .0
-            .try_borrow()
-            .map_err(|_| GatewayError::Busy)?
-            .grant_subscription()
-            .ok_or(GatewayError::Busy)?;
-        let params = nessa_contract_people::shapes::GrantsPageParams {
-            subscription_id: id,
-            snapshot_id: snapshot_id.to_owned(),
-            after: after.map(|cursor| nessa_contract_people::shapes::GrantStreamCursor {
-                incarnation: cursor.incarnation.clone(),
-                position: cursor.position.clone(),
-            }),
-        };
+    pub(crate) fn follow_grants(&self, after: Option<String>) -> Result<(), GatewayError> {
         settled(self.run(|| {
             self.0
                 .try_borrow_mut()
                 .map_err(|_| GatewayError::Busy)?
-                .grant_page(&params)
+                .follow_grants(after)
         })?)
     }
-    /// One grant frame, or `None` when the feed is idle. The socket stays up.
     pub(crate) fn poll_grant(
         &self,
         wait_ms: u64,
-    ) -> Result<Option<super::session::GrantDelivery>, GatewayError> {
+    ) -> Result<Option<super::GrantDelivery>, GatewayError> {
         settled(self.run(|| {
             self.0
                 .try_borrow_mut()

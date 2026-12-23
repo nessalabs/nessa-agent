@@ -117,8 +117,6 @@ export type Delivered = "done" | "refused"
  * here is one made before anything was taken; `invalid` when the request is
  * outside the client's bounds and nothing was sent, with the client's words
  * for why; or `uncertain` when the request may have been taken all the same
- * (the client's `NessaMcpAppError.uncertain`), with whether the table places
- * its code as the server gone, so the view can say so.
  */
 export type ConversationAnswer =
   | ServerAnswer

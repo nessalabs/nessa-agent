@@ -29,9 +29,7 @@ pub mod names {
     pub const GROUP_ADD_MEMBER: &str = "group.addMember";
     pub const GROUP_REMOVE_MEMBER: &str = "group.removeMember";
     pub const BROWSER_LOGIN_CODE: &str = "browser.loginCode";
-    pub const GRANTS_SUBSCRIBE: &str = "grants.subscribe";
-    pub const GRANTS_PAGE: &str = "grants.page";
-    pub const GRANTS_UNSUBSCRIBE: &str = "grants.unsubscribe";
+    pub const GRANTS_FOLLOW: &str = "grants.follow";
     pub const CONVERSATION_SHARE: &str = "conversation.share";
     pub const CONVERSATION_UNSHARE: &str = "conversation.unshare";
     pub const CONVERSATION_SHARES: &str = "conversation.shares";
@@ -118,9 +116,7 @@ pub mod names {
         GROUP_ADD_MEMBER,
         GROUP_REMOVE_MEMBER,
         BROWSER_LOGIN_CODE,
-        GRANTS_SUBSCRIBE,
-        GRANTS_PAGE,
-        GRANTS_UNSUBSCRIBE,
+        GRANTS_FOLLOW,
         CONVERSATION_SHARE,
         CONVERSATION_UNSHARE,
         CONVERSATION_SHARES,
@@ -569,6 +565,18 @@ impl ErrorCode for BrowserLoginCodeError {
     fn code(&self) -> &'static str {
         match *self {
             Self::BrowserLoginCodesFull => "browser_login_codes_full",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GrantsFollowError {
+    FollowLimitReached,
+}
+impl ErrorCode for GrantsFollowError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
         }
     }
 }
@@ -1505,38 +1513,16 @@ impl Method for BrowserLoginCode {
     type Answer = shapes::BrowserLoginCodeResult;
     type Error = BrowserLoginCodeError;
 }
-pub struct GrantsSubscribe;
-impl Method for GrantsSubscribe {
-    const NAME: &'static str = names::GRANTS_SUBSCRIBE;
+pub struct GrantsFollow;
+impl Method for GrantsFollow {
+    const NAME: &'static str = names::GRANTS_FOLLOW;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sharing.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::GrantsSubscribeParams;
-    type Answer = shapes::GrantsSubscribeResult;
-    type Error = UnlistedCode;
-}
-pub struct GrantsPage;
-impl Method for GrantsPage {
-    const NAME: &'static str = names::GRANTS_PAGE;
-    const CHANGES: bool = false;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("sharing.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::GrantsPageParams;
-    type Answer = Value;
-    type Error = UnlistedCode;
-}
-pub struct GrantsUnsubscribe;
-impl Method for GrantsUnsubscribe {
-    const NAME: &'static str = names::GRANTS_UNSUBSCRIBE;
-    const CHANGES: bool = false;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("sharing.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::GrantsUnsubscribeParams;
-    type Answer = nessa_product_values::shapes::ConversationSubscribeResult;
-    type Error = UnlistedCode;
+    type Params = shapes::GrantsFollowParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = GrantsFollowError;
 }
 pub struct ConversationShare;
 impl Method for ConversationShare {

@@ -648,7 +648,7 @@ impl Method for ConversationSubscribe {
     const GRANT: Option<&'static str> = Some("sessions.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::ConversationSubscribeParams;
-    type Answer = nessa_product_values::shapes::ConversationSubscribeResult;
+    type Answer = shapes::ConversationSubscribeResult;
     type Error = UnlistedCode;
 }
 pub struct ConversationSubscribeList;
@@ -659,7 +659,7 @@ impl Method for ConversationSubscribeList {
     const GRANT: Option<&'static str> = Some("sessions.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::ConversationSubscribeListParams;
-    type Answer = nessa_product_values::shapes::ConversationSubscribeResult;
+    type Answer = shapes::ConversationSubscribeResult;
     type Error = UnlistedCode;
 }
 pub struct ConversationUnsubscribe;
@@ -670,7 +670,7 @@ impl Method for ConversationUnsubscribe {
     const GRANT: Option<&'static str> = Some("sessions.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationUnsubscribeParams;
-    type Answer = nessa_product_values::shapes::ConversationSubscribeResult;
+    type Answer = shapes::ConversationSubscribeResult;
     type Error = UnlistedCode;
 }
 pub struct ConversationPermissionRules;
@@ -824,7 +824,7 @@ impl Method for ConversationSubscribeEvents {
     const GRANT: Option<&'static str> = Some("sessions.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::ConversationSubscribeEventsParams;
-    type Answer = nessa_product_values::shapes::ConversationSubscribeResult;
+    type Answer = shapes::ConversationSubscribeResult;
     type Error = UnlistedCode;
 }
 pub struct ConversationReadEarlier;

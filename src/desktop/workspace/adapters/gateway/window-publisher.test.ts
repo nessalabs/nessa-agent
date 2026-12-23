@@ -1,7 +1,7 @@
 import {
   NessaRpcError,
   type ConnectionState,
-  type WorkspaceWindow,
+  type ClientGroups,
 } from "@nessa/client/internal"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { panesOf } from "../../../split-panes/model/pane-layout"
@@ -43,16 +43,21 @@ const window = (sessionId: string): ShownWindow => ({
 
 /** A gateway client whose publications wait until the test lets them go. */
 function fakeClient() {
-  const sent: { windowId: string; revision: number; window?: WorkspaceWindow }[] = []
+  const sent: Parameters<ClientGroups["window"]["publish"]>[0][] = []
   const pending: { resolve: () => void; reject: (error: unknown) => void }[] = []
   let handler: ((state: ConnectionState) => void) | undefined
   const client: WindowPublishClient = {
-    workspace: {
-      publish: (windowId, revision, window) => {
-        sent.push({ windowId, revision, window })
-        return new Promise((resolve, reject) =>
-          pending.push({ resolve: () => resolve({ revision, applied: true }), reject }),
-        )
+    calls: {
+      window: {
+        publish: (published) => {
+          sent.push(published)
+          return new Promise((resolve, reject) =>
+            pending.push({
+              resolve: () => resolve({ revision: published.revision, applied: true }),
+              reject,
+            }),
+          )
+        },
       },
     },
     onConnectionStateChange: (next) => {

@@ -19,8 +19,9 @@ use nessa_agent_ports::agent_execution::sessions::{
     EventStart,
 };
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_contract_sessions::shapes::ConversationSubscribeResult;
+use nessa_product_values::limits::MAX_PAYLOAD_BYTES;
 use nessa_product_values::shapes::ConversationErrorCode;
-use nessa_product_values::{limits::MAX_PAYLOAD_BYTES, shapes::ConversationSubscribeResult};
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use nessa_session_view::domain::ConversationId;
 use nessa_timer::clock::timeout_at;

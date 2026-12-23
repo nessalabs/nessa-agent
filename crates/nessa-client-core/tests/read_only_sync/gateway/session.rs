@@ -1,5 +1,6 @@
 //! The client session against a real native TLS peer: the gateway key pinned,
 //! the device key presented, `openProduct`, then product frames.
+use super::super::grant_follow::GrantDelivery;
 use super::super::session::{select_native, DeviceEvidence, LocalConnector, RpcKind, Session};
 use super::super::sources::{CatalogueReader, GatewayConnection};
 use crate::outbox::{
@@ -45,7 +46,7 @@ use nessa_sync::replication::catalogue::{
     CataloguePass, CatalogueSource, CatalogueSourceError, EntryKey, ManifestEntry, ManifestRequest,
 };
 use nessa_sync::replication::domain::{Id, Scope};
-use serde_json::json;
+use serde_json::{json, Value};
 use std::io::{ErrorKind, Read, Result as IoResult, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -1773,7 +1774,7 @@ fn a_frame_an_rpc_finishes_drops_the_poll_deadline() {
     let (endpoint, gateway) = peer(move |socket| {
         let event = OutgoingMessage::Event(
             EventFrame::push(
-                nessa_contract_people::events::GRANTS_CHANGED,
+                nessa_contract_desk::events::FOLLOWS_CHANGED,
                 &json!({"kept": true}),
                 1,
                 0,
@@ -1808,7 +1809,7 @@ fn a_frame_an_rpc_finishes_drops_the_poll_deadline() {
     assert_eq!(channel.poll().unwrap(), None);
     release.send(()).unwrap();
     let finished = channel.receive().unwrap();
-    assert!(finished.contains("grants.changed"));
+    assert!(finished.contains("follows.changed"));
     clock.0.store(10_000, Ordering::SeqCst);
     channel.transport.stream_mut().begin_operation(u64::MAX);
     channel.transport.stream_mut().remaining().unwrap();
@@ -1816,117 +1817,114 @@ fn a_frame_an_rpc_finishes_drops_the_poll_deadline() {
     gateway.join().unwrap();
 }
 
-#[test]
-fn grant_live_page_negotiation_falls_back_once_and_is_fresh_on_each_session() {
-    let gateway = NativeIdentity::generate(&mut OsEntropy).unwrap();
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let endpoint = Endpoint {
-        address: listener.local_addr().unwrap(),
-        pin: gateway.public_spki(),
-        device: NativeIdentity::generate(&mut OsEntropy).unwrap(),
-    };
-    let thread = Peer::spawn(move || {
-        let expect = |request| assert!(matches!(request, NativePairingRequest::OpenProduct));
-        let mut older = open_peer_socket(&listener, &gateway, expect, None);
-        authenticate_peer(&mut older);
-        let lookup = request(&mut older);
-        assert_eq!(
-            lookup.method,
-            nessa_contract_people::methods::names::GRANTS_SUBSCRIBE
-        );
-        assert_eq!(lookup.params, json!({"requestLivePage": true}));
-        send(
-            &mut older,
-            OutgoingMessage::Response(ResponseFrame::failure(
-                &lookup.id,
-                "invalid_request",
-                "unknown option",
-            )),
-        );
+pub(crate) fn answer_grant_follow(socket: &mut PeerSocket) -> Option<RequestFrame> {
+    let opened = RequestFrame::decode(&socket.read_text()?).unwrap();
+    assert_eq!(
+        opened.method,
+        nessa_contract_people::methods::names::GRANTS_FOLLOW
+    );
+    assert_eq!(opened.params["followId"], "grants");
+    send(
+        socket,
+        OutgoingMessage::Response(ResponseFrame::success(&opened.id, &json!({})).unwrap()),
+    );
+    Some(opened)
+}
 
-        let ordinary = request(&mut older);
-        assert_eq!(
-            ordinary.method,
-            nessa_contract_people::methods::names::GRANTS_SUBSCRIBE
-        );
-        assert_eq!(ordinary.params, json!({}));
-        send(
-            &mut older,
-            OutgoingMessage::Response(
-                ResponseFrame::success(&ordinary.id, &json!({"subscriptionId": "1"})).unwrap(),
-            ),
-        );
-        assert!(older.ended());
+pub(crate) fn tell_grants(
+    socket: &mut PeerSocket,
+    place: &str,
+    start: bool,
+    grants: &[(&str, Option<&str>)],
+) {
+    let told: Vec<_> = grants
+        .iter()
+        .map(|(conversation, revision)| match revision {
+            Some(revision) => json!({
+                "conversationId": conversation,
+                "grant": {"capabilities": "read", "policyRevision": revision},
+            }),
+            None => json!({"conversationId": conversation}),
+        })
+        .collect();
+    let last = told.len().saturating_sub(1);
+    for index in 0..=last {
+        let mut frame = json!({"followId": "grants"});
+        if start && index == 0 {
+            frame["whole"] = json!(true);
+        }
+        if let Some(change) = told.get(index) {
+            frame["change"] = change.clone();
+        }
+        if index == last {
+            frame["place"] = json!(place);
+        } else {
+            frame["more"] = json!(true);
+        }
+        send_follow(socket, nessa_contract_desk::events::FOLLOWS_CHANGED, &frame);
+    }
+}
 
-        let mut current = open_peer_socket(&listener, &gateway, expect, None);
-        authenticate_peer(&mut current);
-        let lookup = request(&mut current);
-        assert_eq!(
-            lookup.method,
-            nessa_contract_people::methods::names::GRANTS_SUBSCRIBE
-        );
-        assert_eq!(lookup.params, json!({"requestLivePage": true}));
-        send(
-            &mut current,
-            OutgoingMessage::Response(
-                ResponseFrame::success(
-                    &lookup.id,
-                    &json!({"subscriptionId": "1", "livePage": true}),
-                )
-                .unwrap(),
-            ),
-        );
-        assert!(current.ended());
-    });
-
-    let connection = GatewayConnection::new(connect(&endpoint));
-    assert!(!connection.subscribe_grants(None, true).unwrap());
-    drop(connection);
-
-    let connection = GatewayConnection::new(connect(&endpoint));
-    assert!(connection.subscribe_grants(None, true).unwrap());
-    drop(connection);
-    thread.join().unwrap();
+pub(crate) fn send_follow(socket: &mut PeerSocket, event: &str, frame: &Value) {
+    send(
+        socket,
+        OutgoingMessage::Event(EventFrame::push(event, frame, 1, 0).unwrap()),
+    );
 }
 
 #[test]
-fn grant_live_page_negotiation_respects_local_disable_and_remote_refusal() {
+fn spec_follow_029_a_refused_follow_of_grants_is_the_callers_to_see() {
     let (remote, refused) = peer(|socket| {
-        let lookup = request(socket);
-        assert_eq!(lookup.params, json!({"requestLivePage": true}));
+        let opened = request(socket);
+        assert_eq!(
+            opened.params,
+            json!({"followId": "grants", "after": "a:log:7"})
+        );
         send(
             socket,
-            OutgoingMessage::Response(ResponseFrame::failure(&lookup.id, "forbidden", "refused")),
+            OutgoingMessage::Response(ResponseFrame::failure(&opened.id, "forbidden", "refused")),
         );
         assert!(socket.ended());
     });
     let connection = GatewayConnection::new(connect(&remote));
-    assert!(matches!(
-        connection.subscribe_grants(None, true),
-        Err(GatewayError::Subscription(
-            crate::read_only_sync::application::SubscriptionRefusal::Forbidden
-        ))
-    ));
+    let forbidden = |error| {
+        matches!(
+            error,
+            GatewayError::Subscription(
+                crate::read_only_sync::application::SubscriptionRefusal::Forbidden
+            )
+        )
+    };
+    let opened = connection.follow_grants(Some("a:log:7".to_owned()));
+    assert!(opened.is_err_and(forbidden));
     drop(connection);
     refused.join().unwrap();
 
-    let (remote, disabled) = peer(|socket| {
-        let ordinary = request(socket);
-        assert_eq!(ordinary.params, json!({}));
-        send(
+    let (remote, ended) = peer(|socket| {
+        answer_grant_follow(socket).unwrap();
+        tell_grants(socket, "a:log:1", true, &[("one", Some("1"))]);
+        send_follow(
             socket,
-            OutgoingMessage::Response(
-                ResponseFrame::success(
-                    &ordinary.id,
-                    &json!({"subscriptionId": "1", "livePage": true}),
-                )
-                .unwrap(),
-            ),
+            nessa_contract_desk::events::FOLLOWS_ENDED,
+            &json!({"followId": "grants", "again": false, "refusal": {"code": "forbidden"}}),
         );
-        assert!(socket.ended());
+        while socket.read_text().is_some() {}
     });
     let connection = GatewayConnection::new(connect(&remote));
-    assert!(!connection.subscribe_grants(None, false).unwrap());
+    connection.follow_grants(None).unwrap();
+    let next = || loop {
+        if let Some(delivery) = connection.poll_grant(50).unwrap() {
+            return delivery;
+        }
+    };
+    let GrantDelivery::Changed(first) = next() else {
+        panic!("what came before the ending is taken first");
+    };
+    assert_eq!(first.grants[0].conversation_id, "one");
+    let GrantDelivery::Refused(error) = next() else {
+        panic!("a refusal is told");
+    };
+    assert!(forbidden(error));
     drop(connection);
-    disabled.join().unwrap();
+    ended.join().unwrap();
 }

@@ -83,7 +83,7 @@ fn spec_contract_001_every_method_once() {
     declared::<nessa_contract_sessions::methods::ConversationDelete>();
     let changing = [
         nessa_contract_people::methods::GroupRename::CHANGES,
-        nessa_contract_people::methods::GrantsPage::CHANGES,
+        nessa_contract_people::methods::GrantsFollow::CHANGES,
         nessa_contract_people::methods::GroupList::CHANGES,
     ];
     assert_eq!(changing, [true, false, false]);

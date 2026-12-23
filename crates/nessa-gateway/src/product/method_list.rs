@@ -177,9 +177,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "remote.add",
     "remote.remove",
     "remote.credential",
-    "grants.subscribe",
-    "grants.page",
-    "grants.unsubscribe",
+    "grants.follow",
     "conversation.subscribe",
     "conversation.subscribeList",
     "conversation.unsubscribe",
@@ -641,9 +639,7 @@ pub enum ProductMethod {
     RemoteAdd,
     RemoteRemove,
     RemoteCredential,
-    GrantsSubscribe,
-    GrantsPage,
-    GrantsUnsubscribe,
+    GrantsFollow,
     ConversationSubscribe,
     ConversationSubscribeList,
     ConversationUnsubscribe,
@@ -1102,9 +1098,7 @@ impl ProductMethod {
         ProductMethod::RemoteAdd,
         ProductMethod::RemoteRemove,
         ProductMethod::RemoteCredential,
-        ProductMethod::GrantsSubscribe,
-        ProductMethod::GrantsPage,
-        ProductMethod::GrantsUnsubscribe,
+        ProductMethod::GrantsFollow,
         ProductMethod::ConversationSubscribe,
         ProductMethod::ConversationSubscribeList,
         ProductMethod::ConversationUnsubscribe,
@@ -1565,9 +1559,7 @@ impl ProductMethod {
             "remote.add" => Some(ProductMethod::RemoteAdd),
             "remote.remove" => Some(ProductMethod::RemoteRemove),
             "remote.credential" => Some(ProductMethod::RemoteCredential),
-            "grants.subscribe" => Some(ProductMethod::GrantsSubscribe),
-            "grants.page" => Some(ProductMethod::GrantsPage),
-            "grants.unsubscribe" => Some(ProductMethod::GrantsUnsubscribe),
+            "grants.follow" => Some(ProductMethod::GrantsFollow),
             "conversation.subscribe" => Some(ProductMethod::ConversationSubscribe),
             "conversation.subscribeList" => Some(ProductMethod::ConversationSubscribeList),
             "conversation.unsubscribe" => Some(ProductMethod::ConversationUnsubscribe),
@@ -2034,9 +2026,7 @@ impl ProductMethod {
             ProductMethod::RemoteAdd => "remote.add",
             ProductMethod::RemoteRemove => "remote.remove",
             ProductMethod::RemoteCredential => "remote.credential",
-            ProductMethod::GrantsSubscribe => "grants.subscribe",
-            ProductMethod::GrantsPage => "grants.page",
-            ProductMethod::GrantsUnsubscribe => "grants.unsubscribe",
+            ProductMethod::GrantsFollow => "grants.follow",
             ProductMethod::ConversationSubscribe => "conversation.subscribe",
             ProductMethod::ConversationSubscribeList => "conversation.subscribeList",
             ProductMethod::ConversationUnsubscribe => "conversation.unsubscribe",
@@ -2496,9 +2486,7 @@ impl ProductMethod {
             ProductMethod::RemoteAdd => Some("credential.manage"),
             ProductMethod::RemoteRemove => Some("credential.manage"),
             ProductMethod::RemoteCredential => Some("credential.manage"),
-            ProductMethod::GrantsSubscribe => Some("sharing.read"),
-            ProductMethod::GrantsPage => Some("sharing.read"),
-            ProductMethod::GrantsUnsubscribe => Some("sharing.read"),
+            ProductMethod::GrantsFollow => Some("sharing.read"),
             ProductMethod::ConversationSubscribe => Some("sessions.read"),
             ProductMethod::ConversationSubscribeList => Some("sessions.read"),
             ProductMethod::ConversationUnsubscribe => Some("sessions.read"),
@@ -3140,9 +3128,7 @@ impl ProductMethod {
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
             ProductMethod::RemoteCredential => None,
-            ProductMethod::GrantsSubscribe => None,
-            ProductMethod::GrantsPage => None,
-            ProductMethod::GrantsUnsubscribe => None,
+            ProductMethod::GrantsFollow => None,
             ProductMethod::ConversationSubscribe => None,
             ProductMethod::ConversationSubscribeList => None,
             ProductMethod::ConversationUnsubscribe => None,
@@ -3732,9 +3718,7 @@ impl ProductMethod {
             ProductMethod::RemoteAdd => false,
             ProductMethod::RemoteRemove => false,
             ProductMethod::RemoteCredential => false,
-            ProductMethod::GrantsSubscribe => false,
-            ProductMethod::GrantsPage => false,
-            ProductMethod::GrantsUnsubscribe => false,
+            ProductMethod::GrantsFollow => false,
             ProductMethod::ConversationSubscribe => true,
             ProductMethod::ConversationSubscribeList => false,
             ProductMethod::ConversationUnsubscribe => true,
@@ -4194,9 +4178,7 @@ impl ProductMethod {
             ProductMethod::RemoteAdd => true,
             ProductMethod::RemoteRemove => true,
             ProductMethod::RemoteCredential => true,
-            ProductMethod::GrantsSubscribe => false,
-            ProductMethod::GrantsPage => false,
-            ProductMethod::GrantsUnsubscribe => false,
+            ProductMethod::GrantsFollow => false,
             ProductMethod::ConversationSubscribe => false,
             ProductMethod::ConversationSubscribeList => false,
             ProductMethod::ConversationUnsubscribe => false,
@@ -4656,9 +4638,7 @@ impl ProductMethod {
             ProductMethod::RemoteAdd => ProductLane::Requests,
             ProductMethod::RemoteRemove => ProductLane::Requests,
             ProductMethod::RemoteCredential => ProductLane::Requests,
-            ProductMethod::GrantsSubscribe => ProductLane::Requests,
-            ProductMethod::GrantsPage => ProductLane::Requests,
-            ProductMethod::GrantsUnsubscribe => ProductLane::Requests,
+            ProductMethod::GrantsFollow => ProductLane::Requests,
             ProductMethod::ConversationSubscribe => ProductLane::Requests,
             ProductMethod::ConversationSubscribeList => ProductLane::Requests,
             ProductMethod::ConversationUnsubscribe => ProductLane::Requests,
@@ -5630,14 +5610,8 @@ impl ProductMethod {
             ProductMethod::RemoteCredential => {
                 decodes::<nessa_contract_machines::methods::RemoteCredential>(params)
             }
-            ProductMethod::GrantsSubscribe => {
-                decodes::<nessa_contract_people::methods::GrantsSubscribe>(params)
-            }
-            ProductMethod::GrantsPage => {
-                decodes::<nessa_contract_people::methods::GrantsPage>(params)
-            }
-            ProductMethod::GrantsUnsubscribe => {
-                decodes::<nessa_contract_people::methods::GrantsUnsubscribe>(params)
+            ProductMethod::GrantsFollow => {
+                decodes::<nessa_contract_people::methods::GrantsFollow>(params)
             }
             ProductMethod::ConversationSubscribe => {
                 decodes::<nessa_contract_sessions::methods::ConversationSubscribe>(params)

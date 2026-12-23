@@ -822,50 +822,11 @@ pub struct RecordScope {
     pub schema: String,
     pub access_epoch: String,
 }
-pub type ConversationSubscriptionId = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationViewCursor {
     pub incarnation: String,
     pub position: String,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationSubscribeResult {
-    pub subscription_id: ConversationSubscriptionId,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum ConversationSubscriptionEndReason {
-    #[serde(rename = "lagging")]
-    Lagging,
-    #[serde(rename = "refused")]
-    Refused,
-    #[serde(rename = "source_closed")]
-    SourceClosed,
-    #[serde(rename = "too_large")]
-    TooLarge,
-}
-impl ConversationSubscriptionEndReason {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Lagging => "lagging",
-            Self::Refused => "refused",
-            Self::SourceClosed => "source_closed",
-            Self::TooLarge => "too_large",
-        }
-    }
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationSubscriptionEnded {
-    pub subscription_id: ConversationSubscriptionId,
-    pub reason: ConversationSubscriptionEndReason,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub code: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_event_cursor: Option<ConversationEventCursor>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_delivered: Option<ConversationViewCursor>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ConversationSubscriptionErrorCode {
@@ -877,10 +838,6 @@ pub enum ConversationSubscriptionErrorCode {
     UnknownSubscription,
     #[serde(rename = "cursor_ahead")]
     CursorAhead,
-    #[serde(rename = "incarnation_changed")]
-    IncarnationChanged,
-    #[serde(rename = "grant_log_floor")]
-    GrantLogFloor,
 }
 impl ConversationSubscriptionErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -889,12 +846,9 @@ impl ConversationSubscriptionErrorCode {
             Self::SubscriptionDuplicate => "subscription_duplicate",
             Self::UnknownSubscription => "unknown_subscription",
             Self::CursorAhead => "cursor_ahead",
-            Self::IncarnationChanged => "incarnation_changed",
-            Self::GrantLogFloor => "grant_log_floor",
         }
     }
 }
-pub type ConversationEventCursor = String;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ChannelErrorCode {
     #[serde(rename = "invalid_request")]

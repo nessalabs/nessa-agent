@@ -2,6 +2,7 @@ use super::{
     access::{Also, SessionAccess},
     agents::Agents,
     artifact::OneArtifact,
+    grants::Grants,
     issues::Issues,
     outlet::{SocketWriter, WRITE_TIMEOUT},
 };
@@ -16,6 +17,7 @@ use crate::product::{
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_desk::shapes::FollowsStopParams;
 use nessa_contract_machines::shapes::AgentsFollowParams;
+use nessa_contract_people::shapes::GrantsFollowParams;
 use nessa_contract_work::shapes::{ArtifactFollowParams, IssueFollowParams};
 use nessa_gateway_follows::{Followed, Follows, GatewayName, Limits, NotOpened, Opening};
 use nessa_product_values::{
@@ -58,6 +60,7 @@ impl ConnectionFollows {
             method,
             nessa_contract_machines::methods::names::AGENTS_FOLLOW
                 | nessa_contract_work::methods::names::ARTIFACT_FOLLOW
+                | nessa_contract_people::methods::names::GRANTS_FOLLOW
                 | nessa_contract_work::methods::names::ISSUE_FOLLOW
                 | nessa_contract_desk::methods::names::FOLLOWS_STOP
         )
@@ -116,6 +119,17 @@ impl ConnectionFollows {
                 Also::OwnSession,
             );
             return self.open(follow.follow_id, None, source, access);
+        }
+        if frame.method == nessa_contract_people::methods::names::GRANTS_FOLLOW {
+            if frame.params.get("after").is_some_and(|sent| sent.is_null()) {
+                return Err(SharedRefusal::InvalidRequest.code());
+            }
+            let follow: GrantsFollowParams = params(frame)?;
+            let access = access(
+                nessa_contract_people::methods::names::GRANTS_FOLLOW,
+                Also::Nothing,
+            );
+            return self.open(follow.follow_id, follow.after, Grants::new(state), access);
         }
         if frame.method == nessa_contract_work::methods::names::ISSUE_FOLLOW {
             let options = ["projectId", "owner", "after", "closedSince"];

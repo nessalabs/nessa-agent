@@ -3,6 +3,7 @@
     "shared": [
       "ConversationErrorCode",
       "ConversationSubscriptionErrorCode",
+      "ConversationViewCursor",
       "ProductSessionReady",
       "RecordScope",
       "SessionAuthenticateParams",
@@ -46,7 +47,6 @@
       "MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS",
       "MAX_CONNECTION_FOLLOWS",
       "MAX_CONNECTION_FOLLOW_READS",
-      "MAX_CONNECTION_GRANT_SUBSCRIPTIONS",
       "MAX_CONNECTION_LIST_SUBSCRIPTIONS",
       "MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS",
       "MAX_DECIMAL_U64_CHARACTERS",

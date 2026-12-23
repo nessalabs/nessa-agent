@@ -1,45 +1,15 @@
-/**
- * The `SharingSource` over the window's gateway client (nessa_ui#128, #129):
- * `client.conversation.shares`, `.share` and `.unshare`, the linked devices
- * in `client.credentials.list()` (the one rule, `../../../adapters/linked-device.ts`,
- * which Settings reads too), read into the model's words (`model/sharing.ts`). The bounds a Drive
- * grant is held to are the ones the schema publishes (`toolPolicyBounds`).
- * Grants are read a page at a time (`sharePage`) on one connection until a
- * page names no cursor. Each page names the catalogue revision it was read
- * at. A later page that names another revision is not kept: the grants and
- * the cursor are dropped and the walk starts again from the first page.
- * After two such starts the read is unanswered.
- *
- * Who may be granted what is the gateway's to say, by its answers. Each
- * refusal is mapped by total tables — one over the conversation codes, one
- * over the codes the session answers before a conversation command is
- * dispatched — so a code the protocol adds is a type error here rather than
- * a sentence nobody wrote. An answer that never came, a code this build does
- * not know, an answer the client's own validation refused, or a connection
- * that could not be made is `unanswered`, and is logged.
- *
- * The grants are read apart from the devices, so a failure in
- * those leaves the grant list and its Revoke (D4).
- *
- * A session's id is its conversation's (`gateway-source.ts`).
- */
 import {
   ConversationErrorCode,
-  conversationErrorCode,
-  NessaConversationControlError,
-  NessaConversationMutationError,
-  NessaRpcError,
+  refusalCode,
   sharePage,
   toolPolicyBounds,
-  type AuthApi,
-  type ConversationApi,
+  type ClientGroups,
   type ConversationCapability,
   type ConversationShare,
   type ConversationSharesCursor,
   type ConversationToolPolicy,
-  type CredentialApi,
 } from "@nessa/client/internal"
-import { linkedDeviceOf } from "../../../adapters/linked-device"
+import { everyCredential, linkedDeviceOf } from "../../../adapters/linked-device"
 import { SharingError, type SharingSource } from "../../application/ports"
 import type {
   ShareGrant,
@@ -56,12 +26,12 @@ import type {
  */
 const shareWalkRestarts = 2
 
-/** What sharing asks of the window's gateway client. */
-export interface SharingClient {
-  readonly conversation: Pick<ConversationApi, "share" | "unshare" | "shares">
-  readonly credentials: Pick<CredentialApi, "list">
-  readonly auth: Pick<AuthApi, "session">
-}
+export type SharingCalls = {
+  readonly sharing: Pick<
+    ClientGroups["sharing"],
+    "listGrants" | "setGrant" | "revokeGrant"
+  >
+} & Pick<ClientGroups, "connection" | "organization">
 
 /** Every conversation code, as what it means to sharing. */
 const conversationFailure: Record<ConversationErrorCode, SharingFailure> = {
@@ -190,27 +160,15 @@ const sessionFailure = {
 /** A wire code as sharing's failure; one this build does not know is unanswered. */
 function failureOfCode(code: string | undefined): SharingFailure {
   if (code === undefined) return "unanswered"
-  const known = conversationErrorCode(code)
-  if (known !== undefined) return conversationFailure[known]
+  if (Object.hasOwn(conversationFailure, code))
+    return conversationFailure[code as ConversationErrorCode]
   if (Object.hasOwn(sessionFailure, code))
     return sessionFailure[code as keyof typeof sessionFailure]
   return "unanswered"
 }
 
-/** What a failed call means to the dialog, by the error's type. */
 export function failureOf(error: unknown): SharingFailure {
-  if (error instanceof SharingError) return error.reason
-  if (
-    error instanceof NessaConversationMutationError ||
-    error instanceof NessaConversationControlError
-  ) {
-    if (error.code !== undefined) return conversationFailure[error.code]
-    return error.cause instanceof NessaRpcError
-      ? failureOfCode(error.cause.code)
-      : "unanswered"
-  }
-  if (error instanceof NessaRpcError) return failureOfCode(error.code)
-  return "unanswered"
+  return error instanceof SharingError ? error.reason : failureOfCode(refusalCode(error))
 }
 
 /** A listed policy in the model's words. */
@@ -268,22 +226,16 @@ function grantOf(share: ConversationShare): ShareGrant {
   }
 }
 
-/** The two answers what the form offers is made of, asked together. */
-function choicesFor(client: SharingClient) {
-  return Promise.all([client.auth.session(), client.credentials.list()])
-}
+const choicesFor = (calls: SharingCalls) =>
+  Promise.all([calls.connection.get(), everyCredential(calls)])
 
-/** What the form offers, from the gateway's answers. A fault here is this build's, not the gateway's refusal. */
-function choicesOf([session, credentials]: Awaited<
-  ReturnType<typeof choicesFor>
->): SharingChoices {
+function choicesOf(
+  ownCredentialId: string,
+  { credentials, outdated }: Awaited<ReturnType<typeof everyCredential>>,
+): SharingChoices {
   return {
-    targets: credentials.credentials.flatMap((credential) => {
-      const device = linkedDeviceOf(
-        credential,
-        session.credentialId,
-        credentials.outdated,
-      )
+    targets: credentials.flatMap((credential) => {
+      const device = linkedDeviceOf(credential, ownCredentialId, outdated)
       return device?.access === "shared" ? [device] : []
     }),
     limits: toolPolicyBounds,
@@ -310,13 +262,13 @@ async function typed<T>(call: () => Promise<T>): Promise<T> {
 }
 
 export function sharingGateway(options: {
-  readonly connected: () => Promise<SharingClient>
+  readonly connected: () => Promise<SharingCalls>
 }): SharingSource {
   const { connected } = options
   return {
     grants: (sessionId) =>
       typed(async () => {
-        const client = await connected()
+        const { sharing } = await connected()
         let restarts = 0
         for (;;) {
           const grants: ShareGrant[] = []
@@ -324,7 +276,8 @@ export function sharingGateway(options: {
           let cursor: ConversationSharesCursor | undefined
           let revision: number | undefined
           for (;;) {
-            const page = await client.conversation.shares(sessionId, {
+            const page = await sharing.listGrants({
+              conversationId: sessionId,
               pageSize: sharePage.pageSize,
               ...(cursor === undefined ? {} : { cursor }),
             })
@@ -348,16 +301,23 @@ export function sharingGateway(options: {
           }
         }
       }),
-    choices: async () =>
-      choicesOf(await typed(async () => choicesFor(await connected()))),
+    async choices() {
+      const [session, credentials] = await typed(async () =>
+        choicesFor(await connected()),
+      )
+      return choicesOf(session.credentialId, credentials)
+    },
     share: async (sessionId, request: ShareRequest, requestId) => {
       const answer = await typed(async () =>
-        (await connected()).conversation.share(
-          sessionId,
-          request.credentialId,
-          capabilitiesOf(request.role),
-          request.policy ? wirePolicy(request.policy) : undefined,
-          { requestId, expectedPolicyRevision: request.expectedPolicyRevision },
+        (await connected()).sharing.setGrant(
+          {
+            conversationId: sessionId,
+            credentialId: request.credentialId,
+            capabilities: capabilitiesOf(request.role),
+            ...(request.policy ? { policy: wirePolicy(request.policy) } : {}),
+            expectedPolicyRevision: request.expectedPolicyRevision,
+          },
+          { requestId },
         ),
       )
       return answer.policyRevision
@@ -366,10 +326,10 @@ export function sharingGateway(options: {
       typed(async () => {
         await (
           await connected()
-        ).conversation.unshare(sessionId, credentialId, {
-          requestId,
-          expectedPolicyRevision,
-        })
+        ).sharing.revokeGrant(
+          { conversationId: sessionId, credentialId, expectedPolicyRevision },
+          { requestId },
+        )
       }),
   }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import type { GithubRepositoriesResult } from "@nessa/client/internal"
+import { refusalCode, type GithubRepositoriesResult } from "@nessa/client/internal"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { ItemRow, Choice } from "../../settings/ui/settings-controls"
@@ -43,11 +43,11 @@ function useRepositories(gatewayId: string): Repositories {
       },
       (error: unknown) => {
         if (!current) return
-        const refusal = (error as { refusal?: string }).refusal
         setRead({
           gatewayId,
           repositories: {
-            state: refusal === "github_not_connected" ? "not-connected" : "failed",
+            state:
+              refusalCode(error) === "github_not_connected" ? "not-connected" : "failed",
           },
         })
       },

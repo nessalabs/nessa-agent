@@ -3,6 +3,7 @@ use nessa_contract_desk::shapes::FollowsEnded;
 
 mod agents;
 mod artifact;
+mod grants;
 mod issues;
 
 impl Client {

@@ -21,50 +21,20 @@ fn scope(conversation: &str, incarnation: Id) -> Scope {
 }
 
 fn frame(socket: &mut PeerSocket, position: u64, conversations: &[(&str, bool)]) {
-    let entries: Vec<_> = conversations
+    let grants: Vec<_> = conversations
         .iter()
-        .map(|(conversation, absent)| {
-            let mut entry = json!({"conversationId": conversation, "absent": absent});
-            if !absent {
-                entry["capabilities"] = json!("read");
-                entry["policyRevision"] = json!("1");
-            }
-            entry
-        })
+        .map(|(conversation, absent)| (*conversation, (!absent).then_some("1")))
         .collect();
-    send(
+    tell_grants(
         socket,
-        OutgoingMessage::Event(
-            EventFrame::push(
-                nessa_contract_people::events::GRANTS_CHANGED,
-                &json!({
-                    "subscriptionId": "1",
-                    "cursor": {"incarnation": "grant-incarnation", "position": position.to_string()},
-                    "complete": true,
-                    "replaces": true,
-                    "grants": entries,
-                }),
-                1,
-                0,
-            )
-            .unwrap(),
-        ),
+        &format!("grant-log:{position}"),
+        position == 1,
+        &grants,
     );
 }
 
 fn admit_grants(socket: &mut PeerSocket) -> RequestFrame {
-    let opened = request(socket);
-    assert_eq!(
-        opened.method,
-        nessa_contract_people::methods::names::GRANTS_SUBSCRIBE
-    );
-    send(
-        socket,
-        OutgoingMessage::Response(
-            ResponseFrame::success(&opened.id, &json!({"subscriptionId": "1"})).unwrap(),
-        ),
-    );
-    opened
+    answer_grant_follow(socket).unwrap()
 }
 
 fn send_head(socket: &mut PeerSocket, read: &RequestFrame, scope: &Scope, head: u64) {
@@ -209,11 +179,14 @@ async fn warm_grant_fixture(revoke: bool) {
                                 |row| row.get(0),
                             ).unwrap();
                             assert_eq!(saved, 1);
-                            let cursor: i64 = database.query_row(
-                                "SELECT position FROM grant_cursors WHERE receiver = 'receiver'",
-                                [], |row| row.get(0),
-                            ).unwrap();
-                            assert_eq!(cursor, 1);
+                            let place: String = database
+                                .query_row(
+                                    "SELECT place FROM grant_places WHERE receiver = 'receiver'",
+                                    [],
+                                    |row| row.get(0),
+                                )
+                                .unwrap();
+                            assert_eq!(place, "grant-log:1");
                             revoke_when_page_waits.send(()).unwrap();
                             wait_for_withdrawal
                                 .lock()
@@ -285,7 +258,11 @@ async fn warm_grant_fixture(revoke: bool) {
                     }
                     if revoke && hot_heads == 9 {
                         second_page_waiting.recv_timeout(TEST_IO_BUDGET).unwrap();
-                        frame(&mut grants, 3, &[(HOT, false), (NEXT, false)]);
+                        frame(
+                            &mut grants,
+                            3,
+                            &[(cold.stream().as_str(), true), (NEXT, false)],
+                        );
                     }
                     continue;
                 }
@@ -325,14 +302,14 @@ async fn warm_grant_fixture(revoke: bool) {
     assert_eq!(observe_order.try_recv().unwrap(), "hot");
     assert_eq!(observe_order.try_recv().unwrap(), "cold");
     let durable = Connection::open_with_flags(&database, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
-    let position: i64 = durable
+    let place: String = durable
         .query_row(
-            "SELECT position FROM grant_cursors WHERE receiver = 'receiver'",
+            "SELECT place FROM grant_places WHERE receiver = 'receiver'",
             [],
             |row| row.get(0),
         )
         .unwrap();
-    assert_eq!(position, if revoke { 3 } else { 5 });
+    assert_eq!(place, if revoke { "grant-log:3" } else { "grant-log:5" });
     let still_shared = if revoke { NEXT } else { &cold_id };
     assert!(cache
         .has_conversation("receiver", &ConversationId::new(still_shared).unwrap())
@@ -463,4 +440,161 @@ fn warm_grant_uses_a_product_slot_returned_by_an_existing_view() {
     peer.join().unwrap();
     assert_eq!(result, Err(ReadFailure::Stopped));
     assert_eq!(observed.try_recv(), Ok(()));
+}
+
+fn first_copy(revoked: bool) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let gateway = NativeIdentity::generate(&mut OsEntropy).unwrap();
+    let endpoint = Endpoint {
+        address: listener.local_addr().unwrap(),
+        pin: gateway.public_spki(),
+        device: NativeIdentity::generate(&mut OsEntropy).unwrap(),
+    };
+    let kept = if revoked { HOT } else { NEXT };
+    let peer = Peer::spawn(move || {
+        let mut grants = accept_product(&listener, &gateway);
+        thread::scope(|workers| {
+            admit_grants(&mut grants);
+            frame(&mut grants, 1, &[(HOT, false), (NEXT, false)]);
+            workers.spawn(|| {
+                let mut chat = accept_product(&listener, &gateway);
+                assert_eq!(admit(&mut chat, "1").params["conversationId"], kept);
+                send_view_of(&mut chat, "1", kept, "1", "initial");
+                while chat.read_text().is_some() {}
+            });
+            while let Some(text) = grants.read_text() {
+                let read = RequestFrame::decode(&text).unwrap();
+                assert_eq!(
+                    read.method,
+                    nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                );
+                let asked = read.params["conversationId"].as_str().unwrap();
+                if asked == kept {
+                    if revoked {
+                        frame(&mut grants, 2, &[(NEXT, true)]);
+                    }
+                    let source = scope(asked, Id::new("record-incarnation").unwrap());
+                    send_head(&mut grants, &read, &source, 0);
+                } else {
+                    assert!(!revoked, "a revoked chat is copied");
+                    let refused = ResponseFrame::failure(&read.id, "wrong_owner", "wrong_owner");
+                    send(&mut grants, OutgoingMessage::Response(refused));
+                }
+            }
+        });
+    });
+    let root = tempfile::tempdir().unwrap();
+    let database = crate::read_only_sync::infrastructure::cache::fixtures::cache_path(
+        root.path(),
+        "first-copy.sqlite3",
+    );
+    let mut cache =
+        RetainedCache::open(&database, Arc::new(Wall), Arc::new(Time(Instant::now()))).unwrap();
+    let rule = FollowRule::new(vec![HOT.to_owned(), NEXT.to_owned()], FOLLOW_KEEP_MAX).unwrap();
+    let stop = ReadStop::new();
+    let mut counts = Vec::new();
+    let (result, _) = cache.follow_grants(
+        endpoint.reader_access(),
+        &rule,
+        &stop,
+        TEST_IO_BUDGET,
+        8,
+        &mut Vec::new(),
+        |_| {},
+        |count| {
+            counts.push(count);
+            stop.stop();
+        },
+    );
+    peer.join().unwrap();
+    assert_eq!(result, Err(ReadFailure::Stopped));
+    assert_eq!(counts, [1]);
+    for conversation in [HOT, NEXT] {
+        let id = ConversationId::new(conversation).unwrap();
+        let has = cache.has_conversation("receiver", &id).unwrap();
+        assert_eq!(has, conversation == kept, "{conversation}");
+    }
+}
+
+#[test]
+fn spec_follow_029_a_revoke_during_the_first_copy_is_taken_before_the_next_chat() {
+    first_copy(true);
+}
+
+#[test]
+fn spec_follow_029_a_chat_the_first_copy_finds_gone_is_not_written_back() {
+    first_copy(false);
+}
+
+#[test]
+fn spec_follow_029_a_grant_that_keeps_changing_does_not_hold_up_the_first_copy() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let gateway = NativeIdentity::generate(&mut OsEntropy).unwrap();
+    let endpoint = Endpoint {
+        address: listener.local_addr().unwrap(),
+        pin: gateway.public_spki(),
+        device: NativeIdentity::generate(&mut OsEntropy).unwrap(),
+    };
+    let peer = Peer::spawn(move || {
+        for connection in 1..=2_u64 {
+            let mut grants = accept_product(&listener, &gateway);
+            let asked = admit_grants(&mut grants).params;
+            let place = asked.get("after").and_then(|place| place.as_str());
+            assert_eq!(place, (connection == 2).then_some("grant-log:1"));
+            let mut told = connection;
+            let shared = if connection == 1 { HOT } else { NEXT };
+            let place = format!("grant-log:{told}");
+            tell_grants(&mut grants, &place, connection == 1, &[(shared, Some("1"))]);
+            thread::scope(|workers| {
+                workers.spawn(|| {
+                    let mut chat = accept_product(&listener, &gateway);
+                    let opened = admit(&mut chat, "1").params["conversationId"].clone();
+                    send_view_of(&mut chat, "1", opened.as_str().unwrap(), "1", "initial");
+                    while chat.read_text().is_some() {}
+                });
+                while let Some(text) = grants.read_text() {
+                    let read = RequestFrame::decode(&text).unwrap();
+                    assert_eq!(
+                        read.method,
+                        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                    );
+                    let asked = read.params["conversationId"].as_str().unwrap();
+                    if asked == NEXT {
+                        told += 1;
+                        let (place, revision) = (format!("grant-log:{told}"), told.to_string());
+                        tell_grants(&mut grants, &place, false, &[(NEXT, Some(&revision))]);
+                    }
+                    let source = scope(asked, Id::new("record-incarnation").unwrap());
+                    send_head(&mut grants, &read, &source, 0);
+                }
+            });
+        }
+    });
+    let root = tempfile::tempdir().unwrap();
+    let database = crate::read_only_sync::infrastructure::cache::fixtures::cache_path(
+        root.path(),
+        "changing-grant.sqlite3",
+    );
+    let mut cache =
+        RetainedCache::open(&database, Arc::new(Wall), Arc::new(Time(Instant::now()))).unwrap();
+    let rule = FollowRule::new(vec![HOT.to_owned(), NEXT.to_owned()], FOLLOW_KEEP_MAX).unwrap();
+    for shared in 1..=2 {
+        let stop = ReadStop::new();
+        let (result, _) = cache.follow_grants(
+            endpoint.reader_access(),
+            &rule,
+            &stop,
+            TEST_IO_BUDGET,
+            8,
+            &mut Vec::new(),
+            |_| {},
+            |count| {
+                assert_eq!(count, shared);
+                stop.stop();
+            },
+        );
+        assert_eq!(result, Err(ReadFailure::Stopped));
+        assert!(stop.is_stopped(), "it never caught up");
+    }
+    peer.join().unwrap();
 }

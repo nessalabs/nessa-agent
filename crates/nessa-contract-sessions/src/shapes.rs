@@ -1,9 +1,9 @@
 #![allow(clippy::enum_variant_names)]
 use nessa_product_values::shapes::{
     ApprovalMode, ApprovalModeChoice, ArtifactCommentId, ArtifactId, ArtifactVersion, BudgetPeriod,
-    CloudPageId, ConversationArtifact, ConversationEventCursor, ConversationQuestionEntry,
-    ConversationSubscriptionId, ConversationSummary, ConversationViewCursor, IssueSource,
-    IssueSourceView, NativeHooksChoice, OwnerAsk, PageAccess, PageKind, RecordScope, WorkOwner,
+    CloudPageId, ConversationArtifact, ConversationQuestionEntry, ConversationSummary,
+    ConversationViewCursor, IssueSource, IssueSourceView, NativeHooksChoice, OwnerAsk, PageAccess,
+    PageKind, RecordScope, WorkOwner,
 };
 use serde::{Deserialize, Serialize};
 
@@ -2555,6 +2555,7 @@ impl nessa_product_values::ErrorCode for CatalogueReadErrorCode {
         self.as_str()
     }
 }
+pub type ConversationSubscriptionId = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationSubscribeParams {
@@ -2567,6 +2568,11 @@ pub struct ConversationSubscribeParams {
 pub struct ConversationSubscribeListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationSubscribeResult {
+    pub subscription_id: ConversationSubscriptionId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2589,6 +2595,39 @@ pub struct ConversationListed {
     pub removed: Vec<String>,
     pub complete: bool,
     pub server_now_ms: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ConversationSubscriptionEndReason {
+    #[serde(rename = "lagging")]
+    Lagging,
+    #[serde(rename = "refused")]
+    Refused,
+    #[serde(rename = "source_closed")]
+    SourceClosed,
+    #[serde(rename = "too_large")]
+    TooLarge,
+}
+impl ConversationSubscriptionEndReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Lagging => "lagging",
+            Self::Refused => "refused",
+            Self::SourceClosed => "source_closed",
+            Self::TooLarge => "too_large",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationSubscriptionEnded {
+    pub subscription_id: ConversationSubscriptionId,
+    pub reason: ConversationSubscriptionEndReason,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_event_cursor: Option<ConversationEventCursor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_delivered: Option<ConversationViewCursor>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ConversationMessageDelivery {
@@ -2882,6 +2921,7 @@ impl ConversationEventKind {
         }
     }
 }
+pub type ConversationEventCursor = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationEvent {

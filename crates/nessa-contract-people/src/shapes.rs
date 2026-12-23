@@ -1,6 +1,6 @@
 #![allow(clippy::enum_variant_names)]
 use nessa_product_values::shapes::{
-    ApprovalMode, ConversationSubscriptionId, ConversationSummary, ProductGrant, WorkOwner,
+    ApprovalMode, ConversationSummary, FollowId, FollowPlace, ProductGrant, WorkOwner,
 };
 use serde::{Deserialize, Serialize};
 
@@ -1180,58 +1180,23 @@ pub struct BrowserLoginCodeResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GrantStreamCursor {
-    pub incarnation: String,
-    pub position: String,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GrantsSubscribeParams {
+pub struct GrantsFollowParams {
+    pub follow_id: FollowId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub after: Option<GrantStreamCursor>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub request_live_page: Option<bool>,
+    pub after: Option<FollowPlace>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GrantsSubscribeResult {
-    pub subscription_id: ConversationSubscriptionId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub live_page: Option<bool>,
+pub struct GrantHeld {
+    pub capabilities: String,
+    pub policy_revision: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GrantsPageParams {
-    pub subscription_id: ConversationSubscriptionId,
-    pub snapshot_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub after: Option<GrantStreamCursor>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GrantsUnsubscribeParams {
-    pub subscription_id: ConversationSubscriptionId,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GrantFrameEntry {
+pub struct GrantFollowed {
     pub conversation_id: String,
-    pub absent: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub capabilities: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub policy_revision: Option<String>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GrantsChanged {
-    pub subscription_id: ConversationSubscriptionId,
-    pub cursor: GrantStreamCursor,
-    pub complete: bool,
-    pub replaces: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub snapshot_id: Option<String>,
-    pub grants: Vec<GrantFrameEntry>,
+    pub grant: Option<GrantHeld>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

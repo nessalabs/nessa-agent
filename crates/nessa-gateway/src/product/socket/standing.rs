@@ -191,8 +191,16 @@ pub(in crate::product) async fn admit_now(
             Err(_) => Err("temporarily_unavailable"),
         };
     }
-    if !crate::product::read_access::admit_paired_read(state, &current, method).await? {
-        admit_action(state, &current, method).await?;
+    let phone = crate::product::owner_phone::admit_method(state, &current, method).await?;
+    if phone.is_some()
+        || !crate::product::read_access::admit_paired_read(state, &current, method).await?
+    {
+        admit_grant(
+            state,
+            &current,
+            action_for_method(method).ok_or("unknown_method")?,
+        )
+        .await?;
     }
     Ok(current)
 }

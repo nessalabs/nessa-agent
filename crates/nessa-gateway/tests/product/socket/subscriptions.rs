@@ -550,13 +550,16 @@ impl SubscriptionFixture {
 
     async fn create(&self) -> ConversationId {
         let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
-        let created = self
-            .call(
-                "conversation.create",
-                json!({"conversationId": id.to_string(), "requestId": format!("create-{id}")}),
-            )
-            .await;
-        assert_eq!(created["ok"], true, "{created}");
+        let mut owner = self.state.clone();
+        owner.reads.passive_read = None;
+        let params =
+            json!({"conversationId": id.to_string(), "requestId": format!("create-{id}")});
+        let frame = RequestFrame::new("call", "conversation.create", &params).unwrap();
+        let OutgoingMessage::Response(created) = dispatch(&owner, &self.session, frame).await
+        else {
+            panic!("a response")
+        };
+        assert!(created.ok, "{created:?}");
         id
     }
 
@@ -2208,13 +2211,24 @@ impl SubscriptionFixture {
         self
     }
 
-    async fn grant_to(&self, transition: crate::conversation::application::ShareGrantTransition) {
+    async fn grant_to(
+        &self,
+        transition: crate::conversation::application::ShareGrantTransition,
+    ) {
+        self.grant_on(&self.id, transition).await;
+    }
+
+    async fn grant_on(
+        &self,
+        id: &ConversationId,
+        transition: crate::conversation::application::ShareGrantTransition,
+    ) {
         use crate::conversation::application::{ShareGrantChange, ShareGrants};
         assert!(
             self.metadata
                 .change(ShareGrantChange {
                     transition,
-                    conversation_id: self.id.clone(),
+                    conversation_id: id.clone(),
                     principal_id: Some(PrincipalId::new("grantee-receiver").unwrap()),
                     receiver_id: Some("receiver".into()),
                     credential_id: CredentialId::new("credential").unwrap(),
@@ -3461,9 +3475,7 @@ async fn a_paired_session_writes_only_what_a_drive_grant_admits() {
         "conversation.subscribe",
         "conversation.subscribeList",
         "conversation.unsubscribe",
-        "grants.subscribe",
-        "grants.page",
-        "grants.unsubscribe",
+        "grants.follow",
     ];
     let fixture = SubscriptionFixture::new().await;
     fixture.turn("first").await;

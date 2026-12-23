@@ -32,7 +32,7 @@ const CROSS_BOUNDARY_TESTS = {
     "src/desktop/workspace/model/artifact-kinds.test.ts",
   ],
   "crates/nessa-conversation/tests/fixtures/named-file-nudge.json": [
-    "src/desktop/workspace/model/named-file-nudge.test.ts",
+    "src/conversation/model/named-file-nudge.test.ts",
   ],
   "crates/nessa-host-core/src/client/cause.rs": [
     "src/desktop/workspace/model/ssh-hosts.test.ts",

@@ -1,6 +1,7 @@
 import {
   issueBounds,
-  type GithubApi,
+  openIssueSlot,
+  type ClientGroups,
   type IssueApi,
   type IssueSlotCall,
 } from "@nessa/client/internal"
@@ -18,8 +19,8 @@ import { sharedBoardOf, type BoardOwner } from "../../model/board-key"
 import { isEveryProject } from "../../model/feed-key"
 
 export interface IssueClient {
-  readonly issues: IssueApi
-  readonly github?: Pick<GithubApi, "repositories">
+  readonly issues: Pick<IssueApi, "follow">
+  readonly calls: Pick<ClientGroups, "issues" | "plugins">
 }
 
 export function gatewayProjectId(project: string): string {
@@ -32,7 +33,7 @@ export function issueGateway(
   gatewayId: string,
   owner?: BoardOwner,
 ): IssuesGateway {
-  const issues = async () => (await connected()).issues
+  const issues = async () => (await connected()).calls.issues
   const whose = owner === undefined ? {} : { owner }
   return {
     bounds: issueBounds,
@@ -43,35 +44,48 @@ export function issueGateway(
         ...whose,
         ...(isEveryProject(project) ? {} : { projectId: gatewayProjectId(project) }),
       }
-      yield* (await issues()).follow(what, options)
+      yield* (await connected()).issues.follow(what, options)
     },
     children: async (issue, cursor) =>
-      (await issues()).children({
+      (await issues()).listChildren({
         issue,
         ...whose,
         ...(cursor === undefined ? {} : { cursor: { number: cursor } }),
       }),
     read: async (issueId, options) =>
-      (await issues()).read(issueId, { ...options, ...whose }),
-    readText: async (params) => (await issues()).readText({ ...params, ...whose }),
+      (await issues()).get({ issue: issueId, ...options, ...whose }),
+    readText: async (params) => (await issues()).getText({ ...params, ...whose }),
     create: async ({ project, ...params }) =>
-      (await issues()).create({ ...params, projectId: gatewayProjectId(project) }),
-    setStatus: async (params) => (await issues()).setStatus(params),
-    handOff: async (params) => (await issues()).handOff(params),
-    comment: async (params) => (await issues()).comment({ ...params, ...whose }),
+      (await (await issues()).create({ ...params, projectId: gatewayProjectId(project) }))
+        .issue,
+    setStatus: async (params) => (await (await issues()).setStatus(params)).issue,
+    handOff: async (params) => (await (await issues()).setLead(params)).issue,
+    comment: async (params) => (await issues()).addComment({ ...params, ...whose }),
     setSource: async ({ project, ...params }) =>
       (await issues()).setSource({ ...params, projectId: gatewayProjectId(project) }),
-    sync: async (project) => (await issues()).sync(gatewayProjectId(project)),
-    readGithub: async (issueId, refresh) => (await issues()).readGithub(issueId, refresh),
+    sync: async (project) =>
+      (await issues()).syncSource({ projectId: gatewayProjectId(project) }),
+    readGithub: async (issueId, refresh) =>
+      (await issues()).getGithub({ issue: issueId, refresh }),
     ...(owner
       ? {}
       : {
-          slot: async (issueId: string) =>
-            (await issues()).slot({ issue: issueId, slot: "issue.details" }),
+          slot: async (issueId: string) => {
+            const { issues, plugins } = (await connected()).calls
+            return openIssueSlot(
+              {
+                openSlot: issues.openSlot,
+                closeSlot: issues.closeSlot,
+                readTransfer: plugins.readTransfer,
+              },
+              { issue: issueId, slot: "issue.details" },
+            )
+          },
           slotCall: async (params: { page: string; call: IssueSlotCall }) =>
-            (await issues()).slotCall(params),
-          slotClose: async (pageId: string) =>
-            (await issues()).slotClose({ page: pageId }),
+            (await issues()).callSlot(params),
+          slotClose: async (pageId: string) => {
+            await (await issues()).closeSlot({ page: pageId })
+          },
           providerBoard: async (
             project: string,
             version: number,
@@ -83,10 +97,13 @@ export function issueGateway(
             const api = await issues()
             const projectId = gatewayProjectId(project)
             if (poll) {
-              const { status } = await api.sync(projectId, version)
+              const { status } = await api.syncSource({
+                projectId,
+                providerSourceVersion: version,
+              })
               if (status.sourceVersion !== version) throw new IssuesNotOffered()
             } else {
-              const current = await api.readSource(projectId)
+              const current = await api.getSource({ projectId })
               if (
                 current.projectId !== projectId ||
                 current.source.kind !== "provider" ||
@@ -108,16 +125,6 @@ export function issueGateway(
             return providerBoard
           },
         }),
-    repositories: async () => {
-      const { github } = await connected()
-      if (!github) throw new IssuesNotOffered()
-      return github.repositories()
-    },
+    repositories: async () => (await connected()).calls.issues.listGithubRepositories(),
   }
-}
-
-export function asIssueClient(client: object): IssueClient {
-  const candidate = client as Partial<IssueClient>
-  if (candidate.issues === undefined) throw new IssuesNotOffered()
-  return candidate as IssueClient
 }

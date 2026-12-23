@@ -5,6 +5,7 @@ use super::*;
 use crate::read_only_sync::application::follow::{Ended, SubscriptionEnd, ViewCursor, Wait};
 use crate::read_only_sync::application::{SubscriptionCode, SubscriptionRefusal};
 use crate::read_only_sync::infrastructure::gateway::SubscriptionDelivery;
+use nessa_contract_sessions::shapes::ConversationSubscriptionEndReason;
 use nessa_contract_sessions::shapes::{
     CompactionReportingSupport, ConversationAgentFeatures, ConversationCapabilities,
     ConversationLifecycle, ConversationLifecyclePhase, ConversationMessage,
@@ -13,9 +14,7 @@ use nessa_contract_sessions::shapes::{
     NativeHookSuppressionSupport, PermissionDeferralSupport, PermissionDenialSupport,
     PolicyCloseSessionSupport, PolicyEndTurnSupport, PreToolPolicySupport,
 };
-use nessa_product_values::shapes::{
-    ApprovalMode, ConversationSubscriptionEndReason, ConversationViewCursor, NativeHooksChoice,
-};
+use nessa_product_values::shapes::{ApprovalMode, ConversationViewCursor, NativeHooksChoice};
 
 fn params(after: Option<ConversationViewCursor>) -> ConversationSubscribeParams {
     ConversationSubscribeParams {
@@ -1209,7 +1208,7 @@ fn completed_grant_churn_does_not_starve_a_ready_product_chat() {
                 while chat.read_text().is_some() {}
             });
 
-            reply_to_grant_subscription(&mut grants);
+            reply_to_grant_follow(&mut grants);
             grant_frame(&mut grants, 1, Some((CHAT, false)));
             let mut heads = 0;
             while let Some(text) = grants.read_text() {
@@ -1227,9 +1226,6 @@ fn completed_grant_churn_does_not_starve_a_ready_product_chat() {
                         grant_frame(&mut grants, position, Some((UNRELATED, true)));
                     }
                 }
-                if heads == HEADS_BEFORE_BURST + 1 {
-                    served.send(()).unwrap();
-                }
                 send(
                     &mut grants,
                     OutgoingMessage::Response(
@@ -1240,6 +1236,10 @@ fn completed_grant_churn_does_not_starve_a_ready_product_chat() {
                         .unwrap(),
                     ),
                 );
+                if heads == HEADS_BEFORE_BURST + 1 {
+                    served.send(()).unwrap();
+                    grant_frame(&mut grants, 7, Some((UNRELATED, true)));
+                }
             }
         });
     });
@@ -1254,7 +1254,6 @@ fn completed_grant_churn_does_not_starve_a_ready_product_chat() {
     .unwrap();
     let rule = FollowRule::new(vec![CHAT.to_owned()], FOLLOW_KEEP_MAX).unwrap();
     let stop = ReadStop::new();
-    let mut frames = 0;
     let mut ready_was_served = false;
     let result = cache.follow_grants(
         endpoint.reader_access(),
@@ -1265,15 +1264,13 @@ fn completed_grant_churn_does_not_starve_a_ready_product_chat() {
         &mut Vec::new(),
         |_| {},
         |_| {
-            frames += 1;
-            if frames == 6 {
-                ready_was_served = transcript_request.try_recv().is_ok();
+            if transcript_request.try_recv().is_ok() {
+                ready_was_served = true;
                 stop.stop();
             }
         },
     );
     assert_eq!(result.0, Err(ReadFailure::Stopped));
-    assert_eq!(frames, 6);
     assert!(
         ready_was_served,
         "a complete unrelated grant frame must still service one ready chat"
@@ -1354,7 +1351,7 @@ fn a_pending_product_subscribe_does_not_delay_the_next_grant_frame() {
                     .send(control_result.recv_timeout(CONTROL_DEADLINE).is_ok())
                     .unwrap();
             });
-            reply_to_grant_subscription(&mut grants);
+            reply_to_grant_follow(&mut grants);
             grant_frame(&mut grants, 1, None);
             initial_synced_at_peer.recv_timeout(TEST_IO_BUDGET).unwrap();
             grant_frame(&mut grants, 2, Some((CHAT, false)));
@@ -1436,50 +1433,21 @@ fn answer_empty_records_head(socket: &mut PeerSocket, read: RequestFrame, scope:
     );
 }
 
-fn reply_to_grant_subscription(socket: &mut PeerSocket) {
-    let opened = request(socket);
-    assert_eq!(
-        opened.method,
-        nessa_contract_people::methods::names::GRANTS_SUBSCRIBE
-    );
-    send(
-        socket,
-        OutgoingMessage::Response(
-            ResponseFrame::success(&opened.id, &json!({"subscriptionId": "1"})).unwrap(),
-        ),
-    );
+fn reply_to_grant_follow(socket: &mut PeerSocket) {
+    answer_grant_follow(socket).unwrap();
 }
 
 fn grant_frame(socket: &mut PeerSocket, position: usize, entry: Option<(&str, bool)>) {
+    let revision = position.to_string();
     let grants: Vec<_> = entry
         .into_iter()
-        .map(|(conversation, absent)| {
-            json!({
-                "conversationId": conversation,
-                "absent": absent,
-                "capabilities": "read",
-                "policyRevision": position.to_string(),
-            })
-        })
+        .map(|(conversation, absent)| (conversation, (!absent).then_some(revision.as_str())))
         .collect();
-    send(
+    tell_grants(
         socket,
-        OutgoingMessage::Event(
-            EventFrame::push(
-                nessa_contract_people::events::GRANTS_CHANGED,
-                &json!({
-                    "subscriptionId": "1",
-                    "cursor": {"incarnation": "grant-incarnation", "position": position.to_string()},
-                    "complete": true,
-                    "replaces": position == 1,
-                    "snapshotId": "4",
-                    "grants": grants,
-                }),
-                1,
-                0,
-            )
-            .unwrap(),
-        ),
+        &format!("grant-log:{position}"),
+        position == 1,
+        &grants,
     );
 }
 
