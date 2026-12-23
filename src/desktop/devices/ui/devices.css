@@ -110,6 +110,24 @@
   letter-spacing: 0;
 }
 
+.devices-none {
+  display: flex;
+  max-width: 720px;
+  min-height: 56px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px 12px 18px;
+  border-radius: var(--desktop-radius-md);
+  background: var(--desktop-pane-fill);
+  box-shadow: var(--desktop-card-rim);
+  font-size: var(--desktop-text-read);
+}
+
+.devices-none p {
+  margin: 0;
+}
+
 /* ——— Sections of tiles ——— */
 
 .devices-section {
@@ -206,8 +224,7 @@ button.devices-tile:focus-visible,
 }
 
 .devices-tile-foot {
-  padding-top: 8px;
-  border-top: 1px solid var(--desktop-rim);
+  margin-top: -4px;
   color: var(--desktop-ink-2);
   font-size: var(--desktop-text-footnote);
 }

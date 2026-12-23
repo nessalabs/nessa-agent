@@ -2,7 +2,7 @@ import type { RpcRequester } from "../ports/session-port.js"
 import {
   bounds,
   ProductMethod,
-  type AppCapability,
+  type AppRight,
   type AppCatalogueEntry,
   type AppPackage,
   type AppReview,
@@ -38,13 +38,13 @@ import { fromBase64, readTransfer, sha256, toBase64 } from "./transfers.js"
  * owner's own surfaces may read or change it.
  */
 export type AppSetupChoice = {
-  readonly turnedOff?: readonly AppCapability[]
+  readonly turnedOff?: readonly AppRight[]
   readonly mountedSidebar?: boolean
 }
 
 export type AppUpdateApproval = {
   readonly reviewedDigest: string
-  readonly turnedOff: readonly AppCapability[]
+  readonly turnedOff: readonly AppRight[]
 }
 
 export type AppVersionApproval =
@@ -59,8 +59,8 @@ export type AppUpdate =
   | {
       readonly kind: "asked"
       readonly review: AppReview
-      readonly turnedOff: readonly AppCapability[]
-      readonly added: readonly AppCapability[]
+      readonly turnedOff: readonly AppRight[]
+      readonly added: readonly AppRight[]
     }
 
 export type AppsApi = {
@@ -142,10 +142,10 @@ export type AppsApi = {
   permissions(appId: string): Promise<AppsPermissionsResult>
   setPermission(
     appId: string,
-    permission: AppCapability,
+    permission: AppRight,
     on: boolean,
     requestId: string,
-  ): Promise<readonly AppCapability[]>
+  ): Promise<readonly AppRight[]>
   /**
    * Issue the credential `appId` signs in with. It holds exactly what the
    * installed package requests (`AppReview.requestedCapabilities`), and any

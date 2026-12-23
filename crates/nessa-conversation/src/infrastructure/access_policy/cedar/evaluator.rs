@@ -18,6 +18,7 @@ use nessa_auth::application::{
 };
 use nessa_auth::domain::{MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_sdk::domain::agent_execution::executions::Initiator;
+use nessa_types::app_rights::AppRight;
 use std::{
     collections::{HashMap, HashSet},
     str::FromStr,
@@ -697,7 +698,7 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
             "workspace",
             [
                 ("organization", string(organization.as_str())),
-                ("owner", string(owner.as_str())),
+                ("owner", reference(person_uid(owner)?)),
             ],
         ),
         AccessResource::Channel {
@@ -999,7 +1000,24 @@ fn context(
     if let Some(holds) = ask.request.app_holds {
         pairs.push((
             "appHolds".to_owned(),
-            RestrictedExpression::new_set(holds.iter().map(|held| string(held.as_str()))),
+            RestrictedExpression::new_set(
+                holds
+                    .iter()
+                    .flat_map(|held| held.included())
+                    .filter(|held| held.covers().is_some())
+                    .map(|held| string(held.as_str())),
+            ),
+        ));
+    }
+    if let Some(needed) = ask.request.app_needs {
+        pairs.push((
+            "appNeedsOneOf".to_owned(),
+            RestrictedExpression::new_set(
+                AppRight::ALL
+                    .into_iter()
+                    .filter(|right| right.includes(needed))
+                    .map(|right| string(right.as_str())),
+            ),
         ));
     }
     if let Some(owner) = ask.request.chat_owner {
@@ -1133,9 +1151,13 @@ fn app_fact(app: &AppReach) -> Result<(&'static str, RestrictedExpression), Unav
         record([
             ("actsFor", reference(person_uid(&app.acts_for)?)),
             (
-                "capabilities",
+                "rights",
                 RestrictedExpression::new_set(
-                    app.capabilities.iter().map(|held| string(held.as_str())),
+                    app.rights
+                        .iter()
+                        .flat_map(|held| held.included())
+                        .filter(|held| held.covers().is_some())
+                        .map(|held| string(held.as_str())),
                 ),
             ),
         ])?,

@@ -396,6 +396,14 @@ export async function setDesktopZoom(zoom: number): Promise<void> {
   await invoke("desktop_zoom", { zoom })
 }
 
+export async function setDesktopColorScheme(
+  choice: "system" | "light" | "dark",
+): Promise<void> {
+  if (!inTauri) return
+  const { getCurrentWindow } = await import("@tauri-apps/api/window")
+  await getCurrentWindow().setTheme(choice === "system" ? null : choice)
+}
+
 /**
  * Subscribes to the tray menu's surface request. Returns a promise for the
  * unsubscribe, and a no-op outside Tauri where there is no tray.

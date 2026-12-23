@@ -25,7 +25,7 @@ and §15.
   Tier: pr
 - **BUDGET-003**: `modelUsage.list` pages the organization's rows in admission order, never past a request still open, filtered by time, conversation and direct owner (the root group is every row), and every row it answers matches `ModelUsageRow` in `v1.json`, including a request that named no model and a provider request id it could not carry.
   Required scenarios: usage-rows-on-the-wire
-- **BUDGET-004**: Only an active admin who manages the gateway's credentials reads usage or changes limits (Cedar `usage.read`, `budget.manage`).
+- **BUDGET-004**: Only an active admin who manages the gateway's credentials reads usage or changes limits (Cedar `usage.read`, `budget.manage`). An installed plugin the person gave the usage right is the other caller ([APPRIGHT-007](plugin-rights.md)).
   Required scenarios: member-refused
 
 ## Plan

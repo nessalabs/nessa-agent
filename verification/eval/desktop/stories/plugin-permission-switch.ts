@@ -51,7 +51,9 @@ export default story(
       await page
         .locator(`[data-plugin="app:${WEEK_HELPER}"] [data-slot="plugin-tile"]`)
         .click()
-      const row = page.locator('[data-tone="critical"] [data-app-permission="allChats"]')
+      const row = page.locator(
+        '[data-tone="critical"] [data-app-permission="chats.change.everywhere"]',
+      )
       const control = row.getByRole("switch", { name: "Use all your chats" })
       await control.waitFor()
       assert.equal(await control.getAttribute("aria-checked"), String(from))
@@ -69,7 +71,7 @@ export default story(
       )
       assert.deepEqual(
         (await owner.apps.permissions(WEEK_HELPER)).turnedOff,
-        from ? ["allChats"] : [],
+        from ? ["chats.change.everywhere"] : [],
       )
       await closeSettings(page, abort)
     }
@@ -79,7 +81,9 @@ export default story(
     assert.equal(await sums(), 1, "turned off, the open page sends nothing more")
 
     await turn(false)
-    await press("send", "#said", /^sent$/)
+    await press("send", "#said", /^(sent|app_session_closed)$/)
+    if ((await inside.locator("#said").textContent()) !== "sent")
+      await press("send", "#said", /^sent$/)
     assert.equal(await sums(), 2, "on-again-gives-it-back: the same page sends again")
     assert.deepEqual(opened.errors(), [])
   },

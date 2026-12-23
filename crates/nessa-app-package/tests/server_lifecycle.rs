@@ -237,7 +237,7 @@ fn stage_with(files: Files) -> Stage {
     ]);
     let manifest = json!({
         "schemaVersion": 1, "appId": "calendar", "packageVersion": "1.0.0",
-        "entrypoint": "index.html", "requestedCapabilities": ["list"],
+        "entrypoint": "index.html", "requestedCapabilities": ["chats.read"],
         "assets": assets.iter().map(|(path, bytes)| declaration(path, bytes)).collect::<Vec<_>>(),
         "server": {"entry": "server/main.mjs", "runtime": "node"},
     });

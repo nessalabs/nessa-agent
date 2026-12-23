@@ -1,9 +1,8 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { createServer, type AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { repoRoot } from "../../src/capabilities.ts"
-import { gatewayExecutable } from "../../src/gateway-env.ts"
+import { freePort, gatewayExecutable } from "../../src/gateway-env.ts"
 import { systemProcesses } from "../../src/process.ts"
 import { waitFor } from "../../src/wait.ts"
 import { fakeHosts, hostBundle, nessaHost, type FakeHosts } from "./fake-hosts.ts"
@@ -22,16 +21,6 @@ export type RemoteLaptop = {
     params?: Readonly<Record<string, unknown>>,
   ): Record<string, unknown>
   stop(): Promise<void>
-}
-
-function freePort(): Promise<number> {
-  return new Promise((done) => {
-    const server = createServer()
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address() as AddressInfo
-      server.close(() => done(address.port))
-    })
-  })
 }
 
 export async function startRemoteLaptop(

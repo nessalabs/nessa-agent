@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { useClock, useVisibilityPoll } from "../../../../clock"
 import { ReadFailure } from "../../../teams/ui/read-failure"
-import { ago } from "../../../workspace/model/decisions"
+import { ago } from "../../../model/when"
 import {
   isSamePress,
   stepAfter,

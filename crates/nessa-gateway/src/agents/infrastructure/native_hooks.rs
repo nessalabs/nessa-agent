@@ -40,6 +40,7 @@ use crate::agents::application::{
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
 use nessa_sdk::application::agent_execution::providers::NativeHooksSwitch;
+use nessa_telemetry::{Fact, Run};
 use serde::de::{self, Deserializer as _, IgnoredAny, MapAccess, Visitor};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -860,7 +861,9 @@ impl NativeHooksAudit for DurableNativeHooksAudit {
         let record = StoredRecord::new(evidence, self.clock.unix_milliseconds());
         let destination = self.directory.join(format!("{}.json", record.record_id));
         if agrees(&destination, &record)? {
-            return sync_directory(&self.directory).map_err(|_| NativeHooksError::Audit);
+            sync_directory(&self.directory).map_err(|_| NativeHooksError::Audit)?;
+            Run::here().raise(fact(evidence));
+            return Ok(());
         }
         let mut file =
             PrivateTempFile::new_in(&self.directory).map_err(|_| NativeHooksError::Audit)?;
@@ -874,8 +877,23 @@ impl NativeHooksAudit for DurableNativeHooksAudit {
                 return Err(NativeHooksError::Audit);
             }
         }
-        sync_directory(&self.directory).map_err(|_| NativeHooksError::Audit)
+        sync_directory(&self.directory).map_err(|_| NativeHooksError::Audit)?;
+        Run::here().raise(fact(evidence));
+        Ok(())
     }
+}
+
+fn fact(evidence: &NativeHooksEvidence) -> Fact {
+    let (name, on) = match evidence.phase {
+        NativeHooksPhase::Requested => ("agent.own_hooks_change_requested", evidence.requested),
+        NativeHooksPhase::Outcome => (
+            "agent.own_hooks_set",
+            evidence.after.unwrap_or(evidence.requested),
+        ),
+    };
+    Fact::new(name)
+        .word("to", if on { "on" } else { "off" })
+        .id("agent", evidence.agent.name())
 }
 
 fn agrees(destination: &Path, expected: &StoredRecord) -> Result<bool, NativeHooksError> {
@@ -906,6 +924,24 @@ mod tests {
         create_directory(&directory).unwrap();
         assert!(write_choice(&directory, &NativeHooksSelection::off(), sync_directory).is_ok());
         directory
+    }
+
+    #[tokio::test]
+    async fn spec_devrun_010_an_agents_own_hooks_are_told_in_the_run_that_set_them() {
+        let root = tempfile::tempdir().unwrap();
+        let preferences =
+            NativeHooksPreferences::open(root.path().join("data"), Arc::new(FixedClock)).unwrap();
+        let told = crate::told_facts::told_in(async {
+            preferences
+                .set(change(claude(), false, "request-off"))
+                .await
+                .unwrap();
+        })
+        .await;
+        assert_eq!(
+            told,
+            ["agent.own_hooks_change_requested", "agent.own_hooks_set"]
+        );
     }
 
     #[test]

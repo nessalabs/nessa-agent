@@ -27,6 +27,7 @@ import {
 import { useBesideKey } from "../session-actions"
 import { branchCap, statusLabels } from "../../model/session-groups"
 import { StatusGlyph } from "../chrome/status-glyph"
+import { usePageInFront } from "../chrome/sidebar-view"
 import { WorkingWords } from "../chrome/working-words"
 import { ThreadRow } from "./thread-row"
 import "./channel-branch.css"
@@ -52,16 +53,18 @@ export const ChannelBranch = memo(function ChannelBranch({
   const expanded = useWorkspaceSelector((state) =>
     selectChannelExpanded(state, channelId),
   )
-  const current = usePaintedWithPanes(
-    (state) => selectFocusedChannel(state) === channelId,
-    listPaintFrame,
-  )
+  const page = usePageInFront()
+  const current =
+    usePaintedWithPanes(
+      (state) => selectFocusedChannel(state) === channelId,
+      listPaintFrame,
+    ) && !page
   const activity = useWorkspaceSelector(
     (state) => selectChannelActivity(state, channelId),
     shallowEqual,
   )
   if (!channel) return null
-  const label = `New session in #${channel.name}`
+  const label = `New chat in ${channel.name}`
   // Folded, what waits or runs is said with the row's name: the kit lays it beside the control.
   const summary =
     !expanded && (activity.waiting > 0 || activity.running)
@@ -157,7 +160,7 @@ function BranchSessions({ channelId }: { channelId: string }) {
           data-parent={channelId}
           onClick={() => dispatch(newSession({ channelId }))}
         >
-          Start a session
+          Start a chat
         </SidebarMenuItem>
       ) : null}
     </ul>

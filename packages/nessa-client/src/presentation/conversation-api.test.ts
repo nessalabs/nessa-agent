@@ -3,6 +3,8 @@ import { checkedAnswer, productShape } from "../protocol/product-shape.js"
 import { conversationMutation } from "../protocol/conversation-validate.js"
 import { questionTargets } from "../domain/question-target.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
+import { NessaRequestTooLargeError } from "../ports/request-too-large-error.js"
+import { refusalCode } from "../application/refusal-code.js"
 import { expect, it, vi } from "vitest"
 import { executionTargets } from "../domain/execution-target.js"
 import { permissionTargets } from "../domain/permission-target.js"
@@ -574,6 +576,14 @@ it("forks a conversation into the identity it was given", async () => {
     conversationId: forked,
     requestId: forked,
     sourceConversationId: conversationId,
+  })
+  await api.fork(conversationId, { title: "Side chat: Lisbon", side: true })
+  expect(request).toHaveBeenLastCalledWith("conversation.fork", {
+    conversationId: forked,
+    requestId: forked,
+    sourceConversationId: conversationId,
+    title: "Side chat: Lisbon",
+    side: true,
   })
   expect(() => api.fork("not-a-uuid")).toThrow(TypeError)
   // An answer naming another conversation is not this fork's.
@@ -1227,6 +1237,16 @@ it("leaves an unrecognized gateway code untyped instead of guessing a meaning", 
     .close(conversationId)
     .catch((error) => error)
   expect(closeError.code).toBeUndefined()
+  expect(closeError.uncertain).toBe(false)
+  expect(refusalCode(closeError)).toBe("forbidden")
+  const tooLarge = vi
+    .fn()
+    .mockRejectedValue(new NessaRequestTooLargeError("conversation.message", 9))
+  const unsent = createConversationApi({ request: tooLarge }, () => "identity")
+  const unsentError = await unsent
+    .submit(unsent.prepare(conversationId, "hello"))
+    .catch((error) => error)
+  expect(unsentError.uncertain).toBe(false)
 })
 
 it("enforces canonical conversation and UTF-8 byte limits before admission", async () => {
