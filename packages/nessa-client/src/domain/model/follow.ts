@@ -58,6 +58,7 @@ export const FOLLOW_STEADY_MS = 10_000
 
 export function newFollow<Change, Refusal>(options: {
   readonly after?: string
+  readonly shown?: boolean
   readonly connected: boolean
   readonly room?: number
 }): Follow<Change, Refusal> {
@@ -69,7 +70,7 @@ export function newFollow<Change, Refusal>(options: {
     tries: 0,
     waiting: undefined,
     starting: false,
-    shownWhole: options.after !== undefined,
+    shownWhole: options.shown ?? options.after !== undefined,
     place: options.after,
   }
 }

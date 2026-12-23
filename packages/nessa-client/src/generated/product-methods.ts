@@ -414,18 +414,20 @@ import type {
   GuestKeyResult,
   GuestRefreshParams,
   GuestRefreshResult,
+  IssueChildrenParams,
+  IssueChildrenResult,
   IssueCommentParams,
   IssueCommentResult,
   IssueCreateParams,
   IssueCreateResult,
+  IssueFollowParams,
+  IssueFollowed,
   IssueHandOffParams,
   IssueHandOffResult,
   IssueLinkExternalParams,
   IssueLinkExternalResult,
   IssueListParams,
   IssueListResult,
-  IssuePageParams,
-  IssuePageResult,
   IssueReadGithubParams,
   IssueReadGithubResult,
   IssueReadParams,
@@ -444,11 +446,8 @@ import type {
   IssueSlotParams,
   IssueSlotResult,
   IssueSourceResult,
-  IssueSubscribeParams,
-  IssueSubscribeResult,
   IssueSyncParams,
   IssueSyncResult,
-  IssueUnsubscribeParams,
   IssueUpdateParams,
   IssueUpdateResult,
   IssuedCredentialResult,
@@ -1575,12 +1574,13 @@ export interface ProductMethods {
   "issue.setSource": { params: IssueSetSourceParams; result: IssueSourceResult }
   "issue.sync": { params: IssueSyncParams; result: IssueSyncResult }
   "issue.readGithub": { params: IssueReadGithubParams; result: IssueReadGithubResult }
-  "issue.subscribe": { params: IssueSubscribeParams; result: IssueSubscribeResult }
-  "issue.page": { params: IssuePageParams; result: IssuePageResult }
-  "issue.unsubscribe": {
-    params: IssueUnsubscribeParams
-    result: ConversationSubscribeResult
+  "issue.follow": {
+    params: IssueFollowParams
+    result: EmptyResult
+    change: IssueFollowed
+    errors: "follow_limit_reached" | "issue_not_permitted"
   }
+  "issue.children": { params: IssueChildrenParams; result: IssueChildrenResult }
   "share.grant": {
     params: Omit<ShareGrantParams, "requestId">
     result: ShareChangeResult
@@ -1595,16 +1595,39 @@ export interface ProductMethods {
   "share.received": { params: ShareReceivedParams; result: ShareReceivedResult }
   "share.chats": { params: ShareChatsParams; result: ShareChatsResult }
   "share.candidates": { params: ShareCandidatesParams; result: ShareCandidatesResult }
-  "org.keys": { params: Record<string, never>; result: OrgKeysResult }
-  "org.attestGateway": { params: OrgAttestGatewayParams; result: OrgStatementResult }
-  "org.attestSession": { params: OrgAttestSessionParams; result: OrgStatementResult }
+  "org.keys": { params: Record<string, never>; result: OrgKeysResult; errors: never }
+  "org.attestGateway": {
+    params: OrgAttestGatewayParams
+    result: OrgStatementResult
+    errors:
+      "gateway_proof_invalid" | "not_a_member" | "offer_capacity" | "org_unavailable"
+  }
+  "org.attestSession": {
+    params: OrgAttestSessionParams
+    result: OrgStatementResult
+    errors: "no_offer" | "not_a_member" | "offer_capacity" | "org_unavailable"
+  }
   "share.offer": {
     params: Omit<ShareOfferParams, "requestId">
     result: ShareOfferResult
     requestId: true
+    errors:
+      | "not_a_member"
+      | "not_registered"
+      | "offer_capacity"
+      | "org_unavailable"
+      | "subject_not_found"
   }
-  "share.offerRevoke": { params: ShareOfferRevokeParams; result: EmptyResult }
-  "share.offers": { params: ShareOffersParams; result: ShareOffersResult }
+  "share.offerRevoke": {
+    params: ShareOfferRevokeParams
+    result: EmptyResult
+    errors: "not_a_member" | "offer_capacity" | "offer_not_found" | "org_unavailable"
+  }
+  "share.offers": {
+    params: ShareOffersParams
+    result: ShareOffersResult
+    errors: "not_a_member" | "org_unavailable"
+  }
   "org.link": { params: OrgLinkParams; result: OrgLinkStatusResult }
   "org.gatewayProof": { params: OrgGatewayProofParams; result: OrgGatewayProofResult }
   "org.unlink": { params: Record<string, never>; result: OrgUnlinkResult }

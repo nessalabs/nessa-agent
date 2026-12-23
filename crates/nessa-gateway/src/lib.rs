@@ -27,7 +27,6 @@ pub mod live_docs;
 pub mod local_team;
 pub mod mcp_servers;
 pub mod nessa_cloud;
-pub mod org_attest;
 pub mod product;
 pub mod providers;
 pub mod relay;

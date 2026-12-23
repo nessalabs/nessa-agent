@@ -215,6 +215,11 @@ impl EnterpriseAdminErrorCode {
         }
     }
 }
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseRefusedDetails {
+    pub refusal: String,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EnterpriseInviteIssuer {
@@ -5920,12 +5925,15 @@ pub enum FollowErrorCode {
     FollowLimitReached,
     #[serde(rename = "artifact_not_found")]
     ArtifactNotFound,
+    #[serde(rename = "issue_not_permitted")]
+    IssueNotPermitted,
 }
 impl FollowErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::FollowLimitReached => "follow_limit_reached",
             Self::ArtifactNotFound => "artifact_not_found",
+            Self::IssueNotPermitted => "issue_not_permitted",
         }
     }
 }
@@ -10336,52 +10344,74 @@ pub struct IssueReadTextResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueSubscribeParams {
+pub struct IssueFollowParams {
+    pub follow_id: FollowId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<FollowPlace>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<WorkOwner>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub after: Option<IssueCursor>,
+    pub closed_since: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueSubscribeResult {
-    pub subscription_id: ConversationSubscriptionId,
-    pub head: IssueCursor,
-    pub resumed: bool,
+pub struct IssueFollowed {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<IssueCard>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<IssueSourceState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_unreadable: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counts: Option<IssueCounts>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github: Option<IssueGithubReads>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssuePageCursor {
+pub struct IssueSourceState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub available_provider: Option<String>,
+    pub project_id: String,
+    pub source: IssueSourceView,
+    pub sync: IssueSyncStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board_revision: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueGithubReads {
+    pub reads: Vec<IssueGithubMark>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueGithubMark {
+    pub issue_id: String,
+    pub mark: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueChildrenCursor {
     pub number: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssuePageParams {
-    pub subscription_id: ConversationSubscriptionId,
+pub struct IssueChildrenParams {
+    pub issue: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<IssuePageCursor>,
+    pub owner: Option<WorkOwner>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub closed_since: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub parent: Option<String>,
+    pub cursor: Option<IssueChildrenCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssuePageResult {
+pub struct IssueChildrenResult {
     pub issues: Vec<IssueCard>,
     pub complete: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<IssuePageCursor>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueChanged {
-    pub subscription_id: ConversationSubscriptionId,
-    pub after: IssueCursor,
-    pub cursor: IssueCursor,
-    pub issues: Vec<IssueCard>,
+    pub cursor: Option<IssueChildrenCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -10392,16 +10422,7 @@ pub struct IssueProjectCount {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueCounts {
-    pub subscription_id: ConversationSubscriptionId,
     pub projects: Vec<IssueProjectCount>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueSourceChanged {
-    pub subscription_id: ConversationSubscriptionId,
-    pub project_id: String,
-    pub source: IssueSourceView,
-    pub sync: IssueSyncStatus,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum IssueGithubRefresh {
@@ -10471,17 +10492,6 @@ pub struct IssueReadGithubResult {
     pub pull_requests: Vec<IssueGithubPull>,
     pub issues: Vec<IssueGithubIssue>,
     pub truncated: bool,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueGithubChanged {
-    pub subscription_id: ConversationSubscriptionId,
-    pub issue_id: String,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueUnsubscribeParams {
-    pub subscription_id: ConversationSubscriptionId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -14158,7 +14168,6 @@ pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
 pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = 2;
 pub const MAX_CONNECTION_GRANT_SUBSCRIPTIONS: usize = 1;
-pub const MAX_CONNECTION_ISSUE_SUBSCRIPTIONS: usize = 4;
 pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = 10000;
 pub const MAX_CONNECTION_FOLLOWS: usize = 64;
 pub const MAX_CONNECTION_FOLLOW_READS: usize = 4;
@@ -14560,9 +14569,8 @@ pub mod product_method {
     pub const ISSUE_SET_SOURCE: &str = "issue.setSource";
     pub const ISSUE_SYNC: &str = "issue.sync";
     pub const ISSUE_READ_GITHUB: &str = "issue.readGithub";
-    pub const ISSUE_SUBSCRIBE: &str = "issue.subscribe";
-    pub const ISSUE_PAGE: &str = "issue.page";
-    pub const ISSUE_UNSUBSCRIBE: &str = "issue.unsubscribe";
+    pub const ISSUE_FOLLOW: &str = "issue.follow";
+    pub const ISSUE_CHILDREN: &str = "issue.children";
     pub const SHARE_GRANT: &str = "share.grant";
     pub const SHARE_REVOKE: &str = "share.revoke";
     pub const SHARE_LIST: &str = "share.list";
@@ -14729,11 +14737,6 @@ pub mod product_event {
     pub const CONVERSATION_SUBSCRIPTION_ENDED: &str = "conversation.subscriptionEnded";
     pub const GRANTS_CHANGED: &str = "grants.changed";
     pub const GRANTS_SUBSCRIPTION_ENDED: &str = "grants.subscriptionEnded";
-    pub const ISSUE_CHANGED: &str = "issue.changed";
-    pub const ISSUE_SOURCE_CHANGED: &str = "issue.sourceChanged";
-    pub const ISSUE_COUNTS: &str = "issue.counts";
-    pub const ISSUE_GITHUB_CHANGED: &str = "issue.githubChanged";
-    pub const ISSUE_SUBSCRIPTION_ENDED: &str = "issue.subscriptionEnded";
     pub const PERMISSION_REVIEW_WAITING: &str = "permission.reviewWaiting";
     pub const PAIRING_WAITING: &str = "pairing.waiting";
     pub const WORKSPACE_COMMAND: &str = "workspace.command";
@@ -14933,7 +14936,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 457
+                items.len() <= 456
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -15259,9 +15262,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "issue.setSource",
     "issue.sync",
     "issue.readGithub",
-    "issue.subscribe",
-    "issue.page",
-    "issue.unsubscribe",
+    "issue.follow",
+    "issue.children",
     "share.grant",
     "share.revoke",
     "share.list",
@@ -15729,9 +15731,8 @@ pub enum ProductMethod {
     IssueSetSource,
     IssueSync,
     IssueReadGithub,
-    IssueSubscribe,
-    IssuePage,
-    IssueUnsubscribe,
+    IssueFollow,
+    IssueChildren,
     ShareGrant,
     ShareRevoke,
     ShareList,
@@ -16192,9 +16193,8 @@ impl ProductMethod {
         ProductMethod::IssueSetSource,
         ProductMethod::IssueSync,
         ProductMethod::IssueReadGithub,
-        ProductMethod::IssueSubscribe,
-        ProductMethod::IssuePage,
-        ProductMethod::IssueUnsubscribe,
+        ProductMethod::IssueFollow,
+        ProductMethod::IssueChildren,
         ProductMethod::ShareGrant,
         ProductMethod::ShareRevoke,
         ProductMethod::ShareList,
@@ -16660,9 +16660,8 @@ impl ProductMethod {
             "issue.setSource" => Some(ProductMethod::IssueSetSource),
             "issue.sync" => Some(ProductMethod::IssueSync),
             "issue.readGithub" => Some(ProductMethod::IssueReadGithub),
-            "issue.subscribe" => Some(ProductMethod::IssueSubscribe),
-            "issue.page" => Some(ProductMethod::IssuePage),
-            "issue.unsubscribe" => Some(ProductMethod::IssueUnsubscribe),
+            "issue.follow" => Some(ProductMethod::IssueFollow),
+            "issue.children" => Some(ProductMethod::IssueChildren),
             "share.grant" => Some(ProductMethod::ShareGrant),
             "share.revoke" => Some(ProductMethod::ShareRevoke),
             "share.list" => Some(ProductMethod::ShareList),
@@ -17129,9 +17128,8 @@ impl ProductMethod {
             ProductMethod::IssueSetSource => "issue.setSource",
             ProductMethod::IssueSync => "issue.sync",
             ProductMethod::IssueReadGithub => "issue.readGithub",
-            ProductMethod::IssueSubscribe => "issue.subscribe",
-            ProductMethod::IssuePage => "issue.page",
-            ProductMethod::IssueUnsubscribe => "issue.unsubscribe",
+            ProductMethod::IssueFollow => "issue.follow",
+            ProductMethod::IssueChildren => "issue.children",
             ProductMethod::ShareGrant => "share.grant",
             ProductMethod::ShareRevoke => "share.revoke",
             ProductMethod::ShareList => "share.list",
@@ -17594,9 +17592,8 @@ impl ProductMethod {
             ProductMethod::IssueSetSource => Some("issues.change"),
             ProductMethod::IssueSync => Some("issues.change"),
             ProductMethod::IssueReadGithub => Some("issues.read"),
-            ProductMethod::IssueSubscribe => Some("issues.read"),
-            ProductMethod::IssuePage => Some("issues.read"),
-            ProductMethod::IssueUnsubscribe => Some("issues.read"),
+            ProductMethod::IssueFollow => Some("issues.read"),
+            ProductMethod::IssueChildren => Some("issues.read"),
             ProductMethod::ShareGrant => Some("sharing.change"),
             ProductMethod::ShareRevoke => Some("sharing.change"),
             ProductMethod::ShareList => Some("sharing.read"),
@@ -18345,9 +18342,8 @@ impl ProductMethod {
             ProductMethod::IssueSetSource => None,
             ProductMethod::IssueSync => None,
             ProductMethod::IssueReadGithub => None,
-            ProductMethod::IssueSubscribe => None,
-            ProductMethod::IssuePage => None,
-            ProductMethod::IssueUnsubscribe => None,
+            ProductMethod::IssueFollow => None,
+            ProductMethod::IssueChildren => None,
             ProductMethod::ShareGrant => None,
             ProductMethod::ShareRevoke => None,
             ProductMethod::ShareList => None,
@@ -18635,7 +18631,7 @@ impl ProductMethod {
             ProductMethod::AgentsSetLaunchSource => false,
             ProductMethod::AgentsSetNativeHooks => false,
             ProductMethod::AgentsFollow => false,
-            ProductMethod::FollowsStop => false,
+            ProductMethod::FollowsStop => true,
             ProductMethod::AgentsRuntimeStatus => false,
             ProductMethod::AgentsRecheckRuntimes => false,
             ProductMethod::AgentsSetExecutablePath => false,
@@ -18835,9 +18831,8 @@ impl ProductMethod {
             ProductMethod::IssueSetSource => false,
             ProductMethod::IssueSync => false,
             ProductMethod::IssueReadGithub => false,
-            ProductMethod::IssueSubscribe => true,
-            ProductMethod::IssuePage => true,
-            ProductMethod::IssueUnsubscribe => true,
+            ProductMethod::IssueFollow => true,
+            ProductMethod::IssueChildren => true,
             ProductMethod::ShareGrant => false,
             ProductMethod::ShareRevoke => false,
             ProductMethod::ShareList => false,
@@ -19298,9 +19293,8 @@ impl ProductMethod {
             ProductMethod::IssueSetSource => true,
             ProductMethod::IssueSync => true,
             ProductMethod::IssueReadGithub => false,
-            ProductMethod::IssueSubscribe => false,
-            ProductMethod::IssuePage => false,
-            ProductMethod::IssueUnsubscribe => false,
+            ProductMethod::IssueFollow => false,
+            ProductMethod::IssueChildren => false,
             ProductMethod::ShareGrant => true,
             ProductMethod::ShareRevoke => true,
             ProductMethod::ShareList => false,
@@ -19762,9 +19756,8 @@ impl ProductMethod {
             ProductMethod::IssueSetSource => ProductLane::Requests,
             ProductMethod::IssueSync => ProductLane::Requests,
             ProductMethod::IssueReadGithub => ProductLane::Requests,
-            ProductMethod::IssueSubscribe => ProductLane::Requests,
-            ProductMethod::IssuePage => ProductLane::Requests,
-            ProductMethod::IssueUnsubscribe => ProductLane::Requests,
+            ProductMethod::IssueFollow => ProductLane::Requests,
+            ProductMethod::IssueChildren => ProductLane::Requests,
             ProductMethod::ShareGrant => ProductLane::Requests,
             ProductMethod::ShareRevoke => ProductLane::Requests,
             ProductMethod::ShareList => ProductLane::Requests,
@@ -20245,9 +20238,8 @@ impl ProductMethod {
             ProductMethod::IssueSetSource => Some(&["IssueSourceResult"]),
             ProductMethod::IssueSync => Some(&["IssueSyncResult"]),
             ProductMethod::IssueReadGithub => Some(&["IssueReadGithubResult"]),
-            ProductMethod::IssueSubscribe => Some(&["IssueSubscribeResult"]),
-            ProductMethod::IssuePage => Some(&["IssuePageResult"]),
-            ProductMethod::IssueUnsubscribe => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::IssueFollow => Some(&["EmptyResult"]),
+            ProductMethod::IssueChildren => Some(&["IssueChildrenResult"]),
             ProductMethod::ShareGrant => Some(&["ShareChangeResult"]),
             ProductMethod::ShareRevoke => Some(&["ShareChangeResult"]),
             ProductMethod::ShareList => Some(&["ShareListResult"]),
@@ -21426,14 +21418,11 @@ impl ProductMethod {
             ProductMethod::IssueReadGithub => {
                 ProductParams::IssueReadGithub(decode::<methods::IssueReadGithub>(params)?)
             }
-            ProductMethod::IssueSubscribe => {
-                ProductParams::IssueSubscribe(decode::<methods::IssueSubscribe>(params)?)
+            ProductMethod::IssueFollow => {
+                ProductParams::IssueFollow(decode::<methods::IssueFollow>(params)?)
             }
-            ProductMethod::IssuePage => {
-                ProductParams::IssuePage(decode::<methods::IssuePage>(params)?)
-            }
-            ProductMethod::IssueUnsubscribe => {
-                ProductParams::IssueUnsubscribe(decode::<methods::IssueUnsubscribe>(params)?)
+            ProductMethod::IssueChildren => {
+                ProductParams::IssueChildren(decode::<methods::IssueChildren>(params)?)
             }
             ProductMethod::ShareGrant => {
                 ProductParams::ShareGrant(decode::<methods::ShareGrant>(params)?)
@@ -22240,9 +22229,8 @@ pub enum ProductParams {
     IssueSetSource(IssueSetSourceParams),
     IssueSync(IssueSyncParams),
     IssueReadGithub(IssueReadGithubParams),
-    IssueSubscribe(IssueSubscribeParams),
-    IssuePage(IssuePageParams),
-    IssueUnsubscribe(IssueUnsubscribeParams),
+    IssueFollow(IssueFollowParams),
+    IssueChildren(IssueChildrenParams),
     ShareGrant(ShareGrantParams),
     ShareRevoke(ShareRevokeParams),
     ShareList(ShareListParams),
@@ -22732,9 +22720,8 @@ impl ProductParams {
             ProductParams::IssueSetSource(_) => ProductMethod::IssueSetSource,
             ProductParams::IssueSync(_) => ProductMethod::IssueSync,
             ProductParams::IssueReadGithub(_) => ProductMethod::IssueReadGithub,
-            ProductParams::IssueSubscribe(_) => ProductMethod::IssueSubscribe,
-            ProductParams::IssuePage(_) => ProductMethod::IssuePage,
-            ProductParams::IssueUnsubscribe(_) => ProductMethod::IssueUnsubscribe,
+            ProductParams::IssueFollow(_) => ProductMethod::IssueFollow,
+            ProductParams::IssueChildren(_) => ProductMethod::IssueChildren,
             ProductParams::ShareGrant(_) => ProductMethod::ShareGrant,
             ProductParams::ShareRevoke(_) => ProductMethod::ShareRevoke,
             ProductParams::ShareList(_) => ProductMethod::ShareList,

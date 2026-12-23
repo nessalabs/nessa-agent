@@ -34,7 +34,6 @@ Each row is a limit the gateway names when a refusal or a silent close hits it. 
 | socket.conversation_subscriptions | fixed | 8 | protocol/product/v1.json x-subscriptionLimits.conversationTargets | a conversation subscription past this on one socket is refused |
 | socket.list_subscriptions | fixed | 2 | protocol/product/v1.json x-subscriptionLimits.listTargets | a list subscription past this on one socket is refused |
 | socket.grant_subscriptions | fixed | 1 | protocol/product/v1.json x-subscriptionLimits.grantTargets | a grant subscription past this on one socket is refused, and it does not take a conversation subscription slot |
-| socket.issue_subscriptions | fixed | 4 | protocol/product/v1.json x-subscriptionLimits.issueTargets | an issue subscription past this on one socket is refused |
 | socket.follows | fixed | 64 | protocol/product/v1.json x-followLimits.follows | a follow past this on one socket is refused, whatever it follows |
 | socket.follow_answers | fixed | 256 | MOST_ANSWERS_WAITING in crates/nessa-gateway/src/product/following/connection.rs | a socket that asks to follow or stop while this many answers wait to be written is closed |
 | grant.log_retained | fixed | 1024 | GRANT_LOG_RETAINED in crates/nessa-conversation/src/application/share_grants.rs | grant-log records kept for one receiver; a resume older than the oldest of them takes a full snapshot |

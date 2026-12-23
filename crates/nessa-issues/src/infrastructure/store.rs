@@ -1,7 +1,8 @@
 use crate::application::{
     github_reference, Appender, CommitRefusal, Decided, DecisionRecord, IssueActivity, IssueCursor,
-    IssueFilter, IssueFuture, IssuePage, IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer,
-    PolicyUnavailable, ProjectCount, StoreError, ThreadAction, ThreadFacts, GITHUB_REGISTRATION,
+    IssueFilter, IssueFuture, IssuePage, IssueStore, NewIssue, NumberPage, OldClosed, Opening,
+    PolicyAnswer, PolicyUnavailable, ProjectCount, StoreError, ThreadAction, ThreadFacts,
+    GITHUB_REGISTRATION,
 };
 use crate::domain::{
     Actor, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
@@ -1666,87 +1667,45 @@ impl IssueStore for LocalIssueStore {
         owner: Owner,
         project: Option<ProjectId>,
         after: u64,
+        closed: OldClosed,
         limit: usize,
     ) -> IssueFuture<'_, Vec<Issue>> {
         self.run(move |connection| {
             let (organization, kind, id) = owner_values(&owner);
             let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-            let after = int(after)?;
+            let (after, until, since) = (int(after)?, int(closed.until)?, closed.since);
+            let asked = |project: &str| {
+                format!(
+                    "SELECT {} FROM issues \
+                     WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 {project} \
+                     AND change_seq > ?4 \
+                     AND (status NOT IN ('done', 'canceled') OR change_seq > ?5 \
+                          OR (?6 IS NOT NULL AND max(updated_at, changed_at) >= ?6)) \
+                     ORDER BY change_seq LIMIT ?7",
+                    columns("")
+                )
+            };
             match &project {
                 Some(project) => rows(
                     connection,
-                    &format!(
-                        "SELECT {} FROM issues \
-                         WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4 \
-                         AND change_seq > ?5 ORDER BY change_seq LIMIT ?6",
-                        columns("")
-                    ),
-                    params![organization, kind, id, project.as_str(), after, limit],
-                ),
-                None => rows(
-                    connection,
-                    &format!(
-                        "SELECT {} FROM issues \
-                         WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 \
-                         AND change_seq > ?4 ORDER BY change_seq LIMIT ?5",
-                        columns("")
-                    ),
-                    params![organization, kind, id, after, limit],
-                ),
-            }
-        })
-    }
-
-    fn by_number(
-        &self,
-        owner: Owner,
-        project: Option<ProjectId>,
-        above: u32,
-        closed_since: Option<i64>,
-        limit: usize,
-    ) -> IssueFuture<'_, NumberPage> {
-        self.run(move |connection| {
-            let (organization, kind, id) = owner_values(&owner);
-            let asked = i64::try_from(limit.saturating_add(1)).unwrap_or(i64::MAX);
-            let mut issues = match &project {
-                Some(project) => rows(
-                    connection,
-                    &format!(
-                        "SELECT {} FROM issues \
-                         WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4 \
-                         AND number > ?5 \
-                         AND (status NOT IN ('done', 'canceled') \
-                              OR (?6 IS NOT NULL AND max(updated_at, changed_at) >= ?6)) \
-                         ORDER BY number LIMIT ?7",
-                        columns("")
-                    ),
+                    &asked("AND project = ?8"),
                     params![
                         organization,
                         kind,
                         id,
-                        project.as_str(),
-                        above,
-                        closed_since,
-                        asked
+                        after,
+                        until,
+                        since,
+                        limit,
+                        project.as_str()
                     ],
-                )?,
+                ),
                 None => rows(
                     connection,
-                    &format!(
-                        "SELECT {} FROM issues \
-                         WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 \
-                         AND number > ?4 \
-                         AND (status NOT IN ('done', 'canceled') \
-                              OR (?5 IS NOT NULL AND max(updated_at, changed_at) >= ?5)) \
-                         ORDER BY number LIMIT ?6",
-                        columns("")
-                    ),
-                    params![organization, kind, id, above, closed_since, asked],
-                )?,
-            };
-            let complete = issues.len() <= limit;
-            issues.truncate(limit);
-            Ok(NumberPage { issues, complete })
+                    &asked(""),
+                    params![organization, kind, id, after, until, since, limit],
+                ),
+            }
         })
     }
 

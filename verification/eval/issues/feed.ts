@@ -1,67 +1,86 @@
 import type {
-  IssueChangesFrame,
-  IssueCountsFrame,
-  IssueFeedSubscription,
+  FollowState,
+  IssueCard,
+  IssueFollowed,
+  IssuesFollowed,
   NessaClient,
-  SubscriptionEnd,
 } from "@nessa/client/internal"
+import { waitFor } from "../src/index.ts"
+import { CLOSED } from "./invariants/cards.ts"
 
-export type Followed = {
-  readonly subscription: IssueFeedSubscription
-  readonly frames: readonly IssueChangesFrame[]
-  readonly counts: readonly IssueCountsFrame[]
-  ended(): SubscriptionEnd | undefined
-  until(holds: () => boolean, abort: AbortSignal, what: string): Promise<void>
+type Counts = NonNullable<IssueFollowed["counts"]>
+
+export interface Feed {
+  readonly held: ReadonlyMap<string, IssueCard>
+  readonly told: readonly IssueCard[]
+  readonly starts: number
+  readonly states: readonly FollowState[]
+  readonly counts: Counts | undefined
+  readonly following: Promise<void>
+  until(holds: () => boolean, what: string): Promise<void>
+  stop(): Promise<void>
 }
 
-export async function follow(
+export function follow(
   client: NessaClient,
-  projectId: string | null,
-): Promise<Followed> {
-  const frames: IssueChangesFrame[] = []
-  const counts: IssueCountsFrame[] = []
-  let end: SubscriptionEnd | undefined
-  const waiters = new Set<() => void>()
-  const changed = () => {
-    for (const waiter of [...waiters]) waiter()
-  }
-  const subscription = await client.subscriptions.issues(projectId, {
-    changes(frame) {
-      frames.push(frame)
-      changed()
-    },
-    counts(frame) {
-      counts.push(frame)
-      changed()
-    },
-    ended(reason) {
-      end = reason
-      changed()
-    },
-  })
+  what: IssuesFollowed,
+  abort: AbortSignal,
+): Feed {
+  const held = new Map<string, IssueCard>()
+  const told: IssueCard[] = []
+  const states: FollowState[] = []
+  const leaving = new AbortController()
+  const signal = AbortSignal.any([abort, leaving.signal])
+  let starts = 0
+  let counts: Counts | undefined
+  const following = (async () => {
+    const onState = (state: FollowState) => void states.push(state)
+    for await (const { start, changes } of client.issues.follow(what, {
+      signal,
+      onState,
+    })) {
+      if (start) {
+        starts += 1
+        held.clear()
+      }
+      for (const change of changes) {
+        if (change.counts !== undefined) counts = change.counts
+        if (change.issue === undefined) continue
+        told.push(change.issue)
+        held.set(change.issue.issueId, change.issue)
+      }
+    }
+  })()
+  following.catch(() => {})
   return {
-    subscription,
-    frames,
-    counts,
-    ended: () => end,
-    until(holds, abort, what) {
-      return new Promise<void>((resolve, reject) => {
-        const check = () => {
-          if (holds()) finish(resolve)
-          else if (end !== undefined)
-            finish(() => reject(new Error(`the feed ended before ${what}`)))
-          else if (abort.aborted)
-            finish(() => reject(new Error(`stopped waiting for ${what}`)))
-        }
-        const finish = (settle: () => void) => {
-          waiters.delete(check)
-          abort.removeEventListener("abort", check)
-          settle()
-        }
-        waiters.add(check)
-        abort.addEventListener("abort", check)
-        check()
-      })
+    held,
+    told,
+    states,
+    following,
+    get starts() {
+      return starts
+    },
+    get counts() {
+      return counts
+    },
+    async until(holds, waitingFor) {
+      await Promise.race([
+        following.then(() => {
+          throw new Error(`the follow ended before ${waitingFor}`)
+        }),
+        waitFor(async () => holds(), Boolean, abort, waitingFor),
+      ])
+    },
+    async stop() {
+      leaving.abort()
+      await following
     },
   }
+}
+
+export function open(cards: Iterable<IssueCard>) {
+  return [...cards]
+    .filter((card) => !CLOSED.has(card.status))
+    .map(({ number, title, status, changeSeq }) => ({ number, title, status, changeSeq }))
+    .sort((a, b) => a.number - b.number)
 }
