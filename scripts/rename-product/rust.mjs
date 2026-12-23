@@ -140,6 +140,7 @@ export async function rustEdits({
       throw new Error(`${program} can't read the code: ${health.message}`)
     if (health.message) report?.(`${program}: ${health.message}`)
     for (const { file, names } of declared) {
+      if (names.length === 0) continue
       const uri = pathToFileURL(join(root, file)).href
       const { text, lines } = textOf(file)
       server.notify("textDocument/didOpen", {

@@ -77,6 +77,15 @@ function uniformFields(definitions, fields) {
   )
 }
 
+function undeclaredEvents(table, earlier) {
+  return Object.entries(nameOf(table.undeclaredEvents ?? {})).flatMap(
+    ([original, target]) =>
+      [original, ...earlier.map((old) => old.undeclaredEvents?.[original]?.name)]
+        .filter((from) => from && from !== target)
+        .map((from) => [from, target]),
+  )
+}
+
 export function planRename({ table, earlier = [], contract }) {
   const methods = planMethods(table, earlier, contract)
   const events = planEvents(table, earlier, contract)
@@ -145,6 +154,7 @@ export function planRename({ table, earlier = [], contract }) {
     everywhere: uniformFields(definitions, fields),
     values,
     path: table.connection,
+    undeclared: undeclaredEvents(table, earlier),
     sharedErrors: table.sharedErrors ?? {},
   }
 }

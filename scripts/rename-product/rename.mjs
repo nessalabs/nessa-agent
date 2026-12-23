@@ -37,11 +37,19 @@ export async function renameProduct({ tree, table, earlier = [], decisions, tool
   const changes = changesIn(plan)
   if (sum(changes) === 0) {
     const words = wordsOfTable(table, earlier, contract)
+    const generatedCode = [...tree.generated().keys()].filter((file) =>
+      file.endsWith(".ts"),
+    )
+    const { read = new Set(), properties } = await tools.typescript(
+      generatedCode.map((file) => ({ file, names: [] })),
+      words,
+    )
     const { edits, undecided } = decideText({
       matches: textMatches({
         files: tree.sources(),
         words,
-        compiled: (file) => /\.(rs|tsx?)$/.test(file),
+        properties,
+        compiled: (file) => file.endsWith(".rs") || read.has(file),
       }),
       decisions,
       taken: new Set(),
@@ -50,7 +58,10 @@ export async function renameProduct({ tree, table, earlier = [], decisions, tool
       changes,
       files: new Map(),
       problems: [],
-      undecided: [...undecided, ...edits],
+      undecided: [
+        ...undecided,
+        ...edits.map((edit) => ({ ...edit, kind: "method", targets: [edit.to] })),
+      ],
     }
   }
 
@@ -79,18 +90,18 @@ export async function renameProduct({ tree, table, earlier = [], decisions, tool
   const compiled = []
   const missed = []
   const read = new Set()
-  const untyped = []
+  const properties = []
   for (const [language, rename] of [
     ["typescript", tools.typescript],
     ["rust", tools.rust],
   ]) {
     const result = await rename(
-      declared.filter(({ file, names }) => languageOf(file) === language && names.length),
+      declared.filter(({ file }) => languageOf(file) === language),
       words,
     )
     compiled.push(...result.edits)
     missed.push(...result.missed)
-    untyped.push(...(result.untyped ?? []))
+    properties.push(...(result.properties ?? []))
     for (const file of result.read ?? []) read.add(file)
   }
   const ours = new Set(generatorSources.map(([file]) => file))
@@ -101,7 +112,7 @@ export async function renameProduct({ tree, table, earlier = [], decisions, tool
     matches: textMatches({
       files: tree.sources().filter(([file]) => !generated.has(file) && !ours.has(file)),
       words,
-      untyped: untyped.filter(({ file }) => !generated.has(file)),
+      properties,
       compiled: (file) => file.endsWith(".rs") || read.has(file),
     }),
     decisions,

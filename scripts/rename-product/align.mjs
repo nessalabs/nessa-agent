@@ -1,7 +1,7 @@
 export const tokenPatterns = {
   typescript:
     /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|[A-Za-z_$][\w$]*|\d[\w.]*|\S/g,
-  rust: /\/\/[^\n]*|\/\*[\s\S]*?\*\/|r#"[\s\S]*?"#|b?"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\.[^']*)'|'[A-Za-z_]\w*|(?:r#)?[A-Za-z_]\w*|\d[\w.]*|\S/g,
+  rust: /\/\/[^\n]*|\/\*[\s\S]*?\*\/|b?r(#*)"[\s\S]*?"\1|b?"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\.[^']*)'|'[A-Za-z_]\w*|(?:r#)?[A-Za-z_]\w*|\d[\w.]*|\S/g,
 }
 
 const mergedMark = /_?merged\d+/i
@@ -29,7 +29,7 @@ function wordsOf(source, language) {
   return tokens
 }
 
-const isName = (text) => /^(?:r#)?[A-Za-z_$]/.test(text) && !/^(?:r#|b)"/.test(text)
+const isName = (text) => /^(?:r#)?[A-Za-z_$]/.test(text) && !/^b?(?:r#*)?"/.test(text)
 const isBrace = (text) => text === "{" || text === "}"
 const isText = (text) => /^["'`]/.test(text)
 

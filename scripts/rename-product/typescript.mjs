@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import ts from "typescript"
+import { isDistinct } from "./text.mjs"
 
 export const typescriptProjects = [
   "tsconfig.json",
@@ -64,55 +65,50 @@ function keyBefore(program, path, position) {
   return name && ts.isShorthandPropertyAssignment(name.parent) ? `${name.text}: ` : ""
 }
 
-function untypedNames(tree, checker, words) {
+function propertiesLeft(tree, checker, words, isOurs) {
   const found = []
-  const note = (name) => {
-    if (
-      name &&
-      (ts.isIdentifier(name) || ts.isStringLiteral(name)) &&
-      words.has(name.text)
-    )
-      found.push({
-        start: name.getStart(tree) + (ts.isStringLiteral(name) ? 1 : 0),
-        from: name.text,
-      })
+  const note = (name, type) => {
+    if (!name || !(ts.isIdentifier(name) || ts.isStringLiteral(name))) return
+    if (!words.has(name.text)) return
+    const properties = (type?.isUnion() ? type.types : [type])
+      .map((part) => part && checker.getPropertyOfType(part, name.text))
+      .filter(Boolean)
+    const declared = properties.flatMap(({ declarations }) => declarations ?? [])
+    if (declared.some((each) => isOurs(each.getSourceFile()))) return
+    if (declared.length && !isDistinct(name.text)) return
+    found.push({
+      start: name.getStart(tree) + (ts.isStringLiteral(name) ? 1 : 0),
+      from: name.text,
+      kind: declared.length ? "copy" : "untyped",
+    })
   }
-  const lacks = (type, name) =>
-    !type ||
-    (type.isUnion() ? type.types : [type]).every(
-      (part) => !checker.getPropertyOfType(part, name),
-    )
   const visit = (node) => {
     if (ts.isObjectLiteralExpression(node)) {
       const type = checker.getContextualType(node)
-      for (const { name } of node.properties)
-        if (name && words.has(name.text) && lacks(type, name.text)) note(name)
-    } else if (ts.isPropertyAccessExpression(node)) {
-      if (words.has(node.name.text) && !checker.getSymbolAtLocation(node.name))
-        note(node.name)
-    } else if (ts.isObjectBindingPattern(node)) {
-      const type = checker.getTypeAtLocation(node)
-      const open = type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)
-      for (const element of node.elements) {
-        const name = element.propertyName ?? element.name
-        if (words.has(name.text) && (open || bindsAny(checker, element))) note(name)
-      }
-    }
+      for (const { name } of node.properties) note(name, type)
+    } else if (ts.isPropertyAccessExpression(node))
+      note(node.name, checker.getTypeAtLocation(node.expression))
+    else if (ts.isObjectBindingPattern(node)) {
+      const from = node.parent.initializer ?? node.parent
+      const type = checker.getTypeAtLocation(
+        ts.isBindingElement(node.parent) ? node : from,
+      )
+      for (const { propertyName, name } of node.elements) note(propertyName ?? name, type)
+    } else if (ts.isTypeLiteralNode(node) || ts.isInterfaceDeclaration(node))
+      for (const { name } of node.members) note(name, checker.getTypeAtLocation(node))
     ts.forEachChild(node, visit)
   }
   visit(tree)
   return found
 }
 
-function bindsAny(checker, element) {
-  return Boolean(checker.getTypeAtLocation(element).flags & ts.TypeFlags.Any)
-}
-
 export function typescriptEdits({ root, projects, declared, words = new Map() }) {
   const edits = []
   const missed = []
   const read = new Set()
-  const untyped = []
+  const properties = []
+  const ours = new Set(declared.map(({ file }) => join(root, file)))
+  const isOurs = ({ fileName }) => ours.has(fileName)
   for (const project of projects) {
     const service = serviceFor(root, project)
     const program = service.getProgram()
@@ -156,13 +152,14 @@ export function typescriptEdits({ root, projects, declared, words = new Map() })
         file.includes("node_modules/")
       )
         continue
-      for (const each of untypedNames(tree, checker, words))
-        untyped.push({ file, ...each })
+      if (isOurs(tree)) continue
+      for (const each of propertiesLeft(tree, checker, words, isOurs))
+        properties.push({ file, ...each })
     }
     service.dispose()
   }
   for (const { file, names } of declared)
-    if (!read.has(file))
+    if (names.length && !read.has(file))
       missed.push({ file, ...names[0], why: "no project reads this file" })
-  return { edits, missed, read, untyped }
+  return { edits, missed, read, properties }
 }

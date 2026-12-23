@@ -7,7 +7,7 @@ function rustWords(text) {
   let result = ""
   let at = 0
   for (const { 0: token, index } of text.matchAll(tokenPatterns.rust)) {
-    if (!/^(\/\/|\/\*|["']|r#"|b")/.test(token)) continue
+    if (!/^(\/\/|\/\*|["']|b?(?:r#*)?"|b')/.test(token)) continue
     result += blank(text.slice(at, index)) + token
     at = index + token.length
   }

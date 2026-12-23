@@ -44,28 +44,32 @@ flowchart LR
   have the same word is left alone: `{ conversationId }` becomes
   `{ sessionId: conversationId }`.
 - **Text is listed.** A method's name in a string, a field's name in untyped JSON
-  and prose are no names to a compiler. A method or event name with a dot in
-  a string is one of ours, unless a permission has the same name. Every other
-  match needs a line in `decisions.json`, which says by path and word to rename it
-  or to keep it. Without one, nothing is written. A field that keeps its name in one
-  type and changes in another needs the new name in that line too. Reviews, decision
-  records and evidence say what was, so they keep their words.
+  and prose are no names to a compiler. Any old name with a dot, an underscore or a
+  capital inside it is found wherever it stands. One plain word, such as `hooks`, is
+  found only between quotes. The socket's address counts as a name.
+- **Only one kind of text is sure:** quotes or backticks with a method's or event's
+  name in them and nothing else, unless a permission has the same name. A name inside
+  a longer text can be part of a stored id, so it is asked about. Each match that isn't
+  sure needs a line in `decisions.json`, which says by path and word to rename it or to
+  keep it. Without one, nothing is written. A field that keeps its name in one type and
+  changes in another needs the new name in that line too. Reviews, decision records and
+  evidence say what was, so they keep their words.
 - **Some code no compiler reads**: scripts in plain JavaScript, Swift, HTML, and
   packages outside the three TypeScript projects. There the names in the code itself
   are listed as well.
 - **Some typed code has no type for a name.** `request(method, { conversationId })`
   takes any params, so the type check stays green with an old key. TypeScript says
-  which keys and reads have no declared property behind them, and those are listed.
+  which keys and reads have no declared property behind them (`untyped`), and which
+  belong to a type that isn't generated (`copy`). Both are listed.
 - **The start of a name** is listed too. A guard such as `starts_with("session.")`
   would let everything through after the rename, without an error.
-- **A field that is one plain word**, such as `hooks`, is found in text only between
-  quotes. With a capital in it, such as `conversationId`, it is found anywhere.
 - **The other protocol stays.** `protocol/manifest.json` and what is generated from it
   belong to the transport. The script doesn't touch those files, and asks about a name
   that both protocols have.
-- **When the contract has only new names**, the script looks for old ones that are
-  left: methods, types, fields that no type has any more, and starts of names. It
-  fails when it finds one without a decision to keep it.
+- **When the contract has only new names**, the script lists what is left of every old
+  name that the contract no longer uses, by the same rules, and asks TypeScript again.
+  It doesn't start rust-analyzer: an old name in Rust code no longer compiles. It fails
+  when it finds one without a decision to keep it.
 
 ## Running it
 
@@ -93,12 +97,13 @@ first and then merge. Both sides then have the new names.
 
 - **Copies of the API's shapes.** Code that declares a type of its own with the
   same fields as an API type keeps its field names, because to a compiler it is
-  another type. The type check then fails at each place where the two meet. It can't
-  when the copy goes into a parameter of any type.
+  another type. In TypeScript they are listed. In Rust they are not: a struct that
+  writes the same JSON by itself is found by the tests that send it.
 - **The example outside the workspace**, `crates/nessa-sdk/examples/outside`, which
   rust-analyzer doesn't load. CI builds it.
 - **Values.** `"channel"` as the kind of a share becomes `"project"`, and
-  TypeScript can't tell it from another `"channel"`. Those are matches in text.
+  TypeScript can't tell it from another `"channel"`. Those are listed. A code that is
+  the key of a typed table is listed when it has an underscore.
 - **Codes that became one.** Code that treats two merged codes in two ways needs
   a choice.
 - **Sentences.** Prose in comments, documents and messages that says
@@ -115,7 +120,7 @@ first and then merge. Both sides then have the new names.
 - **RENAME-004**: Every use a compiler can see gets the new name, and code that only shares the word doesn't. Two different new names for one place stop the script.
   Required scenarios: typescript-uses, same-word-elsewhere, shorthand, re-exports, unread-file, rust-uses, disagreement
 - **RENAME-005**: Every match in text is renamed or kept by a decision that is written down. An undecided match stops the script. A decision that matches nothing, isn't well formed, or names something that isn't one of the new names is refused.
-  Required scenarios: method-in-string, permission-of-the-same-name, the-other-protocol, every-kind-of-text, code-no-compiler-reads, untyped-in-typescript, prefix, wrong-decision, records, undecided, stale-decision
+  Required scenarios: method-in-string, permission-of-the-same-name, the-other-protocol, every-kind-of-text, every-row, code-no-compiler-reads, untyped-in-typescript, prefix, wrong-decision, records, undecided, stale-decision
 - **RENAME-006**: A second run changes nothing, and fails when an old name is left without a decision to keep it. A run from an earlier table ends with the same contract as a run from today's names.
   Required scenarios: twice, old-names-left, by-way-of-an-earlier-table
 - **RENAME-007**: A dry run writes nothing and lists every edit it would make. A run that stops, also because a file can't be formatted, has written nothing.
