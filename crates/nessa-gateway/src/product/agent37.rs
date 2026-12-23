@@ -3,9 +3,9 @@
 #[cfg(unix)]
 use super::socket::success;
 use super::{socket::failure, state::ProductRouteState};
-#[cfg(unix)]
-use crate::workspaces::domain::{Cloud, CloudConnection, Failure};
 use nessa_auth::application::session::AuthenticatedSession;
+#[cfg(unix)]
+use nessa_gateway_machines::workspaces::domain::{Cloud, CloudConnection, Failure};
 #[cfg(unix)]
 use nessa_protocol::product::generated::Agent37SaveParams;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
@@ -96,7 +96,7 @@ mod tests {
     #[test]
     fn every_failure_is_a_code_the_schema_names() {
         let failures = {
-            use crate::workspaces::domain::{
+            use nessa_gateway_machines::workspaces::domain::{
                 AdmissionRefusal, AdmissionRejection, CleanupOutcome, Failure, RefusalDisposition,
             };
             let rejection = AdmissionRejection::new(AdmissionRefusal::WrongVersion, None);

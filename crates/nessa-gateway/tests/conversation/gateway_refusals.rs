@@ -48,7 +48,7 @@ mod refusals {
     }
 
     #[tokio::test]
-    async fn spec_sessarea_006_an_accepted_send_that_cannot_be_described_may_have_happened() {
+    async fn spec_sessarea_016_an_accepted_send_that_cannot_be_described_may_have_happened() {
         let sessions = Arc::new(Forgetful::default());
         let (service, ..) =
             conversation_support::mode_fixture_with_storage(Arc::default(), sessions.clone());
@@ -73,7 +73,7 @@ mod refusals {
     }
 
     #[tokio::test]
-    async fn spec_sessarea_006_the_live_gateway_says_what_the_service_knows() {
+    async fn spec_sessarea_016_the_live_gateway_says_what_the_service_knows() {
         let (service, ..) = chat_fixture();
         let state = chat_state().with_conversations(Arc::new(service.clone()));
         let owner = chat_session(&state, "owner-panel").await;

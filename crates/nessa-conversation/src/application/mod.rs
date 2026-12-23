@@ -236,6 +236,7 @@ mod service;
 #[cfg(unix)]
 pub(crate) use service::transcript;
 mod settings_audit;
+mod signed_in;
 pub use settings_audit::{
     HomeAt, SettingsAudit, SettingsAuditRecord, SettingsChange, SettingsOutcome,
 };

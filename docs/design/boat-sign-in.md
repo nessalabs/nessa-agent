@@ -137,7 +137,7 @@ never renewed. Signing in replaces it.
 
 ## Checks
 
-- `crates/nessa-conversation/tests/workspaces/boat_sign_in.rs`: the PKCE
+- `crates/nessa-gateway-machines/tests/workspaces/boat_sign_in.rs`: the PKCE
   exchange, stale tabs, cancel, issuer, expiry, a locked vault, one renewal
   for many readers, an unsaved renewal, refused and unreachable renewals, and
   revoke on disconnect.

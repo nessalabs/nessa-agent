@@ -361,7 +361,7 @@ impl nessa_sdk::application::agent_execution::executions::AdmissionNotice for De
 }
 
 #[tokio::test]
-async fn spec_sessarea_006_a_send_whose_chat_is_deleted_as_it_is_taken_may_have_happened() {
+async fn spec_sessarea_016_a_send_whose_chat_is_deleted_as_it_is_taken_may_have_happened() {
     let directory = tempfile::tempdir().unwrap();
     let provider = Arc::new(ProviderFactory::default());
     let (service, storage, metadata) = fixture(&directory.path().join("data"), provider.clone());
@@ -390,7 +390,7 @@ async fn spec_sessarea_006_a_send_whose_chat_is_deleted_as_it_is_taken_may_have_
 }
 
 #[tokio::test]
-async fn spec_sessarea_006_a_repeated_command_to_a_chat_deleted_meanwhile_may_have_happened() {
+async fn spec_sessarea_016_a_repeated_command_to_a_chat_deleted_meanwhile_may_have_happened() {
     let directory = tempfile::tempdir().unwrap();
     let provider = Arc::new(ProviderFactory::default());
     let (service, storage, metadata) = fixture(&directory.path().join("data"), provider.clone());
@@ -451,7 +451,7 @@ async fn spec_sessarea_006_a_repeated_command_to_a_chat_deleted_meanwhile_may_ha
 }
 
 #[tokio::test]
-async fn spec_sessarea_006_a_steer_that_fails_after_it_was_saved_may_have_happened() {
+async fn spec_sessarea_016_a_steer_that_fails_after_it_was_saved_may_have_happened() {
     let directory = tempfile::tempdir().unwrap();
     let provider = Arc::new(ProviderFactory::default());
     provider.native_steering.store(true, Ordering::SeqCst);

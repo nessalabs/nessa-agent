@@ -3,7 +3,7 @@ use nessa_conversation_core::ConversationId;
 
 use super::{stored, DurableBrowserAudit};
 use crate::application::{
-    BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord, ConversationCaller,
+    BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord, ConversationCaller, ReviewChoice,
 };
 use nessa_auth::application::ports::Clock;
 
@@ -144,4 +144,89 @@ async fn spec_bridge_003_a_retry_after_a_refusal_keeps_both_outcomes() {
     let row: serde_json::Value =
         serde_json::from_slice(&std::fs::read(root.join(second)).unwrap()).unwrap();
     assert_eq!(row["outcome"]["outcome"], "delivered");
+}
+
+#[tokio::test]
+async fn spec_devrun_010_each_step_of_the_browser_is_told_once_without_its_sites() {
+    let folder = tempfile::tempdir().unwrap();
+    let audit = DurableBrowserAudit::new(
+        folder.path().join("browser"),
+        std::sync::Arc::new(Ticking(std::sync::atomic::AtomicU64::new(1))),
+    )
+    .unwrap();
+    let code = || "browser_unavailable".to_owned();
+    let steps = [
+        (BrowserAuditOutcome::Requested, "browser.use_requested"),
+        (
+            BrowserAuditOutcome::ReviewAsked {
+                sites: vec!["wiki.test".into(), "bank.test".into()],
+            },
+            "browser.asking_person sites=2",
+        ),
+        (
+            BrowserAuditOutcome::Reviewed {
+                choice: ReviewChoice::Denied,
+                cause: None,
+                answerer: None,
+                rule: None,
+            },
+            "browser.person_answered answer=denied",
+        ),
+        (BrowserAuditOutcome::Granted, "browser.use_allowed"),
+        (
+            BrowserAuditOutcome::NotStarted { code: code() },
+            "browser.not_started failure=browser_unavailable",
+        ),
+        (
+            BrowserAuditOutcome::Replayed {
+                stored: "delivered".into(),
+            },
+            "browser.answered_as_before",
+        ),
+        (BrowserAuditOutcome::Delivered, "browser.used"),
+        (
+            BrowserAuditOutcome::Refused { code: code() },
+            "browser.use_refused failure=browser_unavailable",
+        ),
+        (
+            BrowserAuditOutcome::Unconfirmed {
+                code: "Wiki said no".into(),
+            },
+            "browser.use_unconfirmed failure=browser_refused",
+        ),
+    ];
+    let unanswered = [
+        (
+            ReviewChoice::Ended,
+            "expired",
+            "browser.ask_ended cause=expired",
+        ),
+        (
+            ReviewChoice::NotShown,
+            "not_opened",
+            "browser.ask_not_shown cause=not_opened",
+        ),
+    ];
+    let told = nessa_telemetry::testing::told_lines_in(async {
+        for (choice, cause, _) in unanswered {
+            let mut ended = act_record(BrowserAuditOutcome::Reviewed {
+                choice,
+                cause: Some(cause),
+                answerer: None,
+                rule: None,
+            });
+            ended.operation_id = cause.into();
+            audit.record(ended).await.unwrap();
+        }
+        for (outcome, _) in &steps {
+            audit.record(act_record(outcome.clone())).await.unwrap();
+            audit.record(act_record(outcome.clone())).await.unwrap();
+        }
+    })
+    .await;
+    let of = "tool=browser_act conversation=00000000-0000-4000-8000-000000000001 turn=turn-1";
+    let lines = unanswered.map(|(_, _, line)| line).into_iter();
+    let lines = lines.chain(steps.iter().map(|(_, line)| *line));
+    let expected: Vec<_> = lines.map(|line| format!("{line} {of}")).collect();
+    assert_eq!(told, expected);
 }

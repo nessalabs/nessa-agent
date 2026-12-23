@@ -797,7 +797,7 @@ Design: [peer gateways](design/auth/peer-gateways.md#the-dialing-side),
 [reading a peer](design/auth/peer-gateways.md#reading-a-peer).
 
 What a machine has (`MachineProbe`, its CPU, memory, disks and GPU) is read by
-`nessa-gateway/src/devices/infrastructure/machine.rs` for `devices.list`. The
+`nessa-gateway-machines/src/devices/infrastructure/machine.rs` for `devices.list`. The
 environment role this binary once had (`nessa env serve`, `env dial`, `env
 grant`, its lease protocol and host installer) is retired: every gateway runs
 only its own agents ([ADR 1417](adr/todo/1417-gateways-everywhere.md)).
@@ -1190,7 +1190,7 @@ command store and deterministic SDK execution. See [external events](design/exte
 
 The `nessa-gateway` crate (`crates/nessa-gateway/src/`) is the gateway's request
 path: the product socket and its routes (`product`), admission, the HTTP server
-(`server`), the gateway's features (agents, devices, webhooks, voice and
+(`server`), the gateway's features (agents, webhooks, voice and
 the rest), and process infrastructure (`core`: logging, launch, shutdown).
 nessa-server is composition: `composition/` reads configuration, wires the
 gateway to its stores and features and starts it, `bootstrap.rs` runs the
@@ -1228,11 +1228,12 @@ calls of one connection.
 | `crates/nessa-gateway-frame-core` | With no I/O: whether a failed end may say that nothing happened |
 | `crates/nessa-gateway-frame` | `Caller`, `Handle`, `Routes`, `Lanes` and the order a request goes through them. Its `testing` module, behind `test-support`, has the stand-ins for a handler test |
 | `crates/nessa-gateway-people` | Handlers for groups, people, credentials, organizations and shares |
-| `crates/nessa-gateway-machines` | Handlers for devices, cloud boxes, agent accounts, model keys, budgets and usage |
-| `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice. `door.rs` asks who may touch a chat, `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../design/features/gateway/sessions-area.md)) |
+| `crates/nessa-gateway-machines` | `devices` (this computer, as `devices.list` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets) and `agent_warm_up` (an agent's first launch). Its handlers are still in `nessa-gateway/src/product`; they come here one file at a time, with agent accounts, model keys, budgets and usage |
+| `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice. `area.rs` puts the area together; `door.rs` asks who may touch a chat, which `product/chat_access.rs` in the gateway answers; `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../design/features/gateway/sessions-area.md)) |
 | `crates/nessa-gateway-work` | The handlers for the Library's folders, and the store and the audit of plugins. Its handlers for artifacts, issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-installed-apps` | What installing, updating, setting up and removing a plugin does, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews. `terminal/` is the person's terminals ([terminals](design/terminals.md)); its engine runs in `nessa-terminal-helper`, which names this crate and not the gateway. `host_client/` is `nessa host`, which sets a gateway up on another machine over SSH. The gateway still names this crate, until its socket reaches terminals through the way in |
+| `crates/nessa-host-release` | Which Nessa build another machine may install: the signed manifest of a release, checked against the updater's key. `nessa host` and Cloud Boxes both ask it, and it reads no network |
 | `crates/nessa-processes` | What the operating system says about a process: its parent, start, account and folder |
 
 ```text
@@ -1246,7 +1247,9 @@ again and asks Cedar, once for each request. `Wire` makes the message. `Ends`
 keeps the record of how a request ended.
 
 `nessa-server` puts an area together and hands its `Routes` to `nessa-gateway`,
-which never names an area. An area holds only the ports it uses and never depends
+which never names an area's handlers. Until a file's handlers have moved, they
+name the area's use cases, listed as `toRemove` in
+`scripts/architecture/crate-layers.json`. An area holds only the ports it uses and never depends
 on another area. It decodes nothing, limits nothing and asks no policy: the way
 in did that before a handler runs. `nessa-gateway` still answers
 the methods that have not moved.
@@ -1293,7 +1296,7 @@ and erasure carry them.
 The `nessa-conversation` crate (`crates/nessa-conversation/src/`) groups durable
 conversation ownership and access (domain) and shared Agent orchestration
 (application), with what they lean on: the MCP servers a conversation's agents reach (`mcp_servers`,
-whose HTTP route is in nessa-gateway), the Boat workspaces, the desktop
+whose HTTP route is in nessa-gateway), the desktop
 runtime's retirement, the timer, and the lease protocol fingerprint (`env`).
 nessa-server and nessa-gateway re-export it as `crate::conversation`; adapters
 over nessa-server's own `config.json` lock (`composition/pool_settings.rs`,
@@ -1507,7 +1510,7 @@ with it when the barrel's components cannot be resolved.
 
 ## Agent runtime warm-up
 
-`crates/nessa-gateway/src/agent_warm_up/` owns the one-time preparation of the
+`crates/nessa-gateway-machines/src/agent_warm_up/` owns the one-time preparation of the
 configured agent runtime: which runtime is being prepared (domain), running it
 through one open and close and committing that evidence (application), and the
 completion record and audit files in the data directory (infrastructure). It is
@@ -1523,7 +1526,7 @@ the two contexts do not depend on each other. Composition coordinates one
 automatic OpenCode run at a time: released failures may be retried, while
 unconfirmed cleanup retains its owner and fences another automatic launch. The
 conversation's freshly resolved provider always supplies the authoritative
-request result. Tests live under `crates/nessa-gateway/tests/agent_warm_up/` and
+request result. Tests live under `crates/nessa-gateway-machines/tests/agent_warm_up/` and
 the composition seam under `crates/nessa-server/tests/composition/`.
 
 ## CI test execution
@@ -3317,7 +3320,7 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 
 ## Channel workspaces
 
-`crates/nessa-conversation/src/workspaces/` owns Boat connection settings and VM
+`crates/nessa-gateway-machines/src/workspaces/` owns Boat connection settings and VM
 allocation receipts: `domain` contains values and failures; `application` orders
 allocation through Settings, Assignments, Provider and RecoveryAudit ports in
 `application/workspaces.rs`; `infrastructure`

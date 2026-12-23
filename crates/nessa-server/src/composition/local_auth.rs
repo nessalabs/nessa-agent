@@ -407,7 +407,7 @@ pub(super) async fn product_state(
                             box_releases.clone(),
                         )
                         .with_stable_address(Arc::new(
-                            nessa_gateway::cloud_boxes::infrastructure::WebSocketGatewayProbe,
+                            nessa_gateway_machines::cloud_boxes::infrastructure::WebSocketGatewayProbe,
                         )),
                     ),
                 },
@@ -770,7 +770,7 @@ pub(super) async fn product_state(
                     ))
                 })?;
                 #[cfg(unix)]
-                nessa_gateway::cloud_boxes::infrastructure::bind_box_homes(
+                nessa_gateway_machines::cloud_boxes::infrastructure::bind_box_homes(
                     &built.service,
                     &cloud_boxes_service,
                 );
@@ -1611,6 +1611,8 @@ pub(super) async fn product_state(
     {
         product = product.with_areas(people);
     }
+    let sessions = super::sessions_area::sessions(&product);
+    product = product.with_areas(sessions);
     let work = super::work_area::work(&product);
     product = product.with_areas(work);
     // The auth directory's parent is the stage namespace. Timings sit in its

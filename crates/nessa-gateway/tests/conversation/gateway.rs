@@ -249,7 +249,24 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                 "conversation.delete",
                 "conversation.setApprovalMode",
             ] {
-                let response = chat_request(&state, &session, method, json!({})).await;
+                let mut params = json!({});
+                if [
+                    "conversation.archive",
+                    "conversation.unarchive",
+                    "conversation.rename",
+                    "conversation.delete",
+                ]
+                .contains(&method)
+                {
+                    params = json!({
+                        "conversationId": "00000000-0000-4000-8000-000000000001",
+                        "requestId": "control",
+                    });
+                }
+                if method == "conversation.rename" {
+                    params["title"] = json!("Lisbon");
+                }
+                let response = chat_request(&state, &session, method, params).await;
                 assert!(!response.ok);
                 assert!(response.payload.is_none());
                 assert_eq!(
@@ -324,12 +341,14 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             "conversation.rename",
             "conversation.delete",
         ] {
-            send_command(
-                &peer,
-                method,
-                method,
-                json!({"conversationId":"00000000-0000-4000-8000-000000000001","requestId":"control"}),
-            );
+            let mut params = json!({
+                "conversationId": "00000000-0000-4000-8000-000000000001",
+                "requestId": "control",
+            });
+            if method == "conversation.rename" {
+                params["title"] = json!("Lisbon");
+            }
+            send_command(&peer, method, method, params);
             let value = response(&mut peer).await;
             assert_eq!(value["id"], method);
             assert_eq!(

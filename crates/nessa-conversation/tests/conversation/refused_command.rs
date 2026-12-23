@@ -46,7 +46,7 @@ fn all_but(left_out: &[ProductMethod]) -> Vec<ProductMethod> {
 }
 
 #[test]
-fn spec_sessarea_006_refused_before_the_work() {
+fn spec_sessarea_016_refused_before_the_work() {
     let not_those = all_but(&[ProductMethod::ConversationDelete]);
     for error in [
         ConversationError::AgentNotConfigured,
@@ -64,7 +64,7 @@ fn spec_sessarea_006_refused_before_the_work() {
 }
 
 #[test]
-fn spec_sessarea_006_cannot_tell() {
+fn spec_sessarea_016_cannot_tell() {
     for error in [
         ConversationError::Unavailable,
         ConversationError::Audit,
@@ -81,7 +81,7 @@ fn spec_sessarea_006_cannot_tell() {
 }
 
 #[test]
-fn spec_sessarea_006_same_words_after_the_work() {
+fn spec_sessarea_016_same_words_after_the_work() {
     for error in [
         ConversationError::NotFound,
         ConversationError::ProfileNotUsable,
@@ -108,7 +108,7 @@ fn spec_sessarea_006_same_words_after_the_work() {
 }
 
 #[test]
-fn spec_sessarea_006_said_by_the_work_itself() {
+fn spec_sessarea_016_said_by_the_work_itself() {
     let kept = ConversationError::SelectionNotApplied {
         code: ConversationErrorCode::TemporarilyUnavailable,
     };
@@ -142,7 +142,7 @@ fn spec_sessarea_006_said_by_the_work_itself() {
 }
 
 #[test]
-fn spec_sessarea_006_a_method_that_is_not_listed_cannot_tell() {
+fn spec_sessarea_016_a_method_that_is_not_listed_cannot_tell() {
     assert_eq!(
         applied(
             ProductMethod::ConversationResetSandbox,

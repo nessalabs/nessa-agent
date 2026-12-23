@@ -1,11 +1,12 @@
 use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
-use nessa_conversation::application::{error_code, ConversationError, ConversationService};
+use nessa_conversation::application::{ConversationError, ConversationService};
 use nessa_conversation::refused_command::applied;
 use nessa_product_values::Applied;
 use nessa_protocol::product::generated::ProductMethod;
 use nessa_session_view::domain::ConversationTitle;
 
+use super::told;
 use crate::door::Opened;
 use crate::upkeep::{ChatUpkeep, Failed};
 
@@ -13,7 +14,7 @@ pub struct ServiceUpkeep(pub ConversationService);
 
 fn failed(command: ProductMethod, error: &ConversationError) -> Failed {
     Failed {
-        code: error_code(error),
+        code: told(command.as_str(), error),
         applied: applied(command, error),
     }
 }
@@ -41,7 +42,7 @@ impl ChatUpkeep for ServiceUpkeep {
 
     async fn delete(&self, chat: Opened, artifacts: ChatArtifacts) -> Result<bool, Failed> {
         chat.acting.actor().map_err(|error| Failed {
-            code: error_code(&error),
+            code: told(ProductMethod::ConversationDelete.as_str(), &error),
             applied: Applied::No,
         })?;
         self.0
