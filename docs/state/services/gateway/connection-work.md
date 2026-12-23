@@ -30,9 +30,9 @@ diagramLinks: {}
 modelCheck:
   sourceRevision: "a3a09f11bdd91938b5041aadf85b6dfe33ae94d8"
   checker: tlc-1.7.4
-  date: 2026-12-23T14:28:26.384Z
+  date: 2026-12-23T14:35:31.876Z
   config: tla/services/gateway/ConnectionWork.cfg
-  modelDigest: e2d908810d14761d6c19ec394085a5c8f751bc3e01e0769dde4c813a7b2ef3de
+  modelDigest: ff2f4f8238c289a6b3f0c4d2524054ea875e844a40d1765832b24f9600d7333d
   states: 608
   held:
     - TypeOK
@@ -51,7 +51,10 @@ modelCheck:
 Some methods belong to the connection they came in on. `terminal.attach` starts
 output that only this window may get, and that stops when the window goes. This
 page follows what an area keeps for one connection, from the moment the socket
-opens until nothing of it is left. How a request is allowed and answered is
+opens until nothing of it is left. The ports and the keeper exist. Nothing uses them yet: the socket and the
+terminals move onto them next, so this page is a proposal, and its
+`sourceRevision` is the commit before them. How a request is allowed and
+answered is
 [Carry one request through the gateway](gateway-call.md).
 
 ```mermaid

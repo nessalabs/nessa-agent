@@ -54,9 +54,13 @@ how this moves and its TLA+ model. How one request is allowed and answered is
   asks. An area that needs the
   other order puts the news in its answer.
 - This first part is the ports, the keeper and a stand-in connection. The socket's
-  `Tell` comes with the terminals, and runs the same tests as the stand-in.
-  `closes-while-a-handler-holds` is checked there, since only a socket can be kept
-  from closing.
+  `Tell` comes with the terminals. Until then the tests for CONNWORK-004 and
+  CONNWORK-008 prove only the stand-in, and two things are not checked: that a
+  handler doesn't keep the socket from closing (`closes-while-a-handler-holds`),
+  and that areas are told before the first request. The socket will run the same
+  tests as the stand-in (`testing::tell_contract`).
+- An area keeps one thing for each connection. Keeping a second replaces the
+  first, and the first one's end leaves the second alone.
 - Terminals move first. Live documents and windows can follow.
 
 - `Caller::connection()` gives a handler its connection's id. The socket sets it.

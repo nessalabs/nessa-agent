@@ -15,9 +15,9 @@ EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANTS Events, AreaRoom, SocketRoom
 
-VARIABLES case, conn, kept, work, reached, asked, watching, made, waiting, skipped,
+VARIABLES case, conn, late, kept, work, reached, asked, watching, made, waiting, skipped,
           queued, written
-vars == <<case, conn, kept, work, reached, asked, watching, made, waiting, skipped,
+vars == <<case, conn, late, kept, work, reached, asked, watching, made, waiting, skipped,
           queued, written>>
 
 \* Implementation switches. Each negative control turns one off.
@@ -29,7 +29,7 @@ FinishSparesHolders == TRUE \* nor does another handler that finishes first
 TellWaits == TRUE         \* no room on the socket makes the area wait
 RoomIsAsked == TRUE       \* the socket takes no more than it has room for
 OneAtATime == TRUE        \* an area tells one event, then the next
-EndedTakesNothing == TRUE \* a connection that ended takes no more events
+EndedTakesNothing == TRUE \* a connection takes no more events once it ends
 OverflowIsKept == TRUE    \* an area without room notes that it skipped one
 AreaHasLimit == TRUE      \* an area keeps no more events than it has room for
 
@@ -48,6 +48,7 @@ Cases == {"holding", "telling"}
 Init ==
     /\ case \in Cases
     /\ conn = [c \in Conns |-> "none"]
+    /\ late = FALSE
     /\ kept = [i \in Ids |-> None]
     /\ work = [h \in Handlers |-> "none"]
     /\ reached = [h \in Handlers |-> None]
@@ -65,7 +66,7 @@ Open(c) ==
     /\ c = 2 => (conn[1] # "none" /\ case = "holding")
     /\ conn' = [conn EXCEPT ![c] = "open"]
     /\ kept' = [kept EXCEPT ![IdOf(c)] = c]
-    /\ UNCHANGED <<work, reached, asked, watching, made, waiting, skipped, queued, written>>
+    /\ UNCHANGED <<late, work, reached, asked, watching, made, waiting, skipped, queued, written>>
 
 \* A handler of this connection starts and asks the area for what it keeps. Its
 \* request was read while the connection was open, which may have ended since.
@@ -74,14 +75,14 @@ Start(h) ==
     /\ h = 2 => (work[1] # "none" /\ case = "holding")
     /\ work' = [work EXCEPT ![h] = "running"]
     /\ reached' = [reached EXCEPT ![h] = kept[IdOf(ConnOf(h))]]
-    /\ UNCHANGED <<conn, kept, asked, watching, made, waiting, skipped, queued, written>>
+    /\ UNCHANGED <<late, conn, kept, asked, watching, made, waiting, skipped, queued, written>>
 
 \* The handler asks to be told: it opens a view.
 Watch(h) ==
     /\ work[h] = "running" /\ reached[h] # None
     /\ watching' = [watching EXCEPT ![reached[h]] = @ \cup {h}]
     /\ asked' = asked \cup {h}
-    /\ UNCHANGED <<conn, kept, work, reached, made, waiting, skipped, queued, written>>
+    /\ UNCHANGED <<late, conn, kept, work, reached, made, waiting, skipped, queued, written>>
 
 \* Something happens that a watched connection should hear of.
 Happens(c) ==
@@ -94,13 +95,13 @@ Happens(c) ==
                           THEN [skipped EXCEPT ![c] = @ \cup {made[c] + 1}]
                           ELSE skipped
             /\ UNCHANGED waiting
-    /\ UNCHANGED <<conn, kept, work, reached, asked, watching, queued, written>>
+    /\ UNCHANGED <<late, conn, kept, work, reached, asked, watching, queued, written>>
 
 Without(s, n) == SubSeq(s, 1, n - 1) \o SubSeq(s, n + 1, Len(s))
 
 \* The area tells its next event. No room: it waits, and the event with it.
 Tell(c) ==
-    /\ conn[c] = "open" \/ (conn[c] \in {"closing", "ended"} /\ ~EndedTakesNothing)
+    /\ conn[c] = "open" \/ (conn[c] = "closing" /\ ~EndedTakesNothing)
     /\ \E n \in 1..Len(waiting[c]) :
         /\ OneAtATime => n = 1
         /\ (TellWaits /\ RoomIsAsked) => Len(queued[c]) < SocketRoom
@@ -108,6 +109,7 @@ Tell(c) ==
         /\ queued' = IF Len(queued[c]) < SocketRoom \/ ~RoomIsAsked
                      THEN [queued EXCEPT ![c] = Append(@, waiting[c][n])]
                      ELSE queued
+    /\ late' = (late \/ conn[c] # "open")
     /\ UNCHANGED <<conn, kept, work, reached, asked, watching, made, skipped, written>>
 
 \* The socket writes its oldest. Closing, it may still write what it had taken.
@@ -115,7 +117,7 @@ Write(c) ==
     /\ conn[c] \in {"open", "closing"} /\ queued[c] # <<>>
     /\ written' = [written EXCEPT ![c] = Append(@, Head(queued[c]))]
     /\ queued' = [queued EXCEPT ![c] = Tail(@)]
-    /\ UNCHANGED <<conn, kept, work, reached, asked, watching, made, waiting, skipped>>
+    /\ UNCHANGED <<late, conn, kept, work, reached, asked, watching, made, waiting, skipped>>
 
 Held(c, by) == \E h \in Handlers \ {by} : work[h] = "running" /\ reached[h] = c
 
@@ -135,14 +137,14 @@ End(c) ==
     /\ IF EndLetsGo /\ (~Held(c, None) \/ ~EndSparesHolders)
        THEN LetGo(c)
        ELSE UNCHANGED <<watching, waiting>>
-    /\ UNCHANGED <<work, reached, asked, made, skipped, queued, written>>
+    /\ UNCHANGED <<late, work, reached, asked, made, skipped, queued, written>>
 
 \* The socket stops writing. What it had not written by then never is.
 Closed(c) ==
     /\ conn[c] = "closing" /\ case = "telling"
     /\ conn' = [conn EXCEPT ![c] = "ended"]
     /\ queued' = [queued EXCEPT ![c] = <<>>]
-    /\ UNCHANGED <<kept, work, reached, asked, watching, made, waiting, skipped, written>>
+    /\ UNCHANGED <<late, kept, work, reached, asked, watching, made, waiting, skipped, written>>
 
 Over(c) == conn[c] \in {"closing", "ended"}
 
@@ -157,7 +159,7 @@ Finish(h) ==
              /\ (~Held(r, h) \/ ~FinishSparesHolders)
           THEN LetGo(r)
           ELSE UNCHANGED <<watching, waiting>>
-    /\ UNCHANGED <<conn, kept, made, skipped, queued, written>>
+    /\ UNCHANGED <<late, conn, kept, made, skipped, queued, written>>
 
 Step ==
     \/ \E c \in Conns :
@@ -170,6 +172,7 @@ Spec == Init /\ [][Next]_vars
 
 TypeOK ==
     /\ case \in Cases
+    /\ late \in BOOLEAN
     /\ conn \in [Conns -> {"none", "open", "closing", "ended"}]
     /\ kept \in [Ids -> Conns \cup {None}]
     /\ work \in [Handlers -> {"none", "running", "over"}]
@@ -215,6 +218,9 @@ NothingLeftBehind ==
         /\ watching[c] = {}
         /\ waiting[c] = <<>>
 
-\* Nothing waits for a connection that is gone.
-NothingAfterTheEnd == \A c \in Conns : conn[c] = "ended" => queued[c] = <<>>
+\* Nothing is told to a connection after its end, and nothing waits for one that
+\* is gone. `late` remembers that something was told too late.
+NothingAfterTheEnd ==
+    /\ ~late
+    /\ \A c \in Conns : conn[c] = "ended" => queued[c] = <<>>
 ====

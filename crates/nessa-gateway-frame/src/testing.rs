@@ -309,3 +309,93 @@ impl Tell for Line {
         Ok(())
     }
 }
+
+impl Drop for StandInConnection {
+    fn drop(&mut self) {
+        self.end();
+    }
+}
+
+#[async_trait]
+impl LiveConnection for StandInConnection {
+    fn tell(&self) -> Arc<dyn Tell> {
+        self.line.clone()
+    }
+
+    async fn write(&self) -> Option<Event> {
+        self.write()
+    }
+
+    async fn end(&self) {
+        self.end();
+    }
+}
+
+#[async_trait]
+pub trait LiveConnection: Send + Sync {
+    fn tell(&self) -> Arc<dyn Tell>;
+
+    async fn write(&self) -> Option<Event>;
+
+    async fn end(&self);
+}
+
+pub mod tell_contract {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use nessa_timer::clock;
+    use serde_json::json;
+    use tokio::task::JoinHandle;
+
+    use super::LiveConnection;
+    use crate::connection::{ConnectionGone, Event, Tell};
+
+    const LONG_ENOUGH: Duration = Duration::from_millis(50);
+    const MOST: u64 = 10_000;
+
+    fn event(number: u64) -> Event {
+        Event {
+            name: "note.said",
+            payload: json!({ "number": number }),
+        }
+    }
+
+    async fn fill(tell: &Arc<dyn Tell>) -> (u64, JoinHandle<Result<(), ConnectionGone>>) {
+        for number in 0..MOST {
+            let tell = tell.clone();
+            let mut told = tokio::spawn(async move { tell.tell(event(number)).await });
+            match clock::timeout(LONG_ENOUGH, &mut told).await {
+                Ok(told) => assert_eq!(told.expect("telling does not break"), Ok(())),
+                Err(_) => return (number, told),
+            }
+        }
+        panic!("a connection nobody reads took {MOST} events");
+    }
+
+    pub async fn a_full_connection_makes_its_area_wait(connection: &dyn LiveConnection) {
+        let tell = connection.tell();
+        let (waits, told) = fill(&tell).await;
+        for number in 0..waits {
+            assert_eq!(connection.write().await, Some(event(number)));
+        }
+        assert_eq!(told.await.expect("telling does not break"), Ok(()));
+        assert_eq!(connection.write().await, Some(event(waits)));
+    }
+
+    pub async fn ends_while_waiting_for_room(connection: &dyn LiveConnection) {
+        let tell = connection.tell();
+        let (_, told) = fill(&tell).await;
+        connection.end().await;
+        assert_eq!(
+            told.await.expect("telling does not break"),
+            Err(ConnectionGone)
+        );
+    }
+
+    pub async fn told_after_the_end(connection: &dyn LiveConnection) {
+        let tell = connection.tell();
+        connection.end().await;
+        assert_eq!(tell.tell(event(1)).await, Err(ConnectionGone));
+    }
+}

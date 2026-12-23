@@ -1,19 +1,12 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use nessa_gateway_frame::testing::StandInConnection;
+use nessa_gateway_frame::testing::{tell_contract, StandInConnection};
 use nessa_gateway_frame::{
     ConnectionGone, ConnectionId, ConnectionIds, Event, OnConnection, OnConnections, Opened,
     PerConnection, UntilItEnds,
 };
 use serde_json::json;
-
-fn event(number: u64) -> Event {
-    Event {
-        name: "note.said",
-        payload: json!({ "number": number }),
-    }
-}
 
 #[derive(Default)]
 struct Notes {
@@ -33,13 +26,19 @@ impl Drop for Note {
 
 impl OnConnection for Notes {
     fn opened(&self, connection: Opened) -> UntilItEnds {
+        let Opened {
+            id,
+            organization,
+            principal,
+            tell: _,
+        } = connection;
         self.heard.lock().unwrap().push((
-            connection.id,
-            connection.organization.as_str().to_owned(),
-            connection.principal.as_str().to_owned(),
+            id,
+            organization.as_str().to_owned(),
+            principal.as_str().to_owned(),
         ));
         self.kept.keep(
-            connection.id,
+            id,
             Note {
                 ended: Arc::default(),
             },
@@ -184,38 +183,62 @@ fn spec_connwork_009_one_breaks_at_the_end() {
 
 #[tokio::test(start_paused = true)]
 async fn spec_connwork_004_a_full_connection_makes_its_area_wait() {
-    let connection = StandInConnection::with_room_for(1);
-    let tell = connection.opened("ana", "acme").tell;
-    tell.tell(event(1)).await.unwrap();
-    let mut second = tokio::spawn(async move { tell.tell(event(2)).await });
-    let waited = tokio::time::timeout(Duration::from_secs(1), &mut second).await;
-    assert!(waited.is_err());
-    assert_eq!(connection.write(), Some(event(1)));
-    assert_eq!(second.await.unwrap(), Ok(()));
-    assert_eq!(connection.write(), Some(event(2)));
-    assert_eq!(connection.write(), None);
+    tell_contract::a_full_connection_makes_its_area_wait(&StandInConnection::with_room_for(3))
+        .await;
 }
 
 #[tokio::test(start_paused = true)]
 async fn spec_connwork_008_ends_while_waiting_for_room() {
-    let connection = StandInConnection::with_room_for(1);
-    let tell = connection.opened("ana", "acme").tell;
-    tell.tell(event(1)).await.unwrap();
-    let waits = tokio::spawn({
-        let tell = tell.clone();
-        async move { tell.tell(event(2)).await }
-    });
-    tokio::task::yield_now().await;
-    connection.end();
-    assert_eq!(waits.await.unwrap(), Err(ConnectionGone));
-    assert_eq!(connection.write(), None);
+    tell_contract::ends_while_waiting_for_room(&StandInConnection::with_room_for(1)).await;
 }
 
 #[tokio::test]
 async fn spec_connwork_008_told_after_the_end() {
+    tell_contract::told_after_the_end(&StandInConnection::with_room_for(1)).await;
+}
+
+#[tokio::test]
+async fn a_dropped_stand_in_has_ended() {
     let connection = StandInConnection::with_room_for(1);
     let tell = connection.opened("ana", "acme").tell;
-    connection.end();
-    assert_eq!(tell.tell(event(1)).await, Err(ConnectionGone));
-    assert_eq!(connection.write(), None);
+    drop(connection);
+    let said = Event {
+        name: "note.said",
+        payload: json!({}),
+    };
+    assert_eq!(tell.tell(said).await, Err(ConnectionGone));
+}
+
+struct LooksBack {
+    kept: Arc<PerConnection<LooksBack>>,
+    id: ConnectionId,
+    found: Arc<Mutex<Option<bool>>>,
+}
+
+impl Drop for LooksBack {
+    fn drop(&mut self) {
+        *self.found.lock().unwrap() = Some(self.kept.find(self.id).is_some());
+    }
+}
+
+#[test]
+fn what_is_kept_may_ask_its_keeper_while_it_goes() {
+    let kept = Arc::new(PerConnection::default());
+    let id = ConnectionIds::default().next();
+    let found = Arc::default();
+    let what = LooksBack {
+        kept: kept.clone(),
+        id,
+        found: Arc::clone(&found),
+    };
+    let until_it_ends = kept.keep(id, what);
+    let (told, hears) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        drop(until_it_ends);
+        told.send(()).unwrap();
+    });
+    hears
+        .recv_timeout(Duration::from_secs(10))
+        .expect("letting go does not wait for itself");
+    assert_eq!(*found.lock().unwrap(), Some(false));
 }
