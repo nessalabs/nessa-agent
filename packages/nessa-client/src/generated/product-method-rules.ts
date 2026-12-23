@@ -507,14 +507,13 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   "changes.guide.read": { changes: false, repeat: "safe", requestId: false },
   "issue.readSource": { changes: false, repeat: "safe", requestId: false },
   "issue.readGithub": { changes: false, repeat: "safe", requestId: false },
-  "issue.subscribe": {
+  "issue.follow": {
     changes: false,
     repeat: "safe",
     requestId: false,
-    answeredWithin: { ms: 40000 },
+    errors: ["follow_limit_reached", "issue_not_permitted"],
   },
-  "issue.page": { changes: false, repeat: "safe", requestId: false },
-  "issue.unsubscribe": { changes: false, repeat: "safe", requestId: false },
+  "issue.children": { changes: false, repeat: "safe", requestId: false },
   "share.grant": { changes: true, repeat: "once", requestId: true },
   "share.revoke": { changes: true, repeat: "once", requestId: true },
   "share.list": { changes: false, repeat: "safe", requestId: false },

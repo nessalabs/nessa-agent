@@ -528,6 +528,20 @@ impl ErrorCode for OwnerPeopleError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueFollowError {
+    FollowLimitReached,
+    IssueNotPermitted,
+}
+impl ErrorCode for IssueFollowError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
+            Self::IssueNotPermitted => "issue_not_permitted",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OrgKeysError {}
 impl ErrorCode for OrgKeysError {
     fn code(&self) -> &'static str {
@@ -4476,38 +4490,27 @@ impl Method for IssueReadGithub {
     type Answer = dto::IssueReadGithubResult;
     type Error = dto::IssueErrorCode;
 }
-pub struct IssueSubscribe;
-impl Method for IssueSubscribe {
-    const NAME: &'static str = "issue.subscribe";
-    const CHANGES: bool = false;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("issues.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
-    type Params = dto::IssueSubscribeParams;
-    type Answer = dto::IssueSubscribeResult;
-    type Error = UnlistedCode;
-}
-pub struct IssuePage;
-impl Method for IssuePage {
-    const NAME: &'static str = "issue.page";
+pub struct IssueFollow;
+impl Method for IssueFollow {
+    const NAME: &'static str = "issue.follow";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = dto::IssuePageParams;
-    type Answer = dto::IssuePageResult;
-    type Error = UnlistedCode;
+    type Params = dto::IssueFollowParams;
+    type Answer = dto::EmptyResult;
+    type Error = IssueFollowError;
 }
-pub struct IssueUnsubscribe;
-impl Method for IssueUnsubscribe {
-    const NAME: &'static str = "issue.unsubscribe";
+pub struct IssueChildren;
+impl Method for IssueChildren {
+    const NAME: &'static str = "issue.children";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = dto::IssueUnsubscribeParams;
-    type Answer = dto::ConversationSubscribeResult;
-    type Error = UnlistedCode;
+    type Params = dto::IssueChildrenParams;
+    type Answer = dto::IssueChildrenResult;
+    type Error = dto::IssueErrorCode;
 }
 pub struct ShareGrant;
 impl Method for ShareGrant {
