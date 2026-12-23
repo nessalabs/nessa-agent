@@ -1,18 +1,13 @@
 //! The GitHub sign-in, composed once per run: the Nessa GitHub App, GitHub
 //! over HTTPS, its encrypted app-session vault entry and audit, and the gateway
 //! broker and live-event relay that use it.
-//!
-//! `NESSA_GITHUB_APP` names a file describing another app in place of the
-//! released one, so the stress check can point a gateway at a fake GitHub on
-//! this machine. What such a file may say is [`crate::github::infrastructure::GithubApp::parse`]'s; this
-//! only reads it.
 use std::{path::Path, sync::Arc};
 
 use super::local_auth::{conversation_root, SystemClock};
-use crate::github::application::GithubConnections;
-use crate::github::infrastructure::{DurableGithubAudit, GithubTokenVault};
 use crate::product::GithubRoutes;
 use crate::timer::TokioTimer;
+use nessa_gateway_work::github::{DurableGithubAudit, GithubTokenVault};
+use nessa_github_access::GithubConnections;
 use nessa_github_https::GithubHttps;
 
 /// The routes the GitHub methods answer from.
@@ -30,7 +25,7 @@ pub(super) async fn compose(
     environment: &crate::env::Environment,
     vault: Arc<nessa_vault::application::Vault>,
 ) -> Option<GithubComposition> {
-    if crate::github::infrastructure::remove_plaintext_sign_in(namespace.join("github"))
+    if nessa_gateway_work::github::remove_plaintext_sign_in(namespace.join("github"))
         .await
         .is_err()
     {
@@ -50,9 +45,7 @@ pub(super) async fn compose(
     let connections = Arc::new(
         GithubConnections::load(
             Arc::new(api),
-            Arc::new(crate::github::infrastructure::GithubVaultAccess(
-                vault.clone(),
-            )),
+            Arc::new(nessa_gateway_work::github::GithubVaultAccess(vault.clone())),
             Arc::new(GithubTokenVault::new(
                 namespace.join("github"),
                 Arc::new(secret),
@@ -62,6 +55,7 @@ pub(super) async fn compose(
                 Arc::new(SystemClock),
             )),
             Arc::new(TokioTimer::new()),
+            Arc::new(nessa_gateway_work::github::RunTasks),
         )
         .await,
     );

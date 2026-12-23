@@ -9,17 +9,23 @@ use async_trait::async_trait;
 use serde_json::Value;
 use tokio::sync::Notify;
 
-use crate::github::application::{
-    ApiFailure, AuditUnavailable, DeviceAuthorization, DeviceCode, EndCause, GithubAnswerMeta,
-    GithubApi, GithubAudit, GithubAuditEvent, GithubAuditRecord, GithubBody, GithubCaller,
-    GithubConnections, GithubError, GithubReadError, GithubReadFailure, GithubResponse,
-    GithubTokenStore, PollAnswer, RefreshedTokens, StoreUnavailable,
+use nessa_github::application::{
+    ApiFailure, DeviceAuthorization, DeviceCode, GithubAnswerMeta, GithubApi, GithubBody,
+    GithubReadFailure, GithubResponse, PollAnswer, RefreshedTokens,
 };
-use crate::github::domain::{
+use nessa_github::domain::{
     AccessToken, ConnectEnd, GithubAccount, GithubReadKind, GithubRepository, GithubSignIn,
     GithubStatus,
 };
-use crate::timer::{manual::ManualTimer, Moment, Timer};
+use nessa_github_access::{
+    AuditUnavailable, EndCause, GithubAudit, GithubAuditEvent, GithubAuditRecord, GithubCaller,
+    GithubConnections, GithubError, GithubReadError, GithubTokenStore, StoreUnavailable,
+};
+use nessa_timer::{manual::ManualTimer, Moment, Timer};
+
+#[path = "../support/mod.rs"]
+mod support;
+use support::RunTasks;
 
 const INTERVAL: Duration = Duration::from_secs(5);
 const LIFETIME: Duration = Duration::from_secs(900);
@@ -324,6 +330,7 @@ impl Fixture {
             self.store.clone(),
             self.audit.clone(),
             self.timer.clone(),
+            Arc::new(RunTasks),
         )
         .await
     }
@@ -999,14 +1006,14 @@ async fn the_time_left_is_counted_down_on_the_timer() {
     );
 }
 
-impl crate::github::application::GithubAccess for MemoryStore {
+impl nessa_github_access::GithubAccess for MemoryStore {
     fn generation(&self) -> Option<u64> {
         Some(1)
     }
 }
 
 struct ChangingVault(std::sync::atomic::AtomicU64);
-impl crate::github::application::GithubAccess for ChangingVault {
+impl nessa_github_access::GithubAccess for ChangingVault {
     fn generation(&self) -> Option<u64> {
         match self.0.load(std::sync::atomic::Ordering::SeqCst) {
             0 => None,
@@ -1028,6 +1035,7 @@ async fn a_device_code_from_before_lock_cannot_publish_in_a_new_unlock() {
                 f.store.clone(),
                 f.audit.clone(),
                 f.timer.clone(),
+                Arc::new(RunTasks),
             )
             .await,
         );
@@ -1078,6 +1086,7 @@ async fn stale_connected_cache_is_not_reused_and_old_cleanup_preserves_new_resto
         f.store.clone(),
         f.audit.clone(),
         f.timer.clone(),
+        Arc::new(RunTasks),
     )
     .await;
     assert!(connections.token().is_some());
@@ -1104,6 +1113,7 @@ async fn stale_attempt_retirement_is_once_attributed_and_cleanup_failure_still_d
             f.store.clone(),
             f.audit.clone(),
             f.timer.clone(),
+            Arc::new(RunTasks),
         )
         .await;
         connections
@@ -1161,6 +1171,7 @@ async fn a_restore_receipt_from_an_old_generation_cannot_revive_its_token() {
             f.store.clone(),
             f.audit.clone(),
             f.timer.clone(),
+            Arc::new(RunTasks),
         )
         .await,
     );
@@ -1209,6 +1220,7 @@ async fn new_restore_does_not_wait_for_or_get_erased_by_an_old_provider_request(
                 f.store.clone(),
                 f.audit.clone(),
                 f.timer.clone(),
+                Arc::new(RunTasks),
             )
             .await,
         );
@@ -1247,6 +1259,7 @@ async fn same_generation_disconnect_follows_restore_and_cannot_be_undone_by_its_
             f.store.clone(),
             f.audit.clone(),
             f.timer.clone(),
+            Arc::new(RunTasks),
         )
         .await,
     );
@@ -1295,6 +1308,7 @@ async fn a_failed_restore_cannot_erase_a_same_generation_connect_owner() {
             f.store.clone(),
             f.audit.clone(),
             f.timer.clone(),
+            Arc::new(RunTasks),
         )
         .await,
     );
@@ -1435,6 +1449,7 @@ async fn a_closed_vault_during_approved_receipts_preserves_a_new_restoration_and
             f.store.clone(),
             f.audit.clone(),
             f.timer.clone(),
+            Arc::new(RunTasks),
         )
         .await;
         let hold = Arc::new(Notify::new());
@@ -1534,139 +1549,8 @@ async fn a_closed_vault_during_approved_receipts_preserves_a_new_restoration_and
     }
 }
 
-#[tokio::test]
-async fn a_locked_startup_removes_a_plaintext_sign_in() {
-    use nessa_local_storage::create_directory;
-    use nessa_vault::{
-        application::{Clock, ObservationClock, Vault},
-        domain::Failure,
-        infrastructure::{EncryptedFileVault, FileAudit, OsEntropy},
-    };
-    use std::sync::Arc;
-    struct Time;
-    impl Clock for Time {
-        fn seconds(&self) -> u64 {
-            0
-        }
-    }
-    impl ObservationClock for Time {
-        fn unix_millis(&self) -> Result<u64, Failure> {
-            Ok(1793030400000)
-        }
-    }
-    let root = tempfile::tempdir().unwrap();
-    let vault = Vault::new(
-        Arc::new(EncryptedFileVault::new(
-            root.path().join("vault"),
-            Arc::new(OsEntropy),
-        )),
-        Arc::new(FileAudit::new(root.path().join("audit"), Arc::new(Time))),
-        Arc::new(Time),
-    );
-    let directory = root.path().join("github");
-    create_directory(&directory).unwrap();
-    let file = directory.join("sign-in.json");
-    std::fs::write(
-        &file,
-        br#"{"accountId":7,"login":"octo","token":"ghu_locked_startup"}"#,
-    )
-    .unwrap();
-    let access = Arc::new(crate::github::infrastructure::GithubVaultAccess(
-        vault.clone(),
-    ));
-    assert!(vault.unlocked_generation().is_none());
-    let store = Arc::new(crate::github::infrastructure::GithubTokenVault::new(
-        directory,
-        Arc::new(nessa_vault::application::VaultSecret::new(
-            vault,
-            nessa_vault::domain::EntryName::new("github-sign-in").unwrap(),
-        )),
-    ));
-    let fixture = Fixture::new();
-    let start = |store| {
-        let github = fixture.github.clone();
-        let access = access.clone();
-        let audit = fixture.audit.clone();
-        let timer = fixture.timer.clone();
-        async move { GithubConnections::load(github, access, store, audit, timer).await }
-    };
-    let connections = start(store.clone()).await;
-    assert!(!file.exists());
-    assert_eq!(
-        connections.status(),
-        GithubStatus::SignedOut {
-            last: None,
-            unrecorded: false,
-        }
-    );
-    let connections = start(store).await;
-    assert!(!file.exists());
-    assert_eq!(
-        connections.status(),
-        GithubStatus::SignedOut {
-            last: None,
-            unrecorded: false,
-        }
-    );
-}
-
-#[tokio::test]
-async fn a_plaintext_sign_in_that_cannot_be_removed_fails_startup() {
-    use nessa_local_storage::create_directory;
-    use nessa_vault::{
-        application::{Clock, ObservationClock, Vault},
-        domain::Failure,
-        infrastructure::{EncryptedFileVault, FileAudit, OsEntropy},
-    };
-    use std::sync::Arc;
-    struct Time;
-    impl Clock for Time {
-        fn seconds(&self) -> u64 {
-            0
-        }
-    }
-    impl ObservationClock for Time {
-        fn unix_millis(&self) -> Result<u64, Failure> {
-            Ok(1793030400000)
-        }
-    }
-    let root = tempfile::tempdir().unwrap();
-    let vault = Vault::new(
-        Arc::new(EncryptedFileVault::new(
-            root.path().join("vault"),
-            Arc::new(OsEntropy),
-        )),
-        Arc::new(FileAudit::new(root.path().join("audit"), Arc::new(Time))),
-        Arc::new(Time),
-    );
-    let directory = root.path().join("github");
-    create_directory(&directory.join("sign-in.json")).unwrap();
-    let access = Arc::new(crate::github::infrastructure::GithubVaultAccess(
-        vault.clone(),
-    ));
-    let store = Arc::new(crate::github::infrastructure::GithubTokenVault::new(
-        directory.clone(),
-        Arc::new(nessa_vault::application::VaultSecret::new(
-            vault,
-            nessa_vault::domain::EntryName::new("github-sign-in").unwrap(),
-        )),
-    ));
-    let fixture = Fixture::new();
-    let connections =
-        GithubConnections::load(fixture.github, access, store, fixture.audit, fixture.timer).await;
-    assert!(directory.join("sign-in.json").is_dir());
-    assert_eq!(
-        connections.status(),
-        GithubStatus::SignedOut {
-            last: Some(ConnectEnd::StoreUnavailable),
-            unrecorded: false,
-        }
-    );
-}
-
 mod read_http;
 mod reads;
-mod team_app;
 
 #[tokio::test]
 async fn signing_in_again_as_the_same_account_is_a_new_sign_in() {

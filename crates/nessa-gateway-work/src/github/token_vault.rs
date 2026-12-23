@@ -1,7 +1,4 @@
-//! GitHub sign-in in the injected encrypted vault entry. The passphrase-derived
-//! key stays in the gateway process. A plaintext `sign-in.json` is not a store:
-//! it is removed without being read, including while the vault is locked.
-use crate::github::application::GithubSecret;
+use super::vault_secret::GithubSecret;
 use std::path::PathBuf;
 use std::sync::Arc;
 use zeroize::Zeroizing;
@@ -10,10 +7,9 @@ use async_trait::async_trait;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode};
 use serde::{Deserialize, Serialize};
 
-use crate::github::application::{GithubTokenStore, StoreUnavailable};
-use crate::github::domain::{AccessToken, GithubAccount, GithubSignIn};
+use nessa_github::domain::{AccessToken, GithubAccount, GithubSignIn};
+use nessa_github_access::{GithubTokenStore, StoreUnavailable};
 
-/// A stored sign-in is a few hundred bytes; anything larger is not one.
 const FILE_LIMIT: u64 = 16_384;
 const FILE_NAME: &str = "sign-in.json";
 
@@ -23,7 +19,6 @@ pub struct GithubTokenVault {
 }
 
 impl GithubTokenVault {
-    /// The sign-in in `directory`, created private by its first save.
     pub fn new(directory: PathBuf, secret: Arc<dyn GithubSecret>) -> Self {
         Self { directory, secret }
     }
@@ -42,9 +37,6 @@ struct Stored {
 impl GithubTokenVault {
     fn read(&self, generation: u64) -> Result<Option<GithubSignIn>, StoreUnavailable> {
         let _lock = self.lock()?;
-        // Delete any plaintext copy before answering, including when the vault
-        // is locked. Its bytes are not imported. Nessa is alpha: there is no
-        // migration of an older file.
         self.remove_legacy()?;
         let saved = self.secret.read(generation).map_err(|_| StoreUnavailable)?;
         saved.as_ref().map(|bytes| decode(bytes)).transpose()
@@ -96,8 +88,6 @@ impl GithubTokenVault {
     }
     fn remove(&self, generation: u64) -> Result<(), StoreUnavailable> {
         let _lock = self.lock()?;
-        // Delete any migration source first: an interrupted disconnect must not
-        // resurrect it on next load. A failed protected delete remains unavailable.
         self.remove_legacy()?;
         self.secret.delete(generation).map_err(|_| StoreUnavailable)
     }
@@ -106,10 +96,6 @@ impl GithubTokenVault {
     }
 }
 
-/// Remove `directory/sign-in.json` without reading it. A missing file or a
-/// missing directory is success, so startup can call this more than once.
-/// The credential lock is taken when the directory can be locked; a lock
-/// failure does not skip the delete.
 pub async fn remove_plaintext_sign_in(directory: PathBuf) -> Result<(), StoreUnavailable> {
     blocking(move || discard_at(&directory)).await
 }
@@ -155,8 +141,6 @@ fn decode(bytes: &[u8]) -> Result<GithubSignIn, StoreUnavailable> {
     })
 }
 
-/// Runs `work` on a thread of its own, so the file system never holds up
-/// the runtime.
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, StoreUnavailable> + Send + 'static,
 ) -> Result<T, StoreUnavailable> {
@@ -458,9 +442,6 @@ mod tests {
         assert_eq!(store.load(current).await, Ok(Some(sign_in("ghu_current"))));
     }
 
-    /// The program the managed shell runs (`/bin/bash --noprofile --norc -c`),
-    /// pointed at the sign-in path and the vault file, then at every file under
-    /// the namespace. On Windows the same-user process is `powershell.exe`.
     fn agent_command_output(
         root: &std::path::Path,
         signin: &std::path::Path,

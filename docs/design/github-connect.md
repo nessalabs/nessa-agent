@@ -97,9 +97,21 @@ derived from the passphrase and held only in the gateway while the vault is
 unlocked; it is not written beside the ciphertext. A plaintext
 `<namespace>/github/sign-in.json` is removed without being read, including
 while the vault is locked. Nessa is alpha, so that file is not imported.
+It is also removed when its folder can't be locked, and before the vault's entry
+on Disconnect, so an interrupted Disconnect can't bring it back. A stored sign-in
+over 16,384 bytes is not read as one.
 An agent command that knows the path can open the ciphertext and does not
 obtain the token bytes
 ([1195](../adr/done/1195-isolate-github-sign-in.md)).
+
+Each sign-in and sign-out leaves its evidence in
+`<namespace>/conversations/audit/github`: one private file for each record, named
+by its operation and event, published once and synced. A name already taken is a
+fault, because an operation writes each event once. It says what decided the event:
+the caller, GitHub's answer, or for an ending the cause it carries, and a failure on
+this computer is never given as GitHub's answer. An account is named by its id and
+login. A token or a code is never in it. Between operations the only order is
+`observedAtMs`, on the wall clock.
 
 ## Read cancellation and vault ordering
 
@@ -187,13 +199,13 @@ read its app. See the [protocol table](../../protocol/README.md).
 
 ## Checks
 
-- Owner sign-in orderings: `crates/nessa-gateway/tests/github/mod.rs`, with a scripted
+- Owner sign-in orderings: `crates/nessa-github-access/tests/sign_in/main.rs`, with a scripted
   GitHub, a memory store and a recording audit on a manual clock.
-- Read cancellation and vault generations: `tests/github/reads.rs`; real loopback
-  HTTP cancellation and Disconnect: `tests/github/read_http.rs` (both under
-  `crates/nessa-gateway`).
+- Read cancellation and vault generations: `tests/sign_in/reads.rs`; real loopback
+  HTTP cancellation and Disconnect: `tests/sign_in/read_http.rs` (both under
+  `crates/nessa-github-access`).
 - The HTTP answers, fixed repository path, app file, encrypted vault entry and audit:
-  tests beside each in `nessa-github`, `nessa-github-https` and `github/infrastructure`.
+  tests beside each in `nessa-github`, `nessa-github-https` and `nessa-gateway-work/src/github`.
 - The broker's fixed tool schemas and argument rejection:
   `composition/github_tools.rs`; the shell command environment drops the
   Nessa sign-in (`crates/nessa-mcp/src/main.rs`).

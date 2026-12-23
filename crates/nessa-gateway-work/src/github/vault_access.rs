@@ -1,5 +1,4 @@
-//! Cryptographic session availability for cached sign-in state and provider opens.
-use crate::github::application::GithubAccess;
+use nessa_github_access::GithubAccess;
 use nessa_vault::application::Vault;
 use std::sync::Arc;
 pub struct GithubVaultAccess(pub Arc<Vault>);
