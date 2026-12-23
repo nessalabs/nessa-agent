@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_cloud_contract::{
@@ -21,10 +20,6 @@ pub struct Caller {
 
 #[async_trait]
 pub trait Pages: Send + Sync {
-    async fn for_one_sign_in(&self) -> Option<Arc<dyn Pages>> {
-        None
-    }
-
     async fn account(&self) -> Option<String>;
 
     async fn page(&self, page: &str) -> Result<Page, PagesProblem>;
