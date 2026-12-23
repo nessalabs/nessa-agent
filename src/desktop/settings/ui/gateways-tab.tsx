@@ -21,17 +21,23 @@ import { DialogAlert } from "../../ui/dialog-alert"
 import { DesktopIcon } from "../../ui/icons"
 import {
   CloudBoxRow,
-  LostMachineLink,
   OtherMachinesGroup,
+  deleteChoice,
+  lostMachineChoices,
   noteOf,
   useCloudBoxes,
 } from "./cloud-box-rows"
-import { Group, ItemRow, RowAction } from "./settings-controls"
+import { RowActions, type RowChoice } from "./row-actions"
+import { Group, ItemRow } from "./settings-controls"
 import { MachineGlyph, SshHostsGroup } from "./ssh-hosts-group"
 import { GatewayRegistryContext } from "./settings-wiring"
 
 function keepEscape(event: KeyboardEvent) {
   if (event.key === "Escape") event.stopPropagation()
+}
+
+function choice(id: string, label: string, run: () => unknown): RowChoice {
+  return { id, label, run: () => void run() }
 }
 
 export function GatewaysTab() {
@@ -236,96 +242,90 @@ export function GatewaysTab() {
                       {`${cloudBox ? cloudProvider(cloudBox.cloud).name : gateway.url} · ${gatewayStatusLabel(gateway.status)}${
                         said ? ` — ${said}` : ""
                       }`}
-                      <LostMachineLink box={box} />
                     </>
                   )
                 }
                 control={
-                  <div className="settings-row-actions">
-                    {box && again && (
-                      <RowAction
-                        disabled={isPending}
-                        onClick={() =>
-                          void runRowAction(
-                            gateway.gatewayId,
-                            () => cloudBoxes.tryAgain(box),
-                            "Could not reach the Cloud Box.",
-                          )
-                        }
-                      >
-                        Try again
-                      </RowAction>
-                    )}
-                    {cloudBox &&
+                  <RowActions
+                    of={gateway.label}
+                    disabled={isPending}
+                    choices={[
+                      ...(box && again
+                        ? [
+                            choice("tryAgain", "Try again", () =>
+                              runRowAction(
+                                gateway.gatewayId,
+                                () => cloudBoxes.tryAgain(box),
+                                "Could not reach the Cloud Box.",
+                              ),
+                            ),
+                          ]
+                        : []),
+                      ...(cloudBox &&
                       wake &&
                       !again &&
                       gateway.status !== "connected" &&
                       gateway.status !== "waking" &&
-                      gateway.status !== "auth-refused" && (
-                        <RowAction
-                          disabled={isPending}
-                          onClick={() =>
-                            void runRowAction(
-                              gateway.gatewayId,
-                              () => wake(gateway.gatewayId),
-                              "Could not wake Cloud Box.",
-                            )
-                          }
-                        >
-                          Wake
-                        </RowAction>
-                      )}
-                    {cloudBox && sleepCloudBox && gateway.status === "connected" && (
-                      <RowAction
-                        disabled={isPending}
-                        onClick={() =>
-                          void runRowAction(
-                            gateway.gatewayId,
-                            () => sleepCloudBox(gateway.gatewayId),
-                            "Could not sleep Cloud Box.",
-                          )
-                        }
-                      >
-                        Sleep
-                      </RowAction>
-                    )}
-                    {!gateway.isLocal &&
+                      gateway.status !== "auth-refused"
+                        ? [
+                            choice("wake", "Wake", () =>
+                              runRowAction(
+                                gateway.gatewayId,
+                                () => wake(gateway.gatewayId),
+                                "Could not wake Cloud Box.",
+                              ),
+                            ),
+                          ]
+                        : []),
+                      ...(cloudBox && sleepCloudBox && gateway.status === "connected"
+                        ? [
+                            choice("sleep", "Sleep", () =>
+                              runRowAction(
+                                gateway.gatewayId,
+                                () => sleepCloudBox(gateway.gatewayId),
+                                "Could not sleep Cloud Box.",
+                              ),
+                            ),
+                          ]
+                        : []),
+                      ...(!gateway.isLocal &&
                       !cloudBox &&
                       gateway.status !== "connected" &&
-                      gateway.status !== "auth-refused" && (
-                        <RowAction onClick={() => registry.reconnect(gateway.gatewayId)}>
-                          Reconnect
-                        </RowAction>
-                      )}
-                    {cloudBox && deleteCloudBox && (
-                      <RowAction
-                        disabled={isPending}
-                        onClick={() =>
-                          void runRowAction(
-                            gateway.gatewayId,
-                            () => deleteCloudBox(gateway.gatewayId),
-                            "Could not delete Cloud Box VM.",
-                          )
-                        }
-                      >
-                        Delete VM
-                      </RowAction>
-                    )}
-                    {!gateway.isLocal && (
-                      <RowAction
-                        disabled={isPending}
-                        onClick={() =>
-                          void runRowAction(
-                            gateway.gatewayId,
-                            () => registry.remove(gateway.gatewayId),
-                            "Could not remove gateway.",
-                          )
-                        }
-                      >
-                        Remove
-                      </RowAction>
-                    )}
-                  </div>
+                      gateway.status !== "auth-refused"
+                        ? [
+                            choice("reconnect", "Reconnect", () =>
+                              registry.reconnect(gateway.gatewayId),
+                            ),
+                          ]
+                        : []),
+                      ...lostMachineChoices(box),
+                      ...(gateway.isLocal
+                        ? []
+                        : [
+                            choice("remove", "Remove", () =>
+                              runRowAction(
+                                gateway.gatewayId,
+                                () => registry.remove(gateway.gatewayId),
+                                "Could not remove gateway.",
+                              ),
+                            ),
+                          ]),
+                      ...(cloudBox && deleteCloudBox
+                        ? [
+                            deleteChoice(
+                              gateway.label,
+                              box,
+                              () =>
+                                void runRowAction(
+                                  gateway.gatewayId,
+                                  () => deleteCloudBox(gateway.gatewayId),
+                                  "Could not delete Cloud Box VM.",
+                                ),
+                            ),
+                          ]
+                        : []),
+                    ]}
+                  />
                 }
               />
             )

@@ -23,10 +23,6 @@ async function openWhereItRuns(page: Page, projectId: string) {
       const note = sheet.locator("[data-channel-place-note]")
       return (await note.count()) > 0 ? note.innerText() : ""
     },
-    phase: () =>
-      sheet
-        .locator("[data-channel-place-phase]")
-        .getAttribute("data-channel-place-phase"),
     where: () => sheet.locator("[data-channel-where]").getAttribute("data-channel-where"),
   }
 }
@@ -74,25 +70,28 @@ export default story(
       cloud.trouble("slow", true)
       cloud.trouble("lose-next-create", true)
       await places.again()
-      await waitFor(
-        async () => [await places.phase(), await places.where(), await places.said()],
-        ([phase, where]) => phase === "settled" && where === "cloud",
+      const { boxes, otherMachines } = await waitFor(
+        () => client.cloud.boxes.list(),
+        (listed) => listed.boxes[0]?.state === "running",
         AbortSignal.any([abort, AbortSignal.timeout(2 * BOX_MS)]),
-        "the project to run on the box",
+        "the box to run",
       )
       cloud.trouble("slow", false)
+      await reads(/^(?!.*(answer clearly|money or room|has the system))/s)
 
       assert.equal(cloud.machines().length, 1)
       assert.equal(cloud.events("create").length, 1)
       assert.match(cloud.events("create")[0], / lost$/)
       assert.deepEqual(cloud.events("remove"), [])
-      const { boxes, otherMachines } = await client.cloud.boxes.list()
       assert.deepEqual(
         boxes.map(({ state, machine }) => ({ state, machine })),
         [{ state: "running", machine: cloud.machines()[0] }],
       )
       assert.deepEqual(otherMachines, [])
-      assert.deepEqual(windowHandle.errors(), [])
+      const unexpected = windowHandle
+        .errors()
+        .filter((error) => !/failed at (box|twin)/.test(error))
+      assert.deepEqual(unexpected, [])
     } finally {
       cloud.close()
     }

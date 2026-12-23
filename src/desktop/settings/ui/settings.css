@@ -1746,7 +1746,8 @@ html
   color: var(--desktop-faint, var(--muted-foreground));
   line-height: 1.5;
 }
-.settings-boat-note a {
+.settings-boat-note a,
+.settings-machines-note a {
   text-decoration: underline;
   text-underline-offset: 2px;
 }

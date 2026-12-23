@@ -2195,6 +2195,28 @@ export const screens = [
     size: { width: 1440, height: 900 },
     sources: ["src/desktop/settings/ui/gateways-tab.tsx"],
   },
+  ...[1440, 760].map((width) => ({
+    name: `settings-gateways-cloud-boxes-${width}`,
+    page: "/settings-preview.html?view=gateways&boxes=some",
+    ready: "[data-other-machine]",
+    size: { width, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/cloud-box-rows.tsx",
+      "src/desktop/settings/ui/row-actions.tsx",
+    ],
+  })),
+  {
+    name: "settings-gateways-delete-box",
+    page: "/settings-preview.html?view=gateways&boxes=some",
+    ready: "[data-other-machine]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-cloud-box="box-Notes"] [data-row-more]').click()
+      await page.locator('[data-row-action="delete"]').click()
+      await page.locator("[data-row-question]").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/question.tsx"],
+  },
   {
     name: "settings-gateways-dialog",
     page: "/settings-preview.html?view=gateways",

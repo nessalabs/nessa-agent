@@ -24,6 +24,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount())
+  await new Promise((resolve) => setTimeout(resolve, 0))
   host.remove()
 })
 
@@ -262,12 +263,36 @@ describe("GatewaysTab", () => {
     return cloudBoxes
   }
 
-  const press = (action: string) =>
-    act(async () =>
-      host
-        .querySelector<HTMLButtonElement>(`[data-cloud-box-action="${action}"]`)
-        ?.click(),
+  const click = (selector: string) =>
+    act(async () => document.querySelector<HTMLElement>(selector)?.click())
+
+  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+
+  const press = async (action: string) => {
+    await settle()
+    const more = host.querySelector<HTMLElement>("[data-cloud-box] [data-row-more]")
+    await act(async () => more?.focus())
+    await act(async () => {
+      more?.dispatchEvent(
+        new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }),
+      )
+    })
+    await click(`[data-row-action="${action}"]`)
+  }
+
+  it("deletes a machine only after the person says so", async () => {
+    const port = await show({ boxes: [studio] })
+    await press("delete")
+    expect(port.delete).not.toHaveBeenCalled()
+    expect(document.querySelector("[data-row-question]")?.textContent).toContain(
+      "everything on it are deleted",
     )
+    await click('[data-row-action="keep"]')
+    expect(port.delete).not.toHaveBeenCalled()
+    await press("delete")
+    await click('[data-row-action="confirm"]')
+    expect(port.delete).toHaveBeenCalledWith(studio.boxId)
+  })
 
   it("shows a box this window has no connection to, and tries it again", async () => {
     const port = await show({ boxes: [studio] })
@@ -289,6 +314,7 @@ describe("GatewaysTab", () => {
       },
     )
     await press("delete")
+    await click('[data-row-action="confirm"]')
     expect(host.querySelector("[data-cloud-box]")?.textContent).toContain(
       "A project starts its new chats here.",
     )
@@ -304,6 +330,7 @@ describe("GatewaysTab", () => {
       },
     )
     await press("delete")
+    await click('[data-row-action="confirm"]')
     expect(host.querySelector("[data-cloud-box]")?.textContent).toContain(
       "Something may have changed",
     )

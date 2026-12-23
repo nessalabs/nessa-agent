@@ -58,7 +58,11 @@ export default story(
       await reads("failed")
       assert.deepEqual(cloud.machines(), [OLD_MACHINE])
 
-      await row.locator('[data-cloud-box-action="tryAgain"]').click()
+      const choose = async (action: string) => {
+        await row.locator("[data-row-more]").click()
+        await page.locator(`[data-row-action="${action}"]`).click()
+      }
+      await choose("tryAgain")
       await waitFor(
         () => page.locator('[data-gateway-status="connected"][data-cloud-box]').count(),
         (count) => count === 1,
@@ -68,8 +72,8 @@ export default story(
       assert.equal(await row.count(), 1)
 
       cloud.trouble("away", true)
-      const box = page.locator(`[data-cloud-box="${boxId}"]`)
-      await box.getByRole("button", { name: "Delete VM" }).click()
+      await choose("delete")
+      await page.locator('[data-row-action="confirm"]').click()
       await waitFor(
         () => client.cloud.boxes.list(),
         ({ boxes }) => boxes[0]?.state === "removing",
@@ -109,7 +113,8 @@ export default story(
         "the window to say that the box is gone",
       )
       assert.equal(await other.count(), 1)
-      await row.getByRole("button", { name: "Delete VM" }).click()
+      await choose("delete")
+      await page.locator('[data-row-action="confirm"]').click()
       await reads("none")
     } finally {
       cloud.close()

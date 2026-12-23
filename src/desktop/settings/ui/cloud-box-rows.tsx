@@ -13,7 +13,8 @@ import {
   type GatewaySnapshot,
 } from "../../workspace"
 import { MachineGlyph } from "./ssh-hosts-group"
-import { Group, ItemRow, RowAction } from "./settings-controls"
+import { RowActions, type RowChoice } from "./row-actions"
+import { Group, ItemRow } from "./settings-controls"
 import { useNewestRead } from "./use-rented-machines"
 
 const nothing: CloudBoxListing = { boxes: [], otherMachines: [], unread: [] }
@@ -81,11 +82,36 @@ export function useCloudBoxes(
   return { ...(value ?? nothing), notRead: refused !== undefined, act, tryAgain }
 }
 
-const actionNames: Record<CloudBoxAction, string> = {
+const actionNames: Record<Exclude<CloudBoxAction, "delete">, string> = {
   tryAgain: "Try again",
   connect: "Connect",
-  delete: "Delete VM",
   takeOff: "Remove from list",
+}
+
+export function deleteChoice(
+  name: string,
+  box: CloudBox | undefined,
+  run: () => void,
+): RowChoice {
+  const empty = box?.state === "failed"
+  return {
+    id: "delete",
+    label: empty ? "Delete box" : "Delete VM",
+    run,
+    ask: {
+      title: `Delete ${name}?`,
+      says: empty
+        ? "It has no machine. Only its entry goes."
+        : "Its machine and everything on it are deleted. This can’t be undone.",
+      confirm: "Delete",
+    },
+  }
+}
+
+export function lostMachineChoices(box: CloudBox | undefined): readonly RowChoice[] {
+  if (!box?.lostItsLabel) return []
+  const { name, site } = cloudProvider(box.cloud)
+  return [{ id: "site", label: `Open ${name}`, href: site }]
 }
 
 export function CloudBoxRow({ box, act }: { box: CloudBox; act: Act }) {
@@ -111,39 +137,27 @@ export function CloudBoxRow({ box, act }: { box: CloudBox; act: Act }) {
       leading={<MachineGlyph icon="cloudDevice" />}
       label={box.name}
       detail={
-        <span aria-live="polite">
-          {`${cloudProvider(box.cloud).name} · ${said}`}
-          <LostMachineLink box={box} />
-        </span>
+        <span aria-live="polite">{`${cloudProvider(box.cloud).name} · ${said}`}</span>
       }
       control={
-        <div className="settings-row-actions">
-          {cloudBoxActions(box).map((action) => (
-            <RowAction
-              key={action}
-              disabled={busy}
-              data-cloud-box-action={action}
-              onClick={() => void press(action)}
-            >
-              {actionNames[action]}
-            </RowAction>
-          ))}
-        </div>
+        <RowActions
+          of={box.name}
+          disabled={busy}
+          choices={[
+            ...cloudBoxActions(box).map((action) =>
+              action === "delete"
+                ? deleteChoice(box.name, box, () => void press(action))
+                : {
+                    id: action,
+                    label: actionNames[action],
+                    run: () => void press(action),
+                  },
+            ),
+            ...lostMachineChoices(box),
+          ]}
+        />
       }
     />
-  )
-}
-
-export function LostMachineLink({ box }: { box: CloudBox | undefined }) {
-  if (!box?.lostItsLabel) return null
-  const { name, site } = cloudProvider(box.cloud)
-  return (
-    <>
-      {" "}
-      <a href={site} target="_blank" rel="noreferrer">
-        Open {name}
-      </a>
-    </>
   )
 }
 
@@ -177,7 +191,7 @@ export function OtherMachinesGroup({
       title={machines.length > 0 ? "Other machines on your cloud accounts" : undefined}
       leading
       note={
-        <>
+        <span className="settings-machines-note">
           {machines.length > 0 ? (
             <>
               Nessa can’t tell whose these are. One may be a Cloud Box from an older
@@ -196,7 +210,7 @@ export function OtherMachinesGroup({
                 .map((id) => cloudProvider(id).name)
                 .join(" and ")} yet, so some may be missing here.`
             : null}
-        </>
+        </span>
       }
     >
       {machines.map(({ cloud, id }) => (
