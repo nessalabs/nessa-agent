@@ -307,7 +307,7 @@ pub(super) fn wire_status(status: &runtimes::AgentRuntimeStatus) -> AgentRuntime
             status
                 .notes
                 .iter()
-                .take(nessa_types::agents::MAX_RUNTIME_NOTES)
+                .take(nessa_protocol::agents::MAX_RUNTIME_NOTES)
                 .map(wire_note)
                 .collect()
         }),
@@ -328,7 +328,7 @@ fn wire_note(note: &runtimes::RuntimeNote) -> AgentRuntimeNote {
         names: note
             .names
             .iter()
-            .take(nessa_types::agents::MAX_RUNTIME_NOTE_NAMES)
+            .take(nessa_protocol::agents::MAX_RUNTIME_NOTE_NAMES)
             .cloned()
             .collect(),
     }
