@@ -4,7 +4,7 @@ import {
   NessaCloudSignInCause,
   NessaCloudTier,
   failedRun,
-  refusalCode,
+  refusalAmong,
   type ClientGroups,
   type NessaCloudAccount,
   type NessaCloudDirectoryState,
@@ -116,11 +116,13 @@ export interface NessaCloudProblem {
 
 export const noNessaCloudProblem: NessaCloudProblem = { text: "" }
 
+const cloudRefusal = refusalAmong(NessaCloudErrorCode)
+
 export function nessaCloudProblem(cause: unknown, fallback: string): NessaCloudProblem {
-  const refusal = Object.values(NessaCloudErrorCode).find(
-    (code) => code === refusalCode(cause),
-  )
-  return { text: nessaCloudErrorText(refusal, fallback), runId: failedRun(cause) }
+  return {
+    text: nessaCloudErrorText(cloudRefusal(cause), fallback),
+    runId: failedRun(cause),
+  }
 }
 
 export const nessaCloudSignInElsewhere = "A sign-in started somewhere else is waiting"

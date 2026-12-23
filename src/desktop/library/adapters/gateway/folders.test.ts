@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaRpcError } from "@nessa/client/internal"
+import { CallFailed, NessaRpcError } from "@nessa/client/internal"
 import { answeringClient, losing, refusing, type Answers } from "@nessa/client/testing"
 import { cloudChangesMs } from "../../../cloud/adapters/gateway/follow"
 import { CloudRefused } from "../../../cloud/model/refusal"
@@ -218,15 +218,19 @@ describe("the gateway's folders", () => {
     const outOf = (code: string) =>
       new NessaRpcError(code, "No.", undefined, "7K2MQ4RT9XWB")
     const refusedWith = async (cause: Error) => {
-      const { calls } = answeringClient({
-        "folder.delete": () => {
-          throw cause
+      const { calls } = answeringClient({})
+      const failing: LibraryCalls = {
+        artifacts: {
+          ...calls.artifacts,
+          deleteFolder: async () => {
+            throw cause
+          },
         },
-      })
+      }
       const { newest, after } = scriptedGateway()
       const part = gatewayFolders({
         gatewayIds: () => ["local"],
-        clientOf: async () => calls,
+        clientOf: async () => failing,
         newest,
         changes: [],
         after,
@@ -238,6 +242,10 @@ describe("the gateway's folders", () => {
       runId: "7K2MQ4RT9XWB",
     })
     expect(await refusedWith(outOf("folder_not_found"))).toEqual({ kind: "gone" })
+    const late = new CallFailed("folder.delete", "timed_out", "unknown", {
+      runId: "7K2MQ4RT9XWB",
+    })
+    expect(await refusedWith(late)).toEqual({ kind: "unanswered", runId: "7K2MQ4RT9XWB" })
   })
 
   it("[LIBACT-011|test|every-folder-once] reads every page, with the project and owner the computer gives each folder", async () => {

@@ -76,7 +76,7 @@ import {
   offerKeeper,
   macClient,
   organizationClient,
-  type SignedInClient,
+  type OrganizationClient,
   type OrgLink,
   type OrgLinkPorts,
 } from "./org-link"
@@ -591,13 +591,13 @@ export function createDesktopDependencies(
           succeeded: (alias, action) => toasts.resolve(failureKey(alias, action)),
         })
       : undefined
-  const orgLink: OrgLink | undefined =
+  const orgLink =
     source && gatewayRegistry
       ? windowOrgLink(source, gatewayRegistry, now, newId)
       : undefined
   const reached =
     source && gatewayRegistry && orgLink && options.bridged
-      ? windowReached(source, gatewayRegistry, orgLink.ports, options.bridged, {
+      ? windowReached(source, orgLink.ports, options.bridged, {
           now,
           after,
           newId,
@@ -1030,6 +1030,8 @@ const noSettingsGateways: Record<keyof WorkspaceSettingsGateways, undefined> = {
   github: undefined,
 }
 
+type SignedInPorts = OrgLinkPorts<OrganizationClient & { readonly source: NessaClient }>
+
 /**
  * The Mac's link to an organization: the Mac is the window's own gateway,
  * and each organization is a remote gateway the window signed in to.
@@ -1039,8 +1041,8 @@ function windowOrgLink(
   registry: DesktopGatewayRegistry,
   now: () => number,
   newId: () => string,
-): OrgLink {
-  const ports: OrgLinkPorts = {
+): OrgLink & { readonly ports: SignedInPorts } {
+  const ports: SignedInPorts = {
     mac: async () => macClient(await source.connected()),
     organizations: () =>
       registry
@@ -1056,7 +1058,9 @@ function windowOrgLink(
             !["connected", "auth-refused", "refused"].includes(each.status),
         ),
     organization: async (gatewayId) =>
-      organizationClient((await registry.remoteClient(gatewayId)) as SignedInClient),
+      organizationClient(
+        (await registry.remoteClient(gatewayId)) as unknown as NessaClient,
+      ),
     onOrganizations: (listener) => registry.subscribe(() => listener()),
     macName: async () =>
       (await (await source.connected()).calls.machines.getOverview()).hub?.hostname ?? "",
@@ -1077,8 +1081,7 @@ const callsOf =
  */
 function windowReached(
   source: GatewaySource<WindowGatewayClient>,
-  registry: DesktopGatewayRegistry,
-  ports: OrgLinkPorts,
+  ports: SignedInPorts,
   bridged: BridgedConnect,
   parts: {
     now: () => number
@@ -1095,9 +1098,7 @@ function windowReached(
         return {
           gatewayId: found.gatewayId,
           organizationId: found.organizationId,
-          client: (await registry.remoteClient(
-            found.gatewayId,
-          )) as unknown as NessaClient,
+          client: found.organization.source,
         }
       },
       mac: async () => (await source.connected()) as unknown as NessaClient,

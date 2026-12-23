@@ -1,13 +1,22 @@
-import { refusalAmong, VaultErrorCode, type ClientGroups } from "@nessa/client/internal"
+import {
+  refusalAmong,
+  refusalCode,
+  VaultErrorCode,
+  type ClientGroups,
+} from "@nessa/client/internal"
 import {
   VaultRefusal,
   type VaultFailure,
   type VaultSource,
   type VaultState,
 } from "../application/ports"
+
 type Account = ClientGroups["account"]
 
-const vaultRefusal = refusalAmong(VaultErrorCode)
+const declared = refusalAmong(VaultErrorCode)
+
+const vaultRefusal = (cause: unknown): VaultErrorCode | undefined =>
+  refusalCode(cause) === "forbidden" ? VaultErrorCode.VaultForbidden : declared(cause)
 
 export function gatewayVault(
   connected: () => Promise<Pick<ClientGroups, "account">>,

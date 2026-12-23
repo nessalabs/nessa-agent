@@ -1,4 +1,4 @@
-import { credentialBounds, type ClientGroups } from "@nessa/client/internal"
+import { credentialBounds, refusalCode, type ClientGroups } from "@nessa/client/internal"
 import { everyCredential } from "../../adapters/linked-device"
 import {
   grantsFor,
@@ -22,6 +22,18 @@ export interface OutsideKeysGateway {
   revoke(credentialId: string, requestId: string): Promise<void>
 }
 
+async function inWords<Answer>(change: Promise<Answer>): Promise<Answer> {
+  try {
+    return await change
+  } catch (cause) {
+    const words =
+      refusalCode(cause) !== undefined
+        ? "the gateway refused it"
+        : "the gateway did not answer"
+    throw new Error(words, { cause })
+  }
+}
+
 export function outsideKeysGateway(
   connected: () => Promise<OutsideKeysCalls>,
 ): OutsideKeysGateway {
@@ -37,20 +49,22 @@ export function outsideKeysGateway(
         name,
         credentialBounds.principalIdBytes,
       )
-      const result = await organization.issueCredential(
-        {
-          principal: { id: principalId, kind: "integration" },
-          membership: {
-            id: principalId,
-            principalId,
-            organizationId: session.organizationId,
-            role: "member",
-            state: "active",
+      const result = await inWords(
+        organization.issueCredential(
+          {
+            principal: { id: principalId, kind: "integration" },
+            membership: {
+              id: principalId,
+              principalId,
+              organizationId: session.organizationId,
+              role: "member",
+              state: "active",
+            },
+            expiresAt: null,
+            grants: grantsFor(scope, session.organizationId, session.gatewayId),
           },
-          expiresAt: null,
-          grants: grantsFor(scope, session.organizationId, session.gatewayId),
-        },
-        { requestId },
+          { requestId },
+        ),
       )
       return {
         credentialId: result.credential.id,
@@ -59,7 +73,7 @@ export function outsideKeysGateway(
     },
     async revoke(credentialId, requestId) {
       const { organization } = await connected()
-      await organization.revokeCredential({ credentialId }, { requestId })
+      await inWords(organization.revokeCredential({ credentialId }, { requestId }))
     },
   }
 }

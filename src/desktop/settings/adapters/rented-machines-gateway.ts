@@ -1,6 +1,6 @@
 import {
   ComputeRefusalCode,
-  refusalCode,
+  refusalAmong,
   type ClientGroups,
   type ComputeAccounts,
   type ComputeCloud,
@@ -23,10 +23,10 @@ export interface RentedMachinesGateway {
   stop(params: ComputeGroupParams): Promise<Told<unknown>>
 }
 
-const known = Object.values(ComputeRefusalCode)
+const refusalOf = refusalAmong(ComputeRefusalCode)
 
 function refusedBy(cause: unknown): Refused {
-  const refusal = known.find((code) => code === refusalCode(cause))
+  const refusal = refusalOf(cause)
   if (refusal === undefined) return {}
   return { refusal, reason: cause instanceof Error ? cause.message : undefined }
 }

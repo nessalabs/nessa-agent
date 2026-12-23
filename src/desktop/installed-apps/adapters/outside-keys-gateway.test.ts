@@ -1,5 +1,5 @@
 import { credentialBounds, workPermissions } from "@nessa/client/internal"
-import { answeringClient, type Answers } from "@nessa/client/testing"
+import { answeringClient, losing, refusing, type Answers } from "@nessa/client/testing"
 import { expect, it } from "vitest"
 import { outsideKeysGateway } from "./outside-keys-gateway"
 
@@ -87,6 +87,21 @@ it("sends the same issue for a retry of the same request", async () => {
   await gateway.make("Board", "chats", "req")
   expect(issued()).toHaveLength(2)
   expect(issued()[1]).toEqual(issued()[0])
+})
+
+it("says plainly why a key was not made or revoked", async () => {
+  const { gateway } = keys({
+    "credential.issue": () => {
+      throw losing()
+    },
+    "credential.revoke": () => {
+      throw refusing("credential_not_found")
+    },
+  })
+  await expect(gateway.make("Board", "health", "req")).rejects.toThrow(
+    /^the gateway did not answer$/,
+  )
+  await expect(gateway.revoke("c1", "req")).rejects.toThrow(/^the gateway refused it$/)
 })
 
 it("keeps a long many-byte name inside the gateway's identifier limit", async () => {

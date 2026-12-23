@@ -11,6 +11,8 @@ import {
   type AppsTransferWriteResult,
 } from "../generated/product.js"
 
+export const docPieceBytes = 32 * 1024
+
 export interface TransferCalls {
   beginTransfer(params: AppsTransferBeginParams): Promise<AppsTransferBeginResult>
   writeTransfer(params: AppsTransferWriteParams): Promise<AppsTransferWriteResult>

@@ -222,5 +222,5 @@ it("leaves a change nobody answered in doubt", async () => {
   expect(permissionRefusalWords(lost)).toBe(
     "That didn’t finish, and it may be signed out. Try again.",
   )
-  expect(unloadedDetails(lost)).toBe("apps.setPermission failed (lost)")
+  expect(unloadedDetails(lost)).toMatch(/closed.*1006|1006/)
 })

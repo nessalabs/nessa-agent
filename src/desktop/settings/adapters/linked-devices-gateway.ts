@@ -237,8 +237,9 @@ async function readAll({ calls }: LinkedDevicesClient): Promise<Outcome<ReadValu
     if (failure.kind === "refused") return { ok: true, value: { kind: "refused" } }
     return { ok: false, failure }
   }
+  const devices = await linkedDevicesOf(calls).catch(() => undefined)
+  if (!devices) return unanswered()
   return outcomeOf(async () => {
-    const devices = await linkedDevicesOf(calls)
     const enrollments = await Promise.all(pending.items.map(enrollmentOf))
     return { kind: "on", enrollments, devices }
   })

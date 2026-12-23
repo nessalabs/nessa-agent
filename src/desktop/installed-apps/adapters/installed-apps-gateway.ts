@@ -1,4 +1,5 @@
 import {
+  CallFailed,
   openAppPackage,
   refusalCode,
   sendAppPackage,
@@ -218,7 +219,11 @@ export function catalogueUnreadWords(cause: unknown): string {
   }
 }
 
-export function unloadedDetails(cause: unknown): string {
+export function unloadedDetails(failure: unknown): string {
+  const cause =
+    failure instanceof CallFailed && failure.cause instanceof Error
+      ? failure.cause
+      : failure
   return (
     refusalCode(cause) ??
     (cause instanceof Error && cause.message ? cause.message : "unavailable")

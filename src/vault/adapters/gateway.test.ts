@@ -36,6 +36,18 @@ it("discards arbitrary failures as unconfirmed for a change", async () => {
   expect(connected).toHaveBeenCalledTimes(1)
 })
 
+it("says who may not change the vault when the gateway forbids it", async () => {
+  const forbidden = () => {
+    throw refusing("forbidden")
+  }
+  const { source } = over({
+    "vault.setup": forbidden,
+    "vault.changePassphrase": forbidden,
+  })
+  for (const refused of [source.setup("a phrase"), source.changePassphrase("a phrase")])
+    await expect(refused).rejects.toMatchObject({ code: "vault_forbidden" })
+})
+
 it("sends a passphrase once, also when its answer is lost", async () => {
   const { source, asked } = over({
     "vault.setup": () => unlocked,

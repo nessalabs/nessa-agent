@@ -89,13 +89,15 @@ export interface SignedInOrganization {
   readonly label: string
 }
 
-export interface OrgLinkPorts {
+export interface OrgLinkPorts<
+  Organization extends OrganizationClient = OrganizationClient,
+> {
   readonly mac: () => Promise<MacClient>
   /** The organizations the window is signed in to and connected to now. */
   readonly organizations: () => readonly SignedInOrganization[]
   /** Whether the window is signed in to this organization, not connected to it now, and may be again. */
   readonly organizationWaiting: (gatewayId: string) => boolean
-  readonly organization: (gatewayId: string) => Promise<OrganizationClient>
+  readonly organization: (gatewayId: string) => Promise<Organization>
   /** Hears each change of which organizations the window is signed in to. */
   readonly onOrganizations: (listener: () => void) => () => void
   /** What offers call the Mac: its name, as the Mac gives it. */
@@ -159,13 +161,13 @@ export async function linkMac(
  * `last` is the organization's gateway as last found: while the window may
  * reach it again it is unreachable, not unlinked.
  */
-export async function linkedGateway(
-  ports: OrgLinkPorts,
+export async function linkedGateway<Organization extends OrganizationClient>(
+  ports: OrgLinkPorts<Organization>,
   last?: string,
 ): Promise<
   | {
       readonly gatewayId: string
-      readonly organization: OrganizationClient
+      readonly organization: Organization
       readonly organizationId: string
       readonly name: string
     }

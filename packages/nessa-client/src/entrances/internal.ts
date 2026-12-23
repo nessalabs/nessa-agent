@@ -284,6 +284,5 @@ export type {
   ShareOfferParams,
   ShareOfferResult,
 } from "../generated/product.js"
-export { docPieceBytes } from "../presentation/docs-api.js"
-export { fromBase64, toBase64 } from "../presentation/transfers.js"
+export { docPieceBytes, fromBase64, toBase64 } from "../presentation/transfers.js"
 export type { DocKeepResult } from "../generated/product.js"

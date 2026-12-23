@@ -172,6 +172,14 @@ describe("linkedDevicesGateway", () => {
     })
   })
 
+  it("keeps what the screen shows when only the device list is refused", async () => {
+    const { gateway } = over({ "credential.list": refuses("forbidden") })
+    await expect(gateway.read()).resolves.toEqual({
+      ok: false,
+      failure: { kind: "unanswered" },
+    })
+  })
+
   it("hashes the claimed key before the reducer sees it", async () => {
     const { gateway } = over({
       "pairing.pending": () => ({

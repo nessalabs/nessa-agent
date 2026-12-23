@@ -21,9 +21,12 @@ export function macClient({
   }
 }
 
-export function organizationClient(client: SignedInClient): OrganizationClient {
+export function organizationClient<Source extends SignedInClient>(
+  client: Source,
+): OrganizationClient & { readonly source: Source } {
   const { organization, sharing } = client.calls
   return {
+    source: client,
     get productSession() {
       return client.productSession
     },
