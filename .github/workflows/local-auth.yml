@@ -320,6 +320,9 @@ jobs:
       - name: Build and run the outside example as somebody else would
         if: ${{ !cancelled() && needs.changes.outputs.sdk != 'false' }}
         run: node scripts/outside-example.mjs
+      - name: Compile nessa-sdk with each adapter alone and with none
+        if: ${{ !cancelled() && needs.changes.outputs.sdk != 'false' }}
+        run: node scripts/check-sdk-features.mjs
       # The official client and protocol checks do not require the desktop UI's
       # separate repository. Install only their tooling in an isolated harness.
       - name: Prepare gateway contract harness
@@ -341,7 +344,7 @@ jobs:
               'crates/nessa-session-store/src/stream_fact.rs',
               'crates/nessa-session-store/src/record_source.rs',
               'crates/nessa-agent-engine/src/agent_execution/mcp_servers/server.rs',
-              'crates/nessa-mcp-client/src/servers.rs',
+              'crates/nessa-agent-engine/src/agent_execution/mcp_servers/launch.rs',
               'crates/nessa-conversation/src/domain/value_objects/channel.rs',
               'crates/nessa-conversation/src/domain/value_objects/vm_lifetime.rs',
               'crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/artifact_ask.rs',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { NessaClient } from "../presentation/nessa-client.js"
+import { NessaClient } from "../entrances/nessa-client.js"
 import { resolveConnectOptions } from "./resolve-options.js"
 import { isLoopbackWebSocketUrl } from "../domain/loopback-url.js"
 import { StageConfigError } from "../domain/stage.js"

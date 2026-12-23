@@ -13,7 +13,7 @@ use crate::{
 };
 use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Whether a saved hold may be used.

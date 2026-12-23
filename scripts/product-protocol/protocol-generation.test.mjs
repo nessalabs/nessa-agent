@@ -165,7 +165,7 @@ function fixture(run) {
       "crates/nessa-session-store/src/record_source.rs",
       "crates/nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
       "crates/nessa-gateway/src/product/app_tabs.rs",
-      "crates/nessa-mcp-client/src/servers.rs",
+      "crates/nessa-agent-engine/src/agent_execution/mcp_servers/launch.rs",
       "crates/nessa-conversation/src/domain/value_objects/channel.rs",
       "crates/nessa-conversation/src/domain/value_objects/vm_lifetime.rs",
       "crates/nessa-agent-domain/src/agent_execution/permissions/value_objects/review_limits.rs",
@@ -490,7 +490,7 @@ for (const [rule, file, constant] of [
   ],
   [
     "environmentNameMaxBytes",
-    "nessa-mcp-client/src/servers.rs",
+    "nessa-agent-engine/src/agent_execution/mcp_servers/launch.rs",
     "MAX_MCP_ENVIRONMENT_NAME_BYTES",
   ],
 ]) {

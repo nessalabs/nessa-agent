@@ -3,7 +3,11 @@ import { SDK_CRATES } from "./sdk-crates.mjs"
 
 const result = spawnSync(
   "cargo",
-  ["doc", ...SDK_CRATES.flatMap((name) => ["-p", name]), "--no-deps"],
+  [
+    "doc",
+    ...[...SDK_CRATES, "nessa-mcp-protocol"].flatMap((name) => ["-p", name]),
+    "--no-deps",
+  ],
   {
     env: { ...process.env, RUSTDOCFLAGS: "-D warnings" },
     stdio: "inherit",

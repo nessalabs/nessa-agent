@@ -45,11 +45,11 @@ use crate::{
 };
 use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_auth::domain::OrganizationId;
+use nessa_conversation_core::ConversationId;
 use nessa_local_storage::{
     create_directory, create_directory_beneath, open_beneath, sync_directory,
     sync_directory_beneath, verify_directory, OpenMode, PrivateTempFile,
 };
-use nessa_protocol::conversation::domain::ConversationId;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},

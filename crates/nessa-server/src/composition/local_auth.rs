@@ -2760,7 +2760,7 @@ async fn conversations(
             "git",
         )),
         channel_file.clone(),
-        Arc::new(nessa_changes::infrastructure::SchemaGuideShape::new()),
+        Arc::new(nessa_conversation::changes_wire::SchemaGuideShape::new()),
     )));
     service.bind_reply_styles(channel_file.clone());
     // Channels and which conversation is in which; a channel with no chosen
