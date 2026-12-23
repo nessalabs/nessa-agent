@@ -28,7 +28,7 @@ export const STORE_OWNERS = [
     owners: [
       "crates/nessa-server/src/composition/leader.rs",
       "crates/nessa-gateway/src/browser_session/adapters/store.rs",
-      "crates/nessa-conversation/src/infrastructure/store_reset.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/store_reset.rs",
     ],
   },
   {

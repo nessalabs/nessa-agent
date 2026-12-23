@@ -315,7 +315,7 @@
       "changes": true,
       "repeat": "remembered",
       "proofs": [
-        "crates/nessa-conversation/tests/conversation/store.rs::a_retried_share_replays_its_answer_and_never_undoes_a_later_unshare"
+        "crates/nessa-conversation-stores/tests/conversation/store.rs::a_retried_share_replays_its_answer_and_never_undoes_a_later_unshare"
       ]
     },
     "conversation.unshare": { "changes": true, "repeat": "once" },
@@ -324,7 +324,7 @@
       "changes": true,
       "repeat": "remembered",
       "proofs": [
-        "crates/nessa-conversation/tests/conversation/directory_grants.rs::a_retried_request_answers_its_first_change_and_a_reused_id_conflicts"
+        "crates/nessa-conversation-stores/tests/conversation/directory_grants.rs::a_retried_request_answers_its_first_change_and_a_reused_id_conflicts"
       ]
     },
     "directory.revoke": { "changes": true, "repeat": "once" },

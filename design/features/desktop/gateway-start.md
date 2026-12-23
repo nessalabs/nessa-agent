@@ -34,7 +34,7 @@ Sources, each quoted where a rule below rests on it:
 - The stories make an older or newer store by changing `metadata.sqlite3`'s
   `user_version` while the gateway is stopped, with one chat row in it; the
   current version is the last `PRAGMA user_version` of
-  `crates/nessa-conversation/src/infrastructure/schema.sql`.
+  `crates/nessa-conversation-stores/src/infrastructure/schema.sql`.
 - A refused start is read from `nessa server` run once with the world's own
   environment: its exit status and what it printed.
 - What a reset starts again is the conversations folder: every file in it

@@ -759,15 +759,18 @@ pub(super) fn providers(
     let started_sources = Arc::new(StartedSources::at_start(&launch_sources.selection()));
     let rules_path = directory.join("permission-rules.sqlite3");
     let permission_memory = Arc::new(
-        crate::conversation::infrastructure::PermissionMemory::open(&rules_path, clock.clone())
-            .map_err(|error| match error {
-                crate::conversation::infrastructure::RulesOpenError::Store(cause) => {
-                    RunError::opening(crate::core::Dataset::PermissionRules, &rules_path, cause)
-                }
-                crate::conversation::infrastructure::RulesOpenError::Policy => {
-                    RunError::Agent("permission rule policy did not validate".to_owned())
-                }
-            })?,
+        nessa_conversation_stores::infrastructure::PermissionMemory::open(
+            &rules_path,
+            clock.clone(),
+        )
+        .map_err(|error| match error {
+            nessa_conversation_stores::infrastructure::RulesOpenError::Store(cause) => {
+                RunError::opening(crate::core::Dataset::PermissionRules, &rules_path, cause)
+            }
+            nessa_conversation_stores::infrastructure::RulesOpenError::Policy => {
+                RunError::Agent("permission rule policy did not validate".to_owned())
+            }
+        })?,
     );
     let dependencies = ProviderDependencies {
         directory: directory.to_owned(),
@@ -1158,7 +1161,7 @@ pub(super) struct ConfiguredAgents {
     /// The source each agent started from this run.
     pub started_sources: Arc<StartedSources>,
     /// Rules Claude and Codex remember, and the notices a waiting review raises.
-    pub permission_memory: Arc<crate::conversation::infrastructure::PermissionMemory>,
+    pub permission_memory: Arc<nessa_conversation_stores::infrastructure::PermissionMemory>,
 }
 
 /// Effects shared by every provider generation built for one conversation root.
@@ -1312,11 +1315,9 @@ pub(super) mod build {
         StartedSource, ValidatedKeyedPolicy,
     };
     use crate::agents::infrastructure::{Launch, LaunchedProvider};
-    use crate::conversation::{
-        application::{ProviderSessionEraser, PUBLISH_FILE_TOOL},
-        infrastructure::{
-            BindingSessionEraser, DurableExecutionAudit, GenAiTelemetry, ObservedExecutionAudit,
-        },
+    use crate::conversation::application::{ProviderSessionEraser, PUBLISH_FILE_TOOL};
+    use nessa_conversation_stores::infrastructure::{
+        BindingSessionEraser, DurableExecutionAudit, GenAiTelemetry, ObservedExecutionAudit,
     };
     use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
     use nessa_sdk::domain::agent_execution::leases::SandboxProfiles;

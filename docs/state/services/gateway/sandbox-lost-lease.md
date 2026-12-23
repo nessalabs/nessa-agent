@@ -17,7 +17,7 @@ sources:
   - crates/nessa-gateway/src/sandbox_runner/runs.rs
   - crates/nessa-conversation/src/application/service.rs
   - crates/nessa-conversation/src/application/environment.rs
-  - crates/nessa-conversation/src/infrastructure/sandbox_environment.rs
+  - crates/nessa-conversation-stores/src/infrastructure/sandbox_environment.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SandboxLostLease.tla

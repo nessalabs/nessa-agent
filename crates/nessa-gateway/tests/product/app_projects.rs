@@ -1,7 +1,7 @@
 use super::*;
 use crate::conversation::application::ConversationLimits;
-use crate::conversation::infrastructure::{LocalChannelFolders, LocalChannelStore};
 use crate::conversation_test_support;
+use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChannelStore};
 
 struct Rooms {
     service: Arc<ConversationService>,
