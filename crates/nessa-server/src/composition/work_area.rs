@@ -4,10 +4,12 @@ use async_trait::async_trait;
 use nessa_gateway::product::{ProductRouteState, WhoseLibrary};
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_work::folders::{FoldersArea, Library, LibraryDoor, ServiceLibrary};
+use nessa_gateway_work::github::{Github, GithubArea, GithubVaultAccess};
+use nessa_github_access::GithubAccess;
 use nessa_product_values::SharedRefusal;
 
-pub(super) fn work(product: &ProductRouteState) -> Routes {
-    let area = FoldersArea {
+pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Routes {
+    let folders = FoldersArea {
         door: Arc::new(OwnLibrary(WhoseLibrary::new(product.clone()))),
         library: product
             .conversation
@@ -15,7 +17,14 @@ pub(super) fn work(product: &ProductRouteState) -> Routes {
             .clone()
             .map(|service| Arc::new(ServiceLibrary(service)) as Arc<dyn Library>),
     };
-    area.routes()
+    let github = GithubArea {
+        github,
+        vault: product.accounts.vault.as_ref().map(|routes| {
+            Arc::new(GithubVaultAccess(routes.vault.clone())) as Arc<dyn GithubAccess>
+        }),
+        clock: product.clock.clone(),
+    };
+    folders.routes().join(github.routes())
 }
 
 struct OwnLibrary(WhoseLibrary);

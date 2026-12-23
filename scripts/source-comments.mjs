@@ -65,7 +65,6 @@ export const cleanRust = [
   "crates/nessa-gateway/src/product/docs.rs",
   "crates/nessa-gateway/src/product/issue_source.rs",
   "crates/nessa-gateway/src/product/issues.rs",
-  "crates/nessa-gateway/tests/product/github.rs",
   "crates/nessa-gateway/tests/product/issue_source.rs",
   "crates/nessa-gateway/tests/product/socket/live_docs.rs",
   "crates/nessa-gateway/tests/product/issues.rs",

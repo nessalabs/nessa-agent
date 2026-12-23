@@ -42,7 +42,7 @@ nessa-gateway-frame-core = { path = "../nessa-gateway-frame-core" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt"] }
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
 
 [lints]
 workspace = true

@@ -93,8 +93,6 @@ mod cloud_boxes;
 mod compute;
 mod conversation;
 mod directory;
-mod github;
-mod github_feed;
 #[cfg(test)]
 #[path = "../../tests/product/groups.rs"]
 mod groups;
@@ -141,7 +139,6 @@ mod shares;
 mod terminal;
 mod voice;
 
-pub use github::GithubRoutes;
 pub use native::{DeviceCredentials, NativeSessions};
 
 mod agent_accounts;

@@ -61,6 +61,17 @@ answered_by_areas! {
     FolderRename
     FolderMove
     FolderDelete
+    GithubStatus
+    GithubLiveEvents
+    GithubConnect
+    GithubCancel
+    GithubDisconnect
+    GithubRepositories
+    GithubFeed
+    GithubComments
+    GithubAddComment
+    GithubReactComment
+    GithubUnreactComment
     OwnerChoices
     OwnerPeople
     PersonRename

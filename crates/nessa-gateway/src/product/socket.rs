@@ -1860,19 +1860,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::VaultLock => {
             Box::pin(async move { super::vault::dispatch(state, frame).await })
         }
-        ProductMethod::GithubLiveEvents
-        | ProductMethod::GithubStatus
-        | ProductMethod::GithubConnect
-        | ProductMethod::GithubCancel
-        | ProductMethod::GithubDisconnect
-        | ProductMethod::GithubRepositories
-        | ProductMethod::GithubFeed
-        | ProductMethod::GithubComments
-        | ProductMethod::GithubAddComment
-        | ProductMethod::GithubReactComment
-        | ProductMethod::GithubUnreactComment => {
-            Box::pin(async move { super::github::dispatch(state, session, frame).await })
-        }
         ProductMethod::VoiceStatus
         | ProductMethod::VoiceSaveKey
         | ProductMethod::VoiceForgetKey
