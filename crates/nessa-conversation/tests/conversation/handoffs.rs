@@ -79,7 +79,22 @@ impl std::fmt::Display for Seen {
 }
 const CODEX_MODEL: &str = "codex-model";
 
+#[derive(Default)]
+struct FixtureClock {
+    at_next_reading: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
+
+impl Clock for FixtureClock {
+    fn unix_milliseconds(&self) -> u64 {
+        if let Some(act) = self.at_next_reading.lock().unwrap().take() {
+            act();
+        }
+        TestClock.unix_milliseconds()
+    }
+}
+
 struct Fixture {
+    clock: Arc<FixtureClock>,
     service: ConversationService,
     claude: Arc<ProviderFactory>,
     codex: Arc<ProviderFactory>,
@@ -127,6 +142,7 @@ impl Fixture {
             readiness: None,
             sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
         };
+        let clock = Arc::new(FixtureClock::default());
         let agents = ConversationAgents::new(
             HashMap::from([
                 (
@@ -163,7 +179,7 @@ impl Fixture {
                 provider_sessions: claude_erasers(),
                 deletion_budgets: DELETION_BUDGETS,
                 message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
-                clock: Arc::new(TestClock),
+                clock: clock.clone(),
                 environment: crate::infrastructure::in_process_environment().into(),
             },
             ConversationLimits::default(),
@@ -172,6 +188,7 @@ impl Fixture {
         .unwrap();
         service.bind_commands(storage.clone());
         Self {
+            clock,
             service,
             claude,
             codex,
@@ -421,6 +438,7 @@ impl Fixture {
 
     async fn restart(self) -> Self {
         let Self {
+            clock: _,
             service,
             storage,
             metadata,
@@ -2530,38 +2548,34 @@ async fn spec_sessarea_016_a_start_fresh_that_stopped_the_agent_and_opened_none_
     let fixture = Fixture::new();
     let id = fixture.create().await;
     resume_refused(&fixture, &id).await;
-    let closes = fixture.claude.close_calls.load(Ordering::SeqCst);
-    let (stopped, gate) = tokio::sync::oneshot::channel();
-    *fixture.claude.close_gate.lock().unwrap() = Some(gate);
-    let deleted_meanwhile = async {
-        while fixture.claude.close_calls.load(Ordering::SeqCst) == closes {
-            tokio::time::sleep(POLL).await;
-        }
-        fixture
-            .metadata
-            .record_deletion(
-                &id,
-                ConversationDeletion::new(
-                    OrganizationId::new("org").unwrap(),
-                    PrincipalId::new("person").unwrap(),
-                    "panel".into(),
-                    "delete".into(),
-                    1_700_000_000_200,
-                )
-                .unwrap(),
-            )
-            .await
-            .unwrap();
-        stopped.send(()).unwrap();
-    };
-    let (failed, ()) = tokio::time::timeout(BOUND, async {
-        tokio::join!(
-            fixture.service.start_fresh(id.clone(), caller("fresh")),
-            deleted_meanwhile
+    let (metadata, deleted) = (fixture.metadata.clone(), id.clone());
+    let delete = move || {
+        let deletion = ConversationDeletion::new(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("person").unwrap(),
+            "panel".into(),
+            "delete".into(),
+            1_700_000_000_200,
         )
-    })
+        .unwrap();
+        std::thread::spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(metadata.record_deletion(&deleted, deletion))
+                .unwrap()
+        })
+        .join()
+        .unwrap();
+    };
+    *fixture.clock.at_next_reading.lock().unwrap() = Some(Box::new(delete));
+    let failed = tokio::time::timeout(
+        BOUND,
+        fixture.service.start_fresh(id.clone(), caller("fresh")),
+    )
     .await
-    .expect("the agent is stopped before a new one is opened");
+    .unwrap();
     match failed {
         Err(ConversationError::AfterItBegan(cause)) => {
             assert!(matches!(*cause, ConversationError::Deleted));
