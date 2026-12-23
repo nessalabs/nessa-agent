@@ -1,5 +1,6 @@
 //! What an app's session admits, before any handler is asked.
 use super::*;
+use crate::product::socket::failure;
 use nessa_protocol::product::generated::action_for_method;
 use serde_json::json;
 
@@ -461,7 +462,7 @@ fn spec_appchats_005_a_change_refused_as_not_there_is_a_refusal_and_a_read_is_no
         "app_limit_reached",
         "revoked",
     ] {
-        let response = failure("1", code);
+        let response = nothing_done("1", code);
         for method in [
             "conversation.create",
             "conversation.fork",
@@ -481,7 +482,7 @@ fn spec_appchats_005_a_change_refused_as_not_there_is_a_refusal_and_a_read_is_no
             assert!(!refused_a_change(method, &response), "{method} {code}");
         }
     }
-    let away = failure("1", "unavailable");
+    let away = nothing_done("1", "unavailable");
     assert!(!refused_a_change("conversation.send", &away));
 }
 

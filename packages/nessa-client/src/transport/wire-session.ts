@@ -50,8 +50,7 @@ const REPLACING_EVENTS: ReadonlySet<string> = new Set([
   "browser.agent",
 ])
 
-function appliedOf(said: unknown): Applied | undefined {
-  if (said === undefined) return undefined
+function appliedOf(said: unknown): Applied {
   return said === "no" ? "no" : "unknown"
 }
 

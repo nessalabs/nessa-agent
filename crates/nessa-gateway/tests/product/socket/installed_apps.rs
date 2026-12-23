@@ -3061,6 +3061,32 @@ mod admission {
     }
 
     #[tokio::test]
+    async fn spec_contract_020_an_app_is_told_whether_a_refused_call_may_have_happened() {
+        let mut reached = 0;
+        for right in [AppRight::WorkspaceChange, AppRight::IssuesChange] {
+            let gateway = with_an_app_that(right).await;
+            let (mut peer, ready) = gateway.sign_in_to(with_two_chats(&gateway).await).await;
+            let granted = ready["payload"]["methods"].as_array().unwrap();
+            for method in ProductMethod::ALL {
+                let name = method.as_str();
+                let params = json!({ "nonsense": 1 });
+                let refused = asked_of(&mut peer, name, name, params).await;
+                if !method.changes() || !granted.contains(&json!(name)) {
+                    assert_eq!(refused["error"]["applied"], "no", "{refused}");
+                    reached += usize::from(granted.contains(&json!(name)));
+                }
+            }
+            if right == AppRight::WorkspaceChange {
+                let params = json!({ "kind": "chat", "conversationId": NO_CHAT });
+                let refused = asked_of(&mut peer, "open", "reference.open", params).await;
+                assert_eq!(refused["error"]["code"], "not_found", "{refused}");
+                assert_eq!(refused["error"]["applied"], "unknown", "{refused}");
+            }
+        }
+        assert!(reached >= 2, "{reached} reads were routed");
+    }
+
+    #[tokio::test]
     async fn spec_appref_001_an_app_has_only_its_own_chats_opened() {
         let gateway = with_an_app_that(AppRight::WorkspaceChange).await;
         let state = with_two_chats(&gateway).await;

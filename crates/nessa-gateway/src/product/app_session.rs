@@ -23,10 +23,9 @@ use serde_json::Value;
 use tokio::time::MissedTickBehavior;
 
 use super::app_tabs::{self, TAB_OPEN};
+use super::refusals::{from_handler, nothing_done};
 use super::session_journal::SocketJournal;
-use super::socket::{
-    bounded, bounded_success, close_reason, close_session, failure, refused_with, send,
-};
+use super::socket::{bounded, bounded_success, close_reason, close_session, refused_with, send};
 use super::state::ProductRouteState;
 use super::wire::ready_frame;
 use crate::installed_apps::application::{AppCredentialAuthority, AppsError, InstalledApps};
@@ -302,7 +301,7 @@ pub(super) async fn serve<S>(
         // Every request asks the credential store and policy again: a
         // revoked app is closed here, before anything it asked is done.
         if frame.kind != "req" || frame.id.is_empty() || frame.id.len() > 256 {
-            let response = failure(&frame.id, "invalid_request");
+            let response = nothing_done(&frame.id, "invalid_request");
             if send(write_timeout, &mut socket, response).await.is_err() {
                 break None;
             }
@@ -318,7 +317,7 @@ pub(super) async fn serve<S>(
                 asked(&mut frame, right, project)
             };
             match asked {
-                Err(code) => failure(&frame.id, code),
+                Err(code) => nothing_done(&frame.id, code),
                 Ok(Asked { reach, asks }) => match admit(
                     &state,
                     &session,
@@ -331,12 +330,7 @@ pub(super) async fn serve<S>(
                 )
                 .await
                 {
-                    Ok(true) => {
-                        let id = frame.id.clone();
-                        let answered =
-                            answer(&state, &session, &journal, frame, &client, project).await;
-                        bounded(&id, answered)
-                    }
+                    Ok(true) => answer(&state, &session, &journal, frame, &client, project).await,
                     Ok(false) => {
                         journal.denied_to_app(&session, &frame.method, target(&frame));
                         let code = if opens_tab {
@@ -344,7 +338,7 @@ pub(super) async fn serve<S>(
                         } else {
                             "forbidden"
                         };
-                        failure(&frame.id, code)
+                        nothing_done(&frame.id, code)
                     }
                     Err(error) => {
                         refused(&journal, &session, &frame.method, error);
@@ -354,7 +348,7 @@ pub(super) async fn serve<S>(
             }
         } else {
             journal.denied_to_app(&session, &frame.method, target(&frame));
-            failure(&frame.id, "forbidden")
+            nothing_done(&frame.id, "forbidden")
         };
         if send(write_timeout, &mut socket, response).await.is_err() {
             break None;
@@ -386,9 +380,16 @@ pub(super) async fn answer(
     client: &str,
     own_project: Option<&str>,
 ) -> OutgoingMessage {
+    let id = frame.id.clone();
     let method = frame.method.clone();
     let target = target(&frame);
-    let response = dispatch(state, session, journal, frame, client, own_project).await;
+    let response = from_handler(
+        &method,
+        bounded(
+            &id,
+            dispatch(state, session, journal, frame, client, own_project).await,
+        ),
+    );
     if refused_with(&response, "forbidden") || refused_a_change(&method, &response) {
         journal.denied_to_app(session, &method, target);
     }
@@ -506,7 +507,7 @@ async fn dispatch(
     let Some((method, right)) = ProductMethod::parse(&frame.method)
         .and_then(|method| method.right().map(|right| (method, right)))
     else {
-        return failure(&frame.id, "forbidden");
+        return nothing_done(&frame.id, "forbidden");
     };
     let app = session.app_identity();
     match right.group {
@@ -556,11 +557,11 @@ async fn dispatch(
             Some(project) => {
                 super::issues::dispatch_for_app(state, session, journal, project, frame).await
             }
-            None => failure(&frame.id, "forbidden"),
+            None => nothing_done(&frame.id, "forbidden"),
         },
         AppRightGroup::Projects => match method {
             ProductMethod::ChannelCreate if frame.params.get("issues").is_some() => {
-                failure(&frame.id, "forbidden")
+                nothing_done(&frame.id, "forbidden")
             }
             ProductMethod::ChangesRead
             | ProductMethod::ChangesFile

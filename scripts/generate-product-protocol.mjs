@@ -1297,7 +1297,7 @@ rs += `pub const PRODUCT_HANDSHAKE_METHOD: &str = ${JSON.stringify(manifest.hand
 pub const PRODUCT_READY_METHODS: &[&str] = &[${readyMethods.map(JSON.stringify).join(",")}];
 `
 rs += actionForMethodRust()
-rs += methodEnumRust(productMethods)
+rs += methodEnumRust(productMethods, facts)
 rs += appRightConversionsRust(rights)
 ts += appRightsIncludedTs(rights)
 ts += `export const ProductHandshakeMethod = ${JSON.stringify(manifest.handshakeMethod)} as const
@@ -1542,7 +1542,7 @@ pub fn action_for_method(method: &str) -> Option<&'static str> {
  *
  * @param {Record<string, { params: string | null, grant: string | null, lane: string, guest: boolean }>} methods
  */
-function methodEnumRust(methods) {
+function methodEnumRust(methods, facts) {
   const entries = Object.entries(methods)
   const variants = entries.map(([method]) => methodTypeName(method))
   if (new Set(variants).size !== variants.length)
@@ -1597,6 +1597,12 @@ impl ProductMethod {
     pub const fn guest(self) -> bool {
         match self {
             ${entries.map(([method, spec]) => `ProductMethod::${methodTypeName(method)} => ${spec.guest},`).join("\n            ")}
+        }
+    }
+
+    pub const fn changes(self) -> bool {
+        match self {
+            ${entries.map(([method]) => `ProductMethod::${methodTypeName(method)} => ${facts[method].changes},`).join("\n            ")}
         }
     }
 

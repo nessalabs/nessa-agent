@@ -194,7 +194,11 @@ describe("WireSession", () => {
       type: "res",
       id: "1",
       ok: false,
-      error: { code: "unauthorized", message: "invalid auth token" },
+      error: {
+        code: "unauthorized",
+        message: "invalid auth token",
+        applied: "no",
+      },
     })
 
     await expect(pending).rejects.toBeInstanceOf(NessaRpcError)
@@ -283,7 +287,7 @@ describe("WireSession", () => {
 })
 
 it.each([
-  [undefined, undefined],
+  [undefined, "unknown"],
   ["no", "no"],
   ["unknown", "unknown"],
   ["perhaps", "unknown"],
