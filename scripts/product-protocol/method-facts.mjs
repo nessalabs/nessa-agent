@@ -11,7 +11,7 @@ export function methodFacts({
   sharedErrors,
   errorEnums,
 }) {
-  const shared = new Set(sharedErrors.flatMap(({ name, code }) => [name, code]))
+  const shared = new Set(sharedErrors.map(({ code }) => code))
   for (const method of Object.keys(facts))
     if (!Object.hasOwn(methods, method))
       throw new Error(`Method facts name ${method}, which is not a manifest method`)

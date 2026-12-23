@@ -99,7 +99,7 @@ test("[CONTRACT-007|test|every-method-in-the-client] the client map names every 
   const map = read(productOutputs.methodMap)
   const rows = [
     ...map.matchAll(
-      /^  "([^"]+)": \{\s*params: ([^;\n]+)[;\n]\s*result: ([^\n}]+?)\s*\}?$/gm,
+      /^  "([^"]+)": \{\s*params: ([^;\n]+)[;\n]\s*result: ([^;\n}]+?)(?:[;\n]\s*errors:[^}]*?)?\s*\}?$/gm,
     ),
   ]
   assert.deepEqual(
@@ -142,6 +142,21 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
   assert.equal(expected["issue.page"], null)
   assert.equal(expected["apps.trusted"], null)
   assert.equal(expected["boat.save"], null)
+})
+
+const UNLISTED_METHODS = 182
+
+test("[CONTRACT-010|test|no-enum-is-lost] a method keeps the error type it has", () => {
+  const unlisted = published.filter(({ error }) => error === "UnlistedCode").length
+  assert.ok(
+    unlisted <= UNLISTED_METHODS,
+    `${unlisted} methods have UnlistedCode; list the errors of the new one`,
+  )
+  assert.equal(
+    unlisted,
+    UNLISTED_METHODS,
+    `only ${unlisted} methods have UnlistedCode now; lower UNLISTED_METHODS`,
+  )
 })
 
 test("[CONTRACT-008|test|a-stale-entry-is-refused] an entry must name an enum and a method", () => {

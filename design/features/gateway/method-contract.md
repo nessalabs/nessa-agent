@@ -83,8 +83,8 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: the-closest-entry-wins, a-stale-entry-is-refused
 - **CONTRACT-009**: When the generator refuses its input, no generated file changes.
   Required scenarios: nothing-is-written
-- **CONTRACT-010**: The number of methods that do not list their own errors never grows.
-  Required scenarios: the-count-only-falls
+- **CONTRACT-010**: The number of methods that do not list their own errors never grows, nor does the number whose error type is `UnlistedCode`.
+  Required scenarios: the-count-only-falls, no-enum-is-lost
 - **CONTRACT-011**: Each method has one row saying whether it changes something and what a repeat does. A method without a row stops the generator.
   Required scenarios: every-method-has-a-row, unknown-words
 - **CONTRACT-012**: A change is safe to repeat only when it needs the revision the caller read, a number that only grows, or ends one thing by an id that is never used again.
@@ -107,7 +107,7 @@ of the wire, and the compiler should tell them when they disagree.
 | Rule | Check |
 | --- | --- |
 | CONTRACT-006, 010 to 018 | `scripts/product-protocol/method-facts.test.mjs` |
-| CONTRACT-001, 006, 007, 008 | `scripts/product-protocol/method-types.test.mjs` |
+| CONTRACT-001, 006, 007, 008, 010 | `scripts/product-protocol/method-types.test.mjs` |
 | CONTRACT-001, 002 | `crates/nessa-protocol/tests/product_methods.rs` |
 | CONTRACT-003, 004, 005, 017 | `crates/nessa-product-values/tests/values.rs` |
 | CONTRACT-004, 009 | `scripts/product-protocol/method-types.test.mjs`, `protocol-generation.test.mjs` |

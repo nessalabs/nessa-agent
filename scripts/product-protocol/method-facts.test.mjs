@@ -235,10 +235,14 @@ test("[CONTRACT-018|test|only-its-own-codes] a method lists codes of its handler
     "group_not_found",
   ])
   assert.throws(() => change(["revision_conflict"]), /any method may give/)
-  assert.throws(() => change(["busy"]), /any method may give/)
+  assert.throws(() => change(["temporarily_unavailable"]), /any method may give/)
   assert.throws(() => change(["person_not_found"]), /not a code of GroupErrorCode/)
   assert.throws(() => change(["group_cycle", "group_cycle"]), /without doubles/)
   assert.throws(() => change("group_cycle"), /must be a list/)
+  const joins = { ...table, "doc.join": { ...table["doc.join"], errors: ["too_large"] } }
+  assert.deepEqual(methodFacts({ ...real, facts: joins })["doc.join"].errors, [
+    "too_large",
+  ])
   assert.throws(() => small({ changes: true, repeat: "once", errors: ["a"] }), /any enum/)
 })
 
@@ -335,6 +339,12 @@ test("[CONTRACT-017|test|details-are-declared] details of a shared refusal are a
     () => fieldsOf({ revision_moved: "McpServersRevisionConflictDetails" }),
     /a required count/,
   )
+  const count = { type: "integer", minimum: 0 }
+  const shape = (revision, required) =>
+    fieldsOf({ busy: "X" }, { X: { properties: { revision }, required } })
+  assert.deepEqual(shape(count, ["revision"]), { busy: ["revision"] })
+  assert.throws(() => shape(count, []), /a required count/)
+  assert.throws(() => shape({ type: "integer" }, ["revision"]), /a required count/)
 })
 
 function parsed(source) {
