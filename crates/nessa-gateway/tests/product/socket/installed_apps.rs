@@ -2523,6 +2523,10 @@ mod admission {
     }
 
     async fn with_an_app_that(may: AppRight) -> Gateway {
+        with_an_app_given(may, &[]).await
+    }
+
+    async fn with_an_app_given(may: AppRight, also: &[AppRight]) -> Gateway {
         let folder = tempfile::tempdir().unwrap();
         for private in ["private", "auth"] {
             nessa_local_storage::create_directory(&folder.path().join(private)).unwrap();
@@ -2583,7 +2587,7 @@ mod admission {
                     request_id: "c1".into(),
                     credential_id: CredentialId::new("app-notes").unwrap(),
                     app,
-                    rights: AppRights::new(may, &[]),
+                    rights: AppRights::new(may, also),
                     expires_at: 1_000_000,
                 },
                 &Now,
@@ -2615,7 +2619,11 @@ mod admission {
         let mut manifest: Value =
             serde_json::from_slice(&engine.decode(&made.package.manifest_base64).unwrap()).unwrap();
         manifest["source"] = json!("apps.example.com");
-        manifest["requestedCapabilities"] = json!([may.as_str()]);
+        let asked: Vec<_> = std::iter::once(&may)
+            .chain(also)
+            .map(|right| right.as_str())
+            .collect();
+        manifest["requestedCapabilities"] = json!(asked);
         let package = InlinePackage {
             manifest_base64: engine.encode(serde_json::to_vec(&manifest).unwrap()),
             assets: made.package.assets,
@@ -3506,6 +3514,146 @@ mod admission {
         assert_eq!(window.list().unwrap(), [live]);
     }
 
+    async fn with_voice_and_chats(
+        gateway: &Gateway,
+    ) -> (
+        ProductRouteState,
+        Arc<super::voice_tests::Memory>,
+        Arc<super::voice_tests::Kept>,
+        String,
+    ) {
+        use crate::conversation::infrastructure::CedarConversationAccessPolicy;
+
+        let (calls, memory, kept) = super::voice_tests::voice();
+        let state = gateway.started_unchecked().with_voice(calls);
+        let evidence = CredentialEvidence::new(gateway.secret.clone().into_bytes()).unwrap();
+        let Some(Ok(app)) = crate::product::app_session::authenticate(&state, &evidence).await
+        else {
+            panic!("the app signs in");
+        };
+        let context = app.app_identity().context();
+        let own = context.principal_id().as_str().to_owned();
+        let made_for =
+            owned_conversation(MADE_FOR_CHAT, "owner").in_project_made_for(Some(context.principal_id().clone()));
+        let state = state.with_passive_read(
+            Arc::new(UnpairedBinding),
+            repository_of(vec![
+                owned_conversation(OWN_CHAT, &own),
+                made_for,
+                owned_conversation(PERSONS_CHAT, "owner"),
+                deleted_conversation(DELETED_CHAT, &own),
+            ]),
+            Arc::new(GrantedConversation(OWN_CHAT.into())),
+            Arc::new(
+                CedarConversationAccessPolicy::new()
+                    .unwrap()
+                    .with_apps(Arc::new(ReachesNow(gateway.registry.clone()))),
+            ),
+        );
+        (state, memory, kept, own)
+    }
+
+    #[tokio::test]
+    async fn spec_appright_018_an_app_calls_about_a_chat_it_may_use_and_no_other() {
+        let gateway =
+            with_an_app_given(AppRight::VoiceChangeEverywhere, &[AppRight::ChatsChange]).await;
+        let (state, memory, kept, own) = with_voice_and_chats(&gateway).await;
+        let (mut peer, _) = gateway.sign_in_to(state).await;
+        let about = |chat: &str| json!({ "conversationId": chat });
+        assert_eq!(
+            code_asked(&mut peer, "none", "voice.startCall", about(OWN_CHAT)).await,
+            "voice_key_missing"
+        );
+        *memory.0.lock().unwrap() = Some(b"sk-never-answered".to_vec());
+        let status = asked_of(&mut peer, "status", "voice.status", json!({})).await;
+        assert_eq!(status["payload"]["keySaved"], true, "{status}");
+        let call = asked_of(&mut peer, "call", "voice.startCall", about(OWN_CHAT)).await;
+        assert_eq!(call["payload"]["clientSecret"], "ek_route", "{call}");
+        assert!(!format!("{status}{call}").contains("sk-never-answered"));
+        assert_eq!(
+            code_asked(&mut peer, "made", "voice.startCall", about(MADE_FOR_CHAT)).await,
+            "answered"
+        );
+        let callers: Vec<_> = kept
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|record| record.caller.principal_id.clone())
+            .collect();
+        assert!(!callers.is_empty());
+        assert!(callers.iter().all(|caller| *caller == own), "{callers:?}");
+
+        let missing = "0a8f1f39-6f0e-4b3c-9d0e-2f6c1f0f7cff";
+        for (id, params, code) in [
+            (
+                "null-place",
+                json!({ "place": null, "conversationId": OWN_CHAT }),
+                "forbidden",
+            ),
+            ("deleted", about(DELETED_CHAT), "conversation_not_found"),
+            ("persons", about(PERSONS_CHAT), "conversation_not_found"),
+            ("missing", about(missing), "conversation_not_found"),
+            ("place", json!({ "place": "decisions" }), "forbidden"),
+        ] {
+            assert_eq!(
+                code_asked(&mut peer, id, "voice.startCall", params).await,
+                code
+            );
+        }
+        assert_eq!(kept.0.lock().unwrap().len(), callers.len());
+        let journaled = gateway.journal.settled(7).await;
+        assert_eq!(denials(&journaled), ["voice.startCall"; 6]);
+        assert!(journaled.iter().any(|record| record
+            .app
+            .as_ref()
+            .is_some_and(|app| app.target.as_deref() == Some(PERSONS_CHAT))));
+    }
+
+    #[tokio::test]
+    async fn spec_appright_018_without_a_right_to_change_chats_no_call_is_about_one() {
+        for also in [&[][..], &[AppRight::ChatsReadEverywhere]] {
+            let gateway = with_an_app_given(AppRight::VoiceChangeEverywhere, also).await;
+            let (state, memory, kept, _) = with_voice_and_chats(&gateway).await;
+            *memory.0.lock().unwrap() = Some(b"sk-never-answered".to_vec());
+            let (mut peer, ready) = gateway.sign_in_to(state).await;
+            let offered = ready["payload"]["methods"].to_string();
+            assert!(offered.contains("voice.status"), "{offered}");
+            assert!(!offered.contains("voice.startCall"), "{offered}");
+            for chat in [OWN_CHAT, MADE_FOR_CHAT] {
+                let about = json!({ "conversationId": chat });
+                assert_eq!(
+                    code_asked(&mut peer, chat, "voice.startCall", about).await,
+                    "forbidden"
+                );
+            }
+            assert!(kept.0.lock().unwrap().is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_appright_018_a_right_to_every_chat_calls_about_the_persons() {
+        let gateway = with_an_app_given(
+            AppRight::VoiceChangeEverywhere,
+            &[AppRight::ChatsChangeEverywhere],
+        )
+        .await;
+        let (state, memory, _, _) = with_voice_and_chats(&gateway).await;
+        *memory.0.lock().unwrap() = Some(b"sk-never-answered".to_vec());
+        let (mut peer, _) = gateway.sign_in_to(state).await;
+        for (chat, answer) in [
+            (PERSONS_CHAT, "answered"),
+            (OWN_CHAT, "answered"),
+            (DELETED_CHAT, "conversation_not_found"),
+        ] {
+            let about = json!({ "conversationId": chat });
+            assert_eq!(
+                code_asked(&mut peer, chat, "voice.startCall", about).await,
+                answer
+            );
+        }
+    }
+
     #[tokio::test]
     async fn spec_appref_001_an_app_without_the_window_has_nothing_opened() {
         let gateway = with_an_app_that(AppRight::ChatsChange).await;
@@ -3524,6 +3672,20 @@ mod admission {
     }
 
     const PERSONS_CHAT: &str = "0a8f1f39-6f0e-4b3c-9d0e-2f6c1f0f7c11";
+    const MADE_FOR_CHAT: &str = "0a8f1f39-6f0e-4b3c-9d0e-2f6c1f0f7c13";
+    const DELETED_CHAT: &str = "0a8f1f39-6f0e-4b3c-9d0e-2f6c1f0f7c12";
+
+    fn deleted_conversation(id: &str, owner: &str) -> crate::conversation::domain::Conversation {
+        let deletion = crate::conversation::domain::ConversationDeletion::new(
+            OrganizationId::new("organization").unwrap(),
+            PrincipalId::new(owner).unwrap(),
+            "panel".into(),
+            "delete".into(),
+            2,
+        )
+        .unwrap();
+        owned_conversation(id, owner).deleted(deletion).unwrap()
+    }
 
     async fn code_asked(peer: &mut TestPeer, id: &str, method: &str, params: Value) -> String {
         asked_of(peer, id, method, params).await["error"]["code"]

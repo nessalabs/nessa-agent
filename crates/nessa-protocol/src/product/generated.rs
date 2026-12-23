@@ -4393,6 +4393,10 @@ pub enum AppRight {
     SharingReadEverywhere,
     #[serde(rename = "sharing.change.everywhere")]
     SharingChangeEverywhere,
+    #[serde(rename = "voice.read.everywhere")]
+    VoiceReadEverywhere,
+    #[serde(rename = "voice.change.everywhere")]
+    VoiceChangeEverywhere,
     #[serde(rename = "usage.read.everywhere")]
     UsageReadEverywhere,
     #[serde(rename = "usage.change.everywhere")]
@@ -4440,6 +4444,8 @@ impl AppRight {
             Self::SharingChange => "sharing.change",
             Self::SharingReadEverywhere => "sharing.read.everywhere",
             Self::SharingChangeEverywhere => "sharing.change.everywhere",
+            Self::VoiceReadEverywhere => "voice.read.everywhere",
+            Self::VoiceChangeEverywhere => "voice.change.everywhere",
             Self::UsageReadEverywhere => "usage.read.everywhere",
             Self::UsageChangeEverywhere => "usage.change.everywhere",
             Self::AgentsRead => "agents.read",
@@ -15991,10 +15997,18 @@ impl ProductMethod {
             ProductMethod::ConversationWebhookCursor => None,
             ProductMethod::ConversationWebhookReset => None,
             ProductMethod::ConversationResetSandbox => None,
-            ProductMethod::VoiceStatus => None,
+            ProductMethod::VoiceStatus => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Voice,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::VoiceSaveKey => None,
             ProductMethod::VoiceForgetKey => None,
-            ProductMethod::VoiceStartCall => None,
+            ProductMethod::VoiceStartCall => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Voice,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::VoiceRead => None,
             ProductMethod::VoiceRenewCall => None,
             ProductMethod::VoiceEndCall => None,
@@ -19544,6 +19558,8 @@ impl From<nessa_types::app_rights::AppRight> for AppRight {
             nessa_types::app_rights::AppRight::SharingChangeEverywhere => {
                 Self::SharingChangeEverywhere
             }
+            nessa_types::app_rights::AppRight::VoiceReadEverywhere => Self::VoiceReadEverywhere,
+            nessa_types::app_rights::AppRight::VoiceChangeEverywhere => Self::VoiceChangeEverywhere,
             nessa_types::app_rights::AppRight::UsageReadEverywhere => Self::UsageReadEverywhere,
             nessa_types::app_rights::AppRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
             nessa_types::app_rights::AppRight::AgentsRead => Self::AgentsRead,
@@ -19590,6 +19606,8 @@ impl From<AppRight> for nessa_types::app_rights::AppRight {
             AppRight::SharingChange => Self::SharingChange,
             AppRight::SharingReadEverywhere => Self::SharingReadEverywhere,
             AppRight::SharingChangeEverywhere => Self::SharingChangeEverywhere,
+            AppRight::VoiceReadEverywhere => Self::VoiceReadEverywhere,
+            AppRight::VoiceChangeEverywhere => Self::VoiceChangeEverywhere,
             AppRight::UsageReadEverywhere => Self::UsageReadEverywhere,
             AppRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
             AppRight::AgentsRead => Self::AgentsRead,

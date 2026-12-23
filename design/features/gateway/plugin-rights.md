@@ -21,7 +21,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 
 | Part | Values | Means |
 | --- | --- | --- |
-| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `devices`, `terminals`, `sharing`, `usage`, `agents`, `projects` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `devices` is the computers and cloud boxes Nessa runs on. `terminals` is the shells open on this computer. `sharing` is who else may see or use the person's work. `usage` is tokens, spend and cost limits. `agents` is which agents and models there are, and how each one runs. `projects` is a project's folder, notes, rules and settings, and what changed in its files. |
+| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `devices`, `terminals`, `sharing`, `voice`, `usage`, `agents`, `projects` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `devices` is the computers and cloud boxes Nessa runs on. `terminals` is the shells open on this computer. `sharing` is who else may see or use the person's work. `voice` is spoken calls about a chat. `usage` is tokens, spend and cost limits. `agents` is which agents and models there are, and how each one runs. `projects` is a project's folder, notes, rules and settings, and what changed in its files. |
 | Access | `read`, `change` | To change includes to read. |
 | Reach | none, or `everywhere` | None is the plugin's own: its project, its chats, its records. `everywhere` is everything of the person's, and includes its own. |
 
@@ -130,6 +130,14 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   policy does not know a plugin's rights; reading the chats of a project others
   shared (`share.chats`), which is reading chats; shares with a paired device,
   which name its credential; and offers to other gateways.
+- `voice` is calls on the person's one saved key, so it is everywhere only: whichever
+  chat a call is about, it spends the same key. The call itself is about one chat,
+  which has to be one the plugin may use, so it needs the chats right for that chat
+  too, and a right to change chats at all: Cedar's `app_call.shape` asks for the
+  second. The server answers a pass that starts calls for one minute; what the plugin
+  says on them, and for how long, is between it and the provider, and the server
+  does not count or limit them. Saving or forgetting the key has no right, and neither has the
+  Decisions call and what goes with it, since that answers for the person.
 - Setting a cost limit is `usage.change`, not organization policy: it is part of
   the same page in Settings, and the person who may allow it is an admin. The
   limit is kept as set by the plugin's own principal.
@@ -352,6 +360,13 @@ authorizes by, so it is never handed to that one.
   change is being journaled holds from the next call, except for opening one. More
   lines than fit one message are cut to those that do.
   Required scenarios: plugin-runs-command, read-types-nothing, only-its-persons-place, read-cut-short, long-output-read, unrecorded-change-not-made, record-names-plugin
+- **APPRIGHT-018**: A plugin with `voice.read.everywhere` reads whether a voice key is
+  saved, never the key. One with `voice.change.everywhere` also starts a call about a
+  chat that its chats right lets it change, and about no other: not one missing,
+  deleted, or anyone else's. It starts no call over the Decisions queue. The call is
+  recorded under the plugin's principal before the key is used, and a refused one is
+  journaled with the chat it named.
+  Required scenarios: plugin-starts-call, call-needs-the-chat, no-decisions-call
 
 ## Verification
 
@@ -443,3 +458,9 @@ authorizes by, so it is never handed to that one.
   (unrecorded-change-not-made), and eval story
   `verification/eval/desktop/stories/app-right-terminals.ts` over a running gateway
   (plugin-runs-command, read-types-nothing).
+- APPRIGHT-018: `spec_appright_018_*` in
+  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
+  (call-needs-the-chat, no-decisions-call), `app-call-changes-chats` in the
+  `nessa-auth` policy table, and eval story
+  `verification/eval/desktop/stories/app-right-voice.ts` over a running gateway
+  (plugin-starts-call).

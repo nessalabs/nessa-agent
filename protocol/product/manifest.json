@@ -10,6 +10,7 @@
     "devices": { "read": ["everywhere"], "change": ["everywhere"] },
     "terminals": { "read": ["everywhere"], "change": ["everywhere"] },
     "sharing": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] },
+    "voice": { "read": ["everywhere"], "change": ["everywhere"] },
     "usage": { "read": ["everywhere"], "change": ["everywhere"] },
     "agents": { "read": ["own"], "change": ["everywhere"] },
     "projects": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] }
@@ -1643,6 +1644,7 @@
     "voice.status": {
       "params": null,
       "grant": "credential.manage",
+      "right": "voice.read.everywhere",
       "lane": "requests",
       "result": "VoiceStatus"
     },
@@ -1661,6 +1663,7 @@
     "voice.startCall": {
       "params": "VoiceStartCallParams",
       "grant": "conversation.write",
+      "right": "voice.change.everywhere",
       "lane": "requests",
       "result": "VoiceCall"
     },

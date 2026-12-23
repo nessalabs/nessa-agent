@@ -12,7 +12,7 @@ use nessa_auth::application::session::{
 };
 use nessa_protocol::product::generated::{
     AgentRuntimeCommandErrorCode, ApprovalMode, AppsErrorCode, ChannelErrorCode,
-    ConversationCreateParams, ProductMethod, ShareErrorCode,
+    ConversationCreateParams, ProductMethod, ShareErrorCode, VoiceErrorCode,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_sdk::domain::agent_execution::executions::Initiation;
@@ -143,6 +143,13 @@ async fn app_admitted(
     still_admitted(apps, session.binding().app()).await
 }
 
+fn always_asks(method: &str) -> &'static [AppCallAsk] {
+    match method {
+        "voice.startCall" => &[AppCallAsk::StartCall],
+        _ => &[],
+    }
+}
+
 pub(super) async fn still_reaches(
     state: &ProductRouteState,
     session: &ScopedAppSession,
@@ -161,7 +168,7 @@ pub(super) async fn still_reaches(
                 method,
                 right,
                 reach,
-                asks: &[],
+                asks: always_asks(method),
             },
         ),
     )
@@ -520,6 +527,15 @@ fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
             ShareErrorCode::ShareNotFound.as_str(),
             ShareErrorCode::ShareSubjectNotFound.as_str(),
         ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Voice,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            "conversation_not_found",
+            VoiceErrorCode::VoiceKeyMissing.as_str(),
+            VoiceErrorCode::VaultLocked.as_str(),
+        ],
         _ => &[],
     };
     codes.iter().any(|code| refused_with(response, code))
@@ -582,6 +598,10 @@ async fn dispatch(
             });
             super::terminal::dispatch(state, app, frame, link.as_ref()).await
         }
+        AppRightGroup::Voice if frame.params.get("place").is_some() => {
+            failure(&frame.id, "forbidden")
+        }
+        AppRightGroup::Voice => super::voice::dispatch(state, app, frame).await,
         AppRightGroup::Workspace if method == ProductMethod::ReferenceOpen => {
             super::app_references::open(state, session, frame).await
         }
@@ -653,7 +673,7 @@ fn asked(
     };
     let mut asked = Asked {
         reach: right.reach,
-        asks: Vec::new(),
+        asks: always_asks(&frame.method).to_vec(),
     };
     match frame.method.as_str() {
         "conversation.create" => {
