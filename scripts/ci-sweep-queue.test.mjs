@@ -282,7 +282,6 @@ test("just before a cancel, a started main run and a branch with an open pull re
   jobs = [{ status: "completed" }, { status: "queued" }]
   assert.equal(why(main, "queued"), "has started its jobs")
   assert.equal(why(closed, "queued"), null)
-  assert.equal(why(closed, "queued"), null)
   assert.equal(why(closed, "in_progress"), null)
   assert.equal(why(closed, "completed"), "is completed now")
   assert.equal(why(closed, "in_progress", [{}]), "has an open pull request")
