@@ -20,7 +20,8 @@ pub(super) fn outcome(result: &Result<ExecutionOutcome, AgentError>) -> Outcome 
 
 impl AgentError {
     /// Whether every failure in this error is one a retry can fix, and no
-    /// result is known beside it. Read by a caller that holds only the error.
+    /// result is known beside it. The error's side of the owed rule alone: a
+    /// turn's history decides the rest.
     pub fn leaves_work_owed(&self) -> bool {
         self.faults().can_be_retried()
     }
