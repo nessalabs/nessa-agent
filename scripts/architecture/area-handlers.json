@@ -1,0 +1,11 @@
+{
+  "ConversationArchive": "P",
+  "ConversationDelete": "P",
+  "ConversationRename": "P",
+  "ConversationUnarchive": "P",
+  "FolderCreate": "P",
+  "FolderDelete": "P",
+  "FolderList": "P",
+  "FolderMove": "P",
+  "FolderRename": "P"
+}

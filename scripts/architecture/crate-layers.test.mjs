@@ -161,6 +161,78 @@ test("[BORDER-006] a use case names no I/O tool unless its crate is a whole cont
   )
 })
 
+test("[BORDER-011] a crate below the I/O tools names no outside crate that does I/O", () => {
+  const table = (changes) => tableWith({ outside: ["http", "rt/net"], ...changes })
+  const failures = (needs, changes) =>
+    crateLayerFailures(workspace(needs), table(changes))
+  for (const name of ["values", "ports", "words", "turns"])
+    only(
+      failures({ [name]: ["http"] }),
+      new RegExp(`${name}/Cargo.toml: must not depend on http: .* do no I/O`),
+    )
+  assert.deepEqual(failures({ files: ["http"], store: ["http"], server: ["http"] }), [])
+  assert.deepEqual(failures({ turns: [{ name: "http", kind: "dev" }] }), [])
+  const whole = { ...crates, turns: { layer: "use cases", whole: true } }
+  assert.deepEqual(failures({ turns: ["http"] }, { crates: whole }), [])
+  const listed = { toRemove: [{ from: "turns", to: "http", piece: "S" }] }
+  assert.deepEqual(failures({ turns: ["http"] }, listed), [])
+  only(failures({}, listed), /turns -> http is gone or allowed now/)
+})
+
+test("[BORDER-011] a part of an outside crate counts when its feature is asked for", () => {
+  const failures = (features) =>
+    crateLayerFailures(
+      workspace({ turns: [{ name: "rt", kind: null, features }] }),
+      tableWith({ outside: ["rt/net", "rt/fs"] }),
+    )
+  assert.deepEqual(failures(["sync"]), [])
+  only(failures(["sync", "net"]), /must not depend on rt\/net/)
+  assert.equal(failures(["full"]).length, 2)
+})
+
+test("[BORDER-011] a part counts when a feature of the crate itself turns it on", () => {
+  const failures = (features, dep = {}) =>
+    crateLayerFailures(
+      workspace({ turns: [{ name: "rt", kind: null, ...dep }] }).map((pkg) =>
+        pkg.name === "turns" ? { ...pkg, features } : pkg,
+      ),
+      tableWith({ outside: ["rt/net"] }),
+    )
+  const refused = /must not depend on rt\/net/
+  only(failures({ default: ["online"], online: ["rt/net"] }), refused)
+  only(failures({ online: ["rt?/net"] }, { optional: true }), refused)
+  only(failures({ online: ["loop/net"] }, { rename: "loop" }), refused)
+  assert.deepEqual(failures({ online: ["rt/sync", "net"] }), [])
+  assert.deepEqual(failures({ "test-support": ["rt/net"] }), [])
+})
+
+test("[BORDER-011] a name given to an outside crate may bring the uses it finds", () => {
+  const toRemove = [{ from: "turns", to: "http", piece: "S" }]
+  const head = tableWith({ outside: ["http"], toRemove })
+  const needs = workspace({ turns: ["http"] })
+  const since = (outside) => ({
+    ref: "origin/build/sdk",
+    table: tableWith({ outside }),
+  })
+  assert.deepEqual(crateLayerFailures(needs, head, since(undefined)), [])
+  assert.deepEqual(crateLayerFailures(needs, head, since(["sockets"])), [])
+  only(crateLayerFailures(needs, head, since(["http"])), /which only shrinks/)
+  const swapped = {
+    ref: "origin/build/sdk",
+    table: tableWith({
+      outside: ["http", "sockets"],
+      toRemove: [{ from: "turns", to: "sockets", piece: "S" }],
+    }),
+  }
+  only(crateLayerFailures(needs, head, swapped), /which only shrinks/)
+  const both = tableWith({ outside: ["http", "sockets"], toRemove })
+  assert.deepEqual(crateLayerFailures(needs, both, swapped), [])
+  only(
+    crateLayerFailures(workspace(), tableWith({ outside: ["files"] })),
+    /files is ours/,
+  )
+})
+
 test("[BORDER-003] an area's crate names no other area's, whatever its layer", () => {
   only(
     crateLayerFailures(workspace({ "gate-people": ["words-work"] }), tableWith()),
