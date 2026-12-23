@@ -63,7 +63,7 @@ async fn a_decision_waits_for_the_person_it_was_asked_of(harness: &dyn Decisions
     );
 
     let chat = harness.put(&owner, ask.clone()).await;
-    assert_eq!(chats(harness, &owner).await, [chat.clone()]);
+    assert_eq!(chats(harness, &owner).await, std::slice::from_ref(&chat));
     assert_eq!(decisions.chat_of(&owner, &ask.ask_id).await, Ok(chat));
 
     let stranger = harness.person("stranger", "waits");
