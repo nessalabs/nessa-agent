@@ -1,13 +1,6 @@
 [workspace]
 resolver = "2"
-members = [
-  "crates/nessa-vault","crates/nessa-vault-core","crates/nessa-hpke","crates/nessa-mcp", "crates/nessa-server", "crates/nessa-protocol", "crates/nessa-client-core", "crates/nessa-routing-core", "crates/nessa-device-client", "crates/nessa-auth", "crates/nessa-auth-core", "crates/nessa-agent-credentials", "crates/nessa-local-storage", "crates/nessa-local-database", "crates/nessa-gateway-endpoint", "crates/nessa-sdk", "crates/nessa-agent-domain", "crates/nessa-agent-engine", "crates/nessa-acp", "crates/nessa-mcp-client", "crates/nessa-session-store", "crates/nessa-images", "crates/nessa-timer", "crates/nessa-types", "crates/nessa-product-values", "crates/nessa-projection", "crates/nessa-projection-core", "crates/nessa-attachments", "crates/nessa-peer-gateways", "crates/nessa-mcp-authorization", "crates/nessa-mcp-auth-core", "crates/nessa-webhooks", "crates/nessa-device-pairing", "crates/nessa-ssh-forward", "crates/nessa-https-archives",
-    "crates/nessa-artifacts",
-    "crates/nessa-artifacts-core",
-    "crates/nessa-placement",
-    "crates/nessa-enterprise",
-    "crates/nessa-enterprise-core",
-    "crates/nessa-backup", "crates/nessa-browser-contracts", "crates/nessa-app-package", "crates/nessa-desktop-notices", "crates/nessa-telemetry", "crates/nessa-conversation", "crates/nessa-conversation-stores", "crates/nessa-conversation-core", "crates/nessa-issues", "crates/nessa-issues-core", "crates/nessa-github-provider", "crates/nessa-changes", "crates/nessa-gateway", "crates/nessa-gateway-frame-core", "crates/nessa-gateway-frame", "crates/nessa-gateway-people", "crates/nessa-gateway-machines", "crates/nessa-gateway-sessions", "crates/nessa-gateway-work", "crates/nessa-gateway-desk", "crates/nessa-terminal-helper", "crates/nessa-host-core", "crates/nessa-host-pattern", "crates/nessa-browser-policy", "crates/nessa-browser-policy-core", "crates/nessa-deployment", "crates/nessa-deployment-core", "crates/nessa-agent-launch", "crates/nessa-sandbox", "crates/nessa-sandbox-core", "crates/nessa-aws-setup", "crates/nessa-aws", "crates/nessa-kms-aws", "crates/nessa-cognito-aws", "crates/nessa-sandbox-runner", "crates/nessa-postgres", "crates/nessa-sql", "crates/nessa-eval-control", "crates/nessa-secrets", "crates/nessa-model-egress", "crates/nessa-egress-core", "crates/nessa-policy-table", "crates/nessa-catalog", "crates/nessa-catalog-core", "crates/nessa-apps-core", "crates/nessa-docs-core", "crates/nessa-docs", "crates/nessa-shared-docs-core", "crates/nessa-shared-docs", "crates/nessa-publish", "crates/nessa-publish-core", "crates/nessa-account-key-core", "crates/nessa-account-key", "crates/nessa-copies-core", "crates/nessa-copies", "crates/nessa-builders-core", "crates/nessa-builders", "crates/nessa-cloud-contract", "crates/nessa-cloud-sealing", "crates/nessa-login-shell", "crates/nessa-compute", "crates/nessa-lambda-client", "crates/nessa-gateway-follows", "crates/nessa-cloud-client-core", "crates/nessa-cloud-client", "crates/nessa-agent-core", "src-tauri"]
+members = ["crates/*", "src-tauri"]
 
 [workspace.dependencies]
 nessa-sync = { git = "https://github.com/nessalabs/sync-engine", rev = "387b655079325f44810788bd7fb64bc0e12e4f48", default-features = false, features = ["transport"] }
@@ -22,7 +15,7 @@ rust-version = "1.85"
 # `-D warnings`, so a `warn` here fails the check. A crate cannot add lints of
 # its own beside this table, so a rule for one crate stays an attribute there.
 [workspace.lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(feature, values(\"own-tests\"))"] }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 
 [workspace.lints.clippy]
 # Debug output left in after a session of print debugging.

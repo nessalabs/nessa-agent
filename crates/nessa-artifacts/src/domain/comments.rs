@@ -1,5 +1,5 @@
-use nessa_sdk::domain::agent_execution::prompts::ArtifactId;
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_agent_domain::agent_execution::prompts::ArtifactId;
+use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_types::app_identity::ExtensionAppId;
 use sha2::{Digest, Sha256};
 use std::fmt;
