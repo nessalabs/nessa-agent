@@ -10,14 +10,15 @@ sources:
   - "crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs"
   - "crates/nessa-session-store/src/record_writer.rs"
   - "crates/nessa-session-store/src/stream_fact.rs"
-  - "crates/nessa-session-store/src/snapshot/semantic.rs"
+  - "crates/nessa-session-records/src/stream_fact.rs"
+  - "crates/nessa-session-records/src/snapshot/semantic.rs"
   - "crates/nessa-agent-engine/src/agent_execution/sessions/validation.rs"
   - "crates/nessa-agent-engine/src/agent_execution/sessions/records.rs"
   - "crates/nessa-agent-engine/src/agent_execution/agents/resumption.rs"
   - "crates/nessa-agent-domain/src/agent_execution/sessions/value_objects/attachm\
     ent.rs"
-  - "crates/nessa-session-store/src/snapshot/context.rs"
-  - "crates/nessa-session-store/src/snapshot/checkpoint.rs"
+  - "crates/nessa-session-records/src/snapshot/context.rs"
+  - "crates/nessa-session-records/src/snapshot/checkpoint.rs"
   - "crates/nessa-acp/src/vendors/claude/sessions/binding.rs"
   - "crates/nessa-gateway/src/agents/infrastructure/vendors/claude/credentialed.rs"
   - "crates/nessa-agent-engine/tests/application/agent_execution/sessions/context_admiss\
@@ -27,11 +28,11 @@ sources:
   - "crates/nessa-agent-engine/src/agent_execution/sessions/handoffs.rs"
   - "crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/carried_\
     history.rs"
-  - "crates/nessa-session-store/src/snapshot/agent_source.\
+  - "crates/nessa-session-records/src/snapshot/agent_source.\
     rs"
-  - "crates/nessa-session-store/src/snapshot/handoffs.rs"
+  - "crates/nessa-session-records/src/snapshot/handoffs.rs"
   - "crates/nessa-acp/src/executions/prompt_content.rs"
-  - "crates/nessa-session-store/src/snapshot/records.rs"
+  - "crates/nessa-session-records/src/snapshot/records.rs"
   - "crates/nessa-agent-engine/tests/application/agent_execution/sessions/manager.rs"
   - "crates/nessa-agent-engine/tests/application/agent_execution/agents/handoffs.rs"
   - "crates/nessa-session-store/tests/session_storage/authorship.rs"
@@ -150,7 +151,7 @@ The [ACP restoration regressions](../../../../crates/nessa-acp/tests/acp/contrac
 exercise agent switch and fingerprint change with zero or one new input, native
 history loss, and both pending and withdrawn admission while fresh opening waits. The
 [custom snapshot checks](../../../../crates/nessa-agent-engine/tests/application/agent_execution/sessions/context_admission.rs)
-and [checkpoint mapping checks](../../../../crates/nessa-session-store/src/snapshot/context.rs)
+and [checkpoint mapping checks](../../../../crates/nessa-session-records/src/snapshot/context.rs)
 inspect malformed boundaries and retained classification.
 
 ## Internal completion input

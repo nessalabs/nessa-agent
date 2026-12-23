@@ -341,8 +341,8 @@ jobs:
               'Cargo.lock',
               'crates/nessa-auth/src/domain/pairing/value_objects/wire-values.json',
               'crates/nessa-auth/src/domain/pairing/value_objects/wire_values.rs',
-              'crates/nessa-session-store/src/stream_fact.rs',
-              'crates/nessa-session-store/src/record_source.rs',
+              'crates/nessa-session-records/src/stream_fact.rs',
+              'crates/nessa-session-records/src/physical_record.rs',
               'crates/nessa-agent-engine/src/agent_execution/mcp_servers/server.rs',
               'crates/nessa-agent-engine/src/agent_execution/mcp_servers/launch.rs',
               'crates/nessa-conversation/src/domain/value_objects/channel.rs',
@@ -723,6 +723,9 @@ jobs:
           node-version: 24
       - name: Compile every crate and its tests
         run: node scripts/rust-packages.mjs tested cargo check --locked -p nessa-gateway-endpoint -p nessa-local-database CRATES --all-targets
+      - name: Compile the session records alone
+        if: ${{ !cancelled() }}
+        run: cargo check --locked -p nessa-session-records
       - name: Compile the desktop app and its tests
         if: ${{ !cancelled() }}
         run: cargo check --locked -p nessa-app --no-default-features --all-targets

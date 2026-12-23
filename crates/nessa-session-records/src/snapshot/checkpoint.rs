@@ -9,7 +9,7 @@ use super::{
     tools::corrupt,
 };
 use nessa_agent_domain::agent_execution::sessions::SessionId;
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 use nessa_agent_domain::agent_execution::{
     executions::{ExecutionId, Initiation},
     prompts::{PromptText, UserMessage},
@@ -18,7 +18,7 @@ use nessa_agent_engine::agent_execution::executions::ExecutionEvent;
 use nessa_agent_engine::agent_execution::sessions::{
     InvocationRecord, InvocationSchedulingEvent, QueueHistoryRecord, SessionSnapshot, StorageError,
 };
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 use nessa_agent_engine::agent_execution::{
     executions::{ExecutionRequest, SubmissionMode},
     permissions::ActionContext,
@@ -218,8 +218,8 @@ impl Snapshot {
     }
 }
 
-#[cfg(test)]
-pub(crate) fn history_fixture(count: usize) -> SessionSnapshot {
+#[cfg(any(test, feature = "test-support"))]
+pub fn history_fixture(count: usize) -> SessionSnapshot {
     let invocations = (0..count)
         .map(|index| InvocationRecord {
             decline: None,
@@ -268,5 +268,5 @@ pub(crate) fn history_fixture(count: usize) -> SessionSnapshot {
 }
 
 #[cfg(test)]
-#[path = "../../tests/session_storage/decline_receipts.rs"]
+#[path = "../../tests/session_records/decline_receipts.rs"]
 mod decline_receipts;

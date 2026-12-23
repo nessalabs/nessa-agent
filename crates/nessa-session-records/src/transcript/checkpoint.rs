@@ -158,5 +158,5 @@ impl<C: AsRef<[u8]>> Read for ChunkReader<'_, C> {
 }
 
 #[cfg(test)]
-#[path = "../../tests/session_storage/transcript_checkpoint_budget.rs"]
+#[path = "../../tests/session_records/transcript_checkpoint_budget.rs"]
 mod budget_tests;

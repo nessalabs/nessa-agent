@@ -13,9 +13,9 @@ sources:
   - crates/nessa-agent-domain/src/agent_execution/sessions/value_objects/attachment.rs
   - crates/nessa-agent-engine/src/agent_execution/sessions/validation.rs
   - crates/nessa-agent-engine/src/agent_execution/sessions/records.rs
-  - crates/nessa-session-store/src/snapshot/context.rs
-  - crates/nessa-session-store/src/snapshot/checkpoint.rs
-  - crates/nessa-session-store/src/snapshot/semantic.rs
+  - crates/nessa-session-records/src/snapshot/context.rs
+  - crates/nessa-session-records/src/snapshot/checkpoint.rs
+  - crates/nessa-session-records/src/snapshot/semantic.rs
   - crates/nessa-agent-engine/tests/application/agent_execution/sessions/context_admission.rs
   - crates/nessa-agent-domain/tests/domain/agent_execution/provider_context.rs
 model:

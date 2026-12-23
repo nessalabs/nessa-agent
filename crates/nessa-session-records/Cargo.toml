@@ -1,0 +1,37 @@
+[package]
+name = "nessa-session-records"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+description = "What a saved session's records say: their format, limits and transcript, without a store"
+publish = false
+
+[features]
+# Unmarked session-record bytes and the fixtures the store's tests build on.
+# Production builds leave this off. This crate's own tests compile the same items.
+test-support = ["nessa-agent-engine/test-support"]
+
+[dependencies]
+base64 = "0.22"
+# Record values only. Without `sqlite` it names no database.
+event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "6fd3752517f5ddb7492fa897bf0e415ff20cf6b1", default-features = false, features = ["codec"] }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-engine = { path = "../nessa-agent-engine" }
+nessa-sync.workspace = true
+nessa-types = { path = "../nessa-types" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+uuid = { version = "1" }
+
+[dev-dependencies]
+nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
+nessa-agent-engine = { path = "../nessa-agent-engine", features = ["test-support"] }
+# One fold test takes its records from a real store.
+nessa-session-store = { path = "../nessa-session-store" }
+tempfile = "3"
+tokio = { version = "1", features = ["rt", "macros", "time"] }
+uuid = { version = "1", features = ["v4"] }
+
+[lints]
+workspace = true

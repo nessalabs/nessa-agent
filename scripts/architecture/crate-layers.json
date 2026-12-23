@@ -514,6 +514,7 @@
         "nessa-agent-engine",
         "nessa-agent-ports",
         "nessa-mcp-client",
+        "nessa-session-records",
         "nessa-session-store"
       ]
     },
@@ -547,7 +548,6 @@
     "nessa-contract-work": "C",
     "nessa-conversation-stores": "V",
     "nessa-gateway-cloud": "cloud",
-    "nessa-session-records": "R",
     "nessa-session-view": "C"
   },
   "toRemove": [
@@ -867,6 +867,18 @@
       "piece": "C"
     },
     {
+      "from": "nessa-session-records",
+      "to": "nessa-agent-engine",
+      "piece": "S",
+      "movedFrom": "nessa-session-store"
+    },
+    {
+      "from": "nessa-session-records",
+      "to": "nessa-types",
+      "piece": "R",
+      "movedFrom": "nessa-session-store"
+    },
+    {
       "from": "nessa-session-store",
       "to": "nessa-agent-domain",
       "piece": "R"
@@ -879,11 +891,6 @@
     {
       "from": "nessa-session-store",
       "to": "nessa-timer",
-      "piece": "R"
-    },
-    {
-      "from": "nessa-session-store",
-      "to": "nessa-types",
       "piece": "R"
     },
     {
