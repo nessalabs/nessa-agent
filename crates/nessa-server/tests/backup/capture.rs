@@ -945,7 +945,7 @@ async fn spec_devrun_010_the_list_of_what_was_deleted_tells_whether_it_was_kept(
     let root = namespace.path();
     write_registry(
         root,
-        vec![credential("device-1", "user:one", "server.read")],
+        vec![credential("device-1", "user:one", "machines.read")],
     );
     let inventory = open_inventory(root);
     let told = told_lines_in(async {
