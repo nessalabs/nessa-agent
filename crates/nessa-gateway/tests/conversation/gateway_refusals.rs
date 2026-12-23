@@ -1,0 +1,108 @@
+mod refusals {
+    use super::*;
+    use nessa_product_values::Applied;
+    use nessa_agent_ports::agent_execution::sessions::{CommittedSession, SessionStorage, SessionStorageLease, StorageFuture};
+    use nessa_agent_domain::agent_execution::sessions::SessionId;
+    use nessa_session_store::InMemoryStorage;
+    use std::sync::atomic::AtomicBool;
+
+    #[derive(Default)]
+    struct Forgetful {
+        kept: InMemoryStorage,
+        forgot: AtomicBool,
+    }
+
+    impl SessionStorage for Forgetful {
+        fn open(&self, id: SessionId) -> StorageFuture<'_, Box<dyn SessionStorageLease>> {
+            self.kept.open(id)
+        }
+        fn open_existing(
+            &self,
+            id: SessionId,
+        ) -> StorageFuture<'_, Option<Box<dyn SessionStorageLease>>> {
+            self.kept.open_existing(id)
+        }
+        fn read_committed(&self, id: SessionId) -> StorageFuture<'_, Option<CommittedSession>> {
+            if self.forgot.load(Ordering::SeqCst) {
+                Box::pin(async { Ok(None) })
+            } else {
+                self.kept.read_committed(id)
+            }
+        }
+        fn shutdown(&self) -> StorageFuture<'_, ()> {
+            self.kept.shutdown()
+        }
+    }
+
+    const CHAT: &str = "00000000-0000-4000-8000-00000000000c";
+
+    fn message(request: &str) -> serde_json::Value {
+        json!({"conversationId":CHAT,"requestId":request,"executionId":request,"text":"hello","attachments":[],"files":[]})
+    }
+
+    fn refusal(reply: ResponseFrame) -> (String, Applied) {
+        let error = reply.error.expect("it is refused");
+        (error.code, error.applied)
+    }
+
+    #[tokio::test]
+    async fn spec_sessarea_016_an_accepted_send_that_cannot_be_described_may_have_happened() {
+        let sessions = Arc::new(Forgetful::default());
+        let (service, ..) =
+            conversation_support::mode_fixture_with_storage(Arc::default(), sessions.clone());
+        bind_command_store(&service);
+        let state = chat_state().with_conversations(Arc::new(service.clone()));
+        let owner = chat_session(&state, "owner-panel").await;
+        let ask = |method: &'static str, params| chat_request(&state, &owner, method, params);
+
+        assert_eq!(
+            refusal(ask("conversation.send", message("early")).await),
+            ("conversation_not_found".into(), Applied::No)
+        );
+        let created = json!({"conversationId":CHAT,"requestId":"create"});
+        assert!(ask("conversation.create", created).await.ok);
+        assert!(ask("conversation.send", message("turn")).await.ok);
+        sessions.forgot.store(true, Ordering::SeqCst);
+        assert_eq!(
+            refusal(ask("conversation.send", message("turn")).await),
+            ("conversation_not_found".into(), Applied::Unknown)
+        );
+        service.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn spec_sessarea_016_the_live_gateway_says_what_the_service_knows() {
+        let (service, ..) = chat_fixture();
+        let state = chat_state().with_conversations(Arc::new(service.clone()));
+        let owner = chat_session(&state, "owner-panel").await;
+        let ask = |method: &'static str, params| chat_request(&state, &owner, method, params);
+        let create = |request: &str, agent: &str| json!({"conversationId":CHAT,"requestId":request,"agent":agent});
+
+        assert_eq!(
+            refusal(ask("conversation.create", create("codex", "codex")).await),
+            ("agent_not_configured".into(), Applied::No)
+        );
+        assert!(
+            ask("conversation.create", create("create", "claude"))
+                .await
+                .ok
+        );
+        let target = |request: &str| json!({"conversationId":CHAT,"requestId":request});
+        assert!(ask("conversation.delete", target("delete")).await.ok);
+        for (method, params) in [
+            ("conversation.send", message("late")),
+            ("conversation.archive", target("archive")),
+            ("conversation.close", target("close")),
+            ("conversation.stop", json!({"conversationId":CHAT,"requestId":"stop","executionId":"turn"})),
+            ("conversation.setModel", json!({"conversationId":CHAT,"requestId":"model","model":"test"})),
+            ("conversation.setApprovalMode", json!({"conversationId":CHAT,"requestId":"mode","mode":"ask"})),
+        ] {
+            assert_eq!(
+                refusal(ask(method, params).await),
+                ("conversation_deleted".into(), Applied::No),
+                "{method}"
+            );
+        }
+        service.shutdown().await.unwrap();
+    }
+}

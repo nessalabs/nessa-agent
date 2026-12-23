@@ -39,6 +39,12 @@ test("a re-export through the adapter crate counts as the vendor crate", () => {
   )
 })
 
+test("nessa-sdk's root may name adapter crates, which it re-exports, and no vendor", () => {
+  const root = "crates/nessa-sdk/src/lib.rs"
+  assert.deepEqual(rules(root, "application-names-adapter-alias.rs"), [])
+  assert.deepEqual(rules(root, "domain-names-rusqlite.rs"), ["vendor"])
+})
+
 test("adapter paths, adapter crates and composition may name vendor crates", () => {
   for (const path of [
     "crates/nessa-x/src/infrastructure/store.rs",

@@ -699,7 +699,7 @@ async fn a_read_only_view_fetches_deferred_history_and_a_deleted_one_does_not() 
         .open_events(
             id.clone(),
             caller.clone(),
-            nessa_sdk::application::agent_execution::sessions::EventStart::Beginning,
+            nessa_sdk::sessions::EventStart::Beginning,
         )
         .await;
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
@@ -708,11 +708,7 @@ async fn a_read_only_view_fetches_deferred_history_and_a_deleted_one_does_not() 
         .read_at(id.clone(), caller.clone(), ReadOpening::LiveOnly)
         .await;
     let _ = service
-        .open_events(
-            id,
-            caller,
-            nessa_sdk::application::agent_execution::sessions::EventStart::Beginning,
-        )
+        .open_events(id, caller, nessa_sdk::sessions::EventStart::Beginning)
         .await;
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
 }
@@ -1758,11 +1754,9 @@ async fn spec_artstore_014_a_restored_gateway_starts_with_the_backups_artifacts(
     };
     use nessa_auth::domain::{AppNamespace, Owner};
     use nessa_sdk::{
-        application::agent_execution::{
-            permissions::ActionContext,
-            sessions::{ArtifactId, ArtifactName, ArtifactSource},
-        },
-        domain::common::value_objects::MediaType,
+        permissions::ActionContext,
+        sessions::{ArtifactId, ArtifactName, ArtifactSource},
+        values::MediaType,
     };
     let namespace = tempfile::tempdir().unwrap();
     let root = namespace.path();

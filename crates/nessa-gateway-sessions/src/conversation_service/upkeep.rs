@@ -1,10 +1,9 @@
 use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
-use nessa_contract_sessions::methods::{
-    ConversationArchive, ConversationDelete, ConversationRename, ConversationUnarchive,
-};
 use nessa_conversation::application::{ConversationError, ConversationService};
-use nessa_product_values::{Applied, Method};
+use nessa_conversation::refused_command::applied;
+use nessa_product_values::Applied;
+use nessa_gateway::product::method_list::ProductMethod;
 use nessa_session_view::domain::ConversationTitle;
 
 use super::told;
@@ -13,32 +12,11 @@ use crate::upkeep::{ChatUpkeep, Failed};
 
 pub struct ServiceUpkeep(pub ConversationService);
 
-fn failed(method: &'static str, error: &ConversationError, refused_before_writing: bool) -> Failed {
+fn failed(command: ProductMethod, error: &ConversationError) -> Failed {
     Failed {
-        code: told(method, error),
-        applied: if refused_before_writing {
-            Applied::No
-        } else {
-            Applied::Unknown
-        },
+        code: told(command.as_str(), error),
+        applied: applied(command, error),
     }
-}
-
-fn summary_unchanged(method: &'static str, error: ConversationError) -> Failed {
-    let before = matches!(
-        error,
-        ConversationError::InvalidInput | ConversationError::NotFound | ConversationError::Deleted
-    );
-    failed(method, &error, before)
-}
-
-fn not_deleted(error: ConversationError) -> Failed {
-    let method = ConversationDelete::NAME;
-    let before = matches!(
-        error,
-        ConversationError::NotFound | ConversationError::IdempotencyConflict
-    );
-    failed(method, &error, before)
 }
 
 #[async_trait]
@@ -47,29 +25,30 @@ impl ChatUpkeep for ServiceUpkeep {
         self.0
             .rename(chat.chat, chat.acting, title)
             .await
-            .map_err(|error| summary_unchanged(ConversationRename::NAME, error))
+            .map_err(|error| failed(ProductMethod::ConversationRename, &error))
     }
 
     async fn archive(&self, chat: Opened, archived: bool) -> Result<bool, Failed> {
-        let method = if archived {
-            ConversationArchive::NAME
+        let command = if archived {
+            ProductMethod::ConversationArchive
         } else {
-            ConversationUnarchive::NAME
+            ProductMethod::ConversationUnarchive
         };
         self.0
             .archive(chat.chat, chat.acting, archived)
             .await
-            .map_err(|error| summary_unchanged(method, error))
+            .map_err(|error| failed(command, &error))
     }
 
     async fn delete(&self, chat: Opened, artifacts: ChatArtifacts) -> Result<bool, Failed> {
-        chat.acting
-            .actor()
-            .map_err(|error| failed(ConversationDelete::NAME, &error, true))?;
+        chat.acting.actor().map_err(|error| Failed {
+            code: told(ProductMethod::ConversationDelete.as_str(), &error),
+            applied: Applied::No,
+        })?;
         self.0
             .delete_with(chat.chat, chat.acting, artifacts)
             .await
-            .map_err(not_deleted)
+            .map_err(|error| failed(ProductMethod::ConversationDelete, &error))
     }
 }
 
@@ -80,11 +59,19 @@ mod tests {
     #[test]
     fn spec_sessarea_003_late_bad_request() {
         assert_eq!(
-            not_deleted(ConversationError::InvalidInput).applied,
+            failed(
+                ProductMethod::ConversationDelete,
+                &ConversationError::InvalidInput
+            )
+            .applied,
             Applied::Unknown
         );
         assert_eq!(
-            not_deleted(ConversationError::NotFound).applied,
+            failed(
+                ProductMethod::ConversationDelete,
+                &ConversationError::NotFound
+            )
+            .applied,
             Applied::No
         );
     }

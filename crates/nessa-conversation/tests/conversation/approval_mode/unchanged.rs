@@ -113,11 +113,12 @@ async fn an_unchanged_preset_recovers_its_exact_request_without_retiring() {
         .await
         .unwrap();
     assert!(matches!(
-        service
-            .set_approval_mode(id.clone(), actor.clone(), ConversationApprovalMode::Full)
-            .await,
-        Err(ConversationError::RequestConflict)
-    ));
+           service
+               .set_approval_mode(id.clone(), actor.clone(), ConversationApprovalMode::Full)
+               .await,
+           Err(ConversationError::AfterItBegan(cause))
+    if matches!(*cause, ConversationError::RequestConflict)
+       ));
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
     assert_eq!(provider.close_calls.load(Ordering::SeqCst), 0);
     assert!(provider.mode_updates.lock().unwrap().is_empty());

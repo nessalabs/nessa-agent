@@ -8,7 +8,7 @@ use nessa_deployment::infrastructure::{MemoryLease, TermTasks};
 use nessa_deployment::{Epoch, RelayAddress, SlotId};
 use nessa_gateway::leader_relay::{relay_endpoint, stand_by, FileIdentity, RelayTiming, Serving};
 use nessa_github::domain::rfc3339;
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_sdk::session_storage::RecordStorage;
 use std::{
     path::Path,
     sync::Arc,
@@ -605,8 +605,7 @@ impl Leader {
     pub(crate) fn record_storage(
         &self,
         root: std::path::PathBuf,
-    ) -> Result<RecordStorage, nessa_sdk::application::agent_execution::sessions::StorageError>
-    {
+    ) -> Result<RecordStorage, nessa_sdk::sessions::StorageError> {
         let storage = match &self.records {
             Records::Local => RecordStorage::new(root)?,
             Records::Shared { pool, schemas, .. } => {
@@ -752,7 +751,7 @@ fn format_lease_end(end: &LeadershipEnd) -> Option<String> {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use nessa_sdk::application::agent_execution::sessions::SessionStorage;
+    use nessa_sdk::sessions::SessionStorage;
 
     #[tokio::test]
     async fn spec_devrun_002_a_job_of_the_leader_has_the_name_it_was_started_with() {

@@ -5,6 +5,7 @@ use super::{
     ConversationError, ConversationId, ConversationService, SubmissionMode, SubmissionReceipt,
     SubmitFailure, SubmittedMessage, Writer,
 };
+use crate::application::error_code;
 use crate::domain::ConversationRefusal;
 use crate::timer::clock;
 use nessa_agent_domain::agent_execution::executions::{
@@ -20,6 +21,7 @@ use nessa_agent_ports::agent_execution::commands::{
 };
 use nessa_agent_ports::agent_execution::executions::AdmissionNotice;
 use nessa_agent_ports::agent_execution::providers::ProviderSessionState;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_session_view::view::is_interaction_key;
 use nessa_telemetry::Run;
 use nessa_types::app_identity::ExtensionAppId;
@@ -182,8 +184,10 @@ impl ConversationService {
         mode: SubmissionMode,
         on_admission: Option<Arc<dyn AdmissionNotice>>,
     ) -> Result<SubmittedCommand, MutationFailure<ConversationError>> {
+        let steered =
+            matches!(mode, SubmissionMode::Steer).then(|| (id.clone(), execution_id.clone()));
         let service = self.clone();
-        nessa_telemetry::spawn(async move {
+        let submitted = nessa_telemetry::spawn(async move {
             let _threads = service.inner.thread_admission.clone().lock_owned().await;
             service
                 .submit_command_origin(
@@ -202,7 +206,31 @@ impl ConversationService {
                 .await
         })
         .await
-        .map_err(|error| MutationFailure::TaskFault(CreationTaskFault::from_join_error(error)))?
+        .map_err(|error| MutationFailure::TaskFault(CreationTaskFault::from_join_error(error)))?;
+        match (submitted, steered) {
+            (Err(MutationFailure::Target(error)), Some((id, execution)))
+                if error.sounds_early() =>
+            {
+                Err(MutationFailure::Target(
+                    if self.keeps_turn(&id, &execution).await {
+                        error.after_it_began()
+                    } else {
+                        error
+                    },
+                ))
+            }
+            (done, _) => done,
+        }
+    }
+
+    async fn keeps_turn(&self, id: &ConversationId, execution: &str) -> bool {
+        let Ok(execution) = ExecutionId::new(execution) else {
+            return false;
+        };
+        match self.has_submission(id, &execution).await {
+            Ok(kept) => kept,
+            Err(error) => error_code(&error) != ConversationErrorCode::ConversationStateUnreadable,
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -353,7 +381,18 @@ impl ConversationService {
                     _selection: guard,
                 }));
             }
-            coordinator.execute(binding, Arc::new(target)).await
+            let taken = target.delivery.clone();
+            coordinator
+                .execute(binding, Arc::new(target))
+                .await
+                .map_err(|failure| match failure {
+                    MutationFailure::Target(error)
+                        if taken.lock().map_or(true, |taken| taken.is_some()) =>
+                    {
+                        MutationFailure::Target(error.after_it_began())
+                    }
+                    failure => failure,
+                })
         })
         .await
         .map_err(|error| MutationFailure::TaskFault(CreationTaskFault::from_join_error(error)))??;
@@ -489,6 +528,12 @@ impl ConversationService {
             MutationCoordinator::new(storage)
                 .execute(binding, target)
                 .await
+                .map_err(|failure| match failure {
+                    MutationFailure::Target(error) => {
+                        MutationFailure::Target(error.after_it_began())
+                    }
+                    failure => failure,
+                })
         })
         .await
         .map_err(|error| MutationFailure::TaskFault(CreationTaskFault::from_join_error(error)))?

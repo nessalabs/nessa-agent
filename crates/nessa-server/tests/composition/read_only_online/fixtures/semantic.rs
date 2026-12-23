@@ -13,21 +13,17 @@ use crate::conversation_test_support::{
     DELETION_BUDGETS,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_contract_machines::shapes::AgentsListResult;
 use nessa_conversation_stores::infrastructure::LocalConversationStore;
 use nessa_projection::retained_view;
-use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
-use nessa_sdk::application::agent_execution::permissions::PermissionCaller;
-use nessa_sdk::application::agent_execution::sessions::{
-    SessionSnapshot, SessionStorage, SubmissionAcknowledgement,
-};
-use nessa_sdk::domain::agent_execution::executions::{
-    ExecutionOutcome, InvocationStage, MessageChunk,
-};
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::session_storage::{
+use nessa_contract_machines::shapes::AgentsListResult;
+use nessa_sdk::executions::ExecutionUpdate;
+use nessa_sdk::executions::{ExecutionOutcome, InvocationStage, MessageChunk};
+use nessa_sdk::permissions::PermissionCaller;
+use nessa_sdk::session_storage::{
     RecordStorage, RuntimeMessageCommitClock, TranscriptCheckpoint, TranscriptFold,
 };
+use nessa_sdk::sessions::SessionId;
+use nessa_sdk::sessions::{SessionSnapshot, SessionStorage, SubmissionAcknowledgement};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::ConversationView;
 use nessa_sync::replication::application::RecordSource;
