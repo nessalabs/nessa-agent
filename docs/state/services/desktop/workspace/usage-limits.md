@@ -116,8 +116,7 @@ stateDiagram-v2
     Closed --> Open: asked again when Settings opens / answered
 ```
 
-The gateway owns who may see usage and limits (`budget.manage`,
-`usage.read`); the window has no fact of its own about who is an admin.
+The gateway owns who may see usage and limits (`usage.manage`); the window has no fact of its own about who is an admin.
 The window asks the limits when it connects and again each time Settings
 opens, showing the last answer while it asks so the tab strip is settled
 before a person reaches Teams. That read is the one limits read of the window

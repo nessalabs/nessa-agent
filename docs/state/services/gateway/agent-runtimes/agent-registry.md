@@ -83,14 +83,14 @@ validated with models, prices and runtime rules in one publish
 Compiled agents (Claude, Codex, OpenCode, Kiro, Antigravity) are in every
 snapshot. Standard-acp agents come from the catalog's `agents.json`; each is
 listed only while this host's enablement (written by `agents.setEnabled`,
-Cedar `runtime.manage`, [contract C7](https://github.com/nessalabs/nessa-agent/issues/2109))
+Cedar `agents.manage`, [contract C7](https://github.com/nessalabs/nessa-agent/issues/2109))
 matches its current launch digest.
 
 ```mermaid card=lifecycle title="Registry in the catalog snapshot (owner: catalog service)"
 stateDiagram-v2
     [*] --> Live: start [baseline + override + enablements]
     Live --> Live: publish [merged snapshot valid] / new SnapshotId (add, retire, digest change)
-    Live --> Live: agents.setEnabled [Cedar runtime.manage permits] / audit, new SnapshotId
+    Live --> Live: agents.setEnabled [Cedar agents.manage permits] / audit, new SnapshotId
     Live --> Live: publish refused [entry invalid] / keep snapshot, audit
     class Live working
 ```

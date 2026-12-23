@@ -1,22 +1,19 @@
-const HOLDERS = ["work", "read"]
+const HOLDERS = ["work", "read", "manage"]
 
 export function heldPermissions({ permissions }, methods) {
-  for (const [permission, { holder, heldWith }] of Object.entries(permissions)) {
-    if (holder !== undefined && !HOLDERS.includes(holder))
+  for (const [permission, { holder }] of Object.entries(permissions))
+    if (!HOLDERS.includes(holder))
       throw new Error(`Permission ${permission} has the unknown holder ${holder}`)
-    if ((holder === undefined) === (heldWith === undefined))
-      throw new Error(`Permission ${permission} names exactly one of holder and heldWith`)
-  }
   const asked = asking(methods)
-  const [work, read] = HOLDERS.map((group) =>
+  const [work, read, manage] = HOLDERS.map((group) =>
     Object.keys(permissions).filter(
       (permission) => permissions[permission].holder === group,
     ),
   )
-  for (const permission of [...work, ...read])
+  for (const permission of [...work, ...read, ...manage])
     if (!asked.has(permission))
       throw new Error(`No product method asks for the permission ${permission}`)
-  return { work, read }
+  return { work, read, manage }
 }
 
 function asking(methods) {
@@ -46,7 +43,7 @@ export function pairedPermissions(names, methods) {
 
 const rustList = (list) => list.map((each) => JSON.stringify(each)).join(", ")
 
-export function permissionsRust({ work, read, gateway, phone, reader }) {
+export function permissionsRust({ work, read, manage, gateway, phone, reader }) {
   return `//! What a credential may be given, generated from
 //! \`protocol/product/names.json\`. Do not edit.
 
@@ -56,6 +53,9 @@ pub const WORK: [&str; ${work.length}] = [${rustList(work)}];
 
 /// What reading the gateway and what it keeps asks for.
 pub const READ: [&str; ${read.length}] = [${rustList(read)}];
+
+/// What administering the gateway asks for.
+pub const MANAGE: [&str; ${manage.length}] = [${rustList(manage)}];
 
 /// What seeing whether the gateway and its agents are well asks for.
 pub const GATEWAY_READER: [&str; ${gateway.length}] = [${rustList(gateway)}];
@@ -77,14 +77,26 @@ pub fn work_and(others: &[&'static str]) -> Vec<&'static str> {
 pub fn person_and(others: &[&'static str]) -> Vec<&'static str> {
     others.iter().copied().chain(WORK).chain(READ).collect()
 }
+
+/// \`others\` and every permission of [\`MANAGE\`].
+pub fn manage_and(others: &[&'static str]) -> Vec<&'static str> {
+    others.iter().copied().chain(MANAGE).collect()
+}
+
+/// Every permission of [\`WORK\`], [\`READ\`] and [\`MANAGE\`].
+pub fn owner() -> Vec<&'static str> {
+    person_and(&MANAGE)
+}
 `
 }
 
-export function permissionsTs({ work, read, gateway, phone, reader }) {
+export function permissionsTs({ work, read, manage, gateway, phone, reader }) {
   return `/** What a person's own work asks for, one permission for each thing and what is done to it. */
 export const workPermissions = ${JSON.stringify(work)} as const
 /** What reading the gateway and what it keeps asks for. */
 export const readPermissions = ${JSON.stringify(read)} as const
+/** What administering the gateway asks for. */
+export const managePermissions = ${JSON.stringify(manage)} as const
 /** What seeing whether the gateway and its agents are well asks for. */
 export const gatewayReaderPermissions = ${JSON.stringify(gateway)} as const
 /** What an owner's phone is given, in the order the gateway issues it. */

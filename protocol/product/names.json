@@ -80,29 +80,54 @@
       "area": "people",
       "client": "organization"
     },
-    "shares": { "one": "share", "many": "shares", "area": "people", "client": "sharing" },
+    "shares": {
+      "one": "share",
+      "many": "shares",
+      "area": "people",
+      "client": "sharing"
+    },
     "shareOffers": {
       "one": "shareOffer",
       "many": "shareOffers",
       "area": "people",
       "client": "sharing"
     },
-    "grants": { "one": "grant", "many": "grants", "area": "people", "client": "sharing" },
+    "grants": {
+      "one": "grant",
+      "many": "grants",
+      "area": "people",
+      "client": "sharing"
+    },
     "folderGrants": {
       "one": "folderGrant",
       "many": "folderGrants",
       "area": "people",
       "client": "sharing"
     },
-    "guests": { "one": "guest", "many": "guests", "area": "people", "client": "sharing" },
+    "guests": {
+      "one": "guest",
+      "many": "guests",
+      "area": "people",
+      "client": "sharing"
+    },
     "machines": {
       "one": "machine",
       "many": "machines",
       "area": "machines",
       "client": "machines"
     },
-    "boxes": { "one": "box", "many": "boxes", "area": "machines", "client": "machines" },
-    "boat": { "one": "boat", "many": "boat", "area": "machines", "client": "machines" },
+    "boxes": {
+      "one": "box",
+      "many": "boxes",
+      "area": "machines",
+      "client": "machines"
+    },
+    "boat": {
+      "one": "boat",
+      "many": "boat",
+      "area": "machines",
+      "client": "machines"
+    },
     "agent37": {
       "one": "agent37",
       "many": "agent37",
@@ -193,21 +218,36 @@
       "client": "account",
       "permission": "usage"
     },
-    "usage": { "one": "usage", "many": "usage", "area": "machines", "client": "account" },
+    "usage": {
+      "one": "usage",
+      "many": "usage",
+      "area": "machines",
+      "client": "account"
+    },
     "modelKeys": {
       "one": "modelKey",
       "many": "modelKeys",
       "area": "machines",
       "client": "account"
     },
-    "vault": { "one": "vault", "many": "vault", "area": "machines", "client": "account" },
+    "vault": {
+      "one": "vault",
+      "many": "vault",
+      "area": "machines",
+      "client": "account"
+    },
     "sessions": {
       "one": "session",
       "many": "sessions",
       "area": "sessions",
       "client": "sessions"
     },
-    "turns": { "one": "turn", "many": "turns", "area": "sessions", "client": "sessions" },
+    "turns": {
+      "one": "turn",
+      "many": "turns",
+      "area": "sessions",
+      "client": "sessions"
+    },
     "reviews": {
       "one": "review",
       "many": "reviews",
@@ -258,7 +298,12 @@
       "area": "sessions",
       "client": "projects"
     },
-    "voice": { "one": "voice", "many": "voice", "area": "sessions", "client": "voice" },
+    "voice": {
+      "one": "voice",
+      "many": "voice",
+      "area": "sessions",
+      "client": "voice"
+    },
     "artifacts": {
       "one": "artifact",
       "many": "artifacts",
@@ -272,14 +317,24 @@
       "client": "artifacts",
       "permission": "artifacts"
     },
-    "issues": { "one": "issue", "many": "issues", "area": "work", "client": "issues" },
+    "issues": {
+      "one": "issue",
+      "many": "issues",
+      "area": "work",
+      "client": "issues"
+    },
     "issueProviders": {
       "one": "provider",
       "many": "providers",
       "area": "work",
       "client": "issues"
     },
-    "github": { "one": "github", "many": "github", "area": "work", "client": "issues" },
+    "github": {
+      "one": "github",
+      "many": "github",
+      "area": "work",
+      "client": "issues"
+    },
     "plugins": {
       "one": "plugin",
       "many": "plugins",
@@ -304,23 +359,48 @@
       "area": "work",
       "client": "records"
     },
-    "cloud": { "one": "cloud", "many": "cloud", "area": "cloud", "client": "cloud" },
+    "cloud": {
+      "one": "cloud",
+      "many": "cloud",
+      "area": "cloud",
+      "client": "cloud"
+    },
     "webhooks": {
       "one": "webhook",
       "many": "webhooks",
       "area": "cloud",
       "client": "cloud"
     },
-    "docs": { "one": "doc", "many": "docs", "area": "cloud", "client": "cloud" },
-    "pages": { "one": "page", "many": "pages", "area": "cloud", "client": "cloud" },
-    "copies": { "one": "copy", "many": "copies", "area": "cloud", "client": "cloud" },
+    "docs": {
+      "one": "doc",
+      "many": "docs",
+      "area": "cloud",
+      "client": "cloud"
+    },
+    "pages": {
+      "one": "page",
+      "many": "pages",
+      "area": "cloud",
+      "client": "cloud"
+    },
+    "copies": {
+      "one": "copy",
+      "many": "copies",
+      "area": "cloud",
+      "client": "cloud"
+    },
     "accountKey": {
       "one": "accountKey",
       "many": "accountKey",
       "area": "cloud",
       "client": "cloud"
     },
-    "window": { "one": "window", "many": "window", "area": "desk", "client": "window" },
+    "window": {
+      "one": "window",
+      "many": "window",
+      "area": "desk",
+      "client": "window"
+    },
     "terminals": {
       "one": "terminal",
       "many": "terminals",
@@ -3708,28 +3788,82 @@
   },
   "mergedMethods": {},
   "events": {
-    "session.challenge": { "name": "connection.challenged", "area": "desk" },
-    "session.terminated": { "name": "connection.ended", "area": "desk" },
-    "conversation.view": { "name": "sessions.viewChanged", "area": "sessions" },
-    "conversation.listed": { "name": "sessions.listChanged", "area": "sessions" },
-    "conversation.events": { "name": "sessions.changed", "area": "sessions" },
+    "session.challenge": {
+      "name": "connection.challenged",
+      "area": "desk"
+    },
+    "session.terminated": {
+      "name": "connection.ended",
+      "area": "desk"
+    },
+    "conversation.view": {
+      "name": "sessions.viewChanged",
+      "area": "sessions"
+    },
+    "conversation.listed": {
+      "name": "sessions.listChanged",
+      "area": "sessions"
+    },
+    "conversation.events": {
+      "name": "sessions.changed",
+      "area": "sessions"
+    },
     "conversation.subscriptionEnded": {
       "name": "sessions.followEnded",
       "area": "sessions"
     },
-    "follows.changed": { "name": "follows.changed", "area": "desk" },
-    "follows.ended": { "name": "follows.ended", "area": "desk" },
-    "permission.reviewWaiting": { "name": "reviews.waitingChanged", "area": "sessions" },
-    "pairing.waiting": { "name": "pairings.waitingChanged", "area": "machines" },
-    "workspace.command": { "name": "window.asked", "area": "desk" },
-    "artifact.changed": { "name": "artifacts.changed", "area": "work" },
-    "terminal.output": { "name": "terminals.outputAdded", "area": "desk" },
-    "browser.agent": { "name": "window.agentTabsChanged", "area": "desk" },
-    "terminal.listed": { "name": "terminals.listChanged", "area": "desk" },
-    "rule.changed": { "name": "projects.ruleChanged", "area": "sessions" },
-    "doc.changed": { "name": "docs.changed", "area": "cloud" },
-    "doc.presence": { "name": "docs.presenceChanged", "area": "cloud" },
-    "doc.ended": { "name": "docs.followEnded", "area": "cloud" }
+    "follows.changed": {
+      "name": "follows.changed",
+      "area": "desk"
+    },
+    "follows.ended": {
+      "name": "follows.ended",
+      "area": "desk"
+    },
+    "permission.reviewWaiting": {
+      "name": "reviews.waitingChanged",
+      "area": "sessions"
+    },
+    "pairing.waiting": {
+      "name": "pairings.waitingChanged",
+      "area": "machines"
+    },
+    "workspace.command": {
+      "name": "window.asked",
+      "area": "desk"
+    },
+    "artifact.changed": {
+      "name": "artifacts.changed",
+      "area": "work"
+    },
+    "terminal.output": {
+      "name": "terminals.outputAdded",
+      "area": "desk"
+    },
+    "browser.agent": {
+      "name": "window.agentTabsChanged",
+      "area": "desk"
+    },
+    "terminal.listed": {
+      "name": "terminals.listChanged",
+      "area": "desk"
+    },
+    "rule.changed": {
+      "name": "projects.ruleChanged",
+      "area": "sessions"
+    },
+    "doc.changed": {
+      "name": "docs.changed",
+      "area": "cloud"
+    },
+    "doc.presence": {
+      "name": "docs.presenceChanged",
+      "area": "cloud"
+    },
+    "doc.ended": {
+      "name": "docs.followEnded",
+      "area": "cloud"
+    }
   },
   "undeclaredEvents": {},
   "moving": {
@@ -3745,19 +3879,21 @@
     "accountKey.removeDevice": "The cloud area gets one noun, devices.",
     "accountKey.signOutDevice": "The cloud area gets one noun, devices."
   },
-  "connection": { "/session": "/connection" },
+  "connection": {
+    "/session": "/connection"
+  },
   "permissions": {
     "account.manage": {
       "means": "Administer model keys and the vault.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "accountKey.change": {
       "means": "Approve, replace and set up the account key.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "accountKey.read": {
       "means": "Read the account key.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "agents.change": {
       "means": "Change the coding agents and their accounts.",
@@ -3765,32 +3901,59 @@
     },
     "agents.manage": {
       "means": "Administer the coding agents and their accounts.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "agents.read": {
       "means": "Read the coding agents and their accounts.",
       "holder": "read"
     },
-    "artifacts.change": { "means": "Change artifacts and folders.", "holder": "work" },
-    "artifacts.read": { "means": "Read artifacts and folders.", "holder": "read" },
+    "artifacts.change": {
+      "means": "Change artifacts and folders.",
+      "holder": "work"
+    },
+    "artifacts.read": {
+      "means": "Read artifacts and folders.",
+      "holder": "read"
+    },
     "cloud.manage": {
       "means": "Administer the Nessa Cloud connection and its webhooks.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
-    "copies.change": { "means": "Change cloud copies.", "heldWith": "credential.manage" },
-    "copies.read": { "means": "Read cloud copies.", "heldWith": "credential.manage" },
     "compute.manage": {
       "means": "Administer rented machines.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
-    "docs.change": { "means": "Change docs people edit together.", "holder": "work" },
-    "docs.read": { "means": "Read docs people edit together.", "holder": "read" },
-    "issues.change": { "means": "Change issues.", "holder": "work" },
-    "issues.manage": { "means": "Administer issues.", "heldWith": "credential.manage" },
-    "issues.read": { "means": "Read issues.", "holder": "work" },
+    "copies.change": {
+      "means": "Change cloud copies.",
+      "holder": "manage"
+    },
+    "copies.read": {
+      "means": "Read cloud copies.",
+      "holder": "manage"
+    },
+    "docs.change": {
+      "means": "Change docs people edit together.",
+      "holder": "work"
+    },
+    "docs.read": {
+      "means": "Read docs people edit together.",
+      "holder": "read"
+    },
+    "issues.change": {
+      "means": "Change issues.",
+      "holder": "work"
+    },
+    "issues.manage": {
+      "means": "Administer issues.",
+      "holder": "manage"
+    },
+    "issues.read": {
+      "means": "Read issues.",
+      "holder": "work"
+    },
     "machines.manage": {
       "means": "Administer the gateway, computers, cloud boxes, phones and other gateways.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "machines.read": {
       "means": "Read the gateway, computers, cloud boxes, phones and other gateways.",
@@ -3802,7 +3965,7 @@
     },
     "organization.manage": {
       "means": "Administer the organization and who is in it.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "organization.read": {
       "means": "Read the organization and who is in it.",
@@ -3814,12 +3977,15 @@
     },
     "pages.publish": {
       "means": "Make, publish, copy and delete pages.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
-    "pages.read": { "means": "Read published pages.", "heldWith": "credential.manage" },
+    "pages.read": {
+      "means": "Read published pages.",
+      "holder": "manage"
+    },
     "pages.share": {
       "means": "Decide who can open a page.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "plugins.change": {
       "means": "Use the MCP apps a session shows: call their tools, send their messages.",
@@ -3827,44 +3993,71 @@
     },
     "plugins.manage": {
       "means": "Administer installed plugins and MCP servers.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "plugins.read": {
       "means": "Read the bytes of a plugin being moved.",
       "holder": "read"
     },
-    "projects.change": { "means": "Change projects.", "holder": "work" },
-    "projects.read": { "means": "Read projects.", "holder": "work" },
-    "records.change": { "means": "Change the plugin's own records.", "holder": "work" },
-    "records.read": { "means": "Read the plugin's own records.", "holder": "read" },
-    "sessions.change": { "means": "Change sessions.", "holder": "work" },
+    "projects.change": {
+      "means": "Change projects.",
+      "holder": "work"
+    },
+    "projects.read": {
+      "means": "Read projects.",
+      "holder": "work"
+    },
+    "records.change": {
+      "means": "Change the plugin's own records.",
+      "holder": "work"
+    },
+    "records.read": {
+      "means": "Read the plugin's own records.",
+      "holder": "read"
+    },
+    "sessions.change": {
+      "means": "Change sessions.",
+      "holder": "work"
+    },
     "sessions.history": {
       "means": "Read the stored records, transcripts, catalog and attachments of a session.",
       "holder": "read"
     },
     "sessions.manage": {
       "means": "Administer sessions.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
-    "sessions.read": { "means": "Read sessions.", "holder": "work" },
-    "sharing.change": { "means": "Change shares, offers and guests.", "holder": "work" },
+    "sessions.read": {
+      "means": "Read sessions.",
+      "holder": "work"
+    },
+    "sharing.change": {
+      "means": "Change shares, offers and guests.",
+      "holder": "work"
+    },
     "sharing.manage": {
       "means": "Administer shares, offers and guests.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
-    "sharing.read": { "means": "Read shares, offers and guests.", "holder": "work" },
+    "sharing.read": {
+      "means": "Read shares, offers and guests.",
+      "holder": "work"
+    },
     "terminals.manage": {
       "means": "Administer terminals.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "usage.manage": {
       "means": "Administer usage and cost limits.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
-    "voice.change": { "means": "Start, keep and end a voice call.", "holder": "work" },
+    "voice.change": {
+      "means": "Start, keep and end a voice call.",
+      "holder": "work"
+    },
     "voice.manage": {
       "means": "Administer voice calls.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
     "voice.read": {
       "means": "Read what a voice call about a decision asks for.",
@@ -3876,11 +4069,13 @@
     },
     "window.manage": {
       "means": "Administer the desktop window.",
-      "heldWith": "credential.manage"
+      "holder": "manage"
     },
-    "window.read": { "means": "Read the desktop window.", "holder": "work" }
+    "window.read": {
+      "means": "Read the desktop window.",
+      "holder": "work"
+    }
   },
-  "narrowed": {},
   "policyChecks": {
     "appCredential.call": "plugins.call",
     "appCredential.enter": "plugins.enter",
@@ -3917,11 +4112,38 @@
   "pairedReader": ["sessions.history", "artifacts.read"],
   "gatewayReader": ["machines.read", "agents.read"],
   "secondChecks": {
-    "guest_bridge_route.rs": { "owner.surface": "window.own" },
-    "second_right.rs": { "owner.surface": "window.own" },
-    "webhook_reset.rs": { "sessions.history": "sessions.history" },
-    "page_builds.rs": { "artifacts.change": "artifacts.change" },
-    "nessa_cloud_hooks.rs": { "sessions.change": "sessions.change" }
+    "guest_bridge_route.rs": {
+      "owner.surface": "window.own"
+    },
+    "second_right.rs": {
+      "owner.surface": "window.own"
+    },
+    "webhook_reset.rs": {
+      "sessions.history": "sessions.history"
+    },
+    "page_builds.rs": {
+      "artifacts.change": "artifacts.change"
+    },
+    "nessa_cloud_hooks.rs": {
+      "sessions.change": "sessions.change"
+    }
+  },
+  "namedAgain": {
+    "crates/nessa-auth/src/adapters/cedar/policies.cedar#app_credential.issue": [
+      "apps.issueCredential"
+    ],
+    "crates/nessa-auth/src/adapters/local/registry.rs": ["credential.issue"],
+    "crates/nessa-auth/src/application/pairing/admission.rs": ["pairing.create"],
+    "crates/nessa-conversation-stores/src/infrastructure/usage_limit_policy/cedar/policies.cedar": [
+      "conversation.setUsageLimitAutoContinue"
+    ],
+    "crates/nessa-gateway/src/nessa_cloud/publish/agent.rs": ["page.publish"],
+    "crates/nessa-gateway/src/product/account_key.rs": ["accountKey.approve"],
+    "crates/nessa-gateway/src/product/nessa_cloud.rs": ["accountKey.approve"],
+    "crates/nessa-gateway/src/product/webhook_reset.rs": [
+      "conversation.webhook.reset",
+      "conversation.webhook.cursor"
+    ]
   },
   "paired": {
     "permission": "sessions.history",
@@ -3961,7 +4183,11 @@
     "CopiesReadParams.version": "The version to read.",
     "AccountKeyAcceptReplacedParams.version": "The key the person saw and accepts."
   },
-  "rightGroups": { "chats": "sessions", "workspace": "window", "devices": "machines" },
+  "rightGroups": {
+    "chats": "sessions",
+    "workspace": "window",
+    "devices": "machines"
+  },
   "types": {
     "EnterpriseStatusResult": "EnterpriseGetResult",
     "OrgDirectoryListing": "OrganizationDirectoryListing",
@@ -4633,61 +4859,165 @@
     "TabOpenResult": "WindowOpenTabResult"
   },
   "fields": {
-    "ComputeAccounts": { "accounts": "items" },
-    "ComputeOffers": { "offers": "items" },
-    "ComputePrices": { "prices": "items" },
-    "ComputeGroups": { "groups": "items" },
-    "ComputeAddresses": { "addresses": "items" },
-    "ComputeMachine": { "endsAt": "endsAtSeconds" },
-    "ComputeGroupSummary": { "endsAt": "endsAtSeconds" },
-    "OrgPolicySetParams": { "revision": "ifRevision" },
-    "EnterpriseInvitesResult": { "invites": "items" },
-    "EnterprisePrepareAdminResult": { "expectedRevision": "revision" },
-    "EnterpriseInviteParams": { "expectedRevision": "ifRevision" },
-    "EnterpriseWithdrawInviteParams": { "expectedRevision": "ifRevision" },
-    "EnterpriseRemoveOrgParams": { "expectedRevision": "ifRevision" },
-    "EnterpriseSetPolicyParams": { "expectedRevision": "ifRevision" },
-    "EnterpriseSetIdentityParams": { "expectedRevision": "ifRevision" },
-    "EnterpriseAdminsSetParams": { "expectedRevision": "ifRevision" },
-    "EnterprisePersonRenameParams": { "expectedRevision": "ifRevision" },
-    "EnterprisePersonStandingParams": { "expectedRevision": "ifRevision" },
-    "EnterprisePeopleResult": { "people": "items", "after": "next" },
-    "ShareGrantParams": { "expectedRevision": "ifRevision" },
-    "ShareRevokeParams": { "expectedRevision": "ifRevision" },
-    "ShareListResult": { "shares": "items" },
-    "ShareReceivedParams": { "cursor": "after" },
-    "ShareReceivedResult": { "shares": "items" },
-    "ShareChatsParams": { "channelId": "projectId" },
-    "ShareChatsResult": { "chats": "items" },
-    "SessionChallenge": { "expiresAt": "expiresAtSeconds" },
-    "ProductSessionReady": { "expiresAt": "expiresAtSeconds" },
+    "ComputeAccounts": {
+      "accounts": "items"
+    },
+    "ComputeOffers": {
+      "offers": "items"
+    },
+    "ComputePrices": {
+      "prices": "items"
+    },
+    "ComputeGroups": {
+      "groups": "items"
+    },
+    "ComputeAddresses": {
+      "addresses": "items"
+    },
+    "ComputeMachine": {
+      "endsAt": "endsAtSeconds"
+    },
+    "ComputeGroupSummary": {
+      "endsAt": "endsAtSeconds"
+    },
+    "OrgPolicySetParams": {
+      "revision": "ifRevision"
+    },
+    "EnterpriseInvitesResult": {
+      "invites": "items"
+    },
+    "EnterprisePrepareAdminResult": {
+      "expectedRevision": "revision"
+    },
+    "EnterpriseInviteParams": {
+      "expectedRevision": "ifRevision"
+    },
+    "EnterpriseWithdrawInviteParams": {
+      "expectedRevision": "ifRevision"
+    },
+    "EnterpriseRemoveOrgParams": {
+      "expectedRevision": "ifRevision"
+    },
+    "EnterpriseSetPolicyParams": {
+      "expectedRevision": "ifRevision"
+    },
+    "EnterpriseSetIdentityParams": {
+      "expectedRevision": "ifRevision"
+    },
+    "EnterpriseAdminsSetParams": {
+      "expectedRevision": "ifRevision"
+    },
+    "EnterprisePersonRenameParams": {
+      "expectedRevision": "ifRevision"
+    },
+    "EnterprisePersonStandingParams": {
+      "expectedRevision": "ifRevision"
+    },
+    "EnterprisePeopleResult": {
+      "people": "items",
+      "after": "next"
+    },
+    "ShareGrantParams": {
+      "expectedRevision": "ifRevision"
+    },
+    "ShareRevokeParams": {
+      "expectedRevision": "ifRevision"
+    },
+    "ShareListResult": {
+      "shares": "items"
+    },
+    "ShareReceivedParams": {
+      "cursor": "after"
+    },
+    "ShareReceivedResult": {
+      "shares": "items"
+    },
+    "ShareChatsParams": {
+      "channelId": "projectId"
+    },
+    "ShareChatsResult": {
+      "chats": "items"
+    },
+    "SessionChallenge": {
+      "expiresAt": "expiresAtSeconds"
+    },
+    "ProductSessionReady": {
+      "expiresAt": "expiresAtSeconds"
+    },
     "ProductCredentialMetadata": {
       "issuedAt": "issuedAtSeconds",
       "expiresAt": "expiresAtSeconds",
       "revokedAt": "revokedAtSeconds"
     },
-    "CredentialIssueParams": { "expiresAt": "expiresAtSeconds" },
-    "CredentialListResult": { "credentials": "items" },
-    "GroupListResult": { "groups": "items" },
-    "GroupView": { "id": "groupId" },
-    "GroupMembersResult": { "members": "items" },
-    "GroupCreateParams": { "revision": "ifRevision" },
-    "GroupRenameParams": { "revision": "ifRevision" },
-    "PersonRenameParams": { "revision": "ifRevision" },
-    "PersonInvite": { "invitedAt": "invitedAtSeconds", "expiresAt": "expiresAtSeconds" },
-    "PersonInvitesResult": { "invites": "items" },
-    "GroupMoveParams": { "revision": "ifRevision" },
-    "GroupDeleteParams": { "revision": "ifRevision" },
-    "GroupMemberParams": { "revision": "ifRevision" },
-    "ImageAttachment": { "mimeType": "mediaType" },
-    "UploadedFileAttachment": { "mimeType": "mediaType" },
-    "AttachmentBeginParams": { "conversationId": "sessionId", "mimeType": "mediaType" },
-    "ArtifactReadParams": { "conversationId": "sessionId", "mimeType": "mediaType" },
-    "ArtifactSource": { "app": "plugin" },
-    "ArtifactActor": { "executionId": "turnId" },
-    "ArtifactGetParams": { "conversationId": "sessionId" },
-    "ArtifactGetResult": { "change": "revision" },
-    "ArtifactLibraryCursor": { "at": "atMs" },
+    "CredentialIssueParams": {
+      "expiresAt": "expiresAtSeconds"
+    },
+    "CredentialListResult": {
+      "credentials": "items"
+    },
+    "GroupListResult": {
+      "groups": "items"
+    },
+    "GroupView": {
+      "id": "groupId"
+    },
+    "GroupMembersResult": {
+      "members": "items"
+    },
+    "GroupCreateParams": {
+      "revision": "ifRevision"
+    },
+    "GroupRenameParams": {
+      "revision": "ifRevision"
+    },
+    "PersonRenameParams": {
+      "revision": "ifRevision"
+    },
+    "PersonInvite": {
+      "invitedAt": "invitedAtSeconds",
+      "expiresAt": "expiresAtSeconds"
+    },
+    "PersonInvitesResult": {
+      "invites": "items"
+    },
+    "GroupMoveParams": {
+      "revision": "ifRevision"
+    },
+    "GroupDeleteParams": {
+      "revision": "ifRevision"
+    },
+    "GroupMemberParams": {
+      "revision": "ifRevision"
+    },
+    "ImageAttachment": {
+      "mimeType": "mediaType"
+    },
+    "UploadedFileAttachment": {
+      "mimeType": "mediaType"
+    },
+    "AttachmentBeginParams": {
+      "conversationId": "sessionId",
+      "mimeType": "mediaType"
+    },
+    "ArtifactReadParams": {
+      "conversationId": "sessionId",
+      "mimeType": "mediaType"
+    },
+    "ArtifactSource": {
+      "app": "plugin"
+    },
+    "ArtifactActor": {
+      "executionId": "turnId"
+    },
+    "ArtifactGetParams": {
+      "conversationId": "sessionId"
+    },
+    "ArtifactGetResult": {
+      "change": "revision"
+    },
+    "ArtifactLibraryCursor": {
+      "at": "atMs"
+    },
     "ArtifactLibraryParams": {
       "cursor": "after",
       "channelId": "projectId",
@@ -4704,45 +5034,125 @@
       "openedAt": "openedAtMs",
       "recentAt": "recentAtMs"
     },
-    "ArtifactLibraryResult": { "rows": "items", "apps": "plugins" },
-    "ArtifactOpenedParams": { "conversationId": "sessionId" },
-    "ArtifactVersionsParams": { "conversationId": "sessionId" },
-    "ArtifactVersionsResult": { "versions": "items", "change": "revision" },
-    "ArtifactReviseParams": { "conversationId": "sessionId", "baseVersion": "ifVersion" },
-    "ArtifactWriteResult": { "change": "revision" },
-    "ArtifactSaveResult": { "conversationId": "sessionId" },
-    "ArtifactCommentReply": { "createdAt": "createdAtMs" },
-    "ArtifactComment": { "createdAt": "createdAtMs" },
-    "ArtifactCommentsParams": { "conversationId": "sessionId", "cursor": "after" },
-    "ArtifactCommentsResult": { "comments": "items", "change": "revision" },
-    "ArtifactRepliesParams": { "conversationId": "sessionId", "before": "after" },
+    "ArtifactLibraryResult": {
+      "rows": "items",
+      "apps": "plugins"
+    },
+    "ArtifactOpenedParams": {
+      "conversationId": "sessionId"
+    },
+    "ArtifactVersionsParams": {
+      "conversationId": "sessionId"
+    },
+    "ArtifactVersionsResult": {
+      "versions": "items",
+      "change": "revision"
+    },
+    "ArtifactReviseParams": {
+      "conversationId": "sessionId",
+      "baseVersion": "ifVersion"
+    },
+    "ArtifactWriteResult": {
+      "change": "revision"
+    },
+    "ArtifactSaveResult": {
+      "conversationId": "sessionId"
+    },
+    "ArtifactCommentReply": {
+      "createdAt": "createdAtMs"
+    },
+    "ArtifactComment": {
+      "createdAt": "createdAtMs"
+    },
+    "ArtifactCommentsParams": {
+      "conversationId": "sessionId",
+      "cursor": "after"
+    },
+    "ArtifactCommentsResult": {
+      "comments": "items",
+      "change": "revision"
+    },
+    "ArtifactRepliesParams": {
+      "conversationId": "sessionId",
+      "before": "after"
+    },
     "ArtifactRepliesResult": {
       "replies": "items",
       "earlier": "next",
       "change": "revision"
     },
-    "ArtifactCommentParams": { "conversationId": "sessionId" },
-    "ArtifactReplyParams": { "conversationId": "sessionId" },
-    "ArtifactResolveParams": { "conversationId": "sessionId" },
-    "ArtifactCommentResult": { "change": "revision" },
-    "ArtifactChanged": { "conversationId": "sessionId", "change": "revision" },
-    "ChangesReadParams": { "conversationId": "sessionId" },
-    "ChangesReadResult": { "files": "items" },
-    "ChangesFileParams": { "conversationId": "sessionId" },
-    "ChangesGuideReadParams": { "conversationId": "sessionId" },
-    "ChangesGuideSetParams": { "conversationId": "sessionId", "version": "ifVersion" },
-    "AttachmentBeginResult": { "mimeType": "mediaType" },
-    "AttachmentWriteResult": { "mimeType": "mediaType" },
-    "ConversationMessage": { "executionId": "turnId", "app": "mcpApp" },
-    "ConversationPending": { "executionId": "turnId", "app": "mcpApp" },
-    "ConversationAgentSource": { "conversationId": "sessionId", "executionId": "turnId" },
-    "ConversationMessageApp": { "executionId": "turnId" },
-    "ConversationPermission": { "review": "reviewId", "executionId": "turnId" },
-    "ConversationReviewEntry": { "review": "reviewId" },
-    "ConversationQuestionEntry": { "question": "questionSetId" },
-    "ConversationTool": { "executionId": "turnId" },
-    "ConversationSetup": { "executionId": "turnId" },
-    "ConversationView": { "conversationId": "sessionId" },
+    "ArtifactCommentParams": {
+      "conversationId": "sessionId"
+    },
+    "ArtifactReplyParams": {
+      "conversationId": "sessionId"
+    },
+    "ArtifactResolveParams": {
+      "conversationId": "sessionId"
+    },
+    "ArtifactCommentResult": {
+      "change": "revision"
+    },
+    "ArtifactChanged": {
+      "conversationId": "sessionId",
+      "change": "revision"
+    },
+    "ChangesReadParams": {
+      "conversationId": "sessionId"
+    },
+    "ChangesReadResult": {
+      "files": "items"
+    },
+    "ChangesFileParams": {
+      "conversationId": "sessionId"
+    },
+    "ChangesGuideReadParams": {
+      "conversationId": "sessionId"
+    },
+    "ChangesGuideSetParams": {
+      "conversationId": "sessionId",
+      "version": "ifVersion"
+    },
+    "AttachmentBeginResult": {
+      "mimeType": "mediaType"
+    },
+    "AttachmentWriteResult": {
+      "mimeType": "mediaType"
+    },
+    "ConversationMessage": {
+      "executionId": "turnId",
+      "app": "mcpApp"
+    },
+    "ConversationPending": {
+      "executionId": "turnId",
+      "app": "mcpApp"
+    },
+    "ConversationAgentSource": {
+      "conversationId": "sessionId",
+      "executionId": "turnId"
+    },
+    "ConversationMessageApp": {
+      "executionId": "turnId"
+    },
+    "ConversationPermission": {
+      "review": "reviewId",
+      "executionId": "turnId"
+    },
+    "ConversationReviewEntry": {
+      "review": "reviewId"
+    },
+    "ConversationQuestionEntry": {
+      "question": "questionSetId"
+    },
+    "ConversationTool": {
+      "executionId": "turnId"
+    },
+    "ConversationSetup": {
+      "executionId": "turnId"
+    },
+    "ConversationView": {
+      "conversationId": "sessionId"
+    },
     "ConversationArtifact": {
       "recordedAt": "recordedAtMs",
       "executionId": "turnId",
@@ -4752,58 +5162,136 @@
       "conversationId": "sessionId",
       "channelId": "projectId"
     },
-    "ConversationCreateResult": { "conversationId": "sessionId" },
-    "ConversationWhoamiParams": { "conversationId": "sessionId" },
+    "ConversationCreateResult": {
+      "conversationId": "sessionId"
+    },
+    "ConversationWhoamiParams": {
+      "conversationId": "sessionId"
+    },
     "SessionIdentity": {
       "conversationId": "sessionId",
       "rootConversationId": "rootSessionId",
       "parentConversationId": "parentSessionId",
       "activeExecutionId": "activeTurnId"
     },
-    "SessionChild": { "conversationId": "sessionId" },
-    "ConversationReadTranscriptParams": { "conversationId": "sessionId" },
-    "ConversationSearchTranscriptParams": { "conversationId": "sessionId" },
-    "ConversationReadAttachmentParams": { "conversationId": "sessionId" },
-    "TranscriptAttachment": { "mimeType": "mediaType" },
-    "TranscriptTurn": { "executionId": "turnId" },
+    "SessionChild": {
+      "conversationId": "sessionId"
+    },
+    "ConversationReadTranscriptParams": {
+      "conversationId": "sessionId"
+    },
+    "ConversationSearchTranscriptParams": {
+      "conversationId": "sessionId"
+    },
+    "ConversationReadAttachmentParams": {
+      "conversationId": "sessionId"
+    },
+    "TranscriptAttachment": {
+      "mimeType": "mediaType"
+    },
+    "TranscriptTurn": {
+      "executionId": "turnId"
+    },
     "TranscriptPage": {
       "conversationId": "sessionId",
       "rootConversationId": "rootSessionId",
       "parentConversationId": "parentSessionId",
       "turns": "items"
     },
-    "TranscriptAttachmentRange": { "mimeType": "mediaType" },
-    "ConversationPeekResult": { "conversationId": "sessionId", "executionId": "turnId" },
-    "ConversationPoint": { "executionId": "turnId" },
-    "ConversationReadEarlierParams": { "conversationId": "sessionId" },
-    "ConversationEarlier": { "conversationId": "sessionId" },
-    "ConversationReadParams": { "conversationId": "sessionId" },
-    "OwnerAskRuleRef": { "rev": "revision" },
-    "DecisionExplainParams": { "conversationId": "sessionId" },
-    "DecisionLogParams": { "cursor": "after" },
-    "DecisionLogRow": { "conversationId": "sessionId" },
-    "DecisionLogResult": { "rows": "items", "cursor": "next" },
-    "DecisionRecentRow": { "conversationId": "sessionId" },
-    "ProjectRuleHistoryEntry": { "rev": "revision" },
-    "ProjectRuleRecord": { "id": "ruleId", "rev": "revision" },
-    "ProjectRuleProposal": { "id": "proposalId", "baseRev": "baseRevision" },
-    "ProjectRulesResult": { "rules": "items" },
-    "RuleChangeParams": { "baseRev": "ifRevision" },
-    "DecisionHelperSettingsState": { "rev": "revision" },
-    "DecisionSetHelperParams": { "baseRev": "ifRevision" },
-    "DecisionHelperNote": { "id": "noteId" },
-    "DecisionHelperReturn": { "conversationId": "sessionId" },
-    "DecisionHelperAnswered": { "conversationId": "sessionId" },
-    "DecisionShowAnywayParams": { "conversationId": "sessionId" },
-    "DecisionRuleQuestion": { "conversationId": "sessionId" },
-    "RuleChanged": { "rev": "revision" },
-    "ConversationSummary": { "conversationId": "sessionId", "channelId": "projectId" },
+    "TranscriptAttachmentRange": {
+      "mimeType": "mediaType"
+    },
+    "ConversationPeekResult": {
+      "conversationId": "sessionId",
+      "executionId": "turnId"
+    },
+    "ConversationPoint": {
+      "executionId": "turnId"
+    },
+    "ConversationReadEarlierParams": {
+      "conversationId": "sessionId"
+    },
+    "ConversationEarlier": {
+      "conversationId": "sessionId"
+    },
+    "ConversationReadParams": {
+      "conversationId": "sessionId"
+    },
+    "OwnerAskRuleRef": {
+      "rev": "revision"
+    },
+    "DecisionExplainParams": {
+      "conversationId": "sessionId"
+    },
+    "DecisionLogParams": {
+      "cursor": "after"
+    },
+    "DecisionLogRow": {
+      "conversationId": "sessionId"
+    },
+    "DecisionLogResult": {
+      "rows": "items",
+      "cursor": "next"
+    },
+    "DecisionRecentRow": {
+      "conversationId": "sessionId"
+    },
+    "ProjectRuleHistoryEntry": {
+      "rev": "revision"
+    },
+    "ProjectRuleRecord": {
+      "id": "ruleId",
+      "rev": "revision"
+    },
+    "ProjectRuleProposal": {
+      "id": "proposalId",
+      "baseRev": "baseRevision"
+    },
+    "ProjectRulesResult": {
+      "rules": "items"
+    },
+    "RuleChangeParams": {
+      "baseRev": "ifRevision"
+    },
+    "DecisionHelperSettingsState": {
+      "rev": "revision"
+    },
+    "DecisionSetHelperParams": {
+      "baseRev": "ifRevision"
+    },
+    "DecisionHelperNote": {
+      "id": "noteId"
+    },
+    "DecisionHelperReturn": {
+      "conversationId": "sessionId"
+    },
+    "DecisionHelperAnswered": {
+      "conversationId": "sessionId"
+    },
+    "DecisionShowAnywayParams": {
+      "conversationId": "sessionId"
+    },
+    "DecisionRuleQuestion": {
+      "conversationId": "sessionId"
+    },
+    "RuleChanged": {
+      "rev": "revision"
+    },
+    "ConversationSummary": {
+      "conversationId": "sessionId",
+      "channelId": "projectId"
+    },
     "ConversationListResult": {
       "conversations": "items",
       "sharedConversationIds": "sharedSessionIds"
     },
-    "ConversationObserveParams": { "cursor": "after" },
-    "ConversationObserveResult": { "conversations": "items", "cursor": "next" },
+    "ConversationObserveParams": {
+      "cursor": "after"
+    },
+    "ConversationObserveResult": {
+      "conversations": "items",
+      "cursor": "next"
+    },
     "ConversationSendParams": {
       "conversationId": "sessionId",
       "executionId": "turnId",
@@ -4814,7 +5302,10 @@
       "conversationId": "sessionId",
       "executionId": "turnId"
     },
-    "ConversationStopParams": { "conversationId": "sessionId", "executionId": "turnId" },
+    "ConversationStopParams": {
+      "conversationId": "sessionId",
+      "executionId": "turnId"
+    },
     "ConversationReceiptParams": {
       "conversationId": "sessionId",
       "requestId": "ofRequestId",
@@ -4822,7 +5313,9 @@
       "expectedAskId": "ifAskId",
       "channelId": "projectId"
     },
-    "ConversationReceiptResult": { "requestId": "ofRequestId" },
+    "ConversationReceiptResult": {
+      "requestId": "ofRequestId"
+    },
     "ConversationAnswerParams": {
       "conversationId": "sessionId",
       "executionId": "turnId",
@@ -4841,13 +5334,27 @@
       "executionId": "turnId",
       "review": "reviewId"
     },
-    "ConversationCloseParams": { "conversationId": "sessionId" },
-    "ConversationArchiveParams": { "conversationId": "sessionId" },
-    "ConversationRenameParams": { "conversationId": "sessionId" },
-    "ConversationDecisionsParams": { "conversationId": "sessionId" },
-    "ConversationPauseAutoPickParams": { "conversationId": "sessionId" },
-    "ConversationDecisionsResult": { "decisions": "items" },
-    "ConversationDeleteParams": { "conversationId": "sessionId" },
+    "ConversationCloseParams": {
+      "conversationId": "sessionId"
+    },
+    "ConversationArchiveParams": {
+      "conversationId": "sessionId"
+    },
+    "ConversationRenameParams": {
+      "conversationId": "sessionId"
+    },
+    "ConversationDecisionsParams": {
+      "conversationId": "sessionId"
+    },
+    "ConversationPauseAutoPickParams": {
+      "conversationId": "sessionId"
+    },
+    "ConversationDecisionsResult": {
+      "decisions": "items"
+    },
+    "ConversationDeleteParams": {
+      "conversationId": "sessionId"
+    },
     "ConversationShareParams": {
       "conversationId": "sessionId",
       "expectedPolicyRevision": "ifRevision"
@@ -4861,102 +5368,286 @@
       "cursor": "after",
       "pageSize": "limit"
     },
-    "ConversationShare": { "policyRevision": "revision" },
-    "ConversationSharesResult": { "cursor": "next" },
-    "ConversationShareResult": { "policyRevision": "revision" },
-    "ConversationReceipt": { "executionId": "turnId" },
+    "ConversationShare": {
+      "policyRevision": "revision"
+    },
+    "ConversationSharesResult": {
+      "cursor": "next"
+    },
+    "ConversationShareResult": {
+      "policyRevision": "revision"
+    },
+    "ConversationReceipt": {
+      "executionId": "turnId"
+    },
     "ConversationReorderParams": {
       "conversationId": "sessionId",
       "executionIds": "turnIds"
     },
-    "McpAppReference": { "executionId": "turnId" },
-    "McpReleaseAppParams": { "conversationId": "sessionId", "app": "mountId" },
-    "McpSendMessageParams": { "conversationId": "sessionId", "app": "mountId" },
-    "McpSendMessageResult": { "executionId": "turnId" },
-    "McpUpdateModelContextParams": { "conversationId": "sessionId", "app": "mountId" },
-    "McpCallToolParams": { "conversationId": "sessionId", "app": "mountId" },
-    "McpReadResourceParams": { "conversationId": "sessionId", "app": "mountId" },
-    "McpReadResourceResult": { "mimeType": "mediaType" },
-    "McpServerListEntry": { "id": "mcpServerId" },
-    "McpServersAuthorizeParams": { "revision": "ifRevision", "id": "mcpServerId" },
-    "AppsTrustedResult": { "servers": "items" },
-    "AppReview": { "appId": "pluginId" },
-    "AppRecord": { "conversationId": "sessionId" },
-    "AppRecordListResult": { "records": "items", "cursor": "place" },
-    "ReferenceOpenParams": { "conversationId": "sessionId" },
-    "ReferenceOpenResult": { "conversationId": "sessionId" },
-    "AppsStarterParams": { "appId": "pluginId" },
-    "InstalledApp": { "appId": "pluginId", "conversations": "sessions" },
-    "AppsSetMountedParams": { "appId": "pluginId" },
-    "AppsPermissionsParams": { "appId": "pluginId" },
-    "AppsSetPermissionParams": { "appId": "pluginId" },
-    "AppsSetMountedResult": { "app": "plugin" },
-    "AppsInstallResult": { "app": "plugin" },
-    "AppsUpdateResult": { "app": "plugin" },
-    "AppsInstalledResult": { "apps": "items" },
-    "AppsReadParams": { "appId": "pluginId" },
-    "AppCatalogueEntry": { "appId": "pluginId" },
-    "AppsCatalogueResult": { "entries": "items" },
-    "AppsCatalogueReadParams": { "appId": "pluginId" },
-    "AppsApproveVersionParams": { "appId": "pluginId" },
-    "AppsUninstallParams": { "appId": "pluginId" },
-    "AppsUninstallResult": { "appId": "pluginId" },
-    "AppsIssueCredentialParams": { "appId": "pluginId" },
-    "AppsIssueCredentialResult": { "appId": "pluginId", "expiresAt": "expiresAtSeconds" },
-    "AppsRevokeCredentialsParams": { "appId": "pluginId" },
-    "AppsRevokeCredentialsResult": { "appId": "pluginId" },
-    "AppsStopParams": { "appId": "pluginId" },
-    "AppsStopResult": { "appId": "pluginId" },
-    "McpServersRevokeParams": { "revision": "ifRevision", "id": "mcpServerId" },
-    "McpServersListResult": { "servers": "items" },
-    "McpServersSaveParams": { "revision": "ifRevision" },
-    "McpServersRemoveParams": { "revision": "ifRevision" },
-    "ConversationQuestion": { "question": "questionSetId", "executionId": "turnId" },
+    "McpAppReference": {
+      "executionId": "turnId"
+    },
+    "McpReleaseAppParams": {
+      "conversationId": "sessionId",
+      "app": "mountId"
+    },
+    "McpSendMessageParams": {
+      "conversationId": "sessionId",
+      "app": "mountId"
+    },
+    "McpSendMessageResult": {
+      "executionId": "turnId"
+    },
+    "McpUpdateModelContextParams": {
+      "conversationId": "sessionId",
+      "app": "mountId"
+    },
+    "McpCallToolParams": {
+      "conversationId": "sessionId",
+      "app": "mountId"
+    },
+    "McpReadResourceParams": {
+      "conversationId": "sessionId",
+      "app": "mountId"
+    },
+    "McpReadResourceResult": {
+      "mimeType": "mediaType"
+    },
+    "McpServerListEntry": {
+      "id": "mcpServerId"
+    },
+    "McpServersAuthorizeParams": {
+      "revision": "ifRevision",
+      "id": "mcpServerId"
+    },
+    "AppsTrustedResult": {
+      "servers": "items"
+    },
+    "AppReview": {
+      "appId": "pluginId"
+    },
+    "AppRecord": {
+      "conversationId": "sessionId"
+    },
+    "AppRecordListResult": {
+      "records": "items",
+      "cursor": "place"
+    },
+    "ReferenceOpenParams": {
+      "conversationId": "sessionId"
+    },
+    "ReferenceOpenResult": {
+      "conversationId": "sessionId"
+    },
+    "AppsStarterParams": {
+      "appId": "pluginId"
+    },
+    "InstalledApp": {
+      "appId": "pluginId",
+      "conversations": "sessions"
+    },
+    "AppsSetMountedParams": {
+      "appId": "pluginId"
+    },
+    "AppsPermissionsParams": {
+      "appId": "pluginId"
+    },
+    "AppsSetPermissionParams": {
+      "appId": "pluginId"
+    },
+    "AppsSetMountedResult": {
+      "app": "plugin"
+    },
+    "AppsInstallResult": {
+      "app": "plugin"
+    },
+    "AppsUpdateResult": {
+      "app": "plugin"
+    },
+    "AppsInstalledResult": {
+      "apps": "items"
+    },
+    "AppsReadParams": {
+      "appId": "pluginId"
+    },
+    "AppCatalogueEntry": {
+      "appId": "pluginId"
+    },
+    "AppsCatalogueResult": {
+      "entries": "items"
+    },
+    "AppsCatalogueReadParams": {
+      "appId": "pluginId"
+    },
+    "AppsApproveVersionParams": {
+      "appId": "pluginId"
+    },
+    "AppsUninstallParams": {
+      "appId": "pluginId"
+    },
+    "AppsUninstallResult": {
+      "appId": "pluginId"
+    },
+    "AppsIssueCredentialParams": {
+      "appId": "pluginId"
+    },
+    "AppsIssueCredentialResult": {
+      "appId": "pluginId",
+      "expiresAt": "expiresAtSeconds"
+    },
+    "AppsRevokeCredentialsParams": {
+      "appId": "pluginId"
+    },
+    "AppsRevokeCredentialsResult": {
+      "appId": "pluginId"
+    },
+    "AppsStopParams": {
+      "appId": "pluginId"
+    },
+    "AppsStopResult": {
+      "appId": "pluginId"
+    },
+    "McpServersRevokeParams": {
+      "revision": "ifRevision",
+      "id": "mcpServerId"
+    },
+    "McpServersListResult": {
+      "servers": "items"
+    },
+    "McpServersSaveParams": {
+      "revision": "ifRevision"
+    },
+    "McpServersRemoveParams": {
+      "revision": "ifRevision"
+    },
+    "ConversationQuestion": {
+      "question": "questionSetId",
+      "executionId": "turnId"
+    },
     "ConversationAnswerQuestionParams": {
       "conversationId": "sessionId",
       "executionId": "turnId",
       "question": "questionSetId"
     },
-    "AgentsListResult": { "agents": "items" },
-    "AgentsRuntimeStatusResult": { "agents": "items" },
-    "AgentsSetEnabledParams": { "launchDigest": "ifLaunchDigest" },
-    "AgentsDescribeResult": { "agents": "items" },
-    "AgentAccount": { "id": "accountId", "loginExpiresAt": "loginExpiresAtMs" },
-    "AgentAccountListResult": { "accounts": "items" },
-    "AgentAccountRenameParams": { "id": "accountId", "expectedRevision": "ifRevision" },
-    "AgentAccountRemoveParams": { "id": "accountId", "expectedRevision": "ifRevision" },
-    "AgentAccountSignInCommandParams": { "id": "accountId" },
-    "AgentAccountSetKeyParams": { "id": "accountId", "expectedRevision": "ifRevision" },
-    "AgentAccountSetDefaultParams": { "id": "accountId" },
-    "ConversationSetApprovalModeParams": { "conversationId": "sessionId" },
-    "ConversationRecordsHeadParams": { "conversationId": "sessionId" },
-    "ConversationRecordsPageParams": { "conversationId": "sessionId" },
-    "ConversationRecordsPageResult": { "records": "items" },
-    "ConversationCatalogueManifestResult": { "entries": "items" },
-    "PhoneStatusParams": { "requestId": "ofRequestId" },
-    "ProviderCloseParams": { "providerSourceVersion": "ifSourceRevision" },
-    "ServerActivityResult": { "runningConversations": "runningSessions" },
-    "BrowserLoginCodeResult": { "expiresAt": "expiresAtSeconds" },
-    "GithubRepositoriesResult": { "repositories": "items" },
-    "GithubCommentsResult": { "comments": "items" },
-    "PeerFollowParams": { "conversations": "sessions" },
-    "PeerFollowResult": { "conversations": "sessions" },
-    "PeerSync": { "conversations": "sessions" },
-    "ConversationSubscribeParams": { "conversationId": "sessionId" },
-    "ConversationSubscribeResult": { "subscriptionId": "followId" },
-    "ConversationUnsubscribeParams": { "subscriptionId": "followId" },
-    "ConversationViewed": { "subscriptionId": "followId", "cursor": "place" },
-    "ConversationListed": { "subscriptionId": "followId", "conversations": "sessions" },
+    "AgentsListResult": {
+      "agents": "items"
+    },
+    "AgentsRuntimeStatusResult": {
+      "agents": "items"
+    },
+    "AgentsSetEnabledParams": {
+      "launchDigest": "ifLaunchDigest"
+    },
+    "AgentsDescribeResult": {
+      "agents": "items"
+    },
+    "AgentAccount": {
+      "id": "accountId",
+      "loginExpiresAt": "loginExpiresAtMs"
+    },
+    "AgentAccountListResult": {
+      "accounts": "items"
+    },
+    "AgentAccountRenameParams": {
+      "id": "accountId",
+      "expectedRevision": "ifRevision"
+    },
+    "AgentAccountRemoveParams": {
+      "id": "accountId",
+      "expectedRevision": "ifRevision"
+    },
+    "AgentAccountSignInCommandParams": {
+      "id": "accountId"
+    },
+    "AgentAccountSetKeyParams": {
+      "id": "accountId",
+      "expectedRevision": "ifRevision"
+    },
+    "AgentAccountSetDefaultParams": {
+      "id": "accountId"
+    },
+    "ConversationSetApprovalModeParams": {
+      "conversationId": "sessionId"
+    },
+    "ConversationRecordsHeadParams": {
+      "conversationId": "sessionId"
+    },
+    "ConversationRecordsPageParams": {
+      "conversationId": "sessionId"
+    },
+    "ConversationRecordsPageResult": {
+      "records": "items"
+    },
+    "ConversationCatalogueManifestResult": {
+      "entries": "items"
+    },
+    "PhoneStatusParams": {
+      "requestId": "ofRequestId"
+    },
+    "ProviderCloseParams": {
+      "providerSourceVersion": "ifSourceRevision"
+    },
+    "ServerActivityResult": {
+      "runningConversations": "runningSessions"
+    },
+    "BrowserLoginCodeResult": {
+      "expiresAt": "expiresAtSeconds"
+    },
+    "GithubRepositoriesResult": {
+      "repositories": "items"
+    },
+    "GithubCommentsResult": {
+      "comments": "items"
+    },
+    "PeerFollowParams": {
+      "conversations": "sessions"
+    },
+    "PeerFollowResult": {
+      "conversations": "sessions"
+    },
+    "PeerSync": {
+      "conversations": "sessions"
+    },
+    "ConversationSubscribeParams": {
+      "conversationId": "sessionId"
+    },
+    "ConversationSubscribeResult": {
+      "subscriptionId": "followId"
+    },
+    "ConversationUnsubscribeParams": {
+      "subscriptionId": "followId"
+    },
+    "ConversationViewed": {
+      "subscriptionId": "followId",
+      "cursor": "place"
+    },
+    "ConversationListed": {
+      "subscriptionId": "followId",
+      "conversations": "sessions"
+    },
     "ConversationSubscriptionEnded": {
       "subscriptionId": "followId",
       "lastEventCursor": "lastPlace"
     },
-    "ConversationAgentPlan": { "executionId": "turnId" },
-    "ConversationUnreadable": { "afterExecutionId": "afterTurnId" },
-    "ConversationNote": { "executionId": "turnId", "afterExecutionId": "afterTurnId" },
-    "ConversationHandoff": { "afterExecutionId": "afterTurnId" },
-    "ConversationMessageParams": { "conversationId": "sessionId" },
-    "ConversationMessageReceipt": { "executionId": "turnId" },
+    "ConversationAgentPlan": {
+      "executionId": "turnId"
+    },
+    "ConversationUnreadable": {
+      "afterExecutionId": "afterTurnId"
+    },
+    "ConversationNote": {
+      "executionId": "turnId",
+      "afterExecutionId": "afterTurnId"
+    },
+    "ConversationHandoff": {
+      "afterExecutionId": "afterTurnId"
+    },
+    "ConversationMessageParams": {
+      "conversationId": "sessionId"
+    },
+    "ConversationMessageReceipt": {
+      "executionId": "turnId"
+    },
     "ConversationMessageStatusParams": {
       "conversationId": "sessionId",
       "requestId": "ofRequestId"
@@ -4965,86 +5656,213 @@
       "requestId": "ofRequestId",
       "executionId": "turnId"
     },
-    "PermissionRule": { "id": "ruleId" },
-    "ConversationPermissionRulesResult": { "rules": "items" },
-    "PermissionReviewNotice": { "conversationId": "sessionId", "executionId": "turnId" },
-    "ConversationEvent": { "executionId": "turnId", "cursor": "place" },
-    "ConversationSubscribeEventsParams": { "conversationId": "sessionId" },
-    "ConversationEvents": { "subscriptionId": "followId", "cursor": "place" },
-    "ConversationSetModelParams": { "conversationId": "sessionId" },
-    "ConversationStartFreshParams": { "conversationId": "sessionId" },
-    "ConversationSwitchAgentParams": { "conversationId": "sessionId" },
+    "PermissionRule": {
+      "id": "ruleId"
+    },
+    "ConversationPermissionRulesResult": {
+      "rules": "items"
+    },
+    "PermissionReviewNotice": {
+      "conversationId": "sessionId",
+      "executionId": "turnId"
+    },
+    "ConversationEvent": {
+      "executionId": "turnId",
+      "cursor": "place"
+    },
+    "ConversationSubscribeEventsParams": {
+      "conversationId": "sessionId"
+    },
+    "ConversationEvents": {
+      "subscriptionId": "followId",
+      "cursor": "place"
+    },
+    "ConversationSetModelParams": {
+      "conversationId": "sessionId"
+    },
+    "ConversationStartFreshParams": {
+      "conversationId": "sessionId"
+    },
+    "ConversationSwitchAgentParams": {
+      "conversationId": "sessionId"
+    },
     "ConversationForkParams": {
       "conversationId": "sessionId",
       "sourceConversationId": "sourceSessionId"
     },
-    "WorkspaceAppView": { "appId": "pluginId" },
-    "WorkspacePaneItem": { "conversationId": "sessionId", "app": "plugin" },
+    "WorkspaceAppView": {
+      "appId": "pluginId"
+    },
+    "WorkspacePaneItem": {
+      "conversationId": "sessionId",
+      "app": "plugin"
+    },
     "Channel": {
       "channelId": "projectId",
       "coordinatorConversationId": "coordinatorSessionId"
     },
-    "ChannelTwin": { "channel": "project" },
-    "ChannelPlace": { "version": "revision" },
-    "ChannelTwinOf": { "channel": "project" },
-    "OwnerTransferParams": { "channelId": "projectId", "conversationId": "sessionId" },
-    "OwnerTransferResult": { "conversations": "sessions" },
-    "OwnerChoicesResult": { "owners": "items" },
-    "OwnerPeopleResult": { "people": "items" },
-    "ChannelCreateResult": { "channel": "project" },
-    "ChannelSetCoordinatorParams": { "channelId": "projectId" },
-    "ChannelSetCoordinatorResult": { "channel": "project" },
-    "ChannelSetDefaultsParams": { "channelId": "projectId" },
-    "ChannelSetDefaultsResult": { "channel": "project" },
-    "ChannelSetHomeParams": { "channelId": "projectId", "expectedVersion": "ifRevision" },
-    "ChannelSetHomeResult": { "channel": "project" },
-    "ChannelFolderPackParams": { "channelId": "projectId" },
-    "ChannelFolderReadParams": { "channelId": "projectId" },
-    "ChannelIconParams": { "channelId": "projectId" },
-    "ChannelFolderSeedParams": { "channelId": "projectId" },
-    "ChannelListResult": { "channels": "items", "cursor": "next" },
-    "WorkspaceAction": { "conversationId": "sessionId" },
-    "WorkspaceArrangeAction": { "conversationId": "sessionId" },
-    "WorkspaceClosePaneParams": { "conversationId": "sessionId" },
-    "VaultStatus": { "recoveryCodeSetAt": "recoveryCodeSetAtMs" },
-    "AwsProfilesResult": { "profiles": "items" },
-    "CloudBoxesListResult": { "boxes": "items" },
-    "ConversationWebhookCursorParams": { "conversationId": "sessionId" },
-    "ConversationWebhookResetParams": { "conversationId": "sessionId" },
-    "VoiceStartCallParams": { "conversationId": "sessionId" },
-    "VoiceCallLeaseResult": { "expiresAt": "expiresAtMs" },
-    "VoiceCall": { "expiresAt": "expiresAtMs", "leaseExpiresAt": "leaseExpiresAtMs" },
-    "ReplyStyleReadParams": { "channelId": "projectId" },
-    "ReplyStyleSetParams": { "channelId": "projectId" },
-    "ReplyStyles": { "channelId": "projectId", "channel": "project" },
-    "TerminalOpenParams": { "channelId": "projectId", "conversationId": "sessionId" },
+    "ChannelTwin": {
+      "channel": "project"
+    },
+    "ChannelPlace": {
+      "version": "revision"
+    },
+    "ChannelTwinOf": {
+      "channel": "project"
+    },
+    "OwnerTransferParams": {
+      "channelId": "projectId",
+      "conversationId": "sessionId"
+    },
+    "OwnerTransferResult": {
+      "conversations": "sessions"
+    },
+    "OwnerChoicesResult": {
+      "owners": "items"
+    },
+    "OwnerPeopleResult": {
+      "people": "items"
+    },
+    "ChannelCreateResult": {
+      "channel": "project"
+    },
+    "ChannelSetCoordinatorParams": {
+      "channelId": "projectId"
+    },
+    "ChannelSetCoordinatorResult": {
+      "channel": "project"
+    },
+    "ChannelSetDefaultsParams": {
+      "channelId": "projectId"
+    },
+    "ChannelSetDefaultsResult": {
+      "channel": "project"
+    },
+    "ChannelSetHomeParams": {
+      "channelId": "projectId",
+      "expectedVersion": "ifRevision"
+    },
+    "ChannelSetHomeResult": {
+      "channel": "project"
+    },
+    "ChannelFolderPackParams": {
+      "channelId": "projectId"
+    },
+    "ChannelFolderReadParams": {
+      "channelId": "projectId"
+    },
+    "ChannelIconParams": {
+      "channelId": "projectId"
+    },
+    "ChannelFolderSeedParams": {
+      "channelId": "projectId"
+    },
+    "ChannelListResult": {
+      "channels": "items",
+      "cursor": "next"
+    },
+    "WorkspaceAction": {
+      "conversationId": "sessionId"
+    },
+    "WorkspaceArrangeAction": {
+      "conversationId": "sessionId"
+    },
+    "WorkspaceClosePaneParams": {
+      "conversationId": "sessionId"
+    },
+    "VaultStatus": {
+      "recoveryCodeSetAt": "recoveryCodeSetAtMs"
+    },
+    "AwsProfilesResult": {
+      "profiles": "items"
+    },
+    "CloudBoxesListResult": {
+      "boxes": "items"
+    },
+    "ConversationWebhookCursorParams": {
+      "conversationId": "sessionId"
+    },
+    "ConversationWebhookResetParams": {
+      "conversationId": "sessionId"
+    },
+    "VoiceStartCallParams": {
+      "conversationId": "sessionId"
+    },
+    "VoiceCallLeaseResult": {
+      "expiresAt": "expiresAtMs"
+    },
+    "VoiceCall": {
+      "expiresAt": "expiresAtMs",
+      "leaseExpiresAt": "leaseExpiresAtMs"
+    },
+    "ReplyStyleReadParams": {
+      "channelId": "projectId"
+    },
+    "ReplyStyleSetParams": {
+      "channelId": "projectId"
+    },
+    "ReplyStyles": {
+      "channelId": "projectId",
+      "channel": "project"
+    },
+    "TerminalOpenParams": {
+      "channelId": "projectId",
+      "conversationId": "sessionId"
+    },
     "TerminalSummary": {
       "channelId": "projectId",
       "conversationId": "sessionId",
       "requestId": "ofRequestId"
     },
-    "TerminalListResult": { "terminals": "items" },
-    "IssueAssignment": { "threadId": "sessionId", "startedAt": "startedAtMs" },
+    "TerminalListResult": {
+      "terminals": "items"
+    },
+    "IssueAssignment": {
+      "threadId": "sessionId",
+      "startedAt": "startedAtMs"
+    },
     "Issue": {
       "createdAt": "createdAtMs",
       "updatedAt": "updatedAtMs",
       "version": "revision",
       "lastEntryAt": "lastEntryAtMs"
     },
-    "IssueEvent": { "threadId": "sessionId" },
-    "IssueDecision": { "threadId": "sessionId" },
-    "IssueEntry": { "at": "atMs" },
-    "IssueCreateParams": { "parent": "parentIssueId", "leadThreadId": "leadSessionId" },
-    "IssueListParams": { "providerSourceVersion": "ifSourceRevision", "before": "after" },
-    "ProviderBoard": { "sourceVersion": "sourceRevision" },
-    "IssueListResult": { "issues": "items", "before": "next" },
-    "IssueReadParams": { "issue": "issueId" },
+    "IssueEvent": {
+      "threadId": "sessionId"
+    },
+    "IssueDecision": {
+      "threadId": "sessionId"
+    },
+    "IssueEntry": {
+      "at": "atMs"
+    },
+    "IssueCreateParams": {
+      "parent": "parentIssueId",
+      "leadThreadId": "leadSessionId"
+    },
+    "IssueListParams": {
+      "providerSourceVersion": "ifSourceRevision",
+      "before": "after"
+    },
+    "ProviderBoard": {
+      "sourceVersion": "sourceRevision"
+    },
+    "IssueListResult": {
+      "issues": "items",
+      "before": "next"
+    },
+    "IssueReadParams": {
+      "issue": "issueId"
+    },
     "IssueUpdateParams": {
       "issue": "issueId",
       "version": "ifRevision",
       "parent": "parentIssueId"
     },
-    "IssueSetStatusParams": { "issue": "issueId", "version": "ifRevision" },
+    "IssueSetStatusParams": {
+      "issue": "issueId",
+      "version": "ifRevision"
+    },
     "IssueHandOffParams": {
       "issue": "issueId",
       "version": "ifRevision",
@@ -5055,175 +5873,454 @@
       "version": "ifRevision",
       "threadId": "sessionId"
     },
-    "IssueSlotParams": { "issue": "issueId" },
+    "IssueSlotParams": {
+      "issue": "issueId"
+    },
     "IssueSlotResult": {
       "issueVersion": "issueRevision",
       "sourceVersion": "sourceRevision"
     },
-    "IssueCommentParams": { "issue": "issueId" },
-    "IssueCommentResult": { "at": "atMs" },
-    "IssueLinkExternalParams": { "issue": "issueId", "version": "ifRevision" },
+    "IssueCommentParams": {
+      "issue": "issueId"
+    },
+    "IssueCommentResult": {
+      "at": "atMs"
+    },
+    "IssueLinkExternalParams": {
+      "issue": "issueId",
+      "version": "ifRevision"
+    },
     "IssueSyncStatus": {
       "sourceVersion": "sourceRevision",
       "lastSyncedAt": "lastSyncedAtMs",
       "lastAttemptAt": "lastAttemptAtMs"
     },
-    "IssueSetSourceParams": { "sourceVersion": "ifSourceRevision" },
-    "IssueSyncParams": { "providerSourceVersion": "ifSourceRevision" },
+    "IssueSetSourceParams": {
+      "sourceVersion": "ifSourceRevision"
+    },
+    "IssueSyncParams": {
+      "providerSourceVersion": "ifSourceRevision"
+    },
     "IssueCard": {
       "createdAt": "createdAtMs",
       "updatedAt": "updatedAtMs",
       "version": "revision",
       "lastEntryAt": "lastEntryAtMs"
     },
-    "IssueOpenedValues": { "leadThreadId": "leadSessionId" },
-    "IssueEntryAck": { "at": "atMs" },
-    "IssueReadTextParams": { "issue": "issueId" },
-    "IssueChildrenParams": { "issue": "parentIssueId", "cursor": "after" },
-    "IssueChildrenResult": { "issues": "items", "cursor": "next" },
-    "IssueReadGithubParams": { "issue": "issueId" },
-    "IssueReadGithubResult": { "readAt": "readAtMs", "retryAt": "retryAtMs" },
-    "GrantHeld": { "policyRevision": "revision" },
-    "GrantFollowed": { "conversationId": "sessionId" },
-    "PreviewOpenParams": { "conversationId": "sessionId" },
-    "DirectoryGrantsResult": { "grants": "items" },
-    "RemoteGateway": { "id": "remoteGatewayId", "addedAt": "addedAtSeconds" },
-    "RemoteIdParams": { "id": "remoteGatewayId" },
-    "RemoteCredentialResult": { "id": "remoteGatewayId" },
-    "OrgKeysResult": { "keys": "items" },
-    "ShareOffersResult": { "offers": "items" },
-    "AgentProfile": { "boundConversations": "boundSessions" },
-    "BudgetListResult": { "limits": "items" },
-    "BudgetRemoveParams": { "revision": "ifRevision" },
-    "BudgetSetParams": { "revision": "ifRevision" },
-    "GithubAppReadResult": { "appId": "githubAppId" },
-    "ConnectorCreateParams": { "revision": "ifRevision" },
-    "ConnectorListResult": { "connectors": "items" },
-    "ConnectorRefParams": { "revision": "ifRevision" },
+    "IssueOpenedValues": {
+      "leadThreadId": "leadSessionId"
+    },
+    "IssueEntryAck": {
+      "at": "atMs"
+    },
+    "IssueReadTextParams": {
+      "issue": "issueId"
+    },
+    "IssueChildrenParams": {
+      "issue": "parentIssueId",
+      "cursor": "after"
+    },
+    "IssueChildrenResult": {
+      "issues": "items",
+      "cursor": "next"
+    },
+    "IssueReadGithubParams": {
+      "issue": "issueId"
+    },
+    "IssueReadGithubResult": {
+      "readAt": "readAtMs",
+      "retryAt": "retryAtMs"
+    },
+    "GrantHeld": {
+      "policyRevision": "revision"
+    },
+    "GrantFollowed": {
+      "conversationId": "sessionId"
+    },
+    "PreviewOpenParams": {
+      "conversationId": "sessionId"
+    },
+    "DirectoryGrantsResult": {
+      "grants": "items"
+    },
+    "RemoteGateway": {
+      "id": "remoteGatewayId",
+      "addedAt": "addedAtSeconds"
+    },
+    "RemoteIdParams": {
+      "id": "remoteGatewayId"
+    },
+    "RemoteCredentialResult": {
+      "id": "remoteGatewayId"
+    },
+    "OrgKeysResult": {
+      "keys": "items"
+    },
+    "ShareOffersResult": {
+      "offers": "items"
+    },
+    "AgentProfile": {
+      "boundConversations": "boundSessions"
+    },
+    "BudgetListResult": {
+      "limits": "items"
+    },
+    "BudgetRemoveParams": {
+      "revision": "ifRevision"
+    },
+    "BudgetSetParams": {
+      "revision": "ifRevision"
+    },
+    "GithubAppReadResult": {
+      "appId": "githubAppId"
+    },
+    "ConnectorCreateParams": {
+      "revision": "ifRevision"
+    },
+    "ConnectorListResult": {
+      "connectors": "items"
+    },
+    "ConnectorRefParams": {
+      "revision": "ifRevision"
+    },
     "ConversationResetSandboxParams": {
       "conversationId": "sessionId",
       "expectedLease": "ifLease"
     },
-    "ConversationSetProfileParams": { "conversationId": "sessionId" },
-    "ModelAccountClearKeyParams": { "revision": "ifRevision" },
-    "ModelAccountSetKeyParams": { "revision": "ifRevision" },
-    "ModelAccountView": { "keys": "items" },
-    "ModelUsageListParams": { "conversationId": "sessionId", "cursor": "after" },
-    "ModelUsageListResult": { "rows": "items", "cursor": "next" },
-    "ModelUsageRow": { "conversationId": "sessionId", "executionId": "turnId" },
-    "ProfileConnectorParams": { "revision": "ifRevision" },
-    "ProfileListParams": { "conversationId": "sessionId", "channelId": "projectId" },
+    "ConversationSetProfileParams": {
+      "conversationId": "sessionId"
+    },
+    "ModelAccountClearKeyParams": {
+      "revision": "ifRevision"
+    },
+    "ModelAccountSetKeyParams": {
+      "revision": "ifRevision"
+    },
+    "ModelAccountView": {
+      "keys": "items"
+    },
+    "ModelUsageListParams": {
+      "conversationId": "sessionId",
+      "cursor": "after"
+    },
+    "ModelUsageListResult": {
+      "rows": "items",
+      "cursor": "next"
+    },
+    "ModelUsageRow": {
+      "conversationId": "sessionId",
+      "executionId": "turnId"
+    },
+    "ProfileConnectorParams": {
+      "revision": "ifRevision"
+    },
+    "ProfileListParams": {
+      "conversationId": "sessionId",
+      "channelId": "projectId"
+    },
     "ProfileListResult": {
       "profiles": "items",
       "conversationProfileId": "sessionProfileId"
     },
-    "ProfileRemoveParams": { "revision": "ifRevision" },
-    "ProfileSaveParams": { "revision": "ifRevision" },
-    "UsageRow": { "chatsActive": "sessionsActive", "chatsCreated": "sessionsCreated" },
-    "UsageSummaryParams": { "cursor": "after" },
+    "ProfileRemoveParams": {
+      "revision": "ifRevision"
+    },
+    "ProfileSaveParams": {
+      "revision": "ifRevision"
+    },
+    "UsageRow": {
+      "chatsActive": "sessionsActive",
+      "chatsCreated": "sessionsCreated"
+    },
+    "UsageSummaryParams": {
+      "cursor": "after"
+    },
     "NessaCloudHookSummary": {
       "conversationId": "sessionId",
       "createdAt": "createdAtSeconds",
       "lastDeliveredAt": "lastDeliveredAtSeconds"
     },
-    "NessaCloudHooksListResult": { "hooks": "items" },
-    "NessaCloudHookCreateParams": { "conversationId": "sessionId" },
+    "NessaCloudHooksListResult": {
+      "hooks": "items"
+    },
+    "NessaCloudHookCreateParams": {
+      "conversationId": "sessionId"
+    },
     "NessaCloudDeadLetter": {
       "id": "deadLetterId",
       "conversationId": "sessionId",
       "at": "atSeconds"
     },
-    "NessaCloudDismissDeadLetterParams": { "id": "deadLetterId" },
-    "DirectorySearchResult": { "people": "items", "after": "next" },
-    "DirectoryTeamsResult": { "teams": "items" },
-    "ArtifactPlace": { "channelId": "projectId" },
-    "ArtifactPlacement": { "change": "revision" },
-    "ArtifactRenameParams": { "expectedName": "ifName" },
-    "ArtifactChatsParams": { "cursor": "after" },
-    "ArtifactChat": { "conversationId": "sessionId", "linkedAt": "linkedAtMs" },
-    "ArtifactChatsResult": { "chats": "items" },
-    "ArtifactLinkParams": { "conversationId": "sessionId" },
-    "ArtifactFollowed": { "change": "revision" },
-    "ArtifactFolder": { "channelId": "projectId", "change": "revision" },
-    "FolderPlacement": { "change": "revision" },
-    "FolderListParams": { "channelId": "projectId", "cursor": "after" },
-    "FolderListResult": { "folders": "items" },
-    "FolderRenameParams": { "expectedName": "ifName" },
-    "PageSummary": { "publishedAt": "publishedAtMs", "change": "revision" },
-    "PageLive": { "change": "revision" },
-    "PageDraft": { "at": "atMs" },
-    "PageListParams": { "cursor": "after" },
-    "PageListResult": { "pages": "items" },
-    "PageChangedDetails": { "change": "revision", "at": "atMs" },
-    "PagePublishParams": { "expectedChange": "ifRevision" },
-    "PageReleasesParams": { "cursor": "after" },
-    "PageRelease": { "at": "atMs", "lastLiveAt": "lastLiveAtMs" },
-    "PageReleasesResult": { "releases": "items" },
-    "PageRestoreParams": { "expectedChange": "ifRevision" },
-    "PageSetAccessParams": { "expectedChange": "ifRevision" },
-    "PageReplaceLinkParams": { "expectedChange": "ifRevision" },
-    "PageSetOptionsParams": { "expectedChange": "ifRevision" },
-    "PageSetLiveParams": { "expectedLiveChange": "ifLiveRevision" },
-    "PageTakeDownParams": { "expectedChange": "ifRevision" },
-    "PageDeleteParams": { "expectedChange": "ifRevision" },
-    "PagePerson": { "change": "revision" },
-    "PagePeopleParams": { "cursor": "after" },
-    "PagePeopleResult": { "people": "items" },
-    "PageSetRoleParams": { "expectedPersonChange": "ifPersonRevision" },
-    "PageRemovePersonParams": { "expectedPersonChange": "ifPersonRevision" },
-    "PageLiveRelease": { "at": "atMs" },
-    "PagePublishDraftParams": { "replaces": "ifDraft" },
-    "PageSavesParams": { "cursor": "after" },
-    "PageSave": { "at": "atMs" },
-    "PageSavesResult": { "saves": "items" },
-    "PageRestoreSaveParams": { "expectedLiveChange": "ifLiveRevision" },
-    "PageVisitsParams": { "cursor": "after" },
-    "PageVisitsResult": { "days": "items" },
-    "CopiesStatus": { "lastCopiedAt": "lastCopiedAtMs" },
-    "CopyComputer": { "lastCopiedAt": "lastCopiedAtMs" },
-    "CopiesComputersParams": { "cursor": "after" },
-    "CopiesComputersResult": { "computers": "items" },
+    "NessaCloudDismissDeadLetterParams": {
+      "id": "deadLetterId"
+    },
+    "DirectorySearchResult": {
+      "people": "items",
+      "after": "next"
+    },
+    "DirectoryTeamsResult": {
+      "teams": "items"
+    },
+    "ArtifactPlace": {
+      "channelId": "projectId"
+    },
+    "ArtifactPlacement": {
+      "change": "revision"
+    },
+    "ArtifactRenameParams": {
+      "expectedName": "ifName"
+    },
+    "ArtifactChatsParams": {
+      "cursor": "after"
+    },
+    "ArtifactChat": {
+      "conversationId": "sessionId",
+      "linkedAt": "linkedAtMs"
+    },
+    "ArtifactChatsResult": {
+      "chats": "items"
+    },
+    "ArtifactLinkParams": {
+      "conversationId": "sessionId"
+    },
+    "ArtifactFollowed": {
+      "change": "revision"
+    },
+    "ArtifactFolder": {
+      "channelId": "projectId",
+      "change": "revision"
+    },
+    "FolderPlacement": {
+      "change": "revision"
+    },
+    "FolderListParams": {
+      "channelId": "projectId",
+      "cursor": "after"
+    },
+    "FolderListResult": {
+      "folders": "items"
+    },
+    "FolderRenameParams": {
+      "expectedName": "ifName"
+    },
+    "PageSummary": {
+      "publishedAt": "publishedAtMs",
+      "change": "revision"
+    },
+    "PageLive": {
+      "change": "revision"
+    },
+    "PageDraft": {
+      "at": "atMs"
+    },
+    "PageListParams": {
+      "cursor": "after"
+    },
+    "PageListResult": {
+      "pages": "items"
+    },
+    "PageChangedDetails": {
+      "change": "revision",
+      "at": "atMs"
+    },
+    "PagePublishParams": {
+      "expectedChange": "ifRevision"
+    },
+    "PageReleasesParams": {
+      "cursor": "after"
+    },
+    "PageRelease": {
+      "at": "atMs",
+      "lastLiveAt": "lastLiveAtMs"
+    },
+    "PageReleasesResult": {
+      "releases": "items"
+    },
+    "PageRestoreParams": {
+      "expectedChange": "ifRevision"
+    },
+    "PageSetAccessParams": {
+      "expectedChange": "ifRevision"
+    },
+    "PageReplaceLinkParams": {
+      "expectedChange": "ifRevision"
+    },
+    "PageSetOptionsParams": {
+      "expectedChange": "ifRevision"
+    },
+    "PageSetLiveParams": {
+      "expectedLiveChange": "ifLiveRevision"
+    },
+    "PageTakeDownParams": {
+      "expectedChange": "ifRevision"
+    },
+    "PageDeleteParams": {
+      "expectedChange": "ifRevision"
+    },
+    "PagePerson": {
+      "change": "revision"
+    },
+    "PagePeopleParams": {
+      "cursor": "after"
+    },
+    "PagePeopleResult": {
+      "people": "items"
+    },
+    "PageSetRoleParams": {
+      "expectedPersonChange": "ifPersonRevision"
+    },
+    "PageRemovePersonParams": {
+      "expectedPersonChange": "ifPersonRevision"
+    },
+    "PageLiveRelease": {
+      "at": "atMs"
+    },
+    "PagePublishDraftParams": {
+      "replaces": "ifDraft"
+    },
+    "PageSavesParams": {
+      "cursor": "after"
+    },
+    "PageSave": {
+      "at": "atMs"
+    },
+    "PageSavesResult": {
+      "saves": "items"
+    },
+    "PageRestoreSaveParams": {
+      "expectedLiveChange": "ifLiveRevision"
+    },
+    "PageVisitsParams": {
+      "cursor": "after"
+    },
+    "PageVisitsResult": {
+      "days": "items"
+    },
+    "CopiesStatus": {
+      "lastCopiedAt": "lastCopiedAtMs"
+    },
+    "CopyComputer": {
+      "lastCopiedAt": "lastCopiedAtMs"
+    },
+    "CopiesComputersParams": {
+      "cursor": "after"
+    },
+    "CopiesComputersResult": {
+      "computers": "items"
+    },
     "CopyRow": {
       "mimeType": "mediaType",
       "recordedAt": "recordedAtMs",
       "copiedAt": "copiedAtMs"
     },
-    "CopiesListParams": { "cursor": "after" },
-    "CopiesListResult": { "copies": "items" },
-    "AccountKeyRequest": { "expiresAt": "expiresAtMs" },
-    "AccountApproval": { "askedAt": "askedAtMs", "expiresAt": "expiresAtMs" },
-    "AccountKeyApprovalsParams": { "cursor": "after" },
-    "AccountKeyApprovalsResult": { "approvals": "items" },
-    "CloudLimitDetails": { "resetsAt": "resetsAtMs" },
-    "AccountKeyDevicesParams": { "cursor": "after" },
-    "AccountKeyDevicesResult": { "devices": "items" },
-    "AccountKeyUnlock": { "at": "atMs" },
-    "AccountKeyUnlocksParams": { "cursor": "after" },
-    "AccountKeyUnlocksResult": { "unlocks": "items" },
-    "CloudUsage": { "readAt": "readAtMs" },
-    "TabOpenParams": { "conversationId": "sessionId" },
-    "ConversationAgentFeatures": { "policyCloseSession": "policyCloseAgentSession" },
-    "CataloguePass": { "cursor": "after" },
-    "ReplyStyleRoles": { "thread": "session" },
-    "ReplyStyleEffective": { "thread": "session" }
+    "CopiesListParams": {
+      "cursor": "after"
+    },
+    "CopiesListResult": {
+      "copies": "items"
+    },
+    "AccountKeyRequest": {
+      "expiresAt": "expiresAtMs"
+    },
+    "AccountApproval": {
+      "askedAt": "askedAtMs",
+      "expiresAt": "expiresAtMs"
+    },
+    "AccountKeyApprovalsParams": {
+      "cursor": "after"
+    },
+    "AccountKeyApprovalsResult": {
+      "approvals": "items"
+    },
+    "CloudLimitDetails": {
+      "resetsAt": "resetsAtMs"
+    },
+    "AccountKeyDevicesParams": {
+      "cursor": "after"
+    },
+    "AccountKeyDevicesResult": {
+      "devices": "items"
+    },
+    "AccountKeyUnlock": {
+      "at": "atMs"
+    },
+    "AccountKeyUnlocksParams": {
+      "cursor": "after"
+    },
+    "AccountKeyUnlocksResult": {
+      "unlocks": "items"
+    },
+    "CloudUsage": {
+      "readAt": "readAtMs"
+    },
+    "TabOpenParams": {
+      "conversationId": "sessionId"
+    },
+    "ConversationAgentFeatures": {
+      "policyCloseSession": "policyCloseAgentSession"
+    },
+    "CataloguePass": {
+      "cursor": "after"
+    },
+    "ReplyStyleRoles": {
+      "thread": "session"
+    },
+    "ReplyStyleEffective": {
+      "thread": "session"
+    }
   },
   "values": {
-    "SharedResourceRef.kind": { "channel": "project", "conversation": "session" },
-    "ArtifactSourceKind": { "app": "plugin" },
-    "ConversationReviewEntry.origin": { "app": "mcpApp" },
-    "ConversationPermissionOriginKind": { "app": "mcpApp" },
-    "ReferenceKind": { "chat": "session" },
-    "WorkspacePaneKind": { "conversation": "session", "app": "plugin" },
-    "WorkspaceActionKind": { "open_conversation": "open_session" },
-    "WorkspaceArrangeKind": { "open_conversation": "open_session" },
-    "VoiceToolName": { "read_chat": "read_session" },
-    "VoiceReadTool": { "read_chat": "read_session" },
-    "ReplyStyleRole": { "thread": "session" },
-    "IssueActor.kind": { "app": "plugin", "thread": "session" },
-    "ModelUsageRow.originKind": { "app": "plugin" },
-    "OwnerDecisionOutcome.settledBy": { "chat": "session" },
-    "TabKind": { "chat": "session" },
-    "NessaCloudDeadLetterReason": { "conversation_unavailable": "session_unavailable" }
+    "SharedResourceRef.kind": {
+      "channel": "project",
+      "conversation": "session"
+    },
+    "ArtifactSourceKind": {
+      "app": "plugin"
+    },
+    "ConversationReviewEntry.origin": {
+      "app": "mcpApp"
+    },
+    "ConversationPermissionOriginKind": {
+      "app": "mcpApp"
+    },
+    "ReferenceKind": {
+      "chat": "session"
+    },
+    "WorkspacePaneKind": {
+      "conversation": "session",
+      "app": "plugin"
+    },
+    "WorkspaceActionKind": {
+      "open_conversation": "open_session"
+    },
+    "WorkspaceArrangeKind": {
+      "open_conversation": "open_session"
+    },
+    "VoiceToolName": {
+      "read_chat": "read_session"
+    },
+    "VoiceReadTool": {
+      "read_chat": "read_session"
+    },
+    "ReplyStyleRole": {
+      "thread": "session"
+    },
+    "IssueActor.kind": {
+      "app": "plugin",
+      "thread": "session"
+    },
+    "ModelUsageRow.originKind": {
+      "app": "plugin"
+    },
+    "OwnerDecisionOutcome.settledBy": {
+      "chat": "session"
+    },
+    "TabKind": {
+      "chat": "session"
+    },
+    "NessaCloudDeadLetterReason": {
+      "conversation_unavailable": "session_unavailable"
+    }
   },
   "sharedErrors": {
     "invalid_request": "The request is malformed, or a value in it is not allowed.",
@@ -5246,7 +6343,9 @@
       "org_policy_unavailable": "unavailable",
       "org_policy_capacity": "organization_policy_limit_reached"
     },
-    "EnterpriseAdminErrorCode": { "revision_conflict": "revision_moved" },
+    "EnterpriseAdminErrorCode": {
+      "revision_conflict": "revision_moved"
+    },
     "DeviceGrantErrorCode": {
       "capabilities_refused": "capabilities_refused",
       "conversation_deleted": "session_deleted",
@@ -5505,8 +6604,12 @@
       "guest_capacity": "guest_limit_reached",
       "guest_unavailable": "unavailable"
     },
-    "GuestErrorCode": { "guest_session_ended": "guest_ended" },
-    "VisitorStatementErrorCode": { "not_person_session": "not_a_person" },
+    "GuestErrorCode": {
+      "guest_session_ended": "guest_ended"
+    },
+    "VisitorStatementErrorCode": {
+      "not_person_session": "not_a_person"
+    },
     "BudgetErrorCode": {
       "revision_conflict": "revision_moved",
       "budget_capacity": "budget_limit_reached",

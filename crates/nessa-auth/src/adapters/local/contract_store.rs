@@ -67,7 +67,7 @@ fn owner() -> BootstrapRequest {
         issued_at: 100,
         expires_at: None,
         grants: vec![CredentialGrantDto {
-            action: "credential.manage".into(),
+            action: "organization.manage".into(),
             resource: ResourceDto {
                 organization_id: ORGANIZATION.into(),
                 id: GATEWAY.into(),

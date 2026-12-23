@@ -377,7 +377,7 @@ trust tag, and the app then shows under Installed.
   it be `installOnCheck` with only this approval?), so approving and
   reviewing never disagree about a package with no source.
 - The catalogue is one read, `apps.catalogue` (no params, granted
-  `credential.manage` as `apps.installed` is). Each entry is `{appId, name,
+  `plugins.manage` as `apps.installed` is). Each entry is `{appId, name,
   packageVersion, digest, description, trust, requestedCapabilities,
   desktop}`: `trust` is `nessa` or `team` (`AppCatalogueTrust`) as Cedar
   answers it now; a version Cedar answers blocked is left out. `name` and
@@ -436,7 +436,7 @@ trust tag, and the app then shows under Installed.
 - **PLUGIN-005**: Every sheet carries one trust tag: made by Nessa, approved by your team, local app, or blocked by your team. A blocked app can't be set up. A version installs on its signature check alone only if Nessa made it or the team approved that version and it asks for no new permission; every other version, and every local app's, asks again.
   A new permission is anything, in Nessa or on this computer, the installed version did not ask for. An update that asks again installs nothing until the person answers the setup sheet shown again; an update that installs keeps the app's install, project and setup, revokes its credentials and stops its running chats first, and moves its generation.
   Required scenarios: trust-tags, blocked-cannot-set-up, local-update-asks-again, wider-update-asks-again
-- **PLUGIN-006**: Organization admins approve app versions and block apps by source domain; Cedar decides both. Who may approve or block is Cedar's `org.policy.set` (an active admin who manages the gateway's credentials); whether a version may be installed, set up, issued a credential or admitted on the one it holds, and whether the team vouches for it, is Cedar's `app_version.*` over the stored approvals and blocks. An approval names an app and the digest of one version's bytes, and holds those verified bytes (PLUGIN-018). A package's source is the domain its manifest names (`source`); a package that names none is a local app, which no block reaches and no approval vouches for: approving one is refused (`app_source_missing`) before anything is recorded. A block names a domain and covers every source under it (`eu.apps.example.com` lies under `example.com`, `badexample.com` does not), and beats an approval. A blocked version is refused before anything is recorded. A live app whose source becomes blocked is ended through the teardown uninstall uses, audited with the block as its cause; from the moment the block is stored the app gets no credential, no setup step and no admission, on a session already open or on a credential it still holds, and that holds across a gateway restart; a retry of the block finishes the teardown.
+- **PLUGIN-006**: Organization admins approve app versions and block apps by source domain; Cedar decides both. Who may approve or block is Cedar's `plugins.manage` (an active admin); whether a version may be installed, set up, issued a credential or admitted on the one it holds, and whether the team vouches for it, is Cedar's `app_version.*` over the stored approvals and blocks. An approval names an app and the digest of one version's bytes, and holds those verified bytes (PLUGIN-018). A package's source is the domain its manifest names (`source`); a package that names none is a local app, which no block reaches and no approval vouches for: approving one is refused (`app_source_missing`) before anything is recorded. A block names a domain and covers every source under it (`eu.apps.example.com` lies under `example.com`, `badexample.com` does not), and beats an approval. A blocked version is refused before anything is recorded. A live app whose source becomes blocked is ended through the teardown uninstall uses, audited with the block as its cause; from the moment the block is stored the app gets no credential, no setup step and no admission, on a session already open or on a credential it still holds, and that holds across a gateway restart; a retry of the block finishes the teardown.
   A teardown, for a block or an uninstall, is marked before it erases anything, and the mark goes only with the installed row: an app half removed gets no credential, setup step, update or admission even after the block is lifted, until uninstalling it (or a new block) finishes. The row's removal and the outcome it still owes the audit are one write; an outcome whose record could not be kept is recorded when the gateway next starts, or before the app is installed, uninstalled or its source ruled on again, once, with its own cause and initiator.
   A block or unblock is one request by one admin: once finished, asking it again answers what it ended and changes nothing; before it finishes, asking again finishes it only while the rule it set still stands. One another change has replaced since, or whose id was used for another domain or answer, is refused (`app_request_conflict`), so no retry undoes a later rule. The block's teardown revokes each app's credentials under a key derived from the block's request id and the app, so one block reaches many apps and a retry of it answers from each app's receipt. A teardown that fails does not stop the sweep: every app the block reaches is tried, and the block's record, and its answer, names every app the request ended, over all its tries, and a failed one the apps that failed; an app whose row was removed before its last record failed is named in both. Every installed app is listed with its source, version and digest.
   Required scenarios: team-approves-version, team-blocks-domain, block-ends-live-app, registry-lists-source, blocked-app-admitted-nothing, half-removed-stays-refused, retried-block-answered, removal-outcome-kept, approval-needs-source
@@ -692,8 +692,8 @@ Cores, bounds and reused parts, before code.
   | How many versions Nessa may ship, and their longest words | `nessa_apps_core::shipped` (`MAX_SHIPPED_VERSIONS`) | New |
   | How long a package's version may be | `MAX_PACKAGE_VERSION_BYTES` in `inline.rs` | New: the gateway admits every package handed to it through `admit_inline_package`; one already stored or placed on a computer still opens and uninstalls |
   | One package's size | `MAX_PACKAGE_BYTES` and the 8-file profile | Used |
-  | Who may approve | Cedar `org.policy.set` | Used |
-  | Who may read the catalogue | Cedar `credential.manage` | Used |
+  | Who may approve | Cedar `plugins.manage` | Used |
+  | Who may read the catalogue | Cedar `plugins.manage` | Used |
   | What is installed | `apps.installed` and `InstalledAppStore` | Used |
   | Installing an added version | `apps.install` with the reviewed digest | Used |
   | The setup sheet | `installed-apps/model/setup-sheet.ts` | Used |
@@ -921,7 +921,7 @@ Checks that have landed:
   including an app removed before its last record failed; the registry lists source, version and
   digest; no app installs past what one listing frame holds; approvals past the bound are refused and recorded); and in
   `tests/product/socket/installed_apps.rs` (`apps.approveVersion` and
-  `apps.blockSource` are admitted as `org.policy.set` and refused to a
+  `apps.blockSource` are admitted as `plugins.manage` and refused to a
   member; a malformed digest or domain is refused; the wire listing names
   source and digest; an app its failed block has not yet ended is issued no
   credential). `blocked-app-admitted-nothing`:
@@ -992,7 +992,7 @@ Checks that have landed:
   (the wire: `turnedOff` without a reviewed digest is refused, the asked
   answer names what is off and no app, the person's yes answers the app at
   its new digest, a stale digest is refused, `apps.update` is admitted as
-  `credential.manage`); `spec_plugin_005_*` in
+  `plugins.manage`); `spec_plugin_005_*` in
   `crates/nessa-app-package/tests/installed_store.rs` (an update keeps the
   install id, project, step, place and trust, moves the generation, and
   refuses another install's id; opening a version 5 store turns a team
@@ -1103,7 +1103,7 @@ Checks that have landed:
   with `transfer`; bytes of another digest or app are `app_review_stale`
   and nothing is kept or recorded; approving without bytes, withdrawing
   with them, or naming both is `invalid_request`; a withdrawal leaves the
-  review local and the catalogue without it); still `org.policy.set` only
+  review local and the catalogue without it); still `plugins.manage` only
   (`spec_plugin_006_*` there); `spec_plugin_006_approvals_past_the_bound_are_refused_and_recorded`
   in `tests/installed_apps/mod.rs` with real packages;
   `spec_plugin_018_approvals_an_older_store_held_are_recorded_dropped`
@@ -1117,7 +1117,7 @@ Checks that have landed:
 - PLUGIN-018 (`catalogue-leaves-out-installed`, `catalogue-fits-one-frame`,
   `catalogue-read-listed-only`): `spec_plugin_018_*` in
   `tests/product/socket/installed_apps.rs` (admitted as
-  `credential.manage`, refused to a session without it; Nessa and team
+  `plugins.manage`, refused to a session without it; Nessa and team
   entries by name then version; an installed app at any version left out
   and back after uninstall; a blocked approval left out;
   `spec_plugin_018_the_largest_catalogue_fits_one_frame`: approvals of a

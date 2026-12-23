@@ -1,9 +1,3 @@
-//! `terminal.*`: the person's terminals (issue #1398,
-//! `docs/design/terminals.md`). The manifest's grant (`credential.manage`,
-//! the owner's own window) and Cedar `terminal.use` admit a method; the
-//! folder comes from the channel or conversation the request names, never
-//! from the request. Every method but `terminal.open` acts through this
-//! connection's [`TerminalLink`], so a view is always this connection's own.
 use super::{
     socket::{failure, failure_with_details, success},
     state::ProductRouteState,

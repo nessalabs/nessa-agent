@@ -172,7 +172,15 @@ pub fn test_product_origin(
 }
 
 pub fn snapshot(role: MembershipRole, status: MembershipStatus) -> AccessSnapshot {
-    snapshot_with(role, status, &["machines.read", "agents.read", "credential.manage"])
+    snapshot_with(role, status, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]))
+}
+
+#[cfg(test)]
+pub fn owner_without(left_out: &str) -> Vec<&'static str> {
+    let owner = nessa_types::permissions::owner().into_iter();
+    let held: Vec<_> = owner.filter(|permission| *permission != left_out).collect();
+    assert_eq!(held.len() + 1, nessa_types::permissions::owner().len());
+    held
 }
 
 pub fn snapshot_with(

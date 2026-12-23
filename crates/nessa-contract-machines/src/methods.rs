@@ -328,7 +328,7 @@ impl Method for AgentsApplyLaunchSources {
     const NAME: &'static str = names::AGENTS_APPLY_LAUNCH_SOURCES;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("agents.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AgentsApplyLaunchSourcesParams;
     type Answer = shapes::AgentsApplyLaunchSourcesResult;
@@ -339,7 +339,7 @@ impl Method for AgentsSetLaunchSource {
     const NAME: &'static str = names::AGENTS_SET_LAUNCH_SOURCE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("agents.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AgentsSetLaunchSourceParams;
     type Answer = shapes::AgentsSetLaunchSourceResult;
@@ -350,7 +350,7 @@ impl Method for AgentsSetNativeHooks {
     const NAME: &'static str = names::AGENTS_SET_NATIVE_HOOKS;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("agents.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AgentsSetNativeHooksParams;
     type Answer = shapes::AgentsSetNativeHooksResult;
@@ -383,7 +383,7 @@ impl Method for AgentsRecheckRuntimes {
     const NAME: &'static str = names::AGENTS_RECHECK_RUNTIMES;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("runtime.manage");
+    const GRANT: Option<&'static str> = Some("agents.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AgentsRecheckRuntimesParams;
     type Answer = shapes::AgentsRecheckRuntimesResult;
@@ -394,7 +394,7 @@ impl Method for AgentsSetExecutablePath {
     const NAME: &'static str = names::AGENTS_SET_EXECUTABLE_PATH;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("runtime.manage");
+    const GRANT: Option<&'static str> = Some("agents.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AgentsSetExecutablePathParams;
     type Answer = shapes::AgentsSetExecutablePathResult;
@@ -405,7 +405,7 @@ impl Method for AgentsSetEnabled {
     const NAME: &'static str = names::AGENTS_SET_ENABLED;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("runtime.manage");
+    const GRANT: Option<&'static str> = Some("agents.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AgentsSetEnabledParams;
     type Answer = shapes::AgentsSetEnabledResult;
@@ -427,7 +427,7 @@ impl Method for PhoneAuthorize {
     const NAME: &'static str = names::PHONE_AUTHORIZE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PhoneAuthorizeParams;
     type Answer = shapes::PhoneAuthorizationStatus;
@@ -438,7 +438,7 @@ impl Method for PhoneStatus {
     const NAME: &'static str = names::PHONE_STATUS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PhoneStatusParams;
     type Answer = shapes::PhoneAuthorizationStatus;
@@ -449,7 +449,7 @@ impl Method for PairingCreate {
     const NAME: &'static str = names::PAIRING_CREATE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PairingCreateParams;
     type Answer = shapes::PairingCreateResult;
@@ -460,7 +460,7 @@ impl Method for PairingPending {
     const NAME: &'static str = names::PAIRING_PENDING;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::PairingPendingResult;
@@ -471,7 +471,7 @@ impl Method for PairingStatus {
     const NAME: &'static str = names::PAIRING_STATUS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PairingInvitationParams;
     type Answer = shapes::PairingOwnerStatus;
@@ -482,7 +482,7 @@ impl Method for PairingApprove {
     const NAME: &'static str = names::PAIRING_APPROVE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PairingApproveParams;
     type Answer = shapes::PairingApproveResult;
@@ -493,7 +493,7 @@ impl Method for PairingDeny {
     const NAME: &'static str = names::PAIRING_DENY;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PairingInvitationParams;
     type Answer = shapes::PairingOwnerStatus;
@@ -504,7 +504,7 @@ impl Method for PairingCancel {
     const NAME: &'static str = names::PAIRING_CANCEL;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PairingInvitationParams;
     type Answer = shapes::PairingOwnerStatus;
@@ -515,7 +515,7 @@ impl Method for PairingSetLinking {
     const NAME: &'static str = names::PAIRING_SET_LINKING;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PairingSetLinkingParams;
     type Answer = shapes::PairingSetLinkingResult;
@@ -526,7 +526,7 @@ impl Method for PairingSetTunnel {
     const NAME: &'static str = names::PAIRING_SET_TUNNEL;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PairingSetTunnelParams;
     type Answer = shapes::PairingSetTunnelResult;
@@ -537,7 +537,7 @@ impl Method for PairingTunnel {
     const NAME: &'static str = names::PAIRING_TUNNEL;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::PairingTunnelResult;
@@ -559,7 +559,7 @@ impl Method for PeerEnroll {
     const NAME: &'static str = names::PEER_ENROLL;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PeerEnrollParams;
     type Answer = shapes::PeerGateway;
@@ -570,7 +570,7 @@ impl Method for PeerList {
     const NAME: &'static str = names::PEER_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::PeerListResult;
@@ -581,7 +581,7 @@ impl Method for PeerForget {
     const NAME: &'static str = names::PEER_FORGET;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PeerForgetParams;
     type Answer = shapes::PeerGateway;
@@ -592,7 +592,7 @@ impl Method for PeerRelay {
     const NAME: &'static str = names::PEER_RELAY;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PeerRelayParams;
     type Answer = shapes::PeerGateway;
@@ -603,7 +603,7 @@ impl Method for PeerFollow {
     const NAME: &'static str = names::PEER_FOLLOW;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PeerFollowParams;
     type Answer = shapes::PeerFollowResult;
@@ -625,7 +625,7 @@ impl Method for RemoteAdd {
     const NAME: &'static str = names::REMOTE_ADD;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::RemoteAddParams;
     type Answer = shapes::RemoteGateway;
@@ -636,7 +636,7 @@ impl Method for RemoteRemove {
     const NAME: &'static str = names::REMOTE_REMOVE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::RemoteIdParams;
     type Answer = shapes::RemoteGateway;
@@ -647,7 +647,7 @@ impl Method for RemoteCredential {
     const NAME: &'static str = names::REMOTE_CREDENTIAL;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::RemoteIdParams;
     type Answer = shapes::RemoteCredentialResult;
@@ -658,7 +658,7 @@ impl Method for VaultStatus {
     const NAME: &'static str = names::VAULT_STATUS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::VaultStatus;
@@ -669,7 +669,7 @@ impl Method for VaultSetup {
     const NAME: &'static str = names::VAULT_SETUP;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::VaultPassphraseParams;
     type Answer = shapes::VaultStatus;
@@ -680,7 +680,7 @@ impl Method for VaultUnlock {
     const NAME: &'static str = names::VAULT_UNLOCK;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::VaultPassphraseParams;
     type Answer = shapes::VaultStatus;
@@ -691,7 +691,7 @@ impl Method for VaultChangePassphrase {
     const NAME: &'static str = names::VAULT_CHANGE_PASSPHRASE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::VaultPassphraseParams;
     type Answer = shapes::VaultPassphraseChangeStatus;
@@ -702,7 +702,7 @@ impl Method for VaultMakeRecoveryCode {
     const NAME: &'static str = names::VAULT_MAKE_RECOVERY_CODE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::VaultRecoveryCode;
@@ -713,7 +713,7 @@ impl Method for VaultConfirmRecoveryCode {
     const NAME: &'static str = names::VAULT_CONFIRM_RECOVERY_CODE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::VaultRecoveryCodeParams;
     type Answer = shapes::VaultStatus;
@@ -724,7 +724,7 @@ impl Method for VaultUnlockWithRecoveryCode {
     const NAME: &'static str = names::VAULT_UNLOCK_WITH_RECOVERY_CODE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::VaultRecoveryCodeParams;
     type Answer = shapes::VaultStatus;
@@ -735,7 +735,7 @@ impl Method for VaultLock {
     const NAME: &'static str = names::VAULT_LOCK;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::VaultStatus;
@@ -746,7 +746,7 @@ impl Method for BoatStatus {
     const NAME: &'static str = names::BOAT_STATUS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::BoatStatus;
@@ -757,7 +757,7 @@ impl Method for BoatSave {
     const NAME: &'static str = names::BOAT_SAVE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::BoatSaveParams;
     type Answer = shapes::BoatStatus;
@@ -768,7 +768,7 @@ impl Method for BoatSignIn {
     const NAME: &'static str = names::BOAT_SIGN_IN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::BoatStatus;
@@ -779,7 +779,7 @@ impl Method for BoatCancelSignIn {
     const NAME: &'static str = names::BOAT_CANCEL_SIGN_IN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::BoatStatus;
@@ -790,7 +790,7 @@ impl Method for BoatDisconnect {
     const NAME: &'static str = names::BOAT_DISCONNECT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::BoatStatus;
@@ -801,7 +801,7 @@ impl Method for Agent37Status {
     const NAME: &'static str = names::AGENT37_STATUS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::Agent37Status;
@@ -812,7 +812,7 @@ impl Method for Agent37Save {
     const NAME: &'static str = names::AGENT37_SAVE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::Agent37SaveParams;
     type Answer = shapes::Agent37Status;
@@ -823,7 +823,7 @@ impl Method for Agent37Disconnect {
     const NAME: &'static str = names::AGENT37_DISCONNECT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::Agent37Status;
@@ -834,7 +834,7 @@ impl Method for CloudRead {
     const NAME: &'static str = names::CLOUD_READ;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::CloudChoice;
@@ -845,7 +845,7 @@ impl Method for CloudChoose {
     const NAME: &'static str = names::CLOUD_CHOOSE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::CloudChooseParams;
     type Answer = shapes::CloudChoice;
@@ -856,7 +856,7 @@ impl Method for CloudAwsProfiles {
     const NAME: &'static str = names::CLOUD_AWS_PROFILES;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::AwsProfilesResult;
@@ -867,7 +867,7 @@ impl Method for CloudAwsBegin {
     const NAME: &'static str = names::CLOUD_AWS_BEGIN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AwsSetupBeginParams;
     type Answer = shapes::AwsSetupResult;
@@ -878,7 +878,7 @@ impl Method for CloudAwsRead {
     const NAME: &'static str = names::CLOUD_AWS_READ;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::AwsSetupReadResult;
@@ -889,7 +889,7 @@ impl Method for CloudAwsPlan {
     const NAME: &'static str = names::CLOUD_AWS_PLAN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AwsSetupPlanParams;
     type Answer = shapes::AwsSetupResult;
@@ -900,7 +900,7 @@ impl Method for CloudAwsBack {
     const NAME: &'static str = names::CLOUD_AWS_BACK;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AwsSetupPressParams;
     type Answer = shapes::AwsSetupResult;
@@ -911,7 +911,7 @@ impl Method for CloudAwsApprove {
     const NAME: &'static str = names::CLOUD_AWS_APPROVE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AwsSetupPressParams;
     type Answer = shapes::AwsSetupResult;
@@ -922,7 +922,7 @@ impl Method for CloudAwsRemove {
     const NAME: &'static str = names::CLOUD_AWS_REMOVE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AwsSetupPressParams;
     type Answer = shapes::AwsSetupResult;
@@ -933,7 +933,7 @@ impl Method for CloudAwsAgain {
     const NAME: &'static str = names::CLOUD_AWS_AGAIN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AwsSetupPressParams;
     type Answer = shapes::AwsSetupResult;
@@ -944,7 +944,7 @@ impl Method for CloudAwsClose {
     const NAME: &'static str = names::CLOUD_AWS_CLOSE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AwsSetupCloseParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
@@ -955,7 +955,7 @@ impl Method for CloudAwsGateway {
     const NAME: &'static str = names::CLOUD_AWS_GATEWAY;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AwsSetupGatewayParams;
     type Answer = shapes::AwsSetupGatewayResult;
@@ -966,7 +966,7 @@ impl Method for CloudBoxesList {
     const NAME: &'static str = names::CLOUD_BOXES_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::CloudBoxesListResult;
@@ -977,7 +977,7 @@ impl Method for CloudBoxesCreate {
     const NAME: &'static str = names::CLOUD_BOXES_CREATE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(240000));
     type Params = shapes::CloudBoxCreateParams;
     type Answer = shapes::CloudBoxCreateResult;
@@ -988,7 +988,7 @@ impl Method for CloudBoxesEnsure {
     const NAME: &'static str = names::CLOUD_BOXES_ENSURE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(240000));
     type Params = shapes::CloudBoxEnsureParams;
     type Answer = shapes::CloudBoxCreateResult;
@@ -999,7 +999,7 @@ impl Method for CloudBoxesWake {
     const NAME: &'static str = names::CLOUD_BOXES_WAKE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::CloudBoxIdParams;
     type Answer = shapes::CloudBoxWakeResult;
@@ -1010,7 +1010,7 @@ impl Method for CloudBoxesSleep {
     const NAME: &'static str = names::CLOUD_BOXES_SLEEP;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = shapes::CloudBoxIdParams;
     type Answer = shapes::CloudBoxResult;
@@ -1021,7 +1021,7 @@ impl Method for CloudBoxesRename {
     const NAME: &'static str = names::CLOUD_BOXES_RENAME;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::CloudBoxRenameParams;
     type Answer = shapes::CloudBoxResult;
@@ -1032,7 +1032,7 @@ impl Method for CloudBoxesDelete {
     const NAME: &'static str = names::CLOUD_BOXES_DELETE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = shapes::CloudBoxIdParams;
     type Answer = shapes::CloudBoxDeleteResult;
@@ -1043,7 +1043,7 @@ impl Method for BudgetList {
     const NAME: &'static str = names::BUDGET_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("budget.manage");
+    const GRANT: Option<&'static str> = Some("usage.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::BudgetListResult;
@@ -1054,7 +1054,7 @@ impl Method for BudgetSet {
     const NAME: &'static str = names::BUDGET_SET;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("budget.manage");
+    const GRANT: Option<&'static str> = Some("usage.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::BudgetSetParams;
     type Answer = shapes::BudgetChangeResult;
@@ -1065,7 +1065,7 @@ impl Method for BudgetRemove {
     const NAME: &'static str = names::BUDGET_REMOVE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("budget.manage");
+    const GRANT: Option<&'static str> = Some("usage.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::BudgetRemoveParams;
     type Answer = shapes::BudgetChangeResult;
@@ -1076,7 +1076,7 @@ impl Method for ModelUsageList {
     const NAME: &'static str = names::MODEL_USAGE_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("usage.read");
+    const GRANT: Option<&'static str> = Some("usage.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ModelUsageListParams;
     type Answer = shapes::ModelUsageListResult;
@@ -1087,7 +1087,7 @@ impl Method for UsageSummary {
     const NAME: &'static str = names::USAGE_SUMMARY;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("usage.read");
+    const GRANT: Option<&'static str> = Some("usage.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::UsageSummaryParams;
     type Answer = shapes::UsageSummaryResult;
@@ -1098,7 +1098,7 @@ impl Method for ModelAccountGet {
     const NAME: &'static str = names::MODEL_ACCOUNT_GET;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ModelAccountParams;
     type Answer = shapes::ModelAccountView;
@@ -1109,7 +1109,7 @@ impl Method for ModelAccountSetKey {
     const NAME: &'static str = names::MODEL_ACCOUNT_SET_KEY;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ModelAccountSetKeyParams;
     type Answer = shapes::ModelAccountChangeResult;
@@ -1120,7 +1120,7 @@ impl Method for ModelAccountClearKey {
     const NAME: &'static str = names::MODEL_ACCOUNT_CLEAR_KEY;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("account.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ModelAccountClearKeyParams;
     type Answer = shapes::ModelAccountChangeResult;
@@ -1131,7 +1131,7 @@ impl Method for ComputeAccounts {
     const NAME: &'static str = names::COMPUTE_ACCOUNTS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("compute.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = NoParams;
     type Answer = shapes::ComputeAccounts;
@@ -1142,7 +1142,7 @@ impl Method for ComputeConnect {
     const NAME: &'static str = names::COMPUTE_CONNECT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("compute.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::ComputeConnectParams;
     type Answer = shapes::ComputeAccounts;
@@ -1153,7 +1153,7 @@ impl Method for ComputeDisconnect {
     const NAME: &'static str = names::COMPUTE_DISCONNECT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("compute.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::ComputeDisconnectParams;
     type Answer = shapes::ComputeAccounts;
@@ -1164,7 +1164,7 @@ impl Method for ComputePrices {
     const NAME: &'static str = names::COMPUTE_PRICES;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("compute.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::ComputePrices;
@@ -1175,7 +1175,7 @@ impl Method for ComputeOffers {
     const NAME: &'static str = names::COMPUTE_OFFERS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("compute.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::ComputeCloudParams;
     type Answer = shapes::ComputeOffers;
@@ -1186,7 +1186,7 @@ impl Method for ComputeGroups {
     const NAME: &'static str = names::COMPUTE_GROUPS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("compute.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::ComputeCloudParams;
     type Answer = shapes::ComputeGroups;
@@ -1197,7 +1197,7 @@ impl Method for ComputeGroup {
     const NAME: &'static str = names::COMPUTE_GROUP;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("compute.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::ComputeGroupParams;
     type Answer = shapes::ComputeGroup;
@@ -1208,7 +1208,7 @@ impl Method for ComputeStart {
     const NAME: &'static str = names::COMPUTE_START;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("compute.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(2700000));
     type Params = shapes::ComputeStartParams;
     type Answer = shapes::ComputeGroup;
@@ -1219,7 +1219,7 @@ impl Method for ComputeStop {
     const NAME: &'static str = names::COMPUTE_STOP;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("compute.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::ComputeGroupParams;
     type Answer = shapes::ComputeStopResult;
@@ -1230,7 +1230,7 @@ impl Method for ComputeAddresses {
     const NAME: &'static str = names::COMPUTE_ADDRESSES;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("compute.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(2700000));
     type Params = shapes::ComputeGroupParams;
     type Answer = shapes::ComputeAddresses;
@@ -1241,7 +1241,7 @@ impl Method for ComputeRun {
     const NAME: &'static str = names::COMPUTE_RUN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("compute.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Plus("seconds", Duration::from_millis(150000));
     type Params = shapes::ComputeRunParams;
     type Answer = shapes::ComputeRunResult;
@@ -1252,7 +1252,7 @@ impl Method for ComputeStartJob {
     const NAME: &'static str = names::COMPUTE_START_JOB;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("compute.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::ComputeStartJobParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
@@ -1263,7 +1263,7 @@ impl Method for ComputeReadJob {
     const NAME: &'static str = names::COMPUTE_READ_JOB;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("compute.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::ComputeReadJobParams;
     type Answer = shapes::ComputeJobRead;
@@ -1274,7 +1274,7 @@ impl Method for ComputeStopJob {
     const NAME: &'static str = names::COMPUTE_STOP_JOB;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("compute.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::ComputeJobParams;
     type Answer = nessa_product_values::shapes::EmptyResult;

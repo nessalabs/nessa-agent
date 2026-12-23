@@ -627,7 +627,7 @@ mod tests {
                     vec![
                         "machines.read".into(),
                         "agents.read".into(),
-                        "credential.manage".into(),
+                        "plugins.manage".into(),
                     ],
                     100,
                     None,
@@ -1745,7 +1745,7 @@ mod tests {
                 "separate-surface",
                 "provision".into(),
                 "nonowner".into(),
-                vec!["credential.manage".into()],
+                vec!["plugins.manage".into()],
                 105,
                 Some(200),
             )

@@ -5,17 +5,19 @@ import { heldPermissions, pairedPermissions } from "./permissions.mjs"
 const methods = {
   "issue.read": { grant: "issues.read" },
   "conversation.whoami": { grant: "sessions.history" },
+  "usage.setLimit": { grant: "usage.manage" },
 }
 
 test("[AUTHZ-007|test|work-is-what-methods-ask] a held permission is one a method asks for", () => {
   const permissions = {
     "issues.read": { means: "Read issues.", holder: "work" },
     "sessions.history": { means: "Read what is stored.", holder: "read" },
-    "usage.manage": { means: "Limits.", heldWith: "credential.manage" },
+    "usage.manage": { means: "Limits.", holder: "manage" },
   }
   assert.deepEqual(heldPermissions({ permissions }, methods), {
     work: ["issues.read"],
     read: ["sessions.history"],
+    manage: ["usage.manage"],
   })
   assert.throws(
     () => heldPermissions({ permissions }, {}),
@@ -24,7 +26,10 @@ test("[AUTHZ-007|test|work-is-what-methods-ask] a held permission is one a metho
   permissions["issues.read"].holder = "wrok"
   assert.throws(() => heldPermissions({ permissions }, methods), /unknown holder wrok/)
   delete permissions["issues.read"].holder
-  assert.throws(() => heldPermissions({ permissions }, methods), /exactly one of holder/)
+  assert.throws(
+    () => heldPermissions({ permissions }, methods),
+    /unknown holder undefined/,
+  )
 })
 
 test("[AUTHZ-008|test|phone-holds-what-it-calls] a paired list names permissions methods ask for, once each, the pairing's own first", () => {

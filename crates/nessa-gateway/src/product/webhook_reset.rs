@@ -115,9 +115,9 @@ async fn run(
     // Policy consumes the same canonical Auth owner whose physical fence we
     // retain. The outer route reader is not a substitute for that binding.
     for &action in if canonical {
-        &["credential.manage", "sessions.history"][..]
+        &["sessions.manage", "sessions.history"][..]
     } else {
-        &["credential.manage"][..]
+        &["sessions.manage"][..]
     } {
         let decision = nessa_auth::application::authorization::AuthorizeAction {
             access: runtime.credentials(),

@@ -746,7 +746,7 @@ impl Together {
         let seat = Seat::at(knows_accounts().merge(pages.with_state(served.clone())));
         seat.signs_in(who).await;
         let accounts = seat.accounts();
-        let grants = ["credential.manage"];
+        let grants = nessa_types::permissions::MANAGE;
         let gateway =
             super::super::page_builders_tests::Gateway::of(&service, "user_1", &grants).await;
         let keys = StandInKeys::new(nessa_builders::application::Handed::NoKeyNeeded);

@@ -88,7 +88,7 @@ async fn a_member_is_forbidden_to_rename_anyone_themselves_included() {
     let (state, session) = session(MembershipRole::Member, registry(&directory)).await;
     assert_eq!(
         crate::product::method_list::action_for_method("person.rename"),
-        Some("person.manage")
+        Some("organization.manage")
     );
     for person in ["principal", "reader"] {
         assert_eq!(
@@ -656,7 +656,7 @@ mod hosted {
         for method in ["person.membership"].into_iter().chain(ROSTER_METHODS) {
             assert_eq!(
                 crate::product::method_list::action_for_method(method),
-                Some("person.manage"),
+                Some("organization.manage"),
                 "{method}"
             );
             assert_eq!(

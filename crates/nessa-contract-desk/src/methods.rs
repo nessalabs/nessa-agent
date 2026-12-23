@@ -155,7 +155,7 @@ impl Method for ServerActivity {
     const NAME: &'static str = names::SERVER_ACTIVITY;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::ServerActivityResult;
@@ -166,7 +166,7 @@ impl Method for ServerDrain {
     const NAME: &'static str = names::SERVER_DRAIN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::ServerDrainResult;
@@ -177,7 +177,7 @@ impl Method for ServerReopen {
     const NAME: &'static str = names::SERVER_REOPEN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
@@ -221,7 +221,7 @@ impl Method for ConversationSetUsageLimitAutoContinue {
     const NAME: &'static str = names::CONVERSATION_SET_USAGE_LIMIT_AUTO_CONTINUE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationSetUsageLimitAutoContinueParams;
     type Answer = shapes::ConversationSetUsageLimitAutoContinueResult;
@@ -287,7 +287,7 @@ impl Method for PreviewOpen {
     const NAME: &'static str = names::PREVIEW_OPEN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("window.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PreviewOpenParams;
     type Answer = shapes::PreviewOpenResult;
@@ -298,7 +298,7 @@ impl Method for TerminalOpen {
     const NAME: &'static str = names::TERMINAL_OPEN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalOpenParams;
     type Answer = shapes::TerminalOpenResult;
@@ -309,7 +309,7 @@ impl Method for TerminalList {
     const NAME: &'static str = names::TERMINAL_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::TerminalListResult;
@@ -320,7 +320,7 @@ impl Method for TerminalAttach {
     const NAME: &'static str = names::TERMINAL_ATTACH;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalViewParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
@@ -331,7 +331,7 @@ impl Method for TerminalFocus {
     const NAME: &'static str = names::TERMINAL_FOCUS;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalViewParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
@@ -342,7 +342,7 @@ impl Method for TerminalFit {
     const NAME: &'static str = names::TERMINAL_FIT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalViewParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
@@ -353,7 +353,7 @@ impl Method for TerminalDetach {
     const NAME: &'static str = names::TERMINAL_DETACH;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalDetachParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
@@ -364,7 +364,7 @@ impl Method for TerminalInput {
     const NAME: &'static str = names::TERMINAL_INPUT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalInputParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
@@ -375,7 +375,7 @@ impl Method for TerminalHistory {
     const NAME: &'static str = names::TERMINAL_HISTORY;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalHistoryParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
@@ -386,7 +386,7 @@ impl Method for TerminalRead {
     const NAME: &'static str = names::TERMINAL_READ;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalReadParams;
     type Answer = shapes::TerminalReadResult;
@@ -397,7 +397,7 @@ impl Method for TerminalClose {
     const NAME: &'static str = names::TERMINAL_CLOSE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalCloseParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
@@ -408,7 +408,7 @@ impl Method for TerminalRename {
     const NAME: &'static str = names::TERMINAL_RENAME;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalRenameParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
@@ -419,7 +419,7 @@ impl Method for TerminalResumeSettings {
     const NAME: &'static str = names::TERMINAL_RESUME_SETTINGS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::TerminalResumeState;
@@ -430,7 +430,7 @@ impl Method for TerminalSetResumeSettings {
     const NAME: &'static str = names::TERMINAL_SET_RESUME_SETTINGS;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalResumeSettings;
     type Answer = shapes::TerminalResumeState;
@@ -441,7 +441,7 @@ impl Method for TerminalForgetSaved {
     const NAME: &'static str = names::TERMINAL_FORGET_SAVED;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalForgetSavedParams;
     type Answer = shapes::TerminalResumeState;

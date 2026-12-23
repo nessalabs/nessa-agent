@@ -369,11 +369,11 @@ impl Harness {
                 credential_id: "owner-key".into(),
                 issued_at: 1,
                 expires_at: None,
-                grants: if owner_read {
-                    vec![grant("credential.manage"), grant("sessions.history")]
-                } else {
-                    vec![grant("credential.manage")]
-                },
+                grants: nessa_types::permissions::MANAGE
+                    .into_iter()
+                    .chain(owner_read.then_some("sessions.history"))
+                    .map(grant)
+                    .collect(),
             })
             .unwrap();
         let owner = String::from_utf8(bootstrap.evidence.expose_bytes().to_vec()).unwrap();

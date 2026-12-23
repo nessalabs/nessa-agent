@@ -51,7 +51,7 @@ is no grant by list, channel or filter: a conversation created or moved later
 is not visible until it has its own grant (row G7).
 
 The owner manages grants with three socket methods, each admitted by Cedar for
-`credential.manage`, the grant that pairing a device already asks for:
+`sharing.manage`:
 
 - `conversation.share {requestId, conversationId, credentialId, capabilities, policy?}`
   grants a capability set, or changes the capabilities and constraints the
@@ -912,7 +912,7 @@ row's tests are named by the row: the transitions in
   that stream's writer, which a share must not open; it is left for the
   semantic record writer to take.
 - **Cedar** still decides the method grant (`sessions.history`,
-  `credential.manage`) as before. Moving the per-conversation fact into the
+  `sharing.manage`) as before. Moving the per-conversation fact into the
   Cedar bundle changes the policy digest that pairing's receiver epochs are
   keyed on, so it is not done here.
 

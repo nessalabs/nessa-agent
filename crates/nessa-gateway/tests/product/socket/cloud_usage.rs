@@ -21,7 +21,7 @@ async fn asked(
     serde_json::to_value(dispatch(&state, &session, frame).await).unwrap()
 }
 
-const MANAGES: &[&str] = &["credential.manage"];
+const MANAGES: &[&str] = &nessa_types::permissions::MANAGE;
 
 #[tokio::test]
 async fn cloud_usage_is_the_clouds_own_answer_in_the_wires_words() {

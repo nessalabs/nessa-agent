@@ -226,6 +226,7 @@ export {
   gatewayReaderPermissions,
   ownerPhonePermissions,
   pairedReaderPermissions,
+  managePermissions,
   readPermissions,
   workPermissions,
   appRightsStartOff,

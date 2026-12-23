@@ -1371,7 +1371,7 @@ ts += `export const ProductHandshakeMethod = ${JSON.stringify(manifest.handshake
 export const productReadyMethods = ${JSON.stringify(readyMethods)} as const
 `
 ts += `${doc(
-  "The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. What a person works with has a permission for each thing, such as sessions.change or issues.read; reading a chat's records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage.",
+  "The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. What a person works with has a permission for each thing, such as sessions.change or issues.read; reading what is stored of a chat asks for sessions.history; administration has its own permission for each thing too, such as plugins.manage or machines.manage.",
 )}export const productMethodGrants = ${JSON.stringify(methodGrants(productMethods))} as const\n`
 rustPieces.limit(`pub const PRODUCT_VERSION: u64 = ${manifest.version};\n`)
 rustPieces.limit(

@@ -262,10 +262,10 @@ checks made in Rust before Cedar; do not copy role authorization into handlers
 or create a parallel Rust permission engine.
 
 The first policies enumerate `machines.read` for active members and
-`credential.manage` for active admins, limited by the credential grant. Avoid a
+`organization.manage` for active admins, limited by the credential grant. Avoid a
 blanket “admin can perform every future action” permit. Credential issuance is a
 separate authorized operation with the additional lifecycle restrictions below;
-`credential.manage` does not imply arbitrary delegation.
+`organization.manage` does not imply arbitrary delegation.
 
 Resolve resource ownership from server-owned state before evaluation. Initially
 that is the registry's gateway/organization relationship. Later conversation and
@@ -357,9 +357,9 @@ Initial method policy:
 | `session.authenticate` | Product protocol/metadata/challenge validation and credential verification |
 | `auth.session` | Valid scoped connection, returns only the caller's identity and grants |
 | `server.health` | `machines.read` for this gateway |
-| `credential.issue` | Active organization admin with `credential.manage`, plus issuance policy |
-| `credential.list` | Active organization admin with `credential.manage`, metadata only and paginated |
-| `credential.revoke` | Active organization admin with `credential.manage`, exact credential ID |
+| `credential.issue` | Active organization admin with `organization.manage`, plus issuance policy |
+| `credential.list` | Active organization admin with `organization.manage`, metadata only and paginated |
+| `credential.revoke` | Active organization admin with `organization.manage`, exact credential ID |
 
 Retired spike methods and legacy `connect` are not installed on `/session`.
 “Owner” below means the locally bootstrapped personal-organization admin, not a

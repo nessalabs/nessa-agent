@@ -43,7 +43,7 @@ model:
   steps:
     Init: The owner holds its credential; the panel surface is or is not
       provisioned; no code waits and no window exists.
-    Mint: A live session holding credential.manage (the owner, the panel or a
+    Mint: A live session holding organization.manage (the owner, the panel or a
       window) asks for a login code.
     Claim: A browser claims the waiting code while its minter is live; one window
       credential is issued to the catalogue owner on the window path.
@@ -77,7 +77,7 @@ Those grants open terminals as the operator's OS user, and a terminal can read t
 
 ~~~mermaid card=lifecycle
 stateDiagram-v2
-    [*] --> Minted: A live session holding credential.manage asks / browser.loginCode
+    [*] --> Minted: A live session holding organization.manage asks / browser.loginCode
     Minted --> Window: Claim while the minter is live / add a credential to the catalogue owner
     Minted --> Ended: Claim after the minter ended / refused, code spent
     Window --> Ended: credential.revoke by its id
@@ -87,7 +87,7 @@ stateDiagram-v2
 
 ## Who may mint a code
 
-`browser.loginCode` needs `credential.manage`, and the grant policy decides who may hold it: the owner (bootstrap or recovery), a surface provisioned with it (the panel), and a window. An administrator issued over the product protocol cannot hold it (`hold.administration`), so it cannot mint. A window may mint: it is the operator already, so refusing it would only look like a limit. A waiting code remembers its minter's credential, and the claim checks that credential is still live; a minter the registry no longer has counts as ended. A check holds only for the moment it was made: a code minted by a credential revoked a minute later must not sign anyone in.
+`browser.loginCode` needs `organization.manage`, and the grant policy decides who may hold it: the owner (bootstrap or recovery), a surface provisioned with it (the panel), and a window. An administrator issued over the product protocol cannot hold it (`hold.administration`), so it cannot mint. A window may mint: it is the operator already, so refusing it would only look like a limit. A waiting code remembers its minter's credential, and the claim checks that credential is still live; a minter the registry no longer has counts as ended. A check holds only for the moment it was made: a code minted by a credential revoked a minute later must not sign anyone in.
 
 ## What a claim issues
 
@@ -105,7 +105,7 @@ A window can revoke the panel's or the owner's own credential, as the operator c
 
 | What happens | Outcome |
 | --- | --- |
-| A product-issued administrator or a member asks for a code | Refused: it does not hold `credential.manage` |
+| A product-issued administrator or a member asks for a code | Refused: it does not hold `organization.manage` |
 | A code is claimed after its minter was revoked or rotated | 401; the code is spent and no credential is issued |
 | A claim | One new credential on the catalogue owner; no other credential changes |
 | A claim while 32 windows are live, or with the registry nearly full | Refused; the person revokes a browser first |

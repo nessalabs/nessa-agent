@@ -67,7 +67,7 @@ private protocol that Modal may change at any time.
   record fails, and then says so.
 
 - **Renting is the gateway manager's.** Every `compute.*` method asks Cedar for
-  `credential.manage`, as cloud boxes do: it is that person's key and money. A
+  `machines.manage`, as cloud boxes do: it is that person's key and money. A
   plugin can call them with the `compute` rights the person gave it
   ([APPRIGHT-019](plugin-rights.md#requirements)), all but the two that take a key
   or let an account go.

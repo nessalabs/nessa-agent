@@ -149,7 +149,7 @@ async fn sign_out_device(
     let signed_in = routes.keeper.signed_in();
     let remover = routes.remover.clone();
     let asker = cloud_caller(session);
-    let holding = match admits_its_person(state, session, signed_in, "accountKey.manage").await {
+    let holding = match admits_its_person(state, session, signed_in, "accountKey.change").await {
         Ok(holding) => holding,
         Err(refusal) => {
             let known = known_problem(refusal.why);
@@ -200,7 +200,7 @@ async fn its_person(
 ) -> Result<(Arc<Holding>, Change), Refused<AccountKeyErrorCode>> {
     let signed_in = routes.keeper.signed_in();
     let Refusal { why, of } =
-        match admits_its_person(state, session, signed_in, "accountKey.manage").await {
+        match admits_its_person(state, session, signed_in, "accountKey.change").await {
             Ok(holding) => return Ok((holding, change)),
             Err(refusal) => refusal,
         };

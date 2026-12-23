@@ -942,7 +942,7 @@ impl Method for ConversationWebhookCursor {
     const NAME: &'static str = names::CONVERSATION_WEBHOOK_CURSOR;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sessions.manage");
     const ANSWERED_WITHIN: TimeLimit =
         TimeLimit::With(&["includeSourceHead"], Duration::from_millis(40000));
     type Params = shapes::ConversationWebhookCursorParams;
@@ -954,7 +954,7 @@ impl Method for ConversationWebhookReset {
     const NAME: &'static str = names::CONVERSATION_WEBHOOK_RESET;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sessions.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationWebhookResetParams;
     type Answer = shapes::ConversationWebhookResetResult;
@@ -976,7 +976,7 @@ impl Method for VoiceStatus {
     const NAME: &'static str = names::VOICE_STATUS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("voice.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::VoiceStatus;
@@ -987,7 +987,7 @@ impl Method for VoiceSaveKey {
     const NAME: &'static str = names::VOICE_SAVE_KEY;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("voice.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::VoiceSaveKeyParams;
     type Answer = shapes::VoiceStatus;
@@ -998,7 +998,7 @@ impl Method for VoiceForgetKey {
     const NAME: &'static str = names::VOICE_FORGET_KEY;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("voice.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::VoiceStatus;

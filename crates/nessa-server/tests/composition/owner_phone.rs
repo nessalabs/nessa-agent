@@ -34,7 +34,7 @@ fn credential(registry: &LocalCredentialStore) -> String {
             },
             issued_at: SystemClock.unix_seconds() - 1,
             expires_at: None,
-            grants: nessa_types::permissions::person_and(&["credential.manage"])
+            grants: nessa_types::permissions::owner()
                 .into_iter()
                 .map(|action| CredentialGrantDto {
                     action: action.into(),

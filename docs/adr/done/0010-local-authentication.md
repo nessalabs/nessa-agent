@@ -72,7 +72,7 @@ The implemented request rules are:
 | Request | What it requires |
 | --- | --- |
 | `server.health` | A valid session and an exact `server.read` grant for this gateway |
-| `credential.issue`, `credential.list`, `credential.revoke` | A valid session, active admin membership, and an exact `credential.manage` grant for this gateway |
+| `credential.issue`, `credential.list`, `credential.revoke` | A valid session, active admin membership, and an exact `organization.manage` grant for this gateway |
 | `auth.session` | A valid session, to read that session's own identity and access information |
 
 An admin role alone does not grant every permission. A list of available methods
@@ -524,7 +524,7 @@ a `CredentialSource`. See the [local guide](../../guides/local-auth.md).
 
 Current limits:
 
-- Registry defaults are 1,000 credentials, 4 MiB, and 2,000 receipts per collection.
+- Registry defaults are 1,000 credentials, 8 MiB, and 2,000 receipts per collection.
   Namespace `config.json` can raise these limits without rebuilding. Both startup
   and offline commands validate it. Capacity exhaustion can block creation/recovery.
 - Socket writes default to a five-second deadline. `config.json` also configures
@@ -635,7 +635,7 @@ size is a test fixture, not a session limit or the registry credential-capacity 
 ### Review corrections
 
 Restricted offline surfaces are integration principals with member membership.
-Only a surface explicitly granted `credential.manage` receives admin membership.
+Only a surface explicitly granted an administration permission receives admin membership.
 Reprovisioning updates that role and revokes old surface credentials atomically.
 The registry records `ownerMembershipId`; recovery never chooses an arbitrary admin.
 Issuance rejects empty grants. Registered method names remain descriptive metadata,

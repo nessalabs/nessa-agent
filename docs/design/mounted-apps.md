@@ -61,7 +61,7 @@ Mount state is owned exclusively by the gateway (single authority, Gate 13):
   - `InstalledAppStore::remove()` deletes from `installed_app_mounts`, `installed_app_assets`, and `installed_apps` in one transaction so mount state is cleaned up atomically on uninstall.
 - **Wire shape (`protocol/product/manifest.json` + generated Rust/TS types):**
   - `InstalledApp` carries `mountedSidebar?: boolean` (omitted when `false`).
-  - New method `apps.setMounted { requestId, appId, sidebar: boolean } -> { requestId, app: InstalledApp }`, gated by the same `credential.manage` grant as `apps.install`/`apps.uninstall` and recorded in `audit.apps` (`MountChangeRequested` before mutation, `MountChanged` / `MountChangeFailed` after).
+  - New method `apps.setMounted { requestId, appId, sidebar: boolean } -> { requestId, app: InstalledApp }`, gated by the same `plugins.manage` grant as `apps.install`/`apps.uninstall` and recorded in `audit.apps` (`MountChangeRequested` before mutation, `MountChanged` / `MountChangeFailed` after).
 - **Single desktop reader/writer (`InstalledAppsProvider`):**
   - Lift `apps.installed()`, the `changes` mutation-epoch fence, `setMounted`, `uninstall`, and `keepOnlyInstalledApps` into `InstalledAppsProvider` (`src/desktop/installed-apps/ui/installed-apps-context.tsx`) so Settings, Sidebar rows, and `MountedAppPage` all read one reactive owner.
 
@@ -78,11 +78,11 @@ is the state this plan started from.
    - `AppCapability` is closed to 6 conversation-only ops (`list`, `read`, `create`, `subscribe`, `stop`, `send`; `MAX_REQUESTED_CAPABILITIES = 5` in `static_package.rs:16`).
    - `crates/nessa-gateway/src/product/app_session.rs:53-64` rejects (`forbidden`) every method outside the 10 `APP_METHODS` (`conversation.*`).
    - Cedar `@id("app_call.shape")` (`policies.cedar:325-335`) forbids `channel`, `environment`, `linkedFiles`, and `fullAccess` on app-created conversations.
-   - `apps.installed` and `apps.read` currently require `credential.manage`, blocking paired/read-only remote clients.
+   - `apps.installed` and `apps.read` currently require `plugins.manage`, blocking paired/read-only remote clients.
    - **Voice** (`packages/nessa-client/src/presentation/voice-api.ts`) only wraps RPCs (`voice.status`, `voice.startCall`, `voice.read`); WebRTC (`src/desktop/voice/adapters/webrtc-transport.ts`) is desktop-only, `nessa-app-host` deletes `RTCPeerConnection`, and `voice.startCall` returns an ephemeral OpenAI Realtime `clientSecret` that must **never** be handed to an untrusted app frame.
 2. **Required protocol & Cedar evolution (Slices 2–3):**
    - Raise `MAX_REQUESTED_CAPABILITIES` and add explicit `AppCapability` variants for `channels`, `artifacts`, `issues`, `conversation.subscribe`, and `apps.kv`, with matching Cedar policies and `app_session.rs` dispatchers.
-   - Split `apps.installed` / `apps.read` off `credential.manage` so `OwnerPhoneReadWrite` can read/mount apps via `owner_phone_policy/cedar/policies.cedar` while keeping `DeviceRead` default-denied without explicit per-app `receiver_id` grants.
+   - Split `apps.installed` / `apps.read` off `plugins.manage` so `OwnerPhoneReadWrite` can read/mount apps via `owner_phone_policy/cedar/policies.cedar` while keeping `DeviceRead` default-denied without explicit per-app `receiver_id` grants.
    - **Host-mediated Voice:** Mounted apps never touch `clientSecret` or `RTCPeerConnection`; instead they invoke a Cedar-gated host action (`nessa.startVoiceCall({ conversationId })`), and `src/desktop/voice/` (or the mobile native voice host) runs the WebRTC session.
 
 ## Mobile / Phone Rendering via Gateway + Relay (Slices 2–3)

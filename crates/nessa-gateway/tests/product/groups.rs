@@ -68,7 +68,7 @@ pub(crate) fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStor
             credential_id: "credential".into(),
             issued_at: 50,
             expires_at: None,
-            grants: vec![grant("credential.manage")],
+            grants: vec![grant("organization.manage")],
         })
         .unwrap();
     store
@@ -199,7 +199,7 @@ pub(crate) async fn session_without_areas(
     *authority.snapshot.lock().unwrap() = snapshot_with(
         role,
         MembershipStatus::Active,
-        &nessa_types::permissions::work_and(&["machines.read", "agents.read", "credential.manage"]),
+        &nessa_types::permissions::owner(),
     );
     let state = state
         .with_groups(store.clone(), store.clone())
@@ -396,7 +396,7 @@ async fn a_member_is_forbidden_every_group_method() {
     ] {
         assert_eq!(
             crate::product::method_list::action_for_method(method),
-            Some("group.manage")
+            Some("organization.manage")
         );
         assert_eq!(
             code(call(&state, &session, method, json!({})).await),

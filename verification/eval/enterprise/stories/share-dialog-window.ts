@@ -7,6 +7,7 @@ import { repoRoot } from "../../src/capabilities.ts"
 import { gateway, story, waitFor } from "../../src/index.ts"
 import {
   pairedReaderPermissions,
+  managePermissions,
   readPermissions,
   workPermissions,
 } from "../../src/permissions.ts"
@@ -91,7 +92,7 @@ const SESSION_READY = {
   grants: [
     ...readPermissions.map(grant),
     ...workPermissions.map(grant),
-    grant("credential.manage"),
+    ...managePermissions.map(grant),
   ],
   complete: true,
   methods: [
@@ -174,7 +175,7 @@ function credential(id: string, actions: readonly string[], issuedAt = 1_700_000
 const DEVICES = [
   credential("device-phone-0001", pairedReaderPermissions, 1_700_000_000),
   credential("device-tablet-0002", pairedReaderPermissions, 1_710_000_000),
-  credential("owner-credential", [...readPermissions, "credential.manage"]),
+  credential("owner-credential", [...readPermissions, ...managePermissions]),
 ]
 
 const protocol = JSON.parse(

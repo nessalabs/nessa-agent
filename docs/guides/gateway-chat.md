@@ -192,7 +192,7 @@ variables of its own. A server's name is 1–64 ASCII letters, digits, `-` and
 `_`, without `__` and — stricter than before — not starting or ending with
 `_`, since a harness names its tools `mcp__<server>__<tool>`; a configuration
 with such a name now fails startup, naming the server. A caller holding
-`credential.manage` can list and change
+`plugins.manage` can list and change
 the servers on a running gateway with `mcpServers.list`, `mcpServers.save` and
 `mcpServers.remove`: each change rewrites the whole of `config.json` under
 `config.json.lock` — the gateway owns the file, so its layout and key order

@@ -868,7 +868,7 @@ impl Method for ProvidersProbe {
     const NAME: &'static str = names::PROVIDERS_PROBE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ProviderProbeParams;
     type Answer = shapes::ProviderProbeResult;
@@ -1110,7 +1110,7 @@ impl Method for McpServersList {
     const NAME: &'static str = names::MCP_SERVERS_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::McpServersListResult;
@@ -1121,7 +1121,7 @@ impl Method for McpServersSave {
     const NAME: &'static str = names::MCP_SERVERS_SAVE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
     type Params = shapes::McpServersSaveParams;
     type Answer = shapes::McpServersWriteResult;
@@ -1132,7 +1132,7 @@ impl Method for McpServersRemove {
     const NAME: &'static str = names::MCP_SERVERS_REMOVE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
     type Params = shapes::McpServersRemoveParams;
     type Answer = shapes::McpServersWriteResult;
@@ -1143,7 +1143,7 @@ impl Method for McpServersInspect {
     const NAME: &'static str = names::MCP_SERVERS_INSPECT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::McpServersInspectParams;
     type Answer = shapes::McpServersInspectResult;
@@ -1154,7 +1154,7 @@ impl Method for McpServersAuthorize {
     const NAME: &'static str = names::MCP_SERVERS_AUTHORIZE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::McpServersAuthorizeParams;
     type Answer = shapes::McpServersAuthorizeResult;
@@ -1165,7 +1165,7 @@ impl Method for McpServersRevoke {
     const NAME: &'static str = names::MCP_SERVERS_REVOKE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
     type Params = shapes::McpServersRevokeParams;
     type Answer = shapes::McpServersRevokeResult;
@@ -1176,7 +1176,7 @@ impl Method for AppsTrusted {
     const NAME: &'static str = names::APPS_TRUSTED;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::AppsTrustedResult;
@@ -1187,7 +1187,7 @@ impl Method for AppsUntrust {
     const NAME: &'static str = names::APPS_UNTRUST;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsUntrustParams;
     type Answer = shapes::AppsUntrustResult;
@@ -1198,7 +1198,7 @@ impl Method for AppsStarter {
     const NAME: &'static str = names::APPS_STARTER;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsStarterParams;
     type Answer = shapes::AppsPackageResult;
@@ -1209,7 +1209,7 @@ impl Method for AppsReview {
     const NAME: &'static str = names::APPS_REVIEW;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsReviewParams;
     type Answer = shapes::AppReview;
@@ -1220,7 +1220,7 @@ impl Method for AppsInstall {
     const NAME: &'static str = names::APPS_INSTALL;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsInstallParams;
     type Answer = shapes::AppsInstallResult;
@@ -1231,7 +1231,7 @@ impl Method for AppsUpdate {
     const NAME: &'static str = names::APPS_UPDATE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsUpdateParams;
     type Answer = shapes::AppsUpdateResult;
@@ -1242,7 +1242,7 @@ impl Method for AppsInstalled {
     const NAME: &'static str = names::APPS_INSTALLED;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::AppsInstalledResult;
@@ -1253,7 +1253,7 @@ impl Method for AppsRead {
     const NAME: &'static str = names::APPS_READ;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsReadParams;
     type Answer = shapes::AppsPackageResult;
@@ -1264,7 +1264,7 @@ impl Method for AppsCatalogue {
     const NAME: &'static str = names::APPS_CATALOGUE;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::AppsCatalogueResult;
@@ -1275,7 +1275,7 @@ impl Method for AppsCatalogueRead {
     const NAME: &'static str = names::APPS_CATALOGUE_READ;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsCatalogueReadParams;
     type Answer = shapes::AppsPackageResult;
@@ -1286,7 +1286,7 @@ impl Method for AppsUninstall {
     const NAME: &'static str = names::APPS_UNINSTALL;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsUninstallParams;
     type Answer = shapes::AppsUninstallResult;
@@ -1297,7 +1297,7 @@ impl Method for AppsApproveVersion {
     const NAME: &'static str = names::APPS_APPROVE_VERSION;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("org.policy.set");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsApproveVersionParams;
     type Answer = shapes::AppsApproveVersionResult;
@@ -1308,7 +1308,7 @@ impl Method for AppsBlockSource {
     const NAME: &'static str = names::APPS_BLOCK_SOURCE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("org.policy.set");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsBlockSourceParams;
     type Answer = shapes::AppsBlockSourceResult;
@@ -1319,7 +1319,7 @@ impl Method for AppsSetMounted {
     const NAME: &'static str = names::APPS_SET_MOUNTED;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsSetMountedParams;
     type Answer = shapes::AppsSetMountedResult;
@@ -1330,7 +1330,7 @@ impl Method for AppsPermissions {
     const NAME: &'static str = names::APPS_PERMISSIONS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsPermissionsParams;
     type Answer = shapes::AppsPermissionsResult;
@@ -1341,7 +1341,7 @@ impl Method for AppsSetPermission {
     const NAME: &'static str = names::APPS_SET_PERMISSION;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsSetPermissionParams;
     type Answer = shapes::AppsSetPermissionResult;
@@ -1352,7 +1352,7 @@ impl Method for AppsIssueCredential {
     const NAME: &'static str = names::APPS_ISSUE_CREDENTIAL;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsIssueCredentialParams;
     type Answer = shapes::AppsIssueCredentialResult;
@@ -1363,7 +1363,7 @@ impl Method for AppsRevokeCredentials {
     const NAME: &'static str = names::APPS_REVOKE_CREDENTIALS;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsRevokeCredentialsParams;
     type Answer = shapes::AppsRevokeCredentialsResult;
@@ -1374,7 +1374,7 @@ impl Method for AppsStop {
     const NAME: &'static str = names::APPS_STOP;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsStopParams;
     type Answer = shapes::AppsStopResult;
@@ -1385,7 +1385,7 @@ impl Method for AppsTransferBegin {
     const NAME: &'static str = names::APPS_TRANSFER_BEGIN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsTransferBeginParams;
     type Answer = shapes::AppsTransferBeginResult;
@@ -1396,7 +1396,7 @@ impl Method for AppsTransferWrite {
     const NAME: &'static str = names::APPS_TRANSFER_WRITE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsTransferWriteParams;
     type Answer = shapes::AppsTransferWriteResult;
@@ -1418,7 +1418,7 @@ impl Method for GithubLiveEvents {
     const NAME: &'static str = names::GITHUB_LIVE_EVENTS;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::GithubLiveEventsParams;
     type Answer = shapes::GithubConnection;
@@ -1429,7 +1429,7 @@ impl Method for GithubStatus {
     const NAME: &'static str = names::GITHUB_STATUS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = NoParams;
     type Answer = shapes::GithubConnection;
@@ -1440,7 +1440,7 @@ impl Method for GithubConnect {
     const NAME: &'static str = names::GITHUB_CONNECT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = NoParams;
     type Answer = shapes::GithubConnection;
@@ -1451,7 +1451,7 @@ impl Method for GithubCancel {
     const NAME: &'static str = names::GITHUB_CANCEL;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = NoParams;
     type Answer = shapes::GithubConnection;
@@ -1462,7 +1462,7 @@ impl Method for GithubDisconnect {
     const NAME: &'static str = names::GITHUB_DISCONNECT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = NoParams;
     type Answer = shapes::GithubConnection;
@@ -1473,7 +1473,7 @@ impl Method for GithubRepositories {
     const NAME: &'static str = names::GITHUB_REPOSITORIES;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = NoParams;
     type Answer = shapes::GithubRepositoriesResult;
@@ -1484,7 +1484,7 @@ impl Method for GithubFeed {
     const NAME: &'static str = names::GITHUB_FEED;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::GithubFeedParams;
     type Answer = shapes::GithubFeedResult;
@@ -1495,7 +1495,7 @@ impl Method for GithubComments {
     const NAME: &'static str = names::GITHUB_COMMENTS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::GithubCommentsParams;
     type Answer = shapes::GithubCommentsResult;
@@ -1506,7 +1506,7 @@ impl Method for GithubAddComment {
     const NAME: &'static str = names::GITHUB_ADD_COMMENT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::GithubAddCommentParams;
     type Answer = shapes::GithubAddCommentResult;
@@ -1517,7 +1517,7 @@ impl Method for GithubReactComment {
     const NAME: &'static str = names::GITHUB_REACT_COMMENT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::GithubReactCommentParams;
     type Answer = shapes::GithubReactCommentResult;
@@ -1528,7 +1528,7 @@ impl Method for GithubUnreactComment {
     const NAME: &'static str = names::GITHUB_UNREACT_COMMENT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::GithubUnreactCommentParams;
     type Answer = shapes::GithubUnreactCommentResult;

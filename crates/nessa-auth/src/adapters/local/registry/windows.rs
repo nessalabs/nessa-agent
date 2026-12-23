@@ -19,16 +19,22 @@ pub(super) struct WindowCommit<'a> {
 }
 
 pub(super) fn window_credential_ids(registry: &Registry) -> HashSet<String> {
+    issued_for(registry, &[IssuanceCauseDto::WindowIssue])
+}
+
+pub(super) fn owner_credential_ids(registry: &Registry) -> HashSet<String> {
+    issued_for(
+        registry,
+        &[IssuanceCauseDto::Bootstrap, IssuanceCauseDto::OwnerRecovery],
+    )
+}
+
+fn issued_for(registry: &Registry, causes: &[IssuanceCauseDto]) -> HashSet<String> {
     registry
         .transitions
         .iter()
         .filter(|transition| {
-            matches!(
-                transition.cause,
-                TransitionCauseDto::Issued {
-                    cause: IssuanceCauseDto::WindowIssue
-                }
-            )
+            matches!(&transition.cause, TransitionCauseDto::Issued { cause } if causes.contains(cause))
         })
         .map(|transition| transition.credential_id.clone())
         .collect()

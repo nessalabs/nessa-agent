@@ -1791,7 +1791,7 @@ impl Method for CredentialIssue {
     const NAME: &'static str = names::CREDENTIAL_ISSUE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::CredentialIssueParams;
     type Answer = CredentialIssueAnswer;
@@ -1802,7 +1802,7 @@ impl Method for CredentialIssueWindow {
     const NAME: &'static str = names::CREDENTIAL_ISSUE_WINDOW;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::CredentialIssueWindowParams;
     type Answer = shapes::IssuedCredentialResult;
@@ -1813,7 +1813,7 @@ impl Method for CredentialList {
     const NAME: &'static str = names::CREDENTIAL_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::CredentialListParams;
     type Answer = shapes::CredentialListResult;
@@ -1824,7 +1824,7 @@ impl Method for CredentialRevoke {
     const NAME: &'static str = names::CREDENTIAL_REVOKE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::CredentialRevokeParams;
     type Answer = shapes::CredentialRevokeResult;
@@ -1835,7 +1835,7 @@ impl Method for GroupList {
     const NAME: &'static str = names::GROUP_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::GroupListResult;
@@ -1846,7 +1846,7 @@ impl Method for GroupMembers {
     const NAME: &'static str = names::GROUP_MEMBERS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GroupMembersParams;
     type Answer = shapes::GroupMembersResult;
@@ -1857,7 +1857,7 @@ impl Method for GroupCreate {
     const NAME: &'static str = names::GROUP_CREATE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GroupCreateParams;
     type Answer = shapes::GroupChangeResult;
@@ -1868,7 +1868,7 @@ impl Method for PersonRename {
     const NAME: &'static str = names::PERSON_RENAME;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PersonRenameParams;
     type Answer = shapes::PersonRenameResult;
@@ -1879,7 +1879,7 @@ impl Method for PersonMembership {
     const NAME: &'static str = names::PERSON_MEMBERSHIP;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::PersonMembershipResult;
@@ -1890,7 +1890,7 @@ impl Method for PersonInvite {
     const NAME: &'static str = names::PERSON_INVITE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PersonInviteParams;
     type Answer = shapes::PersonInviteResult;
@@ -1901,7 +1901,7 @@ impl Method for PersonInvites {
     const NAME: &'static str = names::PERSON_INVITES;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PersonInvitesParams;
     type Answer = shapes::PersonInvitesResult;
@@ -1912,7 +1912,7 @@ impl Method for PersonWithdrawInvite {
     const NAME: &'static str = names::PERSON_WITHDRAW_INVITE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PersonWithdrawInviteParams;
     type Answer = shapes::PersonChangeResult;
@@ -1923,7 +1923,7 @@ impl Method for PersonRemove {
     const NAME: &'static str = names::PERSON_REMOVE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PersonRemoveParams;
     type Answer = shapes::PersonChangeResult;
@@ -1934,7 +1934,7 @@ impl Method for PersonRestore {
     const NAME: &'static str = names::PERSON_RESTORE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PersonRestoreParams;
     type Answer = shapes::PersonChangeResult;
@@ -1945,7 +1945,7 @@ impl Method for PersonSetRole {
     const NAME: &'static str = names::PERSON_SET_ROLE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PersonSetRoleParams;
     type Answer = shapes::PersonChangeResult;
@@ -1956,7 +1956,7 @@ impl Method for GroupRename {
     const NAME: &'static str = names::GROUP_RENAME;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GroupRenameParams;
     type Answer = shapes::GroupChangeResult;
@@ -1967,7 +1967,7 @@ impl Method for GroupMove {
     const NAME: &'static str = names::GROUP_MOVE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GroupMoveParams;
     type Answer = shapes::GroupChangeResult;
@@ -1978,7 +1978,7 @@ impl Method for GroupDelete {
     const NAME: &'static str = names::GROUP_DELETE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GroupDeleteParams;
     type Answer = shapes::GroupChangeResult;
@@ -1989,7 +1989,7 @@ impl Method for GroupAddMember {
     const NAME: &'static str = names::GROUP_ADD_MEMBER;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GroupMemberParams;
     type Answer = shapes::GroupChangeResult;
@@ -2000,7 +2000,7 @@ impl Method for GroupRemoveMember {
     const NAME: &'static str = names::GROUP_REMOVE_MEMBER;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GroupMemberParams;
     type Answer = shapes::GroupChangeResult;
@@ -2011,7 +2011,7 @@ impl Method for BrowserLoginCode {
     const NAME: &'static str = names::BROWSER_LOGIN_CODE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::BrowserLoginCodeResult;
@@ -2033,7 +2033,7 @@ impl Method for ConversationShare {
     const NAME: &'static str = names::CONVERSATION_SHARE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationShareParams;
     type Answer = shapes::ConversationShareResult;
@@ -2044,7 +2044,7 @@ impl Method for ConversationUnshare {
     const NAME: &'static str = names::CONVERSATION_UNSHARE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationUnshareParams;
     type Answer = nessa_product_values::shapes::ConversationMutationResult;
@@ -2055,7 +2055,7 @@ impl Method for ConversationShares {
     const NAME: &'static str = names::CONVERSATION_SHARES;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationSharesParams;
     type Answer = shapes::ConversationSharesResult;
@@ -2066,7 +2066,7 @@ impl Method for DirectoryShare {
     const NAME: &'static str = names::DIRECTORY_SHARE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DirectoryShareParams;
     type Answer = shapes::DirectoryShareResult;
@@ -2077,7 +2077,7 @@ impl Method for DirectoryRevoke {
     const NAME: &'static str = names::DIRECTORY_REVOKE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DirectoryRevokeParams;
     type Answer = shapes::DirectoryRevokeResult;
@@ -2088,7 +2088,7 @@ impl Method for DirectoryGrants {
     const NAME: &'static str = names::DIRECTORY_GRANTS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DirectoryGrantsParams;
     type Answer = shapes::DirectoryGrantsResult;
@@ -2264,7 +2264,7 @@ impl Method for OrgLink {
     const NAME: &'static str = names::ORG_LINK;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::OrgLinkParams;
     type Answer = shapes::OrgLinkStatusResult;
@@ -2275,7 +2275,7 @@ impl Method for OrgGatewayProof {
     const NAME: &'static str = names::ORG_GATEWAY_PROOF;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::OrgGatewayProofParams;
     type Answer = shapes::OrgGatewayProofResult;
@@ -2286,7 +2286,7 @@ impl Method for OrgUnlink {
     const NAME: &'static str = names::ORG_UNLINK;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::OrgUnlinkResult;
@@ -2308,7 +2308,7 @@ impl Method for EnterpriseLeave {
     const NAME: &'static str = names::ENTERPRISE_LEAVE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::EnterpriseLeaveResult;
@@ -2319,7 +2319,7 @@ impl Method for EnterpriseInspectInvite {
     const NAME: &'static str = names::ENTERPRISE_INSPECT_INVITE;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::EnterpriseTokenParams;
     type Answer = shapes::EnterpriseInspectInviteResult;
@@ -2330,7 +2330,7 @@ impl Method for EnterpriseJoin {
     const NAME: &'static str = names::ENTERPRISE_JOIN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::EnterpriseTokenParams;
     type Answer = shapes::EnterpriseJoinResult;
@@ -2341,7 +2341,7 @@ impl Method for EnterpriseRepin {
     const NAME: &'static str = names::ENTERPRISE_REPIN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::EnterpriseTokenParams;
     type Answer = shapes::EnterpriseRevisionResult;
@@ -2506,7 +2506,7 @@ impl Method for OrgPolicySet {
     const NAME: &'static str = names::ORG_POLICY_SET;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("org.policy.set");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::OrgPolicySetParams;
     type Answer = shapes::OrgPolicySetResult;
@@ -2561,7 +2561,7 @@ impl Method for GuestKey {
     const NAME: &'static str = names::GUEST_KEY;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::GuestKeyResult;
@@ -2572,7 +2572,7 @@ impl Method for GuestDial {
     const NAME: &'static str = names::GUEST_DIAL;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GuestDialParams;
     type Answer = shapes::GuestDialResult;
@@ -2583,7 +2583,7 @@ impl Method for GuestHangUp {
     const NAME: &'static str = names::GUEST_HANG_UP;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GuestHangUpParams;
     type Answer = nessa_product_values::shapes::EmptyResult;

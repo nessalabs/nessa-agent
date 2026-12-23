@@ -352,7 +352,7 @@ fn namespace_with_registry() -> (tempfile::TempDir, std::path::PathBuf, LocalCre
             credential_id: "credential".into(),
             issued_at: SystemClock.unix_seconds() - 1,
             expires_at: None,
-            grants: ["credential.manage".into()]
+            grants: ["organization.manage".into()]
                 .into_iter()
                 .map(|action| CredentialGrantDto {
                     action,
@@ -473,7 +473,7 @@ async fn startup_records_offline_credential_rotations_once() {
             issued_at: now - 1,
             expires_at: None,
             grants: vec![CredentialGrantDto {
-                action: "credential.manage".into(),
+                action: "organization.manage".into(),
                 resource: ResourceDto {
                     organization_id: "org".into(),
                     id: "gateway".into(),
@@ -494,7 +494,7 @@ async fn startup_records_offline_credential_rotations_once() {
             .unwrap();
     }
     store
-        .recover_owner("owner-new".into(), &["credential.manage"], now, None)
+        .recover_owner("owner-new".into(), &["organization.manage"], now, None)
         .unwrap();
     nessa_local_storage::create_directory(&namespace.join("receiver-access")).unwrap();
     let log = FileDeletionLog::open(namespace.join("backup")).unwrap();

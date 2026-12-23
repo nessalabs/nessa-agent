@@ -33,7 +33,7 @@ sources:
 
 Open Settings → Privacy & Permissions → Access and revoke the app remembered by **Always allow this app**. Trust is gateway-wide by MCP server, so the next app message requires approval again. This is separate from a tool permission rule scoped to a project, from removing an MCP server, and from cancelling an already admitted app action.
 
-The list and revoke product methods require `credential.manage`; a paired device's ordinary session lacks that grant. The server name is the trust identity. An empty name is refused. A gateway with no MCP apps reports no trusted servers, and revoking absent trust is an unchanged result.
+The list and revoke product methods require `plugins.manage`; a paired device's ordinary session lacks that grant. The server name is the trust identity. An empty name is refused. A gateway with no MCP apps reports no trusted servers, and revoking absent trust is an unchanged result.
 
 ```mermaid
 stateDiagram-v2
