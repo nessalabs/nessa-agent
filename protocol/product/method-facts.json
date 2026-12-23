@@ -348,18 +348,117 @@
     "pairing.setLinking": { "changes": true, "repeat": "once" },
     "pairing.setTunnel": { "changes": true, "repeat": "once" },
     "pairing.tunnel": { "changes": false, "repeat": "safe" },
-    "github.liveEvents": { "changes": true, "repeat": "once" },
-    "github.status": { "changes": false, "repeat": "safe" },
-    "github.connect": { "changes": true, "repeat": "once" },
+    "github.liveEvents": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_live_unavailable",
+        "github_live_capacity"
+      ]
+    },
+    "github.status": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["github_not_configured", "vault_locked", "github_live_unavailable"]
+    },
+    "github.connect": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_unreachable",
+        "github_rejected",
+        "github_storage_unavailable",
+        "github_audit_unavailable",
+        "github_live_unavailable"
+      ]
+    },
     "devices.list": { "changes": false, "repeat": "safe" },
-    "github.cancel": { "changes": true, "repeat": "once" },
-    "github.disconnect": { "changes": true, "repeat": "once" },
-    "github.repositories": { "changes": false, "repeat": "safe" },
-    "github.feed": { "changes": false, "repeat": "safe" },
-    "github.comments": { "changes": false, "repeat": "safe" },
-    "github.addComment": { "changes": true, "repeat": "once" },
-    "github.reactComment": { "changes": true, "repeat": "once" },
-    "github.unreactComment": { "changes": true, "repeat": "once" },
+    "github.cancel": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_storage_unavailable",
+        "github_audit_unavailable",
+        "github_live_unavailable"
+      ]
+    },
+    "github.disconnect": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_storage_unavailable",
+        "github_audit_unavailable",
+        "github_live_unavailable"
+      ]
+    },
+    "github.repositories": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_not_connected",
+        "github_unreachable"
+      ]
+    },
+    "github.feed": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_not_connected",
+        "github_unreachable"
+      ]
+    },
+    "github.comments": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_not_connected",
+        "github_unreachable"
+      ]
+    },
+    "github.addComment": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_not_connected",
+        "github_unreachable"
+      ]
+    },
+    "github.reactComment": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_not_connected",
+        "github_unreachable"
+      ]
+    },
+    "github.unreactComment": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "github_not_configured",
+        "vault_locked",
+        "github_not_connected",
+        "github_unreachable"
+      ]
+    },
     "peer.enroll": { "changes": true, "repeat": "once" },
     "peer.list": { "changes": false, "repeat": "safe" },
     "peer.forget": { "changes": true, "repeat": "once" },

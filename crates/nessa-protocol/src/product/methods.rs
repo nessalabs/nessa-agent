@@ -53,11 +53,6 @@ impl ErrorCode for dto::PairingErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for dto::GithubErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 impl ErrorCode for dto::PeerErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
@@ -506,6 +501,212 @@ pub enum FollowsStopError {}
 impl ErrorCode for FollowsStopError {
     fn code(&self) -> &'static str {
         match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubLiveEventsError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubLiveUnavailable,
+    GithubLiveCapacity,
+}
+impl ErrorCode for GithubLiveEventsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubLiveUnavailable => "github_live_unavailable",
+            Self::GithubLiveCapacity => "github_live_capacity",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubStatusError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubLiveUnavailable,
+}
+impl ErrorCode for GithubStatusError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubLiveUnavailable => "github_live_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubConnectError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubUnreachable,
+    GithubRejected,
+    GithubStorageUnavailable,
+    GithubAuditUnavailable,
+    GithubLiveUnavailable,
+}
+impl ErrorCode for GithubConnectError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubUnreachable => "github_unreachable",
+            Self::GithubRejected => "github_rejected",
+            Self::GithubStorageUnavailable => "github_storage_unavailable",
+            Self::GithubAuditUnavailable => "github_audit_unavailable",
+            Self::GithubLiveUnavailable => "github_live_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubCancelError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubStorageUnavailable,
+    GithubAuditUnavailable,
+    GithubLiveUnavailable,
+}
+impl ErrorCode for GithubCancelError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubStorageUnavailable => "github_storage_unavailable",
+            Self::GithubAuditUnavailable => "github_audit_unavailable",
+            Self::GithubLiveUnavailable => "github_live_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubDisconnectError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubStorageUnavailable,
+    GithubAuditUnavailable,
+    GithubLiveUnavailable,
+}
+impl ErrorCode for GithubDisconnectError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubStorageUnavailable => "github_storage_unavailable",
+            Self::GithubAuditUnavailable => "github_audit_unavailable",
+            Self::GithubLiveUnavailable => "github_live_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubRepositoriesError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubNotConnected,
+    GithubUnreachable,
+}
+impl ErrorCode for GithubRepositoriesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
+            Self::GithubUnreachable => "github_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubFeedError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubNotConnected,
+    GithubUnreachable,
+}
+impl ErrorCode for GithubFeedError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
+            Self::GithubUnreachable => "github_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubCommentsError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubNotConnected,
+    GithubUnreachable,
+}
+impl ErrorCode for GithubCommentsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
+            Self::GithubUnreachable => "github_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubAddCommentError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubNotConnected,
+    GithubUnreachable,
+}
+impl ErrorCode for GithubAddCommentError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
+            Self::GithubUnreachable => "github_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubReactCommentError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubNotConnected,
+    GithubUnreachable,
+}
+impl ErrorCode for GithubReactCommentError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
+            Self::GithubUnreachable => "github_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubUnreactCommentError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubNotConnected,
+    GithubUnreachable,
+}
+impl ErrorCode for GithubUnreactCommentError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
+            Self::GithubUnreachable => "github_unreachable",
+        }
     }
 }
 
@@ -2744,7 +2945,7 @@ impl Method for GithubLiveEvents {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::GithubLiveEventsParams;
     type Answer = dto::GithubConnection;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubLiveEventsError;
 }
 pub struct GithubStatus;
 impl Method for GithubStatus {
@@ -2754,7 +2955,7 @@ impl Method for GithubStatus {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::GithubConnection;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubStatusError;
 }
 pub struct GithubConnect;
 impl Method for GithubConnect {
@@ -2764,7 +2965,7 @@ impl Method for GithubConnect {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::GithubConnection;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubConnectError;
 }
 pub struct DevicesList;
 impl Method for DevicesList {
@@ -2784,7 +2985,7 @@ impl Method for GithubCancel {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::GithubConnection;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubCancelError;
 }
 pub struct GithubDisconnect;
 impl Method for GithubDisconnect {
@@ -2794,7 +2995,7 @@ impl Method for GithubDisconnect {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::GithubConnection;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubDisconnectError;
 }
 pub struct GithubRepositories;
 impl Method for GithubRepositories {
@@ -2804,7 +3005,7 @@ impl Method for GithubRepositories {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::GithubRepositoriesResult;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubRepositoriesError;
 }
 pub struct GithubFeed;
 impl Method for GithubFeed {
@@ -2814,7 +3015,7 @@ impl Method for GithubFeed {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::GithubFeedParams;
     type Answer = dto::GithubFeedResult;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubFeedError;
 }
 pub struct GithubComments;
 impl Method for GithubComments {
@@ -2824,7 +3025,7 @@ impl Method for GithubComments {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::GithubCommentsParams;
     type Answer = dto::GithubCommentsResult;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubCommentsError;
 }
 pub struct GithubAddComment;
 impl Method for GithubAddComment {
@@ -2834,7 +3035,7 @@ impl Method for GithubAddComment {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::GithubAddCommentParams;
     type Answer = dto::GithubAddCommentResult;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubAddCommentError;
 }
 pub struct GithubReactComment;
 impl Method for GithubReactComment {
@@ -2844,7 +3045,7 @@ impl Method for GithubReactComment {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::GithubReactCommentParams;
     type Answer = dto::GithubReactCommentResult;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubReactCommentError;
 }
 pub struct GithubUnreactComment;
 impl Method for GithubUnreactComment {
@@ -2854,7 +3055,7 @@ impl Method for GithubUnreactComment {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::GithubUnreactCommentParams;
     type Answer = dto::GithubUnreactCommentResult;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubUnreactCommentError;
 }
 pub struct PeerEnroll;
 impl Method for PeerEnroll {

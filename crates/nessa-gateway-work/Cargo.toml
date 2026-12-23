@@ -25,11 +25,13 @@ nessa-types = { path = "../nessa-types" }
 nessa-vault = { path = "../nessa-vault" }
 async-trait = "0.1"
 base64 = "0.22"
+futures-util = "0.3"
 ring = "=0.17.14"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["rt"] }
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
 tracing = "0.1"
+url = "2"
 zeroize = "=1.9.0"
 
 [dev-dependencies]

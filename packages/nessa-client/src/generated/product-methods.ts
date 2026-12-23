@@ -1231,26 +1231,106 @@ export interface ProductMethods {
   }
   "pairing.setTunnel": { params: PairingSetTunnelParams; result: PairingSetTunnelResult }
   "pairing.tunnel": { params: Record<string, never>; result: PairingTunnelResult }
-  "github.liveEvents": { params: GithubLiveEventsParams; result: GithubConnection }
-  "github.status": { params: Record<string, never>; result: GithubConnection }
-  "github.connect": { params: Record<string, never>; result: GithubConnection }
+  "github.liveEvents": {
+    params: GithubLiveEventsParams
+    result: GithubConnection
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_live_unavailable"
+      | "github_live_capacity"
+  }
+  "github.status": {
+    params: Record<string, never>
+    result: GithubConnection
+    errors: "github_not_configured" | "vault_locked" | "github_live_unavailable"
+  }
+  "github.connect": {
+    params: Record<string, never>
+    result: GithubConnection
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_unreachable"
+      | "github_rejected"
+      | "github_storage_unavailable"
+      | "github_audit_unavailable"
+      | "github_live_unavailable"
+  }
   "devices.list": { params: Record<string, never>; result: DevicesListResult }
-  "github.cancel": { params: Record<string, never>; result: GithubConnection }
-  "github.disconnect": { params: Record<string, never>; result: GithubConnection }
+  "github.cancel": {
+    params: Record<string, never>
+    result: GithubConnection
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_storage_unavailable"
+      | "github_audit_unavailable"
+      | "github_live_unavailable"
+  }
+  "github.disconnect": {
+    params: Record<string, never>
+    result: GithubConnection
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_storage_unavailable"
+      | "github_audit_unavailable"
+      | "github_live_unavailable"
+  }
   "github.repositories": {
     params: Record<string, never>
     result: GithubRepositoriesResult
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_not_connected"
+      | "github_unreachable"
   }
-  "github.feed": { params: GithubFeedParams; result: GithubFeedResult }
-  "github.comments": { params: GithubCommentsParams; result: GithubCommentsResult }
-  "github.addComment": { params: GithubAddCommentParams; result: GithubAddCommentResult }
+  "github.feed": {
+    params: GithubFeedParams
+    result: GithubFeedResult
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_not_connected"
+      | "github_unreachable"
+  }
+  "github.comments": {
+    params: GithubCommentsParams
+    result: GithubCommentsResult
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_not_connected"
+      | "github_unreachable"
+  }
+  "github.addComment": {
+    params: GithubAddCommentParams
+    result: GithubAddCommentResult
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_not_connected"
+      | "github_unreachable"
+  }
   "github.reactComment": {
     params: GithubReactCommentParams
     result: GithubReactCommentResult
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_not_connected"
+      | "github_unreachable"
   }
   "github.unreactComment": {
     params: GithubUnreactCommentParams
     result: GithubUnreactCommentResult
+    errors:
+      | "github_not_configured"
+      | "vault_locked"
+      | "github_not_connected"
+      | "github_unreachable"
   }
   "peer.enroll": { params: PeerEnrollParams; result: PeerGateway }
   "peer.list": { params: Record<string, never>; result: PeerListResult }
