@@ -62,8 +62,8 @@ reads the saved steps of the message and of every turn that resumed it, in order
 
 `applied()` is `No` only when all three hold:
 
-- No turn of this message may have given the agent the words. This is the one
-  thing that carries over from a turn to the one that resumes it.
+- No turn of this message may have given the agent the words, however many turns
+  resumed it.
 - The newest turn is not owed, judged on this message's own turns. A later message
   or a usage limit can hold it back for now, and that can end, so neither makes
   the answer `No`.

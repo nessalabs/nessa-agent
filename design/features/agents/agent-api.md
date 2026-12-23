@@ -202,7 +202,9 @@ It keeps one fixed-size entry for each original message, not one for the session
 An entry can go only when nothing that can still happen could make its message
 owed: its own turns ended for good, or a failure cut it and a later message has
 since ended for good and can no longer change. A later message that is only live
-does not free it. Loading a session reads its history once.
+does not free it. It also stays while it can still rule out or hold back another
+message, as the newest message, the newest one that ended for good, or a usage
+limit does. Loading a session reads its history once.
 
 The exact table of states and steps is written with the code, in the pull request
 that adds the crate, and not here. Four reviews showed that prose cannot restate
