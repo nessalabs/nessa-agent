@@ -3129,8 +3129,9 @@ impl Agent {
     /// caller that does not want to wait any longer closes again with [`Close::Now`] or
     /// [`Close::ForRestart`]; both calls then answer with that close.
     ///
-    /// `actor` supplies host-verified cancellation attribution, and the first
-    /// one to close is the one recorded. This shares the
+    /// `actor` supplies host-verified cancellation attribution. The first one to
+    /// stop the agent's work is the one recorded. Once nobody holds the agent, a
+    /// message that still waits for a start ends with it. This shares the
     /// lifecycle shutdown owner and first cause with [`Self::close`]; dropping
     /// the caller stops waiting, not the close. The Tokio runtime must stay alive.
     /// The outer error means the supervised transaction did not return a report.

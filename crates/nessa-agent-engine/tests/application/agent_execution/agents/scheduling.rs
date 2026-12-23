@@ -1648,3 +1648,28 @@ fn close_report_decline_and_sdk_evidence_are_independent_and_retry_keeps_both() 
         Err(AgentError::MultipleOperationFailures { .. })
     ));
 }
+
+#[tokio::test]
+async fn spec_embed_007_a_late_caller_of_a_finished_close_leaves_new_work_alone() {
+    let audit = Arc::new(PausingSettlementAudit {
+        settlements: Mutex::default(),
+        gate: Mutex::default(),
+    });
+    let agent = prepared(Arc::new(InMemoryStorage::new()), audit.clone()).await;
+    let attempt = agent.start_shutdown(SessionCloseRequest::Explicit(actor()));
+    let first = agent.finish_stop(attempt.clone()).await.unwrap();
+    assert!(first.cleanup().is_confirmed());
+
+    let _running = agent.inner.invocation.lock().await;
+    let _next = agent
+        .enqueue(request("next"), Submitter::owner(actor()))
+        .await
+        .unwrap();
+    let late = tokio::time::timeout(Duration::from_secs(2), agent.finish_stop(attempt)).await;
+    assert_eq!(late.expect("the stop is over").unwrap(), first);
+    assert_eq!(
+        agent.queued_ids().await,
+        [ExecutionId::new("next").unwrap()]
+    );
+    assert!(audit.settlements.lock().unwrap().is_empty());
+}

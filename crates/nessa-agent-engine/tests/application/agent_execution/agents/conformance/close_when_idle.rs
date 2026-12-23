@@ -1,5 +1,6 @@
 use super::*;
 use nessa_agent_domain::agent_execution::questions::QuestionId;
+use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_engine::agent_execution::agents::owed_turn_ids;
 use nessa_agent_engine::agent_execution::providers::ApprovalMode;
 use tokio::task::yield_now;
@@ -35,6 +36,12 @@ async fn takes_no_new_work(agent: &Agent) {
     assert!(matches!(steered, Err(AgentError::Closed)));
     let mode = bounded(agent.set_approval_mode(ApprovalMode::Ask, actor())).await;
     assert_eq!(mode.unwrap_err().error(), &AgentError::Closed);
+    let effort =
+        bounded(agent.set_effort_level(EffortLevel::new("high".into()).unwrap(), actor())).await;
+    assert_eq!(effort.unwrap_err().error(), &AgentError::Busy);
+    let model = Arc::new(WorkflowProvider(workflow_backend()));
+    let model = bounded(agent.set_model(model, actor())).await;
+    assert_eq!(model.unwrap_err().error(), &AgentError::Closed);
 }
 
 type Turn = JoinHandle<Result<ExecutionOutcome, AgentError>>;
@@ -48,7 +55,11 @@ async fn running(agent: &Agent, backend: &WorkflowBackend) -> (Turn, oneshot::Se
 }
 
 async fn waiting(agent: &Agent) -> Turn {
-    let turn = Mode::Queued.start(agent.clone(), request("waiting"));
+    waiting_as(agent, "waiting").await
+}
+
+async fn waiting_as(agent: &Agent, id: &str) -> Turn {
+    let turn = Mode::Queued.start(agent.clone(), request(id));
     bounded(async {
         while agent.queued_ids().await.is_empty() {
             yield_now().await;
@@ -213,6 +224,17 @@ async fn spec_embed_007_two_waiting_closes_are_one_close_by_the_first_caller() {
 #[tokio::test]
 async fn spec_embed_007_a_waiting_close_joins_a_close_that_already_began() {
     let (agent, backend, _) = workflow().await;
+    let (_release, gate) = oneshot::channel();
+    *backend.steering_gate.lock().unwrap() = Some(gate);
+    let (_turn, _hold) = running(&agent, &backend).await;
+    let _steer = tokio::spawn({
+        let agent = agent.clone();
+        async move {
+            let steer = agent.steer(request("steer"), Submitter::owner(actor()));
+            steer.await
+        }
+    });
+    bounded(backend.steering_admitted.notified()).await;
     let (cleaned, gate) = oneshot::channel();
     *backend.cleanup_gate.lock().unwrap() = Some(gate);
     let cut = closing(&agent, Close::Now, "cut").await;
@@ -296,4 +318,43 @@ async fn spec_embed_007_a_message_queued_before_the_start_holds_a_waiting_close_
         Ok(ExecutionOutcome::Completed)
     );
     released(idle).await;
+}
+
+#[tokio::test]
+async fn spec_embed_007_a_waiting_close_keeps_no_agent_that_nobody_can_start() {
+    let backend = workflow_backend();
+    let storage = MemoryStorage::default();
+    let agent = Agent::prepare(
+        Arc::new(WorkflowProvider(backend.clone())),
+        storage.manager().await,
+        backend.audit.clone(),
+    )
+    .await
+    .unwrap();
+    let turn = agent
+        .enqueue(request("waiting"), Submitter::owner(actor()))
+        .await
+        .unwrap();
+    let mut closing = Box::pin(agent.close_report(Close::WhenIdle, closer("idle")));
+    assert!(poll_fn(|context| Poll::Ready(closing.as_mut().poll(context).is_pending())).await);
+    yield_now().await;
+    drop(closing);
+    drop(agent);
+    assert!(bounded(turn.wait()).await.is_err());
+}
+
+#[tokio::test]
+async fn spec_embed_007_a_waiting_close_starts_no_direct_or_owed_turn() {
+    let (agent, backend, _) = workflow().await;
+    let (_turn, _release) = running(&agent, &backend).await;
+    let behind = waiting(&agent).await;
+    bounded(agent.suspend(actor())).await.unwrap();
+    assert_eq!(bounded(behind).await.unwrap(), Err(AgentError::Closed));
+    let owed = agent.owed_turns().await.pop().unwrap();
+    let _next = waiting_as(&agent, "next").await;
+    let _idle = closing(&agent, Close::WhenIdle, "idle").await;
+    let resumed = bounded(agent.resume_turn(&owed, actor())).await;
+    assert!(matches!(resumed, Err(AgentError::Closed)));
+    let direct = agent.invoke(request("direct"), Submitter::owner(actor()));
+    assert_eq!(bounded(direct).await, Err(AgentError::Closed));
 }

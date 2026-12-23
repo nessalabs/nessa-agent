@@ -4,8 +4,9 @@
 //! separate invocation and attachment owners retain their own resources.
 #![deny(missing_docs)]
 
+use super::attachment_evidence::CloseAttempt;
 use super::audit_observation::{AuditObservationFailure, AUDIT_OBSERVATION_TIMEOUT};
-use super::lifecycle::{SessionLifecycle, WorkGeneration, WorkPermit};
+use super::lifecycle::{IdleStep, SessionLifecycle, WorkGeneration, WorkPermit};
 use super::submissions::{self, Settlement, SubmissionReceipt};
 use super::{Agent, AgentCloseReport, AgentError, AttachmentPhase, AttachmentRequest, Close};
 use crate::agent_execution::{
@@ -17,8 +18,8 @@ use crate::agent_execution::{
     },
     permissions::ActionContext,
     providers::{
-        AgentProvider, CloseOutcome, ProviderOperationFailure, ProviderOperationStage,
-        ProviderSessionState, SessionCloseRequest, SteeringOutcome,
+        AgentProvider, CleanupReport, CloseOutcome, ProviderOperationFailure,
+        ProviderOperationStage, ProviderSessionState, SessionCloseRequest, SteeringOutcome,
     },
     sessions::{
         InvocationSchedulingEvent, NoteCandidates, NoteIntake, SteeringFailure, StorageError,
@@ -2748,53 +2749,74 @@ impl Agent {
         contain_caller_wake(
             waiter,
             tokio::spawn(async move {
-                let attempt = match mode {
-                    Close::WhenIdle => agent.inner.lifecycle.start_stop_when_idle(actor).await,
-                    Close::Now => agent.start_shutdown(SessionCloseRequest::Explicit(actor)),
-                    Close::ForRestart => agent.inner.lifecycle.start_suspend(actor),
-                };
-                let (cause, actor) = match &attempt.request {
-                    SessionCloseRequest::Explicit(actor) => (
-                        agent.inner.lifecycle.caller_close_cause(),
-                        Some(actor.clone()),
-                    ),
-                    _ => (SchedulingCause::RunnerStopped, None),
-                };
-                // Capture a retry only while this scheduler has no in-flight
-                // transaction. A close waiting behind first cancellation joins
-                // its receipt, rather than spending a second audit deadline.
-                let retry_before = match agent.inner.scheduler.try_lock() {
-                    Ok(_owner) => {
-                        agent
-                            .inner
-                            .manager
-                            .read_invocations(|records| {
-                                records
-                                    .iter()
-                                    .filter(|record| {
-                                        record
-                                            .cancellation_delivery
-                                            .as_ref()
-                                            .is_some_and(|receipt| !receipt.acknowledged())
-                                    })
-                                    .map(|record| record.request.execution_id.clone())
-                                    .collect::<HashSet<_>>()
-                            })
-                            .await
+                let (agent, attempt) = match mode {
+                    Close::WhenIdle => agent.stop_when_idle(actor).await?,
+                    Close::Now => {
+                        let request = SessionCloseRequest::Explicit(actor);
+                        let attempt = agent.start_shutdown(request);
+                        (agent, attempt)
                     }
-                    Err(_) => HashSet::new(),
+                    Close::ForRestart => {
+                        let attempt = agent.inner.lifecycle.start_suspend(actor);
+                        (agent, attempt)
+                    }
                 };
-                let mut scheduler = agent.inner.scheduler.lock().await;
-                let cancelling = scheduler.pending.keys().cloned().collect::<HashSet<_>>();
-                let retried = agent
-                    .retry_cancelled_receipts_owned(Some(&retry_before))
-                    .await;
-                let mut saved = super::closing::join_acknowledgements(
-                    retried,
-                    agent.cancel_pending(&mut scheduler, cause, actor).await,
-                );
-                let unjoined = agent
-                    .inner
+                agent.finish_stop(attempt).await
+            }),
+        )
+        .await
+        .map_err(|_| AgentError::Closed)?
+    }
+
+    /// Wait until the taken work has ended, and stop. The wait does not keep an
+    /// agent alive that only a new start could get on with, and fails with
+    /// [`AgentError::Closed`] once nobody is left who could ask for one.
+    async fn stop_when_idle(
+        self,
+        actor: ActionContext,
+    ) -> Result<(Self, CloseAttempt), AgentError> {
+        let mut idle = self.inner.lifecycle.wait_to_stop(actor);
+        let inner = Arc::downgrade(&self.inner);
+        let mut held = Some(self);
+        loop {
+            let agent = held
+                .take()
+                .or_else(|| inner.upgrade().map(|inner| Self { inner }))
+                .ok_or(AgentError::Closed)?;
+            match idle.step() {
+                IdleStep::Stopped(attempt) => return Ok((agent, attempt)),
+                IdleStep::Working => held = Some(agent),
+                IdleStep::NeedsStart => drop(agent),
+            }
+            idle.changed().await;
+        }
+    }
+
+    async fn complete_owned_stop(&self, attempt: &CloseAttempt) -> CleanupReport {
+        if self.inner.lifecycle.is_stopping(attempt) {
+            self.inner.manager.await_admission_writes().await;
+            self.inner.lifecycle.wait_for_work().await;
+        }
+        self.inner.lifecycle.complete_stop(attempt).await
+    }
+
+    /// Settle what the stop of `attempt` ended, and report it. Callers that share
+    /// one stop may each run this; one that comes after the agent opened again
+    /// touches none of its new work.
+    async fn finish_stop(&self, attempt: CloseAttempt) -> Result<AgentCloseReport, AgentError> {
+        let (cause, actor) = match &attempt.request {
+            SessionCloseRequest::Explicit(actor) => (
+                self.inner.lifecycle.caller_close_cause(),
+                Some(actor.clone()),
+            ),
+            _ => (SchedulingCause::RunnerStopped, None),
+        };
+        // Capture a retry only while this scheduler has no in-flight
+        // transaction. A close waiting behind first cancellation joins
+        // its receipt, rather than spending a second audit deadline.
+        let retry_before = match self.inner.scheduler.try_lock() {
+            Ok(_owner) => {
+                self.inner
                     .manager
                     .read_invocations(|records| {
                         records
@@ -2804,61 +2826,93 @@ impl Agent {
                                     .cancellation_delivery
                                     .as_ref()
                                     .is_some_and(|receipt| !receipt.acknowledged())
-                                    && !retry_before.contains(&record.request.execution_id)
-                                    && !cancelling.contains(&record.request.execution_id)
                             })
-                            .count()
+                            .map(|record| record.request.execution_id.clone())
+                            .collect::<HashSet<_>>()
+                    })
+                    .await
+            }
+            Err(_) => HashSet::new(),
+        };
+        let mut scheduler = self.inner.scheduler.lock().await;
+        let cancelling = scheduler.pending.keys().cloned().collect::<HashSet<_>>();
+        let retried = self
+            .retry_cancelled_receipts_owned(Some(&retry_before))
+            .await;
+        // Work queued after the agent opened again is not this stop's to end.
+        let cancelled = if self.inner.lifecycle.is_stopping(&attempt) {
+            self.cancel_pending(&mut scheduler, cause, actor).await
+        } else {
+            Ok(())
+        };
+        let mut saved = super::closing::join_acknowledgements(retried, cancelled);
+        let unjoined = self
+            .inner
+            .manager
+            .read_invocations(|records| {
+                records
+                    .iter()
+                    .filter(|record| {
+                        record
+                            .cancellation_delivery
+                            .as_ref()
+                            .is_some_and(|receipt| !receipt.acknowledged())
+                            && !retry_before.contains(&record.request.execution_id)
+                            && !cancelling.contains(&record.request.execution_id)
+                    })
+                    .count()
+            })
+            .await;
+        for _ in 0..unjoined {
+            saved = match saved {
+                Ok(()) => Err(AgentError::AuditFailure),
+                Err(first) => Err(first.with_independent_failure(AgentError::AuditFailure)),
+            };
+        }
+        drop(scheduler);
+        // Another caller may complete the shared stop first. The slot can then
+        // belong to a new turn, so the wait for it ends with the stop.
+        let (cleanup, joined) = tokio::select! {
+            biased;
+            report = self.inner.lifecycle.stop_over(&attempt) => (report, true),
+            _invocation = self.inner.invocation.lock() => {
+                (self.complete_owned_stop(&attempt).await, false)
+            }
+        };
+        let mut scheduling = saved;
+        if cleanup.is_confirmed()
+            && cleanup.audit().is_ok()
+            && cleanup.completion_failure().is_none()
+        {
+            if let Some(scope) = self
+                .inner
+                .lifecycle
+                .owned_gate()
+                .and_then(|gate| gate.cleanup_scope())
+            {
+                // The same atomic writer publishes cancellation writes and
+                // this actual owner's proof together; failed ACK stays retained.
+                let proof = self
+                    .inner
+                    .lifecycle
+                    .record_cleanup_proof(&attempt, async {
+                        self.inner
+                            .manager
+                            .acknowledge_sdk_cleanup(&scope)
+                            .await
+                            .map_err(AgentError::Storage)
                     })
                     .await;
-                for _ in 0..unjoined {
-                    saved = match saved {
-                        Ok(()) => Err(AgentError::AuditFailure),
-                        Err(first) => Err(first.with_independent_failure(AgentError::AuditFailure)),
-                    };
-                }
-                drop(scheduler);
-                let _invocation = agent.inner.invocation.lock().await;
-                agent.inner.manager.await_admission_writes().await;
-                agent.inner.lifecycle.wait_for_work().await;
-                let cleanup = agent.inner.lifecycle.complete_stop(&attempt).await;
-                drop(_invocation);
-                let mut scheduling = saved;
-                if cleanup.is_confirmed()
-                    && cleanup.audit().is_ok()
-                    && cleanup.completion_failure().is_none()
-                {
-                    if let Some(scope) = agent
-                        .inner
-                        .lifecycle
-                        .owned_gate()
-                        .and_then(|gate| gate.cleanup_scope())
-                    {
-                        // The same atomic writer publishes cancellation writes and
-                        // this actual owner's proof together; failed ACK stays retained.
-                        let proof = agent
-                            .inner
-                            .lifecycle
-                            .record_cleanup_proof(&attempt, async {
-                                agent
-                                    .inner
-                                    .manager
-                                    .acknowledge_sdk_cleanup(&scope)
-                                    .await
-                                    .map_err(AgentError::Storage)
-                            })
-                            .await;
-                        scheduling = super::closing::join_acknowledgements(scheduling, proof);
-                    }
-                }
-                // This separate phase cannot block or acknowledge the SDK receipt above.
-                let decline = agent.retry_declined_turns().await;
-                Ok::<_, AgentError>(
-                    AgentCloseReport::new(cleanup, scheduling).with_decline(decline),
-                )
-            }),
-        )
-        .await
-        .map_err(|_| AgentError::Closed)?
+                let proof = match proof {
+                    Err(AgentError::AttachmentAuthorizationStale) if joined => Ok(()),
+                    proof => proof,
+                };
+                scheduling = super::closing::join_acknowledgements(scheduling, proof);
+            }
+        }
+        // This separate phase cannot block or acknowledge the SDK receipt above.
+        let decline = self.retry_declined_turns().await;
+        Ok::<_, AgentError>(AgentCloseReport::new(cleanup, scheduling).with_decline(decline))
     }
 }
 

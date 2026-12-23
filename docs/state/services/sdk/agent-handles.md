@@ -114,8 +114,8 @@ lists it under `recovery()`.
 | close when idle | close now | live turns are cut with the second close's cause; both calls answer |
 | close now | any other close | the turns keep the first cause; both calls get one report |
 | a review waits | close when idle | the review can still be answered; the close waits for it |
-| the program dies | close when idle | the running turn fails, the turns queued behind it end and stay owed, and the close goes on; one still being saved runs after recovery, or ends if recovery fails |
-| a turn was queued before the program was started | close when idle | the close waits for that start, or for a close that cuts |
+| the program dies | close when idle | the running turn fails, the turns queued behind it end and stay owed, and the close goes on; one taken while the program is being replaced runs after recovery, or ends if recovery fails |
+| a turn was queued before the program was started | close when idle | the close waits for that start, for a close that cuts, or until nobody holds the agent, which ends the turn |
 | cleanup fails | the close call | it answers with what is left; it never waits for a retry |
 
 Close when idle has no time limit of its own. A caller that wants one closes
