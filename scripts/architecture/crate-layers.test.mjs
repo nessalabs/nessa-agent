@@ -328,8 +328,9 @@ test("[BORDER-005] the gateway may name an area's crate from the change that fir
     "nessa-gateway": { layer: "adapters" },
     "gate-work": { layer: "adapters", area: "work" },
   }
-  const failures = (entries, empty) => {
-    const needs = {}
+  const filled = { "gate-people": ["words"], "gate-work": ["words"] }
+  const failures = (entries, empty, areas = filled) => {
+    const needs = { ...areas }
     for (const { from, to } of entries) (needs[from] ??= []).push(to)
     return crateLayerFailures(
       workspace(needs, Object.keys(withGateway)),
@@ -345,6 +346,7 @@ test("[BORDER-005] the gateway may name an area's crate from the change that fir
     [],
   )
   only(failures([people], []), /which only shrinks/)
+  only(failures([people], ["gate-people"], {}), /which only shrinks/)
   only(failures([people], ["gate-work"]), /which only shrinks/)
   only(failures([names("gate-people", { piece: "S" })], ["gate-people"]), /only shrinks/)
   only(failures([{ ...people, from: "program" }], ["gate-people"]), /which only shrinks/)
@@ -372,7 +374,10 @@ test("[BORDER-005] a new name for an area's crate buys the gateway no second ent
   }
   only(
     crateLayerFailures(
-      workspace({ "nessa-gateway": ["gate-persons"] }, Object.keys(renamed)),
+      workspace(
+        { "nessa-gateway": ["gate-persons"], "gate-persons": ["words"] },
+        Object.keys(renamed),
+      ),
       tableWith({ crates: renamed, toRemove: [entry] }),
       {
         ref: "origin/build/sdk",
@@ -384,34 +389,37 @@ test("[BORDER-005] a new name for an area's crate buys the gateway no second ent
   )
 })
 
-test("[BORDER-005] an area's crate is empty while its manifest names no crate of ours", () => {
-  const manifests = {
-    "gate-people": '[dependencies]\nserde = "1"\n',
-    "gate-work": '[dependencies]\nwords = { path = "../words" }\n',
-    "gate-desk": "[dependencies.words]\npath = '../words'\n",
-    store: "[dependencies]\n",
+test("[BORDER-005] an area's crate is empty while its manifest depends on nothing", () => {
+  const table = tableWith({ crates })
+  const base = (manifest) => {
+    const show = ([command, path]) => {
+      if (command === "rev-parse") return "abc"
+      return path === `fork:${CRATE_LAYERS}` ? JSON.stringify(table) : manifest
+    }
+    return withEmptyAreas(
+      crateLayerBase({}, show, () => "fork"),
+      show,
+    )
   }
-  const area = (name) => ({ layer: "adapters", area: name })
-  const table = tableWith({
-    crates: {
-      ...crates,
-      "gate-work": area("work"),
-      "gate-desk": area("desk"),
-      "gate-gone": area("gone"),
-    },
-  })
-  const show = ([command, path]) => {
-    if (command === "rev-parse") return "abc"
-    if (path === `fork:${CRATE_LAYERS}`) return JSON.stringify(table)
-    return manifests[path.replace("fork:crates/", "").replace("/Cargo.toml", "")]
-  }
-  const base = crateLayerBase({}, show, () => "fork")
-  assert.deepEqual(withEmptyAreas(base, show).empty, ["gate-people"])
-  assert.equal(withEmptyAreas(null, show), null)
-  assert.deepEqual(withEmptyAreas({ ref: "fork", missing: true }, show), {
-    ref: "fork",
-    missing: true,
-  })
+  for (const manifest of [
+    "[dependencies]\n",
+    "[package]\nname = 'a'\n\n[dependencies]\n# { path = '../b' }\n\n[lints]\nworkspace = true\n",
+  ])
+    assert.deepEqual(base(manifest).empty, ["gate-people"], manifest)
+  for (const manifest of [
+    undefined,
+    '[dependencies]\nwords = { path = "../words" }\n',
+    '[dependencies]\nwords.path = "../words"\n',
+    "[dependencies]\nwords.workspace = true\n",
+    '[dependencies]\nserde = "1"\n',
+    "[dependencies.words]\npath = '../words'\n",
+    "[dependencies]\n[target.'cfg(unix)'.dependencies]\nlibc = '1'\n",
+    "[dependencies]\n\n[dev-dependencies]\nwords.workspace = true\n",
+  ])
+    assert.deepEqual(base(manifest).empty, [], manifest)
+  assert.equal(withEmptyAreas(null), null)
+  const missing = { ref: "fork", missing: true }
+  assert.deepEqual(withEmptyAreas(missing), missing)
 })
 
 test("[BORDER-006] a whole crate keeps its mark under a new name, once", () => {

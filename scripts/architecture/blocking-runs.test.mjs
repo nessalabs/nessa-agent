@@ -13,6 +13,10 @@ test("[DEVRUN-002|test|blocking-keeps-its-run] blocking work that would lose its
     "let begin = tokio::task::spawn_blocking;",
   ])
     assert.equal(blockingRunViolations(file, text).length, 1, text)
+  for (const area of ["desk", "machines", "people", "sessions", "work"]) {
+    const path = `crates/nessa-gateway-${area}/src/lib.rs`
+    assert.equal(blockingRunViolations(path, "spawn_blocking(work)").length, 1, path)
+  }
 })
 
 test("what keeps the run, a handle's own call, words and other crates are not", () => {

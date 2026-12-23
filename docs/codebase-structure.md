@@ -1174,7 +1174,7 @@ command store and deterministic SDK execution. See [external events](design/exte
 
 The `nessa-gateway` crate (`crates/nessa-gateway/src/`) is the gateway's request
 path: the product socket and its routes (`product`), admission, the HTTP server
-(`server`), the gateway's features (agents, devices, webhooks, voice and
+(`server`), the gateway's features (agents, webhooks, voice and
 the rest), and process infrastructure (`core`: logging, launch, shutdown).
 nessa-server is composition only: `composition/` reads configuration, wires the
 gateway to its stores and features and starts it, `bootstrap.rs` runs the
@@ -1213,7 +1213,9 @@ keeps the record of how a request ended.
 `nessa-server` puts an area together and hands its `Routes` to `nessa-gateway`,
 which never names an area's handlers. Until a file's handlers have moved, they
 name the area's use cases, listed as `toRemove` in
-`scripts/architecture/crate-layers.json`. An area holds only the ports it uses and never depends
+`scripts/architecture/crate-layers.json`. `host_client` names the machines area
+too: it reads which release a host gets from `workspaces`, until that has a home
+both areas can name. An area holds only the ports it uses and never depends
 on another area. It decodes nothing, limits nothing and asks no policy: the way
 in did that before a handler runs. An area crate with nothing in it yet is waiting for its methods, which `nessa-gateway`
 still answers.
@@ -1261,7 +1263,7 @@ The `nessa-conversation` crate (`crates/nessa-conversation/src/`) groups durable
 conversation ownership and access (domain), shared Agent orchestration
 (application), and private metadata/audit adapters (infrastructure), with what
 they lean on: the MCP servers a conversation's agents reach (`mcp_servers`,
-whose HTTP route is in nessa-gateway), the Boat workspaces, the desktop
+whose HTTP route is in nessa-gateway), the desktop
 runtime's retirement, the timer, and the lease protocol fingerprint (`env`).
 nessa-server and nessa-gateway re-export it as `crate::conversation`; adapters
 over nessa-server's own `config.json` lock (`composition/pool_settings.rs`,

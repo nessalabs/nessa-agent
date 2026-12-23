@@ -126,6 +126,14 @@ export function crateLayerBase(variables, show, localBase, file = CRATE_LAYERS) 
   return text === undefined ? null : { ref, table: JSON.parse(text) }
 }
 
+function dependsOnNothing(manifest) {
+  const text = manifest.replace(/#.*$/gmu, "")
+  return (
+    /^\[dependencies\]\s*(\[|$(?![^]))/mu.test(text) &&
+    text.split("dependencies").length === 2
+  )
+}
+
 export function withEmptyAreas(base, show) {
   if (!base?.table) return base
   const empty = Object.entries(base.table.crates)
@@ -133,18 +141,18 @@ export function withEmptyAreas(base, show) {
     .map(([name]) => name)
     .filter((name) => {
       const manifest = show(["show", `${base.ref}:crates/${name}/Cargo.toml`])
-      return manifest !== undefined && !/^\s*path\s*=|[{,]\s*path\s*=/mu.test(manifest)
+      return manifest !== undefined && dependsOnNothing(manifest)
     })
   return { ...base, empty }
 }
 
-function grownFailures(base, table) {
+function grownFailures(base, table, packages) {
   if (base === null) return []
   if (base.missing)
     return [
       `${CRATE_LAYERS}: ${base.ref} is not fetched, so "toRemove" cannot be compared with it; fetch the base branch before this check`,
     ]
-  return [...wholeFailures(base, table), ...listGrowthFailures(base, table)]
+  return [...wholeFailures(base, table), ...listGrowthFailures(base, table, packages)]
 }
 
 function wholeFailures(base, table) {
@@ -165,7 +173,7 @@ function wholeFailures(base, table) {
     )
 }
 
-function listGrowthFailures(base, table) {
+function listGrowthFailures(base, table, packages) {
   const before = new Set(base.table.toRemove.map(edgeKey))
   const now = new Set(table.toRemove.map(edgeKey))
   const wasThere = (name) =>
@@ -173,7 +181,11 @@ function listGrowthFailures(base, table) {
     own(base.table.expected, name) === undefined
   let free = [...before].filter((key) => !now.has(key)).length
   const copied = new Set()
-  const filled = new Set(base.empty ?? [])
+  const filled = new Set(
+    (base.empty ?? []).filter((name) =>
+      packages.some((pkg) => pkg.name === name && pkg.dependencies?.length > 0),
+    ),
+  )
   const unexplained = []
   for (const entry of table.toRemove) {
     if (before.has(edgeKey(entry))) continue
@@ -223,6 +235,6 @@ export function crateLayerFailures(packages, table, base = null) {
       ),
     ...tableFailures(new Set(packages.map((pkg) => pkg.name)), table),
     ...listFailures(edges, table),
-    ...grownFailures(base, table),
+    ...grownFailures(base, table, packages),
   ]
 }

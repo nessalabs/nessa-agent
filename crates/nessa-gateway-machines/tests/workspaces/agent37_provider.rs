@@ -231,7 +231,7 @@ async fn an_unreadable_report_from_someone_elses_instance_is_kept() {
 /// provider registers its key, makes a thread's VM, connects with the relay
 /// forward, asks the image's `nessa` for its lease protocol, stops it and
 /// deletes it. Billed, so run only when asked, with AGENT37_API_KEY set:
-/// `cargo test -p nessa-conversation --lib agent37_live -- --ignored`.
+/// `cargo test -p nessa-gateway-machines --lib agent37_live -- --ignored`.
 #[tokio::test]
 #[ignore = "makes a billed Agent37 VM; needs AGENT37_API_KEY and the published template"]
 async fn agent37_live_a_thread_vm_is_made_connected_stopped_and_deleted() {
