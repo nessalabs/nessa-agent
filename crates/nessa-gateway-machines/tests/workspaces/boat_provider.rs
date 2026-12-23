@@ -73,9 +73,15 @@ async fn one(State(boat): State<Shared>, Path(_): Path<String>) -> (StatusCode, 
     }
 }
 
-async fn gone(State(boat): State<Shared>, Path(_): Path<String>) -> Json<Value> {
+async fn gone(State(boat): State<Shared>, Path(_): Path<String>) -> (StatusCode, Json<Value>) {
     boat.lock().unwrap().vm = None;
-    Json(json!({"ok": true, "type": "sandbox.deleted", "id": VM}))
+    let operation = json!({
+        "id": "op_1", "kind": "sandbox", "targetId": VM, "reason": "requested",
+        "status": "pending", "attemptCount": 0, "requestedAt": "2026-12-23T08:00:00Z",
+        "completedAt": null,
+    });
+    let body = json!({"ok": true, "type": "deletion.accepted", "operation": operation});
+    (StatusCode::ACCEPTED, Json(body))
 }
 
 async fn boat() -> (BoatProvider, Shared) {
