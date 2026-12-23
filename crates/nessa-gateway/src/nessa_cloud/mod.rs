@@ -23,7 +23,7 @@ pub mod webhooks;
 mod enrollment_tests;
 
 #[cfg(test)]
-#[path = "../../tests/nessa_cloud/webhooks.rs"]
+#[path = "../../tests/nessa_cloud/webhooks/mod.rs"]
 mod webhooks_tests;
 
 #[cfg(test)]

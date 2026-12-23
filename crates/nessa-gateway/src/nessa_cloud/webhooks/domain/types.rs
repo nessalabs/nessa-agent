@@ -2,12 +2,11 @@ use std::fmt;
 
 use zeroize::Zeroize;
 
-use crate::nessa_cloud::domain::{CloudTier, MAX_EXPIRES_AT_SECONDS, MIN_EXPIRES_AT_SECONDS};
+use crate::nessa_cloud::domain::{MAX_EXPIRES_AT_SECONDS, MIN_EXPIRES_AT_SECONDS};
 
 use super::limits::{
-    HOOK_MAX_TURNS_PER_WINDOW, HOOK_TURN_WINDOW_SECONDS, INBOX_KEY_ROTATION_SECONDS,
-    MAX_CLOUD_DEAD_LETTERS, MAX_CLOUD_HOOKS, MAX_DEAD_LETTER_ID_BYTES, MAX_HOOK_ID_BYTES,
-    MAX_HOOK_LABEL_BYTES, MAX_HOOK_URL_BYTES,
+    HOOK_MAX_TURNS_PER_WINDOW, HOOK_TURN_WINDOW_SECONDS, MAX_DEAD_LETTER_ID_BYTES,
+    MAX_HOOK_LABEL_BYTES, MAX_HOOK_URL_BYTES, MAX_SIGNING_SECRET_BYTES, MIN_SIGNING_SECRET_BYTES,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +57,14 @@ impl HookProvider {
         }
     }
 
+    pub fn is_signed_by_nessa_cloud(self) -> bool {
+        matches!(self, Self::GithubApp)
+    }
+
+    pub fn makes_its_own_secret(self) -> bool {
+        matches!(self, Self::Linear | Self::Stripe | Self::Sentry)
+    }
+
     pub fn required_signature_header(self) -> &'static str {
         match self {
             Self::Github => "x-hub-signature-256",
@@ -94,13 +101,10 @@ pub struct HookId(String);
 
 impl HookId {
     pub fn new(raw: String) -> Result<Self, HookProblem> {
-        if raw.len() < 5
-            || raw.len() > MAX_HOOK_ID_BYTES
-            || !raw.starts_with("whk_")
-            || raw
-                .bytes()
-                .any(|byte| !(byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')))
-        {
+        let is_one = raw
+            .strip_prefix("hook_")
+            .is_some_and(|id| id.len() == 32 && id.bytes().all(is_lower_hex));
+        if !is_one {
             return Err(HookProblem::Id);
         }
         Ok(Self(raw))
@@ -135,32 +139,20 @@ impl HookLabel {
 
 #[derive(Clone, PartialEq, Eq, Zeroize)]
 #[zeroize(drop)]
-pub struct HookSigningSecret([u8; 32]);
+pub struct HookSigningSecret(String);
 
 impl HookSigningSecret {
-    pub fn from_bytes(bytes: [u8; 32]) -> Self {
-        Self(bytes)
-    }
-
-    pub fn parse_hex(hex_text: &str) -> Result<Self, HookProblem> {
-        if hex_text.len() != 64 {
+    pub fn new(text: String) -> Result<Self, HookProblem> {
+        let text = Self(text);
+        let fits = (MIN_SIGNING_SECRET_BYTES..=MAX_SIGNING_SECRET_BYTES).contains(&text.0.len());
+        if !fits || !text.0.bytes().all(|byte| byte.is_ascii_graphic()) {
             return Err(HookProblem::Secret);
         }
-        let mut out = [0u8; 32];
-        for (idx, chunk) in hex_text.as_bytes().as_chunks::<2>().0.iter().enumerate() {
-            let hi = hex_nibble(chunk[0]).ok_or(HookProblem::Secret)?;
-            let lo = hex_nibble(chunk[1]).ok_or(HookProblem::Secret)?;
-            out[idx] = (hi << 4) | lo;
-        }
-        Ok(Self(out))
+        Ok(text)
     }
 
-    pub fn as_bytes(&self) -> &[u8; 32] {
+    pub fn as_str(&self) -> &str {
         &self.0
-    }
-
-    pub fn to_hex(&self) -> zeroize::Zeroizing<String> {
-        zeroize::Zeroizing::new(encode_lower_hex(&self.0))
     }
 }
 
@@ -222,7 +214,7 @@ pub struct HookRecord {
     provider: HookProvider,
     conversation_id: String,
     url: String,
-    signing_secret: HookSigningSecret,
+    signing_secret: Option<HookSigningSecret>,
     creator: HookCreator,
     created_at_seconds: u64,
     last_delivered_at_seconds: Option<u64>,
@@ -238,7 +230,7 @@ impl HookRecord {
         provider: HookProvider,
         conversation_id: String,
         url: String,
-        signing_secret: HookSigningSecret,
+        signing_secret: Option<HookSigningSecret>,
         creator: HookCreator,
         created_at_seconds: u64,
         last_delivered_at_seconds: Option<u64>,
@@ -302,8 +294,20 @@ impl HookRecord {
         &self.url
     }
 
-    pub fn signing_secret(&self) -> &HookSigningSecret {
-        &self.signing_secret
+    pub fn signing_secret(&self) -> Option<&HookSigningSecret> {
+        self.signing_secret.as_ref()
+    }
+
+    pub fn needs_signing_secret(&self) -> bool {
+        self.signing_secret.is_none() && !self.provider.is_signed_by_nessa_cloud()
+    }
+
+    pub fn takes_signing_secret(&mut self, secret: HookSigningSecret) -> Result<(), HookProblem> {
+        if self.provider.is_signed_by_nessa_cloud() {
+            return Err(HookProblem::Secret);
+        }
+        self.signing_secret = Some(secret);
+        Ok(())
     }
 
     pub fn creator(&self) -> &HookCreator {
@@ -342,10 +346,11 @@ impl HookRecord {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeadLetterReason {
+    GivenUp,
     UnknownHook,
-    UnknownKey,
-    DecryptionFailed,
-    InvalidEnvelope,
+    CannotBeOpened,
+    Unreadable,
+    NoSigningSecret,
     MissingSignature,
     DuplicateSignature,
     InvalidSignature,
@@ -353,15 +358,26 @@ pub enum DeadLetterReason {
     BudgetExceeded,
     UnauthorizedCreator,
     ConversationUnavailable,
+    TurnRefused,
+    TurnUnconfirmed,
+    EventIdReused,
 }
 
 impl DeadLetterReason {
+    pub fn when_tried_before(self) -> Self {
+        match self {
+            Self::TurnRefused => self,
+            _ => Self::TurnUnconfirmed,
+        }
+    }
+
     pub fn parse(text: &str) -> Result<Self, HookProblem> {
         match text {
             "unknown_hook" => Ok(Self::UnknownHook),
-            "unknown_key" => Ok(Self::UnknownKey),
-            "decryption_failed" => Ok(Self::DecryptionFailed),
-            "invalid_envelope" => Ok(Self::InvalidEnvelope),
+            "given_up" => Ok(Self::GivenUp),
+            "cannot_be_opened" => Ok(Self::CannotBeOpened),
+            "unreadable" => Ok(Self::Unreadable),
+            "no_signing_secret" => Ok(Self::NoSigningSecret),
             "missing_signature" => Ok(Self::MissingSignature),
             "duplicate_signature" => Ok(Self::DuplicateSignature),
             "invalid_signature" => Ok(Self::InvalidSignature),
@@ -369,6 +385,9 @@ impl DeadLetterReason {
             "budget_exceeded" => Ok(Self::BudgetExceeded),
             "unauthorized_creator" => Ok(Self::UnauthorizedCreator),
             "conversation_unavailable" => Ok(Self::ConversationUnavailable),
+            "turn_refused" => Ok(Self::TurnRefused),
+            "turn_unconfirmed" => Ok(Self::TurnUnconfirmed),
+            "event_id_reused" => Ok(Self::EventIdReused),
             _ => Err(HookProblem::Reason),
         }
     }
@@ -376,9 +395,10 @@ impl DeadLetterReason {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::UnknownHook => "unknown_hook",
-            Self::UnknownKey => "unknown_key",
-            Self::DecryptionFailed => "decryption_failed",
-            Self::InvalidEnvelope => "invalid_envelope",
+            Self::GivenUp => "given_up",
+            Self::CannotBeOpened => "cannot_be_opened",
+            Self::Unreadable => "unreadable",
+            Self::NoSigningSecret => "no_signing_secret",
             Self::MissingSignature => "missing_signature",
             Self::DuplicateSignature => "duplicate_signature",
             Self::InvalidSignature => "invalid_signature",
@@ -386,60 +406,58 @@ impl DeadLetterReason {
             Self::BudgetExceeded => "budget_exceeded",
             Self::UnauthorizedCreator => "unauthorized_creator",
             Self::ConversationUnavailable => "conversation_unavailable",
+            Self::TurnRefused => "turn_refused",
+            Self::TurnUnconfirmed => "turn_unconfirmed",
+            Self::EventIdReused => "event_id_reused",
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeadLetterHook {
+    pub hook_id: HookId,
+    pub label: Option<HookLabel>,
+    pub provider: Option<HookProvider>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeadLetterEntry {
     id: String,
-    hook_id: String,
-    hook_label: Option<String>,
-    provider: Option<HookProvider>,
-    seq: u64,
-    received_at_seconds: u64,
+    hook: Option<DeadLetterHook>,
+    conversation_id: Option<String>,
+    count: u64,
+    at_seconds: u64,
     reason: DeadLetterReason,
 }
 
 impl DeadLetterEntry {
     pub fn new(
         id: String,
-        hook_id: String,
-        hook_label: Option<String>,
-        provider: Option<HookProvider>,
-        seq: u64,
-        received_at_seconds: u64,
+        hook: Option<DeadLetterHook>,
+        conversation_id: Option<String>,
+        count: u64,
+        at_seconds: u64,
         reason: DeadLetterReason,
     ) -> Result<Self, HookProblem> {
         if id.is_empty() || id.len() > MAX_DEAD_LETTER_ID_BYTES || id.chars().any(char::is_control)
         {
             return Err(HookProblem::DeadLetterId);
         }
-        if hook_id.is_empty()
-            || hook_id.len() > MAX_HOOK_ID_BYTES
-            || hook_id.chars().any(char::is_control)
+        if conversation_id
+            .as_deref()
+            .is_some_and(|id| !is_canonical_uuid(id))
         {
-            return Err(HookProblem::Id);
+            return Err(HookProblem::ConversationId);
         }
-        if let Some(ref label) = hook_label {
-            if label.is_empty()
-                || label.len() > MAX_HOOK_LABEL_BYTES
-                || label.chars().any(char::is_control)
-            {
-                return Err(HookProblem::Label);
-            }
-        }
-        if seq == 0 || seq > MAX_EXPIRES_AT_SECONDS || received_at_seconds > MAX_EXPIRES_AT_SECONDS
-        {
+        if count == 0 || count > MAX_EXPIRES_AT_SECONDS || at_seconds > MAX_EXPIRES_AT_SECONDS {
             return Err(HookProblem::Timestamp);
         }
         Ok(Self {
             id,
-            hook_id,
-            hook_label,
-            provider,
-            seq,
-            received_at_seconds,
+            hook,
+            conversation_id,
+            count,
+            at_seconds,
             reason,
         })
     }
@@ -448,24 +466,20 @@ impl DeadLetterEntry {
         &self.id
     }
 
-    pub fn hook_id(&self) -> &str {
-        &self.hook_id
+    pub fn hook(&self) -> Option<&DeadLetterHook> {
+        self.hook.as_ref()
     }
 
-    pub fn hook_label(&self) -> Option<&str> {
-        self.hook_label.as_deref()
+    pub fn conversation_id(&self) -> Option<&str> {
+        self.conversation_id.as_deref()
     }
 
-    pub fn provider(&self) -> Option<HookProvider> {
-        self.provider
+    pub fn count(&self) -> u64 {
+        self.count
     }
 
-    pub fn seq(&self) -> u64 {
-        self.seq
-    }
-
-    pub fn received_at_seconds(&self) -> u64 {
-        self.received_at_seconds
+    pub fn at_seconds(&self) -> u64 {
+        self.at_seconds
     }
 
     pub fn reason(&self) -> DeadLetterReason {
@@ -473,245 +487,7 @@ impl DeadLetterEntry {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
-pub struct HooksStateSnapshot {
-    pub owner_user_id: Option<String>,
-    pub owner_hooks_url: Option<String>,
-    pub after_seq: u64,
-    pub hooks: Vec<HookRecord>,
-    pub dead_letters: Vec<DeadLetterEntry>,
-}
-
-impl HooksStateSnapshot {
-    pub fn align_to_owner(&mut self, user_id: &str, hooks_url: &str) -> bool {
-        let switched = match (&self.owner_user_id, &self.owner_hooks_url) {
-            (None, None) => false,
-            (Some(existing_user), Some(existing_url))
-                if existing_user == user_id && existing_url == hooks_url =>
-            {
-                false
-            }
-            _ => true,
-        };
-        if switched {
-            self.after_seq = 0;
-            self.hooks.clear();
-            self.dead_letters.clear();
-        }
-        let changed = switched
-            || self.owner_user_id.as_deref() != Some(user_id)
-            || self.owner_hooks_url.as_deref() != Some(hooks_url);
-        self.owner_user_id = Some(user_id.to_owned());
-        self.owner_hooks_url = Some(hooks_url.to_owned());
-        changed
-    }
-
-    pub fn matches_owner(&self, user_id: &str, hooks_url: &str) -> bool {
-        match (&self.owner_user_id, &self.owner_hooks_url) {
-            (None, None) => true,
-            (Some(existing_user), Some(existing_url)) => {
-                existing_user == user_id && existing_url == hooks_url
-            }
-            _ => false,
-        }
-    }
-
-    pub fn add_hook(&mut self, record: HookRecord) -> Result<(), HookProblem> {
-        if self.hooks.len() >= MAX_CLOUD_HOOKS {
-            return Err(HookProblem::LimitReached);
-        }
-        self.hooks
-            .retain(|existing| existing.hook_id() != record.hook_id());
-        self.hooks.push(record);
-        Ok(())
-    }
-
-    pub fn remove_hook(&mut self, hook_id: &HookId) -> Option<HookRecord> {
-        let index = self
-            .hooks
-            .iter()
-            .position(|existing| existing.hook_id() == hook_id)?;
-        Some(self.hooks.remove(index))
-    }
-
-    pub fn hook_mut(&mut self, hook_id: &str) -> Option<&mut HookRecord> {
-        self.hooks
-            .iter_mut()
-            .find(|existing| existing.hook_id().as_str() == hook_id)
-    }
-
-    pub fn hook(&self, hook_id: &str) -> Option<&HookRecord> {
-        self.hooks
-            .iter()
-            .find(|existing| existing.hook_id().as_str() == hook_id)
-    }
-
-    pub fn push_dead_letter(&mut self, entry: DeadLetterEntry) {
-        if self.dead_letters.len() >= MAX_CLOUD_DEAD_LETTERS {
-            let overflow = self.dead_letters.len() + 1 - MAX_CLOUD_DEAD_LETTERS;
-            self.dead_letters.drain(..overflow);
-        }
-        self.dead_letters.push(entry);
-    }
-
-    pub fn dismiss_dead_letter(&mut self, id: &str) -> bool {
-        let before = self.dead_letters.len();
-        self.dead_letters.retain(|item| item.id() != id);
-        self.dead_letters.len() != before
-    }
-}
-
-#[derive(Clone, PartialEq, Eq, Zeroize)]
-#[zeroize(drop)]
-pub struct InboxKeyPair {
-    secret_key: [u8; 32],
-    public_key: [u8; 32],
-    key_id: [u8; 8],
-    created_at_seconds: u64,
-}
-
-impl InboxKeyPair {
-    pub fn new(
-        secret_key: [u8; 32],
-        public_key: [u8; 32],
-        key_id: [u8; 8],
-        created_at_seconds: u64,
-    ) -> Self {
-        Self {
-            secret_key,
-            public_key,
-            key_id,
-            created_at_seconds,
-        }
-    }
-
-    pub fn secret_key(&self) -> &[u8; 32] {
-        &self.secret_key
-    }
-
-    pub fn public_key(&self) -> &[u8; 32] {
-        &self.public_key
-    }
-
-    pub fn public_key_hex(&self) -> String {
-        encode_lower_hex(&self.public_key)
-    }
-
-    pub fn key_id(&self) -> [u8; 8] {
-        self.key_id
-    }
-
-    pub fn created_at_seconds(&self) -> u64 {
-        self.created_at_seconds
-    }
-
-    pub fn needs_rotation(&self, now_seconds: u64) -> bool {
-        now_seconds.saturating_sub(self.created_at_seconds) >= INBOX_KEY_ROTATION_SECONDS
-    }
-}
-
-impl fmt::Debug for InboxKeyPair {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("InboxKeyPair")
-            .field("public_key", &self.public_key_hex())
-            .field("created_at_seconds", &self.created_at_seconds)
-            .finish()
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct InboxKeyRing {
-    current: InboxKeyPair,
-    previous: Option<InboxKeyPair>,
-}
-
-impl InboxKeyRing {
-    pub fn new(current: InboxKeyPair, previous: Option<InboxKeyPair>) -> Self {
-        Self { current, previous }
-    }
-
-    pub fn current(&self) -> &InboxKeyPair {
-        &self.current
-    }
-
-    pub fn previous(&self) -> Option<&InboxKeyPair> {
-        self.previous.as_ref()
-    }
-
-    pub fn rotate(&self, next: InboxKeyPair) -> Self {
-        Self {
-            current: next,
-            previous: Some(self.current.clone()),
-        }
-    }
-
-    pub fn find_by_key_id(&self, key_id: &[u8; 8]) -> Option<&InboxKeyPair> {
-        if &self.current.key_id() == key_id {
-            return Some(&self.current);
-        }
-        if let Some(ref prev) = self.previous {
-            if &prev.key_id() == key_id {
-                return Some(prev);
-            }
-        }
-        None
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct QuotaSummary {
-    pub tier: CloudTier,
-    pub daily_ingest_used: u64,
-    pub daily_ingest_limit: u64,
-    pub daily_egress_used_bytes: u64,
-    pub daily_egress_limit_bytes: u64,
-    pub queued_events: u64,
-    pub queued_events_limit: u64,
-    pub queued_bytes: u64,
-    pub queued_bytes_limit: u64,
-}
-
-impl QuotaSummary {
-    pub fn default_for_tier(tier: CloudTier) -> Self {
-        match tier {
-            CloudTier::Free => Self {
-                tier,
-                daily_ingest_used: 0,
-                daily_ingest_limit: 1_000,
-                daily_egress_used_bytes: 0,
-                daily_egress_limit_bytes: 50 * 1024 * 1024,
-                queued_events: 0,
-                queued_events_limit: 250,
-                queued_bytes: 0,
-                queued_bytes_limit: 10 * 1024 * 1024,
-            },
-            CloudTier::Pro => Self {
-                tier,
-                daily_ingest_used: 0,
-                daily_ingest_limit: 20_000,
-                daily_egress_used_bytes: 0,
-                daily_egress_limit_bytes: 2 * 1024 * 1024 * 1024,
-                queued_events: 0,
-                queued_events_limit: 2_000,
-                queued_bytes: 0,
-                queued_bytes_limit: 100 * 1024 * 1024,
-            },
-            CloudTier::Max | CloudTier::Custom => Self {
-                tier,
-                daily_ingest_used: 0,
-                daily_ingest_limit: 100_000,
-                daily_egress_used_bytes: 0,
-                daily_egress_limit_bytes: 10 * 1024 * 1024 * 1024,
-                queued_events: 0,
-                queued_events_limit: 10_000,
-                queued_bytes: 0,
-                queued_bytes_limit: 500 * 1024 * 1024,
-            },
-        }
-    }
-}
-
-fn is_canonical_uuid(text: &str) -> bool {
+pub(super) fn is_canonical_uuid(text: &str) -> bool {
     if text.len() != 36 {
         return false;
     }
@@ -721,28 +497,13 @@ fn is_canonical_uuid(text: &str) -> bool {
             if byte != b'-' {
                 return false;
             }
-        } else if !(byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)) {
+        } else if !(is_lower_hex(byte)) {
             return false;
         }
     }
     true
 }
 
-fn hex_nibble(byte: u8) -> Option<u8> {
-    match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        b'A'..=b'F' => Some(byte - b'A' + 10),
-        _ => None,
-    }
-}
-
-fn encode_lower_hex(bytes: &[u8]) -> String {
-    const TABLE: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for &byte in bytes {
-        out.push(char::from(TABLE[(byte >> 4) as usize]));
-        out.push(char::from(TABLE[(byte & 0x0f) as usize]));
-    }
-    out
+fn is_lower_hex(byte: u8) -> bool {
+    byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)
 }

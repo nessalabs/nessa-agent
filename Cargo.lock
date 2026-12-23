@@ -4759,6 +4759,7 @@ dependencies = [
  "nessa-catalog",
  "nessa-changes",
  "nessa-client-core",
+ "nessa-cloud-client",
  "nessa-cloud-contract",
  "nessa-cloud-sealing",
  "nessa-compute",
@@ -4772,7 +4773,6 @@ dependencies = [
  "nessa-enterprise",
  "nessa-gateway-endpoint",
  "nessa-host-core",
- "nessa-hpke",
  "nessa-https-archives",
  "nessa-images",
  "nessa-issues",
@@ -4831,7 +4831,6 @@ dependencies = [
  "url",
  "uuid",
  "workspace_sdk",
- "x25519-dalek 2.0.1",
  "zeroize",
 ]
 

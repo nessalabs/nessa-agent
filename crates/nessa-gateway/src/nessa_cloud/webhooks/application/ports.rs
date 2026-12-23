@@ -1,29 +1,130 @@
-use async_trait::async_trait;
+use std::sync::Arc;
 
-use crate::nessa_cloud::application::StoreError;
-use crate::nessa_cloud::domain::{AdmissionToken, GatewayPublicKey};
+use async_trait::async_trait;
+use nessa_account_key::application::Holding;
+
+use crate::nessa_cloud::application::{CloudError, StoreError};
 use crate::nessa_cloud::webhooks::domain::{
-    DeadLetterReason, HookCreator, HookId, HookProvider, HookSigningSecret, HooksStateSnapshot,
-    InboxKeyPair, InboxKeyRing, QuotaSummary,
+    DeadLetterReason, HookCreator, HookId, HookProvider, HookSigningSecret, HooksState, InboxOwner,
+    UnfinishedHook,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DecryptedWebhookRequest {
-    pub method: String,
-    pub path: String,
+pub struct WaitingWebhook {
+    pub webhook: String,
+    pub order: u64,
+    pub hook: String,
+    pub received_at_ms: u64,
+    pub locked: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Waiting {
+    pub inbox: String,
+    pub webhooks: Vec<WaitingWebhook>,
+    pub last: u64,
+    pub lost_through: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MadeHook {
+    pub hook_id: HookId,
+    pub url: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InboxProblem {
+    LimitReached,
+    Paused,
+    Gone,
+    Refused,
+    SignedOut,
+    Unreachable,
+    Unconfirmed,
+}
+
+impl InboxProblem {
+    pub fn changed_nothing(self) -> bool {
+        matches!(self, Self::LimitReached | Self::Paused | Self::Refused)
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::LimitReached => "limit_reached",
+            Self::Paused => "paused",
+            Self::Gone => "gone",
+            Self::Refused => "refused",
+            Self::SignedOut => "signed_out",
+            Self::Unreachable => "unreachable",
+            Self::Unconfirmed => "unconfirmed",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BellSilent {
+    SignedOut,
+    Lost,
+}
+
+#[async_trait]
+pub trait InboxBell: Send {
+    async fn rings(&mut self) -> Result<(), BellSilent>;
+}
+
+#[async_trait]
+pub trait CloudInbox: Send + Sync {
+    async fn take(&self, after: u64) -> Result<Waiting, InboxProblem>;
+
+    async fn confirm(&self, inbox: &str, through: u64) -> Result<(), InboxProblem>;
+
+    async fn make_hook(&self, asked: &UnfinishedHook) -> Result<MadeHook, InboxProblem>;
+
+    async fn remove_hook(&self, hook_id: &HookId) -> Result<(), InboxProblem>;
+
+    async fn bell(&self) -> Result<Box<dyn InboxBell>, InboxProblem>;
+
+    fn new_request(&self) -> Result<String, InboxProblem>;
+
+    fn open(&self, webhook: &WaitingWebhook) -> Result<WebhookRequest, NotOpened>;
+}
+
+#[derive(Clone)]
+pub struct HeldInbox {
+    pub holding: Arc<Holding>,
+    pub owner: InboxOwner,
+    pub inbox: Arc<dyn CloudInbox>,
+}
+
+#[async_trait]
+pub trait HeldInboxes: Send + Sync {
+    async fn holds(&self) -> Result<Option<HeldInbox>, CloudError>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WebhookRequest {
     pub headers: Vec<(String, Vec<u8>)>,
     pub body: Vec<u8>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EnvelopeOpenError {
-    UnknownKey,
-    DecryptionFailed,
-    InvalidEnvelope,
+pub enum NotOpened {
+    Locked,
+    Unreadable,
+}
+
+impl NotOpened {
+    pub fn into_reason(self) -> DeadLetterReason {
+        match self {
+            Self::Locked => DeadLetterReason::CannotBeOpened,
+            Self::Unreadable => DeadLetterReason::Unreadable,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SignatureProblem {
+    NoSecret,
     Missing,
     Duplicate,
     Invalid,
@@ -33,6 +134,7 @@ pub enum SignatureProblem {
 impl SignatureProblem {
     pub fn into_reason(self) -> DeadLetterReason {
         match self {
+            Self::NoSecret => DeadLetterReason::NoSigningSecret,
             Self::Missing => DeadLetterReason::MissingSignature,
             Self::Duplicate => DeadLetterReason::DuplicateSignature,
             Self::Invalid => DeadLetterReason::InvalidSignature,
@@ -66,121 +168,54 @@ pub trait WebhookTargetResolver: Send + Sync {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EntropyUnavailable;
 
-pub trait HooksKeyMaterial: Send + Sync {
-    fn generate_inbox_keypair(&self, now_seconds: u64) -> Result<InboxKeyPair, EntropyUnavailable>;
+#[derive(Clone, Copy)]
+pub struct SignedWebhook<'a> {
+    pub provider: HookProvider,
+    pub secret: Option<&'a HookSigningSecret>,
+    pub url: &'a str,
+    pub webhook: &'a str,
+    pub received_at_seconds: u64,
+    pub request: &'a WebhookRequest,
+}
 
-    fn generate_signing_secret(&self) -> Result<HookSigningSecret, EntropyUnavailable>;
-
-    fn open_envelope(
-        &self,
-        keys: &InboxKeyRing,
-        gateway_key: GatewayPublicKey,
-        delivery: &SealedInboxDelivery,
-    ) -> Result<DecryptedWebhookRequest, EnvelopeOpenError>;
+pub trait WebhookSignatures: Send + Sync {
+    fn new_secret(&self) -> Result<HookSigningSecret, EntropyUnavailable>;
 
     fn verify_and_extract(
         &self,
-        provider: HookProvider,
-        secret: &HookSigningSecret,
-        hook_id: &HookId,
-        seq: u64,
-        received_at_seconds: u64,
-        request: &DecryptedWebhookRequest,
+        signed: SignedWebhook<'_>,
     ) -> Result<ExtractedWebhookTurn, SignatureProblem>;
 }
 
 #[async_trait]
 pub trait HooksVaultStore: Send + Sync {
-    async fn load_keys(&self, generation: u64) -> Result<Option<InboxKeyRing>, StoreError>;
+    async fn load(&self, generation: u64) -> Result<HooksState, StoreError>;
 
-    async fn save_keys(&self, generation: u64, keys: &InboxKeyRing) -> Result<(), StoreError>;
-
-    async fn load_state(&self, generation: u64) -> Result<HooksStateSnapshot, StoreError>;
-
-    async fn save_state(
-        &self,
-        generation: u64,
-        state: &HooksStateSnapshot,
-    ) -> Result<(), StoreError>;
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RegisteredRemoteHook {
-    pub hook_id: HookId,
-    pub url: String,
+    async fn save(&self, generation: u64, state: &HooksState) -> Result<(), StoreError>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ControlPlaneError {
-    QuotaExceeded,
-    TokenRejected,
-    InvalidResponse,
-    UpstreamUnavailable,
-}
-
-#[async_trait]
-pub trait HooksControlClient: Send + Sync {
-    async fn register_hook(
-        &self,
-        hooks_url: &str,
-        inbox_public_key_hex: &str,
-        admission_token: &AdmissionToken,
-        required_signature_header: &str,
-    ) -> Result<RegisteredRemoteHook, ControlPlaneError>;
-
-    async fn revoke_hook(&self, hooks_url: &str, hook_id: &HookId)
-        -> Result<(), ControlPlaneError>;
-
-    async fn fetch_quota(&self, hooks_url: &str)
-        -> Result<Option<QuotaSummary>, ControlPlaneError>;
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SealedInboxDelivery {
-    pub seq: u64,
-    pub received_at_seconds: u64,
-    pub key_id: [u8; 8],
-    pub hook_id: String,
-    pub ciphertext: Vec<u8>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StreamError {
-    Offline,
-    Protocol,
-}
-
-#[async_trait]
-pub trait HooksInboxStream: Send {
-    async fn next_delivery(&mut self) -> Result<SealedInboxDelivery, StreamError>;
-
-    async fn ack_sequences(&mut self, sequences: &[u64]) -> Result<(), StreamError>;
-}
-
-#[async_trait]
-pub trait HooksStreamConnector: Send + Sync {
-    async fn connect(
-        &self,
-        hooks_url: &str,
-        after_seq: u64,
-    ) -> Result<Box<dyn HooksInboxStream>, StreamError>;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TurnAdmissionError {
+pub enum NoTurn {
     UnauthorizedCreator,
     ConversationUnavailable,
-    TransientUnavailable,
+    Refused,
+    Unconfirmed,
+    EventIdReused,
+    Later,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct TurnRequest<'a> {
+    pub hook_id: &'a HookId,
+    pub creator: &'a HookCreator,
+    pub conversation_id: &'a str,
+    pub event_id: &'a str,
+    pub text: &'a str,
 }
 
 #[async_trait]
 pub trait HooksTurnAdmitter: Send + Sync {
-    async fn admit_turn(
-        &self,
-        hook_id: &HookId,
-        creator: &HookCreator,
-        conversation_id: &str,
-        event_id: &str,
-        text: String,
-    ) -> Result<String, TurnAdmissionError>;
+    async fn can_take(&self, creator: &HookCreator, conversation_id: &str) -> bool;
+
+    async fn admit_turn(&self, turn: TurnRequest<'_>) -> Result<String, NoTurn>;
 }

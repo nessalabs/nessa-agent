@@ -1,44 +1,40 @@
-use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex as StdMutex, Weak};
 use std::time::Duration;
 
 use base64::Engine as _;
 use nessa_account_key::application::{Over, Pass};
 use nessa_auth::application::ports::Clock;
-use tokio::sync::Notify;
+use tokio::sync::{Mutex, Notify};
 use zeroize::Zeroizing;
 
+use super::ports::{
+    BellSilent, HeldInbox, HeldInboxes, HooksTurnAdmitter, HooksVaultStore, InboxBell,
+    InboxProblem, MadeHook, WebhookSignatures, WebhookTargetResolver,
+};
+use super::round::{ties_up_loose_ends, LooseEnd, Round, RoundEnd};
 use crate::nessa_cloud::application::{
     CloudAccess, CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller,
-    CloudConnectionWatcher, CloudError, HeldConnection, HeldConnections, StoreError,
+    CloudConnectionWatcher, CloudError, StoreError,
 };
-use crate::nessa_cloud::domain::MAX_EXPIRES_AT_SECONDS;
 use crate::nessa_cloud::webhooks::domain::{
-    DeadLetterEntry, DeadLetterReason, HookCreator, HookId, HookLabel, HookProblem, HookProvider,
-    HookRecord, HooksStateSnapshot, HooksStreamState, InboxKeyRing, QuotaSummary, TurnBudget,
-    HOOK_MAX_WAKE_DRAIN, MAX_CLOUD_HOOKS,
+    DeadLetterEntry, HookCreator, HookId, HookLabel, HookProblem, HookProvider, HookRecord,
+    HookSigningSecret, HooksState, HooksStreamState, Place, TurnBudget, UnfinishedHook,
 };
 
-use super::ports::{
-    ControlPlaneError, EnvelopeOpenError, HooksControlClient, HooksKeyMaterial,
-    HooksStreamConnector, HooksTurnAdmitter, HooksVaultStore, SealedInboxDelivery,
-    TurnAdmissionError, WebhookTargetResolver,
-};
-
-const INITIAL_BACKOFF: Duration = Duration::from_secs(1);
-const MAX_BACKOFF: Duration = Duration::from_secs(30);
-const WAKE_DRAIN_PAUSE: Duration = Duration::from_secs(2);
+const FIRST_WAIT: Duration = Duration::from_secs(1);
+const LONGEST_WAIT: Duration = Duration::from_secs(300);
+const ASKS_AT_LEAST_EVERY: Duration = Duration::from_secs(300);
+const PAUSE_AFTER_MANY: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WebhooksError {
     VaultLocked,
     NotConnected,
-    TokenExpired,
     InvalidRequest,
     HookLimitReached,
     HookNotFound,
     DeadLetterNotFound,
-    QuotaExceeded,
+    Paused,
     UpstreamUnavailable,
     StorageUnavailable,
     AuditUnavailable,
@@ -55,29 +51,17 @@ pub enum HooksListView {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CreatedHookView {
-    pub hook: HookRecord,
-    pub signing_secret_hex: Zeroizing<String>,
-    pub signature_header: &'static str,
+pub struct NewHook {
+    pub label: String,
+    pub provider: HookProvider,
+    pub conversation_id: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct ActiveHooksOwner {
-    sign_in: u64,
-    generation: u64,
-    user_id: String,
-    hooks_url: String,
-}
-
-impl ActiveHooksOwner {
-    fn of(held: &HeldConnection) -> Self {
-        Self {
-            sign_in: held.holding.pass().number(),
-            generation: held.holding.generation(),
-            user_id: held.connection.account().user_id().to_owned(),
-            hooks_url: held.connection.hooks_url().to_owned(),
-        }
-    }
+pub struct CreatedHookView {
+    pub hook: HookRecord,
+    pub new_secret: Option<HookSigningSecret>,
+    pub signature_header: &'static str,
 }
 
 struct WorkerState {
@@ -85,88 +69,48 @@ struct WorkerState {
     next_id: u64,
     wake_epoch: u64,
     stream_state: HooksStreamState,
-    task: Option<tokio::task::AbortHandle>,
+}
+
+pub struct WebhookPorts {
+    pub access: Arc<dyn CloudAccess>,
+    pub inboxes: Arc<dyn HeldInboxes>,
+    pub store: Arc<dyn HooksVaultStore>,
+    pub signatures: Arc<dyn WebhookSignatures>,
+    pub admitter: Arc<dyn HooksTurnAdmitter>,
+    pub audit: Arc<dyn CloudAudit>,
+    pub clock: Arc<dyn Clock>,
 }
 
 pub struct NessaCloudWebhooks {
     self_weak: Weak<Self>,
-    access: Arc<dyn CloudAccess>,
-    connections: HeldConnections,
-    store: Arc<dyn HooksVaultStore>,
-    crypto: Arc<dyn HooksKeyMaterial>,
-    control: Arc<dyn HooksControlClient>,
-    connector: Arc<dyn HooksStreamConnector>,
-    admitter: Arc<dyn HooksTurnAdmitter>,
-    audit: Arc<dyn CloudAudit>,
-    clock: Arc<dyn Clock>,
-    changes: Arc<tokio::sync::Mutex<()>>,
-    worker: Arc<StdMutex<WorkerState>>,
-    wake: Arc<Notify>,
-    backoff_initial: Duration,
+    ports: WebhookPorts,
+    addresses: Mutex<()>,
+    changes: Mutex<()>,
+    worker: StdMutex<WorkerState>,
+    wake: Notify,
+    first_wait: Duration,
     target_resolver: StdMutex<Option<Arc<dyn WebhookTargetResolver>>>,
 }
 
 impl NessaCloudWebhooks {
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        access: Arc<dyn CloudAccess>,
-        connections: HeldConnections,
-        store: Arc<dyn HooksVaultStore>,
-        crypto: Arc<dyn HooksKeyMaterial>,
-        control: Arc<dyn HooksControlClient>,
-        connector: Arc<dyn HooksStreamConnector>,
-        admitter: Arc<dyn HooksTurnAdmitter>,
-        audit: Arc<dyn CloudAudit>,
-        clock: Arc<dyn Clock>,
-    ) -> Arc<Self> {
-        Self::new_with_backoff(
-            access,
-            connections,
-            store,
-            crypto,
-            control,
-            connector,
-            admitter,
-            audit,
-            clock,
-            INITIAL_BACKOFF,
-        )
+    pub fn new(ports: WebhookPorts) -> Arc<Self> {
+        Self::with_first_wait(ports, FIRST_WAIT)
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub fn new_with_backoff(
-        access: Arc<dyn CloudAccess>,
-        connections: HeldConnections,
-        store: Arc<dyn HooksVaultStore>,
-        crypto: Arc<dyn HooksKeyMaterial>,
-        control: Arc<dyn HooksControlClient>,
-        connector: Arc<dyn HooksStreamConnector>,
-        admitter: Arc<dyn HooksTurnAdmitter>,
-        audit: Arc<dyn CloudAudit>,
-        clock: Arc<dyn Clock>,
-        backoff_initial: Duration,
-    ) -> Arc<Self> {
+    pub fn with_first_wait(ports: WebhookPorts, first_wait: Duration) -> Arc<Self> {
         Arc::new_cyclic(|weak| Self {
             self_weak: weak.clone(),
-            access,
-            connections,
-            store,
-            crypto,
-            control,
-            connector,
-            admitter,
-            audit,
-            clock,
-            changes: Arc::new(tokio::sync::Mutex::new(())),
-            worker: Arc::new(StdMutex::new(WorkerState {
+            ports,
+            addresses: Mutex::new(()),
+            changes: Mutex::new(()),
+            worker: StdMutex::new(WorkerState {
                 active_id: None,
                 next_id: 0,
                 wake_epoch: 0,
                 stream_state: HooksStreamState::Idle,
-                task: None,
-            })),
-            wake: Arc::new(Notify::new()),
-            backoff_initial,
+            }),
+            wake: Notify::new(),
+            first_wait,
             target_resolver: StdMutex::new(None),
         })
     }
@@ -179,262 +123,201 @@ impl NessaCloudWebhooks {
     }
 
     pub fn stream_state(&self) -> HooksStreamState {
-        lock_worker(&self.worker).stream_state
+        self.lock_worker().stream_state
     }
 
     pub async fn list_hooks(self: &Arc<Self>) -> Result<HooksListView, WebhooksError> {
-        let _guard = self.changes.lock().await;
-        let Some(generation) = self.access.generation() else {
-            self.stop_worker();
-            return Ok(HooksListView::Locked);
+        let held = match self.held().await {
+            Ok(held) => held,
+            Err(WebhooksError::VaultLocked) => return Ok(HooksListView::Locked),
+            Err(WebhooksError::NotConnected) => return Ok(HooksListView::Disconnected),
+            Err(error) => return Err(error),
         };
-        let held = match self.connections.holds().await {
-            Ok(Some(held)) if held.holding.generation() == generation => held,
-            Ok(Some(_)) | Err(CloudError::VaultLocked) => {
-                self.stop_worker();
-                return Ok(HooksListView::Locked);
-            }
-            Ok(None) => {
-                self.stop_worker();
-                return Ok(HooksListView::Disconnected);
-            }
-            Err(_) => return Err(WebhooksError::StorageUnavailable),
-        };
-        if self.access.generation() != Some(generation) {
-            self.stop_worker();
-            return Ok(HooksListView::Locked);
-        }
-        let owner = ActiveHooksOwner::of(&held);
-        let state = self.load_aligned_state(&owner).await?;
-        if state.hooks.is_empty() {
-            self.stop_worker();
-        } else {
+        let state = self.load(&held).await?;
+        if state.has_work() {
             self.ensure_worker_running();
         }
-        Ok(HooksListView::Connected {
-            stream_state: self.stream_state(),
-            hooks: state.hooks,
-        })
+        Ok(self.shows(state))
     }
 
     pub async fn create_hook(
         self: &Arc<Self>,
         caller: CloudCaller,
-        label_raw: String,
-        provider: HookProvider,
-        conversation_id: String,
+        asked: NewHook,
     ) -> Result<CreatedHookView, WebhooksError> {
-        let label = HookLabel::new(label_raw).map_err(|_| WebhooksError::InvalidRequest)?;
-        let generation = self.access.generation().ok_or(WebhooksError::VaultLocked)?;
-        let _guard = self.changes.lock().await;
-        if self.access.generation() != Some(generation) {
-            return Err(WebhooksError::VaultLocked);
+        let label = HookLabel::new(asked.label).map_err(|_| WebhooksError::InvalidRequest)?;
+        let provider = asked.provider;
+        let _one_at_a_time = self.addresses.lock().await;
+        let held = self.held().await?;
+        let operation_id = random_id(16)?;
+        let conversation_id = asked.conversation_id;
+        self.record(
+            &operation_id,
+            &caller,
+            CloudAuditEvent::HookCreateRequested {
+                provider,
+                conversation_id: conversation_id.clone(),
+            },
+        )
+        .await?;
+        let made = self
+            .makes(&held, &caller, label, provider, &conversation_id)
+            .await;
+        match made {
+            Ok(created) => {
+                let told = self
+                    .record(
+                        &operation_id,
+                        &caller,
+                        CloudAuditEvent::HookCreated {
+                            hook_id: created.hook.hook_id().as_str().to_owned(),
+                            provider,
+                            conversation_id,
+                        },
+                    )
+                    .await;
+                if let Err(error) = told {
+                    let hook_id = created.hook.hook_id().clone();
+                    let _ = self
+                        .change(&held, |state| state.removes_hook(&hook_id))
+                        .await;
+                    self.wakes();
+                    return Err(error);
+                }
+                self.wakes();
+                Ok(created)
+            }
+            Err((cause, error)) => {
+                let _ = self
+                    .record(
+                        &operation_id,
+                        &caller,
+                        CloudAuditEvent::HookCreateFailed {
+                            provider,
+                            conversation_id,
+                            cause,
+                        },
+                    )
+                    .await;
+                self.wakes();
+                Err(error)
+            }
         }
+    }
 
-        let held = self.active_connection_in(generation).await?;
-        let owner = ActiveHooksOwner::of(&held);
-        let now_seconds = (self.clock.unix_milliseconds() / 1000).max(1);
-        if held.connection.account().expires_at_seconds() <= now_seconds {
-            return Err(WebhooksError::TokenExpired);
-        }
-
-        let mut current_state = self.load_aligned_state(&owner).await?;
-        if current_state.hooks.len() >= MAX_CLOUD_HOOKS {
-            return Err(WebhooksError::HookLimitReached);
-        }
-
-        let operation_id = random_id(16).map_err(|()| WebhooksError::StorageUnavailable)?;
-        self.audit
-            .record(&CloudAuditRecord {
-                operation_id: operation_id.clone(),
-                caller: caller.clone(),
-                event: CloudAuditEvent::HookCreateRequested {
-                    provider,
-                    conversation_id: conversation_id.clone(),
-                },
-            })
+    async fn makes(
+        &self,
+        held: &HeldInbox,
+        caller: &CloudCaller,
+        label: HookLabel,
+        provider: HookProvider,
+        conversation_id: &str,
+    ) -> Result<CreatedHookView, (&'static str, WebhooksError)> {
+        let is_made_elsewhere =
+            provider.makes_its_own_secret() || provider.is_signed_by_nessa_cloud();
+        let new_secret = if is_made_elsewhere {
+            None
+        } else {
+            let made = self.ports.signatures.new_secret();
+            Some(made.map_err(|_| ("entropy_unavailable", WebhooksError::StorageUnavailable))?)
+        };
+        let asked = UnfinishedHook {
+            request: held
+                .inbox
+                .new_request()
+                .map_err(|_| ("entropy_unavailable", WebhooksError::StorageUnavailable))?,
+            name: provider.as_str().to_owned(),
+        };
+        self.change(held, |state| state.begins_hook(asked.clone()))
             .await
-            .map_err(|_| WebhooksError::AuditUnavailable)?;
-
-        let keys = match self.ensure_inbox_keys(generation, now_seconds).await {
-            Ok(keys) => keys,
-            Err(err) => {
-                self.audit_create_failed(
-                    &operation_id,
-                    &caller,
-                    provider,
-                    &conversation_id,
-                    "keys_unavailable",
-                )
-                .await;
-                return Err(err);
-            }
-        };
-
-        let signing_secret = match self.crypto.generate_signing_secret() {
-            Ok(secret) => secret,
-            Err(_) => {
-                self.audit_create_failed(
-                    &operation_id,
-                    &caller,
-                    provider,
-                    &conversation_id,
-                    "entropy_unavailable",
-                )
-                .await;
-                return Err(WebhooksError::StorageUnavailable);
-            }
-        };
-
-        if let Err(err) = still_here(&held) {
-            let cause = if err == WebhooksError::VaultLocked {
-                "vault_locked"
-            } else {
-                "not_connected"
-            };
-            self.audit_create_failed(&operation_id, &caller, provider, &conversation_id, cause)
-                .await;
-            return Err(err);
-        }
-
-        let remote = match self
-            .control
-            .register_hook(
-                held.connection.hooks_url(),
-                &keys.current().public_key_hex(),
-                held.connection.admission_token(),
-                provider.required_signature_header(),
-            )
+            .map_err(|error| ("not_saved", error))?;
+        let made = held
+            .holding
+            .while_it_lasts(held.inbox.make_hook(&asked))
             .await
-        {
-            Ok(registered) => registered,
-            Err(control_err) => {
-                let mapped = map_control_error(control_err);
-                self.audit_create_failed(
-                    &operation_id,
-                    &caller,
-                    provider,
-                    &conversation_id,
-                    control_error_slug(control_err),
-                )
-                .await;
-                return Err(mapped);
+            .map_err(|over| ("answer_unconfirmed", no_longer(over)))?;
+        let MadeHook { hook_id, url } = match made {
+            Ok(made) => made,
+            Err(problem) => {
+                if problem.changed_nothing() {
+                    let _ = self
+                        .change(held, |state| {
+                            state.gives_up_hook(&asked.request);
+                            Ok(())
+                        })
+                        .await;
+                }
+                return Err((problem.as_str(), from_inbox(problem)));
             }
         };
-
-        if let Err(err) = still_here(&held) {
-            let _ = self
-                .control
-                .revoke_hook(held.connection.hooks_url(), &remote.hook_id)
-                .await;
-            let cause = if err == WebhooksError::VaultLocked {
-                "vault_locked"
-            } else {
-                "not_connected"
-            };
-            self.audit_create_failed(&operation_id, &caller, provider, &conversation_id, cause)
-                .await;
-            return Err(err);
-        }
-
-        let creator = HookCreator {
-            organization_id: caller.organization_id.clone(),
-            principal_id: caller.principal_id.clone(),
-            credential_id: caller.credential_id.clone(),
-        };
-        let record = match HookRecord::new(
-            remote.hook_id.clone(),
+        let record = HookRecord::new(
+            hook_id.clone(),
             label,
             provider,
-            conversation_id.clone(),
-            remote.url,
-            signing_secret.clone(),
-            creator,
-            now_seconds,
+            conversation_id.to_owned(),
+            url,
+            new_secret.clone(),
+            HookCreator {
+                organization_id: caller.organization_id.clone(),
+                principal_id: caller.principal_id.clone(),
+                credential_id: caller.credential_id.clone(),
+            },
+            (self.ports.clock.unix_milliseconds() / 1000).max(1),
             None,
             0,
             TurnBudget::empty(),
-        ) {
+        );
+        let record = match record {
             Ok(record) => record,
-            Err(problem) => {
+            Err(_) => {
                 let _ = self
-                    .control
-                    .revoke_hook(held.connection.hooks_url(), &remote.hook_id)
+                    .change(held, |state| {
+                        state.takes_hook_back(&asked.request, hook_id);
+                        Ok(())
+                    })
                     .await;
-                self.audit_create_failed(
-                    &operation_id,
-                    &caller,
-                    provider,
-                    &conversation_id,
-                    "invalid_remote_hook",
-                )
-                .await;
-                return Err(map_hook_problem(problem));
+                return Err(("invalid_hook", WebhooksError::InvalidRequest));
             }
         };
-
-        let prior_state = current_state.clone();
-        current_state.align_to_owner(&owner.user_id, &owner.hooks_url);
-        if let Err(problem) = current_state.add_hook(record.clone()) {
-            let _ = self
-                .control
-                .revoke_hook(held.connection.hooks_url(), &remote.hook_id)
-                .await;
-            self.audit_create_failed(
-                &operation_id,
-                &caller,
-                provider,
-                &conversation_id,
-                "hook_limit",
-            )
-            .await;
-            return Err(map_hook_problem(problem));
-        }
-
-        if let Err(store_err) = self.store.save_state(generation, &current_state).await {
-            let _ = self
-                .control
-                .revoke_hook(held.connection.hooks_url(), &remote.hook_id)
-                .await;
-            self.audit_create_failed(
-                &operation_id,
-                &caller,
-                provider,
-                &conversation_id,
-                "store_failed",
-            )
-            .await;
-            return Err(map_store_error(store_err));
-        }
-
-        if self
-            .audit
-            .record(&CloudAuditRecord {
-                operation_id,
-                caller,
-                event: CloudAuditEvent::HookCreated {
-                    hook_id: remote.hook_id.as_str().to_owned(),
-                    provider,
-                    conversation_id,
-                },
-            })
-            .await
-            .is_err()
-        {
-            let _ = self.store.save_state(generation, &prior_state).await;
-            let _ = self
-                .control
-                .revoke_hook(held.connection.hooks_url(), &remote.hook_id)
-                .await;
-            return Err(WebhooksError::AuditUnavailable);
-        }
-
-        self.ensure_worker_running();
-        Ok(CreatedHookView {
-            signing_secret_hex: signing_secret.to_hex(),
-            signature_header: provider.required_signature_header(),
-            hook: record,
+        let kept = record.clone();
+        self.change(held, |state| {
+            if state.finishes_hook(&asked.request, kept) {
+                Ok(())
+            } else {
+                Err(HookProblem::Id)
+            }
         })
+        .await
+        .map_err(|error| ("not_saved", error))?;
+        Ok(CreatedHookView {
+            hook: record,
+            new_secret,
+            signature_header: provider.required_signature_header(),
+        })
+    }
+
+    pub async fn set_signing_secret(
+        self: &Arc<Self>,
+        caller: CloudCaller,
+        hook_id: &str,
+        secret: String,
+    ) -> Result<HooksListView, WebhooksError> {
+        let secret = HookSigningSecret::new(secret).map_err(|_| WebhooksError::InvalidRequest)?;
+        let _one_at_a_time = self.addresses.lock().await;
+        let held = self.held().await?;
+        if self.load(&held).await?.hook(hook_id).is_none() {
+            return Err(WebhooksError::HookNotFound);
+        }
+        let given = CloudAuditEvent::HookSecretGiven {
+            hook_id: hook_id.to_owned(),
+        };
+        self.record(&random_id(16)?, &caller, given).await?;
+        self.change(&held, |state| {
+            let hook = state.hook_mut(hook_id).ok_or(HookProblem::Id)?;
+            hook.takes_signing_secret(secret)
+        })
+        .await?;
+        Ok(self.shows(self.load(&held).await?))
     }
 
     pub async fn revoke_hook(
@@ -443,141 +326,47 @@ impl NessaCloudWebhooks {
         hook_id_raw: String,
     ) -> Result<HooksListView, WebhooksError> {
         let hook_id = HookId::new(hook_id_raw).map_err(|_| WebhooksError::InvalidRequest)?;
-        let generation = self.access.generation().ok_or(WebhooksError::VaultLocked)?;
-        let _guard = self.changes.lock().await;
-        if self.access.generation() != Some(generation) {
-            return Err(WebhooksError::VaultLocked);
-        }
-
-        let held = self.active_connection_in(generation).await?;
-        let owner = ActiveHooksOwner::of(&held);
-        let mut current_state = self.load_aligned_state(&owner).await?;
-        if current_state.hook(hook_id.as_str()).is_none() {
+        let _one_at_a_time = self.addresses.lock().await;
+        let held = self.held().await?;
+        if self.load(&held).await?.hook(hook_id.as_str()).is_none() {
             return Err(WebhooksError::HookNotFound);
         }
-
-        let operation_id = random_id(16).map_err(|()| WebhooksError::StorageUnavailable)?;
-        self.audit
-            .record(&CloudAuditRecord {
-                operation_id: operation_id.clone(),
-                caller: caller.clone(),
-                event: CloudAuditEvent::HookRevokeRequested {
-                    hook_id: hook_id.as_str().to_owned(),
-                },
-            })
+        let operation_id = random_id(16)?;
+        let named = hook_id.as_str().to_owned();
+        self.record(
+            &operation_id,
+            &caller,
+            CloudAuditEvent::HookRevokeRequested {
+                hook_id: named.clone(),
+            },
+        )
+        .await?;
+        if let Err(error) = self
+            .change(&held, |state| state.removes_hook(&hook_id))
             .await
-            .map_err(|_| WebhooksError::AuditUnavailable)?;
-
-        if let Err(err) = still_here(&held) {
-            let cause = if err == WebhooksError::VaultLocked {
-                "vault_locked"
-            } else {
-                "not_connected"
+        {
+            let failed = CloudAuditEvent::HookRevokeFailed {
+                hook_id: named,
+                cause: "not_saved",
             };
-            let _ = self
-                .audit
-                .record(&CloudAuditRecord {
-                    operation_id,
-                    caller,
-                    event: CloudAuditEvent::HookRevokeFailed {
-                        hook_id: hook_id.as_str().to_owned(),
-                        cause,
-                    },
-                })
-                .await;
-            return Err(err);
-        }
-
-        let revoking = self
-            .control
-            .revoke_hook(held.connection.hooks_url(), &hook_id);
-        let refused = match held.holding.while_it_lasts(revoking).await {
-            Ok(Ok(())) => None,
-            Ok(Err(refused)) => Some((control_error_slug(refused), map_control_error(refused))),
-            Err(Over::VaultLocked) => Some(("vault_locked", WebhooksError::VaultLocked)),
-            Err(Over::SignedOut) => Some(("answer_unconfirmed", WebhooksError::NotConnected)),
-        };
-        if let Some((cause, error)) = refused {
-            let _ = self
-                .audit
-                .record(&CloudAuditRecord {
-                    operation_id,
-                    caller,
-                    event: CloudAuditEvent::HookRevokeFailed {
-                        hook_id: hook_id.as_str().to_owned(),
-                        cause,
-                    },
-                })
-                .await;
+            let _ = self.record(&operation_id, &caller, failed).await;
             return Err(error);
         }
-
-        current_state.align_to_owner(&owner.user_id, &owner.hooks_url);
-        current_state.remove_hook(&hook_id);
-        if let Err(store_err) = self.store.save_state(generation, &current_state).await {
-            let _ = self
-                .audit
-                .record(&CloudAuditRecord {
-                    operation_id,
-                    caller,
-                    event: CloudAuditEvent::HookRevokeFailed {
-                        hook_id: hook_id.as_str().to_owned(),
-                        cause: "store_failed",
-                    },
-                })
-                .await;
-            return Err(map_store_error(store_err));
-        }
-
-        if current_state.hooks.is_empty() {
-            self.stop_worker();
-        }
-
-        if self
-            .audit
-            .record(&CloudAuditRecord {
-                operation_id,
-                caller,
-                event: CloudAuditEvent::HookRevoked {
-                    hook_id: hook_id.as_str().to_owned(),
-                },
-            })
-            .await
-            .is_err()
-        {
-            return Err(WebhooksError::AuditUnavailable);
-        }
-
-        Ok(HooksListView::Connected {
-            stream_state: self.stream_state(),
-            hooks: current_state.hooks,
-        })
-    }
-
-    pub async fn quota(&self) -> Result<QuotaSummary, WebhooksError> {
-        let generation = self.access.generation().ok_or(WebhooksError::VaultLocked)?;
-        let held = self.active_connection_in(generation).await?;
-        let result = self.control.fetch_quota(held.connection.hooks_url()).await;
-        still_here(&held)?;
-        match result {
-            Ok(Some(summary)) => Ok(summary),
-            Ok(None) => Ok(QuotaSummary::default_for_tier(
-                held.connection.account().tier(),
-            )),
-            Err(err) => Err(map_control_error(err)),
-        }
+        self.ties_up(&held).await;
+        let state = self.load(&held).await?;
+        self.wakes();
+        self.record(
+            &operation_id,
+            &caller,
+            CloudAuditEvent::HookRevoked { hook_id: named },
+        )
+        .await?;
+        Ok(self.shows(state))
     }
 
     pub async fn dead_letters(&self) -> Result<Vec<DeadLetterEntry>, WebhooksError> {
-        let generation = self.access.generation().ok_or(WebhooksError::VaultLocked)?;
-        let _guard = self.changes.lock().await;
-        if self.access.generation() != Some(generation) {
-            return Err(WebhooksError::VaultLocked);
-        }
-        let held = self.active_connection_in(generation).await?;
-        let owner = ActiveHooksOwner::of(&held);
-        let state = self.load_aligned_state(&owner).await?;
-        Ok(state.dead_letters)
+        let held = self.held().await?;
+        Ok(self.load(&held).await?.dead_letters)
     }
 
     pub async fn dismiss_dead_letter(
@@ -587,108 +376,104 @@ impl NessaCloudWebhooks {
         if id.is_empty() || id.chars().any(char::is_control) {
             return Err(WebhooksError::InvalidRequest);
         }
-        let generation = self.access.generation().ok_or(WebhooksError::VaultLocked)?;
+        let held = self.held().await?;
         let _guard = self.changes.lock().await;
-        if self.access.generation() != Some(generation) {
-            return Err(WebhooksError::VaultLocked);
-        }
-        let held = self.active_connection_in(generation).await?;
-        let owner = ActiveHooksOwner::of(&held);
-        let mut state = self.load_aligned_state(&owner).await?;
-        if !state.dismiss_dead_letter(&id) {
+        let mut state = self.load(&held).await?;
+        if !state.dismisses(&id) {
             return Err(WebhooksError::DeadLetterNotFound);
         }
-        state.align_to_owner(&owner.user_id, &owner.hooks_url);
-        self.store
-            .save_state(generation, &state)
-            .await
-            .map_err(map_store_error)?;
+        self.saves(&held, &state).await?;
         Ok(state.dead_letters)
     }
 
-    pub fn stop_worker(&self) {
-        let mut guard = lock_worker(&self.worker);
-        guard.active_id = None;
-        if let Some(handle) = guard.task.take() {
-            handle.abort();
-        }
-        guard.stream_state = HooksStreamState::Idle;
+    fn wakes(self: &Arc<Self>) {
+        self.ensure_worker_running();
+        self.wake.notify_one();
     }
 
     pub fn ensure_worker_running(self: &Arc<Self>) {
-        let mut guard = lock_worker(&self.worker);
+        let mut guard = self.lock_worker();
         guard.wake_epoch = guard.wake_epoch.wrapping_add(1);
         if guard.active_id.is_some() {
-            if let Some(ref handle) = guard.task {
-                if !handle.is_finished() {
-                    self.wake.notify_one();
-                    return;
-                }
-            }
+            return;
         }
         guard.next_id = guard.next_id.wrapping_add(1);
         let worker_id = guard.next_id;
         guard.active_id = Some(worker_id);
         guard.stream_state = HooksStreamState::Connecting;
-        let this = Arc::clone(self);
-        let joined = tokio::spawn(async move {
-            this.run_stream_supervisor(worker_id).await;
-        });
-        guard.task = Some(joined.abort_handle());
+        let working = Working {
+            hooks: Arc::clone(self),
+            worker_id,
+        };
+        tokio::spawn(async move { working.works().await });
     }
 
-    fn snapshot_wake_epoch(&self, worker_id: u64) -> Option<u64> {
-        let guard = lock_worker(&self.worker);
-        if guard.active_id == Some(worker_id) {
-            Some(guard.wake_epoch)
-        } else {
-            None
+    async fn one_round(&self, held: &HeldInbox, confirmed: &mut Option<Place>) -> RoundEnd {
+        {
+            let _one_at_a_time = self.addresses.lock().await;
+            self.ties_up(held).await;
         }
+        let resolver = self
+            .target_resolver
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let ports = &self.ports;
+        Round {
+            held,
+            store: ports.store.as_ref(),
+            signatures: ports.signatures.as_ref(),
+            admitter: ports.admitter.as_ref(),
+            resolver,
+            audit: ports.audit.as_ref(),
+            clock: ports.clock.as_ref(),
+            changes: &self.changes,
+        }
+        .run(confirmed)
+        .await
     }
 
-    fn try_retire_idle(&self, worker_id: u64, checked_epoch: u64) -> bool {
-        let mut guard = lock_worker(&self.worker);
-        if guard.active_id != Some(worker_id) {
-            return true;
-        }
-        if guard.wake_epoch != checked_epoch {
-            return false;
-        }
-        guard.active_id = None;
-        guard.stream_state = HooksStreamState::Idle;
-        guard.task = None;
-        true
+    async fn held_with_work(&self) -> Option<HeldInbox> {
+        let held = self.held().await.ok()?;
+        self.load(&held).await.ok()?.has_work().then_some(held)
     }
 
-    fn set_owned_worker_state(&self, worker_id: u64, next: HooksStreamState) {
-        let mut guard = lock_worker(&self.worker);
-        if guard.active_id == Some(worker_id) {
-            guard.stream_state = next;
+    async fn ties_up(&self, held: &HeldInbox) {
+        let Ok(state) = self.load(held).await else {
+            return;
+        };
+        if !state.has_loose_ends() {
+            return;
         }
+        let tying = ties_up_loose_ends(held.inbox.as_ref(), &state);
+        let Ok(tied) = held.holding.while_it_lasts(tying).await else {
+            return;
+        };
+        if tied.is_empty() {
+            return;
+        }
+        let _ = self
+            .change(held, |state| {
+                for end in tied {
+                    match end {
+                        LooseEnd::Found { request, hook_id } => {
+                            state.takes_hook_back(&request, hook_id);
+                        }
+                        LooseEnd::NeverMade(request) => {
+                            state.gives_up_hook(&request);
+                        }
+                        LooseEnd::Gone(hook_id) => state.hook_is_gone(&hook_id),
+                    }
+                }
+                Ok(())
+            })
+            .await;
     }
 
-    async fn load_aligned_state(
-        &self,
-        owner: &ActiveHooksOwner,
-    ) -> Result<HooksStateSnapshot, WebhooksError> {
-        let mut state = self
-            .store
-            .load_state(owner.generation)
-            .await
-            .map_err(map_store_error)?;
-        let mismatched = !state.matches_owner(&owner.user_id, &owner.hooks_url);
-        if mismatched {
-            state.align_to_owner(&owner.user_id, &owner.hooks_url);
-            self.store
-                .save_state(owner.generation, &state)
-                .await
-                .map_err(map_store_error)?;
-        }
-        Ok(state)
-    }
-
-    async fn active_connection_in(&self, generation: u64) -> Result<HeldConnection, WebhooksError> {
-        match self.connections.holds().await {
+    async fn held(&self) -> Result<HeldInbox, WebhooksError> {
+        let generation = self.ports.access.generation();
+        let generation = generation.ok_or(WebhooksError::VaultLocked)?;
+        match self.ports.inboxes.holds().await {
             Ok(Some(held)) if held.holding.generation() == generation => Ok(held),
             Ok(Some(_)) | Err(CloudError::VaultLocked) => Err(WebhooksError::VaultLocked),
             Ok(None) => Err(WebhooksError::NotConnected),
@@ -696,600 +481,219 @@ impl NessaCloudWebhooks {
         }
     }
 
-    async fn ensure_inbox_keys(
-        &self,
-        generation: u64,
-        now_seconds: u64,
-    ) -> Result<InboxKeyRing, WebhooksError> {
-        let loaded = self
-            .store
-            .load_keys(generation)
-            .await
-            .map_err(map_store_error)?;
-        match loaded {
-            Some(existing) if !existing.current().needs_rotation(now_seconds) => Ok(existing),
-            Some(existing) => {
-                let next = self
-                    .crypto
-                    .generate_inbox_keypair(now_seconds)
-                    .map_err(|_| WebhooksError::StorageUnavailable)?;
-                let rotated = existing.rotate(next);
-                self.store
-                    .save_keys(generation, &rotated)
-                    .await
-                    .map_err(map_store_error)?;
-                Ok(rotated)
-            }
-            None => {
-                let fresh = self
-                    .crypto
-                    .generate_inbox_keypair(now_seconds)
-                    .map_err(|_| WebhooksError::StorageUnavailable)?;
-                let ring = InboxKeyRing::new(fresh, None);
-                self.store
-                    .save_keys(generation, &ring)
-                    .await
-                    .map_err(map_store_error)?;
-                Ok(ring)
-            }
-        }
+    async fn load(&self, held: &HeldInbox) -> Result<HooksState, WebhooksError> {
+        let state = self.ports.store.load(held.holding.generation()).await;
+        Ok(state.map_err(from_store)?.of(&held.owner))
     }
 
-    async fn audit_create_failed(
+    async fn saves(&self, held: &HeldInbox, state: &HooksState) -> Result<(), WebhooksError> {
+        held.holding.still().map_err(no_longer)?;
+        self.ports
+            .store
+            .save(held.holding.generation(), state)
+            .await
+            .map_err(from_store)
+    }
+
+    async fn change(
+        &self,
+        held: &HeldInbox,
+        change: impl FnOnce(&mut HooksState) -> Result<(), HookProblem>,
+    ) -> Result<(), WebhooksError> {
+        let _guard = self.changes.lock().await;
+        let mut state = self.load(held).await?;
+        change(&mut state).map_err(|problem| match problem {
+            HookProblem::LimitReached => WebhooksError::HookLimitReached,
+            _ => WebhooksError::InvalidRequest,
+        })?;
+        self.saves(held, &state).await
+    }
+
+    async fn record(
         &self,
         operation_id: &str,
         caller: &CloudCaller,
-        provider: HookProvider,
-        conversation_id: &str,
-        cause: &'static str,
-    ) {
-        let _ = self
-            .audit
-            .record(&CloudAuditRecord {
-                operation_id: operation_id.to_owned(),
-                caller: caller.clone(),
-                event: CloudAuditEvent::HookCreateFailed {
-                    provider,
-                    conversation_id: conversation_id.to_owned(),
-                    cause,
-                },
-            })
-            .await;
+        event: CloudAuditEvent,
+    ) -> Result<(), WebhooksError> {
+        let record = CloudAuditRecord {
+            operation_id: operation_id.to_owned(),
+            caller: caller.clone(),
+            event,
+        };
+        let told = self.ports.audit.record(&record).await;
+        told.map_err(|_| WebhooksError::AuditUnavailable)
     }
 
-    async fn run_stream_supervisor(self: Arc<Self>, worker_id: u64) {
-        let mut backoff = self.backoff_initial;
-        loop {
-            let Some(checked_epoch) = self.snapshot_wake_epoch(worker_id) else {
-                return;
-            };
-            let Some((active_owner, pass, after_seq)) = self.stream_prerequisite().await else {
-                if self.try_retire_idle(worker_id, checked_epoch) {
+    fn shows(&self, state: HooksState) -> HooksListView {
+        HooksListView::Connected {
+            stream_state: self.stream_state(),
+            hooks: state.hooks,
+        }
+    }
+
+    fn epoch(&self, worker_id: u64) -> Option<u64> {
+        let guard = self.lock_worker();
+        (guard.active_id == Some(worker_id)).then_some(guard.wake_epoch)
+    }
+
+    fn retires(&self, worker_id: u64, seen_epoch: u64) -> bool {
+        let mut guard = self.lock_worker();
+        if guard.active_id != Some(worker_id) {
+            return true;
+        }
+        if guard.wake_epoch != seen_epoch {
+            return false;
+        }
+        guard.active_id = None;
+        guard.stream_state = HooksStreamState::Idle;
+        true
+    }
+
+    fn shows_state(&self, worker_id: u64, next: HooksStreamState) {
+        let mut guard = self.lock_worker();
+        if guard.active_id == Some(worker_id) {
+            guard.stream_state = next;
+        }
+    }
+
+    fn lock_worker(&self) -> std::sync::MutexGuard<'_, WorkerState> {
+        self.worker
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+struct Working {
+    hooks: Arc<NessaCloudWebhooks>,
+    worker_id: u64,
+}
+
+impl Drop for Working {
+    fn drop(&mut self) {
+        let mut guard = self.hooks.lock_worker();
+        if guard.active_id == Some(self.worker_id) {
+            guard.active_id = None;
+            guard.stream_state = HooksStreamState::Idle;
+        }
+    }
+}
+
+impl Working {
+    async fn works(self) {
+        let mut reopens_after = self.hooks.first_wait;
+        while let Some(epoch) = self.hooks.epoch(self.worker_id) {
+            let Some(held) = self.hooks.held_with_work().await else {
+                if self.hooks.retires(self.worker_id, epoch) {
                     return;
                 }
                 continue;
             };
-
-            self.set_owned_worker_state(worker_id, HooksStreamState::Connecting);
-            let connect_attempt = tokio::select! {
-                outcome = self.connector.connect(&active_owner.hooks_url, after_seq) => Some(outcome),
-                () = pass.leaves() => None,
-                () = self.wake.notified() => None,
+            let pass = held.holding.pass().clone();
+            let inbox = held.inbox.clone();
+            drop(held);
+            self.shows(HooksStreamState::Connecting);
+            let mut bell = tokio::select! {
+                opened = inbox.bell() => opened.ok(),
+                () = pass.leaves() => continue,
             };
-            let mut stream = match connect_attempt {
-                None => continue,
-                Some(Ok(stream)) => {
-                    let Some(post_connect_epoch) = self.snapshot_wake_epoch(worker_id) else {
-                        return;
-                    };
-                    match self.stream_prerequisite().await {
-                        Some((now_owner, _, _)) if now_owner == active_owner => {}
-                        Some(_) => {
-                            backoff = self.backoff_initial;
-                            continue;
-                        }
-                        None => {
-                            if self.try_retire_idle(worker_id, post_connect_epoch) {
-                                return;
-                            }
-                            continue;
-                        }
-                    }
-                    backoff = self.backoff_initial;
-                    self.set_owned_worker_state(worker_id, HooksStreamState::Live);
-                    stream
-                }
-                Some(Err(_)) => {
-                    let Some(err_epoch) = self.snapshot_wake_epoch(worker_id) else {
-                        return;
-                    };
-                    if self.stream_prerequisite().await.is_none() {
-                        if self.try_retire_idle(worker_id, err_epoch) {
-                            return;
-                        }
-                        continue;
-                    }
-                    self.set_owned_worker_state(worker_id, HooksStreamState::Reconnecting);
-                    tokio::select! {
-                        () = nessa_timer::clock::sleep(backoff) => {}
-                        () = self.wake.notified() => {}
-                    }
-                    backoff = (backoff * 2).min(MAX_BACKOFF);
-                    continue;
-                }
-            };
-
-            let mut acked_window = BTreeSet::new();
-            let mut wake_drained = 0usize;
-            loop {
-                if self.snapshot_wake_epoch(worker_id).is_none()
-                    || self.access.generation() != Some(active_owner.generation)
-                {
-                    break;
-                }
-                let delivery = tokio::select! {
-                    item = stream.next_delivery() => match item {
-                        Ok(delivery) => delivery,
-                        Err(_) => break,
-                    },
-                    () = pass.leaves() => break,
-                    () = self.wake.notified() => {
-                        let Some(wake_epoch) = self.snapshot_wake_epoch(worker_id) else {
-                            return;
-                        };
-                        match self.stream_prerequisite().await {
-                            None => {
-                                if self.try_retire_idle(worker_id, wake_epoch) {
-                                    return;
-                                }
-                                break;
-                            }
-                            Some((now_owner, _, _)) if now_owner != active_owner => {
-                                backoff = self.backoff_initial;
-                                break;
-                            }
-                            Some(_) => continue,
-                        }
-                    }
-                };
-
-                let outcome = self
-                    .process_one_delivery(&active_owner, delivery, &mut acked_window)
-                    .await;
-                match outcome {
-                    DeliveryDisposition::Ack(seq) => {
-                        if stream.ack_sequences(&[seq]).await.is_err() {
-                            break;
-                        }
-                        wake_drained += 1;
-                        if wake_drained >= HOOK_MAX_WAKE_DRAIN {
-                            wake_drained = 0;
-                            nessa_timer::clock::sleep(WAKE_DRAIN_PAUSE).await;
-                        }
-                    }
-                    DeliveryDisposition::TransientPause => {
-                        break;
-                    }
-                }
-            }
-
-            let Some(end_epoch) = self.snapshot_wake_epoch(worker_id) else {
-                return;
-            };
-            match self.stream_prerequisite().await {
-                None => {
-                    if self.try_retire_idle(worker_id, end_epoch) {
-                        return;
-                    }
-                    continue;
-                }
-                Some((now_owner, _, _)) if now_owner != active_owner => {
-                    backoff = self.backoff_initial;
-                    continue;
-                }
-                Some(_) => {}
-            }
-            self.set_owned_worker_state(worker_id, HooksStreamState::Reconnecting);
-            tokio::select! {
-                () = nessa_timer::clock::sleep(backoff) => {}
-                () = self.wake.notified() => {}
-            }
-            backoff = (backoff * 2).min(MAX_BACKOFF);
-        }
-    }
-
-    async fn stream_prerequisite(&self) -> Option<(ActiveHooksOwner, Pass, u64)> {
-        let generation = self.access.generation()?;
-        let held = self.connections.holds().await.ok()??;
-        if held.holding.generation() != generation {
-            return None;
-        }
-        let owner = ActiveHooksOwner::of(&held);
-        let state = self.store.load_state(generation).await.ok()?;
-        if !state.matches_owner(&owner.user_id, &owner.hooks_url) || state.hooks.is_empty() {
-            return None;
-        }
-        Some((owner, held.holding.pass().clone(), state.after_seq))
-    }
-
-    async fn process_one_delivery(
-        &self,
-        expected_owner: &ActiveHooksOwner,
-        delivery: SealedInboxDelivery,
-        acked_window: &mut BTreeSet<u64>,
-    ) -> DeliveryDisposition {
-        let _guard = self.changes.lock().await;
-        let held = self.active_connection_in(expected_owner.generation).await;
-        let Some(held) = held
-            .ok()
-            .filter(|held| ActiveHooksOwner::of(held) == *expected_owner)
-        else {
-            return DeliveryDisposition::TransientPause;
-        };
-        let generation = expected_owner.generation;
-        let Ok(mut state) = self.store.load_state(generation).await else {
-            return DeliveryDisposition::TransientPause;
-        };
-        if !state.matches_owner(&expected_owner.user_id, &expected_owner.hooks_url) {
-            return DeliveryDisposition::TransientPause;
-        }
-        if delivery.seq <= state.after_seq || acked_window.contains(&delivery.seq) {
-            return DeliveryDisposition::Ack(delivery.seq);
-        }
-
-        let keys = match self.store.load_keys(generation).await {
-            Ok(Some(keys)) => keys,
-            Ok(None) => {
-                return self
-                    .record_dead_letter(
-                        expected_owner,
-                        &mut state,
-                        acked_window,
-                        &delivery,
-                        DeadLetterReason::UnknownKey,
-                    )
-                    .await;
-            }
-            Err(StoreError::Locked | StoreError::Unavailable) => {
-                return DeliveryDisposition::TransientPause;
-            }
-        };
-
-        if state.hook(&delivery.hook_id).is_none() {
-            return self
-                .record_dead_letter(
-                    expected_owner,
-                    &mut state,
-                    acked_window,
-                    &delivery,
-                    DeadLetterReason::UnknownHook,
-                )
-                .await;
-        }
-
-        let decrypted =
-            match self
-                .crypto
-                .open_envelope(&keys, held.connection.gateway_key(), &delivery)
-            {
-                Ok(request) => request,
-                Err(EnvelopeOpenError::UnknownKey) => {
-                    return self
-                        .record_dead_letter(
-                            expected_owner,
-                            &mut state,
-                            acked_window,
-                            &delivery,
-                            DeadLetterReason::UnknownKey,
-                        )
-                        .await;
-                }
-                Err(EnvelopeOpenError::DecryptionFailed) => {
-                    return self
-                        .record_dead_letter(
-                            expected_owner,
-                            &mut state,
-                            acked_window,
-                            &delivery,
-                            DeadLetterReason::DecryptionFailed,
-                        )
-                        .await;
-                }
-                Err(EnvelopeOpenError::InvalidEnvelope) => {
-                    return self
-                        .record_dead_letter(
-                            expected_owner,
-                            &mut state,
-                            acked_window,
-                            &delivery,
-                            DeadLetterReason::InvalidEnvelope,
-                        )
-                        .await;
-                }
-            };
-
-        let (hook_id, provider, secret, creator, conversation_id) = {
-            let Some(hook) = state.hook(&delivery.hook_id) else {
-                return self
-                    .record_dead_letter(
-                        expected_owner,
-                        &mut state,
-                        acked_window,
-                        &delivery,
-                        DeadLetterReason::UnknownHook,
-                    )
-                    .await;
-            };
-            (
-                hook.hook_id().clone(),
-                hook.provider(),
-                hook.signing_secret().clone(),
-                hook.creator().clone(),
-                hook.conversation_id().to_owned(),
-            )
-        };
-
-        let extracted = match self.crypto.verify_and_extract(
-            provider,
-            &secret,
-            &hook_id,
-            delivery.seq,
-            delivery.received_at_seconds,
-            &decrypted,
-        ) {
-            Ok(turn) => turn,
-            Err(problem) => {
-                return self
-                    .record_dead_letter(
-                        expected_owner,
-                        &mut state,
-                        acked_window,
-                        &delivery,
-                        problem.into_reason(),
-                    )
-                    .await;
-            }
-        };
-
-        let now_seconds = (self.clock.unix_milliseconds() / 1000).max(1);
-        let budget_ok = state
-            .hook_mut(&delivery.hook_id)
-            .is_some_and(|hook| hook.try_consume_turn_budget(now_seconds));
-        if !budget_ok {
-            return self
-                .record_dead_letter(
-                    expected_owner,
-                    &mut state,
-                    acked_window,
-                    &delivery,
-                    DeadLetterReason::BudgetExceeded,
-                )
-                .await;
-        }
-
-        let resolver = self
-            .target_resolver
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone();
-        let routed_conversation_id =
-            if matches!(provider, HookProvider::Github | HookProvider::GithubApp)
-                && !extracted.github_refs.is_empty()
-            {
-                match resolver {
-                    Some(ref r) => {
-                        r.resolve_github_conversation(&creator, &extracted.github_refs)
-                            .await
-                    }
-                    None => None,
-                }
+            self.shows(if bell.is_some() {
+                HooksStreamState::Live
             } else {
-                None
-            };
-
-        let primary_target = routed_conversation_id
-            .as_deref()
-            .unwrap_or(conversation_id.as_str());
-        if still_here(&held).is_err() {
-            return DeliveryDisposition::TransientPause;
-        }
-        let (admitted_conversation_id, admission_result) = match self
-            .admitter
-            .admit_turn(
-                &hook_id,
-                &creator,
-                primary_target,
-                &extracted.event_id,
-                extracted.formatted_text.clone(),
-            )
-            .await
-        {
-            Err(TurnAdmissionError::ConversationUnavailable)
-                if routed_conversation_id.is_some()
-                    && primary_target != conversation_id.as_str() =>
-            {
-                let fallback = self
-                    .admitter
-                    .admit_turn(
-                        &hook_id,
-                        &creator,
-                        &conversation_id,
-                        &extracted.event_id,
-                        extracted.formatted_text,
-                    )
-                    .await;
-                (conversation_id.clone(), fallback)
-            }
-            other => (primary_target.to_owned(), other),
-        };
-
-        let execution_id = match admission_result {
-            Ok(execution_id) => execution_id,
-            Err(TurnAdmissionError::UnauthorizedCreator) => {
-                if still_here(&held).is_err() {
-                    return DeliveryDisposition::TransientPause;
+                HooksStreamState::Reconnecting
+            });
+            let end = self.follows(&pass, &mut bell, &mut reopens_after).await;
+            if end == Followed::Broke {
+                self.shows(HooksStreamState::Reconnecting);
+                tokio::select! {
+                    () = nessa_timer::clock::sleep(reopens_after) => {}
+                    () = pass.leaves() => {}
                 }
-                return self
-                    .record_dead_letter(
-                        expected_owner,
-                        &mut state,
-                        acked_window,
-                        &delivery,
-                        DeadLetterReason::UnauthorizedCreator,
-                    )
-                    .await;
+                reopens_after = (reopens_after * 2).min(LONGEST_WAIT);
             }
-            Err(TurnAdmissionError::ConversationUnavailable) => {
-                if still_here(&held).is_err() {
-                    return DeliveryDisposition::TransientPause;
-                }
-                return self
-                    .record_dead_letter(
-                        expected_owner,
-                        &mut state,
-                        acked_window,
-                        &delivery,
-                        DeadLetterReason::ConversationUnavailable,
-                    )
-                    .await;
-            }
-            Err(TurnAdmissionError::TransientUnavailable) => {
-                return DeliveryDisposition::TransientPause;
-            }
-        };
-
-        if self
-            .audit
-            .record(&CloudAuditRecord {
-                operation_id: format!("delivery-{}-{}", hook_id.as_str(), delivery.seq),
-                caller: CloudCaller {
-                    organization_id: creator.organization_id,
-                    principal_id: creator.principal_id,
-                    credential_id: creator.credential_id,
-                },
-                event: CloudAuditEvent::HookDeliveryAdmitted {
-                    hook_id: hook_id.as_str().to_owned(),
-                    conversation_id: admitted_conversation_id,
-                    seq: delivery.seq,
-                    execution_id,
-                },
-            })
-            .await
-            .is_err()
-        {
-            return DeliveryDisposition::TransientPause;
         }
-
-        if may_finish(&held).is_err() {
-            return DeliveryDisposition::TransientPause;
-        }
-
-        state.align_to_owner(&expected_owner.user_id, &expected_owner.hooks_url);
-        if let Some(hook) = state.hook_mut(&delivery.hook_id) {
-            hook.record_delivered(now_seconds);
-        }
-        advance_contiguous_cursor(&mut state, acked_window, delivery.seq);
-        if self.store.save_state(generation, &state).await.is_err() {
-            return DeliveryDisposition::TransientPause;
-        }
-
-        DeliveryDisposition::Ack(delivery.seq)
     }
 
-    async fn record_dead_letter(
+    async fn follows(
         &self,
-        expected_owner: &ActiveHooksOwner,
-        state: &mut HooksStateSnapshot,
-        acked_window: &mut BTreeSet<u64>,
-        delivery: &SealedInboxDelivery,
-        reason: DeadLetterReason,
-    ) -> DeliveryDisposition {
-        let (hook_label, provider, caller) = match state.hook(&delivery.hook_id) {
-            Some(hook) => (
-                Some(hook.label().as_str().to_owned()),
-                Some(hook.provider()),
-                CloudCaller {
-                    organization_id: hook.creator().organization_id.clone(),
-                    principal_id: hook.creator().principal_id.clone(),
-                    credential_id: hook.creator().credential_id.clone(),
-                },
-            ),
-            None => (
-                None,
-                None,
-                CloudCaller {
-                    organization_id: "local".to_owned(),
-                    principal_id: "nessa-cloud-inbox".to_owned(),
-                    credential_id: "nessa-cloud-inbox".to_owned(),
-                },
-            ),
-        };
-        let safe_seq = delivery.seq.clamp(1, MAX_EXPIRES_AT_SECONDS);
-        let safe_received_at = delivery.received_at_seconds.min(MAX_EXPIRES_AT_SECONDS);
-        let entry_id = format!("dl_{safe_seq}");
-        let safe_hook_id = HookId::new(delivery.hook_id.clone())
-            .map(|id| id.as_str().to_owned())
-            .unwrap_or_else(|_| "whk_invalid".to_owned());
-        if self
-            .audit
-            .record(&CloudAuditRecord {
-                operation_id: format!("deadletter-{safe_hook_id}-{safe_seq}"),
-                caller,
-                event: CloudAuditEvent::HookDeliveryDeadLettered {
-                    hook_id: safe_hook_id.clone(),
-                    seq: safe_seq,
-                    reason,
-                },
-            })
-            .await
-            .is_err()
-        {
-            return DeliveryDisposition::TransientPause;
+        pass: &Pass,
+        bell: &mut Option<Box<dyn InboxBell>>,
+        reopens_after: &mut Duration,
+    ) -> Followed {
+        let hooks = &self.hooks;
+        let mut confirmed: Option<Place> = None;
+        let mut tries_after = hooks.first_wait;
+        loop {
+            let Some(held) = hooks.held_with_work().await else {
+                return Followed::Ended;
+            };
+            if held.holding.pass().number() != pass.number() {
+                return Followed::Ended;
+            }
+            let end = hooks.one_round(&held, &mut confirmed).await;
+            drop(held);
+            let waits = match end {
+                RoundEnd::Pause => {
+                    nessa_timer::clock::sleep(PAUSE_AFTER_MANY).await;
+                    continue;
+                }
+                RoundEnd::NothingLeft => {
+                    tries_after = hooks.first_wait;
+                    if bell.is_none() {
+                        return Followed::Broke;
+                    }
+                    ASKS_AT_LEAST_EVERY
+                }
+                RoundEnd::Later => {
+                    let now = tries_after;
+                    tries_after = (tries_after * 2).min(LONGEST_WAIT);
+                    now
+                }
+            };
+            let heard = tokio::select! {
+                heard = listens(bell) => heard,
+                () = pass.leaves() => return Followed::Ended,
+                () = hooks.wake.notified() => Ok(()),
+                () = nessa_timer::clock::sleep(waits) => {
+                    *reopens_after = hooks.first_wait;
+                    Ok(())
+                }
+            };
+            if heard.is_err() {
+                return Followed::Broke;
+            }
         }
-        if let Ok(entry) = DeadLetterEntry::new(
-            entry_id,
-            safe_hook_id,
-            hook_label,
-            provider,
-            safe_seq,
-            safe_received_at,
-            reason,
-        ) {
-            state.push_dead_letter(entry);
-        }
-        state.align_to_owner(&expected_owner.user_id, &expected_owner.hooks_url);
-        advance_contiguous_cursor(state, acked_window, delivery.seq);
-        if self
-            .store
-            .save_state(expected_owner.generation, state)
-            .await
-            .is_err()
-        {
-            return DeliveryDisposition::TransientPause;
-        }
-        DeliveryDisposition::Ack(delivery.seq)
+    }
+
+    fn shows(&self, next: HooksStreamState) {
+        self.hooks.shows_state(self.worker_id, next);
+    }
+}
+
+#[derive(PartialEq, Eq)]
+enum Followed {
+    Ended,
+    Broke,
+}
+
+async fn listens(bell: &mut Option<Box<dyn InboxBell>>) -> Result<(), BellSilent> {
+    match bell {
+        Some(bell) => bell.rings().await,
+        None => std::future::pending().await,
     }
 }
 
 impl CloudConnectionWatcher for NessaCloudWebhooks {
     fn connection_changed(&self) {
         self.wake.notify_one();
-        if let Some(this) = self.self_weak.upgrade() {
-            if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                handle.spawn(nessa_telemetry::Run::here().carry(async move {
-                    let _ = this.list_hooks().await;
-                }));
-            }
+        let Some(this) = self.self_weak.upgrade() else {
+            return;
+        };
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(nessa_telemetry::Run::here().carry(async move {
+                let _ = this.list_hooks().await;
+            }));
         }
     }
-}
-
-fn still_here(held: &HeldConnection) -> Result<(), WebhooksError> {
-    held.holding.may_go_on().map_err(no_longer)
-}
-
-fn may_finish(held: &HeldConnection) -> Result<(), WebhooksError> {
-    held.holding.still().map_err(no_longer)
 }
 
 fn no_longer(over: Over) -> WebhooksError {
@@ -1299,86 +703,27 @@ fn no_longer(over: Over) -> WebhooksError {
     }
 }
 
-enum DeliveryDisposition {
-    Ack(u64),
-    TransientPause,
-}
-
-fn advance_contiguous_cursor(
-    state: &mut HooksStateSnapshot,
-    acked_window: &mut BTreeSet<u64>,
-    seq: u64,
-) {
-    if seq <= state.after_seq {
-        return;
-    }
-    acked_window.insert(seq);
-    while let Some(next) = state.after_seq.checked_add(1) {
-        if acked_window.remove(&next) {
-            state.after_seq = next;
-        } else {
-            break;
-        }
-    }
-    while acked_window.len() > 512 {
-        let Some(&lowest) = acked_window.iter().next() else {
-            break;
-        };
-        acked_window.remove(&lowest);
-        if lowest > state.after_seq {
-            state.after_seq = lowest;
-        }
-        while let Some(next) = state.after_seq.checked_add(1) {
-            if acked_window.remove(&next) {
-                state.after_seq = next;
-            } else {
-                break;
-            }
-        }
-    }
-}
-
-fn map_store_error(error: StoreError) -> WebhooksError {
+fn from_store(error: StoreError) -> WebhooksError {
     match error {
         StoreError::Locked => WebhooksError::VaultLocked,
         StoreError::Unavailable => WebhooksError::StorageUnavailable,
     }
 }
 
-fn map_control_error(error: ControlPlaneError) -> WebhooksError {
-    match error {
-        ControlPlaneError::QuotaExceeded => WebhooksError::QuotaExceeded,
-        ControlPlaneError::TokenRejected => WebhooksError::TokenExpired,
-        ControlPlaneError::InvalidResponse | ControlPlaneError::UpstreamUnavailable => {
+fn from_inbox(problem: InboxProblem) -> WebhooksError {
+    match problem {
+        InboxProblem::LimitReached => WebhooksError::HookLimitReached,
+        InboxProblem::Paused => WebhooksError::Paused,
+        InboxProblem::SignedOut => WebhooksError::NotConnected,
+        InboxProblem::Refused => WebhooksError::InvalidRequest,
+        InboxProblem::Gone | InboxProblem::Unreachable | InboxProblem::Unconfirmed => {
             WebhooksError::UpstreamUnavailable
         }
     }
 }
 
-fn control_error_slug(error: ControlPlaneError) -> &'static str {
-    match error {
-        ControlPlaneError::QuotaExceeded => "quota_exceeded",
-        ControlPlaneError::TokenRejected => "token_rejected",
-        ControlPlaneError::InvalidResponse => "invalid_response",
-        ControlPlaneError::UpstreamUnavailable => "upstream_unavailable",
-    }
-}
-
-fn map_hook_problem(problem: HookProblem) -> WebhooksError {
-    match problem {
-        HookProblem::LimitReached => WebhooksError::HookLimitReached,
-        _ => WebhooksError::InvalidRequest,
-    }
-}
-
-fn lock_worker(mutex: &StdMutex<WorkerState>) -> std::sync::MutexGuard<'_, WorkerState> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-fn random_id(byte_len: usize) -> Result<String, ()> {
+fn random_id(byte_len: usize) -> Result<String, WebhooksError> {
     let mut buffer = Zeroizing::new(vec![0u8; byte_len]);
-    getrandom::fill(&mut buffer).map_err(|_| ())?;
+    getrandom::fill(&mut buffer).map_err(|_| WebhooksError::StorageUnavailable)?;
     Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(buffer.as_slice()))
 }

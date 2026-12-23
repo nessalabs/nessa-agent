@@ -145,6 +145,9 @@ pub enum CloudAuditEvent {
     HookRevokeRequested {
         hook_id: String,
     },
+    HookSecretGiven {
+        hook_id: String,
+    },
     HookRevoked {
         hook_id: String,
     },

@@ -4,11 +4,11 @@ import {
   NessaCloudHookProvider,
   NessaCloudHooksErrorCode,
   NessaCloudHooksStreamState,
-  NessaCloudTier,
 } from "@nessa/client"
 import {
   deadLetterReasonText,
-  formatQuotaSummary,
+  deadLetterTitle,
+  githubAppConnectUrl,
   nessaCloudHooksErrorText,
   nessaCloudWebhooksGateway,
   sampleCurlCommand,
@@ -19,7 +19,7 @@ import {
 const CONVERSATION_ID = "11111111-1111-4111-8111-111111111111"
 
 describe("nessaCloudWebhooksGateway", () => {
-  it("maps every error code, dead-letter reason, provider, stream state, and quota sentence", () => {
+  it("maps every error code, dead-letter reason, provider and stream state", () => {
     for (const code of Object.values(NessaCloudHooksErrorCode)) {
       expect(nessaCloudHooksErrorText(code, "fallback")).not.toBe("fallback")
     }
@@ -37,30 +37,36 @@ describe("nessaCloudWebhooksGateway", () => {
       expect(webhookStreamLabel(state).length).toBeGreaterThan(3)
     }
 
-    expect(
-      formatQuotaSummary({
-        tier: NessaCloudTier.Free,
-        dailyIngestUsed: 14,
-        dailyIngestLimit: 1000,
-        dailyEgressUsedBytes: 2048,
-        dailyEgressLimitBytes: 52_428_800,
-        queuedEvents: 2,
-        queuedEventsLimit: 250,
-        queuedBytes: 1024,
-        queuedBytesLimit: 10_485_760,
-      }),
-    ).toBe("Free plan · 14 / 1,000 events today · 2 queued")
-
-    expect(
-      sampleCurlCommand(
-        "https://eu1.hooks.nessalabs.ai/hooks/whk_123",
-        "deadbeef",
-        NessaCloudHookProvider.Custom,
-      ),
-    ).toContain("X-Nessa-Signature: sha256=$SIG")
+    const address = "https://nessalabs.ai/_api/v1/webhooks/in/preview-address"
+    expect(sampleCurlCommand(address, "deadbeef")).toContain(
+      "X-Nessa-Signature: sha256=$SIG",
+    )
+    expect(githubAppConnectUrl(address)).toMatch(
+      /\/integrations\/github#hookUrl=https%3A%2F%2Fnessalabs\.ai%2F_api/,
+    )
   })
 
-  it("delegates list, create, revoke, quota, deadLetters, and dismissDeadLetter to client.nessaCloudHooks", async () => {
+  it("names what was set aside by its webhook, or says how many were missed", () => {
+    const entry = {
+      id: "one",
+      count: 1,
+      at: 1_750_000_000,
+      reason: NessaCloudDeadLetterReason.InvalidSignature,
+    }
+    const provider = NessaCloudHookProvider.Stripe
+    expect(deadLetterTitle({ ...entry, hookLabel: "Payments", provider })).toBe(
+      "Payments",
+    )
+    expect(deadLetterTitle({ ...entry, provider })).toBe("Stripe")
+    expect(deadLetterTitle(entry)).toBe("Unknown address")
+    const reason = NessaCloudDeadLetterReason.GivenUp
+    expect(deadLetterTitle({ ...entry, reason })).toBe("1 webhook missed")
+    expect(deadLetterTitle({ ...entry, reason, count: 12 })).toBe(
+      "Up to 12 webhooks missed",
+    )
+  })
+
+  it("delegates list, create, setSigningSecret, revoke, deadLetters, and dismissDeadLetter to client.nessaCloudHooks", async () => {
     const api = {
       list: vi.fn(async () => ({
         state: "connected" as const,
@@ -69,32 +75,27 @@ describe("nessaCloudWebhooksGateway", () => {
       })),
       create: vi.fn(async () => ({
         hook: {
-          hookId: "whk_abc12",
+          hookId: "hook_abc12",
           label: "Alerts",
           provider: NessaCloudHookProvider.Github,
           conversationId: CONVERSATION_ID,
-          url: "https://eu1.hooks.nessalabs.ai/hooks/whk_abc12",
+          url: "https://nessalabs.ai/_api/v1/webhooks/in/preview-address",
           createdAt: 1_750_000_000,
           deliveredCount: 0,
+          needsSigningSecret: false,
         },
         signingSecret: "a".repeat(64),
         signatureHeader: "x-hub-signature-256",
+      })),
+      setSigningSecret: vi.fn(async () => ({
+        state: "connected" as const,
+        streamState: NessaCloudHooksStreamState.Live,
+        hooks: [],
       })),
       revoke: vi.fn(async () => ({
         state: "connected" as const,
         streamState: NessaCloudHooksStreamState.Idle,
         hooks: [],
-      })),
-      quota: vi.fn(async () => ({
-        tier: NessaCloudTier.Pro,
-        dailyIngestUsed: 1,
-        dailyIngestLimit: 20_000,
-        dailyEgressUsedBytes: 100,
-        dailyEgressLimitBytes: 2_147_483_648,
-        queuedEvents: 0,
-        queuedEventsLimit: 2_000,
-        queuedBytes: 0,
-        queuedBytesLimit: 104_857_600,
       })),
       deadLetters: vi.fn(async () => ({ items: [] })),
       dismissDeadLetter: vi.fn(async () => ({ items: [] })),
@@ -106,8 +107,8 @@ describe("nessaCloudWebhooksGateway", () => {
       provider: NessaCloudHookProvider.Github,
       conversationId: CONVERSATION_ID,
     })
-    await gw.revoke("whk_abc12")
-    await gw.quota()
+    await gw.setSigningSecret("hook_1", "whsec_1234")
+    await gw.revoke("hook_abc12")
     await gw.deadLetters()
     await gw.dismissDeadLetter("dl_1")
 
@@ -117,8 +118,11 @@ describe("nessaCloudWebhooksGateway", () => {
       provider: NessaCloudHookProvider.Github,
       conversationId: CONVERSATION_ID,
     })
-    expect(api.revoke).toHaveBeenCalledWith({ hookId: "whk_abc12" })
-    expect(api.quota).toHaveBeenCalledOnce()
+    expect(api.setSigningSecret).toHaveBeenCalledWith({
+      hookId: "hook_1",
+      signingSecret: "whsec_1234",
+    })
+    expect(api.revoke).toHaveBeenCalledWith({ hookId: "hook_abc12" })
     expect(api.deadLetters).toHaveBeenCalledOnce()
     expect(api.dismissDeadLetter).toHaveBeenCalledWith({ id: "dl_1" })
   })

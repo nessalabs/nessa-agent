@@ -95,6 +95,7 @@ const ENOUGH_OF_A_HOOK: usize = 12;
 fn hook(event: &CloudAuditEvent) -> Option<&str> {
     let (CloudAuditEvent::HookCreated { hook_id, .. }
     | CloudAuditEvent::HookRevokeRequested { hook_id }
+    | CloudAuditEvent::HookSecretGiven { hook_id }
     | CloudAuditEvent::HookRevoked { hook_id }
     | CloudAuditEvent::HookRevokeFailed { hook_id, .. }
     | CloudAuditEvent::HookDeliveryAdmitted { hook_id, .. }
@@ -123,6 +124,7 @@ fn failure(event: &CloudAuditEvent) -> Option<&'static str> {
         | CloudAuditEvent::HookCreateRequested { .. }
         | CloudAuditEvent::HookCreated { .. }
         | CloudAuditEvent::HookRevokeRequested { .. }
+        | CloudAuditEvent::HookSecretGiven { .. }
         | CloudAuditEvent::HookRevoked { .. }
         | CloudAuditEvent::HookDeliveryAdmitted { .. }
         | CloudAuditEvent::PhoneIntroduced { .. }
@@ -144,6 +146,7 @@ fn event_name(event: &CloudAuditEvent) -> &'static str {
         CloudAuditEvent::HookCreated { .. } => "cloud.hook_created",
         CloudAuditEvent::HookCreateFailed { .. } => "cloud.hook_create_failed",
         CloudAuditEvent::HookRevokeRequested { .. } => "cloud.hook_revoke_requested",
+        CloudAuditEvent::HookSecretGiven { .. } => "cloud.hook_secret_given",
         CloudAuditEvent::HookRevoked { .. } => "cloud.hook_revoked",
         CloudAuditEvent::HookRevokeFailed { .. } => "cloud.hook_revoke_failed",
         CloudAuditEvent::HookDeliveryAdmitted { .. } => "cloud.hook_delivery_admitted",
@@ -202,6 +205,7 @@ fn cause_slug(event: &CloudAuditEvent) -> &'static str {
         | CloudAuditEvent::HookCreated { .. }
         | CloudAuditEvent::HookCreateFailed { .. }
         | CloudAuditEvent::HookRevokeRequested { .. }
+        | CloudAuditEvent::HookSecretGiven { .. }
         | CloudAuditEvent::HookRevoked { .. }
         | CloudAuditEvent::HookRevokeFailed { .. } => "caller_requested",
         CloudAuditEvent::HookDeliveryAdmitted { .. }
@@ -262,6 +266,7 @@ fn serialize_record(record: &CloudAuditRecord) -> Value {
             "failure": cause,
         }),
         CloudAuditEvent::HookRevokeRequested { hook_id }
+        | CloudAuditEvent::HookSecretGiven { hook_id }
         | CloudAuditEvent::HookRevoked { hook_id } => json!({
             "hookId": hook_id,
         }),
@@ -439,6 +444,12 @@ mod tests {
                 "hook-revoke-requested",
             ),
             (
+                CloudAuditEvent::HookSecretGiven {
+                    hook_id: hook_id.clone(),
+                },
+                "hook-secret-given",
+            ),
+            (
                 CloudAuditEvent::HookRevoked {
                     hook_id: hook_id.clone(),
                 },
@@ -464,7 +475,7 @@ mod tests {
                 CloudAuditEvent::HookDeliveryDeadLettered {
                     hook_id,
                     seq: 1,
-                    reason: DeadLetterReason::UnknownKey,
+                    reason: DeadLetterReason::UnknownHook,
                 },
                 "hook-delivery-dead-lettered",
             ),

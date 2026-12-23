@@ -2,7 +2,7 @@
 id: gateway-webhook-turn
 title: Starting a webhook's turn
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: A webhook starts at most one turn, in the chat that was saved for it
   first, and a stop never makes it hold back the webhooks after it.
@@ -35,10 +35,6 @@ A webhook goes to the chat that works on its issue. When there is none, or it ca
 take a message, it goes to the chat its address was made in. This page follows one
 webhook from there. [Taking webhooks from Nessa Cloud](webhook-hand-over.md) follows
 the round around it.
-
-It is the plan for the new inbox. Today's gateway looks the chat up again each time
-and tries once more after a stop, so a webhook can start turns in two chats, and one
-that stopped while its turn started holds back every later one.
 
 ## One webhook
 

@@ -9,23 +9,25 @@ import {
   type NessaCloudHookCreateParams,
   type NessaCloudHookCreateResult,
   type NessaCloudHookRevokeParams,
+  type NessaCloudHookSetSigningSecretParams,
   type NessaCloudHooksListResult,
-  type NessaCloudHooksQuotaResult,
 } from "../generated/product.js"
 import { checkedRequests } from "./checked-requests.js"
 
 export type NessaCloudHooksApi = {
-  /** List encrypted incoming webhooks and the inbox stream lifecycle state without exposing secrets. */
+  /** List webhook addresses and whether the gateway is listening, without any signing secret. */
   list(): Promise<NessaCloudHooksListResult>
-  /** Register an encrypted incoming webhook bound to a target conversation, returning its signing secret once. */
+  /** Make a webhook address for a chat. Its signing secret is returned here once, when the gateway made it. */
   create(params: NessaCloudHookCreateParams): Promise<NessaCloudHookCreateResult>
-  /** Revoke an encrypted incoming webhook remotely and delete its local vault binding. */
+  /** Give the signing secret that the sending service made. No method returns it again. */
+  setSigningSecret(
+    params: NessaCloudHookSetSigningSecretParams,
+  ): Promise<NessaCloudHooksListResult>
+  /** Remove a webhook address. It leaves the list at once. */
   revoke(params: NessaCloudHookRevokeParams): Promise<NessaCloudHooksListResult>
-  /** Read account-wide webhook ingest, egress, and offline queue quota usage. */
-  quota(): Promise<NessaCloudHooksQuotaResult>
-  /** List bounded recent local dead-letter rejections. */
+  /** List the newest webhooks that were set aside. */
   deadLetters(): Promise<NessaCloudDeadLettersResult>
-  /** Dismiss one local dead-letter entry by identifier. */
+  /** Take one entry off that list. */
   dismissDeadLetter(
     params: NessaCloudDismissDeadLetterParams,
   ): Promise<NessaCloudDeadLettersResult>
@@ -101,14 +103,14 @@ export function createNessaCloudHooksApi(port: RpcRequester): NessaCloudHooksApi
         },
         decodeCreated,
       ),
+    setSigningSecret: (params) =>
+      call(
+        ProductMethod.NessaCloudHooksSetSigningSecret,
+        { hookId: params.hookId, signingSecret: params.signingSecret },
+        decodeList,
+      ),
     revoke: (params) =>
       call(ProductMethod.NessaCloudHooksRevoke, { hookId: params.hookId }, decodeList),
-    quota: () =>
-      call(
-        ProductMethod.NessaCloudHooksQuota,
-        {},
-        (value) => value as NessaCloudHooksQuotaResult,
-      ),
     deadLetters: () =>
       call(
         ProductMethod.NessaCloudHooksDeadLetters,
