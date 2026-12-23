@@ -477,6 +477,7 @@ describe("NessaClient", () => {
           "onConnectionStateChange",
           "onClose",
           "close",
+          "files",
         ].sort(),
       )
     })

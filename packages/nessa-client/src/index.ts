@@ -1,5 +1,12 @@
 export { NessaClient, connect } from "./entrances/nessa-client.js"
 export type { ConnectedClient } from "./entrances/connected-client.js"
+export type {
+  AppResourceParams,
+  ClientFiles,
+  FileOptions,
+  FileUpload,
+  HeldFileParams,
+} from "./application/client-files.js"
 export type { ClientGroups, PluginGroups } from "./presentation/client-groups.js"
 export {
   createConversationReadTools,

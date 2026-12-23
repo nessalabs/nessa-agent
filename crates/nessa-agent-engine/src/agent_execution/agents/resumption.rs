@@ -435,7 +435,9 @@ impl Agent {
         let turn = turn.clone();
         contain_caller_wake(
             CallerWaiter::Decline(self.inner.manager.id().clone()),
-            tokio::spawn(async move { agent.decline_owned(&turn, actor).await }),
+            self.inner
+                .manager
+                .start(async move { agent.decline_owned(&turn, actor).await }),
         )
         .await
         .map_err(|_| AgentError::Closed)?
@@ -464,7 +466,7 @@ impl Agent {
                 };
                 let agent = self.clone();
                 let turn = turn.clone();
-                tokio::spawn(async move {
+                self.inner.manager.start(async move {
                     let _flight = flight;
                     completion.send_replace(Some(agent.deliver_decline(&turn, actor).await));
                 });
