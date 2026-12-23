@@ -1120,7 +1120,7 @@ fn a_wait_fails_on_close_stray_response_or_no_subscription() {
 #[test]
 fn completed_grant_churn_does_not_starve_a_ready_product_chat() {
     use crate::retained::{FollowRule, FOLLOW_KEEP_MAX};
-    use nessa_sdk::infrastructure::session_storage::physical_record_schema;
+    use nessa_session_records::physical_record_schema;
     use std::sync::mpsc;
 
     const CHAT: &str = "8e024fc9-0c9d-4952-8427-bcb2b3b07f8f";
@@ -1250,7 +1250,7 @@ fn completed_grant_churn_does_not_starve_a_ready_product_chat() {
 #[test]
 fn a_pending_product_subscribe_does_not_delay_the_next_grant_frame() {
     use crate::retained::{FollowRule, FOLLOW_KEEP_MAX};
-    use nessa_sdk::infrastructure::session_storage::physical_record_schema;
+    use nessa_session_records::physical_record_schema;
     use std::sync::mpsc;
 
     const CHAT: &str = "e8b0a286-25bb-4992-b55b-77a23b2ba884";

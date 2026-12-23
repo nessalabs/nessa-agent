@@ -1198,7 +1198,8 @@ its chart and model are [Carry one request through the gateway](state/services/g
 | `crates/nessa-gateway-people` | Handlers for groups, people, credentials, organizations and shares |
 | `crates/nessa-gateway-machines` | Handlers for devices, cloud boxes, agent accounts, model keys, budgets and usage |
 | `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice. `door.rs` asks who may touch a chat, `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../design/features/gateway/sessions-area.md)) |
-| `crates/nessa-gateway-work` | Handlers for artifacts, issues, providers, webhooks and plugins |
+| `crates/nessa-gateway-work` | The store and the audit of plugins. Its handlers for artifacts, issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
+| `crates/nessa-installed-apps` | What installing, updating, setting up and removing a plugin does, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews |
 
 ```text
@@ -1952,7 +1953,8 @@ queried workspace configuration. The check and its Cargo fixture run once in the
 platform-independent `gateway-contract` job with bare Node and Cargo.
 `scripts/architecture/database-free-crates.mjs`, run by the same check, asks
 Cargo about nessa-session-records alone and refuses a database, one of our I/O
-tools or an adapter anywhere below it.
+tools or an adapter anywhere below it. It also refuses the session store
+anywhere below nessa-client-core.
 
 ### New-context layout from day one
 
@@ -2212,7 +2214,7 @@ follow the same layers: `nessa-apps-core/src/record.rs` decides revisions, limit
 and cursors, `nessa-app-package/src/domain/record.rs` holds keys and values,
 `infrastructure/record_json.rs` checks that a value is JSON, and
 `infrastructure/record_store.rs` keeps them in the installed-app database.
-`nessa-gateway/src/installed_apps/records.rs` is the use case,
+`nessa-installed-apps/src/records.rs` is the use case,
 `product/app_records.rs` the page's methods, and
 `nessa-server/src/composition/record_tools.rs` the built-in `nessa-records` tools
 an agent in the app's chats uses. Packages built in other repositories and shipped
@@ -2770,9 +2772,10 @@ records measured send-to-paint times on the owner and retained routes. `CHATSPEE
 times the owner route. `ENTLOAD-002` checks that two windows stay in step.
 `crates/nessa-client-core/examples/weak_link_measure.rs` prints the #262 schedule
 report. `read_only_sync/domain/link.rs` decides who may copy; `read_only_sync/application/link.rs`
-runs one page only after that decision. The example copies a real SDK record
-source into the private cache, unpaced and at 8,000 payload bytes per second,
-then reopens the cache. The table is [weak-link scheduling](design/weak-link-scheduling.md).
+runs one page only after that decision. The example copies the records of
+a session saved in a real store into the private cache, unpaced and at 8,000 payload bytes per second,
+then reopens the cache. `tests/support/weak_link_records.rs` saves and reads them, so the
+crate's own code names no record store. The table is [weak-link scheduling](design/weak-link-scheduling.md).
 One recorded run is [weak-link-measurements.json](design/weak-link-measurements.json).
 
 The client incoming wire admission uses `packages/nessa-client/src/protocol/unique-json.ts` for decoded object-key uniqueness before `parseWireMessage` delegates grammar/value conversion to JSON.parse.

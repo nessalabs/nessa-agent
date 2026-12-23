@@ -1,7 +1,7 @@
 //! Public command diagnostics preserve the existing stderr evidence exactly.
 use super::{CommandError, CommandFailure};
 use crate::{composition, read_only_sync::application::CacheError};
-use nessa_sdk::application::agent_execution::sessions::StorageError;
+use nessa_agent_engine::agent_execution::sessions::StorageError;
 #[test]
 fn command_failure_preserves_diagnostics() {
     let mut output = vec![];
