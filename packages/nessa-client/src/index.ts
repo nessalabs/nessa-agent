@@ -3,6 +3,7 @@ export type { ConnectedClient } from "./entrances/connected-client.js"
 export { FileMismatch } from "./application/client-files.js"
 export type {
   AppResourceParams,
+  ChatFiles,
   ClientFiles,
   FileOptions,
   FileUpload,
@@ -23,7 +24,7 @@ export {
   type PageReference,
   type PageTheme,
 } from "./protocol/page-messages.js"
-export { refusalCode } from "./application/refusal-code.js"
+export { refusalAmong, refusalCode, refusalDetails } from "./application/refusal-code.js"
 export {
   AgentRuntimeCommandErrorCode,
   AgentRuntimeInvalidReason,
@@ -654,6 +655,7 @@ export type {
   ReplyStyles,
 } from "./generated/product.js"
 export {
+  Agent37ErrorCode,
   BoatErrorCode,
   type BoatStatus,
   type BoatSignInState,

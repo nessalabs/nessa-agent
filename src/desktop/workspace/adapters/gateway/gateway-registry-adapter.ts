@@ -25,8 +25,12 @@
  */
 import { hostedTokensOf } from "./hosted-credential"
 import {
+  CallFailed,
+  CloudBoxErrorCode,
+  refusalCode,
   NessaClient,
   NessaGatewayIdentityError,
+  refusalAmong,
   type ArtifactChanged,
   type ClientFiles,
   type ConnectionState,
@@ -227,7 +231,7 @@ export const CLOUD_BOX_ANSWER_TIMEOUT_MS = 300_000
 export const CLOUD_BOX_LOOKUP_TIMEOUT_MS = 60_000
 
 /** Gateway refusals that asking again with the same box id cannot change. */
-const FINAL_CLOUD_BOX_REFUSALS: ReadonlySet<string> = new Set([
+const FINAL_CLOUD_BOX_REFUSALS: ReadonlySet<CloudBoxErrorCode> = new Set([
   "invalid_request",
   "vault_locked",
   "cloud_not_configured",
@@ -236,12 +240,11 @@ const FINAL_CLOUD_BOX_REFUSALS: ReadonlySet<string> = new Set([
   "cloud_box_admission_refused",
 ])
 
+const cloudBoxRefusal = refusalAmong(CloudBoxErrorCode)
+
 function isFinalCloudBoxRefusal(error: unknown): boolean {
-  const refusal =
-    typeof error === "object" && error !== null && "refusal" in error
-      ? (error as { refusal?: unknown }).refusal
-      : undefined
-  return typeof refusal === "string" && FINAL_CLOUD_BOX_REFUSALS.has(refusal)
+  const refusal = cloudBoxRefusal(error)
+  return refusal !== undefined && FINAL_CLOUD_BOX_REFUSALS.has(refusal)
 }
 
 function isAuthError(error: unknown): boolean {
@@ -253,7 +256,7 @@ function messageOf(error: unknown, fallback: string): string {
 }
 
 /** Refusals a person can act on, in their words, as the row says them. */
-const REFUSAL_WORDS: Readonly<Record<string, string>> = {
+const REFUSAL_WORDS: Readonly<Partial<Record<CloudBoxErrorCode, string>>> = {
   cloud_box_active_work:
     "Still at work: a chat, command or terminal runs here. Sleep it once that finishes.",
   cloud_box_stopping: "Still going to sleep. Try again in a minute.",
@@ -261,15 +264,18 @@ const REFUSAL_WORDS: Readonly<Record<string, string>> = {
     "A project starts its new chats here. Switch it to This Mac in its Where it runs first.",
 }
 
+const cloudCallFailed = (error: unknown): boolean =>
+  refusalCode(error) !== undefined || error instanceof CallFailed
+
+function callWords(error: unknown, fallback: string): string {
+  const refusal = cloudBoxRefusal(error)
+  if (refusal) return `Cloud box refused (${refusal})`
+  return cloudCallFailed(error) ? fallback : messageOf(error, fallback)
+}
+
 function failureWords(error: unknown, kind: "wake" | "sleep" | "delete"): string {
-  const refusal =
-    typeof error === "object" && error !== null && "refusal" in error
-      ? (error as { refusal?: unknown }).refusal
-      : undefined
-  return (
-    (typeof refusal === "string" && REFUSAL_WORDS[refusal]) ||
-    messageOf(error, FAILED[kind])
-  )
+  const refusal = cloudBoxRefusal(error)
+  return (refusal && REFUSAL_WORDS[refusal]) ?? callWords(error, FAILED[kind])
 }
 
 const CREDENTIALS_REJECTED = "Credentials were rejected — re-pair this gateway."
@@ -554,7 +560,15 @@ export function createGatewayRegistry(
     const ours = () => !flight.done && live(entry)
     void perform(entry, kind, ours).then(
       (event) => finish(event),
-      (error: unknown) => finish(failed(kind, failureWords(error, kind)), error),
+      (error: unknown) => {
+        const words = failureWords(error, kind)
+        finish(
+          failed(kind, words),
+          cloudCallFailed(error)
+            ? new GatewayRegistryError("said-on-row", words, { cause: error })
+            : error,
+        )
+      },
     )
   }
 
@@ -605,7 +619,7 @@ export function createGatewayRegistry(
     )
     void cloudBoxes.state(boxId).then(
       (state) => finish({ kind: "lookupAnswered", ticket, state }),
-      (error: unknown) => finish(failedWith(messageOf(error, "no answer"))),
+      (error: unknown) => finish(failedWith(callWords(error, "no answer"))),
     )
   }
 

@@ -1,4 +1,4 @@
-import { NessaRpcError } from "../ports/rpc-error.js"
+import { refusalAmong } from "../application/refusal-code.js"
 import { canonicalBase64 } from "../protocol/passive-read-validate.js"
 import type { RpcRequester } from "../ports/session-port.js"
 import { ChannelErrorCode, ProductMethod, channelRules } from "../generated/product.js"
@@ -184,14 +184,7 @@ export function createChannelApi(port: RpcRequester): ChannelApi {
 /** One stored channel per page at least, after the default one. */
 const MAX_CHANNEL_PAGES = channelRules.maxChannels + 1
 
-const refusals = new Set<string>(Object.values(ChannelErrorCode))
-
-/** The typed reason a channel call was refused, when it was one this build knows. */
-export function channelRefusal(error: unknown): ChannelErrorCode | undefined {
-  return error instanceof NessaRpcError && refusals.has(error.code)
-    ? (error.code as ChannelErrorCode)
-    : undefined
-}
+export const channelRefusal = refusalAmong(ChannelErrorCode)
 
 function toBase64(bytes: Uint8Array): string {
   let binary = ""

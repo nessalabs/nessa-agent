@@ -1,4 +1,8 @@
-import type { BudgetApi, UsageApi } from "@nessa/client/internal"
+import type {
+  BudgetSetParams,
+  ClientGroups,
+  UsageSummaryResult,
+} from "@nessa/client/internal"
 import type {
   DayCost,
   LimitChange,
@@ -10,16 +14,10 @@ import type {
   UsageWindow,
 } from "../../usage"
 
-export type BudgetScopeRef = Parameters<BudgetApi["set"]>[2]
+type BudgetScopeRef = BudgetSetParams["scope"]
+type WireUsageRow = UsageSummaryResult["total"]
 
-export type UsageSummaryParams = Parameters<UsageApi["summary"]>[0]
-export type UsageSummaryResult = Awaited<ReturnType<UsageApi["summary"]>>
-export type WireUsageRow = UsageSummaryResult["total"]
-
-export interface UsageClient {
-  readonly budgets?: BudgetApi
-  readonly usage?: UsageApi
-}
+export type UsageCalls = Pick<ClientGroups, "account">
 
 export interface UsageGateway {
   limits(): Promise<Limits>
@@ -34,12 +32,6 @@ export interface UsageGateway {
     through: string,
     teamId?: string,
   ): Promise<readonly DayCost[]>
-}
-
-export class UsageUnavailable extends Error {
-  constructor() {
-    super("This gateway has no usage or limits")
-  }
 }
 
 const daysAtOnce = 6
@@ -72,23 +64,13 @@ export function usageGateway({
   connected,
   newId,
 }: {
-  connected: () => Promise<UsageClient>
+  connected: () => Promise<UsageCalls>
   newId: () => string
 }): UsageGateway {
-  const budgetApi = async () => {
-    const { budgets } = await connected()
-    if (!budgets) throw new UsageUnavailable()
-    return budgets
-  }
-  const usageApi = async () => {
-    const { usage } = await connected()
-    if (!usage) throw new UsageUnavailable()
-    return usage
-  }
+  const account = async () => (await connected()).account
   return {
     async limits() {
-      const budgets = await budgetApi()
-      const { revision, limits } = await budgets.list()
+      const { revision, limits } = await (await account()).listBudgets()
       return {
         revision,
         limits: limits.flatMap((each) => {
@@ -108,24 +90,22 @@ export function usageGateway({
       }
     },
     async change(revision, change) {
-      const budgets = await budgetApi()
-      const requestId = newId()
-      const scope = refOf(change.scope)
+      const calls = await account()
+      const once = { requestId: newId() }
+      const asked = {
+        revision,
+        scope: refOf(change.scope),
+        period: change.period,
+      }
       const answer =
         change.kind === "set"
-          ? await budgets.set(
-              requestId,
-              revision,
-              scope,
-              change.period,
-              change.limitMicros,
-            )
-          : await budgets.remove(requestId, revision, scope, change.period)
+          ? await calls.setBudget({ ...asked, limitMicros: change.limitMicros }, once)
+          : await calls.deleteBudget(asked, once)
       return answer.revision
     },
     async summary(window, grouping, teamId) {
-      const usage = await usageApi()
-      const answer = await usage.summary({
+      const calls = await account()
+      const answer = await calls.getUsageSummary({
         from: window.from,
         to: window.to,
         by: teamId === undefined ? grouping : "person",
@@ -144,13 +124,13 @@ export function usageGateway({
       }
     },
     async days(days, through, teamId) {
-      const usage = await usageApi()
+      const calls = await account()
       const asked = days.filter((day) => day <= through)
       const costs = new Map<string, number>()
       for (let at = 0; at < asked.length; at += daysAtOnce)
         await Promise.all(
           asked.slice(at, at + daysAtOnce).map(async (day) => {
-            const answer = await usage.summary({
+            const answer = await calls.getUsageSummary({
               from: day,
               to: nextDay(day),
               by: teamId === undefined ? "organization" : "person",

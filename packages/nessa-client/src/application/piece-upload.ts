@@ -1,9 +1,17 @@
 import { uploadRefusal } from "./attachment-upload.js"
 import { HELD_FILE_RANGE_BYTES } from "./held-file-read.js"
-import { NessaRpcError } from "../ports/rpc-error.js"
 import type { AttachmentUploadTransport } from "../ports/attachment-upload.js"
-import type { RpcRequester } from "../ports/session-port.js"
-import { ProductMethod, type ConversationErrorCode } from "../generated/product.js"
+import type {
+  AttachmentWriteParams,
+  AttachmentWriteResult,
+  ConversationErrorCode,
+} from "../generated/product.js"
+import { Refusal } from "./call-errors.js"
+
+export type WritePiece = (
+  piece: AttachmentWriteParams,
+  options: { readonly signal?: AbortSignal },
+) => Promise<AttachmentWriteResult>
 
 const refusals: Readonly<Partial<Record<ConversationErrorCode, string>>> = {
   upload_ticket_invalid: "ticket_invalid",
@@ -23,7 +31,7 @@ function base64(bytes: Uint8Array): string {
   return btoa(text)
 }
 
-export function pieceUpload(session: RpcRequester): AttachmentUploadTransport {
+export function pieceUpload(write: WritePiece): AttachmentUploadTransport {
   return {
     async put({ ticket, bytes, signal }) {
       for (let offset = 0; ; offset += HELD_FILE_RANGE_BYTES) {
@@ -32,26 +40,22 @@ export function pieceUpload(session: RpcRequester): AttachmentUploadTransport {
         const last = end >= bytes.size
         const piece = new Uint8Array(await bytes.slice(offset, end).arrayBuffer())
         try {
-          const body = await session.request(ProductMethod.AttachmentWrite, {
-            ticket,
-            offset,
-            data: base64(piece),
-            last,
-          })
-          if (last || (body as { received?: unknown }).received !== end)
-            return { status: 200, body: stored(body) }
+          const body = await write(
+            { ticket, offset, data: base64(piece), last },
+            signal ? { signal } : {},
+          )
+          if (last || body.received !== end) return { status: 200, body: stored(body) }
         } catch (cause) {
-          if (!(cause instanceof NessaRpcError)) throw cause
+          if (!(cause instanceof Refusal)) throw cause
           const code = refusedAs(cause.code)
           if (uploadRefusal({ code }) === "unexpected_response") throw cause
-          return { status: 422, body: { code } }
+          return { status: 422, body: { code, applied: cause.applied } }
         }
       }
     },
   }
 }
 
-function stored(answer: unknown): unknown {
-  const { digest, mimeType, size } = (answer ?? {}) as Record<string, unknown>
+function stored({ digest, mimeType, size }: AttachmentWriteResult): unknown {
   return { digest, mimeType, size }
 }
