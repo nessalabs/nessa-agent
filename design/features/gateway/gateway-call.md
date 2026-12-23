@@ -230,6 +230,10 @@ no area sets up fails the test that composes a real server.
   asked to start, stop or run something, its refusal says that it may have happened, because
   a part of it can have. So does a change that couldn't be recorded, and an account that
   couldn't be saved or forgotten.
+- `agentAccount.*`: a `revision_conflict` now says the revision there is. A change that
+  couldn't be saved, or whose key couldn't be kept or put back, says that it may have
+  happened. A gateway without agents refuses these methods as `unknown_method` instead of
+  `account_store_unavailable`.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review

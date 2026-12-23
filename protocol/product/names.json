@@ -5411,6 +5411,7 @@
       "vault_change_not_confirmed_audit_unavailable": "vault_change_unconfirmed_unrecorded",
       "vault_changed_audit_unavailable": "vault_changed_unrecorded"
     },
+    "AgentAccountErrorCode": { "account_store_unavailable": "unavailable" },
     "BoatErrorCode": {
       "boat_storage_unavailable": "unavailable",
       "boat_worker_unavailable": "unavailable"

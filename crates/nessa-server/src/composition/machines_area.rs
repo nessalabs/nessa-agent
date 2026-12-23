@@ -1,9 +1,12 @@
 use std::sync::Arc;
 
 use nessa_aws_setup::application::Desk;
+use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_frame::Routes;
 use nessa_gateway_machines::{
-    compute::application::ComputeDesk, RentedMachinesArea, TeamSetupArea,
+    agents::application::AgentAccounts, compute::application::ComputeDesk,
+    devices::application::Devices, AgentAccountsArea, RentedMachinesArea, TeamSetupArea,
+    ThisComputerArea,
 };
 #[cfg(unix)]
 use nessa_gateway_machines::{workspaces::application::Workspaces, CloudAccountsArea};
@@ -20,4 +23,17 @@ pub(super) fn aws_setup(desk: Option<Arc<Desk>>) -> Routes {
 
 pub(super) fn rented_machines(desk: Arc<ComputeDesk>) -> Routes {
     RentedMachinesArea { desk }.routes()
+}
+
+pub(super) fn this_computer(devices: Arc<Devices>) -> Routes {
+    ThisComputerArea { devices }.routes()
+}
+
+pub(super) fn agent_accounts(product: &ProductRouteState, accounts: Arc<AgentAccounts>) -> Routes {
+    AgentAccountsArea {
+        accounts,
+        access: product.access.clone(),
+        clock: product.clock.clone(),
+    }
+    .routes()
 }

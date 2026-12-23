@@ -18,6 +18,7 @@ const enterpriseAdminMethods = [
 export const methodErrorEnums = {
   AccountKeyErrorCode: ["accountKey."],
   Agent37ErrorCode: ["agent37."],
+  AgentAccountErrorCode: ["agentAccount."],
   AgentRuntimeCommandErrorCode: [
     "agents.recheckRuntimes",
     "agents.setExecutablePath",

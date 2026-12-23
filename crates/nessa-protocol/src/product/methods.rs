@@ -542,6 +542,124 @@ impl ErrorCode for BrowserLoginCodeError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentAccountListError {
+    AccountStoreUnavailable,
+}
+impl ErrorCode for AgentAccountListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AccountStoreUnavailable => "account_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentAccountAddError {
+    AccountLimitReached,
+    AccountNotFound,
+    AccountStoreUnavailable,
+    AgentUnavailable,
+    LabelTaken,
+}
+impl ErrorCode for AgentAccountAddError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AccountLimitReached => "account_limit_reached",
+            Self::AccountNotFound => "account_not_found",
+            Self::AccountStoreUnavailable => "account_store_unavailable",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::LabelTaken => "label_taken",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentAccountRenameError {
+    AccountNotFound,
+    AccountStoreUnavailable,
+    LabelTaken,
+}
+impl ErrorCode for AgentAccountRenameError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AccountNotFound => "account_not_found",
+            Self::AccountStoreUnavailable => "account_store_unavailable",
+            Self::LabelTaken => "label_taken",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentAccountSetDefaultError {
+    AccountNotActive,
+    AccountNotFound,
+    AccountStoreUnavailable,
+}
+impl ErrorCode for AgentAccountSetDefaultError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AccountNotActive => "account_not_active",
+            Self::AccountNotFound => "account_not_found",
+            Self::AccountStoreUnavailable => "account_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentAccountSetKeyError {
+    AccountNotActive,
+    AccountNotFound,
+    AccountStoreUnavailable,
+    AgentUnavailable,
+}
+impl ErrorCode for AgentAccountSetKeyError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AccountNotActive => "account_not_active",
+            Self::AccountNotFound => "account_not_found",
+            Self::AccountStoreUnavailable => "account_store_unavailable",
+            Self::AgentUnavailable => "agent_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentAccountRemoveError {
+    AccountNotFound,
+    AccountStoreUnavailable,
+}
+impl ErrorCode for AgentAccountRemoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AccountNotFound => "account_not_found",
+            Self::AccountStoreUnavailable => "account_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentAccountSignInCommandError {
+    AccountNotActive,
+    AccountNotFound,
+    AccountStoreUnavailable,
+    AgentNotInstalled,
+    AgentSignsInWithItsProvider,
+    AgentUnavailable,
+}
+impl ErrorCode for AgentAccountSignInCommandError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AccountNotActive => "account_not_active",
+            Self::AccountNotFound => "account_not_found",
+            Self::AccountStoreUnavailable => "account_store_unavailable",
+            Self::AgentNotInstalled => "agent_not_installed",
+            Self::AgentSignsInWithItsProvider => "agent_signs_in_with_its_provider",
+            Self::AgentUnavailable => "agent_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentsFollowError {
     FollowLimitReached,
 }
@@ -556,6 +674,14 @@ impl ErrorCode for AgentsFollowError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FollowsStopError {}
 impl ErrorCode for FollowsStopError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DevicesListError {}
+impl ErrorCode for DevicesListError {
     fn code(&self) -> &'static str {
         match *self {}
     }
@@ -3242,7 +3368,7 @@ impl Method for AgentAccountList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::AgentAccountListResult;
-    type Error = UnlistedCode;
+    type Error = AgentAccountListError;
 }
 pub struct AgentAccountAdd;
 impl Method for AgentAccountAdd {
@@ -3253,7 +3379,7 @@ impl Method for AgentAccountAdd {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AgentAccountAddParams;
     type Answer = dto::AgentAccount;
-    type Error = UnlistedCode;
+    type Error = AgentAccountAddError;
 }
 pub struct AgentAccountRename;
 impl Method for AgentAccountRename {
@@ -3264,7 +3390,7 @@ impl Method for AgentAccountRename {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AgentAccountRenameParams;
     type Answer = dto::AgentAccount;
-    type Error = UnlistedCode;
+    type Error = AgentAccountRenameError;
 }
 pub struct AgentAccountSetDefault;
 impl Method for AgentAccountSetDefault {
@@ -3275,7 +3401,7 @@ impl Method for AgentAccountSetDefault {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AgentAccountSetDefaultParams;
     type Answer = dto::EmptyResult;
-    type Error = UnlistedCode;
+    type Error = AgentAccountSetDefaultError;
 }
 pub struct AgentAccountSetKey;
 impl Method for AgentAccountSetKey {
@@ -3286,7 +3412,7 @@ impl Method for AgentAccountSetKey {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AgentAccountSetKeyParams;
     type Answer = dto::AgentAccount;
-    type Error = UnlistedCode;
+    type Error = AgentAccountSetKeyError;
 }
 pub struct AgentAccountRemove;
 impl Method for AgentAccountRemove {
@@ -3297,7 +3423,7 @@ impl Method for AgentAccountRemove {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AgentAccountRemoveParams;
     type Answer = dto::AgentAccount;
-    type Error = UnlistedCode;
+    type Error = AgentAccountRemoveError;
 }
 pub struct AgentAccountSignInCommand;
 impl Method for AgentAccountSignInCommand {
@@ -3308,7 +3434,7 @@ impl Method for AgentAccountSignInCommand {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AgentAccountSignInCommandParams;
     type Answer = dto::AgentAccountSignInCommandResult;
-    type Error = UnlistedCode;
+    type Error = AgentAccountSignInCommandError;
 }
 pub struct AgentsList;
 impl Method for AgentsList {
@@ -4023,7 +4149,7 @@ impl Method for DevicesList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::DevicesListResult;
-    type Error = UnlistedCode;
+    type Error = DevicesListError;
 }
 pub struct GithubCancel;
 impl Method for GithubCancel {

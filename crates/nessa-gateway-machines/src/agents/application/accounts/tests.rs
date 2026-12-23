@@ -211,7 +211,7 @@ impl AgentAccountStore for Shared {
         };
         let row = world.rows[index].0.clone();
         if row.revision() != expected_revision {
-            return Ok(Renamed::RevisionMoved);
+            return Ok(Renamed::RevisionMoved(row.revision()));
         }
         let renamed = row.renamed(label.clone());
         world.record(AccountEvidence {
@@ -317,7 +317,7 @@ impl AgentAccountStore for Shared {
             return Ok(KeySet::NotActive);
         }
         if row.revision() != expected_revision {
-            return Ok(KeySet::RevisionMoved);
+            return Ok(KeySet::RevisionMoved(row.revision()));
         }
         if row.kind() != AccountKind::ApiKey {
             return Ok(KeySet::NotApiKey);
@@ -358,7 +358,7 @@ impl AgentAccountStore for Shared {
             return Ok(MarkedRemoving::AlreadyRemoving(row));
         }
         if row.revision() != expected_revision {
-            return Ok(MarkedRemoving::RevisionMoved);
+            return Ok(MarkedRemoving::RevisionMoved(row.revision()));
         }
         let marked = row.marked_removing().expect("not default");
         world.record(AccountEvidence {
@@ -961,7 +961,7 @@ fn rename_needs_the_revision_the_person_saw() {
             "Old",
             made.revision()
         ),
-        Err(AccountCommandError::RevisionMoved)
+        Err(AccountCommandError::RevisionMoved(renamed.revision()))
     );
     assert_eq!(
         accounts.rename(
@@ -1806,7 +1806,7 @@ fn a_key_change_is_refused_before_anything_is_written_unless_it_may_run() {
                 keyed.revision() + 1,
                 "c",
             ),
-            AccountCommandError::RevisionMoved,
+            AccountCommandError::RevisionMoved(keyed.revision()),
         ),
         (
             set_key(
@@ -2345,7 +2345,7 @@ fn a_removal_marks_the_owners_account_at_the_revision_read_and_closes_it_to_open
     );
     assert_eq!(
         refused("p1", made.id(), made.revision() + 5),
-        Some(AccountCommandError::RevisionMoved)
+        Some(AccountCommandError::RevisionMoved(made.revision()))
     );
     let marked = accounts
         .remove(&caller("p1"), AgentId::CODEX, made.id(), made.revision())

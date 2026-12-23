@@ -444,7 +444,7 @@ impl AgentAccountStore for SqliteAgentAccounts {
             return Ok(Renamed::NotFound);
         };
         if account.revision() != expected_revision {
-            return Ok(Renamed::RevisionMoved);
+            return Ok(Renamed::RevisionMoved(account.revision()));
         }
         let taken: bool = match account.owner() {
             Some(made_by) => transaction.query_row(
@@ -586,7 +586,7 @@ impl AgentAccountStore for SqliteAgentAccounts {
             return Ok(KeySet::NotActive);
         }
         if account.revision() != expected_revision {
-            return Ok(KeySet::RevisionMoved);
+            return Ok(KeySet::RevisionMoved(account.revision()));
         }
         if account.kind() != AccountKind::ApiKey {
             return Ok(KeySet::NotApiKey);
@@ -635,7 +635,7 @@ impl AgentAccountStore for SqliteAgentAccounts {
             return Ok(MarkedRemoving::AlreadyRemoving(account));
         }
         if account.revision() != expected_revision {
-            return Ok(MarkedRemoving::RevisionMoved);
+            return Ok(MarkedRemoving::RevisionMoved(account.revision()));
         }
         let Ok(marked) = account.marked_removing() else {
             return Ok(MarkedRemoving::NotFound);

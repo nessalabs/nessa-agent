@@ -15,7 +15,7 @@ sources:
   - crates/nessa-gateway-machines/src/agents/application/accounts.rs
   - crates/nessa-gateway-machines/src/agents/application/accounts/keys.rs
   - crates/nessa-gateway-machines/src/agents/infrastructure/accounts/keys.rs
-  - crates/nessa-gateway/src/product/agent_accounts.rs
+  - crates/nessa-gateway-machines/src/agent_accounts/mod.rs
 sourceRevision: "e38a864af7bafd94689440e854a0f1c926b5e0e4"
 diagramLinks: {}
 model:
