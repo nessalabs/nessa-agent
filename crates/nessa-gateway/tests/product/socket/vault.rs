@@ -504,21 +504,21 @@ impl nessa_vault::application::Audit for LockAudit {
 }
 #[derive(Default)]
 struct GithubEvidence(
-    std::sync::Mutex<Vec<crate::github::application::GithubAuditRecord>>,
+    std::sync::Mutex<Vec<nessa_github_access::GithubAuditRecord>>,
     std::sync::atomic::AtomicBool,
 );
 #[async_trait::async_trait]
-impl crate::github::application::GithubAudit for GithubEvidence {
+impl nessa_github_access::GithubAudit for GithubEvidence {
     async fn record(
         &self,
-        record: &crate::github::application::GithubAuditRecord,
-    ) -> Result<(), crate::github::application::AuditUnavailable> {
+        record: &nessa_github_access::GithubAuditRecord,
+    ) -> Result<(), nessa_github_access::AuditUnavailable> {
         self.record_cleanup(record)
     }
     fn record_cleanup(
         &self,
-        record: &crate::github::application::GithubAuditRecord,
-    ) -> Result<(), crate::github::application::AuditUnavailable> {
+        record: &nessa_github_access::GithubAuditRecord,
+    ) -> Result<(), nessa_github_access::AuditUnavailable> {
         self.0.lock().unwrap().push(record.clone());
         assert!(
             !self.1.load(std::sync::atomic::Ordering::SeqCst),
@@ -529,25 +529,25 @@ impl crate::github::application::GithubAudit for GithubEvidence {
 }
 struct PendingGithub;
 #[async_trait::async_trait]
-impl crate::github::application::GithubApi for PendingGithub {
+impl nessa_github::application::GithubApi for PendingGithub {
     async fn read_repository(
         &self,
-        _: &crate::github::domain::AccessToken,
-        _: &crate::github::domain::GithubRepository,
-        _: crate::github::domain::GithubReadKind,
+        _: &nessa_github::domain::AccessToken,
+        _: &nessa_github::domain::GithubRepository,
+        _: nessa_github::domain::GithubReadKind,
         _: Option<&str>,
-    ) -> crate::github::application::GithubResponse {
+    ) -> nessa_github::application::GithubResponse {
         panic!("locked attempt must not read repository")
     }
 
     async fn request_device_code(
         &self,
     ) -> Result<
-        crate::github::application::DeviceAuthorization,
-        crate::github::application::ApiFailure,
+        nessa_github::application::DeviceAuthorization,
+        nessa_github::application::ApiFailure,
     > {
-        Ok(crate::github::application::DeviceAuthorization {
-            device_code: crate::github::application::DeviceCode("disposable".into()),
+        Ok(nessa_github::application::DeviceAuthorization {
+            device_code: nessa_github::application::DeviceCode("disposable".into()),
             user_code: "DISPOSABLE".into(),
             verification_uri: "https://github.com/login/device".into(),
             expires_in: Duration::from_secs(900),
@@ -556,15 +556,15 @@ impl crate::github::application::GithubApi for PendingGithub {
     }
     async fn poll(
         &self,
-        _: &crate::github::application::DeviceCode,
-    ) -> Result<crate::github::application::PollAnswer, crate::github::application::ApiFailure>
+        _: &nessa_github::application::DeviceCode,
+    ) -> Result<nessa_github::application::PollAnswer, nessa_github::application::ApiFailure>
     {
         panic!("locked attempt must not poll")
     }
     async fn account(
         &self,
-        _: &crate::github::domain::AccessToken,
-    ) -> Result<crate::github::domain::GithubAccount, crate::github::application::ApiFailure> {
+        _: &nessa_github::domain::AccessToken,
+    ) -> Result<nessa_github::domain::GithubAccount, nessa_github::application::ApiFailure> {
         panic!("locked attempt must not fetch account")
     }
 }
@@ -676,7 +676,7 @@ async fn assert_failed_seal_retires_github(
     fault: SealFailure,
 ) {
     let panic_repository = matches!(fault, SealFailure::RepositoryPanic);
-    use crate::github::application::{EndCause, GithubAuditEvent};
+    use nessa_github_access::{EndCause, GithubAuditEvent};
     let root = tempfile::tempdir().unwrap();
     let audit = Arc::new(LockAudit {
         file: FileAudit::new(root.path().join("audit"), Arc::new(Time)),
@@ -707,12 +707,12 @@ async fn assert_failed_seal_retires_github(
     });
     let evidence = Arc::new(GithubEvidence::default());
     let connections = Arc::new(
-        crate::github::application::GithubConnections::load(
+        nessa_github_access::GithubConnections::load(
             Arc::new(PendingGithub),
-            Arc::new(crate::github::infrastructure::GithubVaultAccess(
+            Arc::new(nessa_gateway_work::github::GithubVaultAccess(
                 vault.clone(),
             )),
-            Arc::new(crate::github::infrastructure::GithubTokenVault::new(
+            Arc::new(nessa_gateway_work::github::GithubTokenVault::new(
                 root.path().join("github"),
                 Arc::new(nessa_vault::application::VaultSecret::new(
                     vault.clone(),
@@ -721,6 +721,7 @@ async fn assert_failed_seal_retires_github(
             )),
             evidence.clone(),
             Arc::new(crate::timer::manual::ManualTimer::default()),
+            Arc::new(nessa_gateway_work::github::RunTasks),
         )
         .await,
     );
@@ -800,8 +801,8 @@ async fn assert_failed_seal_retires_github(
 #[tokio::test]
 async fn a_queued_disconnect_cannot_delete_a_sign_in_restored_by_a_new_unlock() {
     let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
-    use crate::github::application::GithubTokenStore;
-    use crate::github::domain::{AccessToken, GithubAccount, GithubSignIn, GithubStatus};
+    use nessa_github_access::GithubTokenStore;
+    use nessa_github::domain::{AccessToken, GithubAccount, GithubSignIn, GithubStatus};
     use nessa_vault::application::Caller;
     use nessa_vault::domain::{EntryName, Passphrase};
 
@@ -823,7 +824,7 @@ async fn a_queued_disconnect_cannot_delete_a_sign_in_restored_by_a_new_unlock() 
         Ok(Status::Unlocked)
     );
     let old_generation = vault_routes.vault.unlocked_generation().unwrap();
-    let store = Arc::new(crate::github::infrastructure::GithubTokenVault::new(
+    let store = Arc::new(nessa_gateway_work::github::GithubTokenVault::new(
         root.path().join("github"),
         Arc::new(nessa_vault::application::VaultSecret::new(
             vault_routes.vault.clone(),
@@ -840,14 +841,15 @@ async fn a_queued_disconnect_cannot_delete_a_sign_in_restored_by_a_new_unlock() 
     };
     store.save(old_generation, &sign_in).await.unwrap();
     let connections = Arc::new(
-        crate::github::application::GithubConnections::load(
+        nessa_github_access::GithubConnections::load(
             Arc::new(PendingGithub),
-            Arc::new(crate::github::infrastructure::GithubVaultAccess(
+            Arc::new(nessa_gateway_work::github::GithubVaultAccess(
                 vault_routes.vault.clone(),
             )),
             store.clone(),
             Arc::new(GithubEvidence::default()),
             Arc::new(crate::timer::manual::ManualTimer::default()),
+            Arc::new(nessa_gateway_work::github::RunTasks),
         )
         .await,
     );
@@ -924,7 +926,7 @@ async fn an_in_flight_old_unlock_cannot_disable_live_events_or_disconnect_new_se
     struct Connected;
     #[async_trait::async_trait]
     impl GitHubCredentials for Connected {
-        async fn token(&self) -> Result<crate::github::domain::AccessToken, RelayFailure> {
+        async fn token(&self) -> Result<nessa_github::domain::AccessToken, RelayFailure> {
             Err(RelayFailure::CredentialsUnavailable)
         }
         async fn identify(&self, _: &str) -> Result<Binding, RelayFailure> {
@@ -1015,12 +1017,12 @@ async fn an_in_flight_old_unlock_cannot_disable_live_events_or_disconnect_new_se
         store.clone(),
     ));
     let connections = Arc::new(
-        crate::github::application::GithubConnections::load(
+        nessa_github_access::GithubConnections::load(
             Arc::new(PendingGithub),
-            Arc::new(crate::github::infrastructure::GithubVaultAccess(
+            Arc::new(nessa_gateway_work::github::GithubVaultAccess(
                 vault_routes.vault.clone(),
             )),
-            Arc::new(crate::github::infrastructure::GithubTokenVault::new(
+            Arc::new(nessa_gateway_work::github::GithubTokenVault::new(
                 root.path().join("github"),
                 Arc::new(nessa_vault::application::VaultSecret::new(
                     vault_routes.vault.clone(),
@@ -1029,6 +1031,7 @@ async fn an_in_flight_old_unlock_cannot_disable_live_events_or_disconnect_new_se
             )),
             Arc::new(GithubEvidence::default()),
             Arc::new(crate::timer::manual::ManualTimer::default()),
+            Arc::new(nessa_gateway_work::github::RunTasks),
         )
         .await,
     );

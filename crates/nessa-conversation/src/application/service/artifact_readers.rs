@@ -8,13 +8,13 @@ use crate::{
     },
     domain::ConversationRefusal,
 };
+use nessa_agent_ports::agent_execution::sessions::{ArtifactId, PublishedFile};
 use nessa_artifacts::application::{Artifact, ArtifactOwner, ArtifactVersion};
 use nessa_auth::{
     application::{app_credential::is_app_principal, owner_moves::OwnersSteady},
     domain::AppNamespace,
 };
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::{ArtifactId, PublishedFile};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ArtifactReach {

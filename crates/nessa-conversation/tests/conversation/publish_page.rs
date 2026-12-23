@@ -244,9 +244,8 @@ async fn an_artifact_is_read_for_publishing_with_or_without_its_chat() {
     let mut tools = client(&fixture).await;
     fs::write(fixture.folder.path().join("plan.md"), b"# Plan\n").unwrap();
     let kept = tools.call("publish_file", json!({"path": "plan.md"})).await;
-    let id = |text: &str| {
-        nessa_sdk::application::agent_execution::sessions::ArtifactId::parse(text).unwrap()
-    };
+    let id =
+        |text: &str| nessa_agent_ports::agent_execution::sessions::ArtifactId::parse(text).unwrap();
     let artifact = id(kept["structuredContent"]["artifactId"].as_str().unwrap());
     let other = ConversationCaller {
         principal_id: PrincipalId::new("someone-else").unwrap(),

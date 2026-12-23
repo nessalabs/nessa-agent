@@ -1,5 +1,5 @@
 use super::{LocalPrograms, ProgramStart};
-use nessa_sdk::application::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use std::{path::Path, time::Duration};
 use tokio::io::AsyncReadExt;
 

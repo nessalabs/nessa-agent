@@ -54,12 +54,10 @@ pub type PassiveReadAuthorities = (
     Arc<dyn ShareGrants>,
 );
 
-/// The process's one wall timeline, the one every agent's `dueAtMs` is
-/// promised on (`nessa_sdk::infrastructure::clock::process_unix_ms`).
 struct ProcessTimeline;
 impl Clock for ProcessTimeline {
     fn unix_milliseconds(&self) -> u64 {
-        nessa_sdk::infrastructure::clock::process_unix_ms()
+        nessa_agent_ports::clock::process_unix_ms()
     }
 }
 
@@ -259,8 +257,8 @@ pub struct McpRoutes {
     pub authorization: Option<Arc<nessa_mcp_authorization::application::AuthorizationOwner>>,
     pub team: Option<Arc<TeamConnectorOwner>>,
     pub consent_host: Option<Arc<dyn ConsentCallbackHost>>,
-    pub github_app: Option<Arc<crate::github::application::AppRegistrations>>,
-    pub github_tokens: Option<Arc<dyn crate::github::application::GithubInstallationTokens>>,
+    pub github_app: Option<Arc<nessa_github_access::AppRegistrations>>,
+    pub github_tokens: Option<Arc<dyn nessa_github_access::GithubInstallationTokens>>,
 }
 
 /// Pairing devices and peers, native linking, and the web tunnel.
@@ -419,6 +417,11 @@ pub struct ProductDependencies {
     pub agent_probe: Arc<dyn AgentProbe>,
 }
 
+fn name_of(stores: uuid::Uuid) -> nessa_gateway_follows::GatewayName {
+    nessa_gateway_follows::GatewayName::new(stores.simple().to_string())
+        .expect("an id has letters and digits")
+}
+
 impl ProductRouteState {
     /// Begin host cleanup: every authenticated socket closes
     /// `temporary_unavailable` ([`Self::closed`]).
@@ -459,10 +462,7 @@ impl ProductRouteState {
             runs: Runs::default(),
             areas: Arc::new(super::areas::none_set_up()),
             admission: Admission::new(limits),
-            follow_name: Arc::new(
-                nessa_gateway_follows::GatewayName::new(uuid::Uuid::new_v4().simple().to_string())
-                    .expect("a random name has letters and digits"),
-            ),
+            follow_name: Arc::new(name_of(uuid::Uuid::new_v4())),
             closing: Arc::new(tokio::sync::watch::Sender::new(false)),
             drains: Arc::new(tokio::sync::Mutex::new(())),
             gateway: Resource::new(gateway_organization_id, gateway_id),
@@ -825,8 +825,8 @@ impl ProductRouteState {
 
     pub fn with_github_app(
         mut self,
-        registrations: Arc<crate::github::application::AppRegistrations>,
-        tokens: Arc<dyn crate::github::application::GithubInstallationTokens>,
+        registrations: Arc<nessa_github_access::AppRegistrations>,
+        tokens: Arc<dyn nessa_github_access::GithubInstallationTokens>,
     ) -> Self {
         self.mcp.github_app = Some(registrations);
         self.mcp.github_tokens = Some(tokens);
@@ -894,6 +894,11 @@ impl ProductRouteState {
         journal: Arc<dyn nessa_auth::application::session::SessionJournal>,
     ) -> Self {
         self.accounts.sessions = Some(journal);
+        self
+    }
+
+    pub fn with_store_incarnation(mut self, store: nessa_deployment::StoreIncarnation) -> Self {
+        self.follow_name = Arc::new(name_of(uuid::Uuid::from_bytes(*store.as_bytes())));
         self
     }
 

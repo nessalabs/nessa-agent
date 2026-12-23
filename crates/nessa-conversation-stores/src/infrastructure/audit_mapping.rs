@@ -1,18 +1,5 @@
 //! Explicit mapping retains target, transition, cause, actor, and delivery separately.
-use nessa_sdk::application::agent_execution::{
-    executions::{
-        AdmissionAuditCause, AdmissionAuditStage, AttachmentAuditCause, AttachmentAuditStage,
-        ConfigurationControlRequest, ConfigurationControlStage, EffortChangeStage,
-        ExecutionAuditRecord, NativeHooksLaunchCause, QueueOrderCause, SteeringAuditCause,
-        SteeringAuditStage, TurnResumption,
-    },
-    permissions::{
-        ActionContext, ApprovalAttribution, ApprovalBasis, CancellationOrigin,
-        PermissionAnswerDelivery, QuestionRefusalRecord, ReviewDeclineRecord,
-    },
-    providers::{ModelConfiguration, ProviderIdentity},
-};
-use nessa_sdk::domain::agent_execution::{
+use nessa_agent_domain::agent_execution::{
     executions::{
         ExecutionOutcome, InvocationKind, InvocationStage, SchedulingCause, SubmissionMode,
     },
@@ -26,6 +13,19 @@ use nessa_sdk::domain::agent_execution::{
         MAX_OPEN_ASK_COST, MAX_OPEN_QUESTIONS,
     },
     sessions::AttachmentCause,
+};
+use nessa_agent_ports::agent_execution::{
+    executions::{
+        AdmissionAuditCause, AdmissionAuditStage, AttachmentAuditCause, AttachmentAuditStage,
+        ConfigurationControlRequest, ConfigurationControlStage, EffortChangeStage,
+        ExecutionAuditRecord, NativeHooksLaunchCause, QueueOrderCause, SteeringAuditCause,
+        SteeringAuditStage, TurnResumption,
+    },
+    permissions::{
+        ActionContext, ApprovalAttribution, ApprovalBasis, CancellationOrigin,
+        PermissionAnswerDelivery, QuestionRefusalRecord, ReviewDeclineRecord,
+    },
+    providers::{ModelConfiguration, ProviderIdentity},
 };
 use serde_json::{json, Value};
 

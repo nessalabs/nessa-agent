@@ -8,23 +8,21 @@ use super::{
     HeldRangeError, HeldSource, HeldSourceFailure,
 };
 use futures_util::FutureExt;
+use nessa_agent_domain::agent_execution::{
+    executions::ExecutionId,
+    leases::LeaseId,
+    prompts::{LinkedFile, UploadedFileReference},
+};
+use nessa_agent_ports::agent_execution::{
+    agents::AgentError,
+    providers::{InputFileFuture, InputFileResolver, PreparedInputFile, UserFileError},
+    sessions::PublishedFile,
+};
 use nessa_auth::{
     application::ports::Clock,
     domain::{OrganizationId, PrincipalId},
 };
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::{
-    application::agent_execution::{
-        agents::AgentError,
-        providers::{InputFileFuture, InputFileResolver, PreparedInputFile, UserFileError},
-        sessions::PublishedFile,
-    },
-    domain::agent_execution::{
-        executions::ExecutionId,
-        leases::LeaseId,
-        prompts::{LinkedFile, UploadedFileReference},
-    },
-};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -107,7 +105,7 @@ pub struct ConversationInputFiles {
     audit: Arc<dyn ConversationFileLinkAudit>,
     clock: Arc<dyn Clock>,
     organization: OrganizationId,
-    sessions: Arc<dyn nessa_sdk::application::agent_execution::sessions::SessionStorage>,
+    sessions: Arc<dyn nessa_agent_ports::agent_execution::sessions::SessionStorage>,
     conversation: ConversationId,
     lease: LeaseId,
     workspace: String,
@@ -123,7 +121,7 @@ impl ConversationInputFiles {
         audit: Arc<dyn ConversationFileLinkAudit>,
         clock: Arc<dyn Clock>,
         organization: OrganizationId,
-        sessions: Arc<dyn nessa_sdk::application::agent_execution::sessions::SessionStorage>,
+        sessions: Arc<dyn nessa_agent_ports::agent_execution::sessions::SessionStorage>,
         conversation: ConversationId,
         lease: LeaseId,
         workspace: String,

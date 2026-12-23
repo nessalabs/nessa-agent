@@ -13,13 +13,12 @@ use crate::infrastructure::{
     record_scope_from_identity,
 };
 use crate::timer::clock;
-use nessa_local_storage::read_workers::{ReadWorkerError, ReadWorkers};
 #[cfg(feature = "own-tests")]
 #[cfg(test)]
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::session_storage::{
-    NessaRecordSource, RecordStorage, RecordStreamIdentity,
-};
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_local_storage::read_workers::{ReadWorkerError, ReadWorkers};
+use nessa_session_records::RecordStreamIdentity;
+use nessa_session_store::{NessaRecordSource, RecordStorage};
 use nessa_session_view::{
     domain::ConversationId,
     read_scope::{ReadRefusal, ReceiverReadScope},
@@ -358,7 +357,7 @@ mod work_budget {
     use std::sync::Arc;
     use std::time::Duration;
 
-    use nessa_sdk::infrastructure::session_storage::RecordStorage;
+    use nessa_session_store::RecordStorage;
     use nessa_sync::replication::domain::Id;
     use tokio::runtime::Handle;
 

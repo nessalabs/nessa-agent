@@ -3,19 +3,19 @@
 //! a real server's session, measured on a clock that records every wait.
 use super::SessionApps;
 use crate::application::{McpAppFailure, McpApps};
-use nessa_protocol::product_contract::generated::{
-    MCP_APP_CALL_TIMEOUT_MS, MCP_APP_READ_TIMEOUT_MS,
-};
-use nessa_sdk::application::agent_execution::mcp_servers::{
+use nessa_acp::sessions::StdioMcpServer;
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_domain::mcp_apps::UiResourceUri;
+use nessa_agent_ports::agent_execution::mcp_servers::{
     fake::{FakeAnswer, FakeMcpServer, FakeMcpServers},
     McpOpener, McpOwner, McpServerLaunch, McpServerSet,
 };
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::domain::mcp_apps::UiResourceUri;
-use nessa_sdk::infrastructure::{
-    acp::sessions::StdioMcpServer,
-    clock::{manual::ManualClock, Clock, ClockInstant, ClockSleep, RuntimeClock},
-    mcp::McpServers,
+use nessa_agent_ports::clock::{
+    manual::ManualClock, Clock, ClockInstant, ClockSleep, RuntimeClock,
+};
+use nessa_mcp_client::McpServers;
+use nessa_protocol::product_contract::generated::{
+    MCP_APP_CALL_TIMEOUT_MS, MCP_APP_READ_TIMEOUT_MS,
 };
 use serde_json::json;
 use std::{

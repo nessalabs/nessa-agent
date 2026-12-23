@@ -4,12 +4,13 @@ use super::{
     conversation_session, load_conversation, AgentError, AttachmentPhase, ConversationCaller,
     ConversationError, ConversationId, ConversationService, RequestedAgent, RequestedConversation,
 };
-use nessa_sdk::application::agent_execution::commands::{
-    CreationBinding, CreationCoordinator, CreationFailure, CreationFuture,
-    CreationInitializationFailure, CreationReceipt, CreationStage, CreationStorage,
-    CreationStorageError, CreationStorageLease, CreationTarget, CreationTaskFault,
+use nessa_agent_domain::agent_execution::subagents::{SpawnBinding, TaskDigest};
+use nessa_agent_engine::agent_execution::commands::CreationCoordinator;
+use nessa_agent_ports::agent_execution::commands::{
+    CreationBinding, CreationFailure, CreationFuture, CreationInitializationFailure,
+    CreationReceipt, CreationStage, CreationStorage, CreationStorageError, CreationStorageLease,
+    CreationTarget, CreationTaskFault,
 };
-use nessa_sdk::domain::agent_execution::subagents::{SpawnBinding, TaskDigest};
 use nessa_telemetry::Run;
 use nessa_types::agents::AgentId;
 use sha2::{Digest, Sha256};

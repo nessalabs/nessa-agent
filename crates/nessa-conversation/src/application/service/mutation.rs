@@ -7,19 +7,19 @@ use super::{
 };
 use crate::domain::ConversationRefusal;
 use crate::timer::clock;
-use nessa_sdk::application::agent_execution::agents::{
-    AgentError, AttachmentPhase, Declined, QueueRemoval,
-};
-use nessa_sdk::application::agent_execution::commands::{
-    CreationFuture, CreationInitializationFailure, CreationStorage, CreationTaskFault,
-    MutationBinding, MutationCoordinator, MutationFailure, MutationOperation, MutationOutcome,
-    MutationPlan, MutationReceipt, MutationStage, MutationTarget,
-};
-use nessa_sdk::application::agent_execution::executions::AdmissionNotice;
-use nessa_sdk::application::agent_execution::providers::ProviderSessionState;
-use nessa_sdk::domain::agent_execution::executions::{
+use nessa_agent_domain::agent_execution::executions::{
     AgentSource, ExecutionId, Initiation, Initiator, InvocationStage,
 };
+use nessa_agent_engine::agent_execution::agents::{Declined, QueueRemoval};
+use nessa_agent_engine::agent_execution::commands::MutationCoordinator;
+use nessa_agent_ports::agent_execution::agents::{AgentError, AttachmentPhase};
+use nessa_agent_ports::agent_execution::commands::{
+    CreationFuture, CreationInitializationFailure, CreationStorage, CreationTaskFault,
+    MutationBinding, MutationFailure, MutationOperation, MutationOutcome, MutationPlan,
+    MutationReceipt, MutationStage, MutationTarget,
+};
+use nessa_agent_ports::agent_execution::executions::AdmissionNotice;
+use nessa_agent_ports::agent_execution::providers::ProviderSessionState;
 use nessa_session_view::view::is_interaction_key;
 use nessa_telemetry::Run;
 use nessa_types::app_identity::ExtensionAppId;

@@ -2,10 +2,10 @@ use super::*;
 use crate::attachments::ConversationHolds;
 use crate::conversation_test_support::{bind_artifact_store, bind_memory_artifacts};
 use crate::infrastructure::LocalFolderFiles;
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::{ArtifactStore, LinkedArtifact};
 use nessa_attachments::application::AttachmentLimits;
 use nessa_attachments::test_support::Fixture as Attachments;
-use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use sha2::{Digest, Sha256};
 use std::fs;
 
@@ -91,7 +91,7 @@ async fn published_over(bind: impl FnOnce(&ConversationService) -> ArtifactStore
 struct Tools {
     client: McpClient,
     _grants: ConversationGrants,
-    _grant: nessa_sdk::infrastructure::acp::sessions::StandInGrant,
+    _grant: nessa_acp::sessions::StandInGrant,
 }
 
 impl Tools {
@@ -518,8 +518,8 @@ async fn spec_livedoc_017_a_document_keeps_its_type() {
 #[tokio::test]
 async fn spec_livedoc_017_an_agents_answer_after_its_lease() {
     use crate::application::{AgentToolSource, EditArtifactError, PublishFileError, PublishOver};
+    use nessa_agent_domain::agent_execution::leases::LeaseId;
     use nessa_docs_core::edits::TextEdit;
-    use nessa_sdk::domain::agent_execution::leases::LeaseId;
     let fixture = published().await;
     let service = &fixture.service;
     let release = hold_turn(service, &fixture.provider, &fixture.source, "turn").await;
@@ -1154,7 +1154,7 @@ async fn an_agent_lists_the_chats_artifacts_newest_first_with_their_open_threads
 #[tokio::test]
 async fn an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts() {
     use crate::application::SubmittedArtifact;
-    use nessa_sdk::domain::agent_execution::prompts::ArtifactShown;
+    use nessa_agent_domain::agent_execution::prompts::ArtifactShown;
     let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;

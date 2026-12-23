@@ -4,11 +4,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::task::{Context, Wake, Waker};
 
-use nessa_sdk::application::agent_execution::permissions::{
-    ActionContext, ReviewNotice, ReviewNotices,
-};
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
-use nessa_sdk::domain::agent_execution::permissions::PermissionId;
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::agent_execution::permissions::PermissionId;
+use nessa_agent_ports::agent_execution::permissions::{ActionContext, ReviewNotice, ReviewNotices};
 
 use super::{
     PermissionRuleCatalog, ReviewBoard, RuleCatalogError, RuleChange, RulePrincipal,

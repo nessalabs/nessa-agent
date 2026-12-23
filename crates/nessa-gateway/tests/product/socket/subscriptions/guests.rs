@@ -194,7 +194,7 @@ async fn linked() -> Linked {
         |metadata| metadata.clone(),
         |storage| {
             storage.clone()
-                as Arc<dyn nessa_sdk::application::agent_execution::commands::CreationStorage>
+                as Arc<dyn nessa_agent_ports::agent_execution::commands::CreationStorage>
         },
         move |private| {
             let channels = private.join("channels.sqlite3");

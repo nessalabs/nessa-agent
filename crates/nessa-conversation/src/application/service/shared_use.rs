@@ -28,18 +28,18 @@ use super::{
 use crate::application::{AccessAction, DriveAuthority, DriveToolAuditRecord, RequestShape};
 use crate::domain::{Conversation, ConversationRefusal};
 use crate::timer::clock;
+use nessa_agent_domain::agent_execution::executions::{
+    ExecutionId, Initiation, Initiator, InvocationStage, SharedInitiator,
+};
+use nessa_agent_ports::agent_execution::agents::AttachmentPhase;
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::providers::ApprovalMode as ProviderApprovalMode;
+use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
 use nessa_auth::application::credential_admin::AuthRevisionSource;
 use nessa_auth::application::ports::RegistryFence;
 use nessa_auth::application::resource_shares::{ShareRows, SharedKind, SharedResource};
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::agents::AttachmentPhase;
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::application::agent_execution::providers::ApprovalMode as ProviderApprovalMode;
-use nessa_sdk::application::agent_execution::sessions::NoteDelivery;
-use nessa_sdk::domain::agent_execution::executions::{
-    ExecutionId, Initiation, Initiator, InvocationStage, SharedInitiator,
-};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 

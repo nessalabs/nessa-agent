@@ -2007,6 +2007,8 @@ export interface ConversationMessage {
   resumeAttempt?: number
   /** True when this turn ended and the gateway's retry loop will send it again by itself: its history still owes the work, its chain has a try left, and the loop has not left it to the next opening. Absent otherwise. */
   retryOwed?: boolean
+  /** True when the host stopped this turn before the agent was given its words, no earlier try of its chain gave them either, and a newer message or a usage limit left it behind, so nothing will send it. Never with retryOwed, or when it was stopped or declined while it was still owed. Absent otherwise. */
+  notSent?: boolean
   /** When the gateway's next failure retry for this conversation is due, in Unix milliseconds, on the message whose retry is owed. Absent when no retry is scheduled, as after a restart until the gateway reopens the conversation. */
   retryAtMs?: number
   /** Images the user sent with this turn, in attachment order. */

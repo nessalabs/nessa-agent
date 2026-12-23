@@ -1,5 +1,6 @@
-use crate::github::application::{GithubConnections, GithubReadError, GithubReadFailure};
-use crate::github::domain::{parse_rfc3339, CommitSha, GithubReadKind, GithubRepository};
+use nessa_github::application::GithubReadFailure;
+use nessa_github::domain::{parse_rfc3339, CommitSha, GithubReadKind, GithubRepository};
+use nessa_github_access::{GithubConnections, GithubReadError};
 use nessa_issues::application::{LinkedWorkSource, SignInMark, SourceError, SourceFuture};
 use nessa_issues::domain::{
     check_state, review_of, Check, CheckSummary, GithubIssueRef, LinkedIssue, LinkedWork,

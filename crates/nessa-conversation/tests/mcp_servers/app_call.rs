@@ -5,8 +5,8 @@ use super::{
     admit_listed_call, known_app, listed_tool, AppCallAdmission, AppFacts, AppRefusal,
     MAX_APP_ARGUMENTS_BYTES,
 };
-use nessa_sdk::domain::agent_execution::tools::McpTool;
-use nessa_sdk::domain::mcp_apps::{ListedTool, ToolHints, ToolUi, UiResourceUri, UiVisibility};
+use nessa_agent_domain::agent_execution::tools::McpTool;
+use nessa_agent_domain::mcp_apps::{ListedTool, ToolHints, ToolUi, UiResourceUri, UiVisibility};
 
 fn app(server: &str) -> AppFacts {
     AppFacts {

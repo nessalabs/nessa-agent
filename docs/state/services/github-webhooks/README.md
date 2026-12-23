@@ -26,7 +26,7 @@ sources:
   - crates/nessa-keychain/src/keychain.rs
   - crates/nessa-keychain/src/macos.rs
   - crates/nessa-keychain/src/linux.rs
-  - crates/nessa-gateway/src/github/infrastructure/token_vault.rs
+  - crates/nessa-gateway-work/src/github/token_vault.rs
   - crates/nessa-gateway/src/github_relay/infrastructure/vault.rs
   - crates/nessa-gateway/src/github_relay/application/ports.rs
   - crates/nessa-gateway/src/github_relay/application/catch_up.rs
@@ -37,7 +37,7 @@ sources:
   - crates/nessa-gateway/src/github_relay/infrastructure/credentials.rs
   - crates/nessa-gateway/src/product/github.rs
   - crates/nessa-gateway/tests/product/socket/vault.rs
-  - crates/nessa-gateway/src/github/application/connections.rs
+  - crates/nessa-github-access/src/connections.rs
   - src/desktop/settings/ui/github-row.tsx
   - src/desktop/settings/ui/github-live-help.tsx
   - crates/nessa-gateway/src/github_relay/application/catch_up.rs
