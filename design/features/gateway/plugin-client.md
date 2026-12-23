@@ -40,10 +40,17 @@ Sources:
   moves ([the plan](../client/groups.md#plan)), so no plugin is written for it.
 - A closed app session is a lost connection to `nessa.calls`, not a refusal. So a
   read, or a change the gateway remembers by its request ID, is asked again by
-  the rules of every call ([calls](../client/calls.md)), and the window opens the next
-  session for it. The app signs in as one principal however often its session is
-  replaced, so the repeat comes from the same caller. To `nessa.client`,
-  which repeats nothing, it stays the refusal `app_session_closed`.
+  the rules of every call ([calls](../client/calls.md)). To `nessa.client`, which
+  repeats nothing, it stays the refusal `app_session_closed`.
+- While the plugin's session reconnects, the window keeps the page's calls, within
+  the same bounds as while it opens, and sends them once it is back. So a repeat
+  waits in the window, and the page needs no timer. Only the window sees that
+  session, so it alone knows when to send.
+- After a dropped connection the session comes back with the same credential, and a
+  remembered change is recognized. When the session was replaced there is a new
+  credential. A plugin keeps its principal, so a comment is still recognized, but
+  a sent message is remembered for one credential: its repeat is refused as a
+  conflict if the first arrived. The call then says `unknown`, and nothing is done twice.
 - Two windows with one plugin close each other's sessions, so a repeat in one can end a
   call that is out in the other. No call is asked more than three times, so it stops.
 - A request says how long it may take (`atLeastMs`), as it does over a socket.
@@ -111,8 +118,10 @@ Sources:
   `nessa.calls` was answered, the page asks again for a read or a remembered
   change, with the same request ID and at most three times in all. Any other
   change fails as lost, and may have happened. A call the window never sent on
-  fails at once as not connected.
-  Required scenarios: lost-read-asked-again, remembered-keeps-its-id, other-change-asked-once, never-sent-fails-at-once, asks-end, closed-session-in-a-window
+  fails at once as not connected. While the session reconnects, the window keeps
+  the page's calls and sends them once it is back; if it does not come back,
+  they were never sent.
+  Required scenarios: held-while-reconnecting, lost-read-asked-again, remembered-keeps-its-id, other-change-asked-once, never-sent-fails-at-once, asks-end, closed-session-in-a-window
 
 ## Order
 
@@ -133,7 +142,9 @@ Sources:
   `src/desktop/installed-apps/model/frame-bridge.test.ts`,
   `src/session/adapters/client/dev-session.test.ts`, and
   `verification/eval/desktop/stories/app-page-calls.ts`.
-- PAGECLIENT-009: `packages/nessa-client/src/entrances/page-client.test.ts` and
+- PAGECLIENT-009: `packages/nessa-client/src/entrances/page-client.test.ts`,
+  `src/desktop/installed-apps/adapters/frame-bridge-driver.test.ts`, the exhaustive
+  checks in `src/desktop/installed-apps/model/`, and
   `verification/eval/desktop/stories/app-page-session-closed.ts`.
 - PAGECLIENT-001: `src/desktop/widgets/app/sandbox/page-client.test.ts` (the script
   as the window ships it, run in a page) and

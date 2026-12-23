@@ -77,6 +77,7 @@ function events(world: World): readonly BridgeEvent[] {
       params: large,
     },
     { type: "sessionOpened" },
+    { type: "sessionDropped" },
     { type: "sessionRefused", ended: false },
     { type: "sessionRefused", ended: true },
     { type: "sessionClosed", ended: false },
@@ -214,6 +215,11 @@ const invariants = [
       (world.bridge.waiting.length === 0 && world.bridge.sent.length === 0),
   },
   {
+    name: "SentOnlyOverAnOpenSession",
+    check: (world: World) =>
+      world.bridge.session === "open" || world.bridge.sent.length === 0,
+  },
+  {
     name: "OutstandingCallsStayWithinTheirBounds",
     check: (world: World) => {
       const held = [...world.bridge.waiting, ...world.bridge.sent]
@@ -347,6 +353,14 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015, APPPANE-005)", () =>
       (state, event) =>
         event.type === "sessionClosed" && state.session === "open"
           ? [{ ...state, session: "none" }, []]
+          : bridgeStep(state, event),
+    ],
+    [
+      "a call that was out when the session dropped can be answered twice",
+      "SentOnlyOverAnOpenSession",
+      (state, event) =>
+        event.type === "sessionDropped" && state.session === "open"
+          ? [{ ...state, session: "opening" }, bridgeStep(state, event)[1]]
           : bridgeStep(state, event),
     ],
     ...(["no", "unknown"] as const).map((applied): [string, string, Step] => [

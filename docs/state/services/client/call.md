@@ -72,7 +72,7 @@ stateDiagram-v2
 
 `domain/model/call.ts` decides, and `application/calls.ts` carries it out: it sends, listens, keeps the time limit and gives everything back when the call ends. It is the only file that sends a request again. It looks at the managed connection through the `Connection` port, and a wire session does the sending and matches answers to sends.
 
-A plugin's page has the same calls over its own `Connection`, `application/page-session.ts`, which hands each send to the window. It is connected until it closes for good, so a page never waits. When the plugin's session with the gateway closed, the window answers `app_session_closed`, and `application/page-link.ts` tells the call that its connection was lost, or that nothing was sent if the window says so. A repeat goes out at once, and the window opens the next session for it. While the window itself reconnects it answers `unavailable`, which is a refusal and says whether the call may have been done.
+A plugin's page has the same calls over its own `Connection`, `application/page-session.ts`, which hands each send to the window. It is connected until it closes for good, so a page never waits. When the plugin's session with the gateway dropped or closed, the window answers `app_session_closed`, and `application/page-link.ts` tells the call that its connection was lost, or that nothing was sent if the window says so. A repeat goes to the window at once. The window keeps it until the session is back, or opens the next one for it.
 
 Around the model:
 

@@ -160,8 +160,10 @@ trust tag, and the app then shows under Installed.
   A session opens only for a call, never on mount, so two windows mounting the
   same app (a second desktop window, or a phone once it mounts apps)
   can supersede each other only call by call: the superseded window's owed
-  calls are answered `app_session_closed` and its next call issues again,
-  never a loop. A session whose client closes before the window hears its
+  calls are answered `app_session_closed` and its next call issues again. A page's
+  client asks again by itself where that is safe, three times at most
+  ([PAGECLIENT-009](plugin-client.md)), so it never loops. A session that only lost its
+  connection is kept: its calls wait until it is back. A session whose client closes before the window hears its
   close (a credential superseded while it connects) ends its opening: the
   frames waiting on it are answered `app_session_closed` and the next call
   issues again (`NeverOpenOnAClosedClient`). A dynamic app is never mounted (`dynamic_standalone_only`),
