@@ -81,7 +81,7 @@ describe("nessaCloudGateway and presentation mappings", () => {
         false,
         fallback,
       ),
-    ).toBe("Finish signing in in your browser.")
+    ).toBe("Finish in your browser.")
     expect(
       nessaCloudDetail(
         {

@@ -112,7 +112,7 @@ describe("NessaCloudRow and native sign-in modal", () => {
     expect(document.querySelector('[data-nessa-cloud="waiting"]')?.textContent).toContain(
       "Finish signing in",
     )
-    expect(rowText()).toContain("Finish signing in in your browser.")
+    expect(rowText()).toContain("Finish in your browser.")
 
     await act(async () => {
       findButton('[data-nessa-cloud="reopen"]')?.click()

@@ -4,7 +4,6 @@ use std::{sync::Arc, time::Duration};
 use nessa_account_key::application::{Holding, SignedIn};
 use nessa_auth::application::{pairing::VerifiedIntroduction, ports::PortFuture};
 use nessa_auth::domain::pairing::{DeviceKey, IntroductionRefusal};
-use nessa_cloud_client::{CallError, CallProblem};
 use nessa_cloud_contract::{DeviceKind as ListedKind, DeviceList};
 use nessa_cloud_sealing::{from_text_32, introduction_statement, signed_by, IntroductionStatement};
 use nessa_device_pairing::application::{
@@ -70,10 +69,7 @@ impl CloudIntroductionVerifier {
             sleep(LIST_RESTS_FOR).await;
             drop(one_read);
         });
-        read.map_err(|error: CallError| match error.problem() {
-            CallProblem::SignInRequired => IntroductionRefusal::NotThisAccount,
-            _ => IntroductionRefusal::Unavailable,
-        })
+        read.map_err(|_| IntroductionRefusal::Unavailable)
     }
 
     async fn check_token(

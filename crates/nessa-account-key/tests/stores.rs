@@ -276,7 +276,6 @@ fn everything_kept() -> Kept {
             doubts: 4,
         }),
         doubts: 5,
-        ..Kept::default()
     }
 }
 

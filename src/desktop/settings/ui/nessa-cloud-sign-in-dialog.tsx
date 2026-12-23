@@ -52,7 +52,7 @@ export function NessaCloudSignInDialog({
             <p className="nessa-cloud-waiting-title">
               {waiting.url === undefined
                 ? nessaCloudSignInElsewhere
-                : "Finish signing in in your browser"}
+                : "Finish in your browser"}
             </p>
             <p className="nessa-cloud-waiting-copy">
               {waiting.url === undefined

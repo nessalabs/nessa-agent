@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::sync::{
-    atomic::{AtomicBool, AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     Arc, Mutex as StdMutex,
 };
 
@@ -78,7 +78,7 @@ pub struct Kept {
     pub entries: StdMutex<HashMap<u64, KeptSignIns>>,
     pub fails_to_save: StdMutex<Option<StoreError>>,
     pub saves_and_says_no: AtomicBool,
-    pub stops_at_load: AtomicBool,
+    pub stops_at_load: AtomicUsize,
     pub reached: Notify,
     pub goes_on: Notify,
 }
@@ -103,7 +103,10 @@ impl Kept {
 #[async_trait]
 impl CloudSignInStore for Kept {
     async fn load(&self, generation: u64) -> Result<KeptSignIns, StoreError> {
-        if self.stops_at_load.swap(false, Ordering::SeqCst) {
+        let load = self.stops_at_load.load(Ordering::SeqCst);
+        self.stops_at_load
+            .store(load.saturating_sub(1), Ordering::SeqCst);
+        if load == 1 {
             self.reached.notify_one();
             self.goes_on.notified().await;
         }

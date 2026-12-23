@@ -289,25 +289,25 @@ async fn is_let_to_run() {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Interrupted {
-    ByTheOwner,
-    ByTheRecords,
-    ByTheStore,
-    ByTheLock,
+    Cancelled,
+    Unrecorded,
+    Unsaved,
+    Locked,
 }
 
 #[tokio::test(start_paused = true)]
 async fn spec_ncloud_006_signing_in_again_never_leaves_nobody() {
-    use Interrupted::{ByTheLock, ByTheOwner, ByTheRecords, ByTheStore};
-    for how in [ByTheOwner, ByTheRecords, ByTheStore, ByTheLock] {
+    use Interrupted::{Cancelled, Locked, Unrecorded, Unsaved};
+    for how in [Cancelled, Unrecorded, Unsaved, Locked] {
         let seat = Arc::new(Seat::of("maya").await);
         let earlier = seat.token().unwrap();
         let held = seat.held().holds().await.unwrap().unwrap();
         let page = seat.asks("owner").await;
         match how {
-            ByTheOwner => seat.service.next([Fault::None, Fault::Hangs]),
-            ByTheLock => seat.kept.stops_at_load.store(true, Ordering::SeqCst),
-            ByTheRecords => seat.audit.fail_connected.store(true, Ordering::SeqCst),
-            ByTheStore => seat.kept.saves_no_more(StoreError::Unavailable),
+            Cancelled => seat.service.next([Fault::None, Fault::Hangs]),
+            Locked => seat.kept.stops_at_load.store(2, Ordering::SeqCst),
+            Unrecorded => seat.audit.fail_connected.store(true, Ordering::SeqCst),
+            Unsaved => seat.kept.saves_no_more(StoreError::Unavailable),
         }
         let answer = seat.answer("maya", &page);
         let finishing = tokio::spawn({
@@ -315,7 +315,7 @@ async fn spec_ncloud_006_signing_in_again_never_leaves_nobody() {
             async move { seat.callbacks.hears(answer).await }
         });
         is_let_to_run().await;
-        if how == ByTheLock {
+        if how == Locked {
             seat.kept.reached.notified().await;
             seat.access.locks();
             seat.kept.saves_no_more(StoreError::Locked);
@@ -323,7 +323,7 @@ async fn spec_ncloud_006_signing_in_again_never_leaves_nobody() {
             tokio::time::sleep(Duration::from_secs(30)).await;
             seat.access.unlocks(GENERATION);
         }
-        if how == ByTheOwner {
+        if how == Cancelled {
             let by = caller("owner");
             seat.connections.cancel_sign_in(by).await.unwrap();
         }
@@ -333,6 +333,13 @@ async fn spec_ncloud_006_signing_in_again_never_leaves_nobody() {
         let works = seat.works_with().await.expect("maya can go on");
         assert_ne!(works.sign_in(), earlier.sign_in(), "{how:?}");
         *seat.kept.fails_to_save.lock().unwrap() = None;
+        seat.signed_in.changes();
+        seat.works_with().await.expect("maya can still go on");
+        assert_eq!(
+            seat.token(),
+            Some(works),
+            "{how:?}: saved with the next look"
+        );
         tokio::time::sleep(Duration::from_secs(11 * 60)).await;
         seat.connections.ends_what_is_left().await;
         assert_eq!(seat.kept.now().to_end(), [], "{how:?}");
@@ -387,6 +394,24 @@ async fn spec_ncloud_006_a_locked_vault_spends_no_code() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn spec_ncloud_006_a_vault_that_locks_during_the_last_look_spends_no_code() {
+    let seat = Arc::new(Seat::of("maya").await);
+    let page = seat.asks("owner").await;
+    let sent = seat.service.sent().len();
+    seat.kept.stops_at_load.store(1, Ordering::SeqCst);
+    let answer = seat.answer("maya", &page);
+    let finishing = tokio::spawn({
+        let seat = seat.clone();
+        async move { seat.callbacks.hears(answer).await }
+    });
+    seat.kept.reached.notified().await;
+    seat.access.locks();
+    seat.kept.goes_on.notify_one();
+    assert_eq!(finishing.await.unwrap(), Some(CloudCallbackPage::Failed));
+    assert_eq!(seat.service.sent().len(), sent);
+}
+
+#[tokio::test(start_paused = true)]
 async fn spec_ncloud_006_a_save_that_says_no_is_looked_at_again() {
     let seat = Seat::of("maya").await;
     seat.kept.saves_and_says_no.store(true, Ordering::SeqCst);
@@ -406,7 +431,7 @@ async fn spec_ncloud_006_a_stopped_renewal_never_brings_a_sign_in_back() {
         access: seat.access.clone(),
         connections: seat.connections.clone(),
     };
-    seat.kept.stops_at_load.store(true, Ordering::SeqCst);
+    seat.kept.stops_at_load.store(1, Ordering::SeqCst);
     let renews = sign_ins.keeps(GENERATION, &token);
     let stopped = tokio::time::timeout(Duration::from_secs(1), renews).await;
     assert!(stopped.is_err());

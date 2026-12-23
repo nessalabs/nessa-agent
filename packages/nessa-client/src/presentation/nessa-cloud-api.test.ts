@@ -10,28 +10,24 @@ const readStatus = (answer: unknown) =>
   createNessaCloudApi({ request: async () => answer }).status()
 
 describe("Nessa Cloud account API", () => {
-  it("dispatches status, signIn with optional provider, cancelSignIn, and disconnect", async () => {
+  it("dispatches status, signIn, cancelSignIn, and disconnect", async () => {
     const connected = {
       state: "connected",
       account: {
-        userId: "user_1",
-        username: "nessa",
+        account: "account_1",
+        name: "Nessa",
         email: "nessa@nessalabs.ai",
-        tier: "pro",
-        expiresAt: 1_800_000_000,
       },
     }
     const request = vi.fn(async () => connected)
     const api = createNessaCloudApi({ request })
     await api.status()
     await api.signIn()
-    await api.signIn({ provider: "google" })
     await api.cancelSignIn()
     await api.disconnect()
     expect(request.mock.calls).toEqual([
       ["nessaCloud.status", {}],
       ["nessaCloud.signIn", {}],
-      ["nessaCloud.signIn", { provider: "google" }],
       ["nessaCloud.cancelSignIn", {}],
       ["nessaCloud.disconnect", {}],
     ])
@@ -43,12 +39,12 @@ describe("Nessa Cloud account API", () => {
       { state: "connected" },
       {
         state: "disconnected",
-        account: { userId: "u1", tier: "free", expiresAt: 1_800_000_000 },
+        account: { account: "account_1" },
       },
       {
         state: "connected",
         hooksAdmissionToken: "secret.sig",
-        account: { userId: "u1", tier: "free", expiresAt: 1_800_000_000 },
+        account: { account: "account_1" },
       },
       {
         state: "disconnected",
@@ -58,7 +54,7 @@ describe("Nessa Cloud account API", () => {
         state: "disconnected",
         signIn: {
           state: "waiting",
-          url: "https://cloud.nessalabs.ai/desktop/enroll",
+          url: "https://cloud.nessalabs.ai/device",
           cause: "denied",
         },
       },
@@ -66,7 +62,7 @@ describe("Nessa Cloud account API", () => {
         state: "disconnected",
         signIn: {
           state: "waiting",
-          url: "https://cloud.nessalabs.ai/desktop/enroll",
+          url: "https://cloud.nessalabs.ai/device",
           runId: "7K2MQ4RT9XWB",
         },
       },
@@ -74,7 +70,7 @@ describe("Nessa Cloud account API", () => {
         state: "locked",
         signIn: {
           state: "waiting",
-          url: "https://cloud.nessalabs.ai/desktop/enroll",
+          url: "https://cloud.nessalabs.ai/device",
         },
       },
     ]) {
@@ -86,16 +82,14 @@ describe("Nessa Cloud account API", () => {
         state: "disconnected",
         signIn: {
           state: "waiting",
-          url: "https://cloud.nessalabs.ai/desktop/enroll?state=abc",
-          provider: "apple",
+          url: "https://cloud.nessalabs.ai/device?state=abc",
         },
       }),
     ).toEqual({
       state: "disconnected",
       signIn: {
         state: "waiting",
-        url: "https://cloud.nessalabs.ai/desktop/enroll?state=abc",
-        provider: "apple",
+        url: "https://cloud.nessalabs.ai/device?state=abc",
       },
     })
   })
@@ -113,7 +107,7 @@ describe("Nessa Cloud account API", () => {
         })
       },
     })
-    const caught = await api.signIn({ provider: "github" }).catch((err: unknown) => err)
+    const caught = await api.signIn().catch((err: unknown) => err)
     expect(caught).toBeInstanceOf(NessaCloudAccountError)
     expect(String(caught)).not.toContain("sensitive")
     expect(caught).toMatchObject({ refusal: "vault_locked" })
@@ -123,11 +117,12 @@ describe("Nessa Cloud account API", () => {
     const amount = { used: 1, limit: 2 }
     const usage = {
       account: "u1",
+      needsUsername: false,
       tier: "free",
       publishing: "allowed",
       pages: amount,
       liveSeconds: amount,
-      copiedBytes: { used: 1 },
+      storedBytes: { used: 1 },
       publishesToday: amount,
       liveBytes: 1,
       pageBytes: 1,

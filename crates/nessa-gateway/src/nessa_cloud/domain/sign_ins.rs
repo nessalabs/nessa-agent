@@ -53,7 +53,7 @@ impl KeptSignIns {
             return self;
         }
         if !self.is_of(token.account()) {
-            return self.is_to_end(token);
+            return self.lists_to_end(token);
         }
         if let Some(current) = self.current.as_mut() {
             current.token = token;
@@ -82,12 +82,12 @@ impl KeptSignIns {
     #[must_use]
     pub fn signs_out(mut self) -> Self {
         match self.current.take() {
-            Some(old) => self.is_to_end(old.token),
+            Some(old) => self.lists_to_end(old.token),
             None => self,
         }
     }
 
-    fn is_to_end(mut self, token: DeviceToken) -> Self {
+    fn lists_to_end(mut self, token: DeviceToken) -> Self {
         self.to_end.retain(|one| one.sign_in() != token.sign_in());
         self.to_end.push(token);
         self

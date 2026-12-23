@@ -190,6 +190,9 @@ impl NessaCloudConnections {
         if self.access.generation() != Some(generation) {
             return Err(CloudError::VaultLocked);
         }
+        if self.records.writes_the_news(generation).await.is_err() {
+            tracing::warn!("news about a sign-in to Nessa Cloud is still to be saved");
+        }
         let kept = self.records.read(generation).await;
         let Some(current) = kept.map_err(map_store_error)?.current().cloned() else {
             return Ok(None);
@@ -833,6 +836,7 @@ impl Attempt {
             }
         };
         let spent = self.one_code.lock().await;
+        let in_use = self.records.read(self.generation).await;
         if !self.is_wanted() || self.access.generation() != Some(self.generation) {
             drop(spent);
             self.stops(ConnectEnd::VaultLocked, CloudEndCause::VaultLocked)
@@ -844,7 +848,9 @@ impl Attempt {
             Ok(finished) => finished.token,
             Err(problem) => {
                 if problem.applied() == Applied::Unknown {
-                    self.may_have_replaced_the_one_in_use().await;
+                    if let Some(earlier) = in_use.as_ref().ok().and_then(KeptSignIns::current) {
+                        self.hands.maybe_replaced(earlier.token.sign_in());
+                    }
                 }
                 drop(spent);
                 let (end, cause) = why_unfinished(&problem);
@@ -899,13 +905,6 @@ impl Attempt {
     async fn is_locked_out(&self) -> Result<(), Unsettled> {
         self.fails(ConnectEnd::VaultLocked, CloudEndCause::VaultLocked)
             .await
-    }
-
-    async fn may_have_replaced_the_one_in_use(&self) {
-        let kept = self.records.read(self.generation).await;
-        if let Some(current) = kept.as_ref().ok().and_then(KeptSignIns::current) {
-            self.hands.maybe_replaced(current.token.sign_in());
-        }
     }
 
     async fn writes_down(&self, token: &DeviceToken) {

@@ -60,7 +60,7 @@ impl Known {
             ASKS_AGAIN_AFTER
         };
         let needs_username = self.record.as_ref().is_some_and(|it| it.needs_username);
-        !needs_username && self.asked.elapsed() < stays
+        !needs_username && now() - self.asked < stays
     }
 }
 

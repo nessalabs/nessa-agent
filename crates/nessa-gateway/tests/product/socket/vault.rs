@@ -1301,7 +1301,7 @@ async fn nessa_cloud_routes_enforce_cedar_params_and_queued_unlock_generation() 
     .unwrap();
     assert!(cancel_reply["payload"]["signIn"].is_null());
 
-    seat.kept.stops_at_load.store(true, Ordering::SeqCst);
+    seat.kept.stops_at_load.store(1, Ordering::SeqCst);
     let state_for_status = state.clone();
     let session_for_status = admin_session.clone();
     let status_task = tokio::spawn(async move {

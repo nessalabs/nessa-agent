@@ -200,11 +200,6 @@ async fn spec_ndev_066_a_phone_that_is_not_on_the_list_is_refused() {
             Err(IntroductionRefusal::NotThisAccount)
         );
     }
-    let signed_out = Arc::new(Devices::unread(CallProblem::SignInRequired));
-    assert_eq!(
-        verify(&signed_out, &introduction(0x17, |_| {})).await,
-        Err(IntroductionRefusal::NotThisAccount)
-    );
 }
 
 #[tokio::test]
@@ -250,6 +245,7 @@ async fn spec_ndev_066_a_list_that_cannot_be_read_is_unavailable() {
     for devices in [
         Devices::unread(CallProblem::Unavailable),
         Devices::unread(CallProblem::SignInEnded),
+        Devices::unread(CallProblem::SignInRequired),
         Devices {
             never_answers: true,
             ..Devices::listing(vec![row()])
@@ -291,7 +287,7 @@ async fn spec_ndev_065_strangers_cannot_cause_many_reads() {
         assert_eq!(asks(known).await, Err(IntroductionRefusal::Invalid));
     }
     assert_eq!(*devices.reads.lock().unwrap(), 4);
-    assert!(began.elapsed() >= std::time::Duration::from_secs(6));
+    assert!((nessa_timer::clock::now() - began) >= std::time::Duration::from_secs(6));
 
     let nobody = Seat::new();
     let verifier =

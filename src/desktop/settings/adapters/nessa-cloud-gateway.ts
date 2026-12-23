@@ -113,7 +113,7 @@ export function nessaCloudDetail(
   }
   if (status.signIn?.state === "waiting") {
     if (status.signIn.url === undefined) return `${nessaCloudSignInElsewhere}.`
-    return "Finish signing in in your browser."
+    return "Finish in your browser."
   }
   if (status.state === "connected" && status.account) {
     const account = `Connected as ${accountLabel(status.account)}`
