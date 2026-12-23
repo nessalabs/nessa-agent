@@ -44,11 +44,9 @@ mod tests {
         Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, PersonId,
     };
     use nessa_docs_core::edits::Splice;
-    use nessa_sdk::application::agent_execution::permissions::ActionContext;
-    use nessa_sdk::application::agent_execution::sessions::{
-        ArtifactId, ArtifactName, ArtifactSource,
-    };
-    use nessa_sdk::domain::common::value_objects::MediaType;
+    use nessa_sdk::permissions::ActionContext;
+    use nessa_sdk::sessions::{ArtifactId, ArtifactName, ArtifactSource};
+    use nessa_sdk::values::MediaType;
     use std::{path::Path, time::Duration};
 
     async fn gateway(at: &Path) -> (Leader, ArtifactStore, Arc<LiveDocs>) {

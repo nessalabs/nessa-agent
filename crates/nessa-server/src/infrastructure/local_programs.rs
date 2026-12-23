@@ -1,6 +1,6 @@
 use nessa_gateway::core::local_programs::{LocalPrograms, ProgramStart};
-use nessa_sdk::application::agent_execution::{agents::AgentError, providers::HarnessProcess};
-use nessa_sdk::infrastructure::harness_process::SupervisedHarness;
+use nessa_sdk::harness_process::SupervisedHarness;
+use nessa_sdk::{agents::AgentError, providers::HarnessProcess};
 
 pub(crate) struct SupervisedPrograms;
 

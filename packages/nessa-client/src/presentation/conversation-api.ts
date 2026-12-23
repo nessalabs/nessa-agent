@@ -14,7 +14,7 @@ import {
   NessaConversationControlError,
 } from "../application/conversation-mutation-error.js"
 import type { RequestDeadline, RpcRequester } from "../ports/session-port.js"
-import { conversationWorkspaceTimeoutMs } from "../domain/agent-budgets.js"
+import { ordinaryWaitMs } from "../domain/method-waits.js"
 import { bounds, ProductMethod } from "../generated/product.js"
 import type {
   ConversationArtifactReference,
@@ -1225,9 +1225,7 @@ export function createConversationApi(
           }),
         true,
         false,
-        options.waitsOnWorkspace === true
-          ? { atLeastMs: conversationWorkspaceTimeoutMs }
-          : undefined,
+        options.waitsOnWorkspace === true ? undefined : { atLeastMs: ordinaryWaitMs },
       )
     },
     message: (id, text, delivery, options = {}) => {

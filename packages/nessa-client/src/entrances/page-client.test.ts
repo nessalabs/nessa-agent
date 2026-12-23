@@ -6,7 +6,7 @@ import { PageSession } from "../application/page-session.js"
 import { internalMethods, type pluginGroups } from "../generated/product-groups.js"
 import type { ProductMethods } from "../generated/product-methods.js"
 import { lastingConnectionContract } from "../ports/testing/connection-contract.js"
-import { conversationWorkspaceTimeoutMs } from "../domain/agent-budgets.js"
+import { conversationWorkspaceTimeoutMs } from "../domain/method-waits.js"
 import { Refusal } from "../application/call-errors.js"
 import { openNessaPage } from "./page-client.js"
 

@@ -13,7 +13,7 @@ use nessa_gateway::agents::application::{
     RuntimePins, VerifiedVersion,
 };
 use nessa_gateway::agents::infrastructure::LocalRuntimeProbe;
-use nessa_sdk::application::agent_execution::providers::{
+use nessa_sdk::providers::{
     ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseError, ExecutableUseGuard,
     ExecutableUseSnapshot, ReportedVersion, VersionFit,
 };
