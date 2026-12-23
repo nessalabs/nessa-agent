@@ -6,10 +6,6 @@ use std::time::Duration;
 
 use super::methods;
 use crate::product_contract::generated::SessionCloseReason;
-use nessa_auth::application::dto::{
-    CredentialGrantDto, CredentialMetadataDto, MembershipInputDto, PrincipalInputDto,
-};
-use nessa_auth::domain::pairing::{ConsentIntentId, DeviceKey, InvitationId};
 use nessa_product_values::{Method, ProductLane, TimeLimit};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -648,19 +644,62 @@ pub struct ProductSessionReady {
     #[serde(deserialize_with = "Option::deserialize")]
     pub expires_at: Option<u64>,
     pub complete: bool,
-    pub grants: Vec<CredentialGrantDto>,
+    pub grants: Vec<ProductGrant>,
     pub methods: Vec<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProductPrincipal {
+    pub id: String,
+    pub kind: PrincipalKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<PersonName>,
 }
 pub type PersonName = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProductMembership {
+    pub id: String,
+    pub principal_id: String,
+    pub organization_id: String,
+    pub role: MembershipRole,
+    pub state: MembershipState,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProductResource {
+    pub organization_id: String,
+    pub id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProductGrant {
+    pub action: String,
+    pub resource: ProductResource,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProductCredentialMetadata {
+    pub id: String,
+    pub principal_id: String,
+    pub organization_id: String,
+    pub audience_id: String,
+    pub issued_at: u64,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub expires_at: Option<u64>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub revoked_at: Option<u64>,
+    pub grants: Vec<ProductGrant>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CredentialIssueParams {
     pub request_id: String,
-    pub principal: PrincipalInputDto,
-    pub membership: MembershipInputDto,
+    pub principal: ProductPrincipal,
+    pub membership: ProductMembership,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<u64>,
-    pub grants: Vec<CredentialGrantDto>,
+    pub grants: Vec<ProductGrant>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -682,19 +721,19 @@ pub struct CredentialIssueWindowParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssuedCredentialResult {
-    pub credential: CredentialMetadataDto,
+    pub credential: ProductCredentialMetadata,
     pub secret: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ExistingCredentialResult {
-    pub credential: CredentialMetadataDto,
+    pub credential: ProductCredentialMetadata,
     pub secret_unavailable: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CredentialListResult {
-    pub credentials: Vec<CredentialMetadataDto>,
+    pub credentials: Vec<ProductCredentialMetadata>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
 }
@@ -6096,7 +6135,7 @@ pub struct PhoneOwnerSource {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PhoneConsent {
     pub class: String,
-    pub grants: Vec<CredentialGrantDto>,
+    pub grants: Vec<ProductGrant>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -6111,7 +6150,7 @@ pub struct PhoneDiscovery {
 pub struct PhoneOriginal {
     pub request_id: Vec<u64>,
     pub discovery: PhoneDiscovery,
-    pub device_key: [u8; DeviceKey::LENGTH],
+    pub device_key: [u8; 32],
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -6130,8 +6169,8 @@ pub struct PhoneStatusParams {
 pub struct PhoneAuthorizationStatus {
     pub original: PhoneOriginal,
     pub original_digest: Vec<u64>,
-    pub invitation_id: [u8; InvitationId::LENGTH],
-    pub consent_id: [u8; ConsentIntentId::LENGTH],
+    pub invitation_id: [u8; 16],
+    pub consent_id: [u8; 16],
     pub generation: u64,
     pub created_at_ms: u64,
     pub expires_at_ms: u64,
@@ -6175,13 +6214,13 @@ pub struct PairingCreateParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PairingInvitationParams {
-    pub invitation_id: [u8; InvitationId::LENGTH],
+    pub invitation_id: [u8; 16],
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PairingApproveParams {
-    pub invitation_id: [u8; InvitationId::LENGTH],
-    pub device_key: [u8; DeviceKey::LENGTH],
+    pub invitation_id: [u8; 16],
+    pub device_key: [u8; 32],
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PairingOwnerPhase {
@@ -6262,7 +6301,7 @@ pub struct PairingInitiator {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub principal_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub device_key: Option<[u8; DeviceKey::LENGTH]>,
+    pub device_key: Option<[u8; 32]>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -6281,16 +6320,16 @@ pub struct PairingReceiver {
 pub struct PairingOwnerStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub same_person: Option<bool>,
-    pub invitation_id: [u8; InvitationId::LENGTH],
-    pub consent_id: [u8; ConsentIntentId::LENGTH],
+    pub invitation_id: [u8; 16],
+    pub consent_id: [u8; 16],
     pub generation: u64,
     pub class: String,
-    pub grant: CredentialGrantDto,
+    pub grant: ProductGrant,
     pub created_at_ms: u64,
     pub expires_at_ms: u64,
     pub phase: PairingOwnerPhase,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub claimed_device_key: Option<[u8; DeviceKey::LENGTH]>,
+    pub claimed_device_key: Option<[u8; 32]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credential_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6891,26 +6930,26 @@ pub struct PeerEnrollParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PeerForgetParams {
-    pub peer_key: [u8; DeviceKey::LENGTH],
+    pub peer_key: [u8; 32],
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PeerRelayParams {
-    pub peer_key: [u8; DeviceKey::LENGTH],
+    pub peer_key: [u8; 32],
     #[serde(deserialize_with = "Option::deserialize")]
     pub relay: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PeerFollowParams {
-    pub peer_key: [u8; DeviceKey::LENGTH],
+    pub peer_key: [u8; 32],
     pub conversations: Vec<String>,
     pub keep_bytes: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PeerFollowResult {
-    pub peer_key: [u8; DeviceKey::LENGTH],
+    pub peer_key: [u8; 32],
     pub conversations: Vec<String>,
     pub keep_bytes: u64,
     pub replica_reset: bool,
@@ -6939,7 +6978,7 @@ impl PeerPhase {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PeerGateway {
-    pub peer_key: [u8; DeviceKey::LENGTH],
+    pub peer_key: [u8; 32],
     pub phase: PeerPhase,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address: Option<String>,

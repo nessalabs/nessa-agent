@@ -734,8 +734,8 @@ test("pairing owner changes derive auth constants and published shape before dri
       join(path, "crates/nessa-protocol/src/product/generated.rs"),
       "utf8",
     )
-    assert.match(routes, /pub device_key: \[u8; DeviceKey::LENGTH\],/)
-    assert.match(routes, /pub invitation_id: \[u8; InvitationId::LENGTH\],/)
+    assert.ok(routes.includes(`pub device_key: [u8; ${values.deviceKeyBytes}],`))
+    assert.ok(routes.includes(`pub invitation_id: [u8; ${values.identityBytes}],`))
     assert.equal(generate(path, "generate-product-protocol", ["--check"]).status, 0)
     writeFileSync(
       join(path, "crates/nessa-auth/src/domain/pairing/value_objects/wire_values.rs"),

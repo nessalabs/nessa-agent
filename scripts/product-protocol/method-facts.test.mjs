@@ -291,7 +291,6 @@ test("[CONTRACT-018|test|no-codes-of-its-own] an empty list is a type without va
     facts: { "a.b": { changes: false, errors: [] } },
     defs: real.defs,
     sharedEnums: new Set(),
-    externalTypes: {},
     errorTable: {},
     errorDetails: {},
   })
@@ -327,7 +326,6 @@ test("[CONTRACT-018|test|two-codes-one-name] codes that read the same in Rust ar
       facts: { "a.b": { changes: false, errors } },
       defs,
       sharedEnums: new Set(),
-      externalTypes: {},
       errorTable: {},
       errorDetails: {},
     })
@@ -421,7 +419,6 @@ const typesOf = (errorDetails, errorTable = { AErrorCode: ["a."], BErrorCode: ["
     },
     defs: { AErrorCode: { enum: ["held", "gone"] }, BErrorCode: { enum: ["held"] } },
     sharedEnums: new Set(),
-    externalTypes: {},
     errorTable,
     errorDetails,
   })
@@ -476,10 +473,6 @@ test("[CONTRACT-021|test|details-are-flat] details hold no other shape and are g
   const holding = ($ref) => ({ Why: { properties: { of: { items: { $ref } } } } })
   assert.ok(details(holding("#/$defs/Word")))
   assert.throws(() => details(holding("#/$defs/Inner")), /holds Inner/)
-  assert.throws(
-    () => details({ Why: { properties: {}, "x-rust-type": "Why" } }),
-    /written by hand/,
-  )
 })
 
 test("[CONTRACT-021|test|details-of-a-code-nobody-gives-are-refused] details name a code and a shape", () => {

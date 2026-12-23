@@ -92,6 +92,7 @@ mod cloud_aws;
 mod cloud_boxes;
 mod compute;
 mod conversation;
+mod credential_shapes;
 mod directory;
 mod github;
 mod github_feed;

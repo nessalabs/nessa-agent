@@ -1652,7 +1652,6 @@
         }
       },
       "required": ["id", "kind"],
-      "x-rust-type": "nessa_auth::application::dto::PrincipalInputDto",
       "description": "Identity that acts in the product: a human, integration, agent, or paired peer gateway. A principal needs an active organization membership and an appropriate credential to access the gateway."
     },
     "PersonName": {
@@ -1693,7 +1692,6 @@
         }
       },
       "required": ["id", "principalId", "organizationId", "role", "state"],
-      "x-rust-type": "nessa_auth::application::dto::MembershipInputDto",
       "description": "Relationship between a principal and an organization. The role participates in authorization and disabled membership prevents access."
     },
     "ProductResource": {
@@ -1714,7 +1712,6 @@
         }
       },
       "required": ["organizationId", "id"],
-      "x-rust-type": "nessa_auth::application::dto::ResourceDto",
       "description": "Organization-scoped authorization target used by ProductGrant. The gateway resolves the actual resource for each operation before checking policy."
     },
     "ProductGrant": {
@@ -1733,7 +1730,6 @@
         }
       },
       "required": ["action", "resource"],
-      "x-rust-type": "nessa_auth::application::dto::CredentialGrantDto",
       "description": "One action/resource restriction on a credential. Used in credential issuance, credential metadata, and authenticated session snapshots. A grant is not a standalone permission: current membership and server policy must also allow the operation.\n\nFor example, { action: \"server.read\", resource: { organizationId: \"personal\", id: \"gateway\" } } scopes server-read access to that gateway; use the actual organization and gateway identifiers from your installation."
     },
     "ProductCredentialMetadata": {
@@ -1797,7 +1793,6 @@
         "revokedAt",
         "grants"
       ],
-      "x-rust-type": "nessa_auth::application::dto::CredentialMetadataDto",
       "description": "Non-secret description of a credential returned by issue and list operations. Describes who it authenticates, its gateway audience, lifetime, and grant restrictions; it cannot itself authenticate a connection."
     },
     "CredentialIssueParams": {

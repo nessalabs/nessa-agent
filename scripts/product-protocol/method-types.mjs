@@ -13,7 +13,6 @@ export function rustMethodTypes({
   facts,
   defs,
   sharedEnums,
-  externalTypes,
   errorTable,
   errorDetails,
 }) {
@@ -29,8 +28,7 @@ export function rustMethodTypes({
   const errors = Object.fromEntries(unlisted.map((method) => [method, enumOf(method)]))
   const found = new Set(Object.values(errors))
   const used = Object.keys(defs).filter((name) => found.has(name))
-  const path = (name) =>
-    Object.hasOwn(externalTypes, name) ? externalTypes[name] : `dto::${name}`
+  const path = (name) => `dto::${name}`
   const errorPath = (name) => `${sharedEnums.has(name) ? "outcomes" : "dto"}::${name}`
   let unions = ""
   const markers = names.map((method) => {
@@ -94,8 +92,6 @@ export function ownErrorDetails(details, defs, enums) {
       throw new Error(`Details of ${code} must be { shape, always }`)
     if (!Object.hasOwn(defs, shape) || !defs[shape].properties)
       throw new Error(`Details of ${code}: ${shape} is not a shape of the schema`)
-    if (defs[shape]["x-rust-type"])
-      throw new Error(`Details of ${code}: ${shape} is written by hand in Rust`)
     for (const [, inner] of JSON.stringify(defs[shape].properties).matchAll(
       /"#\/\$defs\/([^"]+)"/g,
     ))

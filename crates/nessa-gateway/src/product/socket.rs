@@ -1,4 +1,7 @@
 use super::admission::{Admitted, Authorized, Request};
+use super::credential_shapes::{
+    credential_metadata, grant_input, membership_input, principal_input,
+};
 use super::event_sequence::EventSequence;
 use super::following::{LiveReads, NoRoom};
 use super::passive_read::deadlines::PASSIVE_READ_TIMEOUT;
@@ -18,7 +21,6 @@ use nessa_auth::application::credential_admin::{
     CredentialAdminError, CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest,
     IssueWindowRequest, ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
 };
-use nessa_auth::application::dto::MembershipStateDto;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::AuthenticatedSession;
 #[cfg(test)]
@@ -29,8 +31,8 @@ use nessa_protocol::product::generated::wire_shape_product_session_ready;
 use nessa_protocol::product::generated::{
     CredentialIssueParams, CredentialIssueWindowParams, CredentialListParams, CredentialListResult,
     CredentialRevokeParams, CredentialRevokeResult, ExistingCredentialResult,
-    IssuedCredentialResult, ProductMethod, MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES,
-    MAX_LISTED_CREDENTIALS, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES,
+    IssuedCredentialResult, MembershipState, PrincipalKind, ProductMethod,
+    MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES, MAX_LISTED_CREDENTIALS, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES,
     MIN_LAUNCH_SOURCE_REQUEST_ID_CHARACTERS, MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS,
     PRODUCT_HANDSHAKE_METHOD,
 };
@@ -2099,7 +2101,7 @@ fn dispatch_authorized<'a>(
                 || params.request_id.len() > 200
                 || params.membership.organization_id != context.organization_id().as_str()
                 || params.membership.principal_id != params.principal.id
-                || !matches!(params.membership.state, MembershipStateDto::Active)
+                || !matches!(params.membership.state, MembershipState::Active)
                 || params
                     .expires_at
                     .is_some_and(|expiry| expiry <= now || expiry > 9_007_199_254_740_991)
@@ -2107,10 +2109,7 @@ fn dispatch_authorized<'a>(
             {
                 return failure(&frame.id, "invalid_request");
             }
-            let is_human = matches!(
-                params.principal.kind,
-                nessa_auth::application::dto::PrincipalKindDto::Human
-            );
+            let is_human = matches!(params.principal.kind, PrincipalKind::Human);
             let credential_id = format!("credential-{}", Uuid::new_v4());
             let outcome = admin
                 .issue(IssueCredentialRequest {
@@ -2118,12 +2117,12 @@ fn dispatch_authorized<'a>(
                     request_id: params.request_id,
                     issuer_principal_id: context.principal_id().as_str().to_owned(),
                     credential_id,
-                    principal: params.principal,
-                    membership: params.membership,
+                    principal: principal_input(params.principal),
+                    membership: membership_input(params.membership),
                     audience_id: state.audience.as_str().to_owned(),
                     issued_at: now,
                     expires_at: params.expires_at,
-                    grants: params.grants,
+                    grants: params.grants.into_iter().map(grant_input).collect(),
                 })
                 .await;
             match outcome {
@@ -2143,7 +2142,7 @@ fn dispatch_authorized<'a>(
                     success(
                         &frame.id,
                         &IssuedCredentialResult {
-                            credential: metadata,
+                            credential: credential_metadata(metadata),
                             secret,
                         },
                     )
@@ -2151,7 +2150,7 @@ fn dispatch_authorized<'a>(
                 Ok(IssueCredentialOutcome::ExistingSecretUnavailable { metadata, .. }) => success(
                     &frame.id,
                     &ExistingCredentialResult {
-                        credential: metadata,
+                        credential: credential_metadata(metadata),
                         secret_unavailable: true,
                     },
                 ),
@@ -2191,7 +2190,7 @@ fn dispatch_authorized<'a>(
                     success(
                         &frame.id,
                         &IssuedCredentialResult {
-                            credential: metadata,
+                            credential: credential_metadata(metadata),
                             secret,
                         },
                     )
@@ -2225,7 +2224,7 @@ fn dispatch_authorized<'a>(
                 Ok(credentials) => {
                     let rows = credentials
                         .into_iter()
-                        .map(|row| (row.id.clone(), row))
+                        .map(|row| (row.id.clone(), credential_metadata(row)))
                         .collect();
                     match super::id_page::page(
                         &frame.id,

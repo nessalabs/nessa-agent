@@ -4,11 +4,10 @@ use crate::browser_session::domain::value_objects::browser_actions;
 use crate::cli::application::{
     BrowserToken, CliError, Gateway, GatewayCallError, GatewayIdentity, TokenRequest,
 };
-use nessa_auth::application::dto::CredentialMetadataDto;
 use nessa_client_core::local_product::{
     ExchangeError, HostedAddress, LocalProduct, LocalProductError, ProductCaller,
 };
-use nessa_protocol::product::generated::VaultErrorCode;
+use nessa_protocol::product::generated::{ProductCredentialMetadata, VaultErrorCode};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use std::{
@@ -191,7 +190,7 @@ impl Gateway for LocalGateway {
             .as_str()
             .filter(|s| !s.is_empty())
             .ok_or(CliError::SecretUnavailable)?;
-        let metadata: CredentialMetadataDto = decode(result["credential"].clone())?;
+        let metadata: ProductCredentialMetadata = decode(result["credential"].clone())?;
         if metadata.id.is_empty()
             || metadata.principal_id != request.principal_id
             || metadata.organization_id != request.organization_id

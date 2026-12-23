@@ -5,6 +5,7 @@
 //! Auth again for the exact consent intent (`AuthorizePairing`) and makes every
 //! enrollment decision; nothing here decides one. Design rows O1–O4, O7 and W1
 //! in `docs/design/auth/device-pairing.md` ("Owner routes and mounting").
+use super::credential_shapes::product_grant;
 use super::pairing_waiting::WaitingRefusal;
 use super::{
     socket::{bounded_success, failure, served_relay, success},
@@ -12,7 +13,6 @@ use super::{
 };
 use nessa_auth::{
     application::{
-        dto::{CredentialGrantDto, ResourceDto},
         pairing::{OwnerDecision, PairingStoreError},
         ports::AccessRefusal,
         session::AuthenticatedSession,
@@ -167,13 +167,7 @@ pub(super) fn owner_status(record: &PairingRecord) -> PairingOwnerStatus {
         consent_id: *intent.id().bytes(),
         generation: intent.generation(),
         class: intent.class().as_str().to_owned(),
-        grant: CredentialGrantDto {
-            action: grant.action().as_str().to_owned(),
-            resource: ResourceDto {
-                organization_id: grant.resource().organization_id().as_str().to_owned(),
-                id: grant.resource().id().as_str().to_owned(),
-            },
-        },
+        grant: product_grant(grant),
         created_at_ms: record.created_at_ms(),
         expires_at_ms: record.expires_at_ms(),
         phase: match record.phase() {

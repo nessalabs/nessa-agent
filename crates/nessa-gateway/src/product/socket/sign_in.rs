@@ -4,10 +4,10 @@ use nessa_auth::application::session::GuestEntry;
 use nessa_auth::application::session::GuestRefusal;
 use std::sync::Arc;
 
+use super::super::credential_shapes::product_grant;
 use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::{Sink, Stream, StreamExt};
-use nessa_auth::application::dto::{CredentialGrantDto, ResourceDto};
 use nessa_auth::application::ports::{
     CredentialEvidence, CredentialVerifier, PortFuture, SessionEvidence, VerifiedCredential,
 };
@@ -469,13 +469,7 @@ pub(in crate::product) fn session_ready(
         .credential
         .grants()
         .iter()
-        .map(|grant| CredentialGrantDto {
-            action: grant.action().as_str().to_owned(),
-            resource: ResourceDto {
-                organization_id: grant.resource().organization_id().as_str().to_owned(),
-                id: grant.resource().id().as_str().to_owned(),
-            },
-        })
+        .map(product_grant)
         .collect();
     let org_configured = state.accounts.org.is_some();
     ready_frame(

@@ -36,7 +36,7 @@ const published = [
   }
 })
 
-const shape = (name) => $defs[name]["x-rust-type"] ?? `dto::${name}`
+const shape = (name) => `dto::${name}`
 
 test("[CONTRACT-001|test|every-method-once] each manifest method has one type with its declaration", () => {
   assert.deepEqual(
@@ -80,13 +80,12 @@ test("[CONTRACT-001|test|one-of-several-answers] several answers become one unta
       Object.entries($defs).filter(([, def]) => Array.isArray(def.enum)),
     ),
     sharedEnums: new Set(),
-    externalTypes: { Two: "other::Two" },
     errorTable: {},
     errorDetails: {},
   })
   assert.match(
     rust,
-    /#\[serde\(untagged\)\]\npub enum ABAnswer \{ One\(dto::One\),Two\(other::Two\) \}/,
+    /#\[serde\(untagged\)\]\npub enum ABAnswer \{ One\(dto::One\),Two\(dto::Two\) \}/,
   )
   assert.match(rust, /type Answer = ABAnswer;/)
 })
@@ -143,7 +142,6 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
       facts: { "a.x": { changes: false } },
       defs: enums,
       sharedEnums: new Set(),
-      externalTypes: {},
       errorTable: several,
       errorDetails: {},
     })

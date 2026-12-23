@@ -10,14 +10,10 @@ import {
 } from "./product-protocol/core-contract.mjs"
 import {
   derivePairingValues,
-  pairingArrayOwner,
   pairingValueSchema,
 } from "./product-protocol/pairing-values.mjs"
 import { rustWireShapes } from "./product-protocol/rust-wire-shapes.mjs"
-import {
-  validateExternalRustTypes,
-  validateRefusedNulls,
-} from "./product-protocol/rust-types.mjs"
+import { validateRefusedNulls } from "./product-protocol/rust-types.mjs"
 import { eventMetadataRules } from "./product-protocol/event-metadata.mjs"
 import { pairingDirectory, productOutputs } from "./product-protocol/outputs.mjs"
 import {
@@ -431,26 +427,17 @@ for (const field of ["maxPayloadBytes", "maxRecordBytes"]) {
     throw new Error(`${field} drifted from the SDK physical maximum`)
 }
 const snake = (name) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
-validateExternalRustTypes(schema.$defs)
 validateRefusedNulls(schema.$defs)
-const externalRustTypes = new Set()
 const sharedRustReferences = new Set()
-const rustTypeName = (value) => value.split("::").at(-1)
 function type(node, rust) {
   // A pairing byte array is the owner's fixed width, so serde refuses any other length.
-  const pairingOwner = pairingArrayOwner(node)
-  if (pairingOwner) {
-    if (!rust) return "number[]"
-    externalRustTypes.add(pairingOwner)
-    return `[u8; ${rustTypeName(pairingOwner)}::LENGTH]`
-  }
+  if (Object.hasOwn(node, "x-pairing-byte-array"))
+    return rust ? `[u8; ${node.minItems}]` : "number[]"
   if (node.tsType === "unknown") return rust ? "serde_json::Value" : "unknown"
   if (node.$ref) {
     const name = node.$ref.split("/").at(-1)
-    const externalType = schema.$defs[name]["x-rust-type"]
-    if (rust && !externalType && sharedOutcomes.has(name)) sharedRustReferences.add(name)
-    if (rust && externalType) externalRustTypes.add(externalType)
-    return rust ? (externalType ? rustTypeName(externalType) : name) : name
+    if (rust && sharedOutcomes.has(name)) sharedRustReferences.add(name)
+    return name
   }
   if (node.enum && !rust) return node.enum.map(JSON.stringify).join(" | ")
   const nullable = nullableReference(node)
@@ -530,7 +517,6 @@ const payloadOutcomes = new Set(
 let contractRs =
   "//! Pure product outcome values generated from protocol/product/v1.json. Do not edit.\nuse serde::{Deserialize, Serialize};\n"
 rs += "__SHARED_RUST_IMPORTS__"
-rs += "__EXTERNAL_RUST_IMPORTS__"
 for (const [name, def] of Object.entries(schema.$defs)) {
   ts += doc(def.description)
   if (def.enum) {
@@ -566,20 +552,17 @@ for (const [name, def] of Object.entries(schema.$defs)) {
     continue
   }
   ts += `export interface ${name} {\n`
-  const externalRust = Boolean(def["x-rust-type"])
-  if (!externalRust)
-    rs += `#[derive(${detailShapes.has(name) ? "Debug, Clone, PartialEq, Eq, " : ""}Deserialize, Serialize)]\n#[serde(rename_all = "camelCase", deny_unknown_fields)]\npub struct ${name} {\n`
+  rs += `#[derive(${detailShapes.has(name) ? "Debug, Clone, PartialEq, Eq, " : ""}Deserialize, Serialize)]\n#[serde(rename_all = "camelCase", deny_unknown_fields)]\npub struct ${name} {\n`
   for (const [field, node] of Object.entries(def.properties)) {
     const optional = !def.required.includes(field)
     ts += doc(node.description)
     ts += `  ${field}${optional ? "?" : ""}: ${type(node, false)}\n`
-    if (!externalRust)
-      // A required field that may be null must still be present: serde reads
-      // a missing `Option` as `None` unless told otherwise.
-      rs += `${optional ? `#[serde(default, ${node["x-refuses-null"] ? 'deserialize_with = "super::present", ' : ""}skip_serializing_if = "Option::is_none")]\n` : Array.isArray(node.type) || nullableReference(node) ? '#[serde(deserialize_with = "Option::deserialize")]\n' : ""}pub ${rustField(field)}: ${optional ? `Option<${type(node, true).replace(/^Option<(.*)>$/, "$1")}>` : type(node, true)},\n`
+    // A required field that may be null must still be present: serde reads
+    // a missing `Option` as `None` unless told otherwise.
+    rs += `${optional ? `#[serde(default, ${node["x-refuses-null"] ? 'deserialize_with = "super::present", ' : ""}skip_serializing_if = "Option::is_none")]\n` : Array.isArray(node.type) || nullableReference(node) ? '#[serde(deserialize_with = "Option::deserialize")]\n' : ""}pub ${rustField(field)}: ${optional ? `Option<${type(node, true).replace(/^Option<(.*)>$/, "$1")}>` : type(node, true)},\n`
   }
   ts += "}\n"
-  if (!externalRust) rs += "}\n"
+  rs += "}\n"
 }
 // Lifetime request/response validation consumes the same published integer
 // definition; clients do not retype the provider's representation bounds.
@@ -1364,20 +1347,6 @@ ts = await format(ts, {
   ...(await resolveConfig(resolve(root, "prettier.config.js"))),
   parser: "typescript",
 })
-let imports = ""
-const rustImports = new Map()
-for (const externalType of externalRustTypes) {
-  const separator = externalType.lastIndexOf("::")
-  const module = externalType.slice(0, separator)
-  const name = externalType.slice(separator + 2)
-  const names = rustImports.get(module) ?? []
-  names.push(name)
-  rustImports.set(module, names)
-}
-for (const [module, names] of rustImports) {
-  imports += `use ${module}::{${names.sort().join(", ")}};\n`
-}
-rs = rs.replace("__EXTERNAL_RUST_IMPORTS__", imports)
 rs = rs.replace(
   "__SHARED_RUST_IMPORTS__",
   sharedRustReferences.size
@@ -1396,11 +1365,6 @@ const formattedMethods = spawnSync("rustfmt", ["--edition", "2021"], {
     defs: schema.$defs,
     sharedEnums: sharedOutcomes,
     errorDetails,
-    externalTypes: Object.fromEntries(
-      Object.entries(schema.$defs).flatMap(([name, def]) =>
-        def["x-rust-type"] ? [[name, def["x-rust-type"]]] : [],
-      ),
-    ),
   }),
   encoding: "utf8",
 })
