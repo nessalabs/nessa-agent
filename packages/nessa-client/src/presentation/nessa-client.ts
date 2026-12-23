@@ -18,6 +18,7 @@ import { createReplyStyleApi, type ReplyStyleApi } from "./reply-style-api.js"
 import { createChangesApi, type ChangesApi } from "./changes-api.js"
 import { createArtifactsApi, type ArtifactsApi } from "./artifacts-api.js"
 import { createLibraryApi, type LibraryApi } from "./library-api.js"
+import type { Follower } from "../application/connection-follows.js"
 import { createSubscriptionApi, type SubscriptionApi } from "./subscription-api.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
 import type { ManagedSession, ConnectionState } from "../application/managed-session.js"
@@ -234,6 +235,7 @@ export class NessaClient {
     upload: AttachmentUploadTransport,
     resources: McpResourceTransport,
     httpTimer: RequestTimer,
+    follower: Follower,
   ) {
     this.server = createServerApi(wire)
     this.remote = createRemoteApi(wire)
@@ -257,7 +259,7 @@ export class NessaClient {
     this.records = createRecordReadApi(wire)
     this.catalogue = createCatalogueReadApi(wire)
     this.subscriptions = createSubscriptionApi(wire)
-    this.agents = createAgentsApi(wire)
+    this.agents = createAgentsApi(wire, follower)
     this.agentAccounts = createAgentAccountsApi(wire)
     this.attachments = createAttachmentApi(wire, upload, newRequestId, httpTimer)
     this.mcpApps = createMcpAppsApi(wire, resources, newRequestId, httpTimer)
@@ -296,9 +298,17 @@ export class NessaClient {
    * @throws StageConfigError for invalid options, NessaProtocolCompatibilityError for
    * incompatible versions, or an RPC/transport error when setup fails. */
   static async connect(options: NessaClientConnectOptions): Promise<NessaClient> {
-    const { managed, profile, newRequestId, upload, resources, httpTimer } =
+    const { managed, profile, newRequestId, upload, resources, httpTimer, follower } =
       await establishManagedSession(options, NessaClient.defaultUrl)
-    return new NessaClient(managed, profile, newRequestId, upload, resources, httpTimer)
+    return new NessaClient(
+      managed,
+      profile,
+      newRequestId,
+      upload,
+      resources,
+      httpTimer,
+      follower,
+    )
   }
 
   /**

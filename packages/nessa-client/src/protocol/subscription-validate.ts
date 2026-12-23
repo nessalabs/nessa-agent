@@ -16,7 +16,6 @@ import type {
   ConversationEvents,
   ConversationSubscribeEventsParams,
 } from "../generated/product.js"
-import { agentsList } from "./agents-validate.js"
 import {
   conversationListChange,
   conversationView,
@@ -192,12 +191,6 @@ export function listFold(): (
     whole = true
     return list(held, frame)
   }
-}
-
-/** An `agents.listed` frame, checked as `agents.list` is. */
-export function agentsListedFrame(value: unknown): AgentsListResult {
-  if (!record(value)) throw new TypeError("Invalid agent catalog frame")
-  return agentsList(value.catalog)
 }
 
 /** A `conversation.subscriptionEnded` frame. */

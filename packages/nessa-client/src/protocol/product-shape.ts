@@ -1,6 +1,7 @@
 import { bounds } from "../generated/product.js"
 import {
   productEventPayloads,
+  productMethodChanges,
   productMethodResults,
   productShapeSources,
   type ProductShapeKeyword,
@@ -226,6 +227,14 @@ export function checkedShape(
 /** The answer of `method`, once it fits the result the manifest declares; a method with none is passed through for its own validator. */
 export function checkedAnswer(method: string, value: unknown): unknown {
   return fitting(method, value, productMethodResults[method])
+}
+
+/** One change that `method` follows, once it fits the change the manifest declares. */
+export function checkedChange(
+  method: keyof typeof productMethodChanges,
+  value: unknown,
+): unknown {
+  return fitting(method, value, [productMethodChanges[method]])
 }
 
 /** The payload of `event`, once it fits the payload the manifest declares. */

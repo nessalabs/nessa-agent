@@ -1,6 +1,28 @@
 import { bounds } from "../generated/product.js"
 import { describe, expect, it, vi } from "vitest"
+import { ConnectionFollows } from "../application/connection-follows.js"
+import { FakeConnection } from "../ports/testing/fake-connection.js"
+import { ManualClock } from "../ports/testing/manual-clock.js"
+import type { RpcRequester } from "../ports/session-port.js"
 import { createAgentsApi } from "./agents-api.js"
+
+function followed() {
+  const connection = new FakeConnection()
+  const follower = new ConnectionFollows({
+    connection,
+    clock: new ManualClock(),
+    chance: () => 1,
+    rules: {},
+    sharedRefusals: [],
+    answerWithinMs: 1,
+    words: { changed: "changed", ended: "ended", stop: "stop" },
+    readChanged: (payload) => payload as never,
+    readEnded: (payload) => payload as never,
+  })
+  return { connection, follower }
+}
+
+const agentsApi = (port: RpcRequester) => createAgentsApi(port, followed().follower)
 
 const offered = {
   catalog: { revision: 1, source: "baseline", overrideState: "none" },
@@ -38,9 +60,28 @@ const offered = {
 }
 
 describe("authenticated agent choices", () => {
+  it("follows the agents as they are listed, and throws ones it cannot read", async () => {
+    const { connection, follower } = followed()
+    const agents = createAgentsApi({ request: vi.fn() }, follower).follow()
+    const tell = (change: unknown) =>
+      connection.say("changed", { followId: "f1", whole: true, change })
+    const first = agents.next()
+    expect(connection.sends).toMatchObject([
+      { method: "agents.follow", params: { followId: "f1" } },
+    ])
+    tell(offered)
+    expect((await first).value).toEqual({ start: true, changes: [offered] })
+    const second = agents.next()
+    tell({ ...offered, defaultAgent: "nobody" })
+    await expect(second).rejects.toThrow("Default agent is not configured")
+    const strange = createAgentsApi({ request: vi.fn() }, follower).follow().next()
+    connection.say("changed", { followId: "f2", change: { ...offered, more: 1 } })
+    await expect(strange).rejects.toThrow("unexpected more")
+  })
+
   it("reads and validates the gateway catalog", async () => {
     const request = vi.fn().mockResolvedValue(offered)
-    const api = createAgentsApi({ request })
+    const api = agentsApi({ request })
     expect(await api.list()).toEqual(offered)
     expect(request).toHaveBeenCalledWith("agents.list", {})
   })
@@ -61,7 +102,7 @@ describe("authenticated agent choices", () => {
     { ...offered, environments: [] },
     { ...offered, commandHosts: [] },
   ])("rejects contradictory catalog facts before display", async (invalid) => {
-    const api = createAgentsApi({ request: vi.fn().mockResolvedValue(invalid) })
+    const api = agentsApi({ request: vi.fn().mockResolvedValue(invalid) })
     await expect(api.list()).rejects.toThrow()
   })
 })
@@ -79,7 +120,7 @@ const ready = {
 it("reads runtime statuses with the snapshot and gateway process they came from", async () => {
   const answer = { agents: [ready], snapshotId: 2, gatewayEpoch: offered.gatewayEpoch }
   const request = vi.fn().mockResolvedValue(answer)
-  const api = createAgentsApi({ request })
+  const api = agentsApi({ request })
   expect(await api.runtimeStatus()).toEqual(answer)
   expect(request).toHaveBeenCalledWith("agents.runtimeStatus", {})
 })
@@ -104,7 +145,7 @@ it.each([
     gatewayEpoch: offered.gatewayEpoch,
   },
 ])("rejects a runtime status answer that contradicts itself", async (invalid) => {
-  const api = createAgentsApi({ request: vi.fn().mockResolvedValue(invalid) })
+  const api = agentsApi({ request: vi.fn().mockResolvedValue(invalid) })
   await expect(api.runtimeStatus()).rejects.toThrow()
 })
 
@@ -114,7 +155,7 @@ it("sends a Re-check for one agent or all, and reads the generations it started"
     gatewayEpoch: offered.gatewayEpoch,
   }
   const request = vi.fn().mockResolvedValue(answer)
-  const api = createAgentsApi({ request })
+  const api = agentsApi({ request })
   expect(await api.recheckRuntimes("again", "claude")).toEqual(answer)
   expect(request).toHaveBeenLastCalledWith("agents.recheckRuntimes", {
     agent: "claude",
@@ -133,7 +174,7 @@ it("pins or clears an executable path and checks the answer names the same agent
     gatewayEpoch: offered.gatewayEpoch,
   }
   const request = vi.fn().mockResolvedValue(answer)
-  const api = createAgentsApi({ request })
+  const api = agentsApi({ request })
   expect(await api.setExecutablePath("claude", "/opt/claude", "pin")).toEqual(answer)
   expect(request).toHaveBeenLastCalledWith("agents.setExecutablePath", {
     agent: "claude",
@@ -151,7 +192,7 @@ it("pins or clears an executable path and checks the answer names the same agent
 
 it("rejects invalid runtime request IDs and paths before dispatch", async () => {
   const request = vi.fn()
-  const api = createAgentsApi({ request })
+  const api = agentsApi({ request })
   for (const requestId of ["", "x".repeat(bounds.maxRuntimeRequestIdBytes + 1), "\uD800"])
     await expect(api.recheckRuntimes(requestId)).rejects.toThrow(
       "Invalid runtime request ID",
@@ -175,7 +216,7 @@ it("enforces the schema-owned configured-agent count for unique valid rows", asy
     ...offered.agents[0],
     agent: `agent-${index}`,
   }))
-  const api = createAgentsApi({
+  const api = agentsApi({
     request: vi.fn().mockResolvedValue({
       agents,
       defaultAgent: "agent-0",
@@ -195,7 +236,7 @@ it("enforces the schema-owned configured-agent count for unique valid rows", asy
 it("sends a native-hooks choice and reads the choice now in effect", async () => {
   const result = { requestId: "turn", agent: "claude", enabled: true }
   const request = vi.fn().mockResolvedValue(result)
-  const api = createAgentsApi({ request })
+  const api = agentsApi({ request })
   expect(await api.setNativeHooks("claude", true, "turn")).toEqual(result)
   expect(request).toHaveBeenCalledWith("agents.setNativeHooks", {
     agent: "claude",
@@ -208,7 +249,7 @@ it("rejects an unknown harness and a hooks copy on an agent row before display",
   const request = vi
     .fn()
     .mockResolvedValue({ requestId: "turn", agent: "opencode", enabled: true })
-  const api = createAgentsApi({ request })
+  const api = agentsApi({ request })
   await expect(api.setNativeHooks("claude", true, "turn")).rejects.toThrow(
     "Invalid agents.setNativeHooks answer",
   )
@@ -224,7 +265,7 @@ it("rejects a hooks result that answers another request or harness", async () =>
   const request = vi
     .fn()
     .mockResolvedValue({ requestId: "other", agent: "claude", enabled: true })
-  const api = createAgentsApi({ request })
+  const api = agentsApi({ request })
   await expect(api.setNativeHooks("claude", true, "turn")).rejects.toThrow(
     "Native hooks result answers a different command",
   )
@@ -236,7 +277,7 @@ it("rejects a hooks result that answers another request or harness", async () =>
 
 it("sends a launch source choice and reads whether it moved", async () => {
   const request = vi.fn().mockResolvedValue({ applied: true })
-  const api = createAgentsApi({ request })
+  const api = agentsApi({ request })
   expect(await api.setLaunchSource("claude", "mock", "attempt")).toEqual({
     applied: true,
   })
@@ -252,7 +293,7 @@ it("sends a launch source choice and reads whether it moved", async () => {
 
 it("rejects a catalog with an unknown started source or a repeated stored choice", async () => {
   const request = vi.fn()
-  const api = createAgentsApi({ request })
+  const api = agentsApi({ request })
   request.mockResolvedValue({
     ...offered,
     agents: [{ ...offered.agents[0], launchSource: "elsewhere" }],
@@ -292,7 +333,7 @@ it("rejects a catalog with an unknown started source or a repeated stored choice
 
 it("asks the gateway to restart onto its stored launch sources and reads whether it will", async () => {
   const request = vi.fn().mockResolvedValue({ restarting: true })
-  const api = createAgentsApi({ request })
+  const api = agentsApi({ request })
   expect(await api.applyLaunchSources("attempt")).toEqual({ restarting: true })
   expect(request).toHaveBeenCalledWith("agents.applyLaunchSources", {
     requestId: "attempt",

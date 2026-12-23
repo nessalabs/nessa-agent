@@ -1,4 +1,5 @@
 import {
+  listsCode,
   methodRules,
   type MethodRules,
   type MethodTable,
@@ -203,13 +204,9 @@ class Call {
   }
 
   private refused(error: NessaRpcError, applied: Applied): Refusal {
-    const { errors } = this.rules
     return new Refusal(this.method, error.code, applied, {
       message: error.message,
-      listed:
-        errors === undefined ||
-        errors.includes(error.code) ||
-        this.parts.sharedRefusals.includes(error.code),
+      listed: listsCode(this.rules, this.parts.sharedRefusals, error.code),
       details: error.details,
       runId: error.runId,
       cause: error,
