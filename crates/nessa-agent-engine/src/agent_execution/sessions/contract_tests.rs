@@ -21,6 +21,7 @@ use std::{
 
 const PATIENCE: Duration = Duration::from_secs(30);
 const UNITS: usize = 3;
+const MOST_RECORDS: u64 = 64;
 const LONG_CONTEXT: usize = 4000;
 const LONG_CHANGES: usize = 12;
 
@@ -253,6 +254,7 @@ async fn a_saved_plan_is_answered_again_and_not_changed(store: &dyn SessionStora
     let (late, _) = moved(&extended, "late");
     refused(lease.save_changes(replaced, vec![late]).await);
     let after = load(&*lease).await;
+    assert_eq!(after.state(), SessionLoadState::Published);
     assert_eq!(after.snapshot(), Some(&extended));
     assert_eq!(after.binding(), receipt.next());
     assert_eq!(published(store, &id).await, Some(extended));
@@ -274,6 +276,13 @@ async fn a_refused_plan_leaves_nothing(store: &dyn SessionStorage) {
     let after = load(&*lease).await;
     assert_eq!(after.snapshot(), Some(&snapshot));
     assert_eq!(*after.binding(), before);
+    assert_eq!(after.state(), SessionLoadState::Published);
+    let (another, moved_on) = moved(&snapshot, "another");
+    lease
+        .save_changes(before, vec![another])
+        .await
+        .expect("nothing of the refused plan is in the way");
+    assert_eq!(load(&*lease).await.snapshot(), Some(&moved_on));
 }
 
 async fn an_erased_session_starts_over(store: &dyn SessionStorage) {
@@ -292,6 +301,7 @@ async fn an_erased_session_starts_over(store: &dyn SessionStorage) {
     refused(lease.save_changes(old, vec![opening]).await);
     let still_empty = load(&*lease).await;
     assert!(still_empty.snapshot().is_none());
+    assert_eq!(still_empty.state(), SessionLoadState::Published);
     assert_eq!(still_empty.binding(), empty.binding());
     let (opening, snapshot) = opened(&id, "provider-after-erase");
     lease
@@ -307,6 +317,7 @@ async fn an_erased_session_starts_over(store: &dyn SessionStorage) {
 /// Panics when the store breaks a promise.
 pub async fn saved_session_contract(harness: &dyn StorageHarness, faults: &dyn StorageFaults) {
     a_session_outlives_its_store(harness).await;
+    a_refused_plan_is_not_found_later(harness).await;
     an_erased_history_stays_erased(harness).await;
     an_interrupted_save_shows_the_state_before_it(harness, faults).await;
     a_store_opened_after_an_interrupted_save_goes_on(harness, faults).await;
@@ -327,6 +338,25 @@ async fn a_session_outlives_its_store(harness: &dyn StorageHarness) {
     let loaded = load(&*lease).await;
     assert_eq!(loaded.snapshot(), Some(&snapshot));
     assert_eq!(loaded.binding().base(), saved.base());
+    drop(lease);
+    store.shutdown().await.expect("the store shuts down");
+}
+
+async fn a_refused_plan_is_not_found_later(harness: &dyn StorageHarness) {
+    let id = session("contract-refused-later");
+    let store = harness.open().await;
+    let (lease, snapshot) = begin(&*store, &id).await;
+    let (next, _) = moved(&snapshot, "valid");
+    let (opened_twice, _) = opened(&id, "provider");
+    let plan = vec![next, opened_twice];
+    refused(lease.save_changes(binding(&*lease).await, plan).await);
+    drop(lease);
+    store.shutdown().await.expect("the store shuts down");
+    drop(store);
+
+    let store = harness.open().await;
+    let lease = reopen(&*store, &id).await;
+    assert_eq!(load(&*lease).await.snapshot(), Some(&snapshot));
     drop(lease);
     store.shutdown().await.expect("the store shuts down");
 }
@@ -365,7 +395,8 @@ async fn an_interrupted_save_shows_the_state_before_it(
     faults: &dyn StorageFaults,
 ) {
     let store = harness.open().await;
-    for kept in 0.. {
+    for kept in 0..=MOST_RECORDS {
+        assert!(kept < MOST_RECORDS, "the save never got through");
         let id = session(&format!("contract-interrupted-{kept}"));
         let (lease, before) = begin(&*store, &id).await;
         let original = binding(&*lease).await;
@@ -410,7 +441,8 @@ async fn a_store_opened_after_an_interrupted_save_goes_on(
     faults: &dyn StorageFaults,
 ) {
     let mut whole_units = Vec::new();
-    for kept in 0.. {
+    for kept in 0..=MOST_RECORDS {
+        assert!(kept < MOST_RECORDS, "the save never got through");
         let id = session(&format!("contract-restarted-{kept}"));
         let store = harness.open().await;
         let (lease, before) = begin(&*store, &id).await;

@@ -1,6 +1,3 @@
-//! The session port's shared contract on the store a deployment uses: records
-//! in Postgres, written under a leader's term.
-
 use nessa_agent_engine::agent_execution::sessions::{
     contract_tests::{
         saved_session_contract, session_storage_contract, HarnessFuture, StorageFaults,
@@ -129,6 +126,8 @@ async fn the_postgres_store_keeps_the_session_storage_contract() {
     })
     .await;
     let schema = &store.schemas.records;
-    store.run(&format!("DROP SCHEMA {schema} CASCADE")).await;
+    store
+        .run(&format!("DROP SCHEMA IF EXISTS {schema} CASCADE"))
+        .await;
     outcome.unwrap();
 }
