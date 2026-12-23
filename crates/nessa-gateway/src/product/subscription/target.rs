@@ -174,7 +174,6 @@ pub(super) struct Sources {
 
 pub(super) enum Wake {
     Changed,
-    /// A peer cache changed: an open view reads again.
     Shared,
     Closed,
 }
@@ -265,7 +264,6 @@ pub(super) async fn authorize_batch(
     })
 }
 
-/// One read's result: a view and where it was folded through.
 struct Batch {
     view: Box<ConversationView>,
     cursor: Cursor,
@@ -1039,7 +1037,6 @@ mod tests {
         assert!(!fits(&Value::from("x".repeat(room + 1))));
         for name in [
             product_event::CONVERSATION_VIEW,
-            product_event::CONVERSATION_LISTED,
             product_event::FOLLOWS_CHANGED,
         ] {
             let frame = EventFrame::push(name, &largest, u64::MAX, u64::MAX).unwrap();
@@ -1154,70 +1151,13 @@ mod tests {
         assert_eq!(retry_after(&ConversationError::Unavailable, 0), None);
     }
 
-    async fn waits(sources: &mut Sources) -> bool {
-        nessa_timer::clock::timeout(Duration::ZERO, sources.changed())
-            .await
-            .is_err()
-    }
-
-    /// Row L5: notices that wait together are taken before a list reads, so
-    /// a commit that dirtied two sources is one read; whether the catalogue
-    /// was among them is said, and nothing taken is left to wake it again.
-    #[tokio::test]
-    async fn a_list_takes_every_waiting_notice_before_it_reads() {
-        use crate::conversation::application::catalogue_watch::{
-            CatalogueChangeSignal, CatalogueWatchRegistration,
-        };
-        struct Unregistered;
-        impl CatalogueWatchRegistration for Unregistered {}
-        let changes = Arc::new(CommittedChangeSignal::default());
-        let signal = Arc::new(CatalogueChangeSignal::default());
-        let (live, receiver) = watch::channel(0u64);
-        let mut sources = Sources {
-            records: Some(CommittedChangeWatch::new(
-                changes.clone(),
-                Box::new(Registered),
-            )),
-            catalogue_owners: Vec::new(),
-            catalogue: vec![CatalogueChangeWatch::new(
-                signal.clone(),
-                Box::new(Unregistered),
-            )],
-            live: Some(receiver),
-            shared_chats: None,
-        };
-        assert!(!sources.drain().await.catalogue, "nothing waiting");
-        live.send(1).unwrap();
-        signal.publish();
-        changes.publish();
-        let drained = sources.drain().await;
-        assert!(drained.catalogue, "the catalogue's notice is said");
-        assert!(!drained.shared, "a catalogue notice is not a peer cache");
-        assert!(waits(&mut sources).await, "both taken");
-        live.send(2).unwrap();
-        assert!(
-            !sources.drain().await.catalogue,
-            "another source's alone is not the catalogue's"
-        );
-        assert!(waits(&mut sources).await);
-        let (peer, shared) = watch::channel(0u64);
-        sources.shared_chats = Some(shared);
-        peer.send(1).unwrap();
-        let drained = sources.drain().await;
-        assert!(drained.shared, "a peer-cache notice is said");
-        assert!(!drained.catalogue);
-        assert!(waits(&mut sources).await);
-    }
-
     /// Row S19 at the source level.
     #[tokio::test]
     async fn a_closed_source_ends_the_subscription() {
         let changes = Arc::new(CommittedChangeSignal::default());
         let records = CommittedChangeWatch::new(changes.clone(), Box::new(Registered));
         let mut sources = Sources {
-            catalogue_owners: Vec::new(),
-            records: Some(records),
-            catalogue: Vec::new(),
+            records,
             live: None,
             shared_chats: None,
         };

@@ -135,9 +135,9 @@ impl ConversationList {
         let parts = in_parts(chats);
         let of = parts.len() as u64;
         let mut before = std::mem::take(&mut self.live).into_iter();
-        let part = |(at, conversations)| {
+        let part = |(part, conversations)| {
             let mut live = ConversationsLive {
-                at: at as u64,
+                part: part as u64,
                 of,
                 server_now_ms: 0,
                 conversations,
@@ -486,10 +486,10 @@ impl Reading<'_> {
         };
         let parts = in_parts(rows);
         let of = parts.len() as u64;
-        let part = |(at, conversations)| {
+        let part = |(part, conversations)| {
             json(&ConversationListFollowed {
                 shared: Some(ConversationsShared {
-                    at: at as u64,
+                    part: part as u64,
                     of,
                     complete,
                     conversations,

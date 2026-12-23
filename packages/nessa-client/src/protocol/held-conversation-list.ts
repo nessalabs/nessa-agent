@@ -62,14 +62,14 @@ export function heldConversationList(): HeldConversationList {
   }
 }
 
-function held<Part extends { readonly at: number; readonly of: number }>() {
+function held<Part extends { readonly part: number; readonly of: number }>() {
   let parts = new Map<number, Part>()
   let of = 0
   return {
     take(part: Part): Part[] | undefined {
       if (part.of !== of) parts = new Map()
       of = part.of
-      parts.set(part.at, part)
+      parts.set(part.part, part)
       return parts.size === of ? [...parts.values()] : undefined
     },
     drop() {

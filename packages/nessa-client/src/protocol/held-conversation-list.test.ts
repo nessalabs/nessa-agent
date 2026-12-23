@@ -14,16 +14,16 @@ const theirs = (conversationId: string, updatedAtMs = 1) => ({
   ...row(conversationId, updatedAtMs),
   running: false,
 })
-const busy = (at: number, of: number, ...ids: string[]) => ({
+const busy = (part: number, of: number, ...ids: string[]) => ({
   live: {
-    at,
+    part,
     of,
     serverNowMs: 0,
     conversations: ids.map((conversationId) => ({ conversationId, running: true })),
   },
 })
-const shared = (at: number, of: number, complete: boolean, ...ids: string[]) => ({
-  shared: { at, of, complete, conversations: ids.map((id) => theirs(id)) },
+const shared = (part: number, of: number, complete: boolean, ...ids: string[]) => ({
+  shared: { part, of, complete, conversations: ids.map((id) => theirs(id)) },
 })
 
 function holding(...first: ConversationListFollowed[]) {

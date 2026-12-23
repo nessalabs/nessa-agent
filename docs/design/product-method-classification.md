@@ -225,7 +225,7 @@ as described above; unknown names are absent and retain Requests/Ordinary refusa
 | `cloud.boxes.ensure` | `cloud_boxes` | Ordinary | Requests | Manifest |
 | `grants.follow` | `following` | Ordinary | ConnectionOwned | FollowGrants |
 | `conversation.subscribe` | `subscription` | Ordinary | ConnectionOwned | FollowConversation |
-| `conversation.subscribeList` | `subscription` | Ordinary | ConnectionOwned | FollowList |
+| `conversation.followList` | `following` | Ordinary | ConnectionOwned | FollowList |
 | `conversation.unsubscribe` | `subscription` | Ordinary | ConnectionOwned | UnsubscribeConversation |
 | `conversation.share` | `read_access::dispatch_share` | Ordinary | Requests | ManifestThenShare(Share) |
 | `conversation.unshare` | `read_access::dispatch_share` | Ordinary | Requests | ManifestThenShare(Unshare) |

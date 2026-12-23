@@ -31,9 +31,6 @@ returns, built by the same fold:
   following a conversation never opens its agent (below). `cursor` is
   `{incarnation, position}`, the committed position the fold had reached when
   the view was read.
-- `conversation.subscribeList {archived?}` sends `conversation.listed` frames:
-  `{subscriptionId, list}`, where `list` is exactly what `conversation.list`
-  returns.
 - `conversation.unsubscribe {subscriptionId}` stops one.
 - `conversation.subscriptionEnded {subscriptionId, reason, code?, lastDelivered?}`
   is the one terminal frame. `reason` is `lagging`, `refused`, `source_closed`
@@ -42,7 +39,8 @@ returns, built by the same fold:
   the last view frame written or, when none was, the `after` it was opened
   with (absent when neither exists), so a lagging subscriber resumes from it.
 
-The agents are followed with `agents.follow` instead, by the engine every other
+The agents and the chat list are followed with `agents.follow` and
+`conversation.followList` instead, by the engine every other
 live read is moving to ([following](../../design/features/gateway/following.md)).
 
 Why views and not record batches: the desktop is TypeScript and must not keep
@@ -56,10 +54,9 @@ read path: the product-socket watch (`conversation.watchRecords`,
 example client's bounded `follow` keeps its private record cache fresh by
 running a checkpoint pass whenever a view's cursor moves, on the same
 connection as that pass ([read-only sync example](read-only-sync-example.md#following-a-conversation)).
-`conversation.list`, `.observe` and `.subscribeList` use a device's grant-scoped
+`conversation.list`, `.observe` and `.followList` use a device's grant-scoped
 catalogue. The bounded rows and scoped head of a list come from one metadata
-snapshot; an incomplete frame compares that head, so an unrelated wake sends
-nothing (L6–L13). A peer gateway retains its existing catalogue read path.
+snapshot, so an unrelated change tells nothing (L6–L13). A peer gateway retains its existing catalogue read path.
 The desktop shows the
 view's own `truncated` and `transcriptState` (`history` on its transcript).
 It does not page records to reconstruct older text, and a turn the view left
@@ -115,9 +112,7 @@ One task per subscription, owned by the connection
    still refused for want of room (`Busy`, or `ReadCapacity` when the view
    cache holds only pinned entries) is tried again a few times with a doubling wait before the subscription is
    refused (row S23): one commit wakes every subscription at once, and the
-   SDK runs a few reads at a time. A list waits `LIST_REREAD_FLOOR` (250 ms)
-   after a wake before it reads, so a reply saved every 100 ms costs a few
-   list reads a second, not one per commit (row L4). A view never waits.
+   SDK runs a few reads at a time.
 
 Because registration comes before the read, a commit that lands during or
 after the read leaves the watch dirty, and the next wait returns at once. That
@@ -250,28 +245,15 @@ nothing revoked while a batch waits for a permit is read (row S30). An unsubscri
 (`product/following/live_reads.rs`) before it changes anything (row S29), and
 the socket reads no other frame meanwhile, so a client that closes and
 subscribes to the same target again is not refused as a duplicate. Both use the same admission as `dispatch`
-(`admit_now`). Both targets ask the read grant there too: a view batch for its
-conversation, and a list batch, which is refused to a paired device
+(`admit_now`). A view batch asks the read grant of its conversation there too
 ([read grants](read-grants.md)); nothing else decides whether a frame may be read.
 
 ### Limits
 
-`x-subscriptionLimits` publishes `conversationTargets` (8) and `listTargets`
-(two: active and archived) per connection, and `deliveryTimeoutMs` (10000).
-Those per-connection limits are the only count: the SDK and catalogue watch
-registries index interest by conversation and owner and set no gateway-wide
-bound of their own (#978). A list frame larger than the 64 KiB frame bound is
-cut, newest first, and marked `complete: false` (row L3): the client walks
-`conversation.observe` for the rest, as it does for any incomplete list. A
-list the service bounds (`MAX_LISTED_CONVERSATIONS`) is incomplete the same
-way. Either way the rows a frame carries cannot show a change to a row it
-left out, so an incomplete list is sent again after any catalogue change,
-though the rows are the same, and the client walks every incomplete frame
-(rows L5, D18). A commit alone (a turn's `running`) sends a frame only when
-the rows change. Before a list reads, it takes every notice already waiting,
-so a commit that dirtied both the records and the catalogue is one read and
-at most one frame; and the client applies only the newest of the frames that
-queue behind a walk, so frames during a walk cost one more walk, not one each.
+`x-subscriptionLimits` publishes `conversationTargets` (8) per connection, and
+`deliveryTimeoutMs` (10000). That per-connection limit is the only count: the
+SDK watch registry indexes interest by conversation and sets no gateway-wide
+bound of its own (#978).
 
 ## State and order table
 
@@ -320,22 +302,18 @@ guarantee (#935).
 | S30 | Every request permit taken when a batch is woken; the grant is revoked while it waits for one | Ended `refused` with `forbidden`; no frame is read under the old grant, because a batch is admitted only once it holds its capacity, as `dispatch` admits a request | `a_grant_revoked_while_a_batch_waits_for_capacity_ends_it_before_the_read` |
 | S31 | The subscribe reply is not written by the request's reply deadline (the writer held behind other traffic) | The socket closes; the client reconnects and subscribes again, never left with a live subscription it cannot name | `a_subscribe_reply_not_written_by_its_deadline_closes_the_socket`; `the_reply_and_the_last_frame_carry_a_deadline_through_their_write` (unit, `product/subscription/delivery.rs`) |
 | S32 | An enrolled peer follows one granted origin conversation while another is ungranted, then the owner withdraws the grant | The granted subscription shows read-only committed progress. The ungranted subscribe and subsequent publication after withdrawal are refused | `enrolled_peer_product_view_follows_only_its_current_grant` |
-| L1 | List subscription; a catalogue change (rename, archive, delete) | One frame with only that row, or its id in `removed`; the first frame of a subscription is the replay, marked `replace` ([list feed](../state/services/gateway/list-feed.md)) | `a_list_subscription_follows_the_catalogue` |
-| L2 | A turn starts or ends without a summary change | A new list frame with `running` changed | `a_turn_without_a_summary_change_updates_the_list` |
-| L3 | A list larger than one frame | The pass is cut into frames that each fit, newest first; only the first says `replace`, only the last says `complete`, and a client shows the list on that last frame | `a_long_list_replays_in_frames_then_sends_only_what_changed`; `rows_too_many_for_one_frame_go_in_several_that_each_fit` (unit, `product/subscription/list_feed.rs`) |
-| L4 | A stream of commits under a list subscription | List frames no closer than `LIST_REREAD_FLOOR` | `list_frames_come_no_closer_than_the_reread_floor` |
-| L5 | A pass after a wake | Reads only the rows past each catalogue's delivered revision, the rows of the chats open here, and the peer caches' rows when they woke it; sends the rows whose digest differs from what it sent, so a commit that changes no row sends nothing; notices already waiting when a list reads are taken by that read | `a_wake_that_changes_nothing_sends_nothing`; `a_list_takes_every_waiting_notice_before_it_reads` (unit, `product/subscription/target.rs`) |
+| L1–L5 | The chat list is followed with `conversation.followList` | See FOLLOW-030 and FOLLOW-031 in [following](../../design/features/gateway/following.md) and [the list's page](../state/services/gateway/follow-list.md) | `crates/nessa-gateway/tests/product/socket/following/list.rs` |
 | L6 | A paired device lists or follows with only the pairing read grant; newer ungranted rows exceed the list bound | SQL narrows before sorting, limiting and completeness; Cedar admits the catalogue and each returned candidate; the result and its scoped catalogue head share one metadata snapshot | `paired_lists_filter_before_the_bound`; `paired_lists_start_empty_without_grants` |
-| L7 | A paired list longer than one frame; an ungranted catalogue change wakes the source, then a granted row is archived | The unrelated change sends nothing; the archive sends one frame naming the row in `removed`. A paired reader's pass reads every granted row, since its policy can move without a revision, and sends only the difference | `a_long_paired_list_ignores_ungranted_wakes` |
-| L8 | A paired list is registered and waits for request capacity; its caller disconnects, or its credential loses read admission before capacity returns | Disconnect retires watches without taking capacity. Lost admission refuses the first batch, without sending rows, and retires its watches | `a_cancelled_paired_list_releases_its_sources_while_capacity_is_held`; `a_paired_list_rechecks_access_after_waiting_for_capacity` |
+| L7 | A paired list longer than one frame; an ungranted catalogue change wakes the source, then a granted row is archived | The unrelated change tells nothing; the archive tells that one row as removed. A device's place also names the grants it holds, so a change of grants is a fresh start | `a_long_paired_list_ignores_ungranted_wakes` |
+| L8 | A paired list waits for its turn to read, and its credential loses access meanwhile | Access is asked again once it has its turn: the follow ends refused and no row is told. That a follow leaves nothing behind when its connection ends is FOLLOW-020 | `a_paired_list_asks_for_access_again_after_waiting_for_its_turn` |
 | L9 | A paired list captures its head; another metadata connection commits a summary before the list reads its rows | Head and rows remain from the first snapshot; a later list observes the new head and row together | `a_paired_list_reads_its_head_and_rows_from_one_snapshot` |
-| L10 | Catalogue admission succeeds but the configured policy denies or cannot decide a returned candidate | Refuse the whole batch without rows, cursor, scoped head or completeness; no partial disclosure from an inconsistent index | `a_paired_list_uses_the_configured_read_policy` |
+| L10 | Catalogue admission succeeds but the configured policy denies or cannot decide a returned candidate | The follow ends without a row or a place; no partial disclosure from an inconsistent index | `a_paired_list_uses_the_configured_read_policy` |
 | L11 | A paired observation spans a page boundary while ungranted rows change | Keep the existing scoped cursor, return each granted identity once, and finish without exposing ungranted rows | `a_paired_list_observation_keeps_its_scoped_cursor` |
 | L12 | A list or observation reaches a gateway with no conversation service | Ask catalogue policy before exposing service availability: a peer remains forbidden, while an admitted device receives conversations_not_configured | `a_paired_list_admits_its_scope_before_service_availability` |
 | L13 | Seeded mock-agent socket runs mix hidden summary writes, omitted-row R1→R2→R3 replacement, revoke/regrant, archive/restore, running turns and reconnects; repeat at raised counts | The rows the client holds after folding each pass match the granted rows, ungranted activity stays quiet, former-receiver heads stop at replacement, running settles, and reconnect releases watches/capacity | `paired_catalogue_seeded_mock_agent_stress_seed_1`, `_seed_7`, `_seed_41` run fresh fixtures independently under the existing test scheduler; `paired_catalogue_seeded_mock_agent_stress_under_load` retains eight cycles in one fixture (socket coverage; L14 adds the canonical stress step through a native client) |
 | L13a | A completed turn's reply-summary publication is held while its idle list frame is delivered; then the summary is released before a hidden write | Transcript completion and the first idle frame do not finish the stress turn: validate each frame until the exact final reply preview is present with `running=false`. The later hidden write leaves the paired head unchanged and the subscription quiet | `an_idle_list_before_the_reply_summary_does_not_finish_the_stress_turn` |
 | L14 | A real native-client product child lists and subscribes through the pinned paired listener while hidden rows exceed the list bound; repeat replacement, restore, revoke and archive cycles | List/read/observe expose exactly granted active identities; hidden updates and R2→R3 stay quiet; R1→R2, restore, revoke and archive each publish one frame that leaves the held rows equal to the granted ones; a fresh child catches up | `native_paired_catalogue_stress` (canonical conversation stress invokes this exact test with default and raised cycle counts) |
-| L15 | After an initial paired list is delivered, its journal-head query becomes unreadable and a summary mutation commits | The owner wake triggers a fresh read; the actual WebSocket receives `subscriptionEnded` with `refused` and `conversation_storage_unavailable`, releases the source, and remains connected | `a_paired_list_ends_with_storage_failure_after_its_initial_read` |
+| L15 | After a paired list was told, its journal head can't be read and a summary changes | The change leads to a fresh read; the follow ends with `again`, tells no row, and the connection stays | `a_paired_list_ends_with_storage_failure_after_its_initial_read` |
 
 The L13 fixtures emit test progress directly to stderr, outside libtest's
 per-test output capture: seed, elapsed milliseconds, static phase, and a row,
@@ -354,15 +332,15 @@ asks of the client does not offer them.
 
 | Row | State and input | Result |
 |---|---|---|
-| D1 | First listener | One list subscription; nothing asked on a timer |
+| D1 | First listener | One follow of the list; nothing asked on a timer |
 | D2 | A followed conversation's frames | A frame a person would see differently is the next transcript, whatever its revision (a title, a permission ask, an app's review change without it); one that differs only in its revision or `serverNowMs` is the same transcript |
-| D3 | Ended `lagging` (view or list) | Opened again at once, a view from the last cursor applied; no gap |
+| D3 | A view ended `lagging` | Opened again at once from the last cursor applied; no gap |
 | D4 | Ended `refused` as not found or deleted | The session is taken out; a deletion is also forgotten by the window's MCP Apps |
 | D5 | The connection is lost, then back | Every subscription ends `disconnected` and nothing more; back, one resync and each opened again from its cursor |
-| D6 | A list frame | `@nessa/client` folds the feed's frames and hands over the whole list as each pass ends, so every list applied is the membership; a replay keeps the list held until it is whole; nothing walks `conversation.observe` |
+| D6 | News of the list | `@nessa/client` holds the rows and hands over the whole list, so every list applied is the membership; a later start is given in one piece, so the list held stays until then; nothing walks `conversation.observe` |
 | D7 | Opening past `subscriptionLimits.conversationTargets` | The least recently opened (by `transcript`, `send` or `appCall`; a frame does not count) is let go, its last frame dropped, its summary said from its row; opened again it is followed again. The one the window holds off screen (`keepFollowing`, a voice call's chat) is passed over, and followed again at once if it had been let go |
 | D8 | A frame behind the cursor applied, same incarnation | Not applied; a frame from another incarnation is |
-| D9 | The list subscription ends, not lagging | A gap: opened again on the retry clock, never at once; its first frame resyncs once |
+| D9 | The follow of the list waits or is refused | A gap. The client comes back from a wait by itself, a refusal is followed again on the retry clock; the first whole list resyncs once |
 | D10 | Ended `too_large`, or a frame the client could not read (`invalid_frame`) | Let go with a warning: no retry, no gap; asked again it follows again |
 | D11 | An MCP App's call in a conversation | That conversation followed (not one taken out); it stays followed after the call |
 | D12 | An answer taken | No read is sent; the next frame carries the conversation |
@@ -370,7 +348,7 @@ asks of the client does not offer them.
 | D14 | `transcript`, `appCall` and the retry clock at once | One subscription |
 | D15 | A subscription that could not open | A gap, opened again on the retry clock; the next list frame resyncs |
 | D16 | Ended `source_closed` | Opened again on the retry clock from its cursor |
-| D17 | The retry clock | Runs only while someone listens and something is not subscribed or a list walk is owed (D18); stops when the last listener leaves |
+| D17 | The retry clock | Runs only while someone listens and something is not subscribed; stops when the last listener leaves |
 | D18 | Lists that come while an earlier one waits in the list's turn | Only the newest is applied |
 | D19 | `after` refused `cursor_ahead` | Opened once more without `after` |
 | D20 | `transcript` of a conversation followed | The view held; no second subscription |
@@ -400,12 +378,11 @@ subscription is open.
 ### Panel Messages list — issue 722
 
 The Messages list follows the two explicit catalogue classifications through
-`ConversationEffects.followList(archived, follower)`. The product manifest owns
-`listTargets` (two): one active and one archived list on the existing connection.
+`ConversationEffects.followList(archived, follower)`, one follow for each: an active and an archived list on the existing connection.
 The panel does not infer archive status from a row missing from the active list.
 The history slice owns one paired follow per dependency scope, closes it when the
 Messages list leaves, and gives every replacement a fresh request identity.
-The client subscription gate owns abort-before-answer cleanup for each target.
+Aborting a follow is all its cleanup.
 
 The first publication waits for both lists. Later each half replaces its own
 facts while retaining the other half. Those halves are separate bounded reads,
@@ -429,11 +406,11 @@ Panel list rows (`adapters/store/history-follow.test.ts`,
 | PL1 | Only one initial list has arrived, in either order | No half-list publication; both initial frames publish rows and explicit archived identities |
 | PL2 | An external create, archive, unarchive or delete changes one half | Replace only that half, retaining the other; archived identities are explicit, not inferred from missing active rows |
 | PL3 | One half fails, before or after its first frame | Retain published facts; show its typed stale failure; a successful other half does not clear it; a frame from the failed half clears that failure |
-| PL4 | The Messages list is mounted twice, replaced or leaves while a subscribe answer is pending | One paired owner; stop aborts each target; the client gate closes late answers; stopped frames/errors apply nothing |
+| PL4 | The Messages list is mounted twice, replaced or leaves while an open is not answered | One paired owner; stop aborts each follow; what a stopped one still hears/errors apply nothing |
 | PL5 | A one-shot list began before a follow, or answers while one is held | Its answer/failure cannot replace the follow; a later one-shot after unmount is allowed |
 | PL6 | Archive, undo or delete answers, or its answer is lost | The held pair is restarted with a fresh identity; old frames cannot erase local archive/delete evidence; its original UI cleanup still closes the restarted pair |
 | PL7 | Gateway reconnect or session availability changes | Replace the pair; the prior scope's cleanup and callbacks cannot stop or update the new one |
-| PL8 | A list ends lagging | Subscribe again at once without polling; any other end/refusal reports typed failure and waits the existing bounded retry pace |
+| PL8 | A follow of a list waits or is refused | A wait is told as a failure and the client comes back from it by itself, from its place; a refusal is told in the panel's words and followed again at the existing retry pace |
 | PL9 | An archived list is incomplete | Keep explicit known archived identities not contradicted by an active row; current explicit archived rows stay excluded; completeness remains false |
 | PL10 | One-shot reads or a failed half coexist with local archive/delete/undo evidence | The list projection retains leaving/deleted identities and action ordering; recovery publishes only under the current pair identity |
 

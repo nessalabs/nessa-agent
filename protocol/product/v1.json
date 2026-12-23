@@ -17680,9 +17680,9 @@
     "ConversationsLive": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["at", "of", "serverNowMs", "conversations"],
+      "required": ["part", "of", "serverNowMs", "conversations"],
       "properties": {
-        "at": {
+        "part": {
           "type": "integer",
           "minimum": 0,
           "maximum": 4095,
@@ -17713,9 +17713,9 @@
     "ConversationsShared": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["at", "of", "complete", "conversations"],
+      "required": ["part", "of", "complete", "conversations"],
       "properties": {
-        "at": {
+        "part": {
           "type": "integer",
           "minimum": 0,
           "maximum": 4095,

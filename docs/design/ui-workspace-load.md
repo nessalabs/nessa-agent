@@ -70,42 +70,24 @@ GitHub workflows in this repository set `node-version: 24`. Desktop evidence on 
 
 ## How the desktop observes every owned summary
 
-The workspace gateway source follows one `conversation.subscribeList` subscription ([record subscriptions](record-subscriptions.md)). The subscription is a change feed: a replay of every row first, then only the rows that changed and the ids that left ([list feed](../state/services/gateway/list-feed.md)). `@nessa/client` folds the frames and hands the source the whole list as each pass ends, so every list the source applies is the membership, and it never walks `conversation.observe`. No transcript is read to show the list; a conversation is read when a pane, the overview or a call needs it.
+The workspace gateway source follows the chat list with one `conversation.followList` ([the list's page](../state/services/gateway/follow-list.md)): a start with every row, then only the rows that changed and the ids that left. `@nessa/client` holds the rows, so every list the source applies is the membership, and it never walks `conversation.observe`. No transcript is read to show the list; a conversation is read when a pane, the overview or a call needs it.
 
 ```mermaid
 sequenceDiagram
     participant UI as Desktop gateway source
-    participant List as conversation.subscribeList
-    participant Observe as conversation.observe
+    participant List as conversation.followList
     participant View as conversation.subscribe
-    UI->>List: one list subscription
-    List-->>UI: a listed frame whenever the list changes: at most 500 rows and complete
-    alt complete is true
-        UI->>UI: drop sessions the list no longer names
-    else complete is false
-        loop until the pass finishes or a page cannot resume
-            UI->>Observe: cursor, absent on the first page
-            Observe-->>UI: one catalogue page, complete, optional cursor
-        end
-        alt the pass finished
-            UI->>UI: membership is the observe rows
-        else a page cannot resume
-            UI->>UI: keep sessions the pages left out
-        end
-    end
+    UI->>List: follow the list, from the last place taken
+    List-->>UI: what runs and what other gateways share
+    List-->>UI: a start in parts, newest rows first
+    UI->>UI: the first load shows each part, a resync waits for the whole list
+    List-->>UI: one row changed, or one id left
+    UI->>UI: drop sessions the list no longer names
     UI->>View: the conversations the window opened, at most 8
     View-->>UI: a bounded replacement view whenever it changes
 ```
 
-| State | Event | Next | What the index may remove |
-| --- | --- | --- | --- |
-| Listing | A list frame with `complete: true` | Applied | Sessions the list does not name |
-| Listing | A list frame with `complete: false` | Observing, no cursor | Nothing yet |
-| Observing | Page `complete: true` | Applied | Sessions the observe rows do not name. The list is not membership |
-| Observing | Page `complete: false` and a cursor strictly later in the same incarnation and boundary | Observing, that cursor | Nothing yet. Rows from the page are kept |
-| Observing | Page `complete: false` and no cursor, or a cursor that does not advance | Applied incomplete | Nothing. Rows already seen stay |
-| Any | The list subscription was let go | The walk ends | Nothing |
-| Observing | A page refused, or the walk's budget ran out | Unapplied, a gap; the frame is walked again on the retry clock, or at once by the next index, unless a newer frame walks first | Nothing. The rows the frame named still apply |
+`conversation.observe` stays for callers that page the catalogue themselves.
 
 The gateway answers one observe request with this machine. The room is owned by that request alone and starts at `MAX_CATALOGUE_ENTRIES`. A page asked with less room is a prefix of the page asked with more, and its cursor resumes right after the descriptors it walked.
 

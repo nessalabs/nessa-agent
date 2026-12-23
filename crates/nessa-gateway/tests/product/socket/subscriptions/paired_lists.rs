@@ -9,7 +9,7 @@ use crate::conversation::domain::ShareAccess;
 use nessa_types::agents::AgentId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId, ConversationSummary};
 
-async fn stored_row(fixture: &SubscriptionFixture, at: u64, shared: bool) -> ConversationId {
+pub(super) async fn stored_row(fixture: &SubscriptionFixture, at: u64, shared: bool) -> ConversationId {
     let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     fixture
         .metadata
@@ -47,20 +47,6 @@ async fn stored_row(fixture: &SubscriptionFixture, at: u64, shared: bool) -> Con
         );
     }
     id
-}
-
-async fn open_list(client: &mut Client) -> (String, Value) {
-    client.send("list", "conversation.subscribeList", json!({}));
-    let (reply, before) = client.reply("list").await;
-    assert_eq!(reply["ok"], true, "{reply}");
-    assert!(before.is_empty(), "no frame before the reply: {before:?}");
-    let id = reply["payload"]["subscriptionId"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let first = client.next().await;
-    assert_eq!(first["event"], "conversation.listed", "{first}");
-    (id, first)
 }
 
 async fn wait_for_watches(fixture: &SubscriptionFixture, expected: usize) {
@@ -108,13 +94,8 @@ async fn paired_lists_filter_before_the_bound() {
         shared.to_string()
     );
     let mut client = fixture.connect();
-    let (_, first) = open_list(&mut client).await;
-    assert_eq!(first["payload"]["replace"], true);
-    assert_eq!(first["payload"]["complete"], true);
-    assert_eq!(
-        first["payload"]["conversations"],
-        listed["payload"]["conversations"]
-    );
+    let list = client.follow_list(json!({})).await;
+    assert_eq!(list.ids(), [shared.to_string()].into());
     client.close().await;
 }
 
@@ -126,19 +107,10 @@ async fn paired_lists_start_empty_without_grants() {
     grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
     stored_row(&fixture, 1, false).await;
     let mut client = fixture.connect();
-    let (id, first) = open_list(&mut client).await;
-    assert_eq!(
-        without_clock(&first["payload"]),
-        json!({
-            "subscriptionId": id,
-            "replace": true,
-            "conversations": [],
-            "removed": [],
-            "complete": true,
-        })
-    );
+    let list = client.follow_list(json!({})).await;
+    assert!(list.ids().is_empty());
     stored_row(&fixture, 2, false).await;
-    client.quiet(&id).await;
+    client.list_rests(&list).await;
     client.close().await;
 }
 
@@ -207,10 +179,10 @@ async fn paired_lists_keep_channel_ids_without_widening_their_scope() {
     }
     let baseline = fixture.storage.committed_watches();
     let mut client = fixture.connect();
-    let (subscription, first) = open_list(&mut client).await;
+    let mut list = client.follow_list(json!({})).await;
     wait_for_watches(&fixture, baseline + 1).await;
     assert_eq!(
-        first["payload"]["conversations"][0]["channelId"],
+        list.row(&shared)["channelId"],
         visible_channel.as_str()
     );
     fixture
@@ -221,7 +193,7 @@ async fn paired_lists_keep_channel_ids_without_widening_their_scope() {
         "default", None)
         .await
         .unwrap();
-    client.quiet(&subscription).await;
+    client.list_rests(&list).await;
     fixture
         .metadata
         .record(
@@ -230,15 +202,10 @@ async fn paired_lists_keep_channel_ids_without_widening_their_scope() {
         "default", None)
         .await
         .unwrap();
-    let changed = client.next().await;
-    assert_eq!(changed["event"], "conversation.listed", "{changed}");
-    let rows = changed["payload"]["conversations"]
-        .as_array()
-        .unwrap();
-    assert_eq!(rows.len(), 1, "{changed}");
-    assert_eq!(rows[0]["conversationId"], shared.to_string());
-    assert_eq!(rows[0]["channelId"], visible_channel.as_str());
-    assert_eq!(rows[0]["updatedAtMs"], 40);
+    client.list_moves(&mut list).await;
+    assert_eq!(list.ids(), [shared.to_string()].into());
+    assert_eq!(list.row(&shared)["channelId"], visible_channel.as_str());
+    assert_eq!(list.row(&shared)["updatedAtMs"], 40);
     client.close().await;
 }
 
@@ -253,15 +220,10 @@ async fn a_long_paired_list_ignores_ungranted_wakes() {
         stored_row(&fixture, 2 + n as u64, true).await;
     }
     let mut client = fixture.connect();
-    let (id, mut last) = open_list(&mut client).await;
-    let mut named = last["payload"]["conversations"].as_array().unwrap().len();
-    while last["payload"]["complete"] != true {
-        last = client.next().await;
-        named += last["payload"]["conversations"].as_array().unwrap().len();
-    }
-    assert_eq!(named, MAX_LISTED_CONVERSATIONS + 2);
+    let mut list = client.follow_list(json!({})).await;
+    assert_eq!(list.ids().len(), MAX_LISTED_CONVERSATIONS + 2);
     stored_row(&fixture, 1000, false).await;
-    client.quiet(&id).await;
+    client.list_rests(&list).await;
     fixture
         .metadata
         .record(
@@ -270,68 +232,41 @@ async fn a_long_paired_list_ignores_ungranted_wakes() {
         "default", None)
         .await
         .unwrap();
-    let changed = client.next().await;
-    assert_eq!(changed["event"], "conversation.listed", "{changed}");
-    assert_eq!(changed["payload"]["conversations"], json!([]));
-    assert_eq!(changed["payload"]["removed"], json!([oldest.to_string()]));
-    assert_eq!(changed["payload"]["complete"], true);
+    client.list_moves(&mut list).await;
+    assert_eq!(list.ids().len(), MAX_LISTED_CONVERSATIONS + 1);
+    assert!(!list.ids().contains(&oldest.to_string()));
+    assert_eq!(list.starts, 1);
     client.close().await;
 }
 
 #[tokio::test]
-async fn a_cancelled_paired_list_releases_its_sources_while_capacity_is_held() {
+async fn a_paired_list_asks_for_access_again_after_waiting_for_its_turn() {
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
-    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+    grants(&fixture.authority, &["sessions.history"]);
+    stored_row(&fixture, 1, true).await;
     let before = fixture.storage.committed_watches();
-    let permits = fixture.state.admission.requests().available_permits() as u32;
-    let held = fixture
-        .state
-        .admission.requests()
-        .clone()
-        .acquire_many_owned(permits)
-        .await
-        .unwrap();
-    let client = fixture.connect();
-    client.send("list", "conversation.subscribeList", json!({}));
-    wait_for_watches(&fixture, before + 1).await;
-    client.close().await;
-    wait_for_watches(&fixture, before).await;
-    assert_eq!(fixture.state.admission.requests().available_permits(), 0);
-    drop(held);
-    assert_eq!(fixture.state.admission.requests().available_permits(), permits as usize);
-}
-
-#[tokio::test]
-async fn a_paired_list_rechecks_access_after_waiting_for_capacity() {
-    let fixture = SubscriptionFixture::new()
-        .await
-        .with_devices(this_device(true));
-    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
-    let before = fixture.storage.committed_watches();
-    let permits = fixture.state.admission.requests().available_permits() as u32;
-    let held = fixture
-        .state
-        .admission.requests()
-        .clone()
-        .acquire_many_owned(permits)
-        .await
-        .unwrap();
+    let requests = fixture.state.admission.requests().clone();
+    let permits = requests.available_permits();
+    let held = requests.clone().acquire_many_owned(permits as u32);
+    let held = held.await.unwrap();
+    let left = fixture.connect();
+    left.send("list", "conversation.followList", json!({"followId": "left"}));
     let mut client = fixture.connect();
-    client.send("list", "conversation.subscribeList", json!({}));
-    wait_for_watches(&fixture, before + 1).await;
-    grants(&fixture.authority, &["machines.read", "agents.read"]);
+    let asked = json!({"followId": "list"});
+    let reply = client.ask("conversation.followList", asked).await;
+    assert_eq!(reply["ok"], true, "{reply}");
+    left.close().await;
+    client.nothing_told("list").await;
+    grants(&fixture.authority, &["machines.read"]);
     drop(held);
-    let (reply, frames) = client.reply("list").await;
-    assert_eq!(reply["error"]["code"], "forbidden", "{reply}");
-    assert!(
-        frames.is_empty(),
-        "no list before refused admission: {frames:?}"
-    );
+    let told = client.told("list").await;
+    assert_eq!(told["event"], "follows.ended", "{told}");
+    assert_eq!(told["payload"]["refusal"]["code"], "forbidden", "{told}");
     client.close().await;
     wait_for_watches(&fixture, before).await;
-    assert_eq!(fixture.state.admission.requests().available_permits(), permits as usize);
+    assert_eq!(requests.available_permits(), permits);
 }
 
 struct RefusedListRead(AccessDenial);
@@ -360,10 +295,11 @@ async fn a_paired_list_uses_the_configured_read_policy() {
         }
         let held = fixture.storage.committed_watches();
         let mut client = fixture.connect();
-        client.send("list", "conversation.subscribeList", json!({}));
-        let (reply, before) = client.reply("list").await;
-        assert_eq!(reply["ok"], false, "{reply}");
-        assert!(before.is_empty(), "{before:?}");
+        let asked = json!({"followId": "list"});
+        let reply = client.ask("conversation.followList", asked).await;
+        assert_eq!(reply["ok"], true, "{reply}");
+        let told = client.told("list").await;
+        assert_eq!(told["event"], "follows.ended", "{told}");
         wait_for_watches(&fixture, held).await;
         client.close().await;
     }
@@ -432,77 +368,15 @@ mod stress;
 async fn a_paired_list_ends_with_storage_failure_after_its_initial_read() {
     use nessa_local_database::rusqlite::Connection;
     use nessa_session_view::domain::ConversationPreview;
-    use tokio_tungstenite::tungstenite::Message as PeerMessage;
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
     grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
     let shared = stored_row(&fixture, 1, true).await;
     let watch_baseline = fixture.storage.committed_watches();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let state = fixture.state.clone();
-    let session = fixture.session.clone();
-    let router = axum::Router::new().route(
-        "/probe",
-        axum::routing::get(move |ws: axum::extract::WebSocketUpgrade| {
-            let state = state.clone();
-            let session = session.clone();
-            async move { ws.on_upgrade(move |socket| run_authenticated(socket, state, session)) }
-        }),
-    );
-    let (stop, stopped) = oneshot::channel();
-    let server = tokio::spawn(async move {
-        axum::serve(listener, router)
-            .with_graceful_shutdown(async {
-                let _ = stopped.await;
-            })
-            .await
-            .unwrap();
-    });
-    let (mut peer, _) = tokio_tungstenite::connect_async(format!("ws://{address}/probe"))
-        .await
-        .unwrap();
-    let request =
-        RequestFrame::new("fault-list", "conversation.subscribeList", &json!({})).unwrap();
-    peer.send(PeerMessage::Text(
-        serde_json::to_string(&request).unwrap().into(),
-    ))
-    .await
-    .unwrap();
-    let reply_text = timeout(EXPECTED, peer.next())
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap()
-        .into_text()
-        .unwrap();
-    let reply: Value = serde_json::from_str(&reply_text).unwrap();
-    assert_eq!(reply["type"], "res", "{reply}");
-    assert_eq!(reply["id"], "fault-list", "{reply}");
-    assert_eq!(reply["ok"], true, "{reply}");
-    let subscription = reply["payload"]["subscriptionId"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let initial_text = timeout(EXPECTED, peer.next())
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap()
-        .into_text()
-        .unwrap();
-    let initial: Value = serde_json::from_str(&initial_text).unwrap();
-    assert_eq!(initial["event"], "conversation.listed", "{initial}");
-    assert_eq!(
-        initial["payload"]["subscriptionId"], subscription,
-        "{initial}"
-    );
-    assert_eq!(
-        initial["payload"]["conversations"][0]["conversationId"],
-        shared.to_string(),
-        "{initial}"
-    );
+    let mut client = fixture.connect();
+    let list = client.follow_list(json!({})).await;
+    assert_eq!(list.ids(), [shared.to_string()].into());
     wait_for_watches(&fixture, watch_baseline + 1).await;
     let path = fixture
         ._directory
@@ -538,44 +412,11 @@ async fn a_paired_list_ends_with_storage_failure_after_its_initial_read() {
         )
         .unwrap();
     assert_eq!(preview, "durable-after-fault");
-    let terminal_text = timeout(Duration::from_secs(3), peer.next())
-        .await
-        .expect("SQL failure must produce a terminal frame, not silent idle")
-        .expect("connection remains open")
-        .unwrap()
-        .into_text()
-        .unwrap();
-    let terminal: Value = serde_json::from_str(&terminal_text).unwrap();
-    assert_eq!(terminal["type"], "event", "{terminal}");
-    assert_eq!(
-        terminal["event"], "conversation.subscriptionEnded",
-        "{terminal}"
-    );
-    assert_eq!(
-        terminal["payload"]["subscriptionId"], subscription,
-        "{terminal}"
-    );
-    assert_eq!(terminal["payload"]["reason"], "refused", "{terminal}");
-    assert_eq!(
-        terminal["payload"]["code"], "conversation_storage_unavailable",
-        "{terminal}"
-    );
+    let ended = client.list_ends(&list).await;
+    assert_eq!(ended["again"], true, "{ended}");
+    assert_eq!(ended["refusal"]["code"], "conversation_storage_unavailable", "{ended}");
     wait_for_watches(&fixture, watch_baseline).await;
-    // A websocket ping/pong after the terminal proves the transport is alive.
-    peer.send(PeerMessage::Ping(vec![1, 2, 3].into()))
-        .await
-        .unwrap();
-    let pong = timeout(EXPECTED, peer.next())
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
-    assert!(
-        matches!(pong, PeerMessage::Pong(ref bytes) if bytes.as_ref() == [1, 2, 3]),
-        "{pong:?}"
-    );
-    peer.close(None).await.unwrap();
-    drop(peer);
-    stop.send(()).unwrap();
-    timeout(EXPECTED, server).await.unwrap().unwrap();
+    let health = client.ask("server.health", json!({})).await;
+    assert_eq!(health["type"], "res", "the connection stays");
+    client.close().await;
 }

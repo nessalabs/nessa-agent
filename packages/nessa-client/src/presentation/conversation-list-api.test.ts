@@ -11,8 +11,8 @@ const row = (at: number) => ({
   updatedAtMs: at,
   archived: false,
 })
-const live = { at: 0, of: 1, serverNowMs: 5, conversations: [] as object[] }
-const shared = { at: 0, of: 1, complete: true, conversations: [] as object[] }
+const live = { part: 0, of: 1, serverNowMs: 5, conversations: [] as object[] }
+const shared = { part: 0, of: 1, complete: true, conversations: [] as object[] }
 
 describe("following the list of chats", () => {
   it("[FOLLOW-032|test|read-in-the-client] asks for active or archived chats and gives each change", async () => {
@@ -50,7 +50,7 @@ describe("following the list of chats", () => {
       { rows: [{ ...row(1), archived: true }] },
       { rows: [row(1), row(1)] },
       { rows: [{ ...row(1), conversationId: "elsewhere" }] },
-      { live: { ...live, at: 1 } },
+      { live: { ...live, part: 1 } },
       { live: { ...live, conversations: [one, one] } },
       { live: { ...live, conversations: [{ ...one, runningSinceMs: 1 }] } },
       { shared: { ...shared, conversations: [{ ...row(1), archived: true }] } },

@@ -146,9 +146,8 @@ fn idle_partial_frame_survives_ticks_and_event_waiter_does_not_own_reader() {
     let (prefix, seen) = signal();
     let (release, held) = signal();
     let (endpoint, peer) = peer(move |wire| {
-        let event = OutgoingMessage::Event(
-            EventFrame::push("artifact.changed", &json!({}), 1, 1).unwrap(),
-        );
+        let event =
+            OutgoingMessage::Event(EventFrame::push("artifact.changed", &json!({}), 1, 1).unwrap());
         let bytes = encode_frame(
             MAX_PROTECTED_RESPONSE_BYTES,
             event.to_wire_text().unwrap().as_bytes(),

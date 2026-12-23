@@ -7146,7 +7146,7 @@ pub struct ConversationLive {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationsLive {
-    pub at: u64,
+    pub part: u64,
     pub of: u64,
     pub server_now_ms: u64,
     pub conversations: Vec<ConversationLive>,
@@ -7154,7 +7154,7 @@ pub struct ConversationsLive {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationsShared {
-    pub at: u64,
+    pub part: u64,
     pub of: u64,
     pub complete: bool,
     pub conversations: Vec<ConversationSummary>,

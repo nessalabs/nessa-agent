@@ -27,7 +27,7 @@ collaboration messages using the same runtime and saved records.
 
 The authenticated gateway and NessaClient expose server-owned conversation creation,
 replacement-view reads, input submission, queue controls, permission controls, and
-close. `conversation.subscribe` and `conversation.subscribeList` deliver those
+close. `conversation.subscribe` and `conversation.followList` deliver those
 replacement views replay then live from a view cursor (an incarnation and a
 committed position), end a lagging subscriber with a typed `lagging` and its last
 delivered cursor, and are authorized per batch in one place

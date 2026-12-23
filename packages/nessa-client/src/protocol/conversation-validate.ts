@@ -2253,7 +2253,7 @@ export function conversationListFollowed(
     if (one.questions) questionEntries({ ...one })
   }
   const part = live ?? shared
-  if (part && part.at >= part.of) throw new Error("Invalid conversation part")
+  if (part && part.part >= part.of) throw new Error("Invalid conversation part")
   return change
 }
 

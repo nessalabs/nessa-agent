@@ -528,15 +528,12 @@ export interface FakeGateway {
    * and each live subscription to it is sent its view at that cursor.
    */
   publish(conversationId: string): void
-  /** The list changed: each follower of it is told what it holds now. */
   publishList(): void
-  /** Ends every live subscription to the conversation `target` with `end`. */
   end(target: string, end: SubscriptionEnd): void
   endList(end: Ending<unknown>): void
   followedLists(): number
   endAgents(again: boolean): void
   followedAgents(): number
-  /** The live subscriptions to the conversation `target`. */
   live(target: string): number
   /** The cursor a frame of the conversation would carry now. */
   cursor(conversationId: string): ConversationViewCursor
@@ -651,7 +648,7 @@ export function fakeGateway(
     return [
       {
         live: {
-          at: 0,
+          part: 0,
           of: 1,
           serverNowMs: options.now ? options.now() : GATEWAY_NOW_MS,
           conversations: all.map(doing),
@@ -659,7 +656,7 @@ export function fakeGateway(
       },
       {
         shared: {
-          at: 0,
+          part: 0,
           of: 1,
           complete: true,
           conversations: all.filter((row) => shared.has(row.conversationId)),

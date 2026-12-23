@@ -5,7 +5,12 @@ export function tellList(
   serverNowMs: number,
 ): void {
   const parts = conversations.map(partsOf)
-  const live = { at: 0, of: 1, serverNowMs, conversations: parts.map(({ live }) => live) }
+  const live = {
+    part: 0,
+    of: 1,
+    serverNowMs,
+    conversations: parts.map(({ live }) => live),
+  }
   tell("follows.changed", { followId, whole: true, more: true, change: { live } })
   tell("follows.changed", { followId, change: { rows: parts.map(({ row }) => row) } })
 }

@@ -2892,11 +2892,6 @@ function refusedForGood(error: unknown): boolean {
   return error instanceof WorkspaceSourceError && error.reason === "not-supported"
 }
 
-/**
- * Which subscription the desktop opened. `index` is the follow of the list,
- * `conversation.followList`. `conversation` is one
- * conversation's `conversation.subscribe`.
- */
 type ReadTrace = { subject: "index" | "conversation"; sessionId?: string }
 
 /**

@@ -2,6 +2,7 @@
 //! service and metadata store (L13). Canonical browser/stress wiring remains a
 //! separate gate owned by the shared verification harness.
 use super::*;
+use crate::product::socket::tests::subscriptions::following::held_list::HeldList;
 use crate::conversation::application::ConversationCatalogue;
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -10,13 +11,8 @@ use std::time::Instant;
 #[path = "settlement.rs"]
 mod settlement;
 
-fn reply_settled(frame: &Value, main: &str, reply: &str) -> bool {
-    frame["payload"]["conversations"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|row| row["conversationId"] == main)
-        .is_some_and(|row| row["running"] == false && row["preview"] == reply)
+fn reply_settled(list: &HeldList, main: &ConversationId, reply: &str) -> bool {
+    list.doing(main)["running"] == false && list.row(main)["preview"] == reply
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -78,7 +74,6 @@ fn plan(seed: &mut u64) -> [Step; 6] {
 struct ExpectedCatalogue {
     main: String,
     active: BTreeSet<String>,
-    held: std::collections::BTreeMap<String, Value>,
 }
 
 impl ExpectedCatalogue {
@@ -110,39 +105,10 @@ impl ExpectedCatalogue {
         assert_eq!(list["complete"], actual.len() == self.active.len());
     }
 
-    fn frame(&mut self, frame: &Value, subscription: &str) {
-        assert_eq!(frame["event"], "conversation.listed", "{frame}");
-        let payload = &frame["payload"];
-        assert_eq!(payload["subscriptionId"], subscription);
-        if payload["replace"] == true {
-            self.held.clear();
-        }
-        for row in payload["conversations"].as_array().unwrap() {
-            self.held
-                .insert(row["conversationId"].as_str().unwrap().to_owned(), row.clone());
-        }
-        for id in payload["removed"].as_array().unwrap() {
-            assert!(
-                self.held.remove(id.as_str().unwrap()).is_some(),
-                "a removal names a held row"
-            );
-        }
-        if payload["complete"] == true {
-            let held: BTreeSet<String> = self.held.keys().cloned().collect();
-            assert_eq!(held, self.active, "the client holds the granted rows");
-        }
-    }
-
-    async fn replay(&mut self, client: &mut Client, first: &Value, subscription: &str) {
-        assert_eq!(first["payload"]["replace"], true, "{first}");
-        self.frame(first, subscription);
-        let mut complete = first["payload"]["complete"] == true;
-        while !complete {
-            let next = client.next().await;
-            assert_eq!(next["payload"]["replace"], false, "{next}");
-            self.frame(&next, subscription);
-            complete = next["payload"]["complete"] == true;
-        }
+    async fn shown(&self, client: &mut Client, list: &mut HeldList) {
+        client
+            .list_until(list, |list| list.ids() == self.active)
+            .await;
     }
 }
 
@@ -213,7 +179,6 @@ async fn run(seed: u64, cycles: usize) {
     let mut expected = ExpectedCatalogue {
         main: fixture.id.to_string(),
         active: BTreeSet::from([fixture.id.to_string()]),
-        held: std::collections::BTreeMap::new(),
     };
     for index in 0..=MAX_LISTED_CONVERSATIONS {
         expected
@@ -245,8 +210,8 @@ async fn run(seed: u64, cycles: usize) {
     let watches = fixture.storage.committed_watches();
     let mut client = fixture.connect();
     progress.at("subscription_start", 0);
-    let (mut subscription, first) = open_list(&mut client).await;
-    expected.replay(&mut client, &first, &subscription).await;
+    let mut list = client.follow_list(json!({})).await;
+    assert_eq!(list.ids(), expected.active);
     progress.at("subscription_open", 0);
 
     let mut random = seed;
@@ -270,7 +235,7 @@ async fn run(seed: u64, cycles: usize) {
                         "default", None)
                         .await
                         .unwrap();
-                    client.quiet(&subscription).await;
+                    client.list_rests(&list).await;
                 }
                 Step::Replace => {
                     grant(&fixture, moving, "receiver", false).await;
@@ -278,27 +243,27 @@ async fn run(seed: u64, cycles: usize) {
                     grant(&fixture, moving, "receiver-two", true).await;
                     assert!(fixture.metadata.held_grant(moving,"receiver-two").await.unwrap().is_some());
                     expected.active.remove(&moving.to_string());
-                    expected.frame(&client.next().await, &subscription);
+                    expected.shown(&mut client, &mut list).await;
                     let removed_at = head(&fixture).await;
                     grant(&fixture, moving, "receiver-two", false).await;
                     assert!(fixture.metadata.held_grant(moving,"receiver-two").await.unwrap().is_none());
                     grant(&fixture, moving, "receiver-three", true).await;
                     assert!(fixture.metadata.held_grant(moving,"receiver-three").await.unwrap().is_some());
                     assert_eq!(head(&fixture).await, removed_at, "R1 cannot follow R2→R3");
-                    client.quiet(&subscription).await;
+                    client.list_rests(&list).await;
                     grant(&fixture, moving, "receiver-three", false).await;
                     assert!(fixture.metadata.held_grant(moving,"receiver-three").await.unwrap().is_none());
                     grant(&fixture, moving, "receiver", true).await;
                     expected.active.insert(moving.to_string());
-                    expected.frame(&client.next().await, &subscription);
+                    expected.shown(&mut client, &mut list).await;
                 }
                 Step::Revoke => {
                     grant(&fixture, moving, "receiver", false).await;
                     expected.active.remove(&moving.to_string());
-                    expected.frame(&client.next().await, &subscription);
+                    expected.shown(&mut client, &mut list).await;
                     grant(&fixture, moving, "receiver", true).await;
                     expected.active.insert(moving.to_string());
-                    expected.frame(&client.next().await, &subscription);
+                    expected.shown(&mut client, &mut list).await;
                 }
                 Step::Archive => {
                     for is_archived in [true, false] {
@@ -315,7 +280,7 @@ async fn run(seed: u64, cycles: usize) {
                         } else {
                             expected.active.insert(archived.to_string());
                         }
-                        expected.frame(&client.next().await, &subscription);
+                        expected.shown(&mut client, &mut list).await;
                     }
                 }
                 Step::Turn => {
@@ -343,44 +308,35 @@ async fn run(seed: u64, cycles: usize) {
                     progress.at("turn_dispatched", cycle);
                     fixture.provider.execution_started.notified().await;
                     progress.at("turn_started", cycle);
-                    let main = expected.main.clone();
-                    let running = |frame: &Value| {
-                        frame["payload"]["conversations"]
-                            .as_array()
-                            .unwrap()
-                            .iter()
-                            .find(|row| row["conversationId"] == main)
-                            .is_some_and(|row| row["running"] == true)
-                    };
-                    for frame in client.until(&subscription, running).await {
-                        expected.frame(&frame, &subscription);
-                    }
+                    client
+                        .list_until(&mut list, |list| {
+                            list.doing(&fixture.id)["running"] == true
+                        })
+                        .await;
                     progress.at("turn_running_seen", cycle);
                     release.send(()).unwrap();
                     fixture.turn_settled(&execution).await;
                     progress.at("turn_transcript_settled", cycle);
                     let reply = format!("Response: question {execution}");
-                    let main = expected.main.clone();
-                    for frame in client
-                        .until(&subscription, |frame| reply_settled(frame, &main, &reply))
-                        .await
-                    {
-                        expected.frame(&frame, &subscription);
-                    }
+                    client
+                        .list_until(&mut list, |list| reply_settled(list, &fixture.id, &reply))
+                        .await;
+                    assert_eq!(list.ids(), expected.active);
                     progress.at("turn_summary_settled", cycle);
                 }
                 Step::Reconnect => {
                     client.close().await;
                     wait_for_watches(&fixture, watches).await;
                     client = fixture.connect();
-                    let (id, frame) = open_list(&mut client).await;
-                    subscription = id;
-                    expected.replay(&mut client, &frame, &subscription).await;
+                    let on = client.follow_list(json!({"after": list.place})).await;
+                    assert_eq!(on.starts, 0, "it goes on from its place");
+                    list = client.follow_list(json!({})).await;
+                    assert_eq!(list.ids(), expected.active);
                 }
             }
-            let list = fixture.call("conversation.list", json!({})).await;
-            assert_eq!(list["ok"], true, "{list}");
-            expected.check(&list["payload"]);
+            let listed = fixture.call("conversation.list", json!({})).await;
+            assert_eq!(listed["ok"], true, "{listed}");
+            expected.check(&listed["payload"]);
             progress.at("step_checked", cycle * 6 + index);
         }
         progress.at("observation_start", cycle);

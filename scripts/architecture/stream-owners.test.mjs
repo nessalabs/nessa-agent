@@ -39,7 +39,7 @@ test("a second conversation client in the window is refused", () => {
 test("each way of opening a conversation is caught on its own", () => {
   for (const line of [
     "connected.subscriptions.view(id, handlers)",
-    "connected().subscriptions.list(handlers)",
+    "connected().conversationList.follow({ archived })",
     "await conversation.readEarlier(id, before, after)",
     "let stream: ThreadSubscription",
     "const sub = await nessa.subscribe(id)",

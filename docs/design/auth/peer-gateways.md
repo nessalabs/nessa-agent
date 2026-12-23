@@ -175,7 +175,7 @@ sequenceDiagram
     GW-->>Peer: the granted rows only
     Peer->>GW: conversation.recordsHead / recordsPage (a granted conversation)
     GW-->>Peer: records (an ungranted one: wrong_owner)
-    Peer->>GW: conversation.subscribeList
+    Peer->>GW: conversation.followList
     GW-->>Peer: forbidden (owner surfaces only, until #724)
     Owner->>GW: conversation.unshare
     GW-->>Peer: head moves forward, the row leaves its catalogue

@@ -1738,7 +1738,7 @@ forwarded to the surface's own loopback, for the life of the lease.
 - Delivery is replay then live, from the client's last applied cursor, in
   bounded batches, with the subscription closed when the client lags and
   reopened from its checkpoint (0009, 0011). The gateway's
-  `conversation.subscribe` and `conversation.subscribeList` do this for its
+  `conversation.subscribe` and `conversation.followList` do this for its
   bounded views, folded by the same read path as `conversation.read`, and the
   desktop workspace and the conversation panel follow them; their polling is
   gone (#702, [record subscriptions](record-subscriptions.md)). The phone's

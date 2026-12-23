@@ -6790,7 +6790,7 @@ export interface ConversationLive {
 /** Every listed conversation that runs, has a plan for its newest turn or waits for an answer, in parts. One that no part names does none of these. */
 export interface ConversationsLive {
   /** Which part this is, from 0. */
-  at: number
+  part: number
   /** How many parts what is live come in now. Another number than before drops every part held. */
   of: number
   /** The gateway's clock when this part was told, in Unix milliseconds. Pair it with when the frame arrived to move `runningSinceMs` onto the reader's clock. */
@@ -6800,7 +6800,7 @@ export interface ConversationsLive {
 /** The conversations other gateways share with the caller, in parts. A row of this gateway goes before a shared one of the same id. */
 export interface ConversationsShared {
   /** Which part this is, from 0. */
-  at: number
+  part: number
   /** How many parts the shared conversations come in now. Another number than before drops every part held. */
   of: number
   /** False while another gateway could not be read: keep what was held of the shared conversations and add these. The gateway looks again. */

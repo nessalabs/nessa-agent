@@ -256,14 +256,12 @@ fn spec_follow_020_an_id_and_a_place_have_one_size_everywhere() {
 async fn spec_follow_022_changed_agents_leave_the_chat_list_alone() {
     let fixture = AgentsFixture::new().await;
     let mut client = fixture.followed().await;
-    let list = client.ask("conversation.subscribeList", json!({})).await;
-    let list = list["payload"]["subscriptionId"].as_str().unwrap();
-    client.until(list, |_| true).await;
+    let list = client.follow_list(json!({})).await;
     for on in [true, false] {
         fixture.switch(on).await;
         client.told("agents").await;
     }
-    client.quiet(list).await;
+    client.list_rests(&list).await;
     client.close().await;
 }
 

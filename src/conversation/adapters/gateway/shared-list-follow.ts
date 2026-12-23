@@ -3,14 +3,6 @@ import type { ConversationListing } from "../../application/view"
 
 type OpenList = (archived: boolean, follower: ConversationListFollower) => () => void
 
-/**
- * One gateway list follow for each of archived and not, however many
- * followers want it.
- *
- * The panel's Messages and its asked decisions follow the same list. The first
- * follower opens it, each list goes to every follower, a follower that joins
- * later is told the last list at once, and the last one to stop closes it.
- */
 export function sharedListFollows(open: OpenList): OpenList {
   const shared = new Map<
     boolean,

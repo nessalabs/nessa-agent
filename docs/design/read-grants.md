@@ -106,10 +106,9 @@ access policy (`ConversationAccessPolicyEvaluator`, answered by Cedar in
   exist.
 - **A device lists through its catalogue**, which the store narrows to its
   grants before bounds or observation cursors. Socket lists (`conversation.list`,
-  `.observe`, `.subscribeList`) ask `grant.list`, and every returned candidate
+  `.observe`, `.followList`) ask `grant.list`, and every returned candidate
   asks the current read policy. A list's scoped head and rows share a metadata
-  snapshot; an incomplete subscription uses that head rather than an owner-wide
-  wake counter. A peer gateway's list remains refused.
+  snapshot, and a follow goes on from that head. A peer gateway's list remains refused.
 
 Telling a device from the owner means resolving the session's receiver binding
 on every socket read and subscription batch, for the owner's surfaces too, on
@@ -157,7 +156,7 @@ sequenceDiagram
 
 A device learns that its catalogue changed by reading its catalogue head,
 which moves only with its granted rows and its own grant changes, or by following
-`conversation.subscribeList`. A view subscription still follows one conversation.
+`conversation.followList`. A view subscription still follows one conversation.
 
 ## Revisions
 

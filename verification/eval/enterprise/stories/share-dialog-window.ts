@@ -372,6 +372,8 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
       }
       case "workspace.publish":
         return { ok: true, payload: { revision: params.revision, applied: true } }
+      case "accountKey.status":
+        return { ok: false, error: { code: "not_available", message: "not_available" } }
       default:
         unexpected.push(method)
         return {
