@@ -21,6 +21,8 @@ export const FIXED_INPUTS = [
   "scripts/sandbox-runner-inputs.mjs",
   "scripts/ci-plan.mjs",
   "scripts/documentation-only.mjs",
+  "scripts/rust-packages.mjs",
+  "scripts/sdk-crates.mjs",
 ]
 
 function normalise(path) {
