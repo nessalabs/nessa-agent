@@ -39,8 +39,9 @@ use serde_json::Value;
 use tokio::time::MissedTickBehavior;
 
 use super::app_tabs::{self, TAB_OPEN};
+use super::refusals::{from_handler, nothing_done};
 use super::session_journal::SocketJournal;
-use super::socket::{bounded_success, close_reason, close_session, failure, refused_with, send};
+use super::socket::{bounded_success, close_reason, close_session, refused_with, send};
 use super::state::ProductRouteState;
 use super::wire::ready_frame;
 use crate::installed_apps::application::{AppCredentialAuthority, AppsError, InstalledApps};
@@ -312,7 +313,7 @@ pub(super) async fn serve<S>(
         // Every request asks the credential store and policy again: a
         // revoked app is closed here, before anything it asked is done.
         if frame.kind != "req" || frame.id.is_empty() || frame.id.len() > 256 {
-            let response = failure(&frame.id, "invalid_request");
+            let response = nothing_done(&frame.id, "invalid_request");
             if send(write_timeout, &mut socket, response).await.is_err() {
                 break None;
             }
@@ -320,7 +321,7 @@ pub(super) async fn serve<S>(
         }
         let response = if !APP_METHODS.contains(&frame.method.as_str()) {
             journal.denied_to_app(&session, &frame.method, target(&frame));
-            failure(&frame.id, "forbidden")
+            nothing_done(&frame.id, "forbidden")
         } else {
             let project = own_project(&state, &session).await;
             let project = project.as_deref();
@@ -330,7 +331,7 @@ pub(super) async fn serve<S>(
                 asks(&mut frame, project)
             };
             match asked {
-                Err(code) => failure(&frame.id, code),
+                Err(code) => nothing_done(&frame.id, code),
                 Ok(asks) => match admit(&state, &session, &frame.method, &asks).await {
                     Ok(true) => answer(&state, &session, &journal, frame, &client, project).await,
                     Ok(false) => {
@@ -340,7 +341,7 @@ pub(super) async fn serve<S>(
                         } else {
                             "forbidden"
                         };
-                        failure(&frame.id, code)
+                        nothing_done(&frame.id, code)
                     }
                     Err(error) => {
                         refused(&journal, &session, &frame.method, error);
@@ -381,7 +382,10 @@ pub(super) async fn answer(
 ) -> OutgoingMessage {
     let method = frame.method.clone();
     let target = target(&frame);
-    let response = dispatch(state, session, journal, frame, client, own_project).await;
+    let response = from_handler(
+        &method,
+        dispatch(state, session, journal, frame, client, own_project).await,
+    );
     if refused_with(&response, "forbidden") || refused_a_change(&method, &response) {
         journal.denied_to_app(session, &method, target);
     }
@@ -444,7 +448,7 @@ async fn dispatch(
     }
     if frame.method.starts_with("issue.") {
         let Some(project) = own_project else {
-            return failure(&frame.id, "forbidden");
+            return nothing_done(&frame.id, "forbidden");
         };
         return super::issues::dispatch_for_app(state, session, journal, project, frame).await;
     }

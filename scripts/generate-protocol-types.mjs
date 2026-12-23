@@ -56,7 +56,7 @@ for (const name of Object.keys(commonDefinitions))
 const responsePresence = Array.from({ length: 8 }, (_, index) => {
   const frame = { type: "res", id: "presence", ok: Boolean(index & 4) }
   if (index & 2) frame.payload = null
-  if (index & 1) frame.error = { code: "error", message: "" }
+  if (index & 1) frame.error = { code: "error", message: "", applied: "no" }
   return validateResponse(frame)
 })
 // Presence branches are consumed separately through the full schema-derived truth table.
@@ -204,9 +204,6 @@ function emitStruct(name, schema, ctx) {
     const attrs = []
     if (optional)
       attrs.push('    #[serde(default, skip_serializing_if = "Option::is_none")]')
-    if (propSchema.description) {
-      attrs.push(`    /// ${propSchema.description.replace(/\n/g, " ")}`)
-    }
     fields.push(
       `${attrs.join("\n")}${attrs.length ? "\n" : ""}    pub ${snake}: ${rustTy},`,
     )
@@ -267,6 +264,10 @@ function generateRustTypes(schemasByFile) {
   const entries = [...named.entries()].sort(([a], [b]) => a.localeCompare(b))
   for (const [name, { schema, file }] of entries) {
     const ctx = { schemasByFile, currentFile: file }
+    if (schema["x-rust-type"]) {
+      lines.push(`use ${schema["x-rust-type"]};`, "")
+      continue
+    }
     if (schema.enum) {
       lines.push(emitEnum(name, schema))
       continue
