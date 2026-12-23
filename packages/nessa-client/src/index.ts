@@ -213,6 +213,7 @@ export {
   appRightsIncluded,
   ownerPhonePermissions,
   workPermissions,
+  appRightsStartOff,
   type AppCatalogueEntry,
   type AppPackage,
   type AppPackageAsset,

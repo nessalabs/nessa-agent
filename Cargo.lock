@@ -694,6 +694,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "boat_client"
+version = "0.1.0"
+source = "git+https://github.com/nessalabs/workspace-sdk?rev=f665dbf2972efed3d6f34518c8bd1d14554a4de4#f665dbf2972efed3d6f34518c8bd1d14554a4de4"
+dependencies = [
+ "base64 0.22.1",
+ "fastrand",
+ "futures-core",
+ "futures-util",
+ "httpdate",
+ "percent-encoding",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.20",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "borrow-or-share"
 version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4549,6 +4570,7 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
+ "boat_client 0.1.0 (git+https://github.com/nessalabs/workspace-sdk?rev=f665dbf2972efed3d6f34518c8bd1d14554a4de4)",
  "nessa-compute",
  "nessa-lambda-client",
  "nessa-local-storage",
@@ -4559,6 +4581,7 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "tokio",
+ "uuid",
  "zeroize",
 ]
 
@@ -5761,7 +5784,7 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
- "boat_client",
+ "boat_client 0.1.0 (git+https://github.com/nessalabs/workspace-sdk?rev=8c9968e07bf6b168fcdd3fedee890e09057821f0)",
  "futures-util",
  "getrandom 0.3.4",
  "nessa-agent-launch",
@@ -11170,7 +11193,7 @@ source = "git+https://github.com/nessalabs/workspace-sdk?rev=8c9968e07bf6b168fcd
 dependencies = [
  "async-trait",
  "base64 0.22.1",
- "boat_client",
+ "boat_client 0.1.0 (git+https://github.com/nessalabs/workspace-sdk?rev=8c9968e07bf6b168fcdd3fedee890e09057821f0)",
  "ed25519-dalek",
  "fs2",
  "futures-util",

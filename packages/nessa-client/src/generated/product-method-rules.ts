@@ -536,6 +536,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   "terminal.open": { changes: true, repeat: "once", requestId: true },
   "terminal.list": { changes: false, repeat: "safe", requestId: false },
   "terminal.history": { changes: false, repeat: "safe", requestId: false },
+  "terminal.read": { changes: false, repeat: "safe", requestId: false },
   "terminal.close": { changes: true, repeat: "safe", requestId: false },
   "terminal.resumeSettings": { changes: false, repeat: "safe", requestId: false },
   "issue.list": { changes: false, repeat: "safe", requestId: false },
@@ -1070,6 +1071,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     requestId: false,
     answeredWithin: { ms: 150000 },
   },
+  "compute.prices": { changes: false, repeat: "safe", requestId: false },
   "compute.offers": {
     changes: false,
     repeat: "safe",

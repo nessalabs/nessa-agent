@@ -1471,6 +1471,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::TerminalDetach
         | ProductMethod::TerminalInput
         | ProductMethod::TerminalHistory
+        | ProductMethod::TerminalRead
         | ProductMethod::TerminalClose
         | ProductMethod::TerminalRename
         | ProductMethod::TerminalResumeSettings
@@ -1579,7 +1580,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ShareReceived
         | ProductMethod::ShareCandidates
         | ProductMethod::ShareChats => {
-            Box::pin(async move { super::shares::dispatch(state, session, frame).await })
+            Box::pin(async move { super::shares::dispatch(state, session, None, frame).await })
         }
         ProductMethod::GuestRefresh => {
             Box::pin(async move { super::guest::refresh(state, session, &frame).await })
@@ -1766,6 +1767,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ComputeConnect
         | ProductMethod::ComputeDisconnect
         | ProductMethod::ComputeOffers
+        | ProductMethod::ComputePrices
         | ProductMethod::ComputeGroups
         | ProductMethod::ComputeGroup
         | ProductMethod::ComputeStart

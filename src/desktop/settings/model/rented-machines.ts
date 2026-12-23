@@ -12,9 +12,13 @@ export interface RunningGroup {
   readonly endsAt: number
 }
 
-export interface RentingCloud {
-  readonly id: RentingCloudId
+export interface Provider {
+  readonly id: RentingCloudId | "boat"
   readonly name: string
+}
+
+export interface RentingCloud extends Provider {
+  readonly id: RentingCloudId
   readonly keyId?: string
   readonly key: string
   readonly keyIdHint?: string
@@ -40,6 +44,8 @@ const clouds: { readonly [id in RentingCloudId]: RentingCloud & { readonly id: i
     keysPage: "https://cloud.lambda.com/user/api-keys",
   },
 }
+
+export const boatMachines: Provider = { id: "boat", name: "Boat" }
 
 export const rentingClouds: readonly RentingCloud[] = Object.values(clouds)
 
@@ -102,7 +108,7 @@ export interface Refused {
 
 const NO_ANSWER = "Nessa didn’t answer. Try again."
 
-export function refusedWords(cloud: RentingCloud, { refusal, reason }: Refused): string {
+export function refusedWords(cloud: Provider, { refusal, reason }: Refused): string {
   if (refusal === undefined) return NO_ANSWER
   const words: Words = refusals[refusal]
   return words(cloud.name, reason)
@@ -147,11 +153,7 @@ export function timeLeft(endsAt: number, nowMs: number): string {
   return `${Math.floor(hours / 24)} days left`
 }
 
-export function groupWords(
-  cloud: RentingCloud,
-  group: RunningGroup,
-  nowMs: number,
-): string {
+export function groupWords(cloud: Provider, group: RunningGroup, nowMs: number): string {
   return [
     cloud.name,
     plural(group.machines, "machine"),

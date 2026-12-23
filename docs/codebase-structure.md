@@ -933,21 +933,26 @@ host compose the shared ports without depending on one another, and the Node
 client is held to the same canonical record by the cross-runtime fixture in
 `protocol/fixtures/gateway-endpoint.json`.
 
-`crates/nessa-compute` rents GPU machines from Modal and Lambda
+`crates/nessa-compute` rents machines from Boat, Modal and Lambda
 ([rules](../design/features/gateway/compute.md), #2595). `domain/` holds the
 values and the plan of a group; `application/compute.rs` starts, stops and
 sweeps groups through the `ComputeProvider` port, `application/jobs.rs` makes
 long jobs out of its commands, and `application/audit.rs` is the port their
 evidence goes to. `infrastructure/lambda.rs` uses `crates/nessa-lambda-client`
 (Lambda's API, with no knowledge of groups) and SSH;
+`infrastructure/boat.rs` uses the client cloud boxes have;
 `infrastructure/modal.rs` runs Modal's own JavaScript client in Node, once for
 each call. That client is `packages/modal-client`, built into
 `infrastructure/modal/helper.mjs` by `pnpm --dir packages/modal-client build`.
-Machines are recorded only by their tags at the provider.
-`crates/nessa-gateway/src/compute` keeps the two accounts in the vault, decides
+Machines are recorded only by their tags at the provider. `prices.json` is the
+public price list, read from the main branch by
+`nessa-gateway/src/compute/infrastructure/prices.rs` and never built in.
+`crates/nessa-gateway/src/compute` keeps the accounts in the vault, decides
 when one may be connected or let go, runs the sweep and writes the evidence to
 `conversations/audit/compute`; `product/compute.rs` answers the `compute.*`
-methods from it, and `crates/nessa-server/src/composition/compute.rs` wires it.
+methods from it, and `crates/nessa-server/src/composition/compute.rs` wires it, and
+`composition/machine_tools.rs` beside it is the built-in `nessa-machines` tools an
+agent in a plugin's chat uses.
 
 `crates/nessa-images` fits one image to a consumer's limits: it reads the
 encoding from the bytes, turns the image upright, scales it down, and converts or

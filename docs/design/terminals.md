@@ -37,6 +37,11 @@ A fenced block in an agent reply whose language is `bash`, `sh`, `shell`,
   pane, where the person can type into it.
 - When it ends, the header shows the exit status and duration and offers
   **Run again**, which starts a new session.
+- The output box keeps its running height until the pointer leaves the block,
+  then stops at the last printed row. The stop icon sits before the terminal
+  icon, so the terminal icon keeps its place when stop goes. A block's own
+  buttons therefore stay under the pointer as its run ends. Another block's
+  buttons can still move when this one's box shrinks.
 - A `console` block runs only the lines that start with `$ `, without the
   prompt; other lines are output from the agent's example and are not run.
 
@@ -306,9 +311,14 @@ sequenceDiagram
   (Run): only a person principal who may use that channel or conversation can
   open one. Agent principals are refused, so no agent tool can start a
   terminal.
+- An installed plugin the person allowed is let in on that person's terminals, never
+  another's: Cedar `app_call.right` admits each method, and `app.terminal_*` where a
+  new one opens. It reads through `terminal.read`, which takes a view that never
+  owns the size, asks for history and answers the lines as text
+  ([plugin rights](../../design/features/gateway/plugin-rights.md), APPRIGHT-017).
 - `terminal.input`, `terminal.focus`, `terminal.subscribe` and
   `terminal.close` are admitted only for the principal that opened the
-  terminal (or the owner).
+  terminal (or the owner), and the first and last also for that person's plugins.
 - Every open, close and exit is audited under `terminals/` with the place,
   folder, who started it and, for Run, the conversation and block. Input bytes
   and output are never written to the audit log or to conversation history.

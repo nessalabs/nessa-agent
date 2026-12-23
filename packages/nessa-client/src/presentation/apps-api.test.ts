@@ -162,7 +162,6 @@ it("makes, reviews, installs, lists, reads and removes installed apps", async ()
         requestId: "r1",
         transfer: expect.any(String),
         reviewedDigest: digest,
-        turnedOff: [],
         mountedSidebar: false,
       },
     ],
@@ -199,7 +198,8 @@ it("sends a package past one part in order and reads a held answer back whole", 
   ])
   held.set(answer.transfer.transferId, json)
   const apps = createAppsApi(session as never)
-  await apps.install(large, digest, "r1")
+  await apps.install(large, digest, "r1", { turnedOff: [] })
+  expect(asked[0]![1]).toMatchObject({ turnedOff: [] })
   expect(JSON.parse(carried(sent, asked[0]![1], "transfer"))).toEqual(large)
   const writes = parts.filter((part) => part.method === "apps.transferWrite")
   expect(writes.length).toBe(Math.ceil(json.length / APP_TRANSFER_PART_BYTES))
@@ -564,6 +564,7 @@ it("answers an update installed on its check, or asked again with what is off", 
       added: ["chats.change"],
     },
     { requestId: "u3", review: next, app },
+    { requestId: "u4", review: next, app },
   ])
   const apps = createAppsApi(session as never)
   await expect(apps.update(pkg, "u1")).resolves.toEqual({
@@ -580,6 +581,7 @@ it("answers an update installed on its check, or asked again with what is off", 
   await expect(
     apps.update(pkg, "u3", { reviewedDigest: next.digest, turnedOff: ["chats.read"] }),
   ).resolves.toEqual({ kind: "updated", app, review: next })
+  await apps.update(pkg, "u4", { reviewedDigest: next.digest })
   expect(asked).toEqual([
     ["apps.update", { requestId: "u1", transfer: expect.any(String) }],
     ["apps.update", { requestId: "u2", transfer: expect.any(String) }],
@@ -591,6 +593,10 @@ it("answers an update installed on its check, or asked again with what is off", 
         reviewedDigest: next.digest,
         turnedOff: ["chats.read"],
       },
+    ],
+    [
+      "apps.update",
+      { requestId: "u4", transfer: expect.any(String), reviewedDigest: next.digest },
     ],
   ])
 })

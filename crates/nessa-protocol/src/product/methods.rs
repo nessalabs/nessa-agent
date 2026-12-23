@@ -4418,6 +4418,17 @@ impl Method for TerminalHistory {
     type Answer = dto::EmptyResult;
     type Error = UnlistedCode;
 }
+pub struct TerminalRead;
+impl Method for TerminalRead {
+    const NAME: &'static str = "terminal.read";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = dto::TerminalReadParams;
+    type Answer = dto::TerminalReadResult;
+    type Error = UnlistedCode;
+}
 pub struct TerminalClose;
 impl Method for TerminalClose {
     const NAME: &'static str = "terminal.close";
@@ -6330,6 +6341,17 @@ impl Method for ComputeDisconnect {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::ComputeDisconnectParams;
     type Answer = dto::ComputeAccounts;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputePrices;
+impl Method for ComputePrices {
+    const NAME: &'static str = "compute.prices";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = dto::ComputePrices;
     type Error = dto::ComputeErrorCode;
 }
 pub struct ComputeOffers;

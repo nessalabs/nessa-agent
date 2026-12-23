@@ -497,6 +497,14 @@ requests, and releases subscriptions. It is safe to call repeatedly.
 
 ## Available product APIs
 
+- `client.terminals` opens, lists, types into and closes the person's terminals.
+  `client.terminals.read({ terminalId, count })` answers a terminal's newest lines as
+  text, or lines from `start` on. A plugin needs `terminals.read.everywhere` to list and
+  read and `terminals.change.everywhere` for the rest; views are the window's alone.
+- `client.voice.status()` says whether voice is set up, and `client.voice.startCall(id)`
+  answers a short-lived pass to talk about one chat. A plugin needs
+  `voice.read.everywhere` and `voice.change.everywhere`, and a call also needs a right to
+  change the chat it is about. The voice key and calls about decisions are the window's alone.
 - `client.server.health()` reads authorized gateway health, `client.server.reach()` the
   addresses it is reached at beyond the local network, and `client.server.activity()` how
   much is at work on it.

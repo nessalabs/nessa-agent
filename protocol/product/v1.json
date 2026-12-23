@@ -1610,7 +1610,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 457,
+          "maxItems": 459,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -11274,7 +11274,7 @@
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
           "items": { "$ref": "#/$defs/AppRight" },
-          "maxItems": 28,
+          "maxItems": 38,
           "uniqueItems": true,
           "description": "What the app asks to do in Nessa, in a fixed order. Empty for an app that asks for nothing. Installing the app approves exactly these: apps.issueCredential issues a credential that holds them and nothing else."
         },
@@ -11374,6 +11374,14 @@
         "workspace.change.everywhere",
         "devices.read.everywhere",
         "devices.change.everywhere",
+        "terminals.read.everywhere",
+        "terminals.change.everywhere",
+        "sharing.read",
+        "sharing.change",
+        "sharing.read.everywhere",
+        "sharing.change.everywhere",
+        "voice.read.everywhere",
+        "voice.change.everywhere",
         "usage.read.everywhere",
         "usage.change.everywhere",
         "agents.read",
@@ -11382,6 +11390,8 @@
         "projects.change",
         "projects.read.everywhere",
         "projects.change.everywhere",
+        "compute.read.everywhere",
+        "compute.change.everywhere",
         "everything"
       ],
       "description": "One right an app may hold: a group of methods, whether it may read or change there, and how far it reaches. Which methods a group holds is the right each method names in manifest.json. A right to change includes reading. Without everywhere a right covers the app's own work: the chats it started and those in its project, its project's issues, and its own records. With everywhere it covers all of that kind its person has. A group with nothing that is the app's own, such as usage, reaches only everywhere. Such a right is critical: off until the person turns it on. chats.change.everywhere includes chats whose agent has full access to this computer, and starting one so."
@@ -11747,10 +11757,10 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 28,
+          "maxItems": 38,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
-          "description": "What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off."
+          "description": "What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts, and what is not listed is on. Absent leaves off everything it requests that reaches everywhere."
         },
         "mountedSidebar": {
           "type": "boolean",
@@ -11897,7 +11907,7 @@
         "requested": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 28,
+          "maxItems": 38,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "What the installed package asks for, in a fixed order. Empty for an app that asks for nothing."
@@ -11905,7 +11915,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 28,
+          "maxItems": 38,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "Which of those the person turned off."
@@ -11959,7 +11969,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 28,
+          "maxItems": 38,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "Every permission now turned off."
         }
@@ -12028,10 +12038,10 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 28,
+          "maxItems": 38,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
-          "description": "With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off."
+          "description": "With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts, and what is not listed is on. Absent keeps what was off, and leaves off what the version newly requests that reaches everywhere, unless a right that stays on already gives it. Without reviewedDigest it is refused as invalid_request: what was off stays off."
         }
       },
       "required": ["requestId"]
@@ -12039,7 +12049,7 @@
     "AppsUpdateResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what the person has off now that the version still asks for, so the setup sheet opens with them off, and added names what it asks for the first time.",
+      "description": "What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what is off unless the person says otherwise, so the setup sheet opens with them off, and added names what it asks for the first time.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -12053,15 +12063,15 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 28,
+          "maxItems": 38,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
-          "description": "When the version asks again, what the person has turned off now that it still requests."
+          "description": "When the version asks again, what is off unless the person says otherwise: what they turned off that it still requests, and what it newly requests that reaches everywhere, unless a right that stays on already gives it."
         },
         "added": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 28,
+          "maxItems": 38,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "When the version asks again, what it requests that the installed version did not."
@@ -12146,7 +12156,7 @@
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
           "items": { "$ref": "#/$defs/AppRight" },
-          "maxItems": 28,
+          "maxItems": 38,
           "uniqueItems": true,
           "description": "What the version asks to do in Nessa, in a fixed order."
         },
@@ -12456,7 +12466,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AppRight" },
           "minItems": 1,
-          "maxItems": 28,
+          "maxItems": 38,
           "uniqueItems": true,
           "description": "What the credential lets the app do, in a fixed order."
         }
@@ -21946,6 +21956,54 @@
       },
       "required": ["terminalId", "viewId", "start", "count"]
     },
+    "TerminalReadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read a terminal's lines as text (terminal.read), without showing it anywhere. Nothing about the terminal changes.",
+      "properties": {
+        "terminalId": { "$ref": "#/$defs/TerminalId", "description": "The terminal." },
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The first line to read, counted from the oldest kept. Omitted, the newest lines are read, ending at the last one with text."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "How many lines to read."
+        }
+      },
+      "required": ["terminalId", "count"]
+    },
+    "TerminalReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A terminal's lines as text, without colours or trailing spaces. Fewer lines than asked for come back when they do not fit one message: read on from start plus the lines received. A terminal printing fast may drop its oldest lines while it is read.",
+      "properties": {
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The first line answered, counted from the oldest kept."
+        },
+        "lines": {
+          "x-whole": "crates/nessa-gateway-desk/src/terminal/read.rs#MAX_READ_LINES",
+          "type": "array",
+          "maxItems": 500,
+          "items": { "type": "string" },
+          "description": "The lines, oldest first, one per row of the terminal: a long line wraps into several."
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many lines the terminal keeps now, its screen included."
+        }
+      },
+      "required": ["start", "lines", "total"]
+    },
     "TerminalCloseParams": {
       "type": "object",
       "additionalProperties": false,
@@ -31123,8 +31181,8 @@
     },
     "ComputeCloud": {
       "type": "string",
-      "enum": ["modal", "lambda"],
-      "description": "A provider that rents GPU machines."
+      "enum": ["boat", "modal", "lambda"],
+      "description": "A provider that rents machines. boat is the account signed in for cloud boxes and has no GPUs."
     },
     "ComputeErrorCode": {
       "type": "string",
@@ -31160,7 +31218,7 @@
         "cloud": { "$ref": "#/$defs/ComputeCloud", "description": "The provider." },
         "connected": {
           "type": "boolean",
-          "description": "Whether an account is saved in the gateway's vault."
+          "description": "Whether an account is saved in the gateway's vault. For boat, whether the person is signed in to Boat."
         },
         "sweepProblem": {
           "type": "string",
@@ -31286,6 +31344,65 @@
         }
       },
       "required": ["offers", "complete"]
+    },
+    "ComputePrice": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What a provider publicly asks for one machine of a shape. An estimate: it leaves out taxes, plans and, at modal, the CPU and memory beside a GPU.",
+      "properties": {
+        "cloud": { "$ref": "#/$defs/ComputeCloud", "description": "The provider." },
+        "shape": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The name compute.start takes."
+        },
+        "gpu": {
+          "type": "string",
+          "description": "The GPU. Left out for a machine without one."
+        },
+        "gpus": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many GPUs one machine has."
+        },
+        "cpus": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Its virtual CPUs, when the provider says."
+        },
+        "memoryGib": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Its memory in GiB, when the provider says."
+        },
+        "microsPerHour": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Millionths of a US dollar an hour for the whole machine."
+        }
+      },
+      "required": ["cloud", "shape", "gpus", "microsPerHour"]
+    },
+    "ComputePrices": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The public prices Nessa last downloaded, for an estimate before an account is connected (compute.prices).",
+      "properties": {
+        "checkedOn": {
+          "type": "string",
+          "description": "The day someone last compared the list with the providers' pages, as YYYY-MM-DD. Left out when there is no list yet."
+        },
+        "prices": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ComputePrice" },
+          "description": "One for each shape. Empty when there is no list yet."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when some were left out because the answer would not fit one frame."
+        }
+      },
+      "required": ["prices", "complete"]
     },
     "ComputeMachineState": {
       "type": "string",
@@ -31431,7 +31548,7 @@
           "type": "integer",
           "minimum": 60,
           "maximum": 2592000,
-          "description": "How long the machines may run. Modal allows a day, Lambda 30 days."
+          "description": "How long the machines may run. Modal allows a day, Boat and Lambda 30 days."
         }
       },
       "required": ["cloud", "group", "size", "shape", "seconds"]

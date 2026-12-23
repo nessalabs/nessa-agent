@@ -6,16 +6,12 @@
 //!   ──▶ ConversationService::share_change: Cedar share.grant / share.manage
 //!   on the resource ──▶ a request already made answers its receipt
 //!   ──▶ a grant's subject is an active person or a live team ──▶ one write
-//! share.list ──▶ Cedar share.manage ──▶ the resource's shares
 //! share.received ──▶ the shares naming the caller or a team they are in
 //! share.chats ──▶ the chats in one project, each admitted by Cedar's
 //!   conversation.read (a share of the project or of the chat)
 //! share.candidates ──▶ the caller's organization only: its people (who
 //!   reach its root, the caller first) and its live teams
 //! ```
-//!
-//! A paired device acts for its owner's surface only and is refused: a share
-//! is a person's decision, made from their own app.
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::conversation::application::{
@@ -47,9 +43,11 @@ use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 pub(super) async fn dispatch(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
+    acts_for: Option<&PrincipalId>,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    if !super::socket::is_guest(session)
+    if acts_for.is_none()
+        && !super::socket::is_guest(session)
         && !session
             .context()
             .credential_id()
@@ -64,8 +62,8 @@ pub(super) async fn dispatch(
         "share.grant" => grant(state, session, &frame).await,
         "share.revoke" => revoke(state, session, &frame).await,
         "share.list" => list(state, session, &frame).await,
-        "share.received" => received(state, session, &frame).await,
-        "share.candidates" => candidates(state, session, &frame).await,
+        "share.received" => received(state, session, acts_for, &frame).await,
+        "share.candidates" => candidates(state, session, acts_for, &frame).await,
         "share.chats" => chats(state, session, &frame).await,
         _ => Err(ShareErrorCode::InvalidRequest),
     };
@@ -573,6 +571,7 @@ async fn list(
 async fn received(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
+    acts_for: Option<&PrincipalId>,
     frame: &RequestFrame,
 ) -> Answer {
     let service = state
@@ -597,7 +596,10 @@ async fn received(
             })
         })
         .transpose()?;
-    let caller = super::conversation::caller(session, frame.id.clone());
+    let mut caller = super::conversation::caller(session, frame.id.clone());
+    if let Some(person) = acts_for {
+        caller.principal_id = person.clone();
+    }
     let now = state.clock.unix_milliseconds();
     let shares = service
         .shares_received(&caller, after)
@@ -658,6 +660,7 @@ async fn chats(
 async fn candidates(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
+    acts_for: Option<&PrincipalId>,
     frame: &RequestFrame,
 ) -> Answer {
     let params: ShareCandidatesParams = if frame.params.is_null() {
@@ -679,7 +682,10 @@ async fn candidates(
     let context = session.context();
     let organization = context.organization_id();
     let reach = groups
-        .owners(organization, context.principal_id())
+        .owners(
+            organization,
+            acts_for.unwrap_or_else(|| context.principal_id()),
+        )
         .await
         .map_err(|error| {
             if error.is_momentary() {
@@ -1321,7 +1327,7 @@ mod tests {
             },
         }))
         .unwrap();
-        assert_ok_response(dispatch(&state, &session, grant_frame.clone()).await);
+        assert_ok_response(dispatch(&state, &session, None, grant_frame.clone()).await);
         assert!(
             offers.get(&share_subject).is_some_and(|entry| entry.live),
             "grant must open a live enterprise offer"
@@ -1344,7 +1350,7 @@ mod tests {
             },
         }))
         .unwrap();
-        assert_ok_response(dispatch(&state, &session, revoke_frame).await);
+        assert_ok_response(dispatch(&state, &session, None, revoke_frame).await);
         assert!(
             offers.get(&share_subject).is_some_and(|entry| !entry.live),
             "revoke of last share must withdraw enterprise offer"
@@ -1352,7 +1358,7 @@ mod tests {
         assert_eq!(apply.offers.load(Ordering::SeqCst), 1);
         assert_eq!(apply.withdraws.load(Ordering::SeqCst), 1);
 
-        assert_ok_response(dispatch(&state, &session, grant_frame).await);
+        assert_ok_response(dispatch(&state, &session, None, grant_frame).await);
         assert!(
             offers.get(&share_subject).is_some_and(|entry| !entry.live),
             "replayed share.grant after revoke must not resurrect withdrawn offer"
@@ -1604,7 +1610,7 @@ mod tests {
             },
         }))
         .unwrap();
-        assert_ok_response(dispatch(&state, &session, grant_1).await);
+        assert_ok_response(dispatch(&state, &session, None, grant_1).await);
 
         let revoke_1: RequestFrame = serde_json::from_value(json!({
             "type": "req",
@@ -1639,8 +1645,8 @@ mod tests {
         .unwrap();
 
         let (r_resp, g_resp) = tokio::join!(
-            dispatch(&state, &session, revoke_1),
-            dispatch(&state, &session, grant_2),
+            dispatch(&state, &session, None, revoke_1),
+            dispatch(&state, &session, None, grant_2),
         );
         assert_ok_response(r_resp);
         assert_ok_response(g_resp);
@@ -2754,7 +2760,7 @@ mod tests {
             },
         }))
         .unwrap();
-        assert_ok_response(dispatch(&state_before, &session, grant_1).await);
+        assert_ok_response(dispatch(&state_before, &session, None, grant_1).await);
         assert_eq!(apply_before.last_offer_revision.load(Ordering::SeqCst), 1);
 
         let revoke_1: RequestFrame = serde_json::from_value(json!({
@@ -2772,7 +2778,7 @@ mod tests {
             },
         }))
         .unwrap();
-        assert_ok_response(dispatch(&state_before, &session, revoke_1).await);
+        assert_ok_response(dispatch(&state_before, &session, None, revoke_1).await);
         assert_eq!(apply_before.withdraws.load(Ordering::SeqCst), 1);
 
         let apply_after = Arc::new(RecordingApply::new());
@@ -2868,7 +2874,7 @@ mod tests {
             },
         }))
         .unwrap();
-        assert_ok_response(dispatch(&state_after, &session, regrant).await);
+        assert_ok_response(dispatch(&state_after, &session, None, regrant).await);
 
         let published_rev = apply_after.last_offer_revision.load(Ordering::SeqCst);
         assert!(
@@ -3558,7 +3564,7 @@ mod tests {
             },
         }))
         .unwrap();
-        assert_ok_response(dispatch(&state, &session, grant_frame).await);
+        assert_ok_response(dispatch(&state, &session, None, grant_frame).await);
         assert_eq!(*apply.offer_attempts.lock().unwrap(), vec![1]);
 
         apply.fail_withdraw.store(true, Ordering::SeqCst);
@@ -3577,7 +3583,7 @@ mod tests {
             },
         }))
         .unwrap();
-        assert_ok_response(dispatch(&state, &session, revoke_frame).await);
+        assert_ok_response(dispatch(&state, &session, None, revoke_frame).await);
         assert!(
             offers.get(&share_subject).is_some_and(|entry| !entry.live),
             "revoke must mark ledger entry non-live"
@@ -4231,7 +4237,7 @@ mod tests {
             },
         }))
         .unwrap();
-        assert_ok_response(dispatch(&state_before, &session, grant_frame).await);
+        assert_ok_response(dispatch(&state_before, &session, None, grant_frame).await);
         assert_eq!(*apply_before.offer_attempts.lock().unwrap(), vec![1]);
 
         apply_before.fail_withdraw.store(true, Ordering::SeqCst);
@@ -4250,7 +4256,7 @@ mod tests {
             },
         }))
         .unwrap();
-        assert_ok_response(dispatch(&state_before, &session, revoke_frame).await);
+        assert_ok_response(dispatch(&state_before, &session, None, revoke_frame).await);
         assert_eq!(*apply_before.withdraw_attempts.lock().unwrap(), vec![1]);
         assert_eq!(apply_before.withdraw_commits.load(Ordering::SeqCst), 0);
 

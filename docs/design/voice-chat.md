@@ -16,7 +16,8 @@ every agent and the transcript stays what was said.
 | Fact | Owner | Kept in |
 | --- | --- | --- |
 | The OpenAI key | `voice::application::VoiceCalls` | the encrypted vault entry `voice-openai-key`; never sent to a window |
-| What a call is told and may call (instructions, tools, transcription, voice) | `voice::domain::session` | code; minted into each call's client secret, so a window cannot widen it |
+| What a call is told and may call (instructions, tools, transcription, voice) | `voice::domain::session` | code; minted into each call's client secret, and Nessa's window keeps to it |
+| Which chat a plugin's call may be about | Cedar's `conversation.act`, asked by `voice.startCall` | the plugin's rights to that chat, and to changing chats at all (`app_call.shape`); the pass goes to the plugin ([APPRIGHT-018](../../design/features/gateway/plugin-rights.md)) |
 | The names of the voice tools | `VoiceToolName` (`protocol/product/v1.json`) | generated for both sides |
 | Where realtime calls are minted and how the window connects | `voice::infrastructure::RealtimeProvider` | OpenAI by default; `NESSA_VOICE_REALTIME` names a file describing a scripted provider (the stress check's fake) |
 | Each key change and each call started | `DurableVoiceAudit` | `<namespace>/conversations/audit/voice`, one private file per record, never the key or a client secret |

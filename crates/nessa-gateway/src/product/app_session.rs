@@ -12,8 +12,8 @@ use nessa_auth::application::session::{
     ReadCurrentAppSession, ScopedAppSession,
 };
 use nessa_protocol::product::generated::{
-    AgentRuntimeCommandErrorCode, ApprovalMode, AppsErrorCode, ChannelErrorCode,
-    ConversationCreateParams, ProductMethod,
+    AgentRuntimeCommandErrorCode, ApprovalMode, AppsErrorCode, ChannelErrorCode, ComputeErrorCode,
+    ConversationCreateParams, ProductMethod, ShareErrorCode, VoiceErrorCode,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock::{interval, timeout};
@@ -149,13 +149,20 @@ async fn app_admitted(
     still_admitted(apps, session.binding().app()).await
 }
 
+fn always_asks(method: &str) -> &'static [AppCallAsk] {
+    match method {
+        "voice.startCall" => &[AppCallAsk::StartCall],
+        _ => &[],
+    }
+}
+
 pub(super) async fn still_reaches(
     state: &ProductRouteState,
     session: &ScopedAppSession,
     method: &str,
     reach: AppRightReach,
 ) -> Result<bool, AccessError> {
-    still_admits(state, session, method, reach, &[]).await
+    still_admits(state, session, method, reach, always_asks(method)).await
 }
 
 pub(super) async fn still_admits(
@@ -376,6 +383,9 @@ pub(super) async fn answer(
     let id = frame.id.clone();
     let method = frame.method.clone();
     let target = target(&frame);
+    if let Err(code) = keep_call(session, journal, &method, target.clone()).await {
+        return nothing_done(&id, code);
+    }
     let response = from_handler(
         &method,
         bounded(
@@ -386,7 +396,55 @@ pub(super) async fn answer(
     if refusal(&response).is_some_and(|code| is_journaled(&method, code)) {
         journal.denied_to_app(session, &method, target);
     }
+    keep_opened(session, journal, &method, &response).await;
     response
+}
+
+async fn keep_call(
+    session: &ScopedAppSession,
+    journal: &SocketJournal,
+    method: &str,
+    target: Option<String>,
+) -> Result<(), &'static str> {
+    if !keeps_each_call(method) {
+        return Ok(());
+    }
+    journal
+        .allowed_to_app(session, method, target)
+        .await
+        .map_err(|_| "audit_unavailable")
+}
+
+async fn keep_opened(
+    session: &ScopedAppSession,
+    journal: &SocketJournal,
+    method: &str,
+    response: &OutgoingMessage,
+) {
+    let Some(opened) = opened_terminal(method, response) else {
+        return;
+    };
+    if let Err(error) = journal.allowed_to_app(session, method, Some(opened)).await {
+        tracing::warn!(target: "nessa::terminal", ?error, "the opened terminal was not kept");
+    }
+}
+
+fn opened_terminal(method: &str, response: &OutgoingMessage) -> Option<String> {
+    match response {
+        OutgoingMessage::Response(frame) if method == "terminal.open" => frame
+            .payload
+            .as_ref()?
+            .pointer("/terminal/terminalId")?
+            .as_str()
+            .map(str::to_owned),
+        _ => None,
+    }
+}
+
+fn keeps_each_call(method: &str) -> bool {
+    right_of(method).is_some_and(|right| {
+        right.group == AppRightGroup::Terminals && right.access == AppRightAccess::Change
+    })
 }
 
 const MAX_TARGET_BYTES: usize = 128;
@@ -403,6 +461,12 @@ fn target(frame: &RequestFrame) -> Option<String> {
         let named = scope("id").map_or(kind.to_owned(), |id| format!("{kind}:{id}"));
         return (named.len() <= MAX_TARGET_BYTES).then_some(named);
     }
+    if right_of(&frame.method).is_some_and(|right| right.group == AppRightGroup::Compute) {
+        let named = |field: &str| frame.params.get(field).and_then(Value::as_str);
+        let cloud = named("cloud")?;
+        let target = named("group").map_or(cloud.to_owned(), |group| format!("{cloud}:{group}"));
+        return (target.len() <= MAX_TARGET_BYTES).then_some(target);
+    }
     let named = match frame.method.as_str() {
         "conversation.fork" => frame.params.get("sourceConversationId"),
         "project.rules" => frame.params.get("projectId"),
@@ -412,6 +476,12 @@ fn target(frame: &RequestFrame) -> Option<String> {
             frame.params.get("boxId")
         }
         "artifact.delete" => frame.params.get("artifactId"),
+        "share.grant" | "share.revoke" | "share.list" => frame.params.pointer("/resource/id"),
+        "terminal.open" => frame
+            .params
+            .get("conversationId")
+            .or_else(|| frame.params.get("channelId")),
+        method if method.starts_with("terminal.") => frame.params.get("terminalId"),
         "workspace.arrange" => frame.params.pointer("/action/conversationId"),
         method if method.starts_with("agents.") => frame.params.get("agent"),
         "channel.create" => frame
@@ -428,6 +498,9 @@ fn target(frame: &RequestFrame) -> Option<String> {
 }
 
 fn is_journaled(method: &str, refused: &str) -> bool {
+    if keeps_each_call(method) {
+        return refused != "terminal_unavailable";
+    }
     refused == "forbidden" || refuses_a_change(method, refused)
 }
 
@@ -488,6 +561,41 @@ fn refuses_a_change(method: &str, refused: &str) -> bool {
             "remote_not_configured",
             "vault_locked",
         ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Sharing,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            ShareErrorCode::ShareNotFound.as_str(),
+            ShareErrorCode::ShareSubjectNotFound.as_str(),
+        ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Compute,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            ComputeErrorCode::ComputeNotConfigured.as_str(),
+            ComputeErrorCode::ComputeNotConnected.as_str(),
+            ComputeErrorCode::ComputeInUse.as_str(),
+            ComputeErrorCode::ComputeKeyRefused.as_str(),
+            ComputeErrorCode::ComputeNotFound.as_str(),
+            ComputeErrorCode::ComputeAccountRefused.as_str(),
+            ComputeErrorCode::ComputeShapeNotOffered.as_str(),
+            ComputeErrorCode::ComputeOutOfBounds.as_str(),
+            ComputeErrorCode::ComputeGroupDiffers.as_str(),
+            ComputeErrorCode::ComputeJobDiffers.as_str(),
+            ComputeErrorCode::ComputeRejected.as_str(),
+            ComputeErrorCode::VaultLocked.as_str(),
+        ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Voice,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            "conversation_not_found",
+            VoiceErrorCode::VoiceKeyMissing.as_str(),
+            VoiceErrorCode::VaultLocked.as_str(),
+        ],
         _ => &[],
     };
     codes.contains(&refused)
@@ -522,6 +630,7 @@ async fn dispatch(
             ProductMethod::ArtifactDelete => super::artifacts::dispatch(state, app, frame).await,
             _ => in_chats(state, app, frame, client).await,
         },
+        AppRightGroup::Compute => super::compute::dispatch(state, app, frame).await,
         AppRightGroup::Devices => match method {
             ProductMethod::RemoteList | ProductMethod::RemoteRemove => {
                 super::remote::dispatch(state, app, frame)
@@ -538,6 +647,26 @@ async fn dispatch(
         AppRightGroup::Workspace if method == ProductMethod::TabOpen => {
             app_tabs::answer(state, session, &frame.id).await
         }
+        AppRightGroup::Sharing => {
+            let person = session.binding().person();
+            super::shares::dispatch(state, app, Some(person), frame).await
+        }
+        AppRightGroup::Terminals => {
+            let link = state.terminals.hub.as_ref().map(|hub| {
+                let as_principal = |principal: &str| crate::terminal::TerminalOwner {
+                    organization: app.context().organization_id().as_str().to_owned(),
+                    principal: principal.to_owned(),
+                };
+                let owner = as_principal(session.binding().person().as_str());
+                hub.connect_as(owner, as_principal(app.context().principal_id().as_str()))
+                    .0
+            });
+            super::terminal::dispatch(state, app, frame, link.as_ref()).await
+        }
+        AppRightGroup::Voice if frame.params.get("place").is_some() => {
+            nothing_done(&frame.id, "forbidden")
+        }
+        AppRightGroup::Voice => super::voice::dispatch(state, app, frame).await,
         AppRightGroup::Workspace if method == ProductMethod::ReferenceOpen => {
             super::app_references::open(state, session, frame).await
         }
@@ -609,7 +738,7 @@ fn asked(
     };
     let mut asked = Asked {
         reach: right.reach,
-        asks: Vec::new(),
+        asks: always_asks(&frame.method).to_vec(),
     };
     match frame.method.as_str() {
         "conversation.create" => {

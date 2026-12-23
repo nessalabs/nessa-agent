@@ -7,7 +7,8 @@
   "requestedCapabilities": [
     "records.change",
     "chats.change",
-    "workspace.change"
+    "workspace.change",
+    "compute.change.everywhere"
   ],
   "views": [
     {

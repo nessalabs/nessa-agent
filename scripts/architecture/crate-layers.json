@@ -818,11 +818,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-hpke",
-      "piece": "cloud"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-https-archives",
       "piece": "P"
     },

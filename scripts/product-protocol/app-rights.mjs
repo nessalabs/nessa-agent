@@ -82,6 +82,8 @@ const includes = (held, asked) =>
     ACCESSES.indexOf(held.access) >= ACCESSES.indexOf(asked.access) &&
     REACHES.indexOf(held.reach) >= REACHES.indexOf(asked.reach))
 
+const startsOff = (right) => right.name === EVERYTHING || right.reach === "everywhere"
+
 const includedBy = (held, rights) => rights.filter((right) => includes(held, right))
 
 export function publishAppRights(schema, { rights }) {
@@ -189,6 +191,18 @@ ${rights
     pub fn includes(self, other: Self) -> bool {
         self.included().contains(&other)
     }
+
+    /// Whether the right is off until the person turns it on: it reaches
+    /// everywhere.
+    pub const fn starts_off(self) -> bool {
+        matches!(
+            self,
+            ${rights
+              .filter(startsOff)
+              .map((right) => `Self::${pascal(right.name)}`)
+              .join(" | ")}
+        )
+    }
 }
 `
 }
@@ -202,6 +216,10 @@ export function appRightsIncludedTs({ rights }) {
 export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> = {
 ${rows.join("\n")}
 }
+/** The rights that are off until the person turns them on. */
+export const appRightsStartOff: readonly AppRight[] = ${JSON.stringify(
+    rights.filter(startsOff).map((right) => right.name),
+  )}
 `
 }
 

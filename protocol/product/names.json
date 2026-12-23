@@ -143,25 +143,36 @@
       "one": "computeAccount",
       "many": "computeAccounts",
       "area": "machines",
-      "client": "machines"
+      "client": "machines",
+      "permission": "compute"
     },
     "computeOffers": {
       "one": "computeOffer",
       "many": "computeOffers",
       "area": "machines",
-      "client": "machines"
+      "client": "machines",
+      "permission": "compute"
+    },
+    "computePrices": {
+      "one": "computePrice",
+      "many": "computePrices",
+      "area": "machines",
+      "client": "machines",
+      "permission": "compute"
     },
     "computeGroups": {
       "one": "computeGroup",
       "many": "computeGroups",
       "area": "machines",
-      "client": "machines"
+      "client": "machines",
+      "permission": "compute"
     },
     "computeJobs": {
       "one": "computeJob",
       "many": "computeJobs",
       "area": "machines",
-      "client": "machines"
+      "client": "machines",
+      "permission": "compute"
     },
     "agents": {
       "one": "agent",
@@ -314,7 +325,8 @@
       "one": "terminal",
       "many": "terminals",
       "area": "desk",
-      "client": "window"
+      "client": "window",
+      "permission": "terminals"
     },
     "previews": {
       "one": "preview",
@@ -923,21 +935,21 @@
       "area": "people",
       "client": "sharing.getShareCandidates",
       "permission": "sharing.read",
-      "right": null
+      "right": "sharing.read.everywhere"
     },
     "share.list": {
       "name": "shares.list",
       "area": "people",
       "client": "sharing.listShares",
       "permission": "sharing.read",
-      "right": null
+      "right": "sharing.read"
     },
     "share.received": {
       "name": "shares.listReceived",
       "area": "people",
       "client": "sharing.listReceivedShares",
       "permission": "sharing.read",
-      "right": null
+      "right": "sharing.read.everywhere"
     },
     "share.chats": {
       "name": "shares.listSessions",
@@ -951,14 +963,14 @@
       "area": "people",
       "client": "sharing.revokeShare",
       "permission": "sharing.change",
-      "right": null
+      "right": "sharing.change"
     },
     "share.grant": {
       "name": "shares.set",
       "area": "people",
       "client": "sharing.setShare",
       "permission": "sharing.change",
-      "right": null
+      "right": "sharing.change"
     },
     "share.offer": {
       "name": "shareOffers.create",
@@ -2224,7 +2236,7 @@
       "area": "sessions",
       "client": "voice.getStatus",
       "permission": "voice.manage",
-      "right": null
+      "right": "voice.read.everywhere"
     },
     "voice.renewCall": {
       "name": "voice.renewCall",
@@ -2245,7 +2257,7 @@
       "area": "sessions",
       "client": "voice.startCall",
       "permission": "voice.change",
-      "right": null
+      "right": "voice.change.everywhere"
     },
     "artifact.comment": {
       "name": "artifacts.addComment",
@@ -3420,92 +3432,99 @@
       "name": "terminals.attach",
       "area": "desk",
       "client": "window.attachTerminal",
-      "permission": "window.manage",
+      "permission": "terminals.manage",
       "right": null
     },
     "terminal.close": {
       "name": "terminals.close",
       "area": "desk",
       "client": "window.closeTerminal",
-      "permission": "window.manage",
-      "right": null
+      "permission": "terminals.manage",
+      "right": "terminals.change.everywhere"
     },
     "terminal.forgetSaved": {
       "name": "terminals.deleteSaved",
       "area": "desk",
       "client": "window.deleteSavedTerminal",
-      "permission": "window.manage",
+      "permission": "terminals.manage",
       "right": null
     },
     "terminal.detach": {
       "name": "terminals.detach",
       "area": "desk",
       "client": "window.detachTerminal",
-      "permission": "window.manage",
+      "permission": "terminals.manage",
       "right": null
     },
     "terminal.fit": {
       "name": "terminals.fit",
       "area": "desk",
       "client": "window.fitTerminal",
-      "permission": "window.manage",
+      "permission": "terminals.manage",
       "right": null
     },
     "terminal.focus": {
       "name": "terminals.focus",
       "area": "desk",
       "client": "window.focusTerminal",
-      "permission": "window.manage",
+      "permission": "terminals.manage",
       "right": null
     },
     "terminal.history": {
       "name": "terminals.getHistory",
       "area": "desk",
       "client": "window.getTerminalHistory",
-      "permission": "window.manage",
+      "permission": "terminals.manage",
       "right": null
+    },
+    "terminal.read": {
+      "name": "terminals.getText",
+      "area": "desk",
+      "client": "window.getTerminalText",
+      "permission": "terminals.manage",
+      "right": "terminals.read.everywhere"
     },
     "terminal.resumeSettings": {
       "name": "terminals.getResumeSettings",
       "area": "desk",
       "client": "window.getTerminalResumeSettings",
-      "permission": "window.manage",
+      "permission": "terminals.manage",
       "right": null
     },
     "terminal.list": {
       "name": "terminals.list",
       "area": "desk",
       "client": "window.listTerminals",
-      "permission": "window.manage",
-      "right": null
+      "permission": "terminals.manage",
+      "right": "terminals.read.everywhere"
     },
     "terminal.open": {
       "name": "terminals.open",
       "area": "desk",
       "client": "window.openTerminal",
-      "permission": "window.manage",
-      "right": null
+      "permission": "terminals.manage",
+      "right": "terminals.change.everywhere"
     },
     "terminal.rename": {
       "name": "terminals.rename",
       "area": "desk",
       "client": "window.renameTerminal",
-      "permission": "window.manage",
-      "right": null
+      "permission": "terminals.manage",
+      "right": "terminals.change.everywhere"
     },
     "terminal.setResumeSettings": {
       "name": "terminals.setResumeSettings",
       "area": "desk",
       "client": "window.setTerminalResumeSettings",
-      "permission": "window.manage",
+      "permission": "terminals.manage",
       "right": null
     },
     "terminal.input": {
       "name": "terminals.write",
       "area": "desk",
       "client": "window.writeTerminal",
-      "permission": "window.manage",
-      "right": null
+      "permission": "terminals.manage",
+      "right": "terminals.change.everywhere"
     },
     "preview.open": {
       "name": "previews.open",
@@ -3589,92 +3608,99 @@
       "name": "computeAccounts.list",
       "area": "machines",
       "client": "machines.listComputeAccounts",
-      "permission": "machines.manage",
-      "right": null
+      "permission": "compute.manage",
+      "right": "compute.read.everywhere"
     },
     "compute.connect": {
       "name": "computeAccounts.connect",
       "area": "machines",
       "client": "machines.connectComputeAccount",
-      "permission": "machines.manage",
+      "permission": "compute.manage",
       "right": null
     },
     "compute.disconnect": {
       "name": "computeAccounts.disconnect",
       "area": "machines",
       "client": "machines.disconnectComputeAccount",
-      "permission": "machines.manage",
+      "permission": "compute.manage",
       "right": null
+    },
+    "compute.prices": {
+      "name": "computePrices.list",
+      "area": "machines",
+      "client": "machines.listComputePrices",
+      "permission": "compute.manage",
+      "right": "compute.read.everywhere"
     },
     "compute.offers": {
       "name": "computeOffers.list",
       "area": "machines",
       "client": "machines.listComputeOffers",
-      "permission": "machines.manage",
-      "right": null
+      "permission": "compute.manage",
+      "right": "compute.read.everywhere"
     },
     "compute.groups": {
       "name": "computeGroups.list",
       "area": "machines",
       "client": "machines.listComputeGroups",
-      "permission": "machines.manage",
-      "right": null
+      "permission": "compute.manage",
+      "right": "compute.read.everywhere"
     },
     "compute.group": {
       "name": "computeGroups.get",
       "area": "machines",
       "client": "machines.getComputeGroup",
-      "permission": "machines.manage",
-      "right": null
+      "permission": "compute.manage",
+      "right": "compute.read.everywhere"
     },
     "compute.start": {
       "name": "computeGroups.start",
       "area": "machines",
       "client": "machines.startComputeGroup",
-      "permission": "machines.manage",
-      "right": null
+      "permission": "compute.manage",
+      "right": "compute.change.everywhere"
     },
     "compute.stop": {
       "name": "computeGroups.stop",
       "area": "machines",
       "client": "machines.stopComputeGroup",
-      "permission": "machines.manage",
-      "right": null
+      "permission": "compute.manage",
+      "right": "compute.change.everywhere"
     },
     "compute.addresses": {
       "name": "computeGroups.listAddresses",
       "area": "machines",
       "client": "machines.listComputeGroupAddresses",
-      "permission": "machines.manage",
-      "right": null
+      "permission": "compute.manage",
+      "right": "compute.read.everywhere"
     },
     "compute.run": {
       "name": "computeGroups.runScript",
       "area": "machines",
       "client": "machines.runComputeGroupScript",
-      "permission": "machines.manage",
-      "right": null
+      "permission": "compute.manage",
+      "right": "compute.change.everywhere"
     },
     "compute.startJob": {
       "name": "computeJobs.start",
       "area": "machines",
       "client": "machines.startComputeJob",
-      "permission": "machines.manage",
-      "right": null
+      "permission": "compute.manage",
+      "right": "compute.change.everywhere"
     },
     "compute.readJob": {
       "name": "computeJobs.get",
       "area": "machines",
       "client": "machines.getComputeJob",
-      "permission": "machines.manage",
-      "right": null
+      "permission": "compute.manage",
+      "right": "compute.read.everywhere"
     },
     "compute.stopJob": {
       "name": "computeJobs.stop",
       "area": "machines",
       "client": "machines.stopComputeJob",
-      "permission": "machines.manage",
-      "right": null
+      "permission": "compute.manage",
+      "right": "compute.change.everywhere"
     }
   },
   "ownRequestIds": {
@@ -3768,6 +3794,10 @@
     },
     "copies.change": { "means": "Change cloud copies.", "heldWith": "credential.manage" },
     "copies.read": { "means": "Read cloud copies.", "heldWith": "credential.manage" },
+    "compute.manage": {
+      "means": "Administer rented machines.",
+      "heldWith": "credential.manage"
+    },
     "docs.change": { "means": "Change docs people edit together.", "holder": "work" },
     "docs.read": {
       "means": "Read docs people edit together.",
@@ -3844,6 +3874,10 @@
       "heldWith": "credential.manage"
     },
     "sharing.read": { "means": "Read shares, offers and guests.", "holder": "work" },
+    "terminals.manage": {
+      "means": "Administer terminals.",
+      "heldWith": "credential.manage"
+    },
     "usage.manage": {
       "means": "Administer usage and cost limits.",
       "heldWith": "credential.manage"
@@ -4434,6 +4468,8 @@
     "TerminalDetachParams": "TerminalsDetachParams",
     "TerminalInputParams": "TerminalsWriteParams",
     "TerminalHistoryParams": "TerminalsGetHistoryParams",
+    "TerminalReadParams": "TerminalsGetTextParams",
+    "TerminalReadResult": "TerminalsGetTextResult",
     "TerminalCloseParams": "TerminalsCloseParams",
     "TerminalRenameParams": "TerminalsRenameParams",
     "TerminalResumeSettings": "TerminalsSetResumeSettingsParams",
@@ -4625,6 +4661,7 @@
   "fields": {
     "ComputeAccounts": { "accounts": "items" },
     "ComputeOffers": { "offers": "items" },
+    "ComputePrices": { "prices": "items" },
     "ComputeGroups": { "groups": "items" },
     "ComputeAddresses": { "addresses": "items" },
     "ComputeMachine": { "endsAt": "endsAtSeconds" },

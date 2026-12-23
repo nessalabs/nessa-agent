@@ -64,6 +64,7 @@ pub enum SessionEvent {
     Refreshed,
     Ended(SessionEnd),
     Refused(&'static str),
+    Allowed,
     Denied,
     Vouched,
     VouchRefused(&'static str),
@@ -77,6 +78,7 @@ impl SessionEvent {
             Self::Refreshed => "refreshed",
             Self::Ended(_) => "ended",
             Self::Refused(_) => "refused",
+            Self::Allowed => "allowed",
             Self::Denied => "denied",
             Self::Vouched => "vouched",
             Self::VouchRefused(_) => "vouch_refused",
@@ -90,6 +92,7 @@ impl SessionEvent {
             Self::Refused(code) | Self::VouchRefused(code) => Some(code),
             Self::Entered
             | Self::Refreshed
+            | Self::Allowed
             | Self::Denied
             | Self::Vouched
             | Self::RosterStarted => None,

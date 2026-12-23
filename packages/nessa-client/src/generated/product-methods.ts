@@ -193,6 +193,7 @@ import type {
   ComputeJobParams,
   ComputeJobRead,
   ComputeOffers,
+  ComputePrices,
   ComputeReadJobParams,
   ComputeRunParams,
   ComputeRunResult,
@@ -635,6 +636,8 @@ import type {
   TerminalListResult,
   TerminalOpenParams,
   TerminalOpenResult,
+  TerminalReadParams,
+  TerminalReadResult,
   TerminalRenameParams,
   TerminalResumeSettings,
   TerminalResumeState,
@@ -1507,6 +1510,7 @@ export interface ProductMethods {
   "terminal.detach": { params: TerminalDetachParams; result: EmptyResult }
   "terminal.input": { params: TerminalInputParams; result: EmptyResult }
   "terminal.history": { params: TerminalHistoryParams; result: EmptyResult }
+  "terminal.read": { params: TerminalReadParams; result: TerminalReadResult }
   "terminal.close": { params: TerminalCloseParams; result: EmptyResult }
   "terminal.rename": { params: TerminalRenameParams; result: EmptyResult }
   "terminal.resumeSettings": {
@@ -2206,6 +2210,7 @@ export interface ProductMethods {
   "compute.accounts": { params: Record<string, never>; result: ComputeAccounts }
   "compute.connect": { params: ComputeConnectParams; result: ComputeAccounts }
   "compute.disconnect": { params: ComputeDisconnectParams; result: ComputeAccounts }
+  "compute.prices": { params: Record<string, never>; result: ComputePrices }
   "compute.offers": { params: ComputeCloudParams; result: ComputeOffers }
   "compute.groups": { params: ComputeCloudParams; result: ComputeGroups }
   "compute.group": { params: ComputeGroupParams; result: ComputeGroup }

@@ -81,6 +81,7 @@ fn app_actor() -> Actor {
 
 const CREATES_CHAT: (Group, Access) = (Group::Chats, Access::Change);
 const CREATES_ISSUE: (Group, Access) = (Group::Issues, Access::Change);
+const STARTS_CALL: (Group, Access) = (Group::Voice, Access::Change);
 
 fn app_call(
     (group, access): (Group, Access),
@@ -784,6 +785,30 @@ fn app_ask_rows(rows: &mut Vec<Row<Ask>>) {
             "app-saves-where-it-starts-chats",
             saves(&without(missing)),
         ));
+    }
+    let calls = |rights: &[AppRight]| {
+        call(app_call(
+            STARTS_CALL,
+            Reach::Everywhere,
+            rights,
+            &["startCall"],
+        ))
+    };
+    for chats in [AppRight::ChatsChange, AppRight::ChatsChangeEverywhere] {
+        rows.push(allow(
+            "app-call-changes-chats",
+            calls(&[AppRight::VoiceChangeEverywhere, chats]),
+        ));
+    }
+    for rights in [
+        &[AppRight::VoiceChangeEverywhere][..],
+        &[
+            AppRight::VoiceChangeEverywhere,
+            AppRight::ChatsReadEverywhere,
+        ],
+        &without(AppRight::VoiceChangeEverywhere),
+    ] {
+        rows.push(deny("app-call-changes-chats", calls(rights)));
     }
     for chats in [AppRight::ChatsChange, AppRight::ChatsChangeEverywhere] {
         rows.push(allow(

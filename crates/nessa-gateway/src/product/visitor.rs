@@ -522,7 +522,7 @@ pub(super) async fn shared_answer(
         Err(code) => nothing_done(&frame.id, code),
         Ok(initiation) => match method.as_str() {
             "share.received" | "share.chats" => {
-                super::shares::dispatch(state, identity, frame).await
+                super::shares::dispatch(state, identity, None, frame).await
             }
             "artifact.read" => super::attachment::dispatch_read(state, identity, frame).await,
             _ => super::conversation::dispatch_from(state, identity, frame, initiation, None).await,

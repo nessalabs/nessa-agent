@@ -147,7 +147,7 @@ impl ConversationService {
                     resource: AccessResource::Channel {
                         id: Some(&id),
                         owner: channel.owner(),
-                        made_for: None,
+                        made_for: channel.made_for_app(),
                     },
                     held: None,
                     request,
@@ -289,7 +289,7 @@ impl ConversationService {
         kind: SharedKind,
         id: String,
     ) -> Result<Vec<ResourceShare>, ConversationError> {
-        self.admit_share(caller, AccessAction::ShareManage, kind, &id, None)
+        self.admit_share(caller, AccessAction::ShareList, kind, &id, None)
             .await?;
         let target = SharedTarget {
             organization: caller.organization_id.clone(),

@@ -1387,6 +1387,10 @@
     "readOnly": false,
     "destructive": true
   },
+  "compute.prices": {
+    "readOnly": true,
+    "destructive": false
+  },
   "compute.offers": {
     "readOnly": true,
     "destructive": false

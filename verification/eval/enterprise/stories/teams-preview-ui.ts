@@ -75,8 +75,17 @@ const rowGeometry = (page: Page) =>
             failures.push(
               `${label}: name runs to ${named.right}, under the side at ${at.left}`,
             )
-          if (side.scrollWidth > side.clientWidth + 1)
-            failures.push(`${label}: side overflows`)
+          const text = document.createRange()
+          text.selectNodeContents(name)
+          const textEnd = Math.min(text.getBoundingClientRect().right, named.right)
+          for (const part of Array.from(side.querySelectorAll("*"))) {
+            const inner = part.getBoundingClientRect()
+            if (inner.width === 0) continue
+            if (inner.left < textEnd - 0.5 || inner.right > box.right + 0.5)
+              failures.push(
+                `${label}: side part at ${inner.left} to ${inner.right} leaves ${textEnd} to ${box.right}`,
+              )
+          }
         }
       }
     }
@@ -360,7 +369,7 @@ export default story(
             const dialog = page.locator(DIALOG)
             const asked = await dialog.innerText()
             assert.match(asked, /Delete Design\?/)
-            await dialog.getByRole("button", { name: "Delete" }).click()
+            await dialog.getByRole("button", { name: "Delete team" }).click()
             await waitFor(
               async () => (await page.getByText("Design still owns work").count()) > 0,
               (shown) => shown,

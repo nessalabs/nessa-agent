@@ -7,8 +7,18 @@ pub const LIST_RECORDS_TOOL: &str = "records.list";
 pub const READ_RECORD_TOOL: &str = "records.read";
 pub const WRITE_RECORD_TOOL: &str = "records.write";
 
-pub(crate) fn is_record_tool(tool: &str) -> bool {
-    [LIST_RECORDS_TOOL, READ_RECORD_TOOL, WRITE_RECORD_TOOL].contains(&tool)
+pub const READ_MACHINES_TOOL: &str = "machines.read";
+pub const USE_MACHINES_TOOL: &str = "machines.use";
+
+pub(crate) fn is_app_tool(tool: &str) -> bool {
+    [
+        LIST_RECORDS_TOOL,
+        READ_RECORD_TOOL,
+        WRITE_RECORD_TOOL,
+        READ_MACHINES_TOOL,
+        USE_MACHINES_TOOL,
+    ]
+    .contains(&tool)
 }
 
 pub trait AppHoldings: Send + Sync {

@@ -822,21 +822,26 @@ async fn a_completed_view_does_not_finish_a_turn_before_sdk_settlement() {
         })),
         idle_waiting: StdMutex::new(Some(waiting)),
     });
-    let fixture = Fixture::build_with_save_gate(
-        Some(LIMIT),
-        false,
-        ConversationLimits::default().max_conversations,
-        Some(gate),
-    )
-    .await;
-    let first = fixture.turn("first");
-    tokio::pin!(first);
+    let fixture = Arc::new(
+        Fixture::build_with_save_gate(
+            Some(LIMIT),
+            false,
+            ConversationLimits::default().max_conversations,
+            Some(gate),
+        )
+        .await,
+    );
+    let mut first = tokio::spawn({
+        let fixture = fixture.clone();
+        async move { fixture.turn("first").await }
+    });
     let mut returned_early = false;
     tokio::time::timeout(BOUND, async {
         tokio::select! {
             biased;
             observed = &mut committed => observed.unwrap(),
-            () = &mut first => {
+            ended = &mut first => {
+                ended.unwrap();
                 returned_early = true;
                 committed.await.unwrap();
             }
@@ -848,7 +853,10 @@ async fn a_completed_view_does_not_finish_a_turn_before_sdk_settlement() {
         tokio::time::timeout(BOUND, async {
             tokio::select! {
                 () = fixture.completed("first") => {},
-                () = &mut first => returned_early = true,
+                ended = &mut first => {
+                    ended.unwrap();
+                    returned_early = true;
+                }
             }
         })
         .await
@@ -859,7 +867,10 @@ async fn a_completed_view_does_not_finish_a_turn_before_sdk_settlement() {
         tokio::time::timeout(BOUND, async {
             tokio::select! {
                 observed = &mut idle_waiting => observed.unwrap(),
-                () = &mut first => returned_early = true,
+                ended = &mut first => {
+                    ended.unwrap();
+                    returned_early = true;
+                }
             }
         })
         .await
@@ -886,7 +897,8 @@ async fn a_completed_view_does_not_finish_a_turn_before_sdk_settlement() {
     if !returned_early {
         tokio::time::timeout(BOUND, &mut first)
             .await
-            .expect("the fixture finishes once SDK settlement retires");
+            .expect("the fixture finishes once SDK settlement retires")
+            .unwrap();
     }
     fixture.wait_until_idle().await;
     assert!(live.agent.is_idle().await);

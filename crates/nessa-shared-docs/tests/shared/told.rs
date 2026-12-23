@@ -1,4 +1,4 @@
-use crate::world::{World, PAGE};
+use crate::world::{lock_of, World, PAGE};
 use nessa_cloud_contract::Mode;
 use nessa_shared_docs::application::{Carried, LiveService};
 use nessa_shared_docs::domain::Rest;
@@ -24,7 +24,7 @@ async fn spec_devrun_010_a_shared_page_tells_what_became_of_it() {
     becomes(&world, Carried::InStep).await;
 
     world.live.change_mode(TOLD, Mode::Private);
-    world.shared.mode = Mode::Private;
+    world.shared.lock = lock_of(Mode::Private);
     let request = told.begin();
     request
         .carry(async { assert_eq!(world.settle().await, Ok(())) })

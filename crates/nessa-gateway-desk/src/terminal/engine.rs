@@ -687,9 +687,13 @@ impl Run {
         let Some(target) = self.views.get_mut(key) else {
             return;
         };
-        let history = match self.terminal.history(start, count.min(500)) {
-            Ok(history) => history,
-            Err(_) => return,
+        let mut count = count.min(500);
+        let history = loop {
+            match self.terminal.history(start, count) {
+                Ok(history) => break history,
+                Err(_) if count > 1 => count /= 2,
+                Err(_) => return,
+            }
         };
         let (mut rows, pending, reset) =
             wire::encode_history(&history, &mut target.styles, &self.palette);
@@ -1043,6 +1047,44 @@ mod tests {
             }
         });
         started.then_some(child).flatten()
+    }
+
+    #[test]
+    fn spec_appright_017_a_long_screen_is_read_at_any_width() {
+        for cols in [80, 1000] {
+            let dir = tempfile::tempdir().expect("temp dir");
+            let command = "seq 1 700; echo done; exec sleep 86400".to_owned();
+            let running = start(dir.path(), "long", command);
+            running
+                .link
+                .fit(&running.id, "v", GridSize { cols, rows: 24 })
+                .expect("the view fits");
+            let wait = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("a runtime");
+            let read = |start, count| {
+                let owner = running.person.clone();
+                wait.block_on(crate::terminal::read(
+                    &running.hub,
+                    owner,
+                    &running.id,
+                    start,
+                    count,
+                ))
+            };
+            let printed = until(Duration::from_secs(20), || {
+                read(None, 1).is_ok_and(|text| text.lines == ["done"])
+            });
+            assert!(printed, "{cols} columns");
+            let newest = read(None, 500).expect("the newest lines");
+            assert_eq!(newest.lines.len(), 500);
+            assert_eq!(newest.lines[498], "700");
+            let oldest = read(Some(0), 500).expect("the oldest lines");
+            assert_eq!(oldest.lines.len(), 500);
+            let first = oldest.lines.iter().position(|line| line == "1").expect("1");
+            assert_eq!(oldest.lines[first + 99], "100");
+        }
     }
 
     #[test]

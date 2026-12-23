@@ -21,7 +21,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 
 | Part | Values | Means |
 | --- | --- | --- |
-| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `devices`, `usage`, `agents`, `projects` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `devices` is the computers and cloud boxes Nessa runs on. `usage` is tokens, spend and cost limits. `agents` is which agents and models there are, and how each one runs. `projects` is a project's folder, notes, rules and settings, and what changed in its files. |
+| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `devices`, `terminals`, `sharing`, `compute`, `voice`, `usage`, `agents`, `projects` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `devices` is the computers and cloud boxes Nessa runs on. `terminals` is the shells open on this computer. `sharing` is who else may see or use the person's work. `compute` is machines rented with the person's money. `voice` is spoken calls about a chat. `usage` is tokens, spend and cost limits. `agents` is which agents and models there are, and how each one runs. `projects` is a project's folder, notes, rules and settings, and what changed in its files. |
 | Access | `read`, `change` | To change includes to read. |
 | Reach | none, or `everywhere` | None is the plugin's own: its project, its chats, its records. `everywhere` is everything of the person's, and includes its own. |
 
@@ -110,6 +110,41 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   making a cloud box or asking for one again, adding a computer, reading its
   credential, pairing a phone and setting up a cloud account. Draining the server
   stays closed too, since a plugin that left it drained would stop all work.
+- `terminals` is a person's terminals, everywhere only: a shell runs as the person and
+  can go to any folder, so one that starts in the plugin's own project is no smaller
+  a thing to allow. The plugin works in the person's own list, where the person sees
+  each terminal it opens and what it types. Nothing is pushed to a plugin, so
+  `terminal.read` answers a terminal's lines as text, and showing one in a view
+  (`terminal.attach` and what goes with it) has no right. Reading is through a view
+  that never takes the size, so a terminal the person looks at does not change.
+  Which programs come back after a restart has none either: it decides what runs
+  when nobody is there. Each call that changes a terminal is written down before it
+  is made, by method and terminal, and never what was typed. Rejected: refusing a
+  plugin a terminal the person opened, which a shell of its own gets around.
+- `compute` is the person's rented machines, everywhere only: the accounts, the money
+  and the machines are the person's, and a provider keeps no record of which plugin
+  asked. Connecting an account takes a key and letting one go can leave machines
+  running, so neither has a right. The rights also open the machine tools to agents in
+  the plugin's own chats, so a plugin's work can go on where it rented. Rejected: an
+  own reach, which would need a record of Nessa's beside the provider's.
+- `sharing` is the shares of chats and projects with people and teams. Its own reach
+  is the plugin's project and the chats made for it. It decides who reaches work,
+  not what the plugin reaches: sharing a chat does not let the plugin read it, and
+  a plugin is nobody to share with. A list of shares names each piece of work by
+  its title, so that a person can be shown what is shared. Left closed for now:
+  sharing with someone outside the organization, though a plugin can take such a
+  share away; sharing an issue, whose
+  policy does not know a plugin's rights; reading the chats of a project others
+  shared (`share.chats`), which is reading chats; shares with a paired device,
+  which name its credential; and offers to other gateways.
+- `voice` is calls on the person's one saved key, so it is everywhere only: whichever
+  chat a call is about, it spends the same key. The call itself is about one chat,
+  which has to be one the plugin may use, so it needs the chats right for that chat
+  too, and a right to change chats at all: Cedar's `app_call.shape` asks for the
+  second. The server answers a pass that starts calls for one minute; what the plugin
+  says on them, and for how long, is between it and the provider, and the server
+  does not count or limit them. Saving or forgetting the key has no right, and neither has the
+  Decisions call and what goes with it, since that answers for the person.
 - Setting a cost limit is `usage.change`, not organization policy: it is part of
   the same page in Settings, and the person who may allow it is an admin. The
   limit is kept as set by the plugin's own principal.
@@ -227,13 +262,16 @@ authorizes by, so it is never handed to that one.
   Required scenarios: own-chat-forked, persons-chat-refused
 - **APPRIGHT-004**: The setup sheet, and the plugin's page in Settings, name each
   right in plain words. One that reaches everywhere is its own critical card and
-  starts off, on setup and when an update asks for it the first time. A switch
+  starts off, on setup and when an update asks for it the first time. The gateway
+  holds the same when an install or an approved update names no choice at all: what
+  reaches everywhere stays off, and what was already off or on stays as it was. A
+  list that is sent is the whole choice, an empty one included. A switch
   that is off gives nothing: turning a right off turns off every right that
   includes it, and turning one on turns on every right it includes, of those the
   plugin asks for. A group whose rights disagree is drawn as one row each, so no
   switch reads off while part of what it stands for is on. The audit of a change
   names the others that moved.
-  Required scenarios: critical-cards, everywhere-critical, off-until-allowed, switches-agree
+  Required scenarios: critical-cards, everywhere-critical, off-until-allowed, switches-agree, unnamed-stays-off
 - **APPRIGHT-005**: A credential kept under names that are no rights now admits no
   call, and says so as a refusal rather than failing to load.
   Required scenarios: old-credential-admits-nothing
@@ -310,6 +348,47 @@ authorizes by, so it is never handed to that one.
   the computer or box it named. No method that takes or answers a
   credential has a right.
   Required scenarios: devices-read-changes-nothing, computer-forgotten-by-plugin, no-credential-method-open
+- **APPRIGHT-016**: With `sharing.read` a plugin sees who its own project and the
+  chats made for it are shared with, and with `sharing.change` it also shares them,
+  changes a share and takes it away. The everywhere reaches do the same for every
+  chat and project its person owns, and read what others share with that person and
+  whom they could share with. No right reaches another person's or a team's work,
+  shares work with its own owner, with a plugin or outside the organization, or
+  shares an issue. The decision helper's chats are not there for it. Each share
+  names the plugin as who made it, and a refused one is journaled with the work it
+  named. A deleted chat takes no new share.
+  Required scenarios: every-right-on-every-owner, plugin-shares-persons-chat
+- **APPRIGHT-017**: A plugin with `terminals.read.everywhere` lists its person's
+  terminals and reads the lines of each as text, the newest or from a line on, and
+  the terminal keeps its size. One with `terminals.change.everywhere` also opens a
+  shell in a project of its person's or runs a command where one of that person's
+  chats works, types into a terminal, renames it and closes it. No right reaches
+  another person's terminals, chats or projects, a deleted chat, or a chat of the
+  decision helper's. Each such change is journaled under the plugin's principal and
+  its person before it is made, without what was typed, and one that cannot be
+  journaled is not made. One that is then refused is journaled as refused; one the
+  terminal did not confirm is left to the terminal's own record, which names the
+  plugin. A terminal it opened is journaled again by its id, and if only that second
+  entry cannot be kept, the terminal stays open. A permission taken away while a
+  change is being journaled holds from the next call, except for opening one. More
+  lines than fit one message are cut to those that do.
+  Required scenarios: plugin-runs-command, read-types-nothing, only-its-persons-place, read-cut-short, long-output-read, unrecorded-change-not-made, record-names-plugin
+- **APPRIGHT-018**: A plugin with `voice.read.everywhere` reads whether a voice key is
+  saved, never the key. One with `voice.change.everywhere` also starts a call about a
+  chat that its chats right lets it change, and about no other: not one missing,
+  deleted, or anyone else's. It starts no call over the Decisions queue. The call is
+  recorded under the plugin's principal before the key is used, and a refused one is
+  journaled with the chat it named.
+  Required scenarios: plugin-starts-call, call-needs-the-chat, no-decisions-call
+- **APPRIGHT-019**: A plugin with `compute.read.everywhere` sees which accounts are
+  connected, what they offer, the price list, and what runs, and rents nothing. One
+  with `compute.change.everywhere` also rents a group with a time limit, works on it
+  and gives it back, each recorded with the plugin's principal, and a refused change
+  is journaled with the provider and group it named. No right connects or lets go an
+  account. An agent in a chat made for the plugin may read a machine with the
+  reading right and use one with the changing right; a chat of no plugin, or of one
+  whose right was turned off, may do neither.
+  Required scenarios: plugin-rents-and-its-agent-works-there, refused-change-names-machines, no-key-method-open, only-that-plugins-chats
 
 ## Verification
 
@@ -326,9 +405,13 @@ authorizes by, so it is never handed to that one.
 - APPRIGHT-003: `spec_appright_003_*` in
   `crates/nessa-conversation/tests/conversation/app_chats.rs`.
 - APPRIGHT-004: `setup-sheet.test.ts`, `plugins-tab.test.tsx`,
-  `spec_appright_004_*` in `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
+  `spec_appright_004_*` in `crates/nessa-gateway/tests/installed_apps/mod.rs` (an
+  install and an update that name no choice), and in
+  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
   (the gateway's answer and its audit, whatever the window sends), and eval story
-  `verification/eval/desktop/stories/plugin-chat-access.ts`.
+  `verification/eval/desktop/stories/plugin-chat-access.ts`, and
+  `verification/eval/desktop/stories/app-install-names-no-choice.ts` over a running
+  gateway (unnamed-stays-off).
 - APPRIGHT-005: `spec_appright_005_*` in
   `crates/nessa-auth/src/adapters/local/registry/app_credentials.rs`.
 - APPRIGHT-006: `spec_appright_006_*` in
@@ -388,3 +471,30 @@ authorizes by, so it is never handed to that one.
   (devices-read-changes-nothing, computer-forgotten-by-plugin), and eval story
   `verification/eval/desktop/stories/app-right-devices.ts` over a running gateway
   (devices-read-changes-nothing).
+- APPRIGHT-016: `spec_appright_016_*` in
+  `crates/nessa-conversation/tests/conversation/app_chats.rs`
+  (every-right-on-every-owner), and eval story
+  `verification/eval/desktop/stories/app-right-sharing.ts`
+  (plugin-shares-persons-chat).
+- APPRIGHT-017: `spec_appright_017_*` in
+  `crates/nessa-gateway/src/terminal/tests.rs` (read-cut-short, record-names-plugin),
+  `crates/nessa-gateway/src/terminal/engine.rs` over the real screen (long-output-read),
+  `crates/nessa-conversation/tests/conversation/app_chats.rs`
+  (only-its-persons-place) and `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
+  (unrecorded-change-not-made), and eval story
+  `verification/eval/desktop/stories/app-right-terminals.ts` over a running gateway
+  (plugin-runs-command, read-types-nothing).
+- APPRIGHT-018: `spec_appright_018_*` in
+  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
+  (call-needs-the-chat, no-decisions-call), `app-call-changes-chats` in the
+  `nessa-auth` policy table, and eval story
+  `verification/eval/desktop/stories/app-right-voice.ts` over a running gateway
+  (plugin-starts-call).
+- APPRIGHT-019: `spec_appright_019_*` in
+  `crates/nessa-gateway/tests/product/app_session.rs`
+  (refused-change-names-machines) and
+  `crates/nessa-conversation/tests/conversation/access_policy.rs`
+  (only-that-plugins-chats), `crates/nessa-gateway/tests/product/socket/compute.rs`
+  (no-key-method-open), and eval story
+  `verification/eval/desktop/stories/app-right-machines.ts` over a running gateway
+  (plugin-rents-and-its-agent-works-there).
