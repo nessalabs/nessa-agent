@@ -830,8 +830,8 @@ requests; what they may carry is `mcpAppRequestProblem.message` and
 client refuses early only what the schema refuses at the wire; blank text,
 both parts together and the structure's shape stay the gateway's (M3, C3,
 C4). Both wait `mcpAppDeadlines.callToolMs`. Whether a refusal is certain is
-`rejectedBeforeDispatch`'s one reading of each code
-(`application/conversation-mutation-error.ts`), the same for every method: `turn_running` and `mcp_cancelled` are certain, and
+the gateway's `applied` (SESSAREA-016), which the client reads whatever the code
+(CALL-011): `turn_running` and `mcp_cancelled` are certain, and
 `mcp_cancelled` from either method means nothing was sent or held.
 
 **Recorded limit.** No published deadline covers opening a closed
@@ -852,7 +852,7 @@ gives up first gets the uncertain outcome a lost answer always is, as
 | K6 | a server name outside 1 to `maxMcpNameBytes` UTF-8 bytes | `TypeError` before any request | 2b |
 | K7 | a message answer without `executionId`, an empty one, one past `maxExecutionIdBytes`, one with a lone surrogate, or with an unknown field | `NessaMcpAppError{code: undefined, uncertain: true}` | 2b |
 | K8 | a context answer acknowledging another `requestId`, or `applied: false`, which the gateway does not answer a context it took (`product/mcp_apps.rs` builds its one success `applied: true`) | `NessaMcpAppError{code: undefined, uncertain: true}`; other methods' `applied` is unchanged | 2b |
-| K9 | `turn_running` | `NessaMcpAppError{code: turn_running, uncertain: false}`; each other code as `rejectedBeforeDispatch` reads it | 2b |
+| K9 | `turn_running` | `NessaMcpAppError{code: turn_running, uncertain: false}`; each other code as the gateway's `applied` says | 2b |
 | K10 | a view's `messages[].app` / `pending[].app` malformed, or a pending entry's author differs from its message's | view refused | 2a |
 
 ### Tests (client)

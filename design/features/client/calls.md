@@ -34,6 +34,12 @@ Sources:
   session the gateway confirmed.
 - `applied` speaks for this call only. A caller who repeats by hand with an ID
   from an earlier call still has the doubt that call left.
+- The older chat commands and MCP App calls keep that doubt for their caller, since
+  they offer the repeat (`retry()`, or the same prepared message again). They read
+  `applied` and nothing else. They had a list of codes of their own, and it
+  disagreed with the gateway's ([one answer](../gateway/sessions-area.md)).
+- The doubt lives in the window's memory, for the last thousand requests that
+  ended in doubt. A window that was loaded again starts without it.
 - "Same request ID" is `params.requestId`. The ID on the wire is the run ID in
   the logs, and is new for every send.
 - A call is sent at most three times (`MAX_SENDS` in the pure step).
@@ -73,6 +79,8 @@ Sources:
   Required scenarios: page-has-no-node, page-size
 - **CALL-010**: What only our own apps use is behind `@nessa/client/internal`. They import that entrance, never `@nessa/client`, and nothing outside them imports it.
   Required scenarios: internal-adds-to-the-public-one, each-side-keeps-its-entrance
+- **CALL-011**: A failed chat command or MCP App call is certain not to have happened only when the gateway said `no`, or the client never sent it. The code decides nothing. After a try of the same request that may have happened, it stays unknown until the request is answered, or the gateway says what became of the whole choice (a model choice not applied, a review still waiting).
+  Required scenarios: only-what-the-gateway-said, never-sent, earlier-try-in-doubt, another-request, gateway-settles-the-choice, leaves-nothing-behind
 
 ## Plan
 
@@ -92,6 +100,8 @@ Sources:
 - [x] `entrances` `@nessa/client`, `/node` and `/page`, and the size check.
 - [x] `internal` `/internal` for our own apps. `@nessa/client` keeps connecting, the
   groups, the contract's types and the errors.
+- [x] `applied` (piece K) The chat commands and MCP App calls read `applied`; the
+  client's own list of codes is gone (CALL-011).
 - [ ] `old-api` The old class and its error files go once the screens use the groups
   (piece D). Its methods leave the plugin page with the page's switch to the groups
   (piece K), and the size limit comes down.

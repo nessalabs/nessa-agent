@@ -500,7 +500,9 @@ it.each(["queued", "steering"] as const)(
   async (mode) => {
     const request = vi
       .fn()
-      .mockRejectedValue(new NessaRpcError("selection_changed", "changed"))
+      .mockRejectedValue(
+        new NessaRpcError("selection_changed", "changed", undefined, undefined, "no"),
+      )
     const api = createConversationApi({ request }, () => "command")
     const expectedSelection = { agent: "claude", model: "original" }
     const prepared = api.prepare(conversationId, "hello", [], [], {
@@ -531,7 +533,9 @@ it.each(["queued", "steering"] as const)(
 it("carries the intended agent and reports a stale selection as terminal", async () => {
   const request = vi
     .fn()
-    .mockRejectedValue(new NessaRpcError("selection_changed", "changed"))
+    .mockRejectedValue(
+      new NessaRpcError("selection_changed", "changed", undefined, undefined, "no"),
+    )
   const api = createConversationApi({ request }, () => "command")
   await expect(
     api.setModel(conversationId, "m", { agent: "claude" }),
@@ -983,7 +987,9 @@ it.each([false, true])(
 it("keeps question refusal and mismatched acknowledgement in the shared control contract", async () => {
   const request = vi
     .fn()
-    .mockRejectedValueOnce(new NessaRpcError("invalid_request", "invalid_request"))
+    .mockRejectedValueOnce(
+      new NessaRpcError("invalid_request", "invalid_request", undefined, undefined, "no"),
+    )
     .mockResolvedValueOnce({ requestId: "another-action", applied: true })
   const api = createConversationApi({ request }, () => "question-action")
   const refused = await api
@@ -1033,9 +1039,13 @@ it("preserves every typed permission selection state independently of its diagno
   const api = createConversationApi({ request }, () => "action")
   for (const permissionSelection of ["pending", "consumed", "unknown"] as const) {
     request.mockRejectedValueOnce(
-      new NessaRpcError("audit_unavailable", "audit_unavailable", {
-        selectionState: permissionSelection,
-      }),
+      new NessaRpcError(
+        "audit_unavailable",
+        "audit_unavailable",
+        { selectionState: permissionSelection },
+        undefined,
+        permissionSelection === "pending" ? "no" : "unknown",
+      ),
     )
     const error = await api
       .answer(reviewTarget(), "allow")
@@ -1096,7 +1106,9 @@ it.each([
 ])(
   "reports %s as its own known rejection rather than unknown delivery",
   async (code, said) => {
-    const request = vi.fn().mockRejectedValue(new NessaRpcError(code, code))
+    const request = vi
+      .fn()
+      .mockRejectedValue(new NessaRpcError(code, code, undefined, undefined, "no"))
     const ids = [conversationId, "identity"]
     let next = 0
     const api = createConversationApi({ request }, () => ids[next++]!)
@@ -1137,7 +1149,9 @@ it.each([
 ])(
   "explains %s to a control, the way it explains it to a creation",
   async (code, said) => {
-    const request = vi.fn().mockRejectedValue(new NessaRpcError(code, code))
+    const request = vi
+      .fn()
+      .mockRejectedValue(new NessaRpcError(code, code, undefined, undefined, "no"))
     const api = createConversationApi({ request }, () => "identity")
     for (const failed of [
       await api.close(conversationId).catch((error) => error),
@@ -1172,7 +1186,9 @@ it("names the remedy for a gateway missing the agent, not just the symptom", () 
 it("reports invalid requests as known pre-admission rejections", async () => {
   const request = vi
     .fn()
-    .mockRejectedValue(new NessaRpcError("invalid_request", "invalid_request"))
+    .mockRejectedValue(
+      new NessaRpcError("invalid_request", "invalid_request", undefined, undefined, "no"),
+    )
   const api = createConversationApi({ request }, () => "identity")
   const sendError = await api
     .submit(api.prepare(conversationId, "hello", []))
@@ -1186,7 +1202,13 @@ it("says the agent was still starting and that the same command may be retried",
   const request = vi
     .fn()
     .mockRejectedValue(
-      new NessaRpcError("agent_startup_deadline", "agent_startup_deadline"),
+      new NessaRpcError(
+        "agent_startup_deadline",
+        "agent_startup_deadline",
+        undefined,
+        undefined,
+        "no",
+      ),
     )
   const api = createConversationApi({ request }, () => "identity")
   const error = await api
@@ -1205,7 +1227,13 @@ it("treats a startup deadline on a control as a rejection before it was applied"
   const request = vi
     .fn()
     .mockRejectedValue(
-      new NessaRpcError("agent_startup_deadline", "agent_startup_deadline"),
+      new NessaRpcError(
+        "agent_startup_deadline",
+        "agent_startup_deadline",
+        undefined,
+        undefined,
+        "no",
+      ),
     )
   const api = createConversationApi({ request }, () => "identity")
   const error = await api.close(conversationId).catch((error) => error)
@@ -1229,7 +1257,11 @@ it("leaves an unrecognized gateway code untyped instead of guessing a meaning", 
   expect(sendError.message).toBe("Conversation command failed")
   // Codes the socket answers with before dispatch are gateway rejections, but
   // they are not conversation codes, so they stay untyped here too.
-  const forbidden = vi.fn().mockRejectedValue(new NessaRpcError("forbidden", "forbidden"))
+  const forbidden = vi
+    .fn()
+    .mockRejectedValue(
+      new NessaRpcError("forbidden", "forbidden", undefined, undefined, "no"),
+    )
   const closeError = await createConversationApi({ request: forbidden }, () => "identity")
     .close(conversationId)
     .catch((error) => error)
@@ -1372,7 +1404,15 @@ it.each([
     // does not run, and that refusal is what the caller gets.
     const request = vi
       .fn()
-      .mockRejectedValueOnce(new NessaRpcError("agent_not_configured", "no runtime"))
+      .mockRejectedValueOnce(
+        new NessaRpcError(
+          "agent_not_configured",
+          "no runtime",
+          undefined,
+          undefined,
+          "no",
+        ),
+      )
       .mockResolvedValueOnce({ conversationId })
     const api = createConversationApi({ request }, () => "identity")
     const error = await api.create({ conversationId, agent }).catch((error) => error)
@@ -1603,7 +1643,9 @@ it.each([
     // The message names a different code: only the typed code is read.
     const request = vi
       .fn()
-      .mockRejectedValue(new NessaRpcError(code, "temporarily_unavailable"))
+      .mockRejectedValue(
+        new NessaRpcError(code, "temporarily_unavailable", undefined, undefined, "no"),
+      )
     const api = createConversationApi({ request }, () => "id")
     for (const mode of ["queued", "steering"] as const) {
       const error = await api
@@ -2194,17 +2236,26 @@ it("refuses an observation page past the catalogue bound, or a cursor that does 
 })
 
 it("reads a deleted conversation as refused and an unfinished erasure as a delete that happened", async () => {
-  const rejecting = (code: string) =>
+  const rejecting = (code: string, applied: "no" | "unknown") =>
     createConversationApi(
-      { request: vi.fn().mockRejectedValue(new NessaRpcError(code, code)) },
+      {
+        request: vi
+          .fn()
+          .mockRejectedValue(
+            new NessaRpcError(code, code, undefined, undefined, applied),
+          ),
+      },
       () => "action",
     )
-  const refused = await rejecting(ConversationErrorCode.ConversationDeleted)
+  const refused = await rejecting(ConversationErrorCode.ConversationDeleted, "no")
     .close(conversationId)
     .catch((error: unknown) => error)
   expect(refused).toBeInstanceOf(NessaConversationControlError)
   expect((refused as NessaConversationControlError).uncertain).toBe(false)
-  const unfinished = await rejecting(ConversationErrorCode.ConversationErasureIncomplete)
+  const unfinished = await rejecting(
+    ConversationErrorCode.ConversationErasureIncomplete,
+    "unknown",
+  )
     .delete(conversationId)
     .catch((error: unknown) => error)
   expect((unfinished as NessaConversationControlError).code).toBe(
@@ -2497,7 +2548,13 @@ it("keeps a share's typed refusal and retries it as the same grant", async () =>
   const request = vi
     .fn()
     .mockRejectedValueOnce(
-      new NessaRpcError("share_target_not_paired", "share_target_not_paired"),
+      new NessaRpcError(
+        "share_target_not_paired",
+        "share_target_not_paired",
+        undefined,
+        undefined,
+        "no",
+      ),
     )
     .mockResolvedValueOnce({ requestId: "action", applied: false, policyRevision: 3 })
   const api = createConversationApi({ request }, () => "action")
@@ -2519,7 +2576,15 @@ it("keeps a share's typed refusal and retries it as the same grant", async () =>
 it("keeps a refusal for a grant changed since its revision as its own code", async () => {
   const request = vi
     .fn()
-    .mockRejectedValue(new NessaRpcError("share_grant_changed", "share_grant_changed"))
+    .mockRejectedValue(
+      new NessaRpcError(
+        "share_grant_changed",
+        "share_grant_changed",
+        undefined,
+        undefined,
+        "no",
+      ),
+    )
   const api = createConversationApi({ request }, () => "action")
   for (const call of [
     () =>
@@ -2877,7 +2942,13 @@ it.each([
   [ConversationErrorCode.ModelChangeNotApplied, false],
   [ConversationErrorCode.ModelChangeUncertain, true],
 ])("retains model refusal certainty for %s", async (code, uncertain) => {
-  const cause = new NessaRpcError(code, code)
+  const cause = new NessaRpcError(
+    code,
+    code,
+    undefined,
+    undefined,
+    uncertain ? "unknown" : "no",
+  )
   const request = vi.fn().mockRejectedValue(cause)
   const api = createConversationApi({ request }, () => "model-control")
   const error = await api
@@ -3181,7 +3252,9 @@ it.each(["setModel", "switchAgent"] as const)(
       [{ selectionOutcome: "unknown" }, true],
       [{ selectionOutcome: "notApplied", extra: true }, true],
     ] as const) {
-      request.mockRejectedValue(new NessaRpcError(code, code, details))
+      request.mockRejectedValue(
+        new NessaRpcError(code, code, details, undefined, uncertain ? "unknown" : "no"),
+      )
       await expect(select()).rejects.toMatchObject({ code, uncertain, ...options })
       request.mockRejectedValueOnce(new Error("lost answer"))
       await expect(select()).rejects.toMatchObject({ uncertain: true, ...options })

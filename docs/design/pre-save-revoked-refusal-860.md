@@ -2,6 +2,8 @@
 
 Two small corrections. Neither adds a state, a second decision about access, or a compatibility path.
 
+This note is from before the gateway said whether a refused command happened. Certainty now comes from the refusal's `applied` ([CALL-011](../../design/features/client/calls.md)), and `rejectedBeforeDispatch` is gone. The table and the sentences hold.
+
 ## #860 — what a caller is told
 
 `NessaConversationMutationError` already types a wire `revoked` and marks it certain (`uncertain` false), because `rejectedBeforeDispatch` says the gateway refused before dispatch. `REFUSALS` has sentences for `revoked_after_save` and `unavailable_after_save` and none for `revoked`, so the caller is told "Conversation command failed".

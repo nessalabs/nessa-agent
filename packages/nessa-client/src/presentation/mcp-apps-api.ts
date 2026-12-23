@@ -2,6 +2,7 @@ import { NessaConversationControlError } from "../application/conversation-mutat
 import { requestWithin, type RequestTimer } from "../application/gateway-http.js"
 import { NessaMcpAppError } from "../application/mcp-app-call.js"
 import { NessaMcpResourceError } from "../application/mcp-resource-fetch.js"
+import { RequestsInDoubt } from "../application/requests-in-doubt.js"
 import { type McpResourceTransport } from "../ports/mcp-resource-fetch.js"
 import type { RpcRequester } from "../ports/session-port.js"
 import {
@@ -278,6 +279,7 @@ export function createMcpAppsApi(
   timer: RequestTimer,
 ): McpAppsApi {
   const session = checkedRequests(port)
+  const doubts = new RequestsInDoubt()
   /**
    * The checked identities every call carries. The app, the server and the
    * request id are each read once, from the caller's own fields, and the
@@ -317,20 +319,22 @@ export function createMcpAppsApi(
     if (!wellFormedText(server)) throw new TypeError("Server must be Unicode text")
     return server
   }
-  async function call<T>(
+  function call<T>(
     method: string,
     command: ReturnType<typeof addressed> & Record<string, unknown>,
   ): Promise<T> {
-    try {
-      return (await session.request(method, command)) as T
-    } catch (cause) {
-      throw new NessaMcpAppError(
-        command.conversationId,
-        command.requestId,
-        command.app,
-        cause,
-      )
-    }
+    return doubts.ask(
+      command,
+      async () => (await session.request(method, command)) as T,
+      (cause, inDoubt) =>
+        new NessaMcpAppError(
+          command.conversationId,
+          command.requestId,
+          command.app,
+          cause,
+          inDoubt,
+        ),
+    )
   }
   return {
     async callTool(conversationId, app, server, tool, argumentsJson, options = {}) {
@@ -415,19 +419,23 @@ export function createMcpAppsApi(
     },
     async releaseApp(conversationId, app, options = {}) {
       const command = addressed(conversationId, app, options)
-      try {
-        return (await session.request(
-          ProductMethod.McpReleaseApp,
-          command,
-        )) as ConversationMutationResult
-      } catch (cause) {
-        throw new NessaConversationControlError(
-          command.conversationId,
-          command.requestId,
-          command.app.executionId,
-          cause,
-        )
-      }
+      return doubts.ask(
+        command,
+        async () =>
+          (await session.request(
+            ProductMethod.McpReleaseApp,
+            command,
+          )) as ConversationMutationResult,
+        (cause, inDoubt) =>
+          new NessaConversationControlError(
+            command.conversationId,
+            command.requestId,
+            command.app.executionId,
+            cause,
+            false,
+            inDoubt,
+          ),
+      )
     },
   }
 }

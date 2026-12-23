@@ -687,16 +687,19 @@ begin again: bytes that did arrive answer `stored`. A code the gateway adds
 later surfaces as `unexpected_response` (or `refusal: "unexpected"`) until this
 list is taught it; it is never passed through as if known.
 
-A failed `send` or `steer` is a `NessaConversationMutationError`. When the
-message was refused before it was admitted, `uncertain` is `false` and `code`
+A failed `send` or `steer` is a `NessaConversationMutationError`. `uncertain` is
+`false` when the gateway said that nothing happened, or when this client never
+sent the message (too large, or not connected). After a try of the same request
+that may have happened it stays `true`, whatever a repeat is refused with, until
+the request is answered. For a message refused before it was admitted, `code`
 names why: `invalid_request`, `agent_not_configured`,
 `image_input_unsupported`, `attachment_not_found` (a named image is not held by
 the conversation — never uploaded into it, expired, or released when the
 conversation was closed), `attachment_unavailable` (held but unreadable),
 `conversation_not_found`, or `conversation_capacity`. After
 `attachment_not_found` the reference is dead: upload the bytes again and send
-the new one. `uncertain` is also `false`, with `code` undefined, when the message
-was `forbidden`, `too_many_requests` or too large: `refusalCode(error)` names the
+the new one. `code` is undefined when the message was `forbidden`,
+`too_many_requests` or never sent: `refusalCode(error)` names the
 gateway's and the window's codes. A refused create may still have recorded who
 owns the conversation; repeating it with its ID is safe. Any other failure leaves admission uncertain. A retried `send`
 re-sends the same references, so one execution ID always names one message.
