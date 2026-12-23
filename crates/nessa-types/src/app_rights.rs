@@ -570,4 +570,34 @@ impl AppRight {
     pub fn includes(self, other: Self) -> bool {
         self.included().contains(&other)
     }
+
+    /// Whether the right is off until the person turns it on: it reaches
+    /// everywhere.
+    pub const fn starts_off(self) -> bool {
+        matches!(
+            self,
+            Self::ChatsReadEverywhere
+                | Self::ChatsChangeEverywhere
+                | Self::IssuesReadEverywhere
+                | Self::IssuesChangeEverywhere
+                | Self::ArtifactsReadEverywhere
+                | Self::ArtifactsChangeEverywhere
+                | Self::WorkspaceReadEverywhere
+                | Self::WorkspaceChangeEverywhere
+                | Self::DevicesReadEverywhere
+                | Self::DevicesChangeEverywhere
+                | Self::TerminalsReadEverywhere
+                | Self::TerminalsChangeEverywhere
+                | Self::SharingReadEverywhere
+                | Self::SharingChangeEverywhere
+                | Self::VoiceReadEverywhere
+                | Self::VoiceChangeEverywhere
+                | Self::UsageReadEverywhere
+                | Self::UsageChangeEverywhere
+                | Self::AgentsChangeEverywhere
+                | Self::ProjectsReadEverywhere
+                | Self::ProjectsChangeEverywhere
+                | Self::Everything
+        )
+    }
 }

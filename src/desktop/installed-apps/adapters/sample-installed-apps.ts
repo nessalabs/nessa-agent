@@ -1,4 +1,5 @@
 import {
+  appRightsStartOff,
   NessaRpcError,
   type AppRight,
   type AppCatalogueEntry,
@@ -199,7 +200,13 @@ export function sampleInstalledApps({
       )
       if (!app) throw new NessaRpcError("app_review_stale", "App changed after review")
       installed.add(app.review.appId)
-      turnedOff.set(app.review.appId, setup.turnedOff ?? [])
+      turnedOff.set(
+        app.review.appId,
+        setup.turnedOff ??
+          app.review.requestedCapabilities.filter((right) =>
+            appRightsStartOff.includes(right),
+          ),
+      )
       return listed(app.review.appId)
     },
     update: async (pkg) => {

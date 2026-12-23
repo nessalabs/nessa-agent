@@ -1734,6 +1734,61 @@ mod credentials {
     }
 
     #[tokio::test]
+    async fn spec_appright_004_a_call_that_names_no_choice_turns_nothing_wide_on() {
+        let fixture = fixture().await;
+        let made = payload(
+            fixture
+                .call(
+                    "apps.starter",
+                    json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                )
+                .await,
+        );
+        let engine = base64::engine::general_purpose::STANDARD;
+        let first = json!(["chats.read", "chats.read.everywhere"]);
+        let next = json!(["chats.read", "chats.read.everywhere", "issues.read.everywhere"]);
+        for (method, version, asks, off) in [
+            ("apps.install", "1.0.0", first, json!(["chats.read.everywhere"])),
+            (
+                "apps.update",
+                "1.1.0",
+                next,
+                json!(["chats.read.everywhere", "issues.read.everywhere"]),
+            ),
+        ] {
+            let mut manifest: Value = serde_json::from_slice(
+                &engine
+                    .decode(made["package"]["manifest"].as_str().unwrap())
+                    .unwrap(),
+            )
+            .unwrap();
+            manifest["packageVersion"] = json!(version);
+            manifest["requestedCapabilities"] = asks;
+            let mut package = made["package"].clone();
+            package["manifest"] = json!(engine.encode(serde_json::to_vec(&manifest).unwrap()));
+            let review = payload(
+                fixture
+                    .call("apps.review", json!({ "package": package }))
+                    .await,
+            );
+            payload(
+                fixture
+                    .call(
+                        method,
+                        json!({ "requestId": version, "package": package, "reviewedDigest": review["digest"] }),
+                    )
+                    .await,
+            );
+            let held = payload(
+                fixture
+                    .call("apps.permissions", json!({ "appId": "notes" }))
+                    .await,
+            );
+            assert_eq!(held["turnedOff"], off, "{method}");
+        }
+    }
+
+    #[tokio::test]
     async fn spec_plugin_005_local_update_asks_again() {
         let fixture = fixture().await;
         let first = fixture
@@ -2639,7 +2694,10 @@ mod admission {
             "i1".into(),
             &package,
             &digest,
-            SetupChoice::default(),
+            SetupChoice {
+                turned_off: Some(vec![]),
+                sidebar: false,
+            },
         )
         .await
         .unwrap();

@@ -156,11 +156,7 @@ pub(super) async fn dispatch(
             let choice = SetupChoice {
                 turned_off: params
                     .turned_off
-                    .iter()
-                    .flatten()
-                    .copied()
-                    .map(Into::into)
-                    .collect(),
+                    .map(|off| off.into_iter().map(Into::into).collect()),
                 sidebar: params.mounted_sidebar.unwrap_or(false),
             };
             let (installed, install_id) = match apps
@@ -213,12 +209,7 @@ pub(super) async fn dispatch(
             let approval = match (params.reviewed_digest, params.turned_off) {
                 (Some(reviewed_digest), turned_off) => Some(UpdateApproval {
                     reviewed_digest,
-                    turned_off: turned_off
-                        .iter()
-                        .flatten()
-                        .copied()
-                        .map(Into::into)
-                        .collect(),
+                    turned_off: turned_off.map(|off| off.into_iter().map(Into::into).collect()),
                 }),
                 (None, None) => None,
                 (None, Some(_)) => return failure(&id, "invalid_request"),

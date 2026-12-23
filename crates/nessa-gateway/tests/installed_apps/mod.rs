@@ -2208,7 +2208,7 @@ async fn live_notes(
         package,
         digest,
         SetupChoice {
-            turned_off,
+            turned_off: Some(turned_off),
             sidebar: false,
         },
     )
@@ -2226,7 +2226,143 @@ async fn held_digest(apps: &InstalledApps) -> String {
 fn approved_by_person(digest: &str) -> super::application::UpdateApproval {
     super::application::UpdateApproval {
         reviewed_digest: digest.to_owned(),
-        turned_off: vec![],
+        turned_off: Some(vec![]),
+    }
+}
+
+#[tokio::test]
+async fn spec_appright_004_an_install_that_names_no_choice_leaves_what_reaches_everywhere_off() {
+    use nessa_types::app_rights::AppRight;
+    for right in AppRight::ALL {
+        let name = right.as_str();
+        let wide = name.ends_with(".everywhere") || name == "everything";
+        for (turned_off, off) in [
+            (None, wide),
+            (Some(vec![]), false),
+            (Some(vec![right]), true),
+        ] {
+            let (_folder, apps, audit) = apps();
+            let (package, digest) =
+                version_of(&apps, "1.0.0", &[name], &[], Some("apps.example.com")).await;
+            let choice = SetupChoice {
+                turned_off,
+                sidebar: false,
+            };
+            let expected = if off { vec![name] } else { vec![] };
+            for request in ["i1", "again"] {
+                apps.install(owner(), request.into(), &package, &digest, choice.clone())
+                    .await
+                    .unwrap();
+                let kept = apps.read_setup(&id("notes")).await.unwrap().turned_off;
+                assert_eq!(kept, expected, "{name} {choice:?}");
+            }
+            assert!(events(&audit).contains(&AppsEvent::InstallRequested {
+                digest,
+                package_version: "1.0.0".into(),
+                trust: "local",
+                turned_off: expected,
+                sidebar: false,
+            }));
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_appright_004_an_approved_update_that_names_no_choice_turns_nothing_wide_on() {
+    use super::application::{UpdateApproval, UpdateOutcome};
+    use nessa_types::app_rights::AppRight::{self, *};
+    type Case = (
+        &'static [AppRight],
+        &'static [AppRight],
+        &'static [AppRight],
+        &'static [&'static str],
+    );
+    let cases: [Case; 8] = [
+        (
+            &[ChatsChangeEverywhere],
+            &[],
+            &[ChatsReadEverywhere, ChatsChangeEverywhere],
+            &[],
+        ),
+        (
+            &[ChatsChangeEverywhere],
+            &[ChatsChangeEverywhere],
+            &[ChatsReadEverywhere, ChatsChangeEverywhere],
+            &["chats.change.everywhere", "chats.read.everywhere"],
+        ),
+        (
+            &[ChatsChangeEverywhere],
+            &[],
+            &[ChatsReadEverywhere],
+            &["chats.read.everywhere"],
+        ),
+        (
+            &[ChatsRead],
+            &[],
+            &[ChatsRead, IssuesRead, TerminalsChangeEverywhere],
+            &["terminals.change.everywhere"],
+        ),
+        (
+            &[ChatsRead, ChatsChange],
+            &[ChatsChange],
+            &[ChatsRead, ChatsChange, ChatsReadEverywhere],
+            &["chats.change", "chats.read.everywhere"],
+        ),
+        (
+            &[ChatsReadEverywhere],
+            &[],
+            &[ChatsReadEverywhere, ChatsChangeEverywhere],
+            &["chats.change.everywhere"],
+        ),
+        (&[Everything], &[], &[Everything, ChatsReadEverywhere], &[]),
+        (
+            &[Everything],
+            &[Everything],
+            &[Everything, ChatsReadEverywhere],
+            &["chats.read.everywhere", "everything"],
+        ),
+    ];
+    for (first, off, next, expected) in cases {
+        let (_folder, apps, _audit) = apps_with_credentials();
+        let named = |rights: &[AppRight]| -> Vec<&str> {
+            rights.iter().map(|right| right.as_str()).collect()
+        };
+        let (package, digest) = version_of(&apps, "1.0.0", &named(first), &[], None).await;
+        live_notes(&apps, &package, &digest, off.to_vec()).await;
+        let (package, digest) = version_of(&apps, "1.1.0", &named(next), &[], None).await;
+        let asked = apps
+            .update(
+                owner(),
+                Some(&Chats::default()),
+                "u0".into(),
+                &package,
+                None,
+            )
+            .await
+            .unwrap();
+        let UpdateOutcome::Asked { turned_off, .. } = asked else {
+            panic!("{asked:?}");
+        };
+        let mut off_unless_said = named(&turned_off);
+        off_unless_said.sort_unstable();
+        assert_eq!(off_unless_said, expected, "{first:?} {off:?} {next:?}");
+        let updated = apps
+            .update(
+                owner(),
+                Some(&Chats::default()),
+                "u1".into(),
+                &package,
+                Some(UpdateApproval {
+                    reviewed_digest: digest,
+                    turned_off: None,
+                }),
+            )
+            .await
+            .unwrap();
+        let UpdateOutcome::Updated { setup, .. } = updated else {
+            panic!("{updated:?}");
+        };
+        assert_eq!(setup.turned_off, expected, "{first:?} {off:?} {next:?}");
     }
 }
 
@@ -2410,7 +2546,7 @@ async fn spec_plugin_005_local_update_asks_again() {
             &next,
             Some(super::application::UpdateApproval {
                 reviewed_digest: next_digest.clone(),
-                turned_off: vec![AppRight::ChatsRead],
+                turned_off: Some(vec![AppRight::ChatsRead]),
             }),
         )
         .await
@@ -2789,7 +2925,7 @@ async fn spec_plugin_020_an_app_nessa_made_is_offered_the_shipped_version_and_up
         shipped.app,
         shipped.digest,
         SetupChoice {
-            turned_off: vec![AppRight::ChatsChange],
+            turned_off: Some(vec![AppRight::ChatsChange]),
             sidebar: true,
         },
     )
@@ -2811,7 +2947,7 @@ async fn spec_plugin_020_an_app_nessa_made_is_offered_the_shipped_version_and_up
             &other,
             Some(UpdateApproval {
                 reviewed_digest: other_digest.clone(),
-                turned_off: vec![AppRight::ChatsChange],
+                turned_off: Some(vec![AppRight::ChatsChange]),
             }),
         )
         .await
@@ -2864,7 +3000,7 @@ async fn spec_plugin_020_an_app_nessa_made_is_offered_the_shipped_version_and_up
         &other,
         Some(UpdateApproval {
             reviewed_digest: other_digest,
-            turned_off: vec![AppRight::ChatsChange],
+            turned_off: Some(vec![AppRight::ChatsChange]),
         }),
     )
     .await
@@ -2964,7 +3100,7 @@ async fn spec_plugin_018_an_app_another_window_added_is_not_added_again() {
             &read.package,
             &digest,
             SetupChoice {
-                turned_off: vec![nessa_types::app_rights::AppRight::ChatsRead],
+                turned_off: Some(vec![nessa_types::app_rights::AppRight::ChatsRead]),
                 sidebar: false,
             },
         )
