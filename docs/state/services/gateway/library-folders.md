@@ -2,13 +2,17 @@
 id: gateway-library-folders
 title: Folders in the Library
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: Folders and artifacts are moved and folders deleted from several
   windows. No folder ends inside itself, and nothing is left in a folder that is
   gone.
 sources:
   - design/features/gateway/library-folders.md
+  - crates/nessa-artifacts-core/src/folders.rs
+  - crates/nessa-artifacts/src/infrastructure/sql/folders.rs
+  - crates/nessa-artifacts/src/infrastructure/memory/folders.rs
+sourceRevision: "3599a65277447a47339838eeefe627dcc38db041"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/LibraryFolders.tla

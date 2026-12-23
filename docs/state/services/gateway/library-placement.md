@@ -2,12 +2,15 @@
 id: gateway-library-placement
 title: Two windows move one artifact
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: Placements reach two windows late and in any order, and a request can
   be sent again. Both windows end on the place the store has.
 sources:
   - design/features/gateway/library-folders.md
+  - crates/nessa-artifacts/src/infrastructure/sql/folders.rs
+  - src/desktop/library/model/library-folders.ts
+sourceRevision: "3599a65277447a47339838eeefe627dcc38db041"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/LibraryPlacement.tla
