@@ -8,7 +8,7 @@ use nessa_gateway_frame::{
     AdmittedAs, Allowed, End, Ends, Gate, How, NotAdmitted, Refusal, Routes, WayIn, Wire,
 };
 use nessa_product_values::{ErrorCode, SharedRefusal};
-use nessa_protocol::product::methods;
+
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_telemetry::Run;
 use serde_json::Value;
@@ -25,11 +25,17 @@ use super::socket::{
 };
 use super::state::{note_limit, ProductRouteState};
 
+mod methods {
+    pub use nessa_contract_people::methods::*;
+    pub use nessa_contract_sessions::methods::*;
+    pub use nessa_contract_work::methods::*;
+}
+
 macro_rules! answered_by_areas {
     ($($method:ident)*) => {
         macro_rules! answered_by_an_area {
             () => {
-                $(nessa_protocol::product::generated::ProductMethod::$method)|*
+                $(crate::product::method_list::ProductMethod::$method)|*
             };
         }
 

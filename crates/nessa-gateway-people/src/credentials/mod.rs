@@ -2,6 +2,7 @@ mod issuing;
 mod login_code;
 mod refusals;
 mod revoking;
+mod shapes;
 
 use std::sync::Arc;
 
@@ -9,12 +10,12 @@ use async_trait::async_trait;
 use nessa_auth::application::credential_admin::{CredentialAdmin, WindowCredentials};
 use nessa_auth::application::ports::{AccessReader, Clock};
 use nessa_auth::domain::{AudienceId, CredentialId};
+use nessa_contract_people::methods::{
+    BrowserLoginCode, CredentialIssue, CredentialIssueWindow, CredentialList, CredentialRevoke,
+};
 use nessa_enterprise::link::application::LinkedOrganization;
 use nessa_gateway_frame::{Refused, Routes};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{
-    BrowserLoginCode, CredentialIssue, CredentialIssueWindow, CredentialList, CredentialRevoke,
-};
 
 use refusals::FromCredentials;
 

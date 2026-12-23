@@ -18,7 +18,7 @@
 //! the run; composition asks the pinned status again for an end whose cause
 //! `asks_status` names (row PC5).
 use super::{device::asks_status, GatewayAttempt, GatewayError};
-use nessa_protocol::product_contract::generated::RecordReadErrorCode;
+use nessa_contract_sessions::shapes::RecordReadErrorCode;
 use std::num::NonZeroUsize;
 
 /// Where the gateway's fold had read when it took a view: the committed

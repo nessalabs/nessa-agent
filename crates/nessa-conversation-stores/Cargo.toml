@@ -27,6 +27,7 @@ test-support = [
 ]
 
 [dependencies]
+nessa-product-values = { path = "../nessa-product-values" }
 nessa-session-view = { path = "../nessa-session-view" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
@@ -44,7 +45,6 @@ nessa-projection = { path = "../nessa-projection", optional = true }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
 nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
-nessa-protocol = { path = "../nessa-protocol" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-session-records = { path = "../nessa-session-records" }

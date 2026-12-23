@@ -6,10 +6,8 @@ use crate::{
 use nessa_client_core::product::{
     ProductCompletion, ProductEventBatch, ProductFailure, ProductSettlement, ProductTicket,
 };
-use nessa_protocol::{
-    pairing::MAX_PROTECTED_RESPONSE_BYTES, product::generated::ProductSessionReady,
-    product_contract::generated::SessionCloseReason, product_contract::ConnectionOutcome,
-};
+use nessa_product_values::shapes::{ProductSessionReady, SessionCloseReason};
+use nessa_protocol::{pairing::MAX_PROTECTED_RESPONSE_BYTES, product_contract::ConnectionOutcome};
 use std::{
     error::Error,
     fmt::{Display, Formatter, Result as FormatResult},
