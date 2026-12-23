@@ -87,7 +87,6 @@ pub enum WindowControlError {
     Busy,
     /// The window did not answer, or did not publish, in time.
     NotAnswering,
-    /// The window could not do it.
     Refused(WindowCannot),
     Unsure(Box<WindowControlError>),
 }

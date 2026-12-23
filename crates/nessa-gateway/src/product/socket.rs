@@ -885,7 +885,6 @@ pub(super) async fn dispatch(
     .await
 }
 
-/// [`dispatch`] of an admitted request on a connection.
 async fn dispatch_on(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -3982,9 +3981,6 @@ mod tests {
         storage.shutdown().await.unwrap();
     }
 
-    /// `server.drain` and `server.reopen` close and open the whole gateway,
-    /// so they are the administrator's alone. What they do is tested in
-    /// nessa-gateway-desk.
     #[tokio::test]
     async fn drain_and_reopen_are_the_administrators_alone() {
         for method in ["server.drain", "server.reopen"] {
@@ -4129,9 +4125,6 @@ mod tests {
         }
     }
 
-    /// `server.activity` answers for the whole gateway, so it is the owner's
-    /// alone: a member holding `credential.manage` is refused by Cedar. What
-    /// it counts is tested in nessa-gateway-desk.
     #[tokio::test]
     async fn activity_is_the_administrators_alone() {
         assert_eq!(

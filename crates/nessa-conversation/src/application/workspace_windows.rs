@@ -2,7 +2,6 @@
 //! itself (`workspace.publish`), for their agents to read (`read_window`).
 //!
 //! ```text
-//! socket opens ──▶ WorkspaceWindows::open(org, principal, connection) ──▶ WindowSlot
 //! workspace.publish ──▶ WindowSlot::publish(window id, revision, window)  (a lower revision changes nothing)
 //! socket closes ──▶ WindowSlot dropped ──▶ its window withdrawn
 //! read_window ──▶ WorkspaceWindows::of(org, principal)
