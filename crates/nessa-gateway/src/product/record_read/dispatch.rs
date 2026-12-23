@@ -1,8 +1,4 @@
 //! Bounded product wire conversion for authorized physical record reads.
-//!
-//! `nessa_product_codecs::record_read` decodes generated request DTOs, asks sync-engine's public validator
-//! about a source page, and writes the response through a capped JSON writer.
-//! It carries no credential, ownership, or stream-incarnation decision.
 
 use super::super::passive_read::PUBLISHED_PASSIVE_READ_GRANTS;
 use super::super::state::ProductRouteState;

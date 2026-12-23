@@ -1,7 +1,4 @@
 //! Authenticated owner catalogue transport with bounded source-through-send ownership.
-//!
-//! `nessa_product_codecs::catalogue_read` maps generated DTOs. `ReadCatalogue` owns admission ordering; source
-//! workers own physical I/O and sync-engine validates finite passes and values.
 
 use super::super::passive_read::PUBLISHED_PASSIVE_READ_GRANTS;
 use super::super::state::ProductRouteState;

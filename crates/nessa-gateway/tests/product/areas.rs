@@ -2,7 +2,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::product::method_list::ProductMethod;
-use crate::product::method_list::ProductMethod;
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::executions::{GrantInitiator, SharedInitiator};
 use nessa_contract_people::methods::{GroupDelete, GroupDeleteError, GroupList, GroupListError};

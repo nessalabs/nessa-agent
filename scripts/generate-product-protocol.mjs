@@ -542,8 +542,6 @@ for (const [name, def] of Object.entries(schema.$defs)) {
     const optional = !def.required.includes(field)
     ts += doc(node.description)
     ts += `  ${field}${optional ? "?" : ""}: ${type(node, false)}\n`
-    // A required field that may be null must still be present: serde reads
-    // a missing `Option` as `None` unless told otherwise.
     rust += `${optional ? `#[serde(default, ${node["x-refuses-null"] ? 'deserialize_with = "PRESENT", ' : ""}skip_serializing_if = "Option::is_none")]\n` : Array.isArray(node.type) || nullableReference(node) ? '#[serde(deserialize_with = "Option::deserialize")]\n' : ""}pub ${rustField(field)}: ${optional ? `Option<${type(node, true).replace(/^Option<(.*)>$/, "$1")}>` : type(node, true)},\n`
   }
   ts += "}\n"
