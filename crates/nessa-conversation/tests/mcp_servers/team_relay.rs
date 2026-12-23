@@ -9,15 +9,15 @@ use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer, TeamSession,
 use crate::mcp_servers::domain::ConfigurationKey;
 use crate::mcp_servers::infrastructure::OsTokens;
 use crate::mcp_servers::infrastructure::TeamRelay;
+use nessa_acp::sessions::{StandInGrants, StdioMcpServer};
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::mcp_servers::{
+    McpError, McpOwner, McpServerLaunch, OpenMcpSession,
+};
+use nessa_agent_ports::clock::RuntimeClock;
 use nessa_auth::domain::OrganizationId;
 use nessa_mcp_authorization::application::team_connectors::ConnectorId;
 use nessa_mcp_client::McpServers;
-use nessa_sdk::application::agent_execution::mcp_servers::{
-    McpError, McpOwner, McpServerLaunch, OpenMcpSession,
-};
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::acp::sessions::{StandInGrants, StdioMcpServer};
-use nessa_sdk::infrastructure::clock::RuntimeClock;
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use tokio::sync::watch;
@@ -103,7 +103,7 @@ struct Opened {
     relay: Arc<Relay>,
     token: String,
     team: Option<Arc<Team>>,
-    _grant: nessa_sdk::infrastructure::acp::sessions::StandInGrant,
+    _grant: nessa_acp::sessions::StandInGrant,
 }
 
 const PERSON: &str = "person-tools";
@@ -252,7 +252,7 @@ async fn spec_conn_008_call_gate_rereads_the_chat() {
         session,
         connector: Some(linear().connector),
     };
-    use nessa_sdk::application::agent_execution::mcp_servers::CallGate;
+    use nessa_agent_ports::agent_execution::mcp_servers::CallGate;
     assert_eq!(personal.admit("tools/call").await, Ok(()));
     assert!(
         connector.admit("tools/list").await.is_err(),

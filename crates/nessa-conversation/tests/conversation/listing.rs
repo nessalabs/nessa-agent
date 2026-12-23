@@ -22,18 +22,16 @@ use crate::{
         infrastructure::LocalConversationStore,
     },
 };
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::{
+    executions::{ExecutionUpdate, PlanProgress},
+    sessions::{CommittedSession, SessionStorage, SessionStorageLease, StorageFuture},
+};
 use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_local_database::rusqlite::{params, Connection};
-use nessa_sdk::{
-    application::agent_execution::executions::{ExecutionUpdate, PlanProgress},
-    application::agent_execution::sessions::{
-        CommittedSession, SessionStorage, SessionStorageLease, StorageFuture,
-    },
-    domain::agent_execution::sessions::SessionId,
-    infrastructure::session_storage::InMemoryStorage,
-};
+use nessa_session_store::InMemoryStorage;
 use nessa_session_view::domain::ConversationSummary;
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationTitle,
@@ -109,7 +107,7 @@ fn listing(limits: ConversationLimits) -> Listing {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -183,7 +181,7 @@ fn stored_with_agents(
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -1633,7 +1631,7 @@ async fn a_list_asks_for_one_row_past_its_bound_and_no_more() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -1787,7 +1785,7 @@ fn answering(
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),

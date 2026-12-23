@@ -169,3 +169,15 @@ fn proof_embed_018_a_finished_turn_is_never_resumed() {
     assert!(fate.resume(kani::any()).is_err());
     kani::cover!(owing == Some(Owing::Finish));
 }
+
+#[kani::proof]
+fn proof_embed_019_a_message_left_unsent_never_reaches_the_agent() {
+    let before = valid();
+    kani::assume(before.was_left_unsent());
+    let mut after = before;
+    let _ = after.step(step(), kani::any());
+    assert!(!after.may_have_been_given());
+    kani::cover!(after.was_left_unsent() && after != before);
+    kani::cover!(!after.was_left_unsent());
+    kani::cover!(before.applied() == Applied::No);
+}

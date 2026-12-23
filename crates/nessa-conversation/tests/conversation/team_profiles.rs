@@ -660,7 +660,7 @@ struct HalfMoved {
     team: Team,
     store: nessa_artifacts::application::ArtifactStore,
     chat: ConversationId,
-    artifact: nessa_sdk::application::agent_execution::sessions::ArtifactId,
+    artifact: nessa_agent_ports::agent_execution::sessions::ArtifactId,
     to: nessa_auth::domain::Owner,
 }
 
@@ -687,12 +687,12 @@ impl HalfMoved {
 
 async fn half_moved() -> HalfMoved {
     use crate::conversation_test_support::{bind_artifact_store, publish_named};
+    use nessa_agent_ports::agent_execution::sessions::ArtifactId;
     use nessa_artifacts::{
         application::ArtifactStore,
         infrastructure::{Faults, FaultyRecords, MemoryBytes, MemoryRecords, RecordsFault},
     };
     use nessa_auth::domain::{Owner, OwnerRef};
-    use nessa_sdk::application::agent_execution::sessions::ArtifactId;
     let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
     let faults = Faults::default();
     let store = ArtifactStore::new(
@@ -1115,10 +1115,10 @@ async fn spec_conn_011_github_connectors_of_the_profile() {
 #[tokio::test]
 async fn spec_model_070_guarded_send_aligns_to_the_bound_profile_once() {
     use crate::application::model_accounts::{ModelAccountChange, ModelAccountStore};
+    use nessa_agent_domain::agent_execution::executions::Initiation;
     use nessa_agent_launch::spec::EgressProvider;
-    use nessa_sdk::application::agent_execution::commands::MutationFailure;
-    use nessa_sdk::domain::agent_execution::executions::Initiation;
-    use nessa_sdk::infrastructure::session_storage::RecordStorage;
+    use nessa_agent_ports::agent_execution::commands::MutationFailure;
+    use nessa_session_store::RecordStorage;
 
     let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
     let first = AgentProfile {

@@ -13,16 +13,16 @@ use super::{
     conversation_session, ConversationCaller, ConversationError, ConversationId,
     ConversationService, SubmissionMode,
 };
-use nessa_auth::domain::PrincipalId;
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_domain::agent_execution::{
+    executions::{ExecutionId, SubmissionMode as InvocationSubmission},
+    prompts::MessageSender,
+};
+use nessa_agent_ports::agent_execution::{
     agents::resumed_turn_id,
     commands::{MutationOperation, MutationOutcome, MutationStage},
     sessions::InvocationRecord,
 };
-use nessa_sdk::domain::agent_execution::{
-    executions::{ExecutionId, SubmissionMode as InvocationSubmission},
-    prompts::MessageSender,
-};
+use nessa_auth::domain::PrincipalId;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 

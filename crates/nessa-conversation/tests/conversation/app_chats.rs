@@ -1,10 +1,10 @@
 use super::*;
 use crate::infrastructure::CedarConversationAccessPolicy;
+use nessa_agent_ports::agent_execution::commands::MutationFailure;
 use nessa_auth::application::{
     app_credential::{AppReach, AppReaches, AppRights},
     ports::AccessError,
 };
-use nessa_sdk::application::agent_execution::commands::MutationFailure;
 use nessa_types::{app_identity::ExtensionAppId, app_rights::AppRight};
 
 const APP: &str = "app:person:notes";
@@ -181,7 +181,7 @@ impl Chats {
                 self.fixture.service.commands().unwrap(),
                 id.clone(),
                 caller(who, turn),
-                nessa_sdk::domain::agent_execution::executions::Initiation::owner(),
+                nessa_agent_domain::agent_execution::executions::Initiation::owner(),
                 who == "person",
                 turn.to_owned(),
                 SubmittedMessage {
@@ -671,7 +671,7 @@ async fn spec_appchats_004_a_full_access_chat_is_not_driven_once_all_chats_is_of
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_appchats_003_a_question_asked_in_an_apps_turn_is_the_persons_to_answer() {
-    use nessa_sdk::domain::agent_execution::questions::{
+    use nessa_agent_domain::agent_execution::questions::{
         AgentQuestion, AnswerOption, AnswerShape, Question,
     };
     let chats = Chats::with(AppRight::ChatsChangeEverywhere);
@@ -802,7 +802,7 @@ impl Chats {
     }
 
     fn cuts_off_the_next_turn(&self) {
-        use nessa_sdk::application::agent_execution::{
+        use nessa_agent_ports::agent_execution::{
             agents::AgentError,
             providers::{
                 CleanupReport, CloseOutcome, ExecutionReport, ObservationFailure,
@@ -908,12 +908,12 @@ async fn spec_appchats_003_a_steer_that_never_reached_the_turn_takes_nothing_fro
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_appchats_003_a_steered_turn_resumed_after_a_restart_stays_steered() {
-    use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
-    use nessa_sdk::application::agent_execution::{
+    use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
+    use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
+    use nessa_agent_ports::agent_execution::{
         agents::AttachmentPhase,
         providers::{CleanupReport, CloseOutcome, ExecutionReport, ProviderExecutionReply},
     };
-    use nessa_sdk::domain::agent_execution::executions::ExecutionOutcome;
     let backoff = crate::application::FailureBackoff {
         first: std::time::Duration::ZERO,
         most: std::time::Duration::ZERO,

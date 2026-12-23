@@ -19,8 +19,8 @@ use super::{
     handoffs::ForkSeed, mutation::SubmissionPermit, resumption::Retry, team_profiles::ChangedBy,
     AppReviews, ConversationError, ConversationService,
 };
+use nessa_agent_ports::agent_execution::sessions::HandoffIntent;
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::HandoffIntent;
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError, Weak},

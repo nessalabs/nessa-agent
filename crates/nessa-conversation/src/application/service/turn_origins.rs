@@ -30,19 +30,17 @@
 //!   the credential registry says what it was issued to: their phone, a token
 //!   on a computer, or another device.
 use super::{ConversationCaller, ConversationError, ConversationService};
+use nessa_agent_domain::agent_execution::{
+    executions::{Initiator, InvocationStage},
+    prompts::MessageSender,
+};
 use nessa_agent_launch::protocol::OriginKind;
+use nessa_agent_ports::agent_execution::sessions::InvocationRecord;
 use nessa_auth::{
     application::pairing::{CredentialDevice, CredentialDeviceSource},
     domain::CredentialId,
 };
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::{
-    application::agent_execution::sessions::InvocationRecord,
-    domain::agent_execution::{
-        executions::{Initiator, InvocationStage},
-        prompts::MessageSender,
-    },
-};
 use nessa_session_view::{
     nudge,
     view::{AUTO_PICK_SURFACE, HELPER_SURFACE},

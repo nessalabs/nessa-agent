@@ -8,22 +8,20 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
+use nessa_agent_domain::agent_execution::leases::{LeaseEndCause, LeaseRefusal};
 use nessa_agent_launch::protocol::{
     HelperAnswer, HelperRefusal, HelperRequest, MintRefusal, MintRequest, HELPER_VERSION,
 };
 use nessa_agent_launch::spec::{
     config_file, launch_spec, process_environment, LaunchAgent, Placeholder,
 };
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::providers::{HarnessHost, HarnessLaunch, HarnessProcess};
 use nessa_conversation::application::{LeaseRelease, LocalTeamRuns, SandboxFuture, SandboxRun};
 use nessa_deployment::LeaseTerm;
 use nessa_model_egress::application::{local_workload, TurnRevocations, TurnTokenMint};
 use nessa_model_egress::domain::RunRef;
 use nessa_model_egress::LOCAL_DEPLOYMENT;
-use nessa_sdk::application::agent_execution::agents::AgentError;
-use nessa_sdk::application::agent_execution::providers::{
-    HarnessHost, HarnessLaunch, HarnessProcess,
-};
-use nessa_sdk::domain::agent_execution::leases::{LeaseEndCause, LeaseRefusal};
 use tokio::io::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 use tokio::sync::watch;
@@ -473,14 +471,14 @@ mod tests {
         TURN_FACTS_VERSION,
     };
     use nessa_agent_launch::spec::EgressProvider;
+    use nessa_agent_ports::agent_execution::providers::{
+        ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseGuard, ExecutableUseSnapshot,
+        HereLaunch,
+    };
     use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, OwnerRef};
     use nessa_deployment::{Epoch, StoreIncarnation};
     use nessa_model_egress::application::{BudgetRefusal, EgressStoreError, MintError};
     use nessa_sandbox::application::EgressError;
-    use nessa_sdk::application::agent_execution::providers::{
-        ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseGuard, ExecutableUseSnapshot,
-        HereLaunch,
-    };
     use tokio::io::AsyncReadExt;
     use tokio::net::UnixStream;
 

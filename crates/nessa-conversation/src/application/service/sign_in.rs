@@ -1,8 +1,8 @@
 use super::ConversationService;
 use crate::application::sign_in_reports::TurnSignIn;
-use nessa_sdk::application::agent_execution::agents::AgentError;
-use nessa_sdk::application::agent_execution::sessions::{InvocationRecord, SessionSnapshot};
-use nessa_sdk::domain::agent_execution::executions::ExecutionOutcome;
+use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::sessions::{InvocationRecord, SessionSnapshot};
 use nessa_types::agents::AgentId;
 
 impl ConversationService {

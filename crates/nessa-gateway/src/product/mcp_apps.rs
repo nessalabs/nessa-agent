@@ -8,6 +8,8 @@ use crate::conversation::application::{
     McpAppRead, McpAppRef, RESOURCE_TICKET_LIFETIME_MS,
 };
 use crate::mcp_servers::entrypoint::http::CONTENT_TYPE;
+use nessa_agent_domain::agent_execution::tools::MAX_MCP_NAME_BYTES;
+use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions, MAX_UI_URI_BYTES};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
     ConversationMutationResult, McpAppReference, McpCallToolParams, McpCallToolResult,
@@ -17,8 +19,6 @@ use nessa_protocol::product::generated::{
 };
 use nessa_protocol::product_contract::generated::{ConversationErrorCode, MAX_MCP_MESSAGE_BYTES};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-use nessa_sdk::domain::agent_execution::tools::MAX_MCP_NAME_BYTES;
-use nessa_sdk::domain::mcp_apps::{UiCsp, UiPermissions, MAX_UI_URI_BYTES};
 
 /// The most characters of a server's error message the wire carries.
 const MAX_REMOTE_MESSAGE_CHARS: usize = 512;

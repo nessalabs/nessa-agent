@@ -1,11 +1,10 @@
 //! One SDK physical operation executes outside Tokio enter and joins its source on drop.
 use super::source::ReadSelection;
 use crate::application::{RecordHead, RecordReadError, RecordReadOperation, RecordReadValue};
-use nessa_sdk::{
-    application::agent_execution::sessions::StorageError,
-    domain::agent_execution::sessions::SessionId,
-    infrastructure::session_storage::{RecordReadStatus, RecordStorage, RecordStreamIdentity},
-};
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::sessions::StorageError;
+use nessa_session_records::{RecordReadStatus, RecordStreamIdentity};
+use nessa_session_store::RecordStorage;
 use nessa_session_view::read_scope::ReadRefusal;
 use nessa_sync::replication::{application::SourceError, domain::Scope};
 use std::sync::Arc;

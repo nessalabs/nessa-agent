@@ -1,38 +1,36 @@
 //! `ObservedExecutionAudit`: a written record is told as turn telemetry; a
 //! record that failed to write is told as nothing.
 use super::*;
-use nessa_sdk::{
-    application::agent_execution::{
-        agents::AgentError,
-        executions::{
-            ExecutionController, LateProviderResultRecord, NativeHooksLaunchCause,
-            NativeHooksLaunchRecord, QueueAdmissionRecord, QueueOrderRecord, QueueSettlementRecord,
-            SessionClosureRecord, SteeringAcknowledgementRecord, UntestedVersionLaunchRecord,
-        },
-        permissions::{
-            ActionContext, ApprovalAttribution, ApprovalBasis, CancellationOrigin,
-            PermissionAnswer, PermissionAnswerDelivery, PermissionAnswerRecord,
-            QuestionAnswerRecord, QuestionRefusalRecord,
-        },
-        tools::ToolReviewInput,
+use nessa_agent_domain::agent_execution::{
+    executions::{
+        ExecutionId, ExecutionOutcome, InvocationKind, QueueOrderChange, SchedulingCause,
+        SubmissionMode,
     },
-    domain::agent_execution::{
-        executions::{
-            ExecutionId, ExecutionOutcome, InvocationKind, QueueOrderChange, SchedulingCause,
-            SubmissionMode,
-        },
-        permissions::{
-            PermissionCancellationReason, PermissionDecision, PermissionEffect, PermissionId,
-            PermissionOfferPolicy, PermissionOption, PermissionOptionId, PermissionOptions,
-            PermissionScope, RefusalOutcome, ReviewDecline, ReviewDeclineId, ReviewDeclineReason,
-        },
-        questions::{
-            AgentQuestion, AnswerOption, AnswerShape, Question, QuestionCancellation,
-            QuestionChoice, QuestionId, QuestionRefusalReason,
-        },
-        sessions::{ExecutionSession, ExecutionSessionId, SessionId},
-        tools::{ToolCallId, ToolCallUpdate},
+    permissions::{
+        PermissionCancellationReason, PermissionDecision, PermissionEffect, PermissionId,
+        PermissionOfferPolicy, PermissionOption, PermissionOptionId, PermissionOptions,
+        PermissionScope, RefusalOutcome, ReviewDecline, ReviewDeclineId, ReviewDeclineReason,
     },
+    questions::{
+        AgentQuestion, AnswerOption, AnswerShape, Question, QuestionCancellation, QuestionChoice,
+        QuestionId, QuestionRefusalReason,
+    },
+    sessions::{ExecutionSession, ExecutionSessionId, SessionId},
+    tools::{ToolCallId, ToolCallUpdate},
+};
+use nessa_agent_ports::agent_execution::{
+    agents::AgentError,
+    executions::{
+        ExecutionController, LateProviderResultRecord, NativeHooksLaunchCause,
+        NativeHooksLaunchRecord, QueueAdmissionRecord, QueueOrderRecord, QueueSettlementRecord,
+        SessionClosureRecord, SteeringAcknowledgementRecord, UntestedVersionLaunchRecord,
+    },
+    permissions::{
+        ActionContext, ApprovalAttribution, ApprovalBasis, CancellationOrigin, PermissionAnswer,
+        PermissionAnswerDelivery, PermissionAnswerRecord, QuestionAnswerRecord,
+        QuestionRefusalRecord,
+    },
+    tools::ToolReviewInput,
 };
 use nessa_telemetry::{Shape, Sink};
 use std::{

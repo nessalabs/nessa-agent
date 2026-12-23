@@ -20,12 +20,10 @@
 use super::{ConversationError, ConversationService, LiveConversation, Slot};
 use crate::timer::clock;
 use futures_util::{stream, StreamExt};
+use nessa_agent_domain::agent_execution::leases::LeaseEndCause;
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::{agents::AttachmentPhase, permissions::ActionContext};
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::{
-    agents::AttachmentPhase, permissions::ActionContext,
-};
-use nessa_sdk::domain::agent_execution::leases::LeaseEndCause;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
 use tokio::sync::OwnedMutexGuard;

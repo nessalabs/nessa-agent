@@ -1,5 +1,5 @@
 use super::{LocalPrograms, ProgramStart};
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     agents::AgentError,
     providers::{CloseOutcome, HarnessCleanupFuture, HarnessControl, HarnessProcess},
 };

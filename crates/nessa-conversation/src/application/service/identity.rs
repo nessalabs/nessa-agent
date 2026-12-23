@@ -2,8 +2,8 @@ use super::{
     conversation_session, load_conversation, ConversationCaller, ConversationError, ConversationId,
     ConversationService,
 };
+use nessa_agent_domain::agent_execution::subagents::{LifetimeState, MAX_READ_PAGE};
 use nessa_projection::transcript::{lineage, SessionChild, SessionIdentity};
-use nessa_sdk::domain::agent_execution::subagents::{LifetimeState, MAX_READ_PAGE};
 
 impl ConversationService {
     pub async fn whoami(

@@ -2,11 +2,9 @@
 use super::*;
 use crate::application::ThreadReportStore;
 use crate::infrastructure::{DurableAgentToolAudit, LocalThreadReports};
-use nessa_sdk::application::agent_execution::{
-    commands::MutationFailure,
-    hooks::{HookError, InvocationContext, InvocationHook},
-};
-use nessa_sdk::domain::agent_execution::executions::ExecutionOutcome;
+use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
+use nessa_agent_engine::agent_execution::hooks::{InvocationContext, InvocationHook};
+use nessa_agent_ports::agent_execution::{commands::MutationFailure, hooks::HookError};
 use std::sync::Condvar;
 
 async fn settled_reports(store: &LocalThreadReports) {

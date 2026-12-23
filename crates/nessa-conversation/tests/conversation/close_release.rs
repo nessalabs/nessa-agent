@@ -1,22 +1,22 @@
 //! When a close that did not reach the agent may still let go of the
 //! conversation's uploads: only when nothing saved can still ask for them.
 use super::*;
-use nessa_sdk::application::agent_execution::{
-    permissions::ActionContext,
-    providers::ProviderIdentity,
-    sessions::{
-        InvocationRecord, InvocationSchedulingEvent, SessionSnapshot, SubmissionAcknowledgement,
-    },
-};
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::domain::agent_execution::{
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_domain::agent_execution::{
     executions::{
         ExecutionId, ExecutionOutcome, Initiation, InvocationKind, SchedulingCause, SubmissionMode,
     },
     prompts::{PromptText, UserMessage},
     sessions::{ExecutionSessionId, ProviderContext},
 };
-use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
+use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
+use nessa_agent_ports::agent_execution::{
+    permissions::ActionContext,
+    providers::ProviderIdentity,
+    sessions::{
+        InvocationRecord, InvocationSchedulingEvent, SessionSnapshot, SubmissionAcknowledgement,
+    },
+};
 
 pub(super) fn snapshot(invocations: Vec<InvocationRecord>) -> SessionSnapshot {
     SessionSnapshot {
@@ -137,8 +137,8 @@ fn only_a_turn_that_names_images_and_has_not_settled_holds_its_uploads_back() {
 
 #[test]
 fn a_prompt_names_a_published_file_only_by_its_very_bytes() {
-    use nessa_sdk::application::agent_execution::sessions::PublishedFile;
-    use nessa_sdk::domain::common::value_objects::MediaType;
+    use nessa_agent_domain::common::value_objects::MediaType;
+    use nessa_agent_ports::agent_execution::sessions::PublishedFile;
     let held = snapshot(vec![invocation(true, InvocationStage::Settled, None)]);
     let file = |media: &str, size| {
         PublishedFile::new(
