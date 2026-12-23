@@ -1,7 +1,7 @@
 use super::frames::{OutgoingMessage, ResponseFrame};
 use super::generated_types::{HealthResult, RuntimeStatus, WebhookStatus};
 
-pub use crate::product::generated::MAX_PAYLOAD_BYTES;
+pub use nessa_product_values::limits::MAX_PAYLOAD_BYTES;
 
 pub const LISTED_ROOM_BYTES: usize = MAX_PAYLOAD_BYTES as usize - 2048;
 

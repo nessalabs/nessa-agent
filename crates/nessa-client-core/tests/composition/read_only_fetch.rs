@@ -11,8 +11,8 @@ use crate::read_only_sync::infrastructure::gateway::tests::session::{
 use crate::read_only_sync::infrastructure::gateway::GatewayConnection;
 use crate::read_only_sync::infrastructure::held_file::DiskFiles;
 use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
-use nessa_protocol::product::generated::product_method;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame};
 use nessa_session_view::domain::ConversationId;
 use serde_json::{json, Value};
@@ -41,7 +41,10 @@ fn held(bytes: &[u8]) -> HeldFile {
 }
 fn refuse(socket: &mut PeerSocket, code: &str) {
     let read = request(socket);
-    assert_eq!(read.method, product_method::ARTIFACT_READ);
+    assert_eq!(
+        read.method,
+        nessa_contract_work::methods::names::ARTIFACT_READ
+    );
     send(
         socket,
         OutgoingMessage::Response(ResponseFrame::failure(&read.id, code, "refused")),

@@ -7,7 +7,7 @@ holds the example's command line and the retained-sync composition behind it;
 gateway process tests enable `cli` to drive that entry point.
 
 ```text
-example -> composition -> pairing + read_only_sync -> nessa-protocol
+example -> composition -> pairing + read_only_sync -> nessa-protocol, nessa-contract-<area>
 native library ---------> pairing + retained ------> shared drivers/cache/fold
 product child ----------> shared protected channel -> nessa-protocol
 nessa-server ------------> pairing + retained (no cli)

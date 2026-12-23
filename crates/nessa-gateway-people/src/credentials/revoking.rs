@@ -2,10 +2,11 @@ use async_trait::async_trait;
 use nessa_auth::application::credential_admin::RevokeCredentialRequest;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::domain::CredentialId;
+use nessa_contract_people::methods::CredentialRevoke;
+use nessa_contract_people::methods::CredentialRevokeError;
+use nessa_contract_people::shapes::{CredentialRevokeParams, CredentialRevokeResult};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{CredentialRevokeParams, CredentialRevokeResult};
-use nessa_protocol::product::methods::{CredentialRevoke, CredentialRevokeError};
 
 use super::refusals::FromCredentials;
 use super::{invalid, CredentialsArea, MOST_REQUEST_ID_BYTES};

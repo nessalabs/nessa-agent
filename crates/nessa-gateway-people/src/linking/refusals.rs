@@ -1,10 +1,10 @@
 use nessa_auth::application::org_link::LinkRefusal;
 use nessa_auth::domain::org_statement::StatementRefusal;
-use nessa_gateway_frame::Refused;
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     GuestDialError, GuestHangUpError, GuestKeyError, OrgGatewayProofError, OrgLinkError,
 };
+use nessa_gateway_frame::Refused;
+use nessa_product_values::SharedRefusal;
 
 use super::{NotLinked, VisitRefusal};
 

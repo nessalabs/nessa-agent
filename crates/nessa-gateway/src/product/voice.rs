@@ -12,13 +12,18 @@ use crate::voice::application::{
 use crate::voice::decision::CallSetup;
 use crate::voice::domain::{CallGrant, CallTransport, VoiceKey};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::{
-    EmptyResult, VoiceCall, VoiceCallLeaseParams, VoiceCallLeaseResult, VoiceCallPlace,
-    VoiceErrorCode, VoiceReadArguments, VoiceReadParams, VoiceReadResult, VoiceReadTool,
-    VoiceSaveKeyParams, VoiceStartCallParams, VoiceStatus, VoiceTransport, MAX_VOICE_READ_OFFSET,
-    MAX_VOICE_READ_PATH_CHARACTERS, MAX_VOICE_READ_QUERY_CHARACTERS,
+use nessa_contract_sessions::{
+    limits::{
+        MAX_VOICE_READ_OFFSET, MAX_VOICE_READ_PATH_CHARACTERS, MAX_VOICE_READ_QUERY_CHARACTERS,
+    },
+    shapes::{
+        VoiceCall, VoiceCallLeaseParams, VoiceCallLeaseResult, VoiceCallPlace, VoiceErrorCode,
+        VoiceReadArguments, VoiceReadParams, VoiceReadResult, VoiceReadTool, VoiceSaveKeyParams,
+        VoiceStartCallParams, VoiceStatus, VoiceTransport,
+    },
 };
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::EmptyResult;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::is_interaction_key;

@@ -1,8 +1,9 @@
 use async_trait::async_trait;
+use nessa_contract_people::methods::BrowserLoginCode;
+use nessa_contract_people::methods::BrowserLoginCodeError;
+use nessa_contract_people::shapes::BrowserLoginCodeResult;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::{NoParams, SharedRefusal};
-use nessa_protocol::product::generated::BrowserLoginCodeResult;
-use nessa_protocol::product::methods::{BrowserLoginCode, BrowserLoginCodeError};
 use uuid::Uuid;
 
 use super::{CredentialsArea, NotMinted};

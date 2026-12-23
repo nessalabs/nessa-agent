@@ -7,7 +7,7 @@ use super::{
 };
 use crate::conversation::application::{error_code, ArtifactReach, CommentReader};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::{ArtifactOpenedParams, ArtifactOpenedResult};
+use nessa_contract_work::shapes::{ArtifactOpenedParams, ArtifactOpenedResult};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 pub(super) async fn dispatch(

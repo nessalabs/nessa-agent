@@ -4,10 +4,10 @@ use std::time::Duration;
 
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
-use nessa_protocol::product::generated::{
-    product_event, product_method, PermissionReviewNotice, PermissionReviewWaiting, RuleChanged,
+use nessa_contract_sessions::shapes::{
+    PermissionReviewNotice, PermissionReviewWaiting, RuleChanged,
 };
-use nessa_protocol::product_contract::generated::SessionCloseReason;
+use nessa_product_values::shapes::SessionCloseReason;
 use nessa_protocol::protocol::{RequestFrame, MAX_PAYLOAD_BYTES};
 use tokio::sync::{mpsc, watch, Semaphore};
 
@@ -186,7 +186,7 @@ pub(super) async fn admit_rule_changes_session(
     let frame = RequestFrame {
         kind: "req".to_owned(),
         id: String::new(),
-        method: product_method::PROJECT_RULES.to_owned(),
+        method: nessa_contract_sessions::methods::names::PROJECT_RULES.to_owned(),
         params: serde_json::Value::Null,
     };
     crate::product::read_access::admit_request(state, &current, &frame).await?;
@@ -310,7 +310,7 @@ pub(super) async fn forward_terminal_signals(
     slots: Arc<Semaphore>,
 ) {
     use crate::terminal::TerminalSignal;
-    use nessa_protocol::product::generated::{TerminalListed, TerminalOutput};
+    use nessa_contract_desk::shapes::{TerminalListed, TerminalOutput};
     while let Some(signal) = signals.recv().await {
         let (name, payload) = match signal {
             TerminalSignal::Output {
@@ -318,7 +318,7 @@ pub(super) async fn forward_terminal_signals(
                 view_id,
                 message,
             } => (
-                product_event::TERMINAL_OUTPUT,
+                nessa_contract_desk::events::TERMINAL_OUTPUT,
                 serde_json::to_value(TerminalOutput {
                     terminal_id,
                     view_id,
@@ -326,7 +326,7 @@ pub(super) async fn forward_terminal_signals(
                 }),
             ),
             TerminalSignal::Listed => (
-                product_event::TERMINAL_LISTED,
+                nessa_contract_desk::events::TERMINAL_LISTED,
                 serde_json::to_value(TerminalListed {
                     terminals: hub
                         .list(&owner)

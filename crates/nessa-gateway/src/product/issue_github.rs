@@ -1,9 +1,8 @@
 use nessa_issues::application::{GithubReadRefused, LinkedError, LinkedRead};
 use nessa_issues::domain::{CheckState, IssueId, LinkedIssue, PullRequest, ReviewState, Roll};
-use nessa_protocol::product::generated as wire;
 
-pub(super) fn refused(refused: &GithubReadRefused) -> wire::IssueErrorCode {
-    use wire::IssueErrorCode as Code;
+pub(super) fn refused(refused: &GithubReadRefused) -> nessa_contract_work::shapes::IssueErrorCode {
+    use nessa_contract_work::shapes::IssueErrorCode as Code;
     match refused {
         GithubReadRefused::NotPermitted { .. } => Code::IssueNotPermitted,
         GithubReadRefused::PolicyUnavailable => Code::IssuesUnavailable,
@@ -20,8 +19,8 @@ fn millis(value: i64) -> u64 {
     u64::try_from(value).unwrap_or(0)
 }
 
-fn pull(pull: &PullRequest) -> wire::IssueGithubPull {
-    wire::IssueGithubPull {
+fn pull(pull: &PullRequest) -> nessa_contract_work::shapes::IssueGithubPull {
+    nessa_contract_work::shapes::IssueGithubPull {
         reference: pull.reference.to_string(),
         title: pull.title.clone(),
         state: pull.state.as_str().to_owned(),
@@ -49,7 +48,7 @@ fn pull(pull: &PullRequest) -> wire::IssueGithubPull {
         checks: pull
             .checks
             .iter()
-            .map(|check| wire::IssueGithubCheck {
+            .map(|check| nessa_contract_work::shapes::IssueGithubCheck {
                 name: check.name.clone(),
                 state: match check.state {
                     CheckState::Passed => "passed",
@@ -67,8 +66,8 @@ fn pull(pull: &PullRequest) -> wire::IssueGithubPull {
     }
 }
 
-fn linked_issue(issue: &LinkedIssue) -> wire::IssueGithubIssue {
-    wire::IssueGithubIssue {
+fn linked_issue(issue: &LinkedIssue) -> nessa_contract_work::shapes::IssueGithubIssue {
+    nessa_contract_work::shapes::IssueGithubIssue {
         reference: issue.reference.to_string(),
         title: issue.title.clone(),
         closed: issue.closed,
@@ -79,9 +78,12 @@ fn json_len<T: serde::Serialize>(value: &T) -> usize {
     serde_json::to_vec(value).map_or(usize::MAX, |text| text.len())
 }
 
-pub(super) fn result(issue: &IssueId, read: &LinkedRead) -> wire::IssueReadGithubResult {
+pub(super) fn result(
+    issue: &IssueId,
+    read: &LinkedRead,
+) -> nessa_contract_work::shapes::IssueReadGithubResult {
     fitted(
-        wire::IssueReadGithubResult {
+        nessa_contract_work::shapes::IssueReadGithubResult {
             issue_id: issue.as_str().to_owned(),
             read_at: millis(read.read_at),
             fresh: read.fresh,
@@ -96,10 +98,10 @@ pub(super) fn result(issue: &IssueId, read: &LinkedRead) -> wire::IssueReadGithu
 }
 
 fn fitted(
-    mut out: wire::IssueReadGithubResult,
-    pulls: Vec<wire::IssueGithubPull>,
+    mut out: nessa_contract_work::shapes::IssueReadGithubResult,
+    pulls: Vec<nessa_contract_work::shapes::IssueGithubPull>,
     budget: usize,
-) -> wire::IssueReadGithubResult {
+) -> nessa_contract_work::shapes::IssueReadGithubResult {
     let mut size = json_len(&out);
     for mut pull in pulls {
         let whole = json_len(&pull).saturating_add(1);
@@ -133,8 +135,8 @@ fn fitted(
 mod tests {
     use super::*;
 
-    fn wide_pull(n: usize) -> wire::IssueGithubPull {
-        wire::IssueGithubPull {
+    fn wide_pull(n: usize) -> nessa_contract_work::shapes::IssueGithubPull {
+        nessa_contract_work::shapes::IssueGithubPull {
             reference: format!("o/r#{n}"),
             title: "t".repeat(1024),
             state: "open".to_owned(),
@@ -146,7 +148,7 @@ mod tests {
             reviewers: Vec::new(),
             review: "none".to_owned(),
             checks: (0..50)
-                .map(|at| wire::IssueGithubCheck {
+                .map(|at| nessa_contract_work::shapes::IssueGithubCheck {
                     name: format!("{at}{}", "c".repeat(255)),
                     state: "running".to_owned(),
                     seconds: Some(600),
@@ -157,8 +159,8 @@ mod tests {
         }
     }
 
-    fn empty() -> wire::IssueReadGithubResult {
-        wire::IssueReadGithubResult {
+    fn empty() -> nessa_contract_work::shapes::IssueReadGithubResult {
+        nessa_contract_work::shapes::IssueReadGithubResult {
             issue_id: "iss_1".to_owned(),
             read_at: 1,
             fresh: true,

@@ -2,17 +2,18 @@ use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactName;
 use nessa_artifacts::application::Arranged;
 use nessa_artifacts::domain::{FolderId, Place};
-use nessa_conversation::application::{ConversationCaller, LibraryChange};
-use nessa_conversation::library_wire::{place_asked, place_told};
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_protocol::product::generated::{
-    ArtifactPlace, FolderChangeResult, FolderCreateParams, FolderDeleteParams, FolderMoveParams,
-    FolderPlacement, FolderRenameParams, LibraryChangeResult,
-};
-use nessa_protocol::product::methods::{
+use nessa_contract_work::methods::{
     FolderCreate, FolderCreateError, FolderDelete, FolderDeleteError, FolderMove, FolderMoveError,
     FolderRename, FolderRenameError,
 };
+use nessa_contract_work::shapes::{
+    FolderChangeResult, FolderCreateParams, FolderDeleteParams, FolderMoveParams, FolderPlacement,
+    FolderRenameParams, LibraryChangeResult,
+};
+use nessa_conversation::application::{ConversationCaller, LibraryChange};
+use nessa_conversation::library_wire::{place_asked, place_told};
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::shapes::ArtifactPlace;
 
 use super::refusals::{unchanged, Unchanged};
 use super::{malformed, FoldersArea, Library};

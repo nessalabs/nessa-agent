@@ -96,7 +96,7 @@ answers `unknown_method`: this gateway does not offer it. The methods of artifac
 owners: `McpServerSettings` for the list, its changes and an inspection, and
 `AuthorizationOwner` for signing in and out. An app's CSP and permissions and a
 server's own error have their wire form in
-`nessa-conversation/src/mcp_apps_wire.rs`, because the methods of MCP Apps, still
+`nessa-product-codecs/src/mcp_apps.rs`, because the methods of MCP Apps, still
 in the gateway, need it too.
 
 The `github.*` handlers share one lock for what changes the sign-in, so a sign-out

@@ -12,7 +12,7 @@ use crate::workspaces::{
     domain::CloudBoxUrl,
 };
 use futures_util::StreamExt;
-use nessa_protocol::product::generated::{product_event, PRODUCT_SESSION_PATH};
+use nessa_product_values::limits::PRODUCT_SESSION_PATH;
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::{client::IntoClientRequest, http::StatusCode, Message};
 
@@ -68,7 +68,8 @@ impl GatewayProbe for WebSocketGatewayProbe {
 /// Whether `text` is a gateway's `session.challenge` event frame.
 fn is_challenge(text: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(text).is_ok_and(|frame| {
-        frame["type"] == "event" && frame["event"] == product_event::SESSION_CHALLENGE
+        frame["type"] == "event"
+            && frame["event"] == nessa_product_values::events::SESSION_CHALLENGE
     })
 }
 

@@ -10,11 +10,12 @@ use nessa_artifacts::domain::{
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{PersonName, PrincipalId};
-use nessa_protocol::product::generated::{
-    ArtifactActor, ArtifactActorKind, ArtifactAnchor, ArtifactComment, ArtifactCommentParams,
-    ArtifactCommentReply, ArtifactCommentResult, ArtifactCommentsResult, ArtifactRepliesResult,
-    ArtifactReplyParams, ArtifactResolveParams,
+use nessa_contract_work::shapes::{
+    ArtifactAnchor, ArtifactComment, ArtifactCommentParams, ArtifactCommentReply,
+    ArtifactCommentResult, ArtifactCommentsResult, ArtifactRepliesResult, ArtifactReplyParams,
+    ArtifactResolveParams,
 };
+use nessa_product_values::shapes::{ArtifactActor, ArtifactActorKind};
 use nessa_protocol::protocol::OutgoingMessage;
 use std::collections::{BTreeMap, BTreeSet};
 

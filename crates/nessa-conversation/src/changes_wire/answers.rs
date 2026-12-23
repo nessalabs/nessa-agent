@@ -1,9 +1,8 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_changes::application::{ChangesError, ChangesRead, FileAnswer};
 use nessa_changes::domain::{ChangedFile, ChangedStatus, MAX_TEXT_BYTES};
-use nessa_protocol::product::generated::{
-    self as wire, ChangesErrorCode, ChangesFileResult, ChangesReadResult, ChangesRepository,
-    ChangesTotals,
+use nessa_contract_sessions::shapes::{
+    ChangesErrorCode, ChangesFileResult, ChangesReadResult, ChangesRepository, ChangesTotals,
 };
 
 /// The most bytes of JSON one `changes.read` page takes.
@@ -86,8 +85,8 @@ fn json_bytes<T: serde::Serialize>(value: &T) -> usize {
     serde_json::to_vec(value).map_or(usize::MAX / 2, |bytes| bytes.len())
 }
 
-pub fn changed_file(file: &ChangedFile) -> wire::ChangedFile {
-    wire::ChangedFile {
+pub fn changed_file(file: &ChangedFile) -> nessa_contract_sessions::shapes::ChangedFile {
+    nessa_contract_sessions::shapes::ChangedFile {
         path: file.path.to_string(),
         old_path: file.old_path.as_ref().map(ToString::to_string),
         status: status(file.status),
@@ -100,13 +99,13 @@ pub fn changed_file(file: &ChangedFile) -> wire::ChangedFile {
     }
 }
 
-pub fn status(status: ChangedStatus) -> wire::ChangedStatus {
+pub fn status(status: ChangedStatus) -> nessa_contract_sessions::shapes::ChangedStatus {
     match status {
-        ChangedStatus::Added => wire::ChangedStatus::Added,
-        ChangedStatus::Modified => wire::ChangedStatus::Modified,
-        ChangedStatus::Deleted => wire::ChangedStatus::Deleted,
-        ChangedStatus::Renamed => wire::ChangedStatus::Renamed,
-        ChangedStatus::Submodule => wire::ChangedStatus::Submodule,
+        ChangedStatus::Added => nessa_contract_sessions::shapes::ChangedStatus::Added,
+        ChangedStatus::Modified => nessa_contract_sessions::shapes::ChangedStatus::Modified,
+        ChangedStatus::Deleted => nessa_contract_sessions::shapes::ChangedStatus::Deleted,
+        ChangedStatus::Renamed => nessa_contract_sessions::shapes::ChangedStatus::Renamed,
+        ChangedStatus::Submodule => nessa_contract_sessions::shapes::ChangedStatus::Submodule,
     }
 }
 

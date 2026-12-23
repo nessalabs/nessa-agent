@@ -35,8 +35,8 @@ use nessa_auth::{
     },
 };
 use nessa_client_core::retained::FollowRule;
+use nessa_contract_machines::limits::MAX_PEERS;
 use nessa_local_storage::{is_unsafe_file, OpenMode, PrivateDirectory, PrivateFileType};
-use nessa_protocol::product::generated::MAX_PEERS;
 use nessa_protocol::relay::RelayAddress;
 use serde::{Deserialize, Serialize};
 use std::{
