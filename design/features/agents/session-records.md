@@ -63,8 +63,10 @@ link SQLite, and RECORDS-001 is about the crate alone, as a phone uses it.
 - The engine's own tests use another small store in memory, which does not run
   the contract.
 - nessa-session-records still names nessa-agent-engine, for the types of a
-  session fact, and nessa-types. `crate-layers.json` lists both as debts, with
-  the piece of issue 2634 that removes each.
+  session fact. `crate-layers.json` lists it as a debt of piece S of issue 2634.
+- An edit to the store still rebuilds nessa-conversation and what stands on it,
+  because `record_read`, `change_watch` and `record_scope` there name the store
+  through nessa-sdk. Piece V moves them.
 - Three modules, `save_group`, `snapshot` and `stream_fact`, are public for the
   store alone. They are hidden from the documentation and `nessa_sdk` leaves
   them out. A few items beside them are hidden too, such as `frame_payload`.
