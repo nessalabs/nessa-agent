@@ -488,7 +488,7 @@ impl ConversationService {
         asked_of: PrincipalId,
         ask: OwnerAsk,
     ) {
-        self.inner.screening_wakeup.notify_one();
+        self.inner.reviewing.screening_wakeup.notify_one();
         let service = self.clone();
         tokio::spawn(async move {
             let result = service
@@ -534,7 +534,7 @@ impl ConversationService {
             .await
         {
             tracing::warn!(%conversation, ask = ask_id, cause = cause.as_str(), ?error, "a screening ask was not shown; the deadline sweep retries it");
-            self.inner.screening_wakeup.notify_one();
+            self.inner.reviewing.screening_wakeup.notify_one();
         }
     }
 
@@ -713,7 +713,7 @@ impl ConversationService {
                 self.stop_screen_turn(conversation, ask);
             }
             self.inner.live_changes.publish(conversation);
-            self.inner.auto_pick_wakeup.notify_one();
+            self.wake_auto_pick();
             if let Err(error) = self.announce_surfaced(conversation).await {
                 tracing::warn!(%conversation, ask = ask_id, ?error, "open Decisions pages were not told that an ask is shown");
             }
@@ -796,7 +796,7 @@ impl ConversationService {
         conversation: &ConversationId,
         settled: &SettledAsk,
     ) {
-        self.inner.owed_helper_turns_wakeup.notify_one();
+        self.inner.reviewing.owed_helper_turns_wakeup.notify_one();
         if settled.ask.shown_at_ms.is_none() && !settled_by_helper(&settled.outcome) {
             self.stop_screen_turn(conversation, &settled.ask);
         }
@@ -884,7 +884,7 @@ impl ConversationService {
             if self.inner.retirement.get().is_some() {
                 return;
             }
-            let wakeup = self.inner.screening_wakeup.notified();
+            let wakeup = self.inner.reviewing.screening_wakeup.notified();
             let wait = self
                 .sweep_screening_deadlines()
                 .await
@@ -1338,7 +1338,7 @@ impl ConversationService {
             if self.inner.retirement.get().is_some() {
                 return;
             }
-            let wakeup = self.inner.owed_helper_turns_wakeup.notified();
+            let wakeup = self.inner.reviewing.owed_helper_turns_wakeup.notified();
             let wait = self.dispatch_owed_helper_turns().await;
             tokio::select! {
                 () = wakeup => {}
@@ -1593,7 +1593,7 @@ impl ConversationService {
             return Err(ConversationError::AskNotReturned);
         }
         self.inner.live_changes.publish(&conversation_id);
-        self.inner.auto_pick_wakeup.notify_one();
+        self.wake_auto_pick();
         self.broadcast_rule_change(
             &caller.organization_id,
             &project_id,

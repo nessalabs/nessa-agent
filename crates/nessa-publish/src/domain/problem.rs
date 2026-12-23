@@ -4,7 +4,7 @@ use nessa_cloud_contract::Refusal;
 pub enum ServiceProblem {
     NotSent,
     Lost,
-    Refused(Box<Refusal>),
+    Refused(Refused),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,7 +23,7 @@ impl Refused {
     }
 
     pub fn unseen(self) -> PageProblem {
-        ServiceProblem::Refused(self.refusal).into()
+        self.refusal.into()
     }
 
     pub fn names_no_page(&self) -> bool {
@@ -113,11 +113,16 @@ impl PageProblem {
 
 impl From<ServiceProblem> for PageProblem {
     fn from(problem: ServiceProblem) -> Self {
-        let refusal = match problem {
-            ServiceProblem::NotSent => return Self::Unavailable,
-            ServiceProblem::Lost => return Self::Unconfirmed,
-            ServiceProblem::Refused(refusal) => refusal,
-        };
+        match problem {
+            ServiceProblem::NotSent => Self::Unavailable,
+            ServiceProblem::Lost => Self::Unconfirmed,
+            ServiceProblem::Refused(refused) => refused.problem(),
+        }
+    }
+}
+
+impl From<Box<Refusal>> for PageProblem {
+    fn from(refusal: Box<Refusal>) -> Self {
         match *refusal {
             Refusal::SignInRequired { .. } => Self::NotConnected,
             Refusal::Forbidden { .. } => Self::NotAllowed,

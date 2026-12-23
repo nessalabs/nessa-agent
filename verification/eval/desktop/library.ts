@@ -61,9 +61,9 @@ export function plantUnreadableChats(path: string, count: number): void {
       .prepare("SELECT max(position) AS last FROM audit")
       .get() as { last: number }
     const artifact = database.prepare(
-      "INSERT INTO artifacts (id, organization, owner_kind, owner, app, name, name_folded, " +
+      "INSERT INTO artifacts (id, organization, owner_kind, owner, app, name, name_folded, renamed, " +
         "made_in, created_at, change, newest, held, seq, recent_at) " +
-        "VALUES (?, 'theirs', 'person', 'theirs', 'nessa', 'theirs.md', 'theirs.md', ?, 7, 1, 1, 3, ?, 7)",
+        "VALUES (?, 'theirs', 'person', 'theirs', 'nessa', 'theirs.md', 'theirs.md', 0, ?, 7, 1, 1, 3, ?, 7)",
     )
     const version = database.prepare(
       "INSERT INTO versions (artifact, number, blob, digest, media_type, size, source, recorded_at) " +

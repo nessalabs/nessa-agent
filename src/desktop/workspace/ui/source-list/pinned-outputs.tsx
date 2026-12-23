@@ -19,6 +19,7 @@ export function PinnedOutputs() {
 
 function PinnedOutput({ pin }: { pin: OutputPin }) {
   const dispatch = useWorkspaceDispatch()
+  const name = pin.title ?? pin.name
   const key = pinKey(pin)
   const shown = useWorkspaceSelector((state) => {
     const view = state.workspace.chatDetails.view
@@ -37,15 +38,15 @@ function PinnedOutput({ pin }: { pin: OutputPin }) {
     <div role="listitem" data-pinned-output={key}>
       <SidebarRow
         icon="file"
-        label={pin.name}
-        title={title ? `${pin.name} · ${title}` : pin.name}
+        label={name}
+        title={title ? `${name} · ${title}` : name}
         active={shown}
         current={shown}
         actions={
           <IconButton
             data-pinned-output-unpin=""
             icon="unpin"
-            label={`Unpin ${pin.name}`}
+            label={`Unpin ${name}`}
             size="sm"
             onClick={(event) => {
               event.stopPropagation()

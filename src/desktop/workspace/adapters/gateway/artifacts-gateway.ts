@@ -126,6 +126,7 @@ export function artifactVersionOf(record: ConversationArtifact): ArtifactVersion
     artifactId: record.artifactId,
     version: record.version,
     name: record.name,
+    ...(record.title === undefined ? {} : { title: record.title }),
     digest: record.digest,
     mimeType: record.mimeType,
     size: record.size,
@@ -201,7 +202,7 @@ export function artifactsGateway(
     newest: (key) =>
       reading(() =>
         through(key, async (artifacts, target) => {
-          const answer = await artifacts.listVersions(target)
+          const answer = await everyVersion(artifacts, target)
           const versions = answer.versions.map(artifactVersionOf)
           const version = versions.at(-1)
           if (!version) throw new ArtifactRefused("not-found")
@@ -315,5 +316,24 @@ export function artifactsGateway(
         return { kind: "lost" }
       }
     },
+  }
+}
+
+async function everyVersion(
+  artifacts: Pick<ArtifactCalls, "listVersions">,
+  target: ArtifactTarget,
+): Promise<{
+  readonly versions: readonly ConversationArtifact[]
+  readonly change: number
+}> {
+  const versions: ConversationArtifact[] = []
+  for (;;) {
+    const after = versions.at(-1)?.version
+    const page = await artifacts.listVersions({
+      ...target,
+      ...(after === undefined ? {} : { after }),
+    })
+    versions.push(...page.versions)
+    if (!page.more || page.versions.length === 0) return { versions, change: page.change }
   }
 }

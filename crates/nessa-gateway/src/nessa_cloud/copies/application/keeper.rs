@@ -3,16 +3,13 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_account_key::application::SignedIn as AccountSignedIn;
-use nessa_copies::application::{Copies, CopyPorts, CopyReader};
-use nessa_copies::domain::{ByPerson, SignedIn, Span};
+use nessa_copies::application::{Copies, CopyPorts, CopyReader, SignedIn, Span};
+use nessa_copies::domain::ByPerson;
 use nessa_timer::clock;
 use tokio::sync::watch;
-use url::Url;
-use zeroize::Zeroizing;
 
 use crate::nessa_cloud::account_key::application::KnownDevices;
-use crate::nessa_cloud::application::{CloudCaller, CloudConnectionWatcher, CloudDeparture};
-use crate::nessa_cloud::domain::VerifiedCloudConnection;
+use crate::nessa_cloud::application::{CloudConnectionWatcher, CloudDeparture, Departing};
 
 const CHANGES_GATHER_FOR: Duration = Duration::from_secs(2);
 
@@ -21,7 +18,6 @@ pub struct CopyKeeper {
     pub reader: CopyReader,
     pub devices: Arc<KnownDevices>,
     pub signed_in: Arc<AccountSignedIn>,
-    base: Url,
 }
 
 impl CopyKeeper {
@@ -29,14 +25,12 @@ impl CopyKeeper {
         ports: CopyPorts,
         devices: Arc<KnownDevices>,
         signed_in: Arc<AccountSignedIn>,
-        base: Url,
     ) -> Self {
         Self {
             reader: CopyReader::new(ports.clone()),
             copies: Arc::new(Copies::new(ports)),
             devices,
             signed_in,
-            base,
         }
     }
 
@@ -70,15 +64,12 @@ impl CopyKeeper {
 
 #[async_trait]
 impl CloudDeparture for CopyKeeper {
-    async fn departing(&self, _: u64, connection: &VerifiedCloudConnection, caller: &CloudCaller) {
-        let token = connection
-            .account_access()
-            .map_or_else(String::new, |access| access.token.as_str().to_owned());
+    async fn departing(&self, departing: &Departing) {
+        let caller = &departing.caller;
         let signed_in = SignedIn {
-            account: connection.account().user_id().to_owned(),
-            gateway: connection.gateway_key().device_id(),
-            base: self.base.clone(),
-            token: Zeroizing::new(token),
+            account: departing.account.clone(),
+            gateway: departing.device.clone(),
+            calls: Arc::new(departing.calls.clone()),
             span: Span::default(),
         };
         let by = ByPerson {

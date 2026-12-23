@@ -1,3 +1,4 @@
+import type { ConversationSubmission } from "../application/prepared-submission.js"
 import type {
   ConversationMessageReceipt,
   ConversationPeekResult,
@@ -6,11 +7,7 @@ import { ProductMethod } from "../generated/product.js"
 import { issueExecutionTarget } from "../domain/execution-target.js"
 import type { RpcRequester } from "../ports/session-port.js"
 import { conversationIdPattern } from "../protocol/conversation-validate.js"
-import type {
-  ConversationApi,
-  ConversationCreateOptions,
-  ConversationSubmission,
-} from "./conversation-api.js"
+import type { ConversationApi, ConversationCreateOptions } from "./conversation-api.js"
 import { checkedRequests } from "./checked-requests.js"
 
 /** How a message reaches the thread. Passive notes are saved without model delivery. */

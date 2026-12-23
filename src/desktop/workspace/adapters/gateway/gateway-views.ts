@@ -645,6 +645,7 @@ function publishedPart(artifact: ConversationView["artifacts"][number]): FilePar
     artifactId: artifact.artifactId,
     version: artifact.version,
     name: artifact.name,
+    ...(artifact.title === undefined ? {} : { title: artifact.title }),
     digest: artifact.digest,
     mimeType: artifact.mimeType,
     size: artifact.size,

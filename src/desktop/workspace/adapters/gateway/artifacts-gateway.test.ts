@@ -190,8 +190,14 @@ describe("an artifact's newest version through the gateway adapter", () => {
     ...(commentId ? { commentId } : {}),
   })
   const reading = (versions: ConversationArtifact[]) =>
-    over({ "artifact.versions": () => ({ artifactId: reportId, versions, change: 7 }) })
-      .source
+    over({
+      "artifact.versions": () => ({
+        artifactId: reportId,
+        versions,
+        change: 7,
+        more: false,
+      }),
+    }).source
   const key = artifactIn(chatId, reportId)
 
   it("[ARTIFACT-018] reads the newest version and every version made for a thread", async () => {
@@ -204,6 +210,22 @@ describe("an artifact's newest version through the gateway adapter", () => {
     expect(answer.version.commentId).toBeUndefined()
     expect(answer.edits).toEqual([{ commentId: "c".repeat(32), version: 2 }])
     expect(answer.change).toBe(7)
+  })
+
+  it("[ARTIFACT-024|test|reads-every-page] reads every page of the versions, and shows the last one of the last page", async () => {
+    const every = [record(1, "c".repeat(32)), record(2), record(3), record(4), record(5)]
+    const { source } = over({
+      "artifact.versions": ({ after = 0 }) => ({
+        artifactId: reportId,
+        versions: every.slice(after, after + 2),
+        change: 7 + after,
+        more: after + 2 < every.length,
+      }),
+    })
+    const answer = await source.newest(key)
+    expect(answer.version.version).toBe(5)
+    expect(answer.edits).toEqual([{ commentId: "c".repeat(32), version: 1 }])
+    expect(answer.change).toBe(11)
   })
 
   it("[PLUGIN-010] reads an app's version as the person with the app beside them", async () => {

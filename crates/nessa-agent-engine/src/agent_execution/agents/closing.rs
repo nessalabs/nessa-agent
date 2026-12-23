@@ -11,8 +11,9 @@ pub enum Close {
     WhenIdle,
     /// Cut the work and end it for good: a person or the host is done with it.
     Now,
-    /// Cut the work for the host's own shutdown, which leaves it owed: the next
-    /// start resumes it.
+    /// Cut the work for the host's own shutdown, which leaves it owed to
+    /// the session. Something has to resume it: opening or starting an agent on the
+    /// session does not.
     ForRestart,
 }
 

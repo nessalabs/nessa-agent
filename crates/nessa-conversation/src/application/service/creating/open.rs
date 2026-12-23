@@ -53,7 +53,7 @@ impl ConversationService {
     /// Install the fetch that runs before a serving session is opened.
     /// A second call is ignored; startup installs it once.
     pub fn set_open_preparation(&self, preparation: Arc<dyn OpenPreparation>) {
-        let _ = self.inner.before_open.set(preparation);
+        let _ = self.inner.creating.before_open.set(preparation);
     }
 
     pub(in crate::application::service) fn start_slot(
@@ -173,7 +173,7 @@ impl ConversationService {
                             };
                             let session_id = conversation_session(&id);
                             let storage = service.inner.storage.clone();
-                            let clock = service.inner.message_commit_clock.clone();
+                            let clock = service.inner.creating.message_commit_clock.clone();
                             service
                                 .run_open_preparation(&id)
                                 .await
@@ -280,7 +280,7 @@ impl ConversationService {
                                     let local = matches!(opening.terms.environment, nessa_agent_domain::agent_execution::leases::EnvironmentRef::Here).then(|| delivery.local.clone());
                                     opening.fence.set_input_files(Arc::new(crate::application::ConversationInputFiles::new(
                                         attachments.clone(), service.inner.file_link_audit.clone(), service.inner.clock.clone(), record.organization().clone(), service.inner.storage.clone(), id.clone(), opening.lease.clone(), workspace, local, opening.fence.input_stop(),
-                                            service.inner.input_file_slots.clone(),
+                                            service.inner.creating.input_file_slots.clone(),
                                             delivery.timer.clone(),
                                     )));
                                 }
@@ -688,7 +688,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<(), ConversationError> {
-        if self.inner.before_open.get().is_none() {
+        if self.inner.creating.before_open.get().is_none() {
             return Ok(());
         }
         let Some(record) = load_conversation(self.inner.metadata.as_ref(), id).await? else {
@@ -704,7 +704,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<(), ConversationError> {
-        let Some(prepare) = self.inner.before_open.get() else {
+        let Some(prepare) = self.inner.creating.before_open.get() else {
             return Ok(());
         };
         let conversation_id = id.to_string();

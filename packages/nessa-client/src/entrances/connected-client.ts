@@ -1,5 +1,6 @@
 import type { ConnectionState } from "../application/managed-session.js"
 import type { NessaClientConnectOptions } from "../application/options.js"
+import { clientChat, type ClientChat } from "../application/client-chat.js"
 import { clientFiles, type ClientFiles } from "../application/client-files.js"
 import { clientGroups, type ClientGroups } from "../presentation/client-groups.js"
 import { GatewayClient } from "../presentation/gateway-client.js"
@@ -44,12 +45,14 @@ export async function connectClient(
 
 export class SurfaceClient extends GatewayClient {
   readonly calls: ClientGroups
+  readonly chat: ClientChat
   readonly files: ClientFiles
 
   protected constructor(established: Established) {
-    const { managed, requester, ...host } = established
+    const { managed, requester, requestTimeoutMs, ...host } = established
     super(managed, host)
     this.calls = clientGroups(requester)
+    this.chat = clientChat(requester, requestTimeoutMs)
     this.files = besideTheSocket(established)
   }
 }

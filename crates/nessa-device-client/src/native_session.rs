@@ -1,6 +1,6 @@
 //! Synchronous generated session bindings. UI composition owns worker dispatch
 //! and bounded pre-queue admission; this adapter owns no second authority rule.
-use crate::native_nessa_cloud::{NativeCloudGateway, NativeNessaCloud};
+use crate::native_nessa_cloud::{NativeCloudComputer, NativeNessaCloud};
 use crate::native_owner_phone::{
     reservation, NativeOwnerPhonePreparation, NativeOwnerPreparationCallError,
 };
@@ -1147,29 +1147,23 @@ impl NativeDeviceSession {
             .map(|value| Arc::new(NativeEnrollmentReceipt { value }))
             .map_err(Into::into)
     }
-    /// Introduce this phone, signed in to `cloud`, to `gateway` as
-    /// `device_name` (`iPhone` when empty or not a valid name): over TLS
-    /// pinned to the gateway's native key, directly at the session's address
-    /// when it has one, or through the gateway's relay, which the session
-    /// then remembers. The receipt is `Claimed` for a new device key, saved
-    /// pending; the owner approves it at the gateway and `status` follows it.
+    /// Introduce this phone, signed in to `cloud`, to `computer` as
+    /// `device_name` (`iPhone` when it shows nothing): over TLS pinned to the
+    /// computer's native key, directly at the session's address when it has
+    /// one, or through the computer's relay, which the session then remembers.
+    /// The receipt is `Claimed` for a new device key, saved pending; the owner
+    /// approves it at the computer and `status` follows it.
     pub fn introduce(
         &self,
         cloud: Arc<NativeNessaCloud>,
-        gateway: Arc<NativeCloudGateway>,
+        computer: Arc<NativeCloudComputer>,
         device_name: String,
     ) -> Result<Arc<NativeEnrollmentReceipt>, NativeCallError> {
         let introduction = cloud
             .introduction(&device_name)
             .map_err(|error| NativeCallError::Cloud { error })?;
-        let relay = gateway
-            .value
-            .relay()
-            .map(|relay| RelayAddress::try_from(relay.to_owned()))
-            .transpose()
-            .map_err(|_| NativeCallError::InvalidArgument)?;
         self.value
-            .introduce(gateway.value.native_key(), relay, introduction)
+            .introduce(computer.pinned(), Some(computer.relayed()), introduction)
             .map(|value| Arc::new(NativeEnrollmentReceipt { value }))
             .map_err(Into::into)
     }

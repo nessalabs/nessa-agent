@@ -127,7 +127,7 @@ impl ConversationService {
         // that ends after this would cut them short and leave what they made
         // behind. Each binding bounds its own wait
         // (`retirement_waits_for_abandoned_agent_deletions_to_settle`).
-        self.inner.provider_sessions.settled().await;
+        self.inner.ending.provider_sessions.settled().await;
         let background = self
             .stop_background_tasks(
                 super::super::sending::background_tasks::CommandStop::Gateway,
@@ -176,7 +176,7 @@ impl ConversationService {
         }
         // A deletion abandoned during retirement stops its own process on a
         // task of its own, past `settled`'s bound if it must.
-        self.inner.provider_sessions.cleanup_outstanding()
+        self.inner.ending.provider_sessions.cleanup_outstanding()
             || self.background_resources_unreleased().await
     }
 

@@ -1,9 +1,9 @@
 import { expect, it, vi } from "vitest"
+import { createConversationApi } from "./conversation-api.js"
 import {
-  createConversationApi,
   prepareSubmission,
   type PreparedSubmission,
-} from "./conversation-api.js"
+} from "../application/prepared-submission.js"
 import { executionTargets, type ExecutionTarget } from "../domain/execution-target.js"
 import { NessaConversationMutationError } from "../application/conversation-mutation-error.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
