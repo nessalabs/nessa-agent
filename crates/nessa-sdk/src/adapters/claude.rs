@@ -4,16 +4,14 @@ use super::Wanted;
 use nessa_acp::{
     binding::AcpBinding,
     sessions::AcpConfig,
-    vendors::{claude, BUNDLED_CONTEXT_TOKENS, BUNDLED_OUTPUT_TOKENS},
+    vendors::{bundled_limits, claude},
 };
 use nessa_agent_domain::agent_execution::permissions::{
     PermissionDeadlinePolicy, PermissionOfferPolicy,
 };
-use nessa_agent_domain::common::value_objects::TokenLimits;
 use nessa_agent_engine::handles::StartFault;
 use nessa_agent_ports::{
     agent_execution::{
-        agents::AgentError,
         permissions::{ConfiguredRefusal, IdlePermissionRules, IdleReviewNotices},
         providers::{AgentProvider, ExecutableUseSnapshot},
     },
@@ -41,7 +39,7 @@ type Binding = AcpBinding<claude::Claude>;
 /// It runs with `PATH`, `HOME`, `USER`, `LOGNAME`, `TMPDIR` and
 /// `CLAUDE_CONFIG_DIR` of this process, and signs in with `ANTHROPIC_API_KEY` or
 /// `CLAUDE_CODE_OAUTH_TOKEN`, or with what `claude auth login` saved. It gets no
-/// other variable. A turn reads at most 200,000 tokens and writes at most 64,000.
+/// other variable. A turn is held to the token limits of Nessa's own app.
 ///
 /// It runs on macOS and Linux only.
 ///
@@ -76,15 +74,16 @@ impl Claude {
         let id = wanted
             .model
             .or_else(|| Binding::default_model().map(str::to_owned));
-        let limits =
-            TokenLimits::new(BUNDLED_CONTEXT_TOKENS, BUNDLED_OUTPUT_TOKENS).map_err(setting)?;
+        let limits = bundled_limits();
         let model = Binding::model_named(id.unwrap_or_default(), limits).map_err(setting)?;
         let config = config(&program(&self.program)?, self.arguments, &wanted.workspace)?;
         let mut binding = Binding::new(config, &model, limits, wanted.audit)
             .and_then(|binding| binding.with_approval_mode(wanted.access))
-            .map_err(refused)?;
+            .map_err(|error| StartFault::from(&error))?;
         if let Some(prompt) = wanted.instructions {
-            binding = binding.with_system_prompt(prompt).map_err(refused)?;
+            binding = binding
+                .with_system_prompt(prompt)
+                .map_err(|error| StartFault::from(&error))?;
         }
         Ok(Arc::new(binding))
     }
@@ -92,14 +91,6 @@ impl Claude {
 
 fn setting(error: impl fmt::Display) -> StartFault {
     StartFault::Settings(error.to_string())
-}
-
-fn refused(error: AgentError) -> StartFault {
-    match error {
-        AgentError::Unsupported(what) => StartFault::Unsupported(what),
-        AgentError::Configuration(why) => StartFault::Settings(why),
-        other => setting(other),
-    }
 }
 
 /// Where `program` is, as an absolute path.

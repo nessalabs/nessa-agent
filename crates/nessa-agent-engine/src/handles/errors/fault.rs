@@ -310,6 +310,13 @@ pub(super) fn phase_fault(phase: AttachmentPhase) -> StartFault {
 }
 
 /// A failure of the start, or of the agent while it had no turn.
+/// Why an agent made of a part that fails so would not start.
+impl From<&AgentError> for StartFault {
+    fn from(error: &AgentError) -> Self {
+        start_fault(Failure::new(error).first)
+    }
+}
+
 pub(super) fn start_fault(first: Fault) -> StartFault {
     match first {
         Fault::Start(why) => why,

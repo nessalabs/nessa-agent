@@ -1137,9 +1137,9 @@ impl Agent {
         if !scheduler.running {
             scheduler.running = true;
             let agent = self.clone();
-            tokio::spawn(async move {
+            tokio::spawn(self.inner.manager.tracked(async move {
                 agent.run_queue().await;
-            });
+            }));
         }
     }
 

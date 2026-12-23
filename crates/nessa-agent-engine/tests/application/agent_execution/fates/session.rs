@@ -20,6 +20,7 @@ use nessa_agent_engine::agent_execution::{
         QueueHistoryRecord, SessionSnapshot, SubmissionAcknowledgement,
     },
 };
+use nessa_agent_ports::agent_execution::agents::saved_turns::message_record;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Mode {
@@ -688,6 +689,24 @@ impl Session {
             assert_eq!(self.found_by(messages, |_| true), owed, "{}", self.told());
             let again = |owing| matches!(owing, Owing::Resume { .. });
             assert_eq!(self.found_by(messages, again), resumable, "{}", self.told());
+        }
+        self.each_message_is_told_as_it_is(&saved);
+    }
+
+    /// `message_record` reads one message of the whole records, from any of its
+    /// turns. It may know less than the steps did, and then says `Unknown`.
+    fn each_message_is_told_as_it_is(&self, saved: &SessionSnapshot) {
+        let live = self.live();
+        for turn in self.turns.iter().filter(|turn| !live.contains(&turn.root)) {
+            let told = message_record(saved, &turn.record.request.execution_id).unwrap();
+            let fate = self.everything.fate(&turn.root).unwrap();
+            if told.applied == Applied::No && !self.unsaved.contains(&turn.root) {
+                assert_eq!(fate.applied(), Applied::No, "{}", self.told());
+            }
+            if self.roots == 1 {
+                let owed = fate.owing(false, false).is_some();
+                assert_eq!(told.owed, owed, "{}", self.told());
+            }
         }
     }
 

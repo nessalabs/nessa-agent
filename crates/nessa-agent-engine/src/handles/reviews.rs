@@ -295,9 +295,6 @@ impl Reviews {
         question: &Question,
         choices: Option<Vec<QuestionChoice>>,
     ) -> Result<(), ReviewError> {
-        if !self.agent.engine().takes_answers() {
-            return Err(ReviewError::NotWaiting);
-        }
         let answer = QuestionAnswer {
             actor: self.agent.acts(),
             execution_id: question.turn.clone(),
@@ -307,8 +304,8 @@ impl Reviews {
         };
         self.agent
             .engine()
-            .answer_question(answer)
+            .answer_question_known(answer)
             .await
-            .map_err(|error| errors::question_failure(&error))
+            .map_err(|(error, known)| errors::question_failure(&error, known))
     }
 }

@@ -24,8 +24,8 @@ where
     }
 
     /// The model the agent calls `id`, of which nothing else is known: it takes
-    /// text, uses tools and is held to `limits`. The agent says when it starts
-    /// whether it has such a model.
+    /// text, uses tools and is held to `limits`. Nothing here says
+    /// whether the agent has such a model.
     ///
     /// # Errors
     /// `id` is empty or has a space or a control character in it.

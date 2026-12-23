@@ -508,6 +508,7 @@ fn spec_embed_006_turn_reads_applied_from_the_record() {
             applied,
             owed,
             ran: true,
+            behind: false,
         });
         let turn = TurnError::new(&AgentError::Closed, record);
         assert_eq!((turn.applied(), turn.owed()), (applied, owed));
@@ -539,6 +540,7 @@ fn spec_embed_005_a_turn_that_was_never_given_did_not_start() {
         applied: Applied::Unknown,
         owed: true,
         ran,
+        behind: false,
     };
     let lost = AgentError::Transport("pipe".into());
     let why = |ran| TurnError::new(&lost, Some(record(ran))).why().clone();
@@ -580,10 +582,12 @@ fn spec_embed_005_review_says_whether_it_still_waits() {
         assert!(failure.to_string().ends_with("pipe"));
     }
 
-    let asked = question_failure(&AgentError::InvalidInput("gone".into()));
+    let asked = question_failure(&AgentError::InvalidInput("gone".into()), Unknown);
     assert_eq!(asked, ReviewError::NotWaiting);
-    let lost = question_failure(&AgentError::Transport("pipe".into()));
+    let lost = question_failure(&AgentError::Transport("pipe".into()), Unknown);
     assert_eq!(lost.applied(), Applied::Unknown);
+    let closed = question_failure(&AgentError::Closed, Pending);
+    assert_eq!(closed, ReviewError::NotWaiting);
     let unread = ReviewError::Unreadable("why".into());
     assert_eq!(unread.applied(), Applied::No);
     assert!(unread.to_string().ends_with("why"));

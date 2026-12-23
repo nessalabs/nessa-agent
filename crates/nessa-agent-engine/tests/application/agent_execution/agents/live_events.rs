@@ -46,6 +46,12 @@ fn spec_embed_009_a_slow_reader_loses_the_oldest_and_is_told_once() {
 }
 
 #[test]
+fn spec_embed_009_the_limits_are_the_documented_ones() {
+    assert_eq!(TurnFeed::MOST_EVENTS, 256);
+    assert_eq!(TurnFeed::MOST_BYTES, 32 * 1024 * 1024);
+}
+
+#[test]
 fn spec_embed_009_large_events_are_counted_and_the_last_is_kept() {
     let live = LiveEvents::new();
     let feed = live.follow(turn("large"));

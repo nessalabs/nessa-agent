@@ -140,12 +140,15 @@ impl Agent {
             Some(Stopped::ByCaller) => Err(AgentError::Closed),
             Some(Stopped::NeedsClose) => Err(AgentError::CleanupUncertain),
         });
-        started.map_err(|error| {
-            let left = engine.attachment_cleanup_pending()
-                || engine.may_hold_provider_resources()
+        let started = started.map_err(|error| {
+            let left = engine.may_hold_provider_resources()
                 || engine.stopped() == Some(Stopped::NeedsClose);
             errors::start_failure(&error, left.then(|| self.clone()))
-        })
+        });
+        if matches!(started, Err(StartError::Failed { .. })) {
+            engine.session_manager().tasks_ended().await;
+        }
+        started
     }
 
     fn begin(&self) -> Result<AttachmentWait, AgentError> {
@@ -187,7 +190,9 @@ impl Agent {
             None => {
                 let limits = engine.capabilities().limits();
                 let reserved = limits.max_output();
-                let rest = limits.max_context_window().saturating_sub(reserved);
+                let rest = limits.input_beside(reserved).ok_or_else(|| {
+                    invalid(&"the model's answer may fill its window, which leaves no room")
+                })?;
                 (rest.into(), reserved)
             }
         };
@@ -263,6 +268,9 @@ impl Agent {
             ResourceCleanup::ReleasePending { .. } => Some(Leftover::ExecutableUse),
             ResourceCleanup::Unconfirmed(_) => Some(Leftover::Program),
         };
+        if left.is_none() {
+            engine.session_manager().tasks_ended().await;
+        }
         let earlier = cleanup.operation_failure().map(errors::aftermath);
         match report.into_result() {
             Ok(_) => Ok(CloseReport::new(true, forced, earlier.unwrap_or_default())),

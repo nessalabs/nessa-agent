@@ -477,9 +477,11 @@ fn inherited_environment(
     let vendor = nessa_types::agents::vendors::compiled(agent).map_or(&[][..], |descriptor| {
         descriptor.launch.inherited_environment
     });
-    // `PATH` is not in this list: it is decided above rather than inherited.
-    let shared = ["HOME", "USER", "LOGNAME", "TMPDIR"];
-    for key in shared.into_iter().chain(vendor.iter().copied()) {
+    let runtime = AcpConfig::RUNTIME_ENVIRONMENT.iter().copied();
+    let shared = ["HOME"]
+        .into_iter()
+        .chain(runtime.filter(|key| *key != "PATH"));
+    for key in shared.chain(vendor.iter().copied()) {
         if let Some(value) = lookup(key) {
             environment.insert(key.into(), value);
         }

@@ -231,7 +231,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
             environment.insert(key.into(), value);
         }
     }
-    for key in ["PATH", "USER", "LOGNAME", "TMPDIR"] {
+    for key in AcpConfig::RUNTIME_ENVIRONMENT.iter().copied() {
         if let Some(value) = std::env::var_os(key) {
             runtime_environment.insert(key.into(), value);
         }

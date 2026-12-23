@@ -566,11 +566,6 @@ impl SessionLifecycle {
             }
         }
     }
-    /// Whether an answer to something that waits would be taken now.
-    pub(super) fn takes_answers(&self) -> bool {
-        let state = self.state.lock().expect("session lifecycle");
-        matches!(state.work_status, WorkStatus::Open)
-    }
     /// Why the agent takes no new work, or `None` when it does.
     pub(super) fn stopped(&self) -> Option<Stopped> {
         let closing = {

@@ -654,3 +654,44 @@ async fn spec_embed_022_a_closed_agent_takes_no_answer_to_a_question() {
     let late = within(agent.reviews().decline(&asked)).await;
     assert_eq!(late, Err(ReviewError::NotWaiting));
 }
+
+#[tokio::test]
+async fn spec_embed_005_a_turn_behind_a_failed_one_was_not_closed() {
+    let agent = Host::new().start(Asking::new()).await;
+    let mut first = agent.send("permission").await.unwrap();
+    let review = permission(&mut first).await;
+    let broken = agent.send("break").await.unwrap();
+    let behind = agent.send("permission").await.unwrap();
+    within(agent.reviews().deny(&review)).await.unwrap();
+    within(broken.result()).await.unwrap_err();
+    let error = within(behind.result()).await.unwrap_err();
+    assert_eq!(error.why(), &TurnFault::Behind);
+    assert_eq!((error.applied(), error.owed()), (Applied::Unknown, true));
+}
+
+#[tokio::test]
+async fn spec_embed_009_a_turn_says_that_an_unsaved_event_is_missing() {
+    let host = Host::new();
+    let agent = host.start(Asking::new()).await;
+    let mut turn = agent.send("permission").await.unwrap();
+    let review = permission(&mut turn).await;
+    host.storage.refusing.store(true, Ordering::SeqCst);
+    let _answered = within(agent.reviews().allow_once(&review)).await;
+    assert_eq!(read(&mut turn).await.last(), Some(&TurnEvent::Skipped));
+    within(turn.result()).await.unwrap_err();
+}
+
+/// On several threads, a task of the agent may still end when its caller goes on.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_embed_021_a_released_session_opens_again_at_once() {
+    let host = Host::new();
+    for round in 0..100 {
+        let agent = host.open(Broken::new(None)).await;
+        within(agent.start()).await.unwrap_err();
+        drop(agent);
+        let agent = host.start(stand_in([])).await;
+        let turn = agent.send(format!("hello {round}")).await.unwrap();
+        within(turn.result()).await.unwrap();
+        assert!(within(agent.close(Close::Now)).await.unwrap().released());
+    }
+}

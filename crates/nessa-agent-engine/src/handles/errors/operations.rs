@@ -252,6 +252,9 @@ struct Broken {
 pub enum TurnFault {
     /// The agent was closed first.
     Closed,
+    /// A turn ahead of it failed, so this one was not run. The agent itself was
+    /// not closed.
+    Behind,
     /// The turn never ran, because the agent was not able to take it.
     NotStarted(StartFault),
     /// The message could not be given to the agent as it is.
@@ -284,6 +287,9 @@ impl TurnError {
             (Some(outcome), first) => {
                 also = also.after(&first);
                 TurnFault::AfterEnd(outcome)
+            }
+            (None, Fault::Closed) if record.is_some_and(|record| record.behind) => {
+                TurnFault::Behind
             }
             (None, Fault::Closed) => TurnFault::Closed,
             (
@@ -342,8 +348,9 @@ impl TurnError {
         self.0.applied
     }
 
-    /// Whether the session still owes the message a turn, or cannot say. Sending
-    /// it again could run it twice, once something resumes what is owed. Starting
+    /// Whether the session still owes the message a turn. Also when nothing is
+    /// known of the message; one whose record contradicts itself is not run again.
+    /// Sending an owed message again could run it twice, once something resumes what is owed. Starting
     /// an agent on the session does not.
     pub fn owed(&self) -> bool {
         self.0.owed
@@ -371,6 +378,7 @@ impl fmt::Display for TurnFault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Closed => f.write_str("the agent was closed before the turn ended"),
+            Self::Behind => f.write_str("the turn did not run: one ahead of it failed"),
             Self::NotStarted(why) => write!(f, "the turn did not run: {why}"),
             Self::Refused(why) => why.fmt(f),
             Self::HookRefused(why) => f.write_str(why),
@@ -462,13 +470,14 @@ pub(in crate::handles) fn review_failure(
     }
 }
 
-/// A question's owner says nothing about what it did before it failed, so only
-/// what it refuses at once is known not to have happened. The choices were
-/// checked before, which leaves one reason to refuse the input.
-pub(in crate::handles) fn question_failure(error: &AgentError) -> ReviewError {
+/// The choices were checked before, which leaves one reason to refuse the input.
+pub(in crate::handles) fn question_failure(
+    error: &AgentError,
+    known: PermissionSelectionState,
+) -> ReviewError {
     match Failure::new(error).first {
         Fault::Input(_) | Fault::NotReady(_) => ReviewError::NotWaiting,
-        _ => review_failure(error, PermissionSelectionState::Unknown),
+        _ => review_failure(error, known),
     }
 }
 

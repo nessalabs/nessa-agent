@@ -19,7 +19,7 @@ use std::{fmt, path::PathBuf, sync::Arc};
 /// | Part | Default |
 /// | --- | --- |
 /// | [`audit`](Self::audit) | **none: every record is dropped** |
-/// | [`model`](Self::model) | the one Nessa runs this agent with, `claude-sonnet-5` |
+/// | [`model`](Self::model) | the one Nessa runs this agent with |
 /// | [`access`](Self::access) | the agent asks before it changes anything |
 /// | [`instructions`](Self::instructions) | the agent's own |
 /// | [`sessions`](Self::sessions) | in memory, gone with this process |
@@ -76,8 +76,8 @@ impl AgentBuilder {
         }
     }
 
-    /// Run the model with this exact id. The agent refuses to start with one it
-    /// doesn't have.
+    /// Run the model with this exact id. It is not checked here, and an agent may
+    /// start with one it doesn't have: then the first turn fails.
     pub fn model(mut self, id: impl Into<String>) -> Self {
         self.model = Some(id.into());
         self

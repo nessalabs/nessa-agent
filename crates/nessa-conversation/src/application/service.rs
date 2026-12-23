@@ -5545,13 +5545,13 @@ impl ConversationService {
                 let capabilities = live.agent.capabilities();
                 let limits = capabilities.limits();
                 let reserved = service.reserved_for_submission(&id, &live).await?;
-                if reserved > limits.max_output() || reserved >= limits.max_context_window() {
-                    return Err(ConversationError::InvalidInput.into());
-                }
+                let input = limits
+                    .input_beside(reserved)
+                    .ok_or(ConversationError::InvalidInput)?;
                 ExecutionRequest {
                     execution_id: execution.clone(),
                     user_message: message.clone(),
-                    estimated_input_tokens: u64::from(limits.max_context_window() - reserved),
+                    estimated_input_tokens: input.into(),
                     reserved_output_tokens: reserved,
                 }
             };

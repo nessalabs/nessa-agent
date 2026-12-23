@@ -57,7 +57,7 @@ use std::{
     task::Poll,
     time::Duration,
 };
-use tokio::sync::Mutex;
+use tokio::sync::{watch, Mutex};
 use uuid::Uuid;
 
 pub(crate) struct AttachmentOpenError {
@@ -257,6 +257,7 @@ pub struct SessionManager {
     handoff: std::sync::Mutex<Option<HandoffIntent>>,
     expected: std::sync::Mutex<Option<ExpectedHandoff>>,
     shown_artifacts: std::sync::OnceLock<Arc<dyn ShownArtifacts>>,
+    tasks: watch::Sender<()>,
 }
 /// The handoff selected for the next fresh native-session attachment.
 ///
@@ -420,6 +421,7 @@ impl SessionManager {
             id,
             message_commit_clock,
             host: Arc::new(NoHostContext),
+            tasks: watch::Sender::new(()),
             storage_lease: Arc::from(storage_lease),
             evidence: Arc::new(Mutex::new(Evidence::default())),
             dispatched: RwLock::new(HashMap::new()),
@@ -534,7 +536,21 @@ impl SessionManager {
     }
     /// `work`, to be run in a task of its own, with what the caller holds now.
     pub(crate) fn carried<Work: Future>(&self, work: Work) -> impl Future<Output = Work::Output> {
-        carried(self.host.current(), work)
+        self.tracked(carried(self.host.current(), work))
+    }
+    /// `work`, to be run in a task of its own that [`Self::tasks_ended`] waits for.
+    pub(crate) fn tracked<Work: Future>(&self, work: Work) -> impl Future<Output = Work::Output> {
+        let running = self.tasks.subscribe();
+        async move {
+            let output = work.await;
+            drop(running);
+            output
+        }
+    }
+    /// Wait until none of the tasks started for this session is left, so that
+    /// only its handles keep the storage lease. Not to be called in such a task.
+    pub(crate) async fn tasks_ended(&self) {
+        self.tasks.closed().await;
     }
     /// Start `work` for the caller in a task of its own.
     pub(crate) fn start<Work>(&self, work: Work) -> tokio::task::JoinHandle<Work::Output>
@@ -1583,6 +1599,7 @@ impl SessionManager {
                 applied: Applied::Unknown,
                 owed: observed.owed || saved.is_none_or(|saved| saved.owed),
                 ran: observed.ran || saved.is_some_and(|saved| saved.ran),
+                behind: observed.behind,
             },
         })
     }

@@ -228,6 +228,8 @@ pub struct MessageRecord {
     pub owed: bool,
     /// Whether the agent program was given any turn of it.
     pub ran: bool,
+    /// Whether its last turn was stopped because one ahead of it failed.
+    pub behind: bool,
 }
 
 /// What became of the message whose turn is `id`, from that message's own turns
@@ -270,16 +272,20 @@ pub fn message_record(snapshot: &SessionSnapshot, id: &ExecutionId) -> Option<Me
         index = next;
     }
     let fate = messages.fate(&first)?;
+    let last = history[index].scheduling.last();
+    let behind = last.is_some_and(|event| event.cause == SchedulingCause::RunnerStopped);
     Some(match known {
         Ok(()) => MessageRecord {
             applied: fate.applied(),
             owed: fate.owing(false, false).is_some(),
             ran,
+            behind,
         },
         Err(_contradiction) => MessageRecord {
             applied: Applied::Unknown,
             owed: false,
             ran,
+            behind,
         },
     })
 }
@@ -513,6 +519,19 @@ mod tests {
             Some((Applied::Unknown, true, false))
         );
         assert_eq!(seen(&history, "turn-2"), None);
+    }
+
+    #[test]
+    fn spec_embed_005_a_message_stopped_behind_a_failure_says_so() {
+        for (cause, behind) in [
+            (SchedulingCause::RunnerStopped, true),
+            (SchedulingCause::SessionClosed, false),
+            (SchedulingCause::Suspended, false),
+        ] {
+            let history = saved(vec![cancelled(0, SubmissionMode::Queued, cause)]);
+            let id = &history.invocations[0].request.execution_id;
+            assert_eq!(message_record(&history, id).unwrap().behind, behind);
+        }
     }
 
     #[test]
