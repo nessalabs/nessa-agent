@@ -3810,9 +3810,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ArtifactDelete
         | ProductMethod::ArtifactChats
         | ProductMethod::ArtifactLink
-        | ProductMethod::ArtifactUnlink
-        | ProductMethod::ArtifactSubscribe
-        | ProductMethod::ArtifactUnsubscribe => {
+        | ProductMethod::ArtifactUnlink => {
             Box::pin(async move { super::artifacts::dispatch(state, session, frame).await })
         }
         ProductMethod::FolderList
@@ -4270,7 +4268,9 @@ fn dispatch_authorized<'a>(
         | ProductMethod::GrantsUnsubscribe
         | ProductMethod::IssueSubscribe
         | ProductMethod::IssuePage
-        | ProductMethod::IssueUnsubscribe => {
+        | ProductMethod::IssueUnsubscribe
+        | ProductMethod::ArtifactSubscribe
+        | ProductMethod::ArtifactUnsubscribe => {
             Box::pin(std::future::ready(failure(&frame.id, "unknown_method")))
         }
     }

@@ -1197,7 +1197,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "artifact.link": ["LibraryChangeResult"],
   "artifact.unlink": ["LibraryChangeResult"],
   "artifact.subscribe": ["ArtifactSubscribeResult"],
-  "artifact.unsubscribe": ["EmptyResult"],
+  "artifact.unsubscribe": ["ConversationSubscribeResult"],
   "folder.list": ["FolderListResult"],
   "folder.create": ["FolderChangeResult"],
   "folder.rename": ["FolderChangeResult"],
@@ -1464,9 +1464,10 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ArtifactActorKind: '{"type":["string"],"enum":["person","agent"]}',
   ArtifactAnchor:
     '{"type":["object"],"additionalProperties":false,"properties":{"quote":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048,"pattern":"^[^\\\\u0000]+$"},"prefix":{"type":["string"],"maxLength":32,"pattern":"^[^\\\\u0000]*$"},"suffix":{"type":["string"],"maxLength":32,"pattern":"^[^\\\\u0000]*$"}},"required":["quote","prefix","suffix"]}',
-  ArtifactChangeKind: '{"type":["string"],"enum":["version","comments","unpublished"]}',
+  ArtifactChangeKind:
+    '{"type":["string"],"enum":["version","comments","renamed","moved","unpublished"]}',
   ArtifactChanged:
-    '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"artifactId":{"$ref":"ArtifactId"},"kind":{"$ref":"ArtifactChangeKind"},"version":{"$ref":"ArtifactVersion"},"change":{"type":["integer"],"minimum":1}},"required":["conversationId","artifactId","kind","change"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"artifactId":{"$ref":"ArtifactId"},"kind":{"$ref":"ArtifactChangeKind"},"version":{"$ref":"ArtifactVersion"},"change":{"type":["integer"],"minimum":1}},"required":["artifactId","kind","change"]}',
   ArtifactChat:
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"title":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"made":{"type":["boolean"]},"linkedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["conversationId","made","linkedAt"]}',
   ArtifactChatsResult:

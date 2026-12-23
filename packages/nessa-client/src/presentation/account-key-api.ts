@@ -1,3 +1,4 @@
+import { failedRun } from "../application/failed-run.js"
 import { NessaRpcError } from "../application/rpc-error.js"
 import type { RpcRequester } from "../application/session-port.js"
 import {
@@ -41,12 +42,15 @@ export type AccountKeyApi = {
 export class NessaAccountKeyError extends Error {
   readonly refusal: AccountKeyErrorCode | undefined
 
+  readonly runId: string | undefined
+
   constructor(cause: unknown) {
     const code = cause instanceof NessaRpcError ? cause.code : undefined
     const refusal = Object.values(AccountKeyErrorCode).find((entry) => entry === code)
     super(refusal ? `Account key refused (${refusal})` : "Account key unavailable")
     this.name = "NessaAccountKeyError"
     this.refusal = refusal
+    this.runId = failedRun(cause)
   }
 }
 

@@ -6,3 +6,7 @@ export function newRunId(
 ): string {
   return Array.from(random, (byte) => LETTERS[byte % LETTERS.length]).join("")
 }
+
+export function errorCode(runId: string): string {
+  return runId.replace(/(.{4})(?=.)/g, "$1-")
+}

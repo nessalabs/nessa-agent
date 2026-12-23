@@ -148,6 +148,12 @@ chat links to them.
   Required scenarios: asking-about-a-kept-artifact-links-it-to-that-chat, asking-about-anothers-artifact-links-nothing, a-message-waits-for-a-store-that-cannot-answer
 - **ARTSTORE-027**: Whoever follows the store is told after each change of an artifact, also when its answer was lost or its caller left. Reading tells nothing. Several changes can come as one, and what changed is not said, so a follower compares change numbers.
   Required scenarios: every-change-is-told, a-lost-answer-is-told, a-change-whose-caller-left-is-told-when-it-lands
+- **ARTSTORE-028**: A window follows one artifact by itself with `artifact.subscribe`. It is answered with the artifact's change number, and told of every change after it by `artifact.changed`, which names what changed: a new version, a comment, another name or another place. Changes made close together may come together, one event of each kind with the newest number. A chat's followers are told the same kinds.
+  Model rules: gateway-artifact-follow#ShowsTheNewest, gateway-artifact-follow#NeverAhead
+  Required scenarios: each-kind-of-change-is-named, a-follower-hears-each-change, a-chats-follower-hears-a-rename-and-a-move
+- **ARTSTORE-029**: Following needs what reading needs, asked before every message. When the artifact is deleted or the person may no longer read it, the follow ends `refused` with `artifact_not_found`, the answer a read would get. A paired device, a guest and another person are refused and hear nothing. A connection follows an artifact once, and at most 8.
+  Model rules: gateway-artifact-follow#NothingToldAfterRevoke
+  Required scenarios: a-deleted-artifact-ends-its-follow, a-stranger-follows-nothing, a-paired-device-and-another-person-follow-nothing, a-guest-follows-nothing, followed-once-and-at-most-eight
 
 ## Bounds
 
@@ -165,7 +171,7 @@ adds one each time, as fast as the rate window lets it. A page of the Library is
 O(log n + p + c) for a page of `p` rows by newest version whose artifacts have `c`
 links together; the chats one artifact is linked to have no bound. By Recents it is
 O(p + o), where `o` is the rows that person opened which would have come first.
-Reading an artifact without naming a chat asks about at most every chat that links to it. The kinds read at most the caller's bound of artifacts. A file read through a
+Reading an artifact without naming a chat asks about at most every chat that links to it. Each change of any artifact makes every follower read its own once, at most four times a second. The kinds read at most the caller's bound of artifacts. A file read through a
 chat is found by its digest, O(d log n) for the `d` versions that have it.
 
 ## Plan

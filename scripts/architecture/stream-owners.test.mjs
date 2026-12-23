@@ -55,6 +55,23 @@ test("each way of opening a conversation is caught on its own", () => {
     )
 })
 
+test("a second follower of one artifact is refused", () => {
+  for (const line of [
+    "client.subscriptions.artifact(id, handlers)",
+    'request({ method: "artifact.subscribe" })',
+  ]) {
+    const refused = (path) =>
+      streamOwnerViolations(path, line).some((v) =>
+        /an artifact followed by itself/.test(v),
+      )
+    assert.ok(refused("src/desktop/library/adapters/follow.ts"), line)
+    assert.ok(
+      !refused("src/desktop/workspace/adapters/gateway/artifact-changes.ts"),
+      line,
+    )
+  }
+})
+
 test("the owner, its fake and tests may open it", () => {
   for (const path of [
     "src/desktop/workspace/adapters/gateway/gateway-source.ts",

@@ -6,7 +6,7 @@ import {
   type NessaCloudUsageAmount,
 } from "@nessa/client"
 import type { UsageSource } from "../../application/ports"
-import { CloudRefused, type CloudRefusal } from "../../model/refusal"
+import { CloudRefused, inRun, type CloudRefusal } from "../../model/refusal"
 import type { CloudUsage, Meter } from "../../model/usage"
 import type { Follow } from "./follow"
 
@@ -65,6 +65,8 @@ const refusals: Readonly<Record<CloudUsageErrorCode, CloudRefusal["kind"]>> = {
 }
 
 function refusalFrom(cause: unknown): CloudRefusal {
-  const code = cause instanceof NessaCloudUsageError ? cause.refusal : undefined
-  return { kind: code === undefined ? "unanswered" : refusals[code] } as CloudRefusal
+  if (!(cause instanceof NessaCloudUsageError)) return { kind: "unanswered" }
+  const { refusal: code, runId } = cause
+  const kind = code === undefined ? "unanswered" : refusals[code]
+  return inRun({ kind } as CloudRefusal, runId)
 }

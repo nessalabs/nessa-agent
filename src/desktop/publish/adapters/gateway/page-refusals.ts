@@ -7,6 +7,7 @@ import {
 } from "@nessa/client"
 import {
   CloudRefused,
+  inRun,
   type CloudLimit,
   type CloudRefusal,
 } from "../../../cloud/model/refusal"
@@ -63,6 +64,10 @@ const beforePages: ReadonlyMap<string | undefined, Plain> = new Map([
 
 export function refusalFrom(cause: unknown): CloudRefusal {
   if (cause instanceof CloudRefused) return cause.refusal
+  return inRun(saidBy(cause), cause instanceof NessaPagesError ? cause.runId : undefined)
+}
+
+function saidBy(cause: unknown): CloudRefusal {
   if (cause instanceof NessaSessionUnavailableError) return { kind: "offline" }
   if (!(cause instanceof NessaPagesError)) return { kind: "unanswered" }
   if (cause.failure === "not_sent") return { kind: "offline" }

@@ -37,14 +37,6 @@ fn arranging() -> Vec<(&'static str, Value)> {
 fn library_and_docs() -> Vec<(&'static str, Value)> {
     vec![
         (
-            "artifact.subscribe",
-            json!({"artifactId": "00000000000000000000000000000001"}),
-        ),
-        (
-            "artifact.unsubscribe",
-            json!({"subscriptionId": "sample-1"}),
-        ),
-        (
             "doc.join",
             json!({"artifactId": "00000000000000000000000000000001"}),
         ),
