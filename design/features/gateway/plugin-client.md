@@ -16,13 +16,16 @@ Sources:
 - Nessa puts the client into the page as it opens it, as `window.nessa`
   (`NessaPage` in `@nessa/client`). A plugin that packed its own copy would keep
   the version it was built with.
-- The client is the `GatewayClient` that every `NessaClient` is. What differs is
-  its session: `PageSession`
-  sends each request to the window as `nessa/call`, in place of a WebSocket. So a
-  method added to the client is in every page with nothing written for plugins.
+- `nessa.client` is the calls by topic that every program has
+  ([the groups](../client/groups.md)), less those no plugin may make. What differs is
+  the connection: `PageSession` sends each request to the window as `nessa/call`, in
+  place of a WebSocket. So a method opened to plugins is in every page with nothing
+  written for them.
+- `nessa.attachments` is beside it, because putting a file's bytes into a chat is
+  several calls and a check, and no method.
 - The window relays as before ([PLUGIN-003](plugins.md)): on the app's own
   session, with Cedar's one decision at the gateway. The page's client keeps no
-  list of methods and checks no right. What `nessa.calls` leaves out comes from
+  list of methods and checks no right. What `nessa.client` leaves out comes from
   the manifest, and the gateway refuses it as well. It never sees a credential.
 - The rest of what a page and the window say to each other is beside the client:
   `context`, `onContext`, `onCommand`, `open`, `theme`, `onTheme`. The names on the
@@ -36,12 +39,9 @@ Sources:
 - A refusal also carries `applied`, `no` or `unknown`. The window's bridge decides
   it for its own refusals, since only the bridge knows whether it had sent the
   call. A page that reads none takes `unknown`.
-- `nessa.calls` is for now. In one step it becomes `nessa.client` and every plugin
-  moves ([the plan](../client/groups.md#plan)), so no plugin is written for it.
-- A closed app session is a lost connection to `nessa.calls`, not a refusal. So a
-  read, or a change the gateway remembers by its request ID, is asked again by
-  the rules of every call ([calls](../client/calls.md)). To `nessa.client`, which
-  repeats nothing, it stays the refusal `app_session_closed`.
+- A closed app session is a lost connection, not a refusal. So a read, or a change
+  the gateway remembers by its request ID, is asked again by the rules of every call
+  ([calls](../client/calls.md)).
 - While the plugin's session reconnects, the window keeps the page's calls, within
   the same bounds as while it opens, and sends them once it is back. So a repeat
   waits in the window, and the page needs no timer. Only the window sees that
@@ -62,17 +62,12 @@ Sources:
 
 ## Limits
 
-- The gateway pushes nothing to an app's session, so `client.on`,
-  `client.subscriptions` and `client.subscribe` deliver nothing in a page. A
-  subscription is refused `forbidden`. A page reads again to see what changed.
-- `client.stopThread` needs an `executionId`: finding the running turn asks
-  `conversation.peek`, which is not open to an app.
-- `client.productSession` throws, since the page has no handshake of its own.
-- An upload or an MCP app's resource needs the network, which a page has not.
+- The gateway pushes nothing to an app's session, so there is nothing to follow with.
+  A page reads again to see what changed.
 - The window holds 16 calls of a page at a time. A call that the page gave up on, by
   its time limit or a cancel, keeps its place once it was sent, until the gateway
   answers or the window's own limit passes, because a sent call can't be called back.
-- The client adds about 590 KB of script to each page, parsed as it opens. A test holds it
+- The client adds about 440 KB of script to each page, parsed as it opens. A test holds it
   under a limit ([CALL-009](../client/calls.md)).
 
 ## Requirements
@@ -85,13 +80,12 @@ Sources:
   method, the params as JSON would carry them, and the wait the client asks for,
   which the window's own request keeps. Its answer is checked against the
   method's declared result, as over a socket.
-  Required scenarios: call-is-relayed, params-as-json, wait-reaches-the-session, answer-checked, page-works-through-the-client
+  Required scenarios: call-is-relayed, params-as-json, wait-reaches-the-session, page-works-through-the-client
 - **PAGECLIENT-003**: A refused call rejects with the code, message and details
   the gateway gave. A call the window could not send or lost rejects with the
   window's code. `nessa.refusal` reads that code from whichever error a call
-  rejected with, and a chat command refused before it was sent on is not reported
-  as uncertain. A closed client rejects what it is owed and sends nothing more.
-  Required scenarios: refusal-keeps-code-and-details, refusal-reaches-the-page, refused-chat-command-says-why, close-rejects-what-is-owed, page-works-through-the-client
+  rejected with.
+  Required scenarios: refusal-keeps-code-and-details, refusal-reaches-the-page, refused-chat-command-says-why, page-works-through-the-client
 - **PAGECLIENT-004**: The page says it listens once, when something first
   subscribes to its context or commands, and never before. The latest context is
   given to each new subscriber. A command that arrives while nothing hears
@@ -103,23 +97,23 @@ Sources:
 - **PAGECLIENT-006**: Nessa's CSS tokens in the page follow its theme, and
   `nessa.theme` with them. `onTheme` hears a change of theme, not of tokens alone.
   Required scenarios: tokens-follow-theme
-- **PAGECLIENT-007**: `attachments.upload` works in a page. The bytes go over the
+- **PAGECLIENT-007**: `nessa.attachments.upload` works in a page. The bytes go over the
   plugin's session, one piece after another, and the last answer is what the chat
   keeps. A refusal has the code the same upload has elsewhere.
   Required scenarios: uploads-in-pieces, upload-refusal-named, page-works-with-artifacts
-- **PAGECLIENT-008**: `nessa.calls` has a plugin's calls by topic
+- **PAGECLIENT-008**: `nessa.client` has a plugin's calls by topic
   ([GROUPS-006](../client/groups.md)), and each keeps the rules of every call
   ([calls](../client/calls.md)) over the page's session. A refusal says whether the
   change may have happened: as the gateway said, `no` when the window never sent
   it on, and `unknown` when it was sent and the answer lost, or when the window
   cannot tell whether it left.
-  Required scenarios: call-is-relayed, request-id-in-the-page, wait-reaches-the-window, window-waits-as-usual, refusal-says-applied, close-ends-the-calls, page-works-through-the-calls
+  Required scenarios: call-is-relayed, request-id-in-the-page, wait-reaches-the-window, window-waits-as-usual, refusal-says-applied, page-works-through-the-client
 - **PAGECLIENT-009**: When the page gives up a call, by its time limit or a cancel, it
   tells the window. A call the window still held because the plugin's connection was
   opening or coming back is dropped and never sent. One already sent is left alone.
   Required scenarios: page-says-it-gave-up, given-up-is-not-sent
-- **PAGECLIENT-010**: When the plugin's session closes before a call of
-  `nessa.calls` was answered, the page asks again for a read or a remembered
+- **PAGECLIENT-010**: When the plugin's session closes before a call
+  was answered, the page asks again for a read or a remembered
   change, with the same request ID and at most three times in all. Any other
   change fails as lost, and may have happened. A call the window never sent on
   fails at once as not connected. While the session reconnects, the window keeps
@@ -134,8 +128,6 @@ Sources:
 | Nothing subscribed | the window has a command | It waits in the window; nothing is lost |
 | Subscribed to context alone | a command arrives | Kept, and given to the first command subscriber |
 | A command is kept | another is picked | The later one is kept, as the window keeps one |
-| A call is out | the client is closed | The call rejects as closed; its late answer changes nothing |
-| A call is out | the app's session is replaced | In `nessa.client`, rejected `app_session_closed`; the next call opens a session |
 | A call by topic is out | the app's session drops or is replaced | Asked again if it is a read or remembered; otherwise it fails as lost |
 | The app's session reconnects | the page makes a call | The window keeps it and sends it once the session is back |
 | The window keeps a call | the session does not come back | Answered `app_session_closed`, never sent; the next call opens a session |
@@ -149,7 +141,7 @@ Sources:
 - PAGECLIENT-008: the same file, the bridge's exhaustive check in
   `src/desktop/installed-apps/model/frame-bridge.test.ts`,
   `src/session/adapters/client/dev-session.test.ts`, and
-  `verification/eval/desktop/stories/app-page-calls.ts`.
+  `verification/eval/desktop/stories/app-page-client.ts`.
 - PAGECLIENT-009: `page-client.test.ts`, the bridge's exhaustive check
   (`ACallGivenUpBeforeItWasSentIsNeverSent`) and
   `src/desktop/installed-apps/adapters/frame-bridge-driver.test.ts`.

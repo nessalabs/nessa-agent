@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { story, waitFor } from "../../src/index.ts"
 import { closeSettings, openSettings } from "../../src/window-settings.ts"
 import { AGENT, activity, appWorld } from "../apps.ts"
-import { answerSetup } from "../pages/apps.ts"
+import { answerSetup, pressAdd } from "../pages/apps.ts"
 
 const EXPERIMENTS = "experiments"
 const GOAL = "Answer more questions correctly."
@@ -54,11 +54,7 @@ export default story(
     const { page } = opened
     await page.setViewportSize({ width: 1440, height: 1000 })
     await openSettings(page, abort, "Plugins")
-    await page
-      .locator(
-        `[data-plugins-section="nessa"] [data-plugin="catalogue:${EXPERIMENTS}:${shipped.digest}"] [data-plugin-add]`,
-      )
-      .click()
+    await pressAdd(page, EXPERIMENTS, shipped.digest)
     await answerSetup(page, abort, EXPERIMENTS, true)
     await waitFor(
       () => activity(owner, EXPERIMENTS),
