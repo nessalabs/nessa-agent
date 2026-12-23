@@ -32,6 +32,7 @@ export type GatewayAsk =
   | "projects.change"
   | "projects.read.everywhere"
   | "projects.change.everywhere"
+  | "everything"
 
 export type ComputerAsk = "localCode" | "notifications" | "tray"
 
@@ -105,6 +106,10 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     group: "Nessa’s window",
     critical: false,
   },
+  everything: everywhere(
+    "Allow everything",
+    "It can use every permission, now and later, run any program on this computer and start agents that act without asking you. Nessa’s passwords, keys, sign-in, other plugins and its own permissions stay closed",
+  ),
   "projects.read": {
     label: "See its project’s rules and what changed in its files",
     group: "Its project",
@@ -220,7 +225,9 @@ function startsOff(name: AskName): boolean {
   return askFacts(name).startsOff === true
 }
 
-export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
+const GIVEN_IN_PART: Readonly<
+  Record<Exclude<GatewayAsk, "everything">, readonly GatewayAsk[]>
+> = {
   "chats.read": ["chats.read"],
   "chats.change": ["chats.read", "chats.change"],
   "chats.read.everywhere": ["chats.read", "chats.read.everywhere"],
@@ -281,6 +288,11 @@ export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
     "projects.read.everywhere",
     "projects.change.everywhere",
   ],
+}
+
+export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
+  ...GIVEN_IN_PART,
+  everything: [...(Object.keys(GIVEN_IN_PART) as GatewayAsk[]), "everything"],
 }
 
 function given(name: AskName): readonly AskName[] {

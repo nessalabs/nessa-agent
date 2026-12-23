@@ -374,3 +374,49 @@ async fn spec_appright_012_an_apps_request_is_never_taken_for_its_persons() {
     assert_ne!(made.id(), persons.id());
     assert_eq!(chats.makes("plain").await.unwrap().id(), made.id());
 }
+
+#[test]
+fn spec_appright_013_everything_is_every_right_and_no_more() {
+    let everything = AppRight::Everything;
+    let person = caller("person", "ask").owner();
+    let namespace = nessa_auth::domain::AppNamespace::DEFAULT;
+    let catalogue = AccessResource::Catalogue {
+        owner: &person,
+        app_namespace: &namespace,
+    };
+    let project = AccessResource::Channel {
+        id: None,
+        owner: &person,
+        made_for: None,
+    };
+    let chat = |decision_helper| AccessResource::Conversation {
+        id: None,
+        owner: &person,
+        app_namespace: &namespace,
+        deleted: false,
+        created_by: None,
+        asked_of: None,
+        agent: None,
+        made_for: None,
+        full_access: true,
+        decision_helper,
+    };
+    for (action, resource) in [
+        (AccessAction::List, catalogue),
+        (AccessAction::ChannelList, catalogue),
+        (AccessAction::ChannelCreate, catalogue),
+        (AccessAction::ChannelSettings, project),
+        (AccessAction::Read, chat(false)),
+        (AccessAction::Act, chat(false)),
+        (AccessAction::ChangesGuideWrite, chat(false)),
+    ] {
+        assert!(admitted(everything, action, resource), "{action:?}");
+    }
+    for (action, resource) in [
+        (AccessAction::Read, chat(true)),
+        (AccessAction::Erase, chat(false)),
+        (AccessAction::ShareManage, chat(false)),
+    ] {
+        assert!(!admitted(everything, action, resource), "{action:?}");
+    }
+}

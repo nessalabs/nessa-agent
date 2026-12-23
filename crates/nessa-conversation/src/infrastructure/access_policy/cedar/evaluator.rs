@@ -985,7 +985,13 @@ fn context(
     if let Some(holds) = ask.request.app_holds {
         pairs.push((
             "appHolds".to_owned(),
-            RestrictedExpression::new_set(holds.iter().map(|held| string(held.as_str()))),
+            RestrictedExpression::new_set(
+                holds
+                    .iter()
+                    .flat_map(|held| held.included())
+                    .filter(|held| held.covers().is_some())
+                    .map(|held| string(held.as_str())),
+            ),
         ));
     }
     if let Some(needed) = ask.request.app_needs {
@@ -1131,7 +1137,13 @@ fn app_fact(app: &AppReach) -> Result<(&'static str, RestrictedExpression), Unav
             ("actsFor", reference(person_uid(&app.acts_for)?)),
             (
                 "rights",
-                RestrictedExpression::new_set(app.rights.iter().map(|held| string(held.as_str()))),
+                RestrictedExpression::new_set(
+                    app.rights
+                        .iter()
+                        .flat_map(|held| held.included())
+                        .filter(|held| held.covers().is_some())
+                        .map(|held| string(held.as_str())),
+                ),
             ),
         ])?,
     ))

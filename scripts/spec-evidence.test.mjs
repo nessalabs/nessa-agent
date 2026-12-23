@@ -22,6 +22,7 @@ function runScript({
   toolchain = true,
   crates = "nessa-apps-core",
   failing = "none",
+  unproved = "none",
 }) {
   const home = mkdtempSync(join(tmpdir(), "nessa-spec-evidence-"))
   try {
@@ -43,7 +44,14 @@ function runScript({
     program("cargo-kani", "exit 0")
     const proofs = join(home, "proofs")
     writeFileSync(proofs, "")
-    program("spec-test", `echo "$4" >> "${proofs}"\n[ "$4" != "crates/${failing}" ]`)
+    program(
+      "spec-test",
+      `echo "$4" >> "${proofs}"
+[ "$4" != "crates/${failing}" ] || exit 2
+status=passed
+[ "$4" != "crates/${unproved}" ] || status=failed
+printf '{"checks":[{"name":"proof","status":"%s","details":""}]}' "$status" > "\${!#}"`,
+    )
     program(
       "cargo",
       `if [ "$*" = "kani --version" ]; then
@@ -53,7 +61,8 @@ function runScript({
   for _ in $(seq 1 5000); do echo "CBMC 6.11.0" 2>/dev/null; done
   exit 0
 fi
-echo "$*" >> "${calls}"`,
+echo "$*" >> "${calls}"
+[ "\${PWD##*/}" != "${failing}" ]`,
     )
     const ran = spawnSync("bash", [script], {
       cwd: root,
@@ -97,13 +106,26 @@ test("another Kani version is replaced", posix, () => {
   assert.deepEqual(cargoCalls({ version: "0.67.0", toolchain: true }), [install])
 })
 
+const named = ["nessa-apps-core", "nessa-enterprise-core", "nessa-host-core"]
+
 test("every crate is proved, and one failed proof fails the script", posix, () => {
-  const crates = "nessa-a-core nessa-b-core nessa-c-core"
-  const proofs = ["crates/nessa-a-core", "crates/nessa-b-core", "crates/nessa-c-core"]
+  const crates = named.join(" ")
+  const proofs = named.map((crate) => `crates/${crate}`)
   const passed = runScript({ crates })
   assert.equal(passed.status, 0)
   assert.deepEqual(passed.proofs, proofs)
-  const failed = runScript({ crates, failing: "nessa-b-core" })
-  assert.notEqual(failed.status, 0)
-  assert.deepEqual(failed.proofs, proofs)
+  for (const broken of [{ failing: named[1] }, { unproved: named[1] }]) {
+    const failed = runScript({ crates, ...broken })
+    assert.notEqual(failed.status, 0)
+    assert.deepEqual(failed.proofs, proofs)
+  }
+})
+
+test("a crate whose proofs name no rule is proved without a receipt", posix, () => {
+  const crates = "nessa-auth-core"
+  const passed = runScript({ crates })
+  assert.equal(passed.status, 0)
+  assert.deepEqual(passed.proofs, [])
+  assert.deepEqual(passed.cargo, ["kani --output-format terse"])
+  assert.notEqual(runScript({ crates, failing: crates }).status, 0)
 })
