@@ -39,6 +39,7 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "mcp.sendMessage": mcpAppCallTiming.callDeadlineMs + travelMs,
     "mcp.updateModelContext": mcpAppCallTiming.callDeadlineMs + travelMs,
     "mcpServers.inspect": mcpServerInspect.requestDeadlineMs + travelMs,
+    "credential.issue": 45_000,
     "enterprise.join": 120_000 + travelMs,
     "enterprise.repin": 120_000 + travelMs,
     "mcpServers.save": 70_000 + travelMs,
