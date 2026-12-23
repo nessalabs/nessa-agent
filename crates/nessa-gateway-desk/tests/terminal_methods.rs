@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use nessa_contract_desk::methods::*;
 use nessa_gateway_desk::terminal::{
     EngineCommand, EngineEvents, MemoryResumeStore, ProcessFacts, Processes, RecordedRename,
     ResumeParts, ResumeRecord, ResumeSettings, ResumeStore, ResumeWrite, RunningTerminal,
@@ -20,7 +21,6 @@ use nessa_gateway_frame::{
     UntilItEnds, WayIn,
 };
 use nessa_product_values::{ErrorCode, Method};
-use nessa_contract_desk::methods::*;
 use nessa_timer::clock;
 use serde_json::{json, Value};
 

@@ -1196,7 +1196,7 @@ impl crate::application::WindowControlAudit for WindowChanges {
 #[tokio::test]
 async fn spec_appright_014_an_app_sees_and_arranges_its_persons_window_only_with_that_right() {
     use crate::application::{WindowControlVia, WindowTarget};
-    use nessa_windows_core::{
+    use nessa_workspace_windows::{
         PaneContent, WindowAction, WindowAnswer, WindowArrangement, WindowColumn, WindowPane,
         WindowPanel, WindowShowing, WindowSide, WorkspaceWindow,
     };

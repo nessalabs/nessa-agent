@@ -3,7 +3,6 @@ use super::surface_call_wait;
 use crate::cli::application::{
     BrowserToken, CliError, Gateway, GatewayCallError, GatewayIdentity, TokenRequest,
 };
-use nessa_auth::application::dto::CredentialMetadataDto;
 use nessa_browser_sessions::domain::value_objects::browser_actions;
 use nessa_client_core::local_product::{
     ExchangeError, HostedAddress, LocalProduct, LocalProductError, ProductCaller,

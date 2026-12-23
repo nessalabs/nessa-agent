@@ -2,7 +2,7 @@ use super::*;
 use crate::conversation::application::WorkspaceWindows;
 use nessa_auth::domain::{pairing::DeviceKey, OrganizationId, PrincipalId};
 use nessa_sync::replication::domain::{Id, Scope};
-use nessa_windows_core::{
+use nessa_workspace_windows::{
     PaneContent, WindowArrangement, WindowColumn, WindowPane, WindowPanel, WindowShowing,
     WorkspaceWindow,
 };

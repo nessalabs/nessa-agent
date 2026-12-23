@@ -1,5 +1,5 @@
 [package]
-name = "nessa-windows-core"
+name = "nessa-workspace-windows"
 version.workspace = true
 edition.workspace = true
 rust-version = "1.89"

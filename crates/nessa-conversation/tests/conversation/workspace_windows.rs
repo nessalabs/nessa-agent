@@ -2,7 +2,7 @@
 //! newest revision wins however the publications arrive, and nobody reads
 //! another person's windows.
 use super::*;
-use nessa_windows_core::{
+use nessa_workspace_windows::{
     PaneContent, WindowAction, WindowArrangement, WindowColumn, WindowPane, WindowPanel,
     WindowShowing,
 };
@@ -278,7 +278,7 @@ fn nobody_reads_another_persons_windows() {
 
 fn sidebar(open: bool) -> WindowAction {
     WindowAction::Show {
-        side: nessa_windows_core::WindowSide::Sidebar,
+        side: nessa_workspace_windows::WindowSide::Sidebar,
         open,
     }
 }

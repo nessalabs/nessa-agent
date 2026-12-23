@@ -108,7 +108,7 @@ nessa-auth = { path = "../nessa-auth" }
 nessa-enterprise = { path = "../nessa-enterprise" }
 nessa-model-egress = { path = "../nessa-model-egress" }
 nessa-types = { path = "../nessa-types" }
-nessa-windows-core = { path = "../nessa-windows-core" }
+nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 nessa-agent-credentials = { path = "../nessa-agent-credentials" }
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"

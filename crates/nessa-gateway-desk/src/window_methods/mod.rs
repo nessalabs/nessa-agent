@@ -26,7 +26,7 @@ use nessa_gateway_frame::{
 use nessa_product_values::{NoParams, SharedRefusal};
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use nessa_session_view::domain::ConversationId;
-use nessa_windows_core::{
+use nessa_workspace_windows::{
     PublishedWindow, WindowAction, WindowAnswer, WindowCannot, WindowCommand, WindowPublished,
     WorkspaceWindow,
 };

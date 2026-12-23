@@ -148,7 +148,7 @@ workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9
 libc = "0.2"
 
 [dev-dependencies]
-nessa-windows-core = { path = "../nessa-windows-core" }
+nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 nessa-browser-session-store = { path = "../nessa-browser-session-store", features = ["test-support"] }
 nessa-gateway-machines = { path = "../nessa-gateway-machines", features = ["test-support"] }
 nessa-keychain = { path = "../nessa-keychain" }

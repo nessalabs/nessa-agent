@@ -5,17 +5,12 @@ use std::task::Poll;
 use std::time::Duration;
 
 use crate::product::method_list::ProductMethod;
-use crate::product::method_list::ProductMethod;
 use axum::extract::ws::{CloseFrame, Message};
 use axum::Error;
 use futures_util::stream::SplitSink;
 use futures_util::{Sink, SinkExt, Stream};
-use nessa_contract_desk::shapes::WorkspaceCommand;
-use nessa_contract_machines::shapes::PairingWaiting;
 use nessa_contract_machines::shapes::PairingWaiting;
 use nessa_contract_sessions::shapes::{PermissionReviewWaiting, RuleChanged};
-use nessa_contract_sessions::shapes::{PermissionReviewWaiting, RuleChanged};
-use nessa_product_values::shapes::SessionCloseReason;
 use nessa_product_values::shapes::SessionCloseReason;
 use nessa_product_values::ProductLane;
 use nessa_product_values::{limits::MAX_RECORD_RESPONSE_BYTES, shapes::SessionTermination};

@@ -49,7 +49,7 @@ use nessa_session_view::view::{
 use nessa_timer::clock::Instant;
 use nessa_types::agents::AgentId;
 use nessa_types::agents::ListedAgents;
-use nessa_windows_core::{
+use nessa_workspace_windows::{
     OpenPlace, PaneContent, WidgetRef, WindowAction, WindowPanel, WindowShowing, WindowSide,
     WindowView,
 };
@@ -3688,8 +3688,8 @@ mod tests {
     #[test]
     fn spec_apppane_006_read_window_names_an_apps_pane_by_app_and_view() {
         use nessa_types::app_identity::{AppViewId, ExtensionAppId};
-        use nessa_windows_core::PublishedWindow;
-        use nessa_windows_core::{
+        use nessa_workspace_windows::PublishedWindow;
+        use nessa_workspace_windows::{
             AppViewRef, WindowArrangement, WindowColumn, WindowPane, WorkspaceWindow,
         };
         let app = AppViewRef::new(
@@ -3726,8 +3726,8 @@ mod tests {
 
     #[test]
     fn read_window_says_each_pane_in_words_and_where_the_caller_is() {
-        use nessa_windows_core::PublishedWindow;
-        use nessa_windows_core::{
+        use nessa_workspace_windows::PublishedWindow;
+        use nessa_workspace_windows::{
             WidgetRef, WindowArrangement, WindowColumn, WindowPane, WorkspaceWindow,
         };
         let me = ConversationId::new("0b3b8f0e-6f43-4a51-9d55-0e7e4f7f8a11").unwrap();
@@ -3832,8 +3832,8 @@ mod tests {
 
     #[test]
     fn read_window_says_the_focused_chats_panel() {
-        use nessa_windows_core::PublishedWindow;
-        use nessa_windows_core::{
+        use nessa_workspace_windows::PublishedWindow;
+        use nessa_workspace_windows::{
             WidgetRef, WindowArrangement, WindowColumn, WindowPane, WorkspaceWindow,
         };
         let me = ConversationId::new("0b3b8f0e-6f43-4a51-9d55-0e7e4f7f8a11").unwrap();
@@ -3931,8 +3931,10 @@ mod tests {
 
     #[test]
     fn read_window_names_the_focused_pane_says_what_is_covered_and_fits_one_result() {
-        use nessa_windows_core::PublishedWindow;
-        use nessa_windows_core::{WindowArrangement, WindowColumn, WindowPane, WorkspaceWindow};
+        use nessa_workspace_windows::PublishedWindow;
+        use nessa_workspace_windows::{
+            WindowArrangement, WindowColumn, WindowPane, WorkspaceWindow,
+        };
         let me = ConversationId::new("0b3b8f0e-6f43-4a51-9d55-0e7e4f7f8a11").unwrap();
         let shown = |showing, focused| {
             Arc::new(

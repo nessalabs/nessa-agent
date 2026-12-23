@@ -4700,7 +4700,7 @@ dependencies = [
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
- "nessa-windows-core",
+ "nessa-workspace-windows",
  "regex",
  "serde",
  "serde_json",
@@ -4786,7 +4786,7 @@ dependencies = [
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
- "nessa-windows-core",
+ "nessa-workspace-windows",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5107,7 +5107,7 @@ dependencies = [
  "nessa-types",
  "nessa-vault",
  "nessa-webhooks",
- "nessa-windows-core",
+ "nessa-workspace-windows",
  "rcgen",
  "reqwest 0.13.4",
  "ring",
@@ -5150,6 +5150,7 @@ dependencies = [
  "libc",
  "nessa-auth",
  "nessa-client-core",
+ "nessa-contract-desk",
  "nessa-gateway-frame",
  "nessa-host-core",
  "nessa-host-release",
@@ -5162,7 +5163,7 @@ dependencies = [
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
- "nessa-windows-core",
+ "nessa-workspace-windows",
  "pty-runtime",
  "pty-runtime-infrastructure",
  "reqwest 0.13.4",
@@ -6075,6 +6076,7 @@ dependencies = [
  "nessa-cloud-sealing",
  "nessa-cognito-aws",
  "nessa-compute",
+ "nessa-contract-desk",
  "nessa-contract-machines",
  "nessa-contract-people",
  "nessa-contract-sessions",
@@ -6133,7 +6135,7 @@ dependencies = [
  "nessa-types",
  "nessa-vault",
  "nessa-webhooks",
- "nessa-windows-core",
+ "nessa-workspace-windows",
  "reqwest 0.13.4",
  "rustls",
  "serde",
@@ -6384,7 +6386,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "nessa-windows-core"
+name = "nessa-workspace-windows"
 version = "0.1.0"
 dependencies = [
  "nessa-conversation-core",

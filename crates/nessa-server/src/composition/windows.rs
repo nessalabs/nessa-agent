@@ -10,7 +10,7 @@ use nessa_gateway_desk::{
     NotChanged, NotRead, OpenedPlace, PeoplesWindows, WhyNot, WindowChanged, WindowPlace,
 };
 use nessa_gateway_frame::{AdmittedAs, Caller, Opened};
-use nessa_windows_core::{
+use nessa_workspace_windows::{
     PublishedWindow, WindowAction, WindowAnswer, WindowPublished, WorkspaceWindow,
 };
 
@@ -116,7 +116,7 @@ mod tests {
     use nessa_gateway_frame::testing::StandInConnection;
     use nessa_gateway_frame::ConnectionIds;
     use nessa_session_view::domain::ConversationId;
-    use nessa_windows_core::{
+    use nessa_workspace_windows::{
         PaneContent, WindowArrangement, WindowCannot, WindowColumn, WindowPane, WindowPanel,
         WindowShowing,
     };

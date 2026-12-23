@@ -10,7 +10,6 @@ use crate::conversation::application::RecordReadLease;
 #[cfg(any(test, feature = "test-support"))]
 use crate::conversation_test_support as conversation_support;
 use crate::product::method_list::ProductMethod;
-use crate::product::method_list::ProductMethod;
 use crate::timer::clock;
 use axum::extract::ws::Message;
 use axum::Error;
@@ -26,8 +25,6 @@ use nessa_contract_machines::limits::{
 };
 use nessa_gateway_frame::ConnectionId;
 use nessa_product_values::limits::PRODUCT_HANDSHAKE_METHOD;
-#[cfg(test)]
-use nessa_product_values::shapes::wire_shape_product_session_ready;
 #[cfg(test)]
 use nessa_product_values::shapes::wire_shape_product_session_ready;
 use nessa_product_values::shapes::SessionCloseReason;
@@ -1925,6 +1922,7 @@ mod tests {
     use nessa_auth::application::session::{AuthenticateSession, ResumeSession};
     use nessa_auth::domain::Action;
     use nessa_browser_sessions::domain::value_objects::RemovalReason;
+    use nessa_contract_sessions::shapes::{PermissionReviewNotice, PermissionReviewWaiting};
     use nessa_gateway_people::{
         BrowserLoginCodes, CredentialsArea, MintedCode, NotMinted, Withdrawn,
     };
@@ -2211,10 +2209,7 @@ mod tests {
         include!("../../tests/product/socket/rule_changes.rs");
     }
     mod browser_sessions {
-        include!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/src/browser_session/tests.rs"
-        ));
+        include!("../../tests/browser_session/infrastructure/entrypoint.rs");
     }
 
     #[test]

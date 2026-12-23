@@ -3,7 +3,7 @@ use nessa_contract_desk::shapes::{
     WorkspaceArrangeKind, WorkspaceCommandRefusal, WorkspaceOpenPlace, WorkspaceView,
 };
 use nessa_session_view::domain::ConversationId;
-use nessa_windows_core::{
+use nessa_workspace_windows::{
     OpenPlace, WindowAction, WindowAnswer, WindowCannot, WindowSide, WindowView,
 };
 

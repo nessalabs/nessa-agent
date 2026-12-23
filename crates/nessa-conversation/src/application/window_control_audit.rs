@@ -8,7 +8,7 @@
 use super::{ConversationCaller, ConversationFuture};
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
-use nessa_windows_core::WindowAction;
+use nessa_workspace_windows::WindowAction;
 
 /// Who asked: an agent's tool call, acting as the person whose turn it is,
 /// or the person's own session (a CLI, an MCP client of the gateway).

@@ -17,7 +17,7 @@ use nessa_gateway_frame::{
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use nessa_session_view::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
-use nessa_windows_core::{
+use nessa_workspace_windows::{
     OpenPlace, PublishedWindow, WidgetRef, WindowAction, WindowAnswer, WindowCannot, WindowCommand,
     WindowPublished, WindowSide, WindowView, WorkspaceWindow,
 };

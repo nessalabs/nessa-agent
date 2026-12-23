@@ -5,7 +5,7 @@ use nessa_contract_desk::shapes::{
 };
 use nessa_session_view::domain::ConversationId;
 use nessa_types::app_identity::{AppViewId, ExtensionAppId};
-use nessa_windows_core::{
+use nessa_workspace_windows::{
     AppViewRef, PaneContent, WidgetRef, WindowArrangement, WindowColumn, WindowPane, WindowPanel,
     WindowRefusal, WindowShowing, WorkspaceWindow,
 };

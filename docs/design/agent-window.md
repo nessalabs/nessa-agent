@@ -87,7 +87,7 @@ sequenceDiagram
 An agent, or the person's own CLI, can also ask the window to change. One
 core in the gateway, `control_window`
 (`conversation/application/service/tools/workspace_windows.rs`), takes one
-`WindowAction` (`nessa-windows-core/src/action.rs`), and two shims
+`WindowAction` (`nessa-workspace-windows/src/action.rs`), and two shims
 call it:
 
 - **Agent tools** in `nessa-agents`: `arrange_window` (sidebar, session
@@ -164,5 +164,5 @@ Resizing panes is not offered yet.
 A new kind of pane (a file, say) is a new `ShownItem` in
 `src/desktop/workspace/model/shown-window.ts`, a new `WorkspacePaneKind` in
 `protocol/product/v1.json`, and a new `PaneContent` in
-`nessa-windows-core/src/window.rs`, said by `read_window`
+`nessa-workspace-windows/src/window.rs`, said by `read_window`
 in `composition/conversation_tools.rs`.

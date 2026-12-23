@@ -6,7 +6,7 @@ use crate::application::{
     ConversationFuture, WindowControlAudit, WindowControlAuditRecord, WindowControlError,
     WindowControlOutcome, WindowControlVia, WindowTarget,
 };
-use nessa_windows_core::{
+use nessa_workspace_windows::{
     PaneContent, WindowAction, WindowAnswer, WindowArrangement, WindowCannot, WindowColumn,
     WindowPane, WindowPanel, WindowShowing, WindowSide, WorkspaceWindow,
 };

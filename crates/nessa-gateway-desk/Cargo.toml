@@ -30,7 +30,7 @@ nessa-ssh-forward = { path = "../nessa-ssh-forward" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-types = { path = "../nessa-types" }
-nessa-windows-core = { path = "../nessa-windows-core" }
+nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 async-trait = "0.1"
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"

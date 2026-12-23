@@ -55,7 +55,7 @@ other end. The WebSocket that carries a preview is
 
 `window_methods/` asks the port `PeoplesWindows`, which
 `nessa-server/src/composition/windows.rs` answers from the chats. The words both
-use (a window, an action, an answer) are `nessa-windows-core`, which does no I/O.
+use (a window, an action, an answer) are `nessa-workspace-windows`, which does no I/O.
 The order of a change (written down, sent, answered, written down again) stays with
 the chats' `control_window`, whose sequence is in
 [the window an agent shares](../../../docs/design/agent-window.md).

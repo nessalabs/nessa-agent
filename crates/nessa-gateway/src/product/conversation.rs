@@ -18,7 +18,6 @@ use crate::conversation::application::{
     SubmittedMessage, SubmittedUpload,
 };
 use crate::product::method_list::ProductMethod;
-use crate::product::method_list::ProductMethod;
 use base64::Engine as _;
 use nessa_agent_domain::agent_execution::executions::{Initiation, Initiator};
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
@@ -87,14 +86,6 @@ use nessa_product_values::shapes::{
     ApprovalMode as WireApprovalMode, ApprovalModeChoice, ConversationMutationResult,
     ConversationPlanProgress, ConversationSummary, OwnerAsk, OwnerAskAccess, OwnerAskChoice,
     OwnerAskRuleRef,
-};
-use nessa_product_values::shapes::{
-    ApprovalMode as WireApprovalMode, ApprovalModeChoice, ConversationMutationResult,
-    ConversationPlanProgress, ConversationSummary, OwnerAsk, OwnerAskAccess, OwnerAskChoice,
-    OwnerAskRuleRef,
-};
-use nessa_product_values::shapes::{
-    ArtifactActorKind, ConversationArtifact as WireArtifact, OwnerAskAssumption, WorkOwner,
 };
 use nessa_product_values::shapes::{
     ArtifactActorKind, ConversationArtifact as WireArtifact, OwnerAskAssumption, WorkOwner,

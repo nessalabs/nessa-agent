@@ -35,7 +35,7 @@
 //! are bounded by their connections, so there is no count to keep here.
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_windows_core::{
+use nessa_workspace_windows::{
     PaneContent, PublishedWindow, WindowAction, WindowAnswer, WindowCommand, WindowPublished,
     WindowShowing, WorkspaceWindow,
 };

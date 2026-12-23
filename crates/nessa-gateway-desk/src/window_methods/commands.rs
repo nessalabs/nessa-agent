@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use nessa_contract_desk::shapes::WorkspaceCommand;
 use nessa_gateway_frame::{ConnectionGone, Event, Tell};
-use nessa_windows_core::WindowCommand;
+use nessa_workspace_windows::WindowCommand;
 use tokio::sync::mpsc;
 
 use super::actions::action_to_wire;
