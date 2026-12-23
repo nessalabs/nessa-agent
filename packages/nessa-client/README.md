@@ -269,17 +269,28 @@ document.querySelector("#start")?.addEventListener("click", async () => {
 | Member | What it does |
 | --- | --- |
 | `client` | This client, ready at once. `appRecords` keeps the plugin's own data. |
+| `refusal` | The code a call was refused with, whichever error it rejected with. |
 | `context`, `onContext` | The page's view, place and project. A subscriber is given the current one, then each change. |
 | `onCommand` | A command of the plugin's that the person picked. |
 | `open` | Shows something in Nessa's window. |
 | `theme`, `onTheme` | Light or dark. Nessa's CSS tokens on `:root` follow by themselves. |
 
-A refused call rejects with an error whose `code` says why. Beside the gateway's
-codes, the window answers `app_session_closed` (whether the call ran is unknown; the next call opens a
-new session), `app_unavailable`, `too_many_requests`, `request_too_large` and
-`unavailable`. Events, subscriptions, uploads and `productSession` do not work in
-a page: the gateway pushes nothing to a plugin's session, and the page has no
-network. Read again to see what changed.
+`nessa.refusal(error)` says why a call was refused. Use it rather than
+`error.code`: a chat command rejects with an error whose `code` names only
+conversation codes, so `forbidden` is on its cause. Beside the gateway's codes,
+the window answers these:
+
+| Code | Did the call run? |
+| --- | --- |
+| `too_many_requests`, `request_too_large` | No. |
+| `app_session_closed` | Unknown. The next call opens a new session. |
+| `app_unavailable` | Unknown for a call already out. The plugin was removed or blocked. |
+| `unavailable` | Unknown. It may have run out of time and still run. |
+
+Events, subscriptions, uploads and `productSession` do not work in a page: the
+gateway pushes nothing to a plugin's session, and the page has no network. Read
+again to see what changed. `stopThread` needs an `executionId` in a page, because
+finding the running turn uses `conversation.peek`, which no plugin may call yet.
 
 `src/composition/page.test.ts` checks these orderings:
 
@@ -577,14 +588,16 @@ later surfaces as `unexpected_response` (or `refusal: "unexpected"`) until this
 list is taught it; it is never passed through as if known.
 
 A failed `send` or `steer` is a `NessaConversationMutationError`. When the
-gateway refused the message before admitting it, `uncertain` is `false` and
-`rejection` names why: `invalid_request`, `agent_not_configured`,
+message was refused before it was admitted, `uncertain` is `false` and `code`
+names why: `invalid_request`, `agent_not_configured`,
 `image_input_unsupported`, `attachment_not_found` (a named image is not held by
 the conversation — never uploaded into it, expired, or released when the
 conversation was closed), `attachment_unavailable` (held but unreadable),
 `conversation_not_found`, or `conversation_capacity`. After
 `attachment_not_found` the reference is dead: upload the bytes again and send
-the new one. Any other failure leaves admission uncertain. A retried `send`
+the new one. `uncertain` is also `false`, with `code` undefined, when the message
+was `forbidden`, `too_many_requests` or too large: `refusalCode(error)` names the
+gateway's and the window's codes. Any other failure leaves admission uncertain. A retried `send`
 re-sends the same references, so one execution ID always names one message.
 
 Views echo each message's and each waiting input's `attachments` as references.

@@ -6,6 +6,7 @@ import {
   type PageReference,
   type PageTheme,
 } from "../protocol/page-messages.js"
+import { refusalCode } from "../application/refusal-code.js"
 import type { PageLink } from "../transport/page-link.js"
 import type { NessaClient } from "./nessa-client.js"
 
@@ -32,9 +33,11 @@ export interface NessaPage {
   /**
    * The client Nessa's own apps use, as the plugin: each call goes to the
    * window, which sends it on the plugin's own session, and the gateway decides
-   * whether it runs. Ready at once. A refusal is an error with a `code`.
+   * whether it runs. Ready at once. Read why one was refused with {@link refusal}.
    */
   readonly client: NessaClient
+  /** The code a call was refused with, such as `forbidden`, whichever error it rejected with; undefined when nothing refused it. */
+  refusal(error: unknown): string | undefined
   /** The last context the window gave, or undefined when none was heard yet. Subscribe with {@link onContext} to be told it. */
   readonly context: PageContext | undefined
   /** Nessa's theme now. Its CSS tokens on `:root` follow it by themselves. */
@@ -117,6 +120,7 @@ export function createNessaPage(
 
   return {
     client,
+    refusal: refusalCode,
     get context() {
       return context
     },

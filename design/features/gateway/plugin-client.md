@@ -43,6 +43,8 @@ Sources:
 - The gateway pushes nothing to an app's session, so `client.on`,
   `client.subscriptions` and `client.subscribe` deliver nothing in a page. A
   subscription is refused `forbidden`. A page reads again to see what changed.
+- `client.stopThread` needs an `executionId`: finding the running turn asks
+  `conversation.peek`, which is not open to an app.
 - `client.productSession` throws, since the page has no handshake of its own.
 - An upload or an MCP app's resource needs the network, which a page has not.
 - The client adds about 650 KB of script to each page, parsed as it opens.
@@ -60,8 +62,10 @@ Sources:
   Required scenarios: call-is-relayed, params-as-json, wait-reaches-the-session, answer-checked, page-works-through-the-client
 - **PAGECLIENT-003**: A refused call rejects with the code, message and details
   the gateway gave. A call the window could not send or lost rejects with the
-  window's code. A closed client rejects what it is owed and sends nothing more.
-  Required scenarios: refusal-keeps-code-and-details, refusal-reaches-the-page, close-rejects-what-is-owed, page-works-through-the-client
+  window's code. `nessa.refusal` reads that code from whichever error a call
+  rejected with, and a chat command refused before it was sent on is not reported
+  as uncertain. A closed client rejects what it is owed and sends nothing more.
+  Required scenarios: refusal-keeps-code-and-details, refusal-reaches-the-page, refused-chat-command-says-why, close-rejects-what-is-owed, page-works-through-the-client
 - **PAGECLIENT-004**: The page says it listens once, when something first
   subscribes to its context or commands, and never before. The latest context is
   given to each new subscriber. A command that arrives while nothing hears

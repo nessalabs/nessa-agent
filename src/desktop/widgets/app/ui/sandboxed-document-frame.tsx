@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import {
+  longestTimerMs,
   pageMessages,
   pageTokensCss,
   pageTokensStyleId,
@@ -34,15 +35,13 @@ export interface HeardCall {
   readonly atLeastMs?: number
 }
 
-const longestWaitMs = 2 ** 31 - 1
-
 function isWait(value: unknown): value is number | undefined {
   return (
     value === undefined ||
     (typeof value === "number" &&
       Number.isInteger(value) &&
       value > 0 &&
-      value <= longestWaitMs)
+      value <= longestTimerMs)
   )
 }
 

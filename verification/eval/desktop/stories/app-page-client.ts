@@ -7,13 +7,13 @@ const APP = "client-notes"
 
 const html = `<!doctype html><html><body>
 <output id="project"></output>
-<button id="start">Start</button><button id="note">Note</button><button id="stale">Note again</button><button id="open">Open chat</button><button id="issue">Open issue</button><output id="said"></output>
+<button id="start">Start</button><button id="note">Note</button><button id="stale">Note again</button><button id="open">Open chat</button><button id="issue">Open issue</button><button id="steer">Leave note</button><output id="said"></output>
 <script>
 const client = nessa.client
 const chat = crypto.randomUUID()
 const say = (text) => { document.getElementById("said").textContent = text }
 const press = (id, act) => {
-  document.getElementById(id).onclick = () => act().then(say, (cause) => say(cause.code + " " + JSON.stringify(cause.details ?? null)))
+  document.getElementById(id).onclick = () => act().then(say, (cause) => say(nessa.refusal(cause) + " " + JSON.stringify(cause.details ?? null)))
 }
 nessa.onContext(({ projectId, view, place }) => {
   document.getElementById("project").textContent = [projectId, view, place].join(" ")
@@ -25,12 +25,13 @@ press("start", async () => {
 })
 press("note", async () => "revision " + (await client.appRecords.write({ key: "notes/1", json: "{}" })).revision)
 press("stale", async () => "revision " + (await client.appRecords.write({ key: "notes/1", json: "1", ifRevision: 0 })).revision)
+press("steer", async () => { await client.sendMessage(chat, "Faster.", { mode: "passive" }); return "noted" })
 press("issue", async () => { await client.issues.create({ projectId: nessa.context.projectId, title: "Not allowed" }); return "opened an issue" })
 async function open(left) {
   try {
     await nessa.open({ kind: "chat", conversationId: chat })
   } catch (cause) {
-    if (cause.code !== "not_found" || left === 0) throw cause
+    if (nessa.refusal(cause) !== "not_found" || left === 0) throw cause
     await new Promise((resolve) => setTimeout(resolve, 200))
     return open(left - 1)
   }
@@ -114,6 +115,11 @@ export default story(
       "Open issue",
       /^forbidden /,
       "PAGECLIENT-003: the gateway to refuse what the plugin did not ask for",
+    )
+    await press(
+      "Leave note",
+      /^forbidden /,
+      "PAGECLIENT-003: a refused chat command to say why",
     )
     await app.getByRole("button", { name: "Open chat" }).click()
     await page

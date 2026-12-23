@@ -149,6 +149,33 @@ describe("a call from a plugin's page", () => {
     await expect(odd).rejects.toMatchObject({ code: "unavailable" })
   })
 
+  it.each([
+    ["forbidden", false],
+    ["too_many_requests", false],
+    ["request_too_large", false],
+    ["app_session_closed", true],
+    ["app_unavailable", true],
+    ["unavailable", true],
+  ])(
+    "[PAGECLIENT-003|test|refused-chat-command-says-why] says a chat command was refused %s, and whether it is in doubt",
+    async (code, uncertain) => {
+      const { nessa, refuse } = page()
+      const asks = [
+        nessa.client.createThread(),
+        nessa.client.sendMessage(chat, "Hello"),
+        nessa.client.stopThread(chat, { executionId: chat }),
+      ]
+      for (const [at, asked] of asks.entries()) {
+        refuse(at, { code })
+        const cause = await asked.catch((error: unknown) => error)
+        expect(nessa.refusal(cause)).toBe(code)
+        expect(cause).toMatchObject({ uncertain })
+      }
+      expect(nessa.refusal(new TypeError("no"))).toBeUndefined()
+      expect(nessa.refusal(undefined)).toBeUndefined()
+    },
+  )
+
   it("[PAGECLIENT-003|test|close-rejects-what-is-owed] rejects what it owes when closed, once, and sends nothing after", async () => {
     const { nessa, said, answer } = page()
     const closed = vi.fn()

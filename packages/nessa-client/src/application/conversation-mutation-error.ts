@@ -1,4 +1,5 @@
 import { conversationErrorCode } from "./conversation-error-code.js"
+import { NessaRequestTooLargeError } from "./request-too-large-error.js"
 import { NessaRpcError } from "./rpc-error.js"
 import { fitsProductShape } from "../protocol/product-shape.js"
 import {
@@ -333,9 +334,22 @@ export function rejectedBeforeDispatch(code: ConversationErrorCode): boolean {
   }
 }
 
+const refusedAtTheDoor: ReadonlySet<string> = new Set([
+  "forbidden",
+  "request_too_large",
+  "too_many_requests",
+])
+
+function certainlyRefused(cause: unknown): boolean {
+  if (cause instanceof NessaRequestTooLargeError) return true
+  if (cause instanceof NessaRpcError && refusedAtTheDoor.has(cause.code)) return true
+  const code = rejectionCode(cause)
+  return code !== undefined && rejectedBeforeDispatch(code)
+}
+
 /** Failed conversation creation or message admission with its original identities and a safe same-command retry. No request is replayed automatically. */
 export class NessaConversationMutationError<T> extends Error {
-  /** False only when the gateway explicitly rejected the command before admission. A rejected create may still have recorded the conversation's ownership; creation is idempotent by conversation ID, so repeating it is safe. */
+  /** False only when the command was certainly refused before admission: by the gateway, by the window a plugin's page runs in, or here because it was too large to send. `code` may still be undefined then; `refusalCode` reads the rest. A rejected create may still have recorded the conversation's ownership; creation is idempotent by conversation ID, so repeating it is safe. */
   readonly uncertain: boolean
   /** Typed conversation rejection code. Undefined for a transport failure, and also for a gateway rejection this build does not know — including the access and routing codes the socket answers with before a conversation command is dispatched. Inspect `cause` for those. Branch on this rather than on the message. */
   readonly code: ConversationErrorCode | undefined
@@ -358,7 +372,7 @@ export class NessaConversationMutationError<T> extends Error {
     // may have been admitted before the failure and is reported as uncertain.
     this.uncertain =
       !(ownerAnswer && this.code === ConversationErrorCode.StalePermission) &&
-      !(this.code !== undefined && rejectedBeforeDispatch(this.code))
+      !certainlyRefused(cause)
     this.name = "NessaConversationMutationError"
   }
 
@@ -409,7 +423,7 @@ export class NessaConversationControlError extends Error {
     this.uncertain =
       !settledRefusal &&
       this.permissionSelection !== "pending" &&
-      !(this.code !== undefined && rejectedBeforeDispatch(this.code))
+      !certainlyRefused(cause)
     this.name = "NessaConversationControlError"
   }
 }

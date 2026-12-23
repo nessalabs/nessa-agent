@@ -71,6 +71,8 @@ export {
   type PageReference,
   type PageTheme,
 } from "./protocol/page-messages.js"
+export { longestTimerMs } from "./application/longest-timer.js"
+export { refusalCode } from "./application/refusal-code.js"
 export { issueRefusal } from "./application/issue-error.js"
 export { issueBounds, credentialBounds } from "./presentation/index.js"
 export {
