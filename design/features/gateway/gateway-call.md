@@ -236,6 +236,11 @@ no area sets up fails the test that composes a real server.
   `request_reused` instead of `invalid_request`. When the save of a profile, a connector
   or a sign-in got no answer, the refusal says that it may have happened. A GitHub App
   connector whose name or owner is not well formed is refused before GitHub is asked.
+  Any refusal of `connector.authorize` that comes after the service was asked says that it
+  may have happened, because a client may be registered there. `connector.authorize` may
+  take 120 seconds, and `connector.create`, `.remove` and `.revoke` 70, because each can
+  wait for the service or for GitHub. A gateway that can't hold the sign-in still refuses
+  every change as unavailable.
   `connector_busy` and `audit_unavailable` are gone from the connector codes: nothing
   gave them.
 - `org.unlink`, `org.linkStatus` and `guest.key` take no params, and now refuse any as

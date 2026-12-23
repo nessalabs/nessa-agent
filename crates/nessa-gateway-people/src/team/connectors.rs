@@ -216,16 +216,14 @@ impl Handle<ConnectorAuthorize> for TeamArea {
         let organization = caller.organization();
         let answer = sign_ins.authorize(organization, &connector, &request, ticket, &by);
         let answer = answer.await.map_err(|refusal| {
-            Refused::Because(match refusal {
+            Refused::Unknown(match refusal {
                 TeamAuthorizeRefusal::DiscoveryFailed => Code::ConnectorDiscoveryFailed,
                 TeamAuthorizeRefusal::RegistrationUnsupported => {
                     Code::ConnectorRegistrationUnsupported
                 }
                 TeamAuthorizeRefusal::Capacity => Code::ConnectorCapacity,
                 TeamAuthorizeRefusal::Removed => Code::ConnectorNotFound,
-                TeamAuthorizeRefusal::StoreUnavailable => {
-                    return Refused::Unknown(Code::ConnectorStoreUnavailable)
-                }
+                TeamAuthorizeRefusal::StoreUnavailable => Code::ConnectorStoreUnavailable,
             })
         })?;
         Ok(authorized(answer))

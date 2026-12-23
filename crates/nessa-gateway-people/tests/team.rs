@@ -57,14 +57,17 @@ impl Clock for At {
     }
 }
 
-struct Admission(Option<Arc<()>>);
+struct Admission(Option<Arc<Steps>>);
 
 impl AccessAdmission for Admission {
     fn hold<'a>(&'a self, credential: &'a CredentialId) -> PortFuture<'a, AccessHold> {
         Box::pin(async move {
-            let kept = self.0.clone().ok_or(AccessError::CredentialRevoked)?;
+            let steps = self.0.as_ref().ok_or(AccessError::CredentialRevoked)?;
             let ada = SignedIn::now("ada", "acme", MembershipRole::Admin);
-            Ok(AccessHold::held(ada.read(credential).await?, kept))
+            Ok(AccessHold::held(
+                ada.read(credential).await?,
+                steps.hold.clone(),
+            ))
         })
     }
 }
@@ -95,11 +98,27 @@ enum Asked {
     },
 }
 
+#[derive(Default)]
+struct Steps {
+    hold: Arc<()>,
+    taken: Mutex<Vec<(&'static str, bool)>>,
+}
+
+impl Steps {
+    fn take(&self, step: &'static str) {
+        let held = Arc::strong_count(&self.hold) > 1;
+        self.taken.lock().unwrap().push((step, held));
+    }
+
+    fn taken(&self) -> Vec<(&'static str, bool)> {
+        self.taken.lock().unwrap().clone()
+    }
+}
+
 struct Registry {
     fails: Option<TeamRegistryError>,
     made: Option<TeamConnector>,
-    fence: Arc<()>,
-    held: Mutex<Vec<bool>>,
+    steps: Arc<Steps>,
     asked: Mutex<Vec<Asked>>,
 }
 
@@ -107,8 +126,7 @@ impl Registry {
     fn told<T>(&self, who: RegistryCaller<'_>, answer: T) -> Result<T, TeamRegistryError> {
         assert_eq!(who.role, MembershipRole::Admin);
         assert_eq!(who.caller.principal_id.as_str(), "ada");
-        let held = Arc::strong_count(&self.fence) > 2;
-        self.held.lock().unwrap().push(held);
+        self.steps.take("registry");
         self.fails.map_or(Ok(answer), Err)
     }
 }
@@ -274,6 +292,7 @@ impl TeamRegistry for Registry {
 }
 
 struct SignIns {
+    steps: Arc<Steps>,
     authorize: Result<TeamAuthorize, TeamAuthorizeRefusal>,
     revoke: Result<TeamRevoke, RecordFailure>,
     remove_fails: AtomicU32,
@@ -284,6 +303,7 @@ struct SignIns {
 impl Default for SignIns {
     fn default() -> Self {
         Self {
+            steps: Arc::default(),
             authorize: Ok(TeamAuthorize::Ready { generation: 4 }),
             revoke: Ok(TeamRevoke::Removed),
             remove_fails: AtomicU32::new(0),
@@ -296,6 +316,7 @@ impl Default for SignIns {
 #[async_trait]
 impl ConnectorSignIns for SignIns {
     fn ticket(&self) -> RetireTicket {
+        self.steps.take("ticket");
         ConsentAttempts::new().ticket()
     }
 
@@ -314,6 +335,7 @@ impl ConnectorSignIns for SignIns {
         _: RetireTicket,
         initiator: &str,
     ) -> Result<TeamAuthorize, TeamAuthorizeRefusal> {
+        self.steps.take("authorize");
         assert_eq!(organization.as_str(), "acme");
         assert_eq!(connector.id.as_str(), CONNECTOR);
         let mut asked = self.asked.lock().unwrap();
@@ -328,6 +350,7 @@ impl ConnectorSignIns for SignIns {
         initiator: &str,
         request: &str,
     ) -> Result<TeamRevoke, RecordFailure> {
+        self.steps.take("revoke");
         let mut asked = self.asked.lock().unwrap();
         asked.push(format!("{initiator} asks {request}"));
         self.revoke
@@ -339,6 +362,7 @@ impl ConnectorSignIns for SignIns {
         _: &ConnectorId,
         initiator: &str,
     ) -> Result<TeamRevoke, RecordFailure> {
+        self.steps.take("remove");
         assert_eq!(initiator, "principal:ada");
         let tried = self.removes.fetch_add(1, Ordering::SeqCst);
         if tried < self.remove_fails.load(Ordering::SeqCst) {
@@ -396,21 +420,21 @@ struct World {
 fn world_of(
     fails: Option<TeamRegistryError>,
     made: Option<TeamConnector>,
-    sign_ins: SignIns,
+    mut sign_ins: SignIns,
     github: Github,
 ) -> World {
-    let fence = Arc::new(());
+    let steps = Arc::new(Steps::default());
+    sign_ins.steps = steps.clone();
     let registry = Arc::new(Registry {
         fails,
         made,
-        fence: fence.clone(),
-        held: Mutex::default(),
+        steps: steps.clone(),
         asked: Mutex::default(),
     });
     let area = TeamArea {
         registry: Some(registry.clone()),
         access: Arc::new(SignedIn::now("ada", "acme", MembershipRole::Admin)),
-        admission: Some(Arc::new(Admission(Some(fence)))),
+        admission: Some(Arc::new(Admission(Some(steps)))),
         models: Arc::new(Offered(Some(true))),
         sign_ins: Some(Arc::new(sign_ins)),
         github: Some(Arc::new(github)),
@@ -559,7 +583,7 @@ async fn a_new_profile_keeps_its_id_when_the_request_comes_again() {
     assert_eq!(*allowed_now, Ok(()));
     assert_eq!(saved.approval_mode, ConversationApprovalMode::Ask);
     assert_ne!(saved.id, profile_id_from_entropy([0; 10]));
-    assert!(registry.held.lock().unwrap().iter().all(|held| *held));
+    assert_eq!(registry.steps.taken(), [("registry", true); 3]);
 }
 
 #[tokio::test]
@@ -616,7 +640,7 @@ async fn a_profile_that_is_not_well_formed_is_refused_before_anything_is_asked()
         say::<ProfileSave>(&area, opencode).await,
         nothing("profile_agent_unsupported")
     );
-    assert!(registry.held.lock().unwrap().is_empty());
+    assert!(registry.steps.taken().is_empty());
 }
 
 #[tokio::test]
@@ -645,7 +669,7 @@ async fn a_profile_goes_or_gets_and_loses_a_connector() {
         allowed_now: Ok(()),
     });
     assert_eq!(*registry.asked.lock().unwrap(), expected);
-    assert_eq!(*registry.held.lock().unwrap(), [true; 3]);
+    assert_eq!(registry.steps.taken(), [("registry", true); 3]);
 }
 
 #[tokio::test]
@@ -768,7 +792,7 @@ async fn a_connector_is_made_for_a_service_or_an_installation_github_knows() {
         };
         assert_eq!(made["connectorId"], connector.id.as_str());
         assert_eq!(connector.kind, kind);
-        assert_eq!(registry.held.lock().unwrap().last(), Some(&true));
+        assert_eq!(registry.steps.taken().last(), Some(&("registry", true)));
     }
 }
 
@@ -945,24 +969,50 @@ async fn signing_a_connector_in_says_what_is_left_to_do() {
             *sign_ins.asked.lock().unwrap(),
             ["principal:ada asks principal:ada\u{1f}r1"]
         );
-        assert_eq!(*registry.held.lock().unwrap(), [true]);
+        assert_eq!(registry.steps.taken(), [("registry", true)]);
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_membership_is_held_through_a_save_and_never_while_a_service_is_asked() {
+    let World { area, registry } = world();
+    say::<ConnectorAuthorize>(&area, one_connector())
+        .await
+        .unwrap();
+    say::<ConnectorRevoke>(&area, one_connector())
+        .await
+        .unwrap();
+    say::<ConnectorRemove>(&area, one_connector())
+        .await
+        .unwrap();
+    assert_eq!(
+        registry.steps.taken(),
+        [
+            ("ticket", false),
+            ("registry", true),
+            ("authorize", false),
+            ("registry", true),
+            ("revoke", true),
+            ("registry", true),
+            ("remove", false),
+        ]
+    );
+}
+
 #[tokio::test]
-async fn a_sign_in_that_could_not_be_kept_may_have_changed_something() {
+async fn a_sign_in_that_broke_off_may_have_reached_the_service() {
     use TeamAuthorizeRefusal as Refusal;
     for (refusal, said) in [
         (
             Refusal::DiscoveryFailed,
-            nothing("connector_discovery_failed"),
+            unknown("connector_discovery_failed"),
         ),
         (
             Refusal::RegistrationUnsupported,
-            nothing("connector_registration_unsupported"),
+            unknown("connector_registration_unsupported"),
         ),
-        (Refusal::Capacity, nothing("connector_capacity")),
-        (Refusal::Removed, nothing("connector_not_found")),
+        (Refusal::Capacity, unknown("connector_capacity")),
+        (Refusal::Removed, unknown("connector_not_found")),
         (
             Refusal::StoreUnavailable,
             unknown("connector_store_unavailable"),
@@ -1084,7 +1134,7 @@ async fn a_gateway_that_lacks_a_part_answers_unavailable() {
             say::<ConnectorRemove>(&area, one_connector()).await,
             connector
         );
-        assert!(registry.held.lock().unwrap().is_empty());
+        assert!(registry.steps.taken().is_empty());
     }
     let mut area = world().area;
     area.access = Arc::new(SignedIn::now("grace", "acme", MembershipRole::Admin));

@@ -1373,6 +1373,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "github_app_unavailable",
       "github_installation_unknown",
     ],
+    answeredWithin: { ms: 70000 },
   },
   "connector.remove": {
     changes: true,
@@ -1384,6 +1385,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "connector_store_unavailable",
       "connector_forbidden",
     ],
+    answeredWithin: { ms: 70000 },
   },
   "conversation.setProfile": { changes: true, repeat: "once", requestId: true },
   "connector.authorize": {
@@ -1398,12 +1400,14 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "connector_store_unavailable",
       "connector_forbidden",
     ],
+    answeredWithin: { ms: 120000 },
   },
   "connector.revoke": {
     changes: true,
     repeat: "once",
     requestId: true,
     errors: ["connector_not_found", "connector_store_unavailable", "connector_forbidden"],
+    answeredWithin: { ms: 70000 },
   },
   "githubApp.read": {
     changes: false,

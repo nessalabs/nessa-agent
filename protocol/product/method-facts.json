@@ -1377,6 +1377,7 @@
       "changes": true,
       "repeat": "safe",
       "guard": "revision",
+      "answeredWithin": 70,
       "errors": [
         "connector_not_found",
         "connector_owner_not_found",
@@ -1393,6 +1394,7 @@
       "changes": true,
       "repeat": "safe",
       "guard": "revision",
+      "answeredWithin": 70,
       "errors": [
         "connector_not_found",
         "connector_in_use",
@@ -1404,6 +1406,7 @@
     "connector.authorize": {
       "changes": true,
       "repeat": "once",
+      "answeredWithin": 120,
       "errors": [
         "connector_not_found",
         "connector_registration_unsupported",
@@ -1416,6 +1419,7 @@
     "connector.revoke": {
       "changes": true,
       "repeat": "once",
+      "answeredWithin": 70,
       "errors": [
         "connector_not_found",
         "connector_store_unavailable",

@@ -20018,6 +20018,10 @@ impl ProductMethod {
             }
             ProductMethod::EnterpriseJoin => TimeLimit::Always(Duration::from_millis(120000)),
             ProductMethod::EnterpriseRepin => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::ConnectorCreate => TimeLimit::Always(Duration::from_millis(70000)),
+            ProductMethod::ConnectorRemove => TimeLimit::Always(Duration::from_millis(70000)),
+            ProductMethod::ConnectorAuthorize => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::ConnectorRevoke => TimeLimit::Always(Duration::from_millis(70000)),
             ProductMethod::PagePublish => TimeLimit::Always(Duration::from_millis(120000)),
             ProductMethod::PageSetAccess => TimeLimit::Always(Duration::from_millis(120000)),
             ProductMethod::PagePublishDraft => TimeLimit::Always(Duration::from_millis(120000)),

@@ -6358,7 +6358,7 @@ impl Method for ConnectorCreate {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
     type Params = dto::ConnectorCreateParams;
     type Answer = dto::ConnectorChangeResult;
     type Error = ConnectorCreateError;
@@ -6369,7 +6369,7 @@ impl Method for ConnectorRemove {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
     type Params = dto::ConnectorRefParams;
     type Answer = dto::ConnectorChangeResult;
     type Error = ConnectorRemoveError;
@@ -6391,7 +6391,7 @@ impl Method for ConnectorAuthorize {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = dto::ConnectorRefParams;
     type Answer = dto::ConnectorAuthorizeResult;
     type Error = ConnectorAuthorizeError;
@@ -6402,7 +6402,7 @@ impl Method for ConnectorRevoke {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
     type Params = dto::ConnectorRefParams;
     type Answer = dto::ConnectorChangeResult;
     type Error = ConnectorRevokeError;
