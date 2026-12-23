@@ -148,17 +148,17 @@ impl UpkeepHarness for Fake {
 }
 
 #[tokio::test]
-async fn the_stand_in_keeps_the_upkeep_contract() {
+async fn spec_sessarea_004_contract_on_the_stand_in() {
     upkeep_contract(&Fake::default()).await;
 }
 
 #[tokio::test]
-async fn the_conversation_service_keeps_the_upkeep_contract() {
+async fn spec_sessarea_004_contract_on_the_service() {
     upkeep_contract(&Real::new()).await;
 }
 
 #[tokio::test]
-async fn a_write_that_did_not_answer_is_never_called_undone() {
+async fn spec_sessarea_003_write_fails_or_breaks() {
     let real = Real::new();
     let owner = person("person", "lost");
     let chat = real.put(&owner, true);
@@ -187,7 +187,7 @@ async fn a_write_that_did_not_answer_is_never_called_undone() {
 }
 
 #[tokio::test]
-async fn a_delete_left_unfinished_is_never_called_undone() {
+async fn spec_sessarea_003_deletion_unfinished() {
     let real = Real::new();
     let owner = person("person", "unfinished");
     let chat = real.put(&owner, true);
@@ -206,5 +206,35 @@ async fn a_delete_left_unfinished_is_never_called_undone() {
         .unwrap_err();
 
     assert_eq!(failed.applied, Applied::Unknown);
+    assert_eq!(real.listed(&owner, &chat).await, None);
+}
+
+#[tokio::test]
+async fn spec_sessarea_003_deletion_write_fails() {
+    let real = Real::new();
+    let owner = person("person", "unanswered");
+    let chat = real.put(&owner, true);
+    real.repository
+        .tombstone_answer_lost
+        .store(true, Ordering::SeqCst);
+
+    let failed = real
+        .upkeep
+        .delete(
+            Opened {
+                chat: chat.clone(),
+                acting: owner.clone(),
+            },
+            ChatArtifacts::Keep,
+        )
+        .await;
+
+    assert_eq!(
+        failed,
+        Err(Failed {
+            code: ConversationErrorCode::ConversationStorageUnavailable,
+            applied: Applied::Unknown,
+        })
+    );
     assert_eq!(real.listed(&owner, &chat).await, None);
 }

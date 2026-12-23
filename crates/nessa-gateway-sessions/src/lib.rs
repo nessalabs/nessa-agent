@@ -9,5 +9,5 @@ pub mod stand_ins;
 mod upkeep;
 
 pub use conversation_service::ServiceUpkeep;
-pub use door::{ChatDoor, Opened, Purpose, Shut};
+pub use door::{ChatDoor, Opened, Shut};
 pub use upkeep::{ChatUpkeep, Failed, UpkeepArea};

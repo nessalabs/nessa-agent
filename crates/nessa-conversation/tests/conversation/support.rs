@@ -253,6 +253,7 @@ pub struct MemoryRepository {
     pub refuse_mode_commit_once: AtomicBool,
     /// Refuse to write a tombstone that says the deletion finished.
     pub refuse_finishing: AtomicBool,
+    pub tombstone_answer_lost: AtomicBool,
     /// Refuse to write a tombstone that settles the provider session.
     pub refuse_settling: AtomicBool,
     /// Refuse to keep what a deletion read of its history.
@@ -1150,6 +1151,11 @@ impl ConversationRepository for MemoryRepository {
                         }
                     })
             }
+        };
+        let result = if self.tombstone_answer_lost.load(Ordering::SeqCst) {
+            Err(ConversationError::Metadata)
+        } else {
+            result
         };
         Box::pin(async move { result })
     }
@@ -2521,7 +2527,6 @@ pub fn fixture_in(
     )
 }
 
-/// [`fixture`], with the summaries its list is read from.
 pub fn fixture_with_summaries(
     limits: ConversationLimits,
 ) -> (

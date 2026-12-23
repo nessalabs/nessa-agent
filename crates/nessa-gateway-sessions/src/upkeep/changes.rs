@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
+use nessa_conversation::application::AccessAction;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::{Applied, SharedRefusal};
 use nessa_protocol::conversation::domain::ConversationTitle;
@@ -13,7 +14,7 @@ use nessa_protocol::product::methods::{
 };
 
 use super::{Failed, UpkeepArea};
-use crate::door::{open, Purpose};
+use crate::door::open;
 
 type Changed = Result<ConversationMutationResult, Refused<UnlistedCode>>;
 
@@ -46,7 +47,7 @@ impl UpkeepArea {
             caller,
             &params.conversation_id,
             &params.request_id,
-            Purpose::Change,
+            AccessAction::Act,
         )
         .await?;
         answer(params.request_id, self.upkeep.archive(chat, archived).await)
@@ -61,7 +62,7 @@ impl Handle<ConversationRename> for UpkeepArea {
             caller,
             &params.conversation_id,
             &params.request_id,
-            Purpose::Change,
+            AccessAction::Act,
         )
         .await?;
         let title = ConversationTitle::new(&params.title)
@@ -92,7 +93,7 @@ impl Handle<ConversationDelete> for UpkeepArea {
             caller,
             &params.conversation_id,
             &params.request_id,
-            Purpose::Erase,
+            AccessAction::Erase,
         )
         .await?;
         let artifacts = if params.delete_artifacts.unwrap_or(false) {

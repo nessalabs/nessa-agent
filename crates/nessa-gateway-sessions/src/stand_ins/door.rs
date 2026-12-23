@@ -1,23 +1,25 @@
 use std::sync::{Mutex, PoisonError};
 
 use async_trait::async_trait;
-use nessa_conversation::application::ConversationCaller;
+use nessa_auth::domain::PrincipalId;
+use nessa_conversation::application::{AccessAction, ConversationCaller};
 use nessa_gateway_frame::Caller;
 use nessa_protocol::conversation::domain::ConversationId;
 
-use crate::door::{ChatDoor, Opened, Purpose, Shut};
+use crate::door::{ChatDoor, Opened, Shut};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asked {
     pub principal: String,
     pub chat: ConversationId,
     pub request_id: String,
-    pub purpose: Purpose,
+    pub action: AccessAction,
 }
 
 #[derive(Debug, Default)]
 pub struct StandInDoor {
-    pub shuts: Option<Shut>,
+    shuts: Option<Shut>,
+    opens_as: Option<PrincipalId>,
     asked: Mutex<Vec<Asked>>,
 }
 
@@ -25,7 +27,14 @@ impl StandInDoor {
     pub fn shut(why: Shut) -> Self {
         Self {
             shuts: Some(why),
-            asked: Mutex::default(),
+            ..Self::default()
+        }
+    }
+
+    pub fn opening_as(person: PrincipalId) -> Self {
+        Self {
+            opens_as: Some(person),
+            ..Self::default()
         }
     }
 
@@ -44,7 +53,7 @@ impl ChatDoor for StandInDoor {
         caller: &Caller,
         chat: ConversationId,
         request_id: String,
-        purpose: Purpose,
+        action: AccessAction,
     ) -> Result<Opened, Shut> {
         self.asked
             .lock()
@@ -53,7 +62,7 @@ impl ChatDoor for StandInDoor {
                 principal: caller.principal().as_str().to_owned(),
                 chat: chat.clone(),
                 request_id: request_id.clone(),
-                purpose,
+                action,
             });
         if let Some(why) = self.shuts {
             return Err(why);
@@ -62,7 +71,7 @@ impl ChatDoor for StandInDoor {
             chat,
             acting: ConversationCaller {
                 organization_id: caller.organization().clone(),
-                principal_id: caller.principal().clone(),
+                principal_id: self.opens_as.as_ref().unwrap_or(caller.principal()).clone(),
                 surface_id: caller.credential().as_str().to_owned(),
                 action_id: request_id,
                 person: None,

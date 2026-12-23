@@ -2,11 +2,11 @@ use std::sync::Arc;
 
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_conversation::application::ConversationCaller;
+use nessa_conversation::application::{AccessAction, ConversationCaller};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_gateway_sessions::stand_ins::{Asked, Chat, Fault, KeptUpkeep, StandInDoor};
-use nessa_gateway_sessions::{Purpose, Shut, UpkeepArea};
+use nessa_gateway_sessions::{Shut, UpkeepArea};
 use nessa_product_values::SharedRefusal;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
@@ -118,7 +118,7 @@ fn code(code: ConversationErrorCode) -> UnlistedCode {
 }
 
 #[tokio::test]
-async fn each_change_reaches_the_chat_and_answers_its_request() {
+async fn spec_sessarea_005_said_yes() {
     for (method, applied) in [
         (Method::Rename, true),
         (Method::Archive, true),
@@ -158,7 +158,7 @@ async fn unarchive_brings_an_archived_chat_back() {
 }
 
 #[tokio::test]
-async fn a_delete_keeps_the_files_unless_told_otherwise() {
+async fn spec_sessarea_005_not_said_or_said_no() {
     for asked in [None, Some(false)] {
         let setup = setup(StandInDoor::default());
         let params = ConversationDeleteParams {
@@ -175,7 +175,7 @@ async fn a_delete_keeps_the_files_unless_told_otherwise() {
 }
 
 #[tokio::test]
-async fn the_door_is_asked_once_about_the_person_connected() {
+async fn spec_sessarea_001_asked_once() {
     for method in ALL {
         let setup = setup(StandInDoor::default());
         call(&setup.area, method, "person", CHAT).await.unwrap();
@@ -185,10 +185,10 @@ async fn the_door_is_asked_once_about_the_person_connected() {
                 principal: "person".to_owned(),
                 chat: chat(),
                 request_id: "request".to_owned(),
-                purpose: if method == Method::Delete {
-                    Purpose::Erase
+                action: if method == Method::Delete {
+                    AccessAction::Erase
                 } else {
-                    Purpose::Change
+                    AccessAction::Act
                 },
             }]
         );
@@ -196,7 +196,7 @@ async fn the_door_is_asked_once_about_the_person_connected() {
 }
 
 #[tokio::test]
-async fn a_shut_door_is_told_as_it_is_and_nothing_is_tried() {
+async fn spec_sessarea_001_shut() {
     let because = ConversationErrorCode::CapabilitiesRefused;
     for (shut, told) in [
         (Shut::NotAllowed, Refused::Shared(SharedRefusal::NotAllowed)),
@@ -223,7 +223,7 @@ async fn a_shut_door_is_told_as_it_is_and_nothing_is_tried() {
 }
 
 #[tokio::test]
-async fn an_id_that_is_none_is_refused_before_the_door() {
+async fn spec_sessarea_002_bad_id() {
     for method in ALL {
         let setup = setup(StandInDoor::default());
         let refused = call(&setup.area, method, "person", "not-an-id")
@@ -237,7 +237,7 @@ async fn an_id_that_is_none_is_refused_before_the_door() {
 }
 
 #[tokio::test]
-async fn a_title_that_is_none_is_told_only_to_someone_let_in() {
+async fn spec_sessarea_002_bad_title() {
     let params = || ConversationRenameParams {
         conversation_id: CHAT.to_owned(),
         request_id: "request".to_owned(),
@@ -282,7 +282,7 @@ async fn a_chat_of_someone_else_is_not_found_and_stays_as_it_was() {
 }
 
 #[tokio::test]
-async fn a_lost_answer_is_told_as_unknown_whether_or_not_it_happened() {
+async fn spec_sessarea_003_lost_answer() {
     for method in [Method::Rename, Method::Archive, Method::Delete] {
         for (fault, happened) in [(Fault::Breaks, false), (Fault::LosesTheAnswer, true)] {
             let setup = setup(StandInDoor::default());
@@ -312,5 +312,17 @@ fn the_area_answers_its_four_methods() {
         "conversation.delete",
     ] {
         assert!(routes.answers(method), "{method}");
+    }
+}
+
+#[tokio::test]
+async fn spec_sessarea_001_works_as_the_person_the_door_names() {
+    for method in ALL {
+        let setup = setup(StandInDoor::opening_as(PrincipalId::new("person").unwrap()));
+        call(&setup.area, method, "guest", CHAT).await.unwrap();
+        assert_eq!(setup.door.asked()[0].principal, "guest", "{method:?}");
+        if let Some((by, _)) = setup.upkeep.chat(&chat()).unwrap().deleted {
+            assert_eq!(by.principal_id.as_str(), "person");
+        }
     }
 }

@@ -1,16 +1,10 @@
 use async_trait::async_trait;
-use nessa_conversation::application::ConversationCaller;
+use nessa_conversation::application::{AccessAction, ConversationCaller};
 use nessa_gateway_frame::{Caller, Refused};
 use nessa_product_values::SharedRefusal;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::methods::UnlistedCode;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Purpose {
-    Change,
-    Erase,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Opened {
@@ -33,7 +27,7 @@ pub trait ChatDoor: Send + Sync {
         caller: &Caller,
         chat: ConversationId,
         request_id: String,
-        purpose: Purpose,
+        action: AccessAction,
     ) -> Result<Opened, Shut>;
 }
 
@@ -53,11 +47,11 @@ pub(crate) async fn open(
     caller: &Caller,
     chat: &str,
     request_id: &str,
-    purpose: Purpose,
+    action: AccessAction,
 ) -> Result<Opened, Refused<UnlistedCode>> {
     let chat =
         ConversationId::new(chat).map_err(|_| Refused::Shared(SharedRefusal::InvalidRequest))?;
     Ok(door
-        .open(caller, chat, request_id.to_owned(), purpose)
+        .open(caller, chat, request_id.to_owned(), action)
         .await?)
 }

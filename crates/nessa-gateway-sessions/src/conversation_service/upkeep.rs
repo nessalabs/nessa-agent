@@ -31,9 +31,7 @@ fn summary_unchanged(error: ConversationError) -> Failed {
 fn not_deleted(error: ConversationError) -> Failed {
     let before = matches!(
         error,
-        ConversationError::InvalidInput
-            | ConversationError::NotFound
-            | ConversationError::IdempotencyConflict
+        ConversationError::NotFound | ConversationError::IdempotencyConflict
     );
     failed(&error, before)
 }
@@ -55,6 +53,7 @@ impl ChatUpkeep for ServiceUpkeep {
     }
 
     async fn delete(&self, chat: Opened, artifacts: ChatArtifacts) -> Result<bool, Failed> {
+        chat.acting.actor().map_err(|error| failed(&error, true))?;
         self.0
             .delete_with(chat.chat, chat.acting, artifacts)
             .await

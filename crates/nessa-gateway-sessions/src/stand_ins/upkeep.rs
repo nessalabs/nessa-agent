@@ -68,6 +68,13 @@ fn held<T>(kept: &Mutex<T>) -> MutexGuard<'_, T> {
     kept.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+fn same_request(one: &ConversationCaller, other: &ConversationCaller) -> bool {
+    one.organization_id == other.organization_id
+        && one.principal_id == other.principal_id
+        && one.surface_id == other.surface_id
+        && one.action_id == other.action_id
+}
+
 fn known(caller: &ConversationCaller) -> Result<(), Failed> {
     caller
         .actor()
@@ -149,7 +156,7 @@ impl ChatUpkeep for KeptUpkeep {
                 chat.deleted = Some((opened.acting.clone(), artifacts));
                 Ok(true)
             }
-            Some((by, _)) if *by != opened.acting => Ok(false),
+            Some((by, _)) if !same_request(by, &opened.acting) => Ok(false),
             Some((_, chose)) if *chose != artifacts => {
                 Err(nothing(ConversationErrorCode::IdempotencyConflict))
             }
