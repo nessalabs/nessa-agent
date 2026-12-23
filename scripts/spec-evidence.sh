@@ -34,9 +34,30 @@ ensure_kani() {
   fi
 }
 
+names_a_rule() {
+  grep -rqE --include='*.rs' 'fn proof_[a-z][a-z0-9]*_[0-9]+' "crates/$1"
+}
+
+prove_crate() {
+  local crate="$1" receipt="$out/kani-$1.json"
+  if ! names_a_rule "$crate"; then
+    (cd "crates/$crate" && cargo kani --output-format terse)
+    return
+  fi
+  spec-test receipt kani --root "crates/$crate" ${proof_revision:+--revision "$proof_revision"} -o "$receipt" || return
+  python3 - "$receipt" <<'PYTHON'
+import json, sys
+unproved = [check for check in json.load(open(sys.argv[1]))["checks"] if check["status"] != "passed"]
+for check in unproved:
+    print(f"{check['name']}: {check['status']}: {check['details']}")
+sys.exit(1 if unproved else 0)
+PYTHON
+}
+
 prove_crates() {
-  printf '%s\n' "${proved[@]}" |
-    xargs -P 2 -I '{}' spec-test receipt kani --root 'crates/{}' ${stamp[@]+"${stamp[@]}"} -o "$out/kani-{}.json"
+  export out proof_revision="${stamp[1]:-}"
+  export -f names_a_rule prove_crate
+  printf '%s\n' "${proved[@]}" | xargs -P 2 -I '{}' bash -c 'prove_crate "$1"' prove '{}'
 }
 
 ensure_spec_test() {
@@ -94,14 +115,12 @@ fi
 if [ "$SKIP_KANI" != "1" ] && [ "${#proved[@]}" -gt 0 ]; then
   ensure_kani
   prove_crates
-  for crate in "${proved[@]}"; do evidence+=(--evidence "$out/kani-$crate.json"); done
-else
-  for receipt in "$out"/kani-*.json; do
-    if [ -f "$receipt" ]; then
-      evidence+=(--evidence "$receipt")
-    fi
-  done
 fi
+for receipt in "$out"/kani-*.json; do
+  if [ -f "$receipt" ]; then
+    evidence+=(--evidence "$receipt")
+  fi
+done
 
 spec-test receipt model "$probes" ${stamp[@]+"${stamp[@]}"} -o "$out/model.json"
 evidence+=(--evidence "$out/model.json")
