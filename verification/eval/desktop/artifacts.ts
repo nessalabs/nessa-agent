@@ -97,6 +97,33 @@ export async function readText(
   return Buffer.from(await bytes.arrayBuffer()).toString("utf8")
 }
 
+export async function openArtifactWithoutLiveText(
+  page: Page,
+  conversationId: string,
+  name: string,
+  abort: AbortSignal,
+): Promise<void> {
+  let refused = 0
+  await page.routeWebSocket(/\/session(?:\?|$)/, (socket) => {
+    const server = socket.connectToServer()
+    socket.onMessage((raw) => {
+      const { id, method } = JSON.parse(String(raw))
+      if (method !== "doc.join") return server.send(raw)
+      refused += 1
+      const error = { code: "unknown_method", message: "unknown_method" }
+      socket.send(JSON.stringify({ type: "res", id, ok: false, error }))
+    })
+  })
+  await page.reload()
+  await openArtifactInWindow(page, conversationId, name, abort)
+  await waitFor(
+    () => refused,
+    (count) => count > 0,
+    abort,
+    "the window to be refused the live text",
+  )
+}
+
 export async function openArtifactInWindow(
   page: Page,
   conversationId: string,

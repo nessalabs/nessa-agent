@@ -1,6 +1,7 @@
 //! Authenticated wire commands translate into the server-owned conversation service.
 //! The socket has already checked current access and the conversation action grant.
 use super::{
+    owners::{within_frame, FRAME_ROOM},
     read_access::CatalogueReader,
     socket::{failure, failure_with_details, success},
     state::ProductRouteState,
@@ -2356,7 +2357,7 @@ async fn artifact_answer(
             ))
         }
         _ => {
-            let (conversation, artifact) = read_ask(&frame.method, frame.params)?;
+            let (conversation, artifact, after) = read_ask(&frame.method, frame.params)?;
             let conversation = conversation.ok_or(ConversationError::InvalidInput)?;
             let (id, reader) = match admitted(state, session, &conversation, false).await? {
                 Ok(admitted) => admitted,
@@ -2369,7 +2370,7 @@ async fn artifact_answer(
                 service,
                 (&frame.id, &frame.method),
                 &reach,
-                artifact,
+                (artifact, after),
             )
             .await
         }
@@ -2379,16 +2380,21 @@ async fn artifact_answer(
 pub(super) fn read_ask(
     method: &str,
     params: Value,
-) -> Result<(Option<String>, ArtifactId), ConversationError> {
+) -> Result<(Option<String>, ArtifactId, u64), ConversationError> {
     let invalid = |_| ConversationError::InvalidInput;
-    let (conversation, artifact) = if method == ProductMethod::ArtifactGet.as_str() {
+    let (conversation, artifact, after) = if method == ProductMethod::ArtifactGet.as_str() {
         let params: ArtifactGetParams = serde_json::from_value(params).map_err(invalid)?;
-        (params.conversation_id, params.artifact_id)
+        (params.conversation_id, params.artifact_id, 0)
     } else {
         let params: ArtifactVersionsParams = serde_json::from_value(params).map_err(invalid)?;
-        (params.conversation_id, params.artifact_id)
+        (
+            params.conversation_id,
+            params.artifact_id,
+            params.after.unwrap_or(0),
+        )
     };
-    Ok((conversation, super::artifact_comments::artifact(&artifact)?))
+    let artifact = super::artifact_comments::artifact(&artifact)?;
+    Ok((conversation, artifact, after))
 }
 
 pub(super) async fn artifact_read(
@@ -2397,7 +2403,7 @@ pub(super) async fn artifact_read(
     service: &ConversationService,
     (frame_id, method): (&str, &str),
     reach: &ArtifactReach,
-    artifact: ArtifactId,
+    (artifact, after): (ArtifactId, u64),
 ) -> Result<OutgoingMessage, ConversationError> {
     let listing = service
         .artifact_versions(reach, &caller(session, frame_id.to_owned()), &artifact)
@@ -2405,6 +2411,7 @@ pub(super) async fn artifact_read(
     let mut versions = listing
         .versions
         .iter()
+        .filter(|version| u64::from(version.number) > after)
         .map(|version| wire_artifact(&listing.artifact, version))
         .collect::<Result<Vec<_>, _>>()?;
     let names = person_names(state, session, artifact_people(&versions)).await;
@@ -2417,11 +2424,13 @@ pub(super) async fn artifact_read(
             .ok_or(ConversationError::ArtifactNotFound)?;
         return Ok(success(frame_id, &ArtifactGetResult { artifact, change }));
     }
+    let (versions, complete) = within_frame(versions, usize::MAX, FRAME_ROOM);
     Ok(success(
         frame_id,
         &ArtifactVersionsResult {
             artifact_id: artifact.to_string(),
             versions,
+            more: !complete,
             change,
         },
     ))

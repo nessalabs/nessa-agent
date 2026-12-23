@@ -1408,19 +1408,23 @@ export interface ArtifactOpenedResult {
   /** True when the mark was written; false when it would not move the caller's mark forward by artifact.opened_mark_forward, or the artifact is not listed (yet, or any more). */
   marked: boolean
 }
-/** List every version of one artifact. */
+/** List the versions of one artifact, a page at a time. */
 export interface ArtifactVersionsParams {
   /** The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out. */
   conversationId?: string
   /** The artifact. */
   artifactId: ArtifactId
+  /** Start after this version: the last one of the page before. Absent, start at the first. */
+  after?: ArtifactVersion
 }
-/** Every version of the artifact, oldest first. */
+/** One page of the versions of the artifact, oldest first. */
 export interface ArtifactVersionsResult {
   /** The artifact. */
   artifactId: ArtifactId
-  /** Its versions, oldest first; versions are dense (1, 2, 3...). */
+  /** This page's versions, oldest first; versions are dense (1, 2, 3...). Empty only when after names the newest. */
   versions: ConversationArtifact[]
+  /** Whether later versions remain: ask again with after set to the last version here. A page has the name and title of its own moment, so after a rename only the last page's are current. */
+  more: boolean
   /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
   change: number
 }

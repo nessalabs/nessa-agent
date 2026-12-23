@@ -242,9 +242,10 @@ async fn without_chat(
     };
     let (target, ask): (CommentTarget, CommentAsk) = match ProductMethod::parse(&method) {
         Some(ProductMethod::ArtifactGet | ProductMethod::ArtifactVersions) => {
-            let (_, artifact) = read_ask(&method, params)?;
+            let (_, artifact, after) = read_ask(&method, params)?;
             let reach = ArtifactReach::Artifact;
-            return artifact_read(state, session, service, (&id, &method), &reach, artifact).await;
+            let ask = (artifact, after);
+            return artifact_read(state, session, service, (&id, &method), &reach, ask).await;
         }
         Some(ProductMethod::ArtifactComments) => {
             let params: ArtifactCommentsParams = read(params)?;

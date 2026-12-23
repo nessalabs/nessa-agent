@@ -59,7 +59,12 @@ stateDiagram-v2
   `artifact.comments`; each answer carries the artifact's change number. The
   versions answer gives the newest version and, from the same read, every
   version an agent made for a comment thread (the thread's "Edited · vN"), so
-  both apply or drop together under the version's change number. The `artifact.changed`
+  both apply or drop together under the version's change number. The gateway
+  answers the versions a page at a time, and the client reads every page. The
+  newest version and the change number are those of the last page. That is safe
+  because a recorded version never changes and new ones only come at the end;
+  the name and title on earlier pages can be older, and the view does not use
+  them. The `artifact.changed`
   stream event says that something changed and is only a reason to read again.
   One change number counts every version, comment, name and place of an
   artifact. Whatever kind the event names, each part whose number is lower is
