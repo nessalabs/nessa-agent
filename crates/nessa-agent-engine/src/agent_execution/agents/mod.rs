@@ -47,6 +47,7 @@ mod closing;
 mod coordination;
 mod error;
 mod error_limits;
+mod faults;
 mod usage_limit;
 #[doc(hidden)]
 pub use error_limits::DiagnosticTreeLimits;
@@ -54,6 +55,7 @@ mod initialization;
 pub(crate) mod lifecycle;
 mod lifetime;
 mod resumption;
+mod saved_turns;
 mod scheduling;
 mod submissions;
 
@@ -69,8 +71,9 @@ pub use error::{
 };
 pub use initialization::AgentInitializationError;
 pub use lifetime::{lifetime_disposition, LifetimeDisposition, OwnedCleanupScope, OwnedLifetime};
-pub(crate) use resumption::{decline_stop_is_owed, validate_saved_resumption};
+pub(crate) use resumption::validate_saved_resumption;
 pub use resumption::{owed_turn_ids, resumed_request, resumed_turn_id, OwedTurn, Resumed};
+pub(crate) use saved_turns::stopped_owed;
 pub use scheduling::{
     AdmissionEvidence, AdmissionEvidenceFailure, QueueAdmission, QueueRemoval, QueueReorder,
     SteeringDelivery, SteeringEvidence,

@@ -1,3 +1,7 @@
+import { constants } from "node:fs"
+import * as fs from "node:fs/promises"
+import * as path from "node:path"
+import process from "node:process"
 import { windowsPrivateFile } from "./windows-private-file.js"
 import {
   NessaCredentialUnavailableError,
@@ -23,19 +27,6 @@ export class LocalFileCredentialSource implements CredentialSource {
       throw new NessaCredentialUnavailableError(
         "Automatic local credentials may only be sent to a loopback gateway",
       )
-    // Computed imports keep Node filesystem modules out of browser bundles.
-    const fsModule = "node:fs/promises",
-      pathModule = "node:path",
-      constantsModule = "node:fs"
-    const fs = (await import(
-      /* @vite-ignore */ fsModule
-    )) as typeof import("node:fs/promises")
-    const path = (await import(
-      /* @vite-ignore */ pathModule
-    )) as typeof import("node:path")
-    const { constants } = (await import(
-      /* @vite-ignore */ constantsModule
-    )) as typeof import("node:fs")
     const segment = (value: string) => /^[A-Za-z0-9_-]+$/.test(value)
     if (
       !segment(context.clientId) ||
