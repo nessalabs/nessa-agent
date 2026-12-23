@@ -37,7 +37,7 @@
 use super::framing::{self, FrameEnd, Frames, MAX_FRAME_BYTES};
 use super::http::{HttpSession, SendOutcome};
 use super::McpError;
-use nessa_agent_engine::clock::{within, Clock, ClockInstant};
+use nessa_agent_ports::clock::{within, Clock, ClockInstant};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,

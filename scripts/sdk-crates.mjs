@@ -1,5 +1,6 @@
 export const SDK_CRATES = Object.freeze([
   "nessa-agent-domain",
+  "nessa-agent-ports",
   "nessa-agent-engine",
   "nessa-session-records",
   "nessa-session-store",

@@ -24,7 +24,7 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_agent_domain::agent_execution::prompts::{
     ArtifactShown, CarriedHistory, ImageReference, MessageSender, NoteAuthor, UserMessage,
 };
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     agents::AgentError,
     providers::{ImageInputRefusal, UserImageError, UserImageSource},
 };
@@ -299,7 +299,7 @@ const ARTIFACT_ENTRY_SYNTAX: &str = r#"{"artifactId":"","version":200,"name":"",
 const ARTIFACT_SHOWN_SYNTAX: &str = r#","name":"","mediaType":"","newestVersion":200"#;
 
 const ARTIFACT_SHOWN_BYTES: u64 = (json_string_bytes(ARTIFACT_SHOWN_SYNTAX) - 2)
-    + 7 * (nessa_agent_engine::agent_execution::sessions::ArtifactName::MAX_BYTES
+    + 7 * (nessa_agent_ports::agent_execution::sessions::ArtifactName::MAX_BYTES
         + nessa_agent_domain::common::value_objects::MediaType::MAX_BYTES) as u64;
 
 const ARTIFACT_PREAMBLE: &str = "The person asks about this artifact of the conversation, as the conversation lists it now. Read it with read_artifact, see its comments with list_artifact_comments, and change a markdown or HTML document with edit_artifact, never by publishing a whole new file over it. commentId means the person asked from that comment thread: pass it to edit_artifact for a change you make for it, and when you are done, reply in the thread with reply_to_artifact_comment, saying in a line or two what you changed or answering the question; your reply in the chat is then one line, since the thread holds the answer. removed means it was deleted and can no longer be read:\n";

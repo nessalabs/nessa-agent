@@ -21,7 +21,7 @@ async-trait = "=0.1.92"
 data-encoding = "2.11"
 event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "6fd3752517f5ddb7492fa897bf0e415ff20cf6b1", default-features = false, features = ["codec", "sqlite"] }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
-nessa-agent-engine = { path = "../nessa-agent-engine" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-local-database = { path = "../nessa-local-database" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-session-records = { path = "../nessa-session-records" }
@@ -37,7 +37,8 @@ uuid = { version = "1", features = ["v4"] }
 # Terminal discovery tests move a stream's retention floor.
 event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "6fd3752517f5ddb7492fa897bf0e415ff20cf6b1", default-features = false, features = ["codec", "sqlite", "retention"] }
 nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
-nessa-agent-engine = { path = "../nessa-agent-engine", features = ["contract-tests", "test-support"] }
+nessa-agent-engine = { path = "../nessa-agent-engine", features = ["test-support"] }
+nessa-agent-ports = { path = "../nessa-agent-ports", features = ["contract-tests", "test-support"] }
 nessa-session-records = { path = "../nessa-session-records", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 nessa-types = { path = "../nessa-types" }

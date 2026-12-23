@@ -7,7 +7,7 @@ use super::super::{
     McpError, McpServerLaunch,
 };
 use nessa_agent_domain::mcp_apps::APP_MIME_TYPE;
-use nessa_agent_engine::agent_execution::mcp_servers::StdioMcpServer;
+use nessa_agent_ports::agent_execution::mcp_servers::StdioMcpServer;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, HashSet},

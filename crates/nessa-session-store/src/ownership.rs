@@ -37,7 +37,7 @@ use nessa_agent_domain::agent_execution::{
     },
     tools::ToolCallId,
 };
-use nessa_agent_engine::agent_execution::subagents::{OwnershipStore, PortFailure};
+use nessa_agent_ports::agent_execution::subagents::{OwnershipStore, PortFailure};
 
 #[cfg(test)]
 #[path = "../../nessa-local-storage/tests/support/physical_operation.rs"]

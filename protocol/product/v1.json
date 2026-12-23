@@ -6168,7 +6168,7 @@
           "description": "Notes left in the conversation (conversation.message), the newest 64 in the order they were left; empty before any was. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response."
         },
         "handoffs": {
-          "x-whole": "crates/nessa-agent-engine/src/agent_execution/sessions/handoffs.rs#MAX_PER_CONVERSATION",
+          "x-whole": "crates/nessa-agent-ports/src/agent_execution/sessions/handoffs.rs#MAX_PER_CONVERSATION",
           "type": "array",
           "items": { "$ref": "#/$defs/ConversationHandoff" },
           "maxItems": 256,

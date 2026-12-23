@@ -3,7 +3,7 @@ use super::tools::corrupt;
 use nessa_agent_domain::agent_execution::{
     executions::ExecutionId, permissions::*, sessions::ExecutionSessionId, tools::ToolCallId,
 };
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     executions::limits::validate_observation_id, permissions::*, sessions::storage::StorageError,
     tools::ToolReviewInput,
 };
@@ -271,7 +271,7 @@ impl Cancellation {
 mod tests {
     use super::*;
     use nessa_agent_domain::agent_execution::tools::ToolCallUpdate;
-    use nessa_agent_engine::agent_execution::executions::ExecutionController;
+    use nessa_agent_ports::agent_execution::executions::ExecutionController;
     use std::time::Duration;
 
     #[test]

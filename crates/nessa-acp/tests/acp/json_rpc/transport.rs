@@ -1,7 +1,7 @@
 //! Framing and exact outbound preflight through the shared JSON-RPC transport.
 use super::*;
 use crate::json_rpc::RpcId;
-use nessa_agent_engine::clock::{Clock, RuntimeClock};
+use nessa_agent_ports::clock::{Clock, RuntimeClock};
 use serde_json::json;
 #[cfg(unix)]
 use std::process::Stdio;

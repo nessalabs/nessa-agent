@@ -1,7 +1,7 @@
 //! Semantic observer acceptance through the public SDK storage port.
 use super::opened;
 use nessa_agent_domain::agent_execution::sessions::{ExecutionSessionId, SessionId};
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedEventCursor, CommittedEventData, CommittedEventReader, EventRead, EventReadError,
     EventReadLimits, EventStart, ProviderContext, SessionChange, SessionSaveUnit, SessionStorage,
     StreamIncarnation,

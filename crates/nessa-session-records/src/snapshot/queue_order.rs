@@ -3,7 +3,7 @@ use super::{permissions::Actor, scheduling::Kind, tools::corrupt};
 use nessa_agent_domain::agent_execution::executions::{
     ExecutionId, QueueMutation, QueueOrderChange, QueueRemovalCause,
 };
-use nessa_agent_engine::agent_execution::sessions::{QueueHistoryRecord, StorageError};
+use nessa_agent_ports::agent_execution::sessions::{QueueHistoryRecord, StorageError};
 use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -14,12 +14,12 @@ use nessa_agent_domain::agent_execution::{
     executions::{ExecutionId, Initiation},
     prompts::{PromptText, UserMessage},
 };
-use nessa_agent_engine::agent_execution::executions::ExecutionEvent;
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::executions::ExecutionEvent;
+use nessa_agent_ports::agent_execution::sessions::{
     InvocationRecord, InvocationSchedulingEvent, QueueHistoryRecord, SessionSnapshot, StorageError,
 };
 #[cfg(any(test, feature = "test-support"))]
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     executions::{ExecutionRequest, SubmissionMode},
     permissions::ActionContext,
     providers::ProviderIdentity,

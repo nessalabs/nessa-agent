@@ -1,11 +1,9 @@
 // A process adapter: it starts and holds subprocesses for a port its caller
 // owns (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
-use nessa_agent_engine::agent_execution::agents::AgentError;
-use nessa_agent_engine::agent_execution::caller_wake::contain_caller_wake;
-use nessa_agent_engine::agent_execution::providers::{
-    CloseOutcome, HarnessControl, HarnessProcess,
-};
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::caller_wake::contain_caller_wake;
+use nessa_agent_ports::agent_execution::providers::{CloseOutcome, HarnessControl, HarnessProcess};
 use nessa_timer::clock::timeout;
 use std::{
     collections::BTreeMap,
@@ -31,7 +29,7 @@ use tokio::{
 use tokio::sync::oneshot;
 
 use super::start_stderr::StartStderr;
-use nessa_agent_engine::clock::{within, Clock, ClockInstant};
+use nessa_agent_ports::clock::{within, Clock, ClockInstant};
 use nessa_types::agents::launch::OpeningLease;
 
 /// For explicitly restricted, non-detaching subprocess profiles only.
@@ -1107,7 +1105,7 @@ impl HarnessControl for NoStartedChild {
         &mut self,
         _grace: Duration,
         _kill_timeout: Duration,
-    ) -> nessa_agent_engine::agent_execution::providers::HarnessCleanupFuture<'_> {
+    ) -> nessa_agent_ports::agent_execution::providers::HarnessCleanupFuture<'_> {
         Box::pin(async { Ok(CloseOutcome { forced: false }) })
     }
 }

@@ -9,7 +9,7 @@
 //! without notes writes none.
 use super::{initiation::Initiator, permissions::Actor, tools::corrupt};
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     HostMark, NoteDelivery, NoteId, NoteRecord, NoteRetiredRecord, NoteRetirement,
     NoteRetirementReason, NoteText, StorageError,
 };
@@ -160,7 +160,7 @@ mod tests {
     use nessa_agent_domain::agent_execution::executions::{
         AgentSource, ExecutionId, GrantInitiator, Initiator as DomainInitiator, SharedInitiator,
     };
-    use nessa_agent_engine::agent_execution::{
+    use nessa_agent_ports::agent_execution::{
         permissions::ActionContext,
         sessions::{ProviderContext, SessionChange, SessionSnapshot},
     };

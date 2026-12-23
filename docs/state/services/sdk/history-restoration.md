@@ -9,7 +9,7 @@ summary: "One preparation flushes retained writes, closes a valid incomplete
 parent: sdk
 sources:
   - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs
-  - crates/nessa-agent-engine/src/agent_execution/sessions/validation.rs
+  - crates/nessa-agent-ports/src/agent_execution/sessions/validation.rs
   - crates/nessa-session-store/src/record_writer.rs
   - crates/nessa-agent-engine/tests/application/agent_execution/sessions/manager.rs
 diagramLinks: {}

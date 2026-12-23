@@ -17,7 +17,7 @@ sources:
   - crates/nessa-conversation/src/application/service/artifact_comments.rs
   - crates/nessa-conversation/src/application/service/artifacts.rs
   - crates/nessa-conversation/src/application/service/publish_file.rs
-  - crates/nessa-agent-engine/src/agent_execution/sessions/artifacts.rs
+  - crates/nessa-agent-ports/src/agent_execution/sessions/artifacts.rs
   - crates/nessa-conversation/src/mcp_servers/artifact_tools.rs
   - src/desktop/workspace/ui/artifacts/artifact-document.tsx
   - src/desktop/workspace/ui/artifacts/artifact-comments.tsx
