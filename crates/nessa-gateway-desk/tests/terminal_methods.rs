@@ -322,9 +322,7 @@ impl Setup {
         M: Method,
         TerminalsArea: Handle<M>,
     {
-        let params = serde_json::from_value(params)
-            .ok()
-            .expect("the params read");
+        let params = serde_json::from_value(params).expect("the params read");
         let answer = Handle::<M>::handle(self.area.as_ref(), &window.caller, params).await?;
         Ok(serde_json::to_value(answer).unwrap())
     }
