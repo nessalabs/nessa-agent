@@ -46,7 +46,7 @@ const refusals: Readonly<Record<PageErrorCode, Plain | { readonly limit: CloudLi
     [PageErrorCode.PageStopped]: "page_stopped",
     [PageErrorCode.NotLive]: "not_allowed",
     [PageErrorCode.NotAllowed]: "not_allowed",
-    [PageErrorCode.AlreadyPublished]: "not_allowed",
+    [PageErrorCode.AlreadyPublished]: "changed_since",
     [PageErrorCode.AlreadyInvited]: "already_invited",
     [PageErrorCode.NotConfirmed]: "not_allowed",
     [PageErrorCode.PublishUnconfirmed]: "unanswered",

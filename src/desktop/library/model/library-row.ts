@@ -13,6 +13,18 @@ export interface LibraryRow extends LibraryWireRow {
   readonly gatewayId: string
 }
 
+export type LibraryOpened = Pick<
+  LibraryRow,
+  | "gatewayId"
+  | "conversationId"
+  | "artifactId"
+  | "version"
+  | "name"
+  | "digest"
+  | "mimeType"
+  | "size"
+>
+
 export function sessionOf(
   row: Pick<LibraryRow, "gatewayId" | "conversationId">,
 ): string | undefined {
@@ -43,7 +55,7 @@ export function whenOf(
     : `Updated ${ago(row.recentAt, now)}`
 }
 
-export function fileOf(row: LibraryRow): FilePart {
+export function fileOf(row: LibraryOpened): FilePart {
   return {
     kind: "file",
     artifactId: row.artifactId,

@@ -328,7 +328,7 @@ fn open_with_policy(
     let _ = key;
     connection.pragma_update(None, "foreign_keys", true)?;
     connection.pragma_update(None, "secure_delete", true)?;
-    connection.pragma_update(None, "synchronous", "FULL")?;
+    connection.pragma_update(None, "synchronous", "EXTRA")?;
     // On macOS a plain fsync leaves the write in the drive's cache; the
     // private files these replace were flushed past it, and so is this.
     connection.pragma_update(None, "fullfsync", true)?;

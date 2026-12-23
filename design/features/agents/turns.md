@@ -114,6 +114,12 @@ still works. The sources:
 - **TURN-015**: A Codex turn that fails ends as a failed turn, read as a sign-in or a usage limit where Codex says so, and Codex's error text is never shown as the agent's reply.
   Required scenarios: a-codex-failure-is-a-failed-turn-not-a-reply
   Tier: pr
+- **TURN-016**: While the gateway is killed and started again, messages a person sends in several chats stay whole: each one is in its own chat once, in the window and in the gateway, sent again by the person when the window says it was not sent; and a file a turn published is beside its reply and once in the Library.
+  Required scenarios: several-chats-through-kills
+  Tier: nightly
+- **TURN-017**: While the window can't yet say which agent runs a chat, as just after a restart, or a change of its model is on its way, Send is off and says the chat isn't connected yet, in the chat and in the Agents overview. The words stay in their box, and Send comes back by itself.
+  Required scenarios: send-waits-for-the-agent
+  Tier: pr
 
 ## Plan
 

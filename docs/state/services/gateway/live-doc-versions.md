@@ -7,10 +7,10 @@ parent: gateway
 summary: A version is a copy of the saved text at one place in the change log,
   owed in the same write as the change; the agent's edit is applied to the text
   as it is now and always gets a version of its own.
-sourceRevision: "19cbb9efa1e987212d6402bfc7a1f079d4de0e21"
+sourceRevision: "78b20be54aea906d040fe5e81d04371a14d04321"
 sources:
   - design/features/gateway/live-docs.md
-  - crates/nessa-docs-core/src/saved_log.rs
+  - crates/nessa-docs-core/src/version_ledger.rs
   - crates/nessa-docs-core/src/edits.rs
   - crates/nessa-docs/src/application/session.rs
   - crates/nessa-docs/src/infrastructure/artifact_versions.rs
@@ -19,9 +19,9 @@ model:
   spec: tla/services/gateway/LiveDocVersions.tla
   config: tla/services/gateway/LiveDocVersions.cfg
 modelCheck:
-  sourceRevision: "b8f0f73b9f3617032d9debeaee23be89f62d9d41"
+  sourceRevision: "78b20be54aea906d040fe5e81d04371a14d04321"
   checker: tlc-1.7.4
-  date: 2026-12-22T09:15:04.818Z
+  date: 2026-12-22T22:20:50.182Z
   config: tla/services/gateway/LiveDocVersions.cfg
   modelDigest: 7fcb8767b0c4644ddca1089ed53874cfebe20f5673491cae88fc798af56975c0
   states: 1649

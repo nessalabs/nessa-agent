@@ -165,6 +165,7 @@ export function sampleCloud(
   { scene, weather, tripVersions }: SampleCloudScene,
   given: StandInPorts,
   vaultHasCode?: () => boolean,
+  keepCopy?: (from: ArtifactRef, to: ArtifactRef) => void,
 ): CloudSources {
   const ports: StandInPorts = { weather: () => weather, ...given }
   const now = ports.now()
@@ -180,6 +181,7 @@ export function sampleCloud(
       offers: offers(tripVersions),
       longestName,
       mergesQuietly: scene.mergesQuietly ?? false,
+      ...(keepCopy ? { keepCopy } : {}),
     },
     ports,
   )

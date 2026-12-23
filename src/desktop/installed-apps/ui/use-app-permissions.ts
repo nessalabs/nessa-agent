@@ -13,6 +13,7 @@ import {
   permissionUntouched,
   type InstalledAppsGateway,
 } from "../adapters/installed-apps-gateway"
+import { useRaiseFailure } from "../../toasts"
 import { replaceAppCredential } from "../adapters/open-standalone-app"
 import {
   permissionsAfter,
@@ -20,6 +21,8 @@ import {
   type PermissionsEvent,
   type PermissionsReader,
 } from "../model/app-permissions"
+import { appName } from "../model/app-name"
+import { unseenRefusal } from "../model/app-changes"
 import type { GatewayAsk } from "../model/setup-sheet"
 import { InstalledAppsContext } from "./installed-apps-context"
 
@@ -39,6 +42,14 @@ export function useAppPermissions({
   const source = useMemo<Installed>(() => ({ gateway, digest }), [gateway, digest])
   const [reader, setReader] = useState<PermissionsReader<Installed>>(unaskedPermissions)
   const latest = useRef(reader)
+  const raise = useRaiseFailure()
+  const shown = useRef(true)
+  useEffect(() => {
+    shown.current = true
+    return () => {
+      shown.current = false
+    }
+  }, [])
   const asks = useRef(0)
   const step = useCallback((event: PermissionsEvent<Installed>) => {
     const before = latest.current
@@ -75,12 +86,15 @@ export function useAppPermissions({
     const from = changes.live()
     const hand = ++hands.current
     if (!from || !step({ type: "hand", source, hand })) return
-    step({
-      type: "handed",
-      hand,
-      signedIn: await replaceAppCredential(from, appId, requestId),
-    })
-  }, [gateway, source, appId, requestId, step, changes])
+    const signedIn = await replaceAppCredential(from, appId, requestId)
+    if (!signedIn && !shown.current && from.isLive())
+      raise({
+        key: `app:${appId}:sign-in`,
+        title: `${appName(appId)} couldn’t sign in again`,
+        body: "Open it from Settings › Plugins to sign it in.",
+      })
+    step({ type: "handed", hand, signedIn })
+  }, [gateway, source, appId, requestId, step, changes, raise])
   const signInNow = useRef(signInAgain)
   useLayoutEffect(() => {
     signInNow.current = signInAgain
@@ -99,7 +113,10 @@ export function useAppPermissions({
           },
           (cause: unknown) => {
             if (cause instanceof GatewayReplacedError) throw cause
-            step({ type: "refused", ask, words: permissionRefusalWords(cause) })
+            const words = permissionRefusalWords(cause)
+            if (!shown.current)
+              raise(unseenRefusal({ appId, change: "permission" }, words))
+            step({ type: "refused", ask, words })
             return permissionUntouched(cause)
           },
         )
@@ -110,7 +127,7 @@ export function useAppPermissions({
       if (untouched) return
       await signInNow.current()
     },
-    [gateway, source, appId, requestId, step, changes, refresh],
+    [gateway, source, appId, requestId, step, changes, refresh, raise],
   )
   const held = changes.state.running !== undefined
   return { reader, held, read, change, signInAgain }

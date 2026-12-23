@@ -152,7 +152,13 @@ function sampleParts(
       installed: ["student-workspace", "lab-notes", "side-chat"],
       pinned: ["student-workspace"],
     }),
-    ...(scene ? { cloud: sampleCloud(scene, { now, after }) } : {}),
+    ...(scene
+      ? {
+          cloud: sampleCloud(scene, { now, after }, undefined, (from, to) =>
+            artifacts.copy(from.artifactId, to.artifactId),
+          ),
+        }
+      : {}),
     ...(folders ? { libraryFolders: folders } : {}),
   }
 }

@@ -85,8 +85,8 @@ wrapped in `DropdownMenuItems`.
   Required scenarios: menu-by-state, same-menu-by-right-click
 - **LIBACT-008**: The Library can be opened from elsewhere in the window on a tab with Where already chosen and nothing else narrowing it. Opened any other way, it starts on Recents each time.
   Required scenarios: open-filtered, opened-from-elsewhere
-- **LIBACT-009**: "Copy from a link…" is in the page's right-click menu and under the + button when the window can read published pages, and only on the Library's own tabs, since a copy goes to no project and no folder. Once the copy is made, the box closes and the Artifacts tab is listed again with nothing narrowing it. Closing the box puts focus on the + button.
-  Required scenarios: only-where-it-lands, copied-once, copy-box-by-pointer-and-keyboard, copy-box-in-webkit
+- **LIBACT-009**: "Copy from a link…" is in the page's right-click menu and under the + button when the window can read published pages, and only on the Library's own tabs, since a copy goes to no project and no folder. Once the copy is made, the box closes and the Artifacts tab is listed again with nothing narrowing it. The copy then opens in a tab of its own, unless the person has gone somewhere else first, the copy cannot be read, or the window has no tabs to open it in. Closing the box puts focus on the + button.
+  Required scenarios: only-where-it-lands, copied-once, copy-opens, copy-box-by-pointer-and-keyboard, copy-box-in-webkit
 - **LIBACT-010**: Leaving a page's settings goes back to where the person was in the Library: the same tab, project, folder, search and filters.
   Required scenarios: back-where-it-was
 
@@ -114,8 +114,6 @@ the window, so a rare place can read the whole listing, a page at a time.
 - On a phone, a folder inside a project shows the project as its way back, not
   the Library as well.
 
-- A copy is not opened by itself. It belongs to no chat, and an artifact can only
-  be opened through its chat until the gateway reads one without it.
 - With several computers connected, New folder makes it on the first one the
   window can read, which is this computer when it is one of them. An artifact on
   another computer cannot go in it. Choosing the computer is left until a person

@@ -1,17 +1,20 @@
 use crate::application::{
-    ClaimedLog, DocLog, DocLogError, LogEntry, LoggedDoc, OwedRecord, Receipt, SavedChange,
+    ClaimedLog, DocLog, DocLogError, Draws, LogEntry, LoggedDoc, OwedRecord, Receipt, SavedChange,
 };
 use crate::domain::{
     Author, AuthorKind, DocId, PersonId, RequestId, SessionNumber, ThreadId, WriterId,
 };
 use async_trait::async_trait;
-use nessa_docs_core::admission::is_outside;
-use nessa_docs_core::saved_log::{OwedVersion, VersionBy};
+use nessa_docs_core::admission::{number_from, FIRST_PERSON_NUMBER};
+use nessa_docs_core::version_ledger::{OwedVersion, VersionBy};
 use nessa_sql::{params, Row, SqlError, SqlSchema, SqlStore, Tx};
+use nessa_sync::shared_log::domain::FIRST_OUTSIDE_WRITER;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 
 const MAX_BLOCKING: usize = 4;
+const NUMBER_DRAWS: usize = 8;
+const _: () = assert!(2 * FIRST_PERSON_NUMBER == FIRST_OUTSIDE_WRITER);
 
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "live_docs",
@@ -20,7 +23,6 @@ CREATE TABLE docs(
     doc TEXT PRIMARY KEY,
     dropped INTEGER NOT NULL CHECK(dropped IN (0, 1)),
     session INTEGER NOT NULL,
-    next_writer INTEGER NOT NULL,
     head INTEGER NOT NULL,
     versioned INTEGER NOT NULL,
     copied INTEGER NOT NULL,
@@ -47,7 +49,7 @@ CREATE TABLE owed(
 CREATE TABLE writers(
     doc TEXT NOT NULL,
     writer INTEGER NOT NULL,
-    person TEXT NOT NULL,
+    person TEXT,
     PRIMARY KEY(doc, writer));
 CREATE TABLE receipts(
     doc TEXT NOT NULL,
@@ -62,7 +64,6 @@ CREATE INDEX receipts_by_seq ON receipts(doc, seq);",
     doc text COLLATE \"C\" PRIMARY KEY,
     dropped bigint NOT NULL CHECK(dropped IN (0, 1)),
     session bigint NOT NULL,
-    next_writer bigint NOT NULL,
     head bigint NOT NULL,
     versioned bigint NOT NULL,
     copied bigint NOT NULL,
@@ -89,7 +90,7 @@ CREATE TABLE owed(
 CREATE TABLE writers(
     doc text NOT NULL,
     writer bigint NOT NULL,
-    person text NOT NULL,
+    person text,
     PRIMARY KEY(doc, writer));
 CREATE TABLE receipts(
     doc text NOT NULL,
@@ -105,6 +106,7 @@ CREATE INDEX receipts_by_seq ON receipts(doc, seq);",
 #[derive(Clone)]
 pub struct SqlDocLog {
     store: SqlStore,
+    draws: Arc<dyn Draws>,
     blocking: Arc<Semaphore>,
 }
 
@@ -121,9 +123,10 @@ impl From<SqlError> for Failure {
 }
 
 impl SqlDocLog {
-    pub fn new(store: SqlStore) -> Self {
+    pub fn new(store: SqlStore, draws: Arc<dyn Draws>) -> Self {
         Self {
             store,
+            draws,
             blocking: Arc::new(Semaphore::new(MAX_BLOCKING)),
         }
     }
@@ -276,18 +279,38 @@ fn insert_change(tx: &mut dyn Tx, doc: &str, change: &SavedChange) -> Result<(),
     Ok(())
 }
 
-fn claim(tx: &mut dyn Tx, doc: &str) -> Result<ClaimedLog, Failure> {
+fn give_number(
+    tx: &mut dyn Tx,
+    draws: &dyn Draws,
+    doc: &str,
+    person: Option<&str>,
+) -> Result<WriterId, Failure> {
+    for _ in 0..NUMBER_DRAWS {
+        let number = number_from(draws.draw().map_err(Failure)?, person.is_some());
+        let given = tx.execute(
+            "INSERT INTO writers(doc, writer, person) VALUES (?, ?, ?)
+             ON CONFLICT(doc, writer) DO NOTHING",
+            params![doc, number, person],
+        )?;
+        if given == 1 {
+            return Ok(WriterId::new(number));
+        }
+    }
+    Err(corrupt("its writer numbers ran out"))
+}
+
+fn claim(tx: &mut dyn Tx, draws: &dyn Draws, doc: &str) -> Result<ClaimedLog, Failure> {
     let row = tx.query_one(
-        "INSERT INTO docs(doc, dropped, session, next_writer, head, versioned, copied, version)
-         VALUES (?, 0, 1, 2, 0, 0, 0, 0)
-         ON CONFLICT(doc) DO UPDATE
-             SET session = docs.session + 1, next_writer = docs.next_writer + 1
-         RETURNING dropped, session, next_writer, head, versioned, copied, version",
+        "INSERT INTO docs(doc, dropped, session, head, versioned, copied, version)
+         VALUES (?, 0, 1, 0, 0, 0, 0)
+         ON CONFLICT(doc) DO UPDATE SET session = docs.session + 1
+         RETURNING dropped, session, head, versioned, copied, version",
         params![doc],
     )?;
     if row.get(0)? {
         return Err(Failure(DocLogError::Gone));
     }
+    let writer = give_number(tx, draws, doc, None)?;
     let changes = tx.query(
         "SELECT seq, data, author_kind, author_person, author_surface, author_lease, author_turn,
              at
@@ -300,11 +323,11 @@ fn claim(tx: &mut dyn Tx, doc: &str) -> Result<ClaimedLog, Failure> {
     )?;
     Ok(ClaimedLog {
         session: SessionNumber::new(row.get(1)?),
-        writer: WriterId::new(row.get::<u32>(2)? - 1),
-        head: row.get(3)?,
-        versioned: row.get(4)?,
-        copied: row.get(5)?,
-        version: row.get(6)?,
+        writer,
+        head: row.get(2)?,
+        versioned: row.get(3)?,
+        copied: row.get(4)?,
+        version: row.get(5)?,
         owed: owed.iter().map(read_owed).collect::<Result<_, _>>()?,
         changes: changes.iter().map(read_change).collect::<Result<_, _>>()?,
     })
@@ -319,13 +342,13 @@ fn write_entry(tx: &mut dyn Tx, doc: &str, entry: LogEntry) -> Result<(), Failur
         return Err(corrupt("its head moved"));
     }
     let mut versioned: u64 = row.get(1)?;
-    if let (Some(author), Some(request)) = (&entry.author, &entry.request) {
+    if let Some((person, request)) = &entry.request {
         tx.execute(
             "INSERT INTO receipts(doc, person, request, ask, seq, version)
              VALUES (?, ?, ?, ?, ?, ?)",
             params![
                 doc,
-                author.person.as_str(),
+                person.as_str(),
                 request.id.as_str(),
                 request.ask,
                 entry.head,
@@ -383,7 +406,8 @@ fn write_entry(tx: &mut dyn Tx, doc: &str, entry: LogEntry) -> Result<(), Failur
 impl DocLog for SqlDocLog {
     async fn claim(&self, doc: &DocId) -> Result<ClaimedLog, DocLogError> {
         let doc = doc.to_string();
-        self.run(move |store| store.write(|tx| claim(tx, &doc)))
+        let draws = self.draws.clone();
+        self.run(move |store| store.write(|tx| claim(tx, &*draws, &doc)))
             .await
     }
 
@@ -404,21 +428,9 @@ impl DocLog for SqlDocLog {
         person: &PersonId,
     ) -> Result<WriterId, DocLogError> {
         let person = person.to_string();
+        let draws = self.draws.clone();
         self.write_as(doc, session, move |tx, doc| {
-            let row = tx.query_one(
-                "UPDATE docs SET next_writer = next_writer + 1 WHERE doc = ?
-                 RETURNING next_writer",
-                params![doc],
-            )?;
-            let writer = row.get::<u32>(0)? - 1;
-            if is_outside(writer) {
-                return Err(corrupt("its writer numbers ran out"));
-            }
-            tx.execute(
-                "INSERT INTO writers(doc, writer, person) VALUES (?, ?, ?)",
-                params![doc, writer, person],
-            )?;
-            Ok(WriterId::new(writer))
+            give_number(tx, &*draws, doc, Some(&person))
         })
         .await
     }
@@ -454,8 +466,8 @@ impl DocLog for SqlDocLog {
                     "SELECT person FROM writers WHERE doc = ? AND writer = ?",
                     params![doc, writer.get()],
                 )?;
-                let person = row.map(|row| row.get::<String>(0)).transpose()?;
-                Ok(person.map(PersonId::new))
+                let person = row.map(|row| row.get::<Option<String>>(0)).transpose()?;
+                Ok(person.flatten().map(PersonId::new))
             })
         })
         .await
@@ -558,8 +570,8 @@ impl DocLog for SqlDocLog {
         self.run(move |store| {
             store.write(|tx| {
                 tx.execute(
-                    "INSERT INTO docs(doc, dropped, session, next_writer, head, versioned,
-                         copied, version) VALUES (?, 1, 0, 1, 0, 0, 0, 0)
+                    "INSERT INTO docs(doc, dropped, session, head, versioned,
+                         copied, version) VALUES (?, 1, 0, 0, 0, 0, 0)
                      ON CONFLICT(doc) DO UPDATE SET dropped = 1",
                     params![doc],
                 )?;

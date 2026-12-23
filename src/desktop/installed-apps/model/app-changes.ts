@@ -1,3 +1,5 @@
+import { appName } from "./app-name"
+
 export type AppChange =
   | "add"
   | "update"
@@ -84,4 +86,27 @@ export function chatsLine(app: {
   if (kept === 0) return undefined
   const words = kept === 1 ? "1 chat" : `${kept} chats`
   return app.running ? `${words}, ${app.running} running` : words
+}
+
+const undone: Readonly<Record<AppChange, (name: string) => string>> = {
+  add: (name) => `add ${name}`,
+  update: (name) => `update ${name}`,
+  folder: () => "add the app from its folder",
+  open: (name) => `open ${name}`,
+  stop: (name) => `stop ${name}`,
+  pin: (name) => `change ${name} in the sidebar`,
+  grant: (name) => `change what ${name} may do on this computer`,
+  permission: (name) => `change what ${name} may do in Nessa`,
+  uninstall: (name) => `uninstall ${name}`,
+}
+
+export function unseenRefusal(
+  { appId, change }: Pick<AppChangeAsked, "appId" | "change">,
+  words: string,
+) {
+  return {
+    key: `app:${appId}:${change}`,
+    title: `Couldn’t ${undone[change](appName(appId))}`,
+    body: words,
+  }
 }

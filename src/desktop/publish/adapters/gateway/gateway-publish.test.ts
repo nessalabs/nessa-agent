@@ -84,6 +84,13 @@ describe("what only a gateway can answer", () => {
     }
   })
 
+  it("[CLOUDUI-012|test|refusals-told-apart] a page published in another window meanwhile reads as a change, not as something forbidden", async () => {
+    const { source, pageId } = gatewayWorld("publish-live", {
+      refuse: { "page.read": PageErrorCode.AlreadyPublished },
+    })
+    expect(await refusedBy(source.page(pageId))).toEqual({ kind: "changed_since" })
+  })
+
   it("[CLOUDUI-012|test|stops] signed out, no username, paused and full are told before the press", async () => {
     const stoppedWith = async (over: Partial<PageGatewayAnswers>) => {
       const standing = await gatewayWorld("publish-new", over).source.standing(trip)

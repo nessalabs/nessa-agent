@@ -161,6 +161,28 @@ it("keeps a surface that throws while drawing to its own place", () => {
   expect(host.querySelector("[data-beside]")).not.toBeNull()
 })
 
+it("leaves a decoration's own space when it does not load, and logs it once", async () => {
+  const record = vi.fn((_failure: WindowFailure) => Promise.resolve())
+  const surface = lazySurface<{ word: string }>("Picture", () =>
+    Promise.reject(new Error("offline")),
+  )
+  act(() =>
+    root.render(
+      <WindowFailureLog.Provider value={record}>
+        <SurfaceBoundary place="decoration" fallback={<span data-empty />}>
+          <Suspense fallback={<span data-waiting />}>
+            <surface.Surface word="ready" />
+          </Suspense>
+        </SurfaceBoundary>
+      </WindowFailureLog.Provider>,
+    ),
+  )
+  expect(await settled("[data-empty]")).not.toBeNull()
+  expect(host.querySelector("[role=alert], button")).toBeNull()
+  expect(record).toHaveBeenCalledTimes(1)
+  expect(record.mock.calls[0]?.[0].message).toBe("Picture did not load")
+})
+
 it("is listed for preloading once it is made", () => {
   const surface = lazySurface("Word", () => Promise.resolve(module))
   expect(everySurface()).toContainEqual(expect.objectContaining({ load: surface.load }))

@@ -21,6 +21,7 @@ import {
   selectChannels,
   selectReadableGateways,
 } from "../../workspace/adapters/store/selectors"
+import { useArtifactPorts } from "../../workspace/ui/artifacts/use-artifact"
 import type { PageLink } from "../../publish/model/page"
 import { everything, type LibraryQuestion } from "../model/library-ask"
 import { sessionOf, type LibraryRow } from "../model/library-row"
@@ -29,7 +30,7 @@ import {
   type LibraryPlace,
   type LibraryTab,
 } from "../model/library-place"
-import { useCopyFromLink } from "./copy-from-link"
+import { useCopyFromLink, useOpenCopy } from "./copy-from-link"
 import { LibraryFilters, type LibraryLayout } from "./library-filters"
 import { FolderGrid, folderMaking, LibraryAdd, LibraryArea } from "./library-folders"
 import { LibraryResults } from "./library-gallery"
@@ -175,9 +176,11 @@ export function LibraryPage() {
   const actions = useRowActions(refresh, leave, place, question)
   const projectName = channels.find((channel) => channel.id === project)?.name
   const folderName = shelf.folders.nameOf(folder)
-  const copying = useCopyFromLink(shelf, () => {
+  const openCopy = useOpenCopy(useArtifactPorts().source)
+  const copying = useCopyFromLink(shelf, (copy) => {
     clear()
     refresh()
+    openCopy(copy)
   })
   const making = { ...folderMaking(shelf, clear), ...copying.making }
   return (

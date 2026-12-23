@@ -235,6 +235,8 @@ happened the first time.
   Required scenarios: every-order, is-caught, with-the-old-one, lost-the-old-one, after-a-new-code, locked-half-way, through-the-gateway
 - **ACCOUNTKEY-016** [property]: Removing goes to the computer named on the screen, only with the recovery code, and counts as done only when a later read no longer names it.
   Required scenarios: every-order, is-caught, every-computer, same-name, with-the-code, another-computer, lost-removal, failed-read, removed-elsewhere, failed-yes, removed-in-the-window, removed-in-webkit, through-the-gateway
+- **ACCOUNTKEY-017**: Listening for a computer that asks is part of the window itself. When parts of the window can't load, no failure is shown in a window in which nobody opened anything, and its background picture leaves its empty space.
+  Required scenarios: parts-that-do-not-load
 
 ## Alternatives
 
