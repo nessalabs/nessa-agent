@@ -2,6 +2,25 @@
 
 export type Bytes = Uint8Array
 
+export type Account = {
+  readonly account: AccountId
+  readonly madeAtMs: TimeMs
+  readonly plan: Plan
+  readonly isNew: boolean
+  readonly tier: TierLimits
+  readonly guards: GuardLimits
+  readonly used: AccountUse
+  readonly on: ServiceSwitches
+  readonly readAtMs: TimeMs
+}
+
+export type AccountDeletion = {
+  readonly account: AccountId
+  readonly askedAtMs: TimeMs
+  readonly left: readonly (ServicePart)[]
+  readonly finishedAtMs: TimeMs | null
+}
+
 export type AccountHolder = {
   readonly kind: "account"
   readonly account: AccountId
@@ -72,11 +91,23 @@ export type AccountPublicKey = {
   readonly follows?: FollowedKey
 }
 
+export type AccountSettingChange = {
+  readonly kind: "account"
+  readonly requestId: RequestId
+  readonly by: AccountId
+  readonly atMs: TimeMs
+  readonly reason: ChangeReason
+  readonly before: OwnSettings
+  readonly after: OwnSettingsRecord
+}
+
 export type AccountSettings = {
   readonly plan: Plan
   readonly personal: PersonalLimits
   readonly switches: FeatureSwitches
 }
+
+export type AccountStanding = "by_age" | "new" | "trusted"
 
 export type AccountTokenClaims = {
   readonly kind: "account"
@@ -93,6 +124,14 @@ export type AccountUsage = {
   readonly features: FeatureStates
   readonly used: UsedAmounts
   readonly readAtMs: TimeMs
+}
+
+export type AccountUse = {
+  readonly storedBytes: number
+  readonly pages: number
+  readonly publishesToday: number
+  readonly pageOpensToday: number
+  readonly liveSecondsThisMonth: number
 }
 
 export type AddressTaken = {
@@ -246,6 +285,13 @@ export type ChangeMessageRequest = {
   readonly asHost?: HostTerm
 }
 
+export type ChangeOwnSettingsRequest = {
+  readonly requestId: RequestId
+  readonly revision: Revision
+  readonly reason: ChangeReason
+  readonly settings: OwnSettings
+}
+
 export type ChangePageModeRequest = {
   readonly requestId: RequestId
   readonly revision: Revision
@@ -258,6 +304,12 @@ export type ChangePageOptionsRequest = {
   readonly options: PageOptions
 }
 
+export type ChangePageReachRequest = {
+  readonly requestId: RequestId
+  readonly revision: Revision
+  readonly to: NewPageReach
+}
+
 export type ChangePart = "content" | "action" | "comment"
 
 export type ChangePersonalLimitsRequest = {
@@ -268,6 +320,13 @@ export type ChangePersonalLimitsRequest = {
 }
 
 export type ChangeReason = string
+
+export type ChangeServiceSettingsRequest = {
+  readonly requestId: RequestId
+  readonly revision: Revision
+  readonly reason: ChangeReason
+  readonly settings: ServiceSettings
+}
 
 export type ChangeSharedLimitsRequest = {
   readonly requestId: RequestId
@@ -282,6 +341,27 @@ export type Changed = {
   readonly current: Revision
 }
 
+export type CheckRequestRequest = {
+  readonly token: DeviceToken
+  readonly proof: RequestProof
+  readonly audience: ServiceAddress
+  readonly method: string
+  readonly target: string
+}
+
+export type CheckedRequest = {
+  readonly account: AccountId
+  readonly device: DeviceId
+  readonly signIn: SignInId
+  readonly bodyHash: Bytes32
+}
+
+export type ClockOff = {
+  readonly code: "clock_off"
+  readonly message: string
+  readonly nowMs: TimeMs
+}
+
 export type CloseApprovalRequest = {
   readonly requestId: RequestId
   readonly revision: Revision
@@ -290,6 +370,11 @@ export type CloseApprovalRequest = {
 export type CloseDraftRequest = {
   readonly requestId: RequestId
   readonly release: ReleaseId
+}
+
+export type ConfirmWebhooksRequest = {
+  readonly inbox: InboxId
+  readonly through: InboxOrder
 }
 
 export type ConnectionId = `connection_${string}`
@@ -410,6 +495,10 @@ export type CursorExpired = {
   readonly message: string
 }
 
+export type DeleteAccountRequest = {
+  readonly requestId: RequestId
+}
+
 export type DeletePageRequest = {
   readonly requestId: RequestId
   readonly revision: Revision
@@ -417,6 +506,31 @@ export type DeletePageRequest = {
 
 export type DeleteSaveRequest = {
   readonly requestId: RequestId
+}
+
+export type DescribeDeviceRequest = {
+  readonly requestId: RequestId
+  readonly revision: Revision
+  readonly name: DeviceName
+  readonly reach: DeviceReach | null
+}
+
+export type Device = {
+  readonly device: DeviceId
+  readonly signIn: SignInId
+  readonly revision: Revision
+  readonly kind: DeviceKind
+  readonly name: DeviceName
+  readonly signing: Bytes32
+  readonly sealing: Bytes32
+  readonly reach: DeviceReach | null
+  readonly signedInAtMs: TimeMs
+  readonly seenAtMs: TimeMs
+}
+
+export type DeviceHasOtherKeys = {
+  readonly code: "device_has_other_keys"
+  readonly message: string
 }
 
 export type DeviceHolder = {
@@ -432,6 +546,42 @@ export type DeviceId = `device_${string}`
 export type DeviceIntroduction = {
   readonly by: Bytes32
   readonly signature: Signature
+}
+
+export type DeviceKeys = {
+  readonly signing: Bytes32
+  readonly sealing: Bytes32
+}
+
+export type DeviceKind = "computer" | "phone" | "browser"
+
+export type DeviceList = {
+  readonly account: AccountId
+  readonly devices: readonly (Device)[]
+}
+
+export type DeviceName = string
+
+export type DeviceReach = {
+  readonly relay: string
+  readonly nativeKey: Bytes32
+  readonly sequence: Revision
+  readonly signature: Signature
+}
+
+export type DeviceSignedIn = {
+  readonly token: DeviceToken
+  readonly account: AccountId
+  readonly device: Device
+}
+
+export type DeviceToken = string
+
+export type DeviceTokenClaims = {
+  readonly account: AccountId
+  readonly device: DeviceId
+  readonly signIn: SignInId
+  readonly issuedAtMs: TimeMs
 }
 
 export type Digest = string
@@ -461,17 +611,36 @@ export type EmailAddress = string
 
 export type EndReason = "removed" | "stopped" | "updated" | "moved" | "paused" | "signed_out" | "replaced" | "behind" | "restarting"
 
+export type EndSignInRequest = {
+  readonly forGood: boolean
+}
+
 export type EndedMessage = {
   readonly kind: "ended"
   readonly reason: EndReason
 }
+
+export type EndedPart = "live" | "webhooks"
 
 export type EnterPageRequest = {
   readonly code: PageCode
   readonly value: TabValue
 }
 
+export type EveryoneLimits = {
+  readonly storedBytes: Allowed
+  readonly liveSecondsPerMonth: Allowed
+  readonly pageOpensPerDay: Allowed
+}
+
 export type Feature = "publishing" | "live" | "copies"
+
+export type FeaturePaused = {
+  readonly code: "feature_paused"
+  readonly message: string
+  readonly feature: ServiceFeature
+  readonly forEveryone: boolean
+}
 
 export type FeatureState = "on" | "paused_for_account" | "paused_for_everyone"
 
@@ -489,6 +658,16 @@ export type FeatureSwitches = {
 
 export type FilePath = string
 
+export type FinishSignInRequest = {
+  readonly code: SignInCode
+  readonly device: DeviceId
+  readonly kind: DeviceKind
+  readonly name: DeviceName
+  readonly signing: Bytes32
+  readonly sealing: Bytes32
+  readonly signature: Signature
+}
+
 export type FollowedKey = {
   readonly version: AccountKeyVersion
   readonly continues: Signature
@@ -501,6 +680,21 @@ export type Forbidden = {
 }
 
 export type Generation = number
+
+export type GuardLimits = {
+  readonly pageBytes: Allowed
+  readonly liveBytes: Allowed
+  readonly peopleAtOnce: Allowed
+  readonly publishesPerDay: Allowed
+  readonly pageOpensPerDay: Allowed
+  readonly liveSecondsPerMonth: Allowed
+  readonly devices: number
+  readonly webhookAddresses: number
+  readonly webhooksPerDay: Allowed
+  readonly webhookBytesWaiting: Allowed
+  readonly webhookBytes: Allowed
+  readonly requestsPerMinute: Allowed
+}
 
 export type GuestId = `guest_${string}`
 
@@ -515,6 +709,22 @@ export type Held = {
   readonly order: Order
 }
 
+export type Hook = {
+  readonly hook: HookId
+  readonly name: string
+  readonly url: string
+  readonly madeAtMs: TimeMs
+}
+
+export type HookId = `hook_${string}`
+
+export type HookPage = {
+  readonly items: readonly (Hook)[]
+  readonly next: Cursor | null
+}
+
+export type HookSecret = string
+
 export type HostChanged = {
   readonly code: "host_changed"
   readonly message: string
@@ -526,6 +736,15 @@ export type HostMessage = {
 }
 
 export type HostTerm = number
+
+export type InboxId = `inbox_${string}`
+
+export type InboxOrder = number
+
+export type InboxRing = {
+  readonly kind: "ring"
+  readonly last: InboxOrder
+}
 
 export type InvalidRequest = {
   readonly code: "invalid_request"
@@ -561,6 +780,14 @@ export type JoinedMessage = {
   readonly people: readonly (LivePerson)[]
   readonly host: LiveHost | null
   readonly limits: LiveLimits
+}
+
+export type JudgeReportsRequest = {
+  readonly requestId: RequestId
+  readonly revision: Revision
+  readonly lookedAt: ReleaseId
+  readonly verdict: ReportVerdict
+  readonly reason: ChangeReason
 }
 
 export type KeyHolder = AccountHolder | ServerHolder
@@ -627,6 +854,10 @@ export type LimitValues = {
   readonly copyBytes: Allowed
   readonly requestsPerMinute: Allowed
 }
+
+export type LimitedUse = "stored_bytes" | "pages" | "live_bytes" | "people_at_once" | "publishes_per_day" | "page_opens_per_day" | "live_seconds_per_month" | "devices" | "webhook_addresses"
+
+export type LinkSecret = string
 
 export type Live = {
   readonly state: "live"
@@ -709,6 +940,14 @@ export type LockedKey = {
 
 export type LockedSecret = string
 
+export type LockedWebhook = {
+  readonly webhook: WebhookId
+  readonly order: InboxOrder
+  readonly hook: HookId
+  readonly receivedAtMs: TimeMs
+  readonly locked: Base64Url
+}
+
 export type MakeArtifactKeyRequest = {
   readonly requestId: RequestId
   readonly key: KeyRef
@@ -716,6 +955,11 @@ export type MakeArtifactKeyRequest = {
   readonly previousRevision?: Revision
   readonly holders: readonly (LockedKey)[]
   readonly signature: Signature
+}
+
+export type MakeHookRequest = {
+  readonly requestId: RequestId
+  readonly name: string
 }
 
 export type Member = {
@@ -746,9 +990,23 @@ export type MemberState = "invited" | "joined"
 
 export type Mode = "public" | "private"
 
+export type NewAccountLimits = {
+  readonly days: number
+  readonly tier: TierLimits
+  readonly guards: GuardLimits
+}
+
+export type NewPageReach = ToEveryone | ToLinkHolders | ToListedPeople
+
 export type NotFound = {
   readonly code: "not_found"
   readonly message: string
+}
+
+export type NotLinkOnly = {
+  readonly code: "not_link_only"
+  readonly message: string
+  readonly reach: PageReach
 }
 
 export type NotLive = {
@@ -793,15 +1051,79 @@ export type OpenedPage = {
 
 export type Order = number
 
+export type OverLimit = {
+  readonly code: "over_limit"
+  readonly message: string
+  readonly limit: LimitedUse
+  readonly allowed: Allowed
+  readonly used: number
+  readonly asked: number
+  readonly tierHelps: boolean
+  readonly whileNew: boolean
+  readonly resetsAtMs?: TimeMs
+}
+
 export type OverallCaps = {
   readonly storedBytes: Allowed
   readonly writesPerMonth: Allowed
   readonly liveSecondsPerMonth: Allowed
 }
 
+export type OwnChange = {
+  readonly requestId: RequestId
+  readonly part: ChangePart
+  readonly data: Base64Url
+  readonly madeAtMs: TimeMs
+  readonly firstSentMs: TimeMs | null
+}
+
+export type OwnCopy = {
+  readonly page: PageId
+  readonly room: RoomId
+  readonly release: ReleaseId | null
+  readonly pageRevision: Revision
+  readonly generation: Generation
+  readonly changes: readonly (OwnChange)[]
+  readonly addingAs: AccountId | null
+}
+
 export type OwnCopyName = {
   readonly gateway: DeviceId
   readonly artifact: ArtifactId
+}
+
+export type OwnGuardLimits = {
+  readonly pageBytes?: Allowed
+  readonly liveBytes?: Allowed
+  readonly peopleAtOnce?: Allowed
+  readonly publishesPerDay?: Allowed
+  readonly pageOpensPerDay?: Allowed
+  readonly liveSecondsPerMonth?: Allowed
+  readonly devices?: number
+  readonly webhookAddresses?: number
+  readonly webhooksPerDay?: Allowed
+  readonly webhookBytesWaiting?: Allowed
+  readonly webhookBytes?: Allowed
+  readonly requestsPerMinute?: Allowed
+}
+
+export type OwnSettings = {
+  readonly plan: Plan
+  readonly standing: AccountStanding
+  readonly tier: OwnTierLimits
+  readonly guards: OwnGuardLimits
+  readonly on: ServiceSwitches
+}
+
+export type OwnSettingsRecord = {
+  readonly account: AccountId
+  readonly revision: Revision
+  readonly settings: OwnSettings
+}
+
+export type OwnTierLimits = {
+  readonly storedBytes?: Allowed
+  readonly pages?: Allowed
 }
 
 export type OwnedKey = {
@@ -842,6 +1164,16 @@ export type PageId = `page_${string}`
 
 export type PageKind = "app" | "doc"
 
+export type PageLink = {
+  readonly page: PageId
+  readonly revision: Revision
+  readonly address: PageAddress
+  readonly secret: LinkSecret
+  readonly url: string
+  readonly key: KeyRef | null
+  readonly linkSinceMs: TimeMs
+}
+
 export type PageName = string
 
 export type PageOptions = {
@@ -856,7 +1188,59 @@ export type PagePage = {
   readonly next: Cursor | null
 }
 
+export type PageReach = "public" | "link" | "private"
+
+export type PageRecord = {
+  readonly page: PageId
+  readonly kind: PageKind
+  readonly address: PageAddress
+  readonly options: PageOptions
+  readonly room: RoomId
+  readonly standing: PageStanding
+  readonly draft: Draft | null
+  readonly stoppedByNessa: boolean
+  readonly revision: Revision
+  readonly createdAtMs: TimeMs
+  readonly reach: PageReach
+  readonly locked: boolean
+  readonly url: string
+}
+
+export type PageReport = {
+  readonly report: ReportId
+  readonly atMs: TimeMs
+  readonly release: ReleaseId
+  readonly url: string
+  readonly reason: ReportReason
+  readonly details?: string
+  readonly email?: EmailAddress
+}
+
+export type PageReportPage = {
+  readonly items: readonly (PageReport)[]
+  readonly next: Cursor | null
+}
+
 export type PageRole = "view" | "comment" | "edit" | "build" | "owner"
+
+export type PageRoom = {
+  readonly page: PageId
+  readonly room: RoomId
+  readonly revision: Revision
+  readonly together: boolean
+  readonly generation: Generation
+  readonly role: PageRole | null
+  readonly liveRole: PageRole | null
+  readonly keysNeeded?: readonly (KeyRef)[]
+  readonly movedFrom?: RoomId
+  readonly waitsForContent?: boolean
+  readonly hasContent?: boolean
+  readonly pageRevision: Revision
+  readonly reach: PageReach
+  readonly locked: boolean
+  readonly anyone: AnyoneMay | null
+  readonly key: KeyRef | null
+}
 
 export type PageStanding = Unpublished | Live | TakenDown
 
@@ -868,6 +1252,16 @@ export type PageStopped = {
 export type PageToCopy = {
   readonly kind: PageKind
   readonly release: Release
+}
+
+export type PageVisitClaims = {
+  readonly kind: "page_visit"
+  readonly account: AccountId
+  readonly origin: PageOrigin
+  readonly signedInAtMs: TimeMs
+  readonly issuedAtMs: TimeMs
+  readonly expiresAtMs: TimeMs
+  readonly signIn: SignInId
 }
 
 export type PageVisitDay = {
@@ -980,6 +1374,14 @@ export type ProofRefused = {
   readonly message: string
 }
 
+export type ProvenPerson = {
+  readonly issuer: string
+  readonly subject: string
+  readonly provedAtMs: TimeMs
+  readonly name: string | null
+  readonly verifiedEmails: readonly (EmailAddress)[]
+}
+
 export type PublicAccess = {
   readonly mode: "public"
   readonly name: PageName
@@ -995,6 +1397,11 @@ export type PublicFile = {
   readonly bytes: ByteCount
   readonly path: FilePath
   readonly mediaType: string
+}
+
+export type ReasonCount = {
+  readonly reason: ReportReason
+  readonly reports: number
 }
 
 export type RecoveryHolder = {
@@ -1063,9 +1470,17 @@ export type RemovedMember = {
   readonly member: MemberId
 }
 
+export type RenewTokenRequest = {
+  readonly requestId: RequestId
+}
+
 export type RenewVisitorRequest = {
   readonly token: SignedToken
   readonly origin: PageOrigin
+}
+
+export type RenewedToken = {
+  readonly token: DeviceToken
 }
 
 export type ReplaceContentRequest = {
@@ -1076,12 +1491,61 @@ export type ReplaceContentRequest = {
   readonly key: KeyRef | null
 }
 
+export type ReplaceLinkRequest = {
+  readonly requestId: RequestId
+  readonly revision: Revision
+}
+
 export type ReplacedContent = {
   readonly replaced: Save | null
   readonly page: LivePage
 }
 
+export type ReportCase = {
+  readonly page: PageId
+  readonly owner: AccountId
+  readonly reach: PageReach
+  readonly url: string
+  readonly state: ReportCaseState
+  readonly revision: Revision
+  readonly reports: number
+  readonly reasons: readonly (ReasonCount)[]
+  readonly firstAtMs: TimeMs
+  readonly lastAtMs: TimeMs
+  readonly liveRelease: ReleaseId | null
+  readonly waitingReleases: readonly (ReleaseId)[]
+  readonly keptReleases: readonly (ReleaseId)[]
+}
+
+export type ReportCasePage = {
+  readonly items: readonly (ReportCase)[]
+  readonly next: Cursor | null
+}
+
+export type ReportCaseState = "open" | "kept" | "stopped"
+
+export type ReportId = `report_${string}`
+
+export type ReportPageRequest = {
+  readonly requestId: RequestId
+  readonly url: string
+  readonly release?: ReleaseId
+  readonly reason: ReportReason
+  readonly details?: string
+  readonly email?: EmailAddress
+}
+
+export type ReportReason = "deceives" | "harmful_software" | "child_safety" | "violence_or_hate" | "sexual" | "private_information" | "copyright" | "something_else"
+
+export type ReportReceived = {
+  readonly receivedAtMs: TimeMs
+}
+
+export type ReportVerdict = "keep" | "stop_page" | "stop_page_and_account"
+
 export type RequestId = `request_${string}`
+
+export type RequestProof = string
 
 export type RequestReused = {
   readonly code: "request_reused"
@@ -1194,7 +1658,43 @@ export type ServersNotAllowed = {
   readonly message: string
 }
 
+export type ServiceAddress = string
+
+export type ServiceFeature = "publishing" | "live" | "copies" | "webhooks"
+
 export type ServiceName = string
+
+export type ServicePart = "devices" | "pages" | "live" | "copies" | "keys" | "webhooks" | "reports" | "unlocks" | "profile" | "settings" | "boards" | "sign_in_service"
+
+export type ServiceSettingChange = {
+  readonly kind: "service"
+  readonly requestId: RequestId
+  readonly by: AccountId
+  readonly atMs: TimeMs
+  readonly reason: ChangeReason
+  readonly before: ServiceSettings
+  readonly after: ServiceSettingsRecord
+}
+
+export type ServiceSettings = {
+  readonly tiers: TierTable
+  readonly guards: GuardLimits
+  readonly newAccounts: NewAccountLimits
+  readonly everyone: EveryoneLimits
+  readonly on: ServiceSwitches
+}
+
+export type ServiceSettingsRecord = {
+  readonly revision: Revision
+  readonly settings: ServiceSettings
+}
+
+export type ServiceSwitches = {
+  readonly publishing: boolean
+  readonly live: boolean
+  readonly copies: boolean
+  readonly webhooks: boolean
+}
 
 export type ServiceTokenClaims = {
   readonly kind: "service"
@@ -1208,6 +1708,13 @@ export type SetDraftRequest = {
   readonly release: ReleaseId
   readonly replaces: ReleaseId | null
   readonly over: ReleaseId | null
+}
+
+export type SettingChange = AccountSettingChange | ServiceSettingChange
+
+export type SettingChangePage = {
+  readonly items: readonly (SettingChange)[]
+  readonly next: Cursor | null
 }
 
 export type SharedLimitChange = {
@@ -1238,9 +1745,35 @@ export type ShowApprovalRequest = {
   readonly shown: ApprovalShown
 }
 
+export type SignInAgain = {
+  readonly code: "sign_in_again"
+  readonly message: string
+  readonly withinSeconds: number
+}
+
+export type SignInAnswer = {
+  readonly code: SignInCode
+}
+
+export type SignInCode = string
+
+export type SignInEnded = {
+  readonly signIn: SignInId
+  readonly left: readonly (EndedPart)[]
+}
+
+export type SignInId = string
+
 export type SignInRequired = {
   readonly code: "sign_in_required"
   readonly message: string
+}
+
+export type SignInToPageRequest = {
+  readonly origin: PageOrigin
+  readonly valueDigest: Digest
+  readonly sealing?: Bytes32
+  readonly link?: Digest
 }
 
 export type SignalMessage = {
@@ -1283,6 +1816,17 @@ export type StartCopyRequest = {
 export type StartReleaseRequest = {
   readonly requestId: RequestId
   readonly content: ReleaseContent
+}
+
+export type StartSignInRequest = {
+  readonly device: DeviceId
+  readonly kind: DeviceKind
+  readonly name: DeviceName
+  readonly signing: Bytes32
+  readonly sealing: Bytes32
+  readonly answerSealing: Bytes32
+  readonly state: string
+  readonly returnTo: string | null
 }
 
 export type StartedCopy = {
@@ -1344,7 +1888,33 @@ export type TemporarilyUnavailable = {
   readonly message: string
 }
 
+export type TierLimits = {
+  readonly storedBytes: Allowed
+  readonly pages: Allowed
+}
+
+export type TierTable = {
+  readonly free: TierLimits
+  readonly pro: TierLimits
+  readonly max: TierLimits
+  readonly custom: TierLimits
+}
+
 export type TimeMs = number
+
+export type ToEveryone = {
+  readonly reach: "public"
+  readonly name: PageName
+}
+
+export type ToLinkHolders = {
+  readonly reach: "link"
+  readonly key: KeyRef | null
+}
+
+export type ToListedPeople = {
+  readonly reach: "private"
+}
 
 export type TokenClaims = AccountTokenClaims | VisitorTokenClaims | ServiceTokenClaims
 
@@ -1443,6 +2013,26 @@ export type VisitorTokenClaims = {
   readonly expiresAtMs: TimeMs
 }
 
+export type WaitingWebhooks = {
+  readonly inbox: InboxId
+  readonly webhooks: readonly (LockedWebhook)[]
+  readonly last: InboxOrder
+  readonly lostThrough: InboxOrder
+}
+
+export type WebhookContent = {
+  readonly query: string
+  readonly headers: readonly (WebhookHeader)[]
+  readonly body: Base64Url
+}
+
+export type WebhookHeader = {
+  readonly name: string
+  readonly value: Base64Url
+}
+
+export type WebhookId = `webhook_${string}`
+
 export type WrongDigest = {
   readonly code: "wrong_digest"
   readonly message: string
@@ -1452,6 +2042,23 @@ export type WrongMode = {
   readonly code: "wrong_mode"
   readonly message: string
   readonly mode: Mode
+}
+
+export type ListSettingChangesQuery = {
+  readonly after?: Cursor
+  readonly limit?: number
+}
+
+export type ReadAccountDeletionPath = {
+  readonly account: AccountId
+}
+
+export type ReadOwnSettingsPath = {
+  readonly account: AccountId
+}
+
+export type ChangeOwnSettingsPath = {
+  readonly account: AccountId
 }
 
 export type ListCopiesQuery = {
@@ -1519,6 +2126,10 @@ export type StartCopyPath = {
   readonly owner: AccountId
   readonly gateway: DeviceId
   readonly artifact: ArtifactId
+}
+
+export type EndSignInPath = {
+  readonly signIn: SignInId
 }
 
 export type ReadAccountProfilePath = {
@@ -1710,11 +2321,23 @@ export type CloseDraftPath = {
   readonly page: PageId
 }
 
+export type ReadPageLinkPath = {
+  readonly page: PageId
+}
+
+export type ReplacePageLinkPath = {
+  readonly page: PageId
+}
+
 export type ChangePageModePath = {
   readonly page: PageId
 }
 
 export type ChangePageOptionsPath = {
+  readonly page: PageId
+}
+
+export type ChangePageReachPath = {
   readonly page: PageId
 }
 
@@ -1760,6 +2383,25 @@ export type ReadPageVisitsPath = {
   readonly page: PageId
 }
 
+export type ListReportCasesQuery = {
+  readonly state?: ReportCaseState
+  readonly after?: Cursor
+  readonly limit?: number
+}
+
+export type JudgeReportsPath = {
+  readonly page: PageId
+}
+
+export type ListPageReportsPath = {
+  readonly page: PageId
+}
+
+export type ListPageReportsQuery = {
+  readonly after?: Cursor
+  readonly limit?: number
+}
+
 export type ListUnlocksQuery = {
   readonly after?: Cursor
   readonly limit?: number
@@ -1788,6 +2430,28 @@ export type EndTaskPath = {
   readonly task: TaskId
 }
 
+export type ListHooksQuery = {
+  readonly after?: Cursor
+  readonly limit?: number
+}
+
+export type RemoveHookPath = {
+  readonly hook: HookId
+}
+
+export type ReceiveWebhookPath = {
+  readonly secret: HookSecret
+}
+
+export type TakeWebhooksQuery = {
+  readonly after: InboxOrder
+  readonly limit?: number
+}
+
+export type OpenPageLinkPath = {
+  readonly secret: LinkSecret
+}
+
 export type DownloadOpenedFilePath = {
   readonly release: ReleaseId
   readonly digest: Digest
@@ -1798,6 +2462,62 @@ export type DownloadOpenedFileQuery = {
 }
 
 export type Operations = {
+  readAccount: {
+    readonly path: null
+    readonly query: null
+    readonly body: null
+    readonly answer: Account
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | SlowDown | TemporarilyUnavailable
+  }
+  deleteAccount: {
+    readonly path: null
+    readonly query: null
+    readonly body: DeleteAccountRequest
+    readonly answer: AccountDeletion
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | SignInAgain | SlowDown | TemporarilyUnavailable
+  }
+  listSettingChanges: {
+    readonly path: null
+    readonly query: ListSettingChangesQuery
+    readonly body: null
+    readonly answer: SettingChangePage
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | CursorExpired | SlowDown | TemporarilyUnavailable
+  }
+  readServiceSettings: {
+    readonly path: null
+    readonly query: null
+    readonly body: null
+    readonly answer: ServiceSettingsRecord
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | SlowDown | TemporarilyUnavailable
+  }
+  changeServiceSettings: {
+    readonly path: null
+    readonly query: null
+    readonly body: ChangeServiceSettingsRequest
+    readonly answer: ServiceSettingsRecord
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+  }
+  readAccountDeletion: {
+    readonly path: ReadAccountDeletionPath
+    readonly query: null
+    readonly body: null
+    readonly answer: AccountDeletion
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  readOwnSettings: {
+    readonly path: ReadOwnSettingsPath
+    readonly query: null
+    readonly body: null
+    readonly answer: OwnSettingsRecord
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  changeOwnSettings: {
+    readonly path: ChangeOwnSettingsPath
+    readonly query: null
+    readonly body: ChangeOwnSettingsRequest
+    readonly answer: OwnSettingsRecord
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+  }
   listCopies: {
     readonly path: null
     readonly query: ListCopiesQuery
@@ -1874,6 +2594,48 @@ export type Operations = {
     readonly body: StartCopyRequest
     readonly answer: StartedCopy
     readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | RequestReused | CopiesStopped | SlowDown | TemporarilyUnavailable
+  }
+  readDevices: {
+    readonly path: null
+    readonly query: null
+    readonly body: null
+    readonly answer: DeviceList
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | SlowDown | TemporarilyUnavailable
+  }
+  checkRequest: {
+    readonly path: null
+    readonly query: null
+    readonly body: CheckRequestRequest
+    readonly answer: CheckedRequest
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  describeDevice: {
+    readonly path: null
+    readonly query: null
+    readonly body: DescribeDeviceRequest
+    readonly answer: Device
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+  }
+  renewToken: {
+    readonly path: null
+    readonly query: null
+    readonly body: RenewTokenRequest
+    readonly answer: RenewedToken
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | RequestReused | SlowDown | TemporarilyUnavailable
+  }
+  finishSignIn: {
+    readonly path: null
+    readonly query: null
+    readonly body: FinishSignInRequest
+    readonly answer: DeviceSignedIn
+    readonly refusal: InvalidRequest | OverLimit | NotFound | DeviceHasOtherKeys | SlowDown | TemporarilyUnavailable
+  }
+  endSignIn: {
+    readonly path: EndSignInPath
+    readonly query: null
+    readonly body: EndSignInRequest
+    readonly answer: SignInEnded
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | SlowDown | TemporarilyUnavailable
   }
   readAccountProfile: {
     readonly path: ReadAccountProfilePath
@@ -2239,6 +3001,20 @@ export type Operations = {
     readonly answer: Page
     readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | RequestReused | SlowDown | TemporarilyUnavailable
   }
+  readPageLink: {
+    readonly path: ReadPageLinkPath
+    readonly query: null
+    readonly body: null
+    readonly answer: PageLink
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | NotLinkOnly | SlowDown | TemporarilyUnavailable
+  }
+  replacePageLink: {
+    readonly path: ReplacePageLinkPath
+    readonly query: null
+    readonly body: ReplaceLinkRequest
+    readonly answer: PageLink
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | Changed | RequestReused | NotLinkOnly | SlowDown | TemporarilyUnavailable
+  }
   changePageMode: {
     readonly path: ChangePageModePath
     readonly query: null
@@ -2252,6 +3028,13 @@ export type Operations = {
     readonly body: ChangePageOptionsRequest
     readonly answer: Page
     readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | WrongMode | SlowDown | TemporarilyUnavailable
+  }
+  changePageReach: {
+    readonly path: ChangePageReachPath
+    readonly query: null
+    readonly body: ChangePageReachRequest
+    readonly answer: PageRecord
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | Changed | RequestReused | UsernameNeeded | AddressTaken | SlowDown | TemporarilyUnavailable
   }
   startRelease: {
     readonly path: StartReleasePath
@@ -2309,6 +3092,34 @@ export type Operations = {
     readonly answer: PageVisits
     readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
   }
+  reportPage: {
+    readonly path: null
+    readonly query: null
+    readonly body: ReportPageRequest
+    readonly answer: ReportReceived
+    readonly refusal: InvalidRequest | SlowDown | TemporarilyUnavailable
+  }
+  listReportCases: {
+    readonly path: null
+    readonly query: ListReportCasesQuery
+    readonly body: null
+    readonly answer: ReportCasePage
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | CursorExpired | SlowDown | TemporarilyUnavailable
+  }
+  judgeReports: {
+    readonly path: JudgeReportsPath
+    readonly query: null
+    readonly body: JudgeReportsRequest
+    readonly answer: ReportCase
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+  }
+  listPageReports: {
+    readonly path: ListPageReportsPath
+    readonly query: ListPageReportsQuery
+    readonly body: null
+    readonly answer: PageReportPage
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | CursorExpired | SlowDown | TemporarilyUnavailable
+  }
   listUnlocks: {
     readonly path: null
     readonly query: ListUnlocksQuery
@@ -2351,10 +3162,66 @@ export type Operations = {
     readonly answer: null
     readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
   }
+  listHooks: {
+    readonly path: null
+    readonly query: ListHooksQuery
+    readonly body: null
+    readonly answer: HookPage
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | CursorExpired | SlowDown | TemporarilyUnavailable
+  }
+  makeHook: {
+    readonly path: null
+    readonly query: null
+    readonly body: MakeHookRequest
+    readonly answer: Hook
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | OverLimit | FeaturePaused | RequestReused | SlowDown | TemporarilyUnavailable
+  }
+  removeHook: {
+    readonly path: RemoveHookPath
+    readonly query: null
+    readonly body: null
+    readonly answer: null
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  confirmWebhooks: {
+    readonly path: null
+    readonly query: null
+    readonly body: ConfirmWebhooksRequest
+    readonly answer: null
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | SlowDown | TemporarilyUnavailable
+  }
+  receiveWebhook: {
+    readonly path: ReceiveWebhookPath
+    readonly query: null
+    readonly body: Bytes
+    readonly answer: null
+    readonly refusal: InvalidRequest | FeaturePaused | NotFound | TooLarge | SlowDown | TemporarilyUnavailable
+  }
+  openInboxSocket: {
+    readonly path: null
+    readonly query: null
+    readonly body: null
+    readonly answer: null
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | SlowDown | TemporarilyUnavailable
+  }
+  takeWebhooks: {
+    readonly path: null
+    readonly query: TakeWebhooksQuery
+    readonly body: null
+    readonly answer: WaitingWebhooks
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | SlowDown | TemporarilyUnavailable
+  }
   enterPage: {
     readonly path: null
     readonly query: null
     readonly body: EnterPageRequest
+    readonly answer: null
+    readonly refusal: InvalidRequest | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  openPageLink: {
+    readonly path: OpenPageLinkPath
+    readonly query: null
+    readonly body: null
     readonly answer: null
     readonly refusal: InvalidRequest | NotFound | SlowDown | TemporarilyUnavailable
   }
@@ -2382,6 +3249,46 @@ export type Operations = {
 }
 
 export const routes = {
+  "readAccount": {
+    "method": "GET",
+    "path": "/_api/v1/accounts/me",
+    "status": 200
+  },
+  "deleteAccount": {
+    "method": "POST",
+    "path": "/_api/v1/accounts/me/delete",
+    "status": 200
+  },
+  "listSettingChanges": {
+    "method": "GET",
+    "path": "/_api/v1/accounts/setting-changes",
+    "status": 200
+  },
+  "readServiceSettings": {
+    "method": "GET",
+    "path": "/_api/v1/accounts/settings",
+    "status": 200
+  },
+  "changeServiceSettings": {
+    "method": "PUT",
+    "path": "/_api/v1/accounts/settings",
+    "status": 200
+  },
+  "readAccountDeletion": {
+    "method": "GET",
+    "path": "/_api/v1/accounts/{account}/deletion",
+    "status": 200
+  },
+  "readOwnSettings": {
+    "method": "GET",
+    "path": "/_api/v1/accounts/{account}/settings",
+    "status": 200
+  },
+  "changeOwnSettings": {
+    "method": "PUT",
+    "path": "/_api/v1/accounts/{account}/settings",
+    "status": 200
+  },
   "listCopies": {
     "method": "GET",
     "path": "/_api/v1/copies",
@@ -2435,6 +3342,36 @@ export const routes = {
   "startCopy": {
     "method": "POST",
     "path": "/_api/v1/copies/{owner}/{gateway}/{artifact}/start",
+    "status": 200
+  },
+  "readDevices": {
+    "method": "GET",
+    "path": "/_api/v1/devices",
+    "status": 200
+  },
+  "checkRequest": {
+    "method": "POST",
+    "path": "/_api/v1/devices/check",
+    "status": 200
+  },
+  "describeDevice": {
+    "method": "PUT",
+    "path": "/_api/v1/devices/me",
+    "status": 200
+  },
+  "renewToken": {
+    "method": "POST",
+    "path": "/_api/v1/devices/me/token",
+    "status": 200
+  },
+  "finishSignIn": {
+    "method": "POST",
+    "path": "/_api/v1/devices/sign-ins",
+    "status": 200
+  },
+  "endSignIn": {
+    "method": "POST",
+    "path": "/_api/v1/devices/sign-ins/{signIn}/end",
     "status": 200
   },
   "readAccountProfile": {
@@ -2697,6 +3634,16 @@ export const routes = {
     "path": "/_api/v1/pages/{page}/draft/close",
     "status": 200
   },
+  "readPageLink": {
+    "method": "GET",
+    "path": "/_api/v1/pages/{page}/link",
+    "status": 200
+  },
+  "replacePageLink": {
+    "method": "POST",
+    "path": "/_api/v1/pages/{page}/link/replace",
+    "status": 200
+  },
   "changePageMode": {
     "method": "POST",
     "path": "/_api/v1/pages/{page}/mode",
@@ -2705,6 +3652,11 @@ export const routes = {
   "changePageOptions": {
     "method": "POST",
     "path": "/_api/v1/pages/{page}/options",
+    "status": 200
+  },
+  "changePageReach": {
+    "method": "POST",
+    "path": "/_api/v1/pages/{page}/reach",
     "status": 200
   },
   "startRelease": {
@@ -2747,6 +3699,26 @@ export const routes = {
     "path": "/_api/v1/pages/{page}/visits",
     "status": 200
   },
+  "reportPage": {
+    "method": "POST",
+    "path": "/_api/v1/reports",
+    "status": 200
+  },
+  "listReportCases": {
+    "method": "GET",
+    "path": "/_api/v1/reports/cases",
+    "status": 200
+  },
+  "judgeReports": {
+    "method": "POST",
+    "path": "/_api/v1/reports/cases/{page}/judge",
+    "status": 200
+  },
+  "listPageReports": {
+    "method": "GET",
+    "path": "/_api/v1/reports/cases/{page}/reports",
+    "status": 200
+  },
   "listUnlocks": {
     "method": "GET",
     "path": "/_api/v1/unlocks",
@@ -2777,10 +3749,50 @@ export const routes = {
     "path": "/_api/v1/unlocks/tasks/{task}/end",
     "status": 204
   },
+  "listHooks": {
+    "method": "GET",
+    "path": "/_api/v1/webhooks/addresses",
+    "status": 200
+  },
+  "makeHook": {
+    "method": "POST",
+    "path": "/_api/v1/webhooks/addresses",
+    "status": 200
+  },
+  "removeHook": {
+    "method": "POST",
+    "path": "/_api/v1/webhooks/addresses/{hook}/remove",
+    "status": 204
+  },
+  "confirmWebhooks": {
+    "method": "POST",
+    "path": "/_api/v1/webhooks/confirm",
+    "status": 204
+  },
+  "receiveWebhook": {
+    "method": "POST",
+    "path": "/_api/v1/webhooks/in/{secret}",
+    "status": 202
+  },
+  "openInboxSocket": {
+    "method": "GET",
+    "path": "/_api/v1/webhooks/socket",
+    "status": 101
+  },
+  "takeWebhooks": {
+    "method": "GET",
+    "path": "/_api/v1/webhooks/waiting",
+    "status": 200
+  },
   "enterPage": {
     "method": "POST",
     "path": "/_nessa/enter",
     "status": 204
+  },
+  "openPageLink": {
+    "method": "GET",
+    "path": "/_nessa/link/{secret}",
+    "status": 303
   },
   "readOpenedPage": {
     "method": "GET",
@@ -2802,13 +3814,15 @@ export const routes = {
 export const refusalStatus = {
   "invalid_request": 400,
   "sign_in_required": 401,
-  "cursor_expired": 410,
+  "clock_off": 401,
   "slow_down": 429,
   "temporarily_unavailable": 503,
+  "sign_in_again": 401,
   "forbidden": 403,
+  "cursor_expired": 410,
+  "changed": 409,
   "request_reused": 409,
   "not_found": 404,
-  "changed": 409,
   "proof_refused": 403,
   "limit_reached": 403,
   "paused": 403,
@@ -2819,6 +3833,8 @@ export const refusalStatus = {
   "parts_missing": 409,
   "too_large": 413,
   "wrong_digest": 422,
+  "over_limit": 403,
+  "device_has_other_keys": 409,
   "key_in_use": 409,
   "already_invited": 409,
   "content_missing": 409,
@@ -2829,10 +3845,12 @@ export const refusalStatus = {
   "page_stopped": 403,
   "draft_changed": 409,
   "release_incomplete": 409,
+  "not_link_only": 409,
   "wrong_mode": 409,
   "not_live": 409,
   "task_ended": 403,
   "servers_not_allowed": 403,
-  "cannot_open": 422
+  "cannot_open": 422,
+  "feature_paused": 403
 } as const
 

@@ -3019,6 +3019,15 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 - `crates/nessa-cloud-sealing`: the bytes of locks, sealed parts, signatures and
   approval numbers, held to the contract's test values by `tests/vectors.rs`. Its
   README maps each file to the library it uses.
+- `crates/nessa-cloud-client-core`: after each try of a call, try again, wait or stop,
+  and whether the change may have happened; no I/O. `*_proofs.rs` hold the Kani proofs.
+- `crates/nessa-cloud-client`: the one client for Nessa Cloud, for a gateway and a phone.
+  `domain/` has the token, addresses and what a device signs; `application/client.rs`
+  tries, `signed_in.rs` calls for one sign-in and renews its token, `signing_in.rs` and
+  `devices.rs` are the device routes, `ports.rs` names what a caller supplies.
+  `infrastructure/http.rs` sends (feature `http`), `stand_in/` is the service in memory,
+  which checks every signature and fails on demand (feature `stand-in`). Rules:
+  [cloud-client.md](../design/features/gateway/cloud-client.md).
 - `crates/nessa-account-key-core`: what a device decides about the account key, with no
   I/O: letting a device in, which record to believe, the next upkeep step. Each
   `*_proofs.rs` holds the Kani proofs of the file beside it. Rules:
