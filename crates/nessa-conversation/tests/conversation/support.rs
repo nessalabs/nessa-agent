@@ -77,7 +77,10 @@ use uuid::Uuid;
 
 #[path = "cold_history.rs"]
 mod cold_history;
+#[path = "dying_storage.rs"]
+mod dying_storage;
 pub use cold_history::ColdHistory;
+pub use dying_storage::DiesAfterTheReport;
 
 pub struct AcceptingAudit;
 impl ExecutionAudit for AcceptingAudit {

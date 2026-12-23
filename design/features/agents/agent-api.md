@@ -90,10 +90,10 @@ say so first. Each default has a builder method. A host such as nessa-server set
   Model rules: sdk-agent-send#GivenOnce, sdk-agent-send#NoMeansNever, sdk-agent-send#OkMeansKept, sdk-agent-send#TakenIsSaved
 - **EMBED-004** [model]: In the model of a slow, late or repeated reader, a turn's events never miss one silently, never end early, and never hide the result.
   Model rules: sdk-turn-events#GapIsTold, sdk-turn-events#GivenInOrder, sdk-turn-events#EndsOnlySettled, sdk-turn-events#LastIsGiven, sdk-turn-events#ResultNeedsSettlement, sdk-turn-events#ReaderCanFinish, sdk-turn-events#ResultCanBeRead
-- **EMBED-017**: A steered message the agent did not take waits like a queued one. If the host stops or its process dies while it waits, recovery sends it after the restart, once. If a person closes the conversation, or a later message has gone past it, it is not sent.
-  Required scenarios: a-steer-the-agent-did-not-take-is-owed-when-the-host-stops, a-steer-waiting-when-the-host-stops-is-sent-after-the-restart, a-steer-waiting-when-the-process-dies-is-sent-after-the-restart, a-steer-waiting-when-a-person-closes-is-not-sent-again, a-steer-the-queue-took-in-is-sent-whatever-its-receipt-says, a-steer-the-queue-never-took-in-is-not-sent-again, a-waiting-steer-a-later-message-went-past-is-not-sent-again, a-waiting-steer-is-not-owed-once-a-later-message-ran
-- **EMBED-018**: A turn the agent finished, and nothing here had stopped, is never run again. If the process dies before its result and ending are saved, recovery saves them, its watcher is told how it ended, and a stop of it answers that it was over.
-  Required scenarios: a-turn-the-agent-finished-before-the-process-died-is-not-run-again, a-finished-turn-whose-ending-was-not-saved-is-settled-by-the-next-start, a-finished-turn-without-its-ending-is-owed-only-that, a-finished-thread-turn-reports-that-it-finished-after-the-restart, a-stop-of-a-finished-turn-after-the-restart-says-it-was-over
+- **EMBED-017**: A steered message the agent did not take waits like a queued one. If the host stops or its process dies while it waits, recovery sends it after the restart, once. If a person closes the conversation, or a later message ran after it was sent, it is not sent and only its ending is written down. A later message that never ran changes nothing.
+  Required scenarios: a-steer-the-agent-did-not-take-is-owed-when-the-host-stops, a-steer-waiting-when-the-host-stops-is-sent-after-the-restart, a-steer-waiting-when-the-process-dies-is-sent-after-the-restart, a-steer-waiting-when-a-person-closes-is-not-sent-again, a-steer-the-queue-took-in-is-sent-whatever-its-receipt-says, a-steer-the-queue-never-took-in-is-not-sent-again, a-waiting-steer-a-later-message-went-past-is-not-sent-again, a-waiting-steer-is-not-owed-once-a-later-message-ran, a-waiting-steer-stays-owed-when-a-later-message-never-ran, a-waiting-steer-left-behind-is-owed-only-its-ending, a-steer-left-behind-while-it-was-live-stays-left-behind, a-waiting-steer-left-behind-by-a-later-message-is-only-ended, a-steer-whose-stop-was-prepared-when-the-process-died-is-sent, a-steer-a-person-had-closed-when-the-process-died-is-only-ended
+- **EMBED-018**: A turn the agent finished, and nothing here had stopped, is never run again. If the process dies before its result and ending are saved, recovery saves them before it looks at stops, permissions or the provider, its watcher is told how it ended, and a stop of it answers that it was over. A decision saved earlier about a turn still loads.
+  Required scenarios: a-turn-the-agent-finished-before-the-process-died-is-not-run-again, a-finished-turn-whose-ending-was-not-saved-is-settled-by-the-next-start, a-finished-turn-without-its-ending-is-owed-only-that, a-finished-thread-turn-reports-that-it-finished-after-the-restart, a-stop-of-a-finished-turn-after-the-restart-says-it-was-over, finished-turns-are-settled-without-a-decision-about-them, a-finished-turn-is-settled-though-its-agent-cannot-attach, a-turn-that-finished-as-a-stop-reached-it-is-settled-by-the-next-start, a-finished-last-resume-is-not-told-as-interrupted, an-agent-that-gave-two-endings-is-settled-as-a-protocol-failure, a-declined-turn-the-agent-had-failed-still-loads, a-finished-turn-that-was-once-run-again-still-loads
 
 ### Rules that arrive with the code
 
@@ -213,16 +213,18 @@ step of it can follow, and it is not owed even then. A failure stops being owed 
 that message was never resumed, is owed nothing, and has ended or can take no further
 step. A later message that is only waiting does not free it. A resumed failure stops
 being owed as soon as any later message is queued or steered. The newest message that moved the session on this way stays too,
-because it rules out earlier failures and its usage limit holds later ones. Where the
+because it rules out earlier failures and its usage limit holds later ones. The latest
+message that ran stays while a steer that waited before it is still kept. Where the
 newest message stands is one number, kept without its entry. The comparison checks after
 every step that nothing else is kept. Loading a session reads its history once.
 
 The states and steps are `Fate`, `Step` and `Cause` in
 [`fate.rs`](../../../crates/nessa-agent-core/src/fate.rs), and what later messages do is
-[`messages.rs`](../../../crates/nessa-agent-core/src/messages.rs). Seven Kani proofs cover one step from
+[`messages.rs`](../../../crates/nessa-agent-core/src/messages.rs). Eight Kani proofs cover one step from
 every valid state: the state stays valid, a refused step changes nothing, nothing
 follows a `No`, an ending that owes nothing stays so, only an owed ending is resumed, a later message or a live turn only
-takes an answer away, and one more fault only takes the retry away.
+takes an answer away or leaves a steer only its ending, one more fault only takes the
+retry away, and a finished turn is never resumed.
 
 The [comparison](../../../crates/nessa-agent-engine/tests/application/agent_execution/fates.rs)
 runs every history below twice, as whole saved records through production and one
@@ -258,7 +260,7 @@ Two of the old answers were wrong and have changed since:
   queue's saved history says it was taken in, which happens only when the agent did
   not take the steer; a caller that asks what became of its message is answered from
   the same fact. A steer without it is not sent again, because the agent may hold it.
-  Unlike a queued message it is dropped once a later message has gone past it. An old
+  Unlike a queued message it is dropped once a later message ran. An old
   chat may hold steers lost long ago, and an instruction that old must not run by
   itself.
 - A turn that had finished could run a second time. The case suspected first, the

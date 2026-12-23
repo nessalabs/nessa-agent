@@ -129,7 +129,9 @@ fn proof_embed_014_later_messages_and_live_turns_only_take_away() {
     let fate = valid();
     let alone = fate.owing(false, false);
     let judged = fate.owing(kani::any(), kani::any());
-    assert!(judged.is_none() || judged == alone);
+    let too_late = judged == Some(Owing::Ending) && fate.waits_as_a_steer();
+    assert!(judged.is_none() || judged == alone || (too_late && alone.is_some()));
+    kani::cover!(judged != alone && too_late);
     kani::cover!(judged.is_some());
     kani::cover!(alone.is_some() && judged.is_none());
 }

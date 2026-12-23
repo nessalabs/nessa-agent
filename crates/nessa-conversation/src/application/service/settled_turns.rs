@@ -1,7 +1,7 @@
 use super::{ConversationCaller, ConversationError, ConversationService, Inner, LiveConversation};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{
-    agents::{owed_turn_ids, resumed_turn_id, AgentError},
+    agents::{finished_turn_ids, owed_turn_ids, resumed_turn_id, AgentError},
     executions::ExecutionUpdate,
     hooks::{HookError, InvocationContext, InvocationHook},
     sessions::{InvocationRecord, SessionSnapshot},
@@ -67,6 +67,7 @@ impl InvocationHook for SettledTurnHook {
 pub struct SettledHistory {
     turns: Vec<InvocationRecord>,
     owed: HashSet<ExecutionId>,
+    finished: HashSet<ExecutionId>,
 }
 
 impl SettledHistory {
@@ -74,6 +75,7 @@ impl SettledHistory {
         Self {
             turns: snapshot.invocations.clone(),
             owed: owed_turn_ids(snapshot).into_iter().collect(),
+            finished: finished_turn_ids(snapshot).into_iter().collect(),
         }
     }
 }
@@ -147,12 +149,13 @@ pub(super) fn in_record(
             .map(|next| in_record(history, next, failure))
             .unwrap_or(Found::Continuing);
     }
-    if Resumption::of(&record.request.execution_id)
-        .successor()
-        .is_some()
-        && history.owed.contains(&record.request.execution_id)
-        && !lacks_only_its_ending(record)
-    {
+    let id = &record.request.execution_id;
+    let continues = if history.finished.contains(id) {
+        record.result.is_none()
+    } else {
+        history.owed.contains(id) && Resumption::of(id).successor().is_some()
+    };
+    if continues {
         return Found::Continuing;
     }
     let last = record.scheduling.last();
@@ -187,10 +190,6 @@ pub(super) fn in_record(
             None => Found::Waiting(None),
         },
     }
-}
-
-fn lacks_only_its_ending(record: &InvocationRecord) -> bool {
-    record.result.is_some() && record.ending().is_none()
 }
 
 pub(super) fn ended_unread(history: &SettledHistory, execution: &str) -> bool {

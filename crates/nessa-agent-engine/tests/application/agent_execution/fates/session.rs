@@ -648,6 +648,10 @@ impl Session {
         let limit = (0..self.roots)
             .rfind(|root| self.moved_on(*root))
             .filter(|root| self.everything.fate(root).unwrap().hit_a_limit());
+        let ran = (0..self.roots).rfind(|root| {
+            let mut turns = self.turns.iter().filter(|turn| turn.root == *root);
+            turns.any(|turn| dispatched(&turn.record) || turn.mode == Mode::Immediate)
+        });
         for root in 0..self.roots {
             let Some(fate) = self.released.fate(&root) else {
                 continue;
@@ -660,7 +664,15 @@ impl Session {
                 || (newest > first && queued_later);
             let held = limit.is_some_and(|limit| newest > self.first(limit));
             let waits = held || live.iter().any(|later| *later > root);
+            let left_behind = ran == Some(root)
+                && (0..root).any(|earlier| {
+                    let turn = &self.turns[self.newest(earlier)];
+                    self.released.fate(&earlier).is_some()
+                        && turn.mode == Mode::SteeredIntoATurn
+                        && !dispatched(&turn.record)
+                });
             let explained = past == Some(root)
+                || left_behind
                 || live.contains(&root)
                 || owed.contains(&root)
                 || self.turns[newest].awaits_its_ending()

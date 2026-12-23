@@ -11,8 +11,9 @@
 
 use super::faults::outcome;
 use super::resumption::canonical_successors;
-use crate::agent_execution::sessions::{
-    InvocationRecord, InvocationSchedulingEvent, SessionSnapshot,
+use crate::agent_execution::{
+    permissions::ActionContext,
+    sessions::{InvocationRecord, InvocationSchedulingEvent, SessionSnapshot},
 };
 use nessa_agent_core::{
     fate::{Cause, Contradiction, Fate, Outcome, Owing, Sent, Step},
@@ -78,10 +79,17 @@ fn queued(snapshot: &SessionSnapshot) -> HashSet<&ExecutionId> {
         .collect()
 }
 
-/// The result `record` left. While that or the ending is still to be saved, an
-/// agent that said it had finished is believed.
-fn result(record: &InvocationRecord) -> Option<Outcome> {
-    let left = record.result.as_ref().map(outcome);
+/// The result saved for `record`. A decision already saved about it is judged by
+/// this alone, since nothing else decided it then.
+fn saved_result(record: &InvocationRecord) -> Option<Outcome> {
+    record.result.as_ref().map(outcome)
+}
+
+/// The result `record` left, for a turn nothing has been decided about. While
+/// that or the ending is still to be saved, an agent that said it had finished
+/// is believed.
+fn believed_result(record: &InvocationRecord) -> Option<Outcome> {
+    let left = saved_result(record);
     let whole = left.is_some() && record.ending().is_some();
     if whole || left == Some(Outcome::Finished) {
         return left;
@@ -98,6 +106,7 @@ fn steps(
     sent: Sent,
     queued: bool,
     record: &InvocationRecord,
+    result: Option<Outcome>,
     edges: usize,
 ) -> impl Iterator<Item = Step> + '_ {
     let ran = dispatched(record);
@@ -107,20 +116,37 @@ fn steps(
         .scheduling
         .iter()
         .any(|edge| edge.stage == InvocationStage::Injected);
-    let stop = record.local_cancellation.as_ref();
+    let stop = captured_stop(record).map(|(asked, _)| asked);
     not_taken
         .then_some(Step::NotTaken)
         .into_iter()
         .chain(ran.then_some(Step::Dispatched))
         .chain(joined.then_some(Step::Joined))
-        .chain(stop.map(|stop| Step::StopAsked(cause(stop.cause))))
-        .chain(result(record).map(Step::Result))
+        .chain(stop.map(|stop| Step::StopAsked(cause(stop))))
+        .chain(result.map(Step::Result))
         .chain(
             record.scheduling[..edges]
                 .iter()
                 .filter_map(ending)
                 .map(Step::Ended),
         )
+}
+
+/// The stop saved for `record` before its ending, and who asked for it: of a
+/// running turn, or of one still waiting in the queue.
+pub(super) fn captured_stop(
+    record: &InvocationRecord,
+) -> Option<(SchedulingCause, Option<&ActionContext>)> {
+    let running = record
+        .local_cancellation
+        .as_ref()
+        .map(|stop| (stop.cause, stop.actor.as_ref()));
+    let waiting = record
+        .cancellation_delivery
+        .as_ref()
+        .filter(|_| record.ending().is_none())
+        .map(|decision| (decision.event().cause, decision.event().actor.as_ref()));
+    running.or(waiting)
 }
 
 fn declined(record: &InvocationRecord) -> bool {
@@ -140,8 +166,14 @@ pub(crate) fn stopped_owed(record: &InvocationRecord, through: usize) -> bool {
         .get(through)
         .is_some_and(|edge| ending(edge).is_some());
     let mut fate = Fate::new(Sent::Queued, true);
-    let folded =
-        steps(Sent::Queued, true, record, through + 1).try_for_each(|step| fate.step(step, true));
+    let folded = steps(
+        Sent::Queued,
+        true,
+        record,
+        saved_result(record),
+        through + 1,
+    )
+    .try_for_each(|step| fate.step(step, true));
     ends && folded.is_ok() && matches!(fate.owing(false, false), Some(Owing::Resume { .. }))
 }
 
@@ -209,7 +241,15 @@ fn read(
             first[successor] = id;
         }
         if known
-            .and_then(|()| fold(&mut messages, id, record, queued))
+            .and_then(|()| {
+                fold(
+                    &mut messages,
+                    id,
+                    record,
+                    queued,
+                    successors[index].is_some(),
+                )
+            })
             .is_err()
         {
             let _already_ended = messages.step(&id, Step::Ended(Cause::Final), true);
@@ -227,11 +267,23 @@ fn fold(
     id: usize,
     record: &InvocationRecord,
     queued: &HashSet<&ExecutionId>,
+    resumed: bool,
 ) -> Result<(), Contradiction> {
     let queued = queued.contains(&record.request.execution_id);
-    steps(sent(record), queued, record, record.scheduling.len())
-        .chain(declined(record).then_some(Step::Declined))
-        .try_for_each(|step| messages.step(&id, step, true))
+    let result = if resumed || record.decline.is_some() {
+        saved_result(record)
+    } else {
+        believed_result(record)
+    };
+    steps(
+        sent(record),
+        queued,
+        record,
+        result,
+        record.scheduling.len(),
+    )
+    .chain(declined(record).then_some(Step::Declined))
+    .try_for_each(|step| messages.step(&id, step, true))
 }
 
 #[cfg(test)]

@@ -148,7 +148,8 @@ pub enum Owing {
         /// Whether it never ran because the turn ahead of it failed.
         behind_a_failure: bool,
     },
-    /// Only its ending written down: a person had already stopped it.
+    /// Only its ending written down: a person had already stopped it, or it is
+    /// too late to send it.
     Ending,
     /// Only its result and ending written down: the agent had finished it.
     Finish,
@@ -184,6 +185,7 @@ pub struct Fate {
     turn: Turn,
     given_before: bool,
     first_ran: bool,
+    ran: bool,
     resumed: bool,
     unsaved: bool,
 }
@@ -198,6 +200,7 @@ impl Fate {
             turn: Turn::NEW,
             given_before: false,
             first_ran: false,
+            ran: false,
             resumed: false,
             unsaved: !saved,
         }
@@ -253,6 +256,7 @@ impl Fate {
         }
         self.turn = turn;
         self.first_ran |= turn.dispatched && !self.resumed;
+        self.ran |= turn.dispatched;
         self.unsaved |= !saved;
         Ok(())
     }
@@ -301,8 +305,10 @@ impl Fate {
     }
 
     /// What the newest turn is owed. `superseded` is whether a later message has
-    /// moved the session past it, which rules out retrying a failure and sending
-    /// a steer that waited; `live` is whether this process holds the turn.
+    /// moved the session past it, which rules out retrying a failure. For a
+    /// [waiting steer](Self::waits_as_a_steer) it is whether a later message ran,
+    /// which leaves it only its ending. `live` is whether this process holds the
+    /// turn.
     pub fn owing(&self, superseded: bool, live: bool) -> Option<Owing> {
         let turn = &self.turn;
         let never_a_turn = match self.sent {
@@ -321,7 +327,7 @@ impl Fate {
                 behind_a_failure: cause == Cause::RunnerStopped,
             })
         };
-        let too_late = superseded && self.sent == Sent::IntoRunningTurn && !turn.dispatched;
+        let too_late = superseded && self.waits_as_a_steer();
         let resume = (!too_late).then_some(Owing::Resume {
             behind_a_failure: false,
         });
@@ -332,12 +338,18 @@ impl Fate {
             None if live => None,
             None if turn.result.is_some() => None,
             None => match turn.stop {
-                None | Some(Cause::Restart) => resume,
+                None | Some(Cause::Restart) => resume.or(Some(Owing::Ending)),
                 Some(Cause::RunnerStopped) => retry(Cause::RunnerStopped),
                 Some(Cause::Stopped) => Some(Owing::Ending),
                 Some(Cause::Failed | Cause::Final) => None,
             },
         }
+    }
+
+    /// Whether its words were steered at a running turn, were not taken, and wait
+    /// in the queue instead.
+    pub(crate) fn waits_as_a_steer(&self) -> bool {
+        self.sent == Sent::IntoRunningTurn && !self.turn.dispatched
     }
 
     fn failure_can_be_retried(&self) -> bool {
@@ -352,6 +364,12 @@ impl Fate {
     /// Whether the newest turn ended in a usage limit.
     pub fn hit_a_limit(&self) -> bool {
         matches!(self.turn.result, Some(Outcome::Failed(faults)) if faults.is_limit())
+    }
+
+    /// Whether any turn of it ran, so nothing that waited before it can follow.
+    /// A message run at once runs as soon as it is admitted.
+    pub(crate) fn has_run(&self) -> bool {
+        self.ran || (self.sent == Sent::Immediate && !self.turn.not_taken)
     }
 
     /// Whether it moved the session on and nothing can undo that. `may_step` is
@@ -396,6 +414,7 @@ impl Fate {
             },
             given_before: kani::any(),
             first_ran: kani::any(),
+            ran: kani::any(),
             resumed: kani::any(),
             unsaved: kani::any(),
         }
@@ -420,11 +439,20 @@ impl Fate {
         let resumed = !self.resumed || self.sent == Sent::Queued;
         let before = !self.given_before || self.resumed;
         let first = self.first_ran == turn.dispatched || self.resumed;
+        let ran = self.ran || !(turn.dispatched || self.first_ran);
         let declined = !turn.declined || turn.end.is_some();
         let finished = turn.result != Some(Outcome::Finished)
             || turn.dispatched
             || turn.joined
             || (self.sent == Sent::Immediate && !turn.not_taken);
-        joined && dispatched && not_taken && resumed && before && first && declined && finished
+        joined
+            && dispatched
+            && not_taken
+            && resumed
+            && before
+            && first
+            && ran
+            && declined
+            && finished
     }
 }

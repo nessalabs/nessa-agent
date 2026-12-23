@@ -373,6 +373,13 @@ impl ConversationService {
             return false;
         }
         let _ = live.join_attachment_owner().await;
+        match live.agent.settle_finished_turns().await {
+            Ok(0) => {}
+            Ok(_) => self.turns_ended(id),
+            Err(error) => {
+                tracing::warn!(conversation_id = %id, %error, "a finished turn's ending could not be saved; the next retry saves it");
+            }
+        }
         // An agent that is stuck takes no turn: its retry closes it and
         // opens a new one (`resume_or_retry`, `after_settle`). Its mode is
         // asked under the lock below, where no mode change is half done.

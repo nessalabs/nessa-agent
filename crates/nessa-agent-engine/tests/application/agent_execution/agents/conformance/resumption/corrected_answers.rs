@@ -211,3 +211,158 @@ async fn spec_embed_018_a_finished_turn_whose_ending_was_not_saved_is_settled_by
         bounded(agent.close(actor())).await.unwrap();
     }
 }
+
+fn reopened(saved: SessionSnapshot) -> MemoryStorage {
+    let storage = MemoryStorage::default();
+    storage.0.lock().unwrap().snapshot = Some(saved);
+    storage
+}
+
+fn told_of_the_end(event: &ExecutionEvent) -> bool {
+    matches!(event.update(), ExecutionUpdate::Finished(_))
+}
+
+#[tokio::test]
+async fn spec_embed_018_a_declined_turn_the_agent_had_failed_still_loads() {
+    let mut died = died_after_saving(Saved::Report).await;
+    let record = &mut died.invocations[0];
+    record.events.retain(|event| !told_of_the_end(event));
+    record.provider_report = Some(ExecutionReport::new(
+        Some(Err(AgentError::Closed)),
+        None,
+        ProviderSessionState::CleanupRequired,
+    ));
+    let (agent, _backend, storage, _hold) = restore_holding(reopened(died)).await;
+    let turn = agent.owed_turns().await.remove(0);
+    let declined = bounded(agent.decline_turn(&turn, resumer())).await;
+    assert_eq!(declined, Ok(Declined::LeftUndone));
+    assert!(agent.owed_turns().await.is_empty());
+    bounded(agent.close(actor())).await.unwrap();
+    let (agent, _backend, _storage, _hold) = restore_holding(reopened(storage.snapshot())).await;
+    assert!(agent.owed_turns().await.is_empty());
+    bounded(agent.close(actor())).await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_embed_018_a_finished_turn_that_was_once_run_again_still_loads() {
+    let mut died = died_after_saving(Saved::LastEvent).await;
+    let events = died.invocations[0].events.clone();
+    died.invocations[0]
+        .events
+        .retain(|event| !told_of_the_end(event));
+    let (agent, backend, storage, _hold) = restore_holding(reopened(died)).await;
+    let turn = agent.owed_turns().await.remove(0);
+    let resumed = bounded(agent.resume_turn(&turn, resumer())).await.unwrap();
+    let Resumed::Continued(admission) = resumed else {
+        panic!("a turn with no word from the agent is resumed")
+    };
+    let successor = admission.id().clone();
+    bounded(backend.dispatched.notified()).await;
+    let mut cut_off_again = storage.snapshot();
+    cut_off_again.invocations[0].events = events;
+    bounded(agent.close(actor())).await.unwrap();
+    let (agent, _backend, _storage, _hold) = restore_holding(reopened(cut_off_again)).await;
+    assert_eq!(
+        owed_ids(&agent.owed_turns().await),
+        [successor.as_str()],
+        "only the turn that was cut off is owed"
+    );
+    bounded(agent.close(actor())).await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_embed_018_finished_turns_are_settled_without_a_decision_about_them() {
+    for last in [Saved::LastEvent, Saved::Report, Saved::Outcome] {
+        let died = died_after_saving(last).await;
+        let (agent, backend, storage, _hold) = restore_holding(reopened(died)).await;
+        assert_eq!(bounded(agent.settle_finished_turns()).await, Ok(1));
+        is_settled_as_finished(&storage);
+        assert_eq!(bounded(agent.settle_finished_turns()).await, Ok(0));
+        assert!(agent.owed_turns().await.is_empty());
+        assert!(backend.executions.lock().unwrap().is_empty());
+        bounded(agent.close(actor())).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn spec_embed_018_an_agent_that_gave_two_endings_is_settled_as_a_protocol_failure() {
+    let mut died = died_after_saving(Saved::Report).await;
+    let record = &mut died.invocations[0];
+    record.provider_report = Some(ExecutionReport::new(
+        Some(Ok(ExecutionOutcome::Refused)),
+        None,
+        ProviderSessionState::Usable,
+    ));
+    let (agent, backend, storage, _hold) = restore_holding(reopened(died)).await;
+    assert_eq!(bounded(agent.settle_finished_turns()).await, Ok(1));
+    let snapshot = storage.snapshot();
+    let record = &snapshot.invocations[0];
+    assert!(matches!(record.result, Some(Err(AgentError::Protocol(_)))));
+    assert!(record.ending().is_some());
+    assert!(agent.owed_turns().await.is_empty());
+    assert!(backend.executions.lock().unwrap().is_empty());
+    bounded(agent.close(actor())).await.unwrap();
+}
+
+fn prepared_stop(record: &InvocationRecord, cause: SchedulingCause) -> CancellationDecision {
+    let queued = record.scheduling.last().unwrap();
+    assert_eq!(queued.stage, InvocationStage::Queued);
+    let event = InvocationSchedulingEvent {
+        before: Some(InvocationStage::Queued),
+        stage: InvocationStage::Cancelled,
+        cause,
+        actor: Some(actor()),
+        steering_failure: None,
+        at_ms: None,
+        ..queued.clone()
+    };
+    CancellationDecision::new(event, false)
+}
+
+#[tokio::test]
+async fn spec_embed_017_a_steer_whose_stop_was_prepared_when_the_process_died_is_sent() {
+    let (agent, storage, _hold) = a_steer_waiting_in_the_queue().await;
+    let mut saved = storage.snapshot();
+    bounded(agent.close(actor())).await.unwrap();
+    let stop = prepared_stop(&saved.invocations[1], SchedulingCause::Suspended);
+    saved.invocations[1].cancellation_delivery = Some(stop);
+    is_sent_once_after_a_restart(saved, &["target"]).await;
+}
+
+#[tokio::test]
+async fn spec_embed_017_a_steer_a_person_had_closed_when_the_process_died_is_only_ended() {
+    let (agent, storage, _hold) = a_steer_waiting_in_the_queue().await;
+    let mut saved = storage.snapshot();
+    bounded(agent.close(actor())).await.unwrap();
+    let stop = prepared_stop(&saved.invocations[1], SchedulingCause::SessionClosed);
+    saved.invocations[1].cancellation_delivery = Some(stop.clone());
+    assert_eq!(owed_turn_ids(&saved).len(), 2);
+    assert_eq!(resumable_turn_ids(&saved).len(), 1);
+    let (agent, backend, storage, _hold) = restore_holding(reopened(saved)).await;
+    let steer = agent.owed_turns().await.remove(1);
+    let resumed = bounded(agent.resume_turn(&steer, resumer())).await;
+    assert!(matches!(resumed, Ok(Resumed::NotOwed)));
+    let ended = storage.snapshot().invocations[1].scheduling.last().cloned();
+    assert_eq!(ended.as_ref(), Some(stop.event()));
+    assert_eq!(owed_ids(&agent.owed_turns().await), ["target"]);
+    assert!(backend.executions.lock().unwrap().is_empty());
+    bounded(agent.close(actor())).await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_embed_017_a_waiting_steer_left_behind_by_a_later_message_is_only_ended() {
+    let (agent, storage, _hold) = a_steer_waiting_in_the_queue().await;
+    let saved = storage.snapshot();
+    bounded(agent.close(actor())).await.unwrap();
+    let (agent, backend, storage) = workflow_from_storage(reopened(saved)).await;
+    let later = bounded(Mode::Queued.start(agent.clone(), request("later"))).await;
+    assert_eq!(later.unwrap(), Ok(ExecutionOutcome::Completed));
+    let steer = agent.owed_turns().await.pop().unwrap();
+    assert_eq!(steer.execution_id().as_str(), "correction");
+    let ran = backend.executions.lock().unwrap().len();
+    let resumed = bounded(agent.resume_turn(&steer, resumer())).await;
+    assert!(matches!(resumed, Ok(Resumed::NotOwed)));
+    assert!(storage.snapshot().invocations[1].ending().is_some());
+    assert_eq!(backend.executions.lock().unwrap().len(), ran);
+    bounded(agent.close(actor())).await.unwrap();
+}

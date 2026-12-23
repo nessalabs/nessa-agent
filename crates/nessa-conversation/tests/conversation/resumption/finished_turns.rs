@@ -1,62 +1,11 @@
+use super::super::settled_turns::{in_record, invocation, Found, SettledHistory};
 use super::*;
 use crate::application::{ReportRegistration, ThreadReport};
+use crate::conversation_test_support::DiesAfterTheReport;
 use crate::infrastructure::LocalThreadReports;
-use nessa_sdk::application::agent_execution::{
-    commands::MutationOutcome,
-    sessions::{
-        SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit,
-        SessionStorage, SessionStorageLease, StorageError, StorageFuture,
-    },
-};
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
+use nessa_sdk::application::agent_execution::commands::MutationOutcome;
+use nessa_sdk::domain::agent_execution::executions::Resumption;
 use nessa_sdk::infrastructure::session_storage::RecordStorage;
-
-struct DiesAfterTheReport {
-    died: Arc<AtomicBool>,
-    inner: Arc<InMemoryStorage>,
-}
-impl SessionStorage for DiesAfterTheReport {
-    fn read_committed(&self, id: SessionId) -> StorageFuture<'_, Option<CommittedSession>> {
-        self.inner.read_committed(id)
-    }
-    fn open(&self, id: SessionId) -> StorageFuture<'_, Box<dyn SessionStorageLease>> {
-        Box::pin(async move {
-            Ok(Box::new(DyingLease {
-                died: self.died.clone(),
-                inner: self.inner.open(id).await?,
-            }) as Box<dyn SessionStorageLease>)
-        })
-    }
-}
-
-struct DyingLease {
-    died: Arc<AtomicBool>,
-    inner: Box<dyn SessionStorageLease>,
-}
-impl SessionStorageLease for DyingLease {
-    fn load(&self) -> StorageFuture<'_, SessionLoad> {
-        self.inner.load()
-    }
-    fn save_changes(
-        &self,
-        binding: SessionSaveGeneration,
-        units: Vec<SessionSaveUnit>,
-    ) -> StorageFuture<'_, SessionSaveReceipt> {
-        let reports = units
-            .iter()
-            .flat_map(SessionSaveUnit::changes)
-            .any(|change| matches!(change, SessionChange::ProviderReport { .. }));
-        let died = self.died.load(Ordering::SeqCst);
-        self.died.fetch_or(reports, Ordering::SeqCst);
-        if died {
-            return Box::pin(async { Err(StorageError::Io("the process died".into())) });
-        }
-        self.inner.save_changes(binding, units)
-    }
-    fn erase(&self) -> StorageFuture<'_, ()> {
-        self.inner.erase()
-    }
-}
 
 async fn died_after_the_report(durable: &Durable) -> ConversationId {
     let died = Arc::new(AtomicBool::new(false));
@@ -80,6 +29,7 @@ async fn died_after_the_report(durable: &Durable) -> ConversationId {
         .await
         .unwrap();
     drop(service);
+    durable.marks.clear(&id).await.unwrap();
     durable.marks.mark(&id).await.unwrap();
     let saved = durable
         .storage
@@ -150,4 +100,48 @@ async fn spec_embed_018_a_stop_of_a_finished_turn_after_the_restart_says_it_was_
     );
     assert_eq!(durable.texts().len(), 1);
     service.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_embed_018_a_finished_turn_is_settled_though_its_agent_cannot_attach() {
+    let durable = Durable::new();
+    let id = died_after_the_report(&durable).await;
+    *durable.provider.open_failure.lock().unwrap() = Some(AgentError::Unsupported("down".into()));
+    let service = durable.start();
+    assert_eq!(service.resume_unfinished().await.unwrap(), 1);
+    let saved = durable
+        .storage
+        .read_committed(conversation_session(&id))
+        .await
+        .unwrap()
+        .unwrap();
+    let record = &saved.snapshot().unwrap().invocations[0];
+    assert_eq!(record.result, Some(Ok(ExecutionOutcome::Completed)));
+    assert!(record.ending().is_some());
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_embed_018_a_finished_last_resume_is_not_told_as_interrupted() {
+    let durable = Durable::new();
+    let id = died_after_the_report(&durable).await;
+    let saved = durable
+        .storage
+        .read_committed(conversation_session(&id))
+        .await
+        .unwrap()
+        .unwrap();
+    let mut snapshot = saved.snapshot().unwrap().clone();
+    let mut last = snapshot.invocations[0].request.execution_id.clone();
+    while let Some(next) = Resumption::of(&last).successor() {
+        last = next;
+    }
+    snapshot.invocations[0].request.execution_id = last.clone();
+    snapshot.invocations[0].events.clear();
+    let history = SettledHistory::of(&snapshot);
+    let record = invocation(&history, last.as_str()).unwrap();
+    assert!(matches!(
+        in_record(&history, record, false),
+        Found::Continuing
+    ));
 }

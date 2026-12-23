@@ -24,7 +24,8 @@ use super::{Agent, AgentError, QueueAdmission};
 use crate::agent_execution::caller_wake::{contain_caller_wake, CallerWaiter};
 use crate::agent_execution::{
     executions::{
-        ExecutionAuditRecord, ExecutionRequest, Submitter, TurnResumption, TurnResumptionRecord,
+        ExecutionAuditRecord, ExecutionRequest, ExecutionUpdate, Submitter, TurnResumption,
+        TurnResumptionRecord,
     },
     permissions::ActionContext,
     providers::ApprovalMode,
@@ -276,6 +277,12 @@ pub fn resumable_turn_ids(snapshot: &SessionSnapshot) -> Vec<ExecutionId> {
     owed_ids(snapshot, |owing| matches!(owing, Owing::Resume { .. }))
 }
 
+/// Those of [`owed_turn_ids`] the agent had finished: only their result or
+/// ending is still to be saved ([`Agent::settle_finished_turns`]).
+pub fn finished_turn_ids(snapshot: &SessionSnapshot) -> Vec<ExecutionId> {
+    owed_ids(snapshot, |owing| owing == Owing::Finish)
+}
+
 fn owed_ids(snapshot: &SessionSnapshot, wanted: impl Fn(Owing) -> bool) -> Vec<ExecutionId> {
     saved_turns::owed(snapshot, |_| false)
         .into_iter()
@@ -303,14 +310,14 @@ fn owed_edge(record: &InvocationRecord) -> Result<(InvocationSchedulingEvent, bo
     ) {
         return Ok((last.clone(), false));
     }
-    let stop = record.local_cancellation.as_ref();
-    let actor = stop.and_then(|stop| stop.actor.clone());
+    let stop = saved_turns::captured_stop(record);
+    let actor = stop.and_then(|(_, actor)| actor.cloned());
     let transition = SchedulingTransition::new(
         last.kind,
         last.target.clone(),
         Some(last.stage),
         InvocationStage::Cancelled,
-        stop.map_or(SchedulingCause::Interrupted, |stop| stop.cause),
+        stop.map_or(SchedulingCause::Interrupted, |(cause, _)| cause),
         if actor.is_some() {
             SchedulingInitiator::Caller
         } else {
@@ -463,6 +470,42 @@ impl Agent {
                     .collect()
             })
             .await
+    }
+
+    /// Write down what is missing of every turn the agent had finished when the
+    /// process ended ([`finished_turn_ids`]), and answer how many there were.
+    /// Nothing is sent and nothing is decided, so this needs no attached
+    /// provider, permission or approval mode, and it comes before any question
+    /// about resuming or stopping the turns that are left.
+    ///
+    /// # Errors
+    /// The first turn whose result or ending could not be saved. It stays owed,
+    /// so a later call completes it; every other one still gets its attempt.
+    pub async fn settle_finished_turns(&self) -> Result<usize, AgentError> {
+        let scheduler = self.inner.scheduler.lock().await;
+        let active = self.inner.lifecycle.active();
+        let live = |id: &ExecutionId| scheduler.has_receipt(id) || active.as_ref() == Some(id);
+        let finished: Vec<_> = self
+            .inner
+            .manager
+            .read_observed(|snapshot| {
+                let Some(snapshot) = snapshot else {
+                    return Vec::new();
+                };
+                saved_turns::owed(snapshot, live)
+                    .into_iter()
+                    .filter(|owed| owed.owing == Owing::Finish)
+                    .map(|owed| (owed.index, snapshot.invocations[owed.index].clone()))
+                    .collect()
+            })
+            .await;
+        let mut failure = None;
+        for (index, record) in &finished {
+            if let Err(error) = self.settle_finished(*index, record).await {
+                failure.get_or_insert(error);
+            }
+        }
+        failure.map_or(Ok(finished.len()), Err)
     }
 
     /// Whether every turn this Agent admitted has settled: none is queued,
@@ -905,9 +948,17 @@ impl Agent {
             if let (None, Some(outcome)) = (&record.result, record.agent_outcome()) {
                 let report = record.provider_report.clone();
                 let failure = report.and_then(|report| report.into_result().err());
-                manager
-                    .finish(index, failure.map_or(Ok(outcome), Err))
-                    .await?;
+                let contradicted = record.events.iter().any(|event| {
+                    matches!(event.update(), ExecutionUpdate::Finished(told) if *told != outcome)
+                });
+                let result = match failure {
+                    Some(failure) => Err(failure),
+                    None if contradicted => Err(AgentError::Protocol(
+                        "terminal observation contradicts execution settlement".into(),
+                    )),
+                    None => Ok(outcome),
+                };
+                manager.finish(index, result).await?;
             }
             let transition = SchedulingTransition::new(
                 last.kind,

@@ -361,11 +361,13 @@ The SDK never replays a turn by itself; the host decides what to continue.
   count as moving past it.
 
 A steered message counts here once it was put in the queue because the agent did
-not take it, unless a later message has gone past it. One the agent may hold is
+not take it, unless a later message ran; then only its ending is recorded. One the agent may hold is
 never sent again. A turn that the agent finished before the process died is listed
 until its ending is saved, but `resume_turn` and
 `decline_turn` only write its result and ending down: the first answers
-`NotOwed`, the second `Declined::AlreadyFinished`.
+`NotOwed`, the second `Declined::AlreadyFinished`. `settle_finished_turns` does that for
+all of them at once and decides nothing, so a host calls it before it asks about stops,
+permission or the provider.
 
 `suspend(actor)` is the host's own shutdown: it stops the Agent like `close`,
 but records the stopped turns as `Cancelled(Suspended)` instead of

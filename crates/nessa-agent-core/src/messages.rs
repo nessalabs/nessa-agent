@@ -113,11 +113,12 @@ impl<Id: PartialEq> Messages<Id> {
             .iter()
             .rev()
             .find(|entry| entry.fate.moved_on(live(&entry.id)));
+        let ran = self.last_run();
         let mut owed: Vec<_> = self
             .kept
             .iter()
             .filter_map(|entry| {
-                let overtaken = self.is_overtaken(entry, moved_on.map(|later| later.first));
+                let overtaken = self.is_overtaken(entry, moved_on.map(|later| later.first), ran);
                 let owing = entry.fate.owing(overtaken, live(&entry.id))?;
                 let behind_a_failure = owing
                     == Owing::Resume {
@@ -141,8 +142,9 @@ impl<Id: PartialEq> Messages<Id> {
     /// by this process, or by one that picks up a stop it had prepared. That is
     /// not `live`: a settled message can stay live for as long as its agent does.
     pub fn release(&mut self, may_step: impl Fn(&Id) -> bool) {
+        let ran = self.last_run();
         let still_owed = |entry: &Entry<Id>, past| {
-            let overtaken = self.is_overtaken(entry, past);
+            let overtaken = self.is_overtaken(entry, past, ran);
             entry.fate.owing(overtaken, false).is_some()
         };
         let past = self
@@ -151,7 +153,7 @@ impl<Id: PartialEq> Messages<Id> {
             .rev()
             .find(|entry| entry.fate.moved_on_for_good(may_step(&entry.id)))
             .map(|entry| entry.first);
-        let keep: Vec<_> = self
+        let mut keep: Vec<_> = self
             .kept
             .iter()
             .map(|entry| {
@@ -161,13 +163,30 @@ impl<Id: PartialEq> Messages<Id> {
                     || may_step(&entry.id)
             })
             .collect();
+        let left_behind = self.kept.iter().zip(&keep).any(|(entry, kept)| {
+            *kept && entry.fate.waits_as_a_steer() && ran > Some(entry.newest)
+        });
+        for (entry, kept) in self.kept.iter().zip(&mut keep) {
+            *kept |= left_behind && Some(entry.first) == ran;
+        }
         let mut keep = keep.into_iter();
         self.kept.retain(|_| keep.next().unwrap_or(true));
     }
 
-    fn is_overtaken(&self, entry: &Entry<Id>, moved_on: Option<u64>) -> bool {
+    /// Where the latest message that ran was admitted.
+    fn last_run(&self) -> Option<u64> {
+        let ran = |entry: &&Entry<Id>| entry.fate.has_run();
+        self.kept.iter().rev().find(ran).map(|entry| entry.first)
+    }
+
+    fn is_overtaken(&self, entry: &Entry<Id>, moved_on: Option<u64>, ran: Option<u64>) -> bool {
         let resumed = entry.newest > entry.first;
-        moved_on > Some(entry.newest) || (resumed && self.newest_message > Some(entry.newest))
+        let later = if entry.fate.waits_as_a_steer() {
+            ran
+        } else {
+            moved_on
+        };
+        later > Some(entry.newest) || (resumed && self.newest_message > Some(entry.newest))
     }
 
     fn next_turn(&mut self) -> u64 {
