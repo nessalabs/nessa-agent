@@ -329,9 +329,12 @@ impl SandboxProvider for MemoryProvider {
 
     async fn destroy(&self, key: &InstanceKey) -> Result<Destroyed, SandboxError> {
         let mut state = self.state();
-        state.instances.remove(key);
+        let ended = match state.instances.remove(key) {
+            Some(_) => Destroyed::Confirmed,
+            None => Destroyed::NotFound,
+        };
         state.retired.insert(key.name());
-        self.answer(&mut state, Destroyed::Confirmed)
+        self.answer(&mut state, ended)
     }
 
     async fn list(&self, sandbox: &SandboxId) -> Result<Vec<Listed>, SandboxError> {

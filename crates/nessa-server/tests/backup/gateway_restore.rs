@@ -19,7 +19,7 @@ use crate::composition::backup::capture_namespace;
 use crate::composition::{
     bind_installed_owner, bind_restored_owner, exclude_deleted_streams, install_serving_stores,
     lead_locally, merge_published_session, run_backup_restore, startup_authority,
-    GatewayDeferredOpen, ARTIFACTS,
+    GatewayDeferredOpen, Merged, ARTIFACTS,
 };
 use crate::conversation::application::{
     ConversationCaller, ConversationCatalogue, ConversationCreationDisposition, ConversationError,
@@ -802,14 +802,20 @@ fn a_fenced_conversation_is_not_committed_into_the_serving_database() {
     let published = live.join(format!("sessions/{deleted}.sqlite3"));
     fs::create_dir_all(published.parent().unwrap()).unwrap();
     write_one_stream(&published, deleted, b"deleted-history");
-    merge_published_session(&namespace, &live, deleted).unwrap();
+    assert_eq!(
+        merge_published_session(&namespace, &live, deleted),
+        Ok(Merged::Deleted)
+    );
     assert!(
         serving_lacks(&namespace, deleted),
         "a conversation already deleted is not published"
     );
     let kept = live.join("sessions/conv-kept.sqlite3");
     write_one_stream(&kept, "conv-kept", b"kept-history");
-    merge_published_session(&namespace, &live, "conv-kept").unwrap();
+    assert_eq!(
+        merge_published_session(&namespace, &live, "conv-kept"),
+        Ok(Merged::Kept)
+    );
     assert!(serving_lacks(&namespace, deleted));
     let connection = nessa_local_database::rusqlite::Connection::open(
         namespace.join("conversations/sessions/records.sqlite3"),

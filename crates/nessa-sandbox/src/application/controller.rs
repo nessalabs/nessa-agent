@@ -170,23 +170,18 @@ pub enum Refusal {
 }
 
 impl ControllerError {
-    pub fn word(&self) -> &'static str {
+    pub fn left_undone(&self) -> Option<&'static str> {
         match self {
-            Self::NotLeading => "not_leading",
-            Self::Raced => "raced",
-            Self::NotServing => "not_serving",
-            Self::Refused(_) => "refused",
-            Self::Store(_) => "store",
-            Self::Provider(_) => "provider",
-            Self::Secret(_) => "secret",
-            Self::Sign(_) => "sign",
-            Self::Egress(_) => "egress",
-            Self::Runner(_) => "runner",
-            Self::Invalid(_) => "invalid",
-            Self::Audit { also: None, .. } => "audit",
-            Self::Audit {
-                also: Some(also), ..
-            } => also.word(),
+            Self::NotLeading | Self::Raced | Self::NotServing => None,
+            Self::Refused(_) => Some("refused"),
+            Self::Store(_) => Some("store"),
+            Self::Provider(_) => Some("provider"),
+            Self::Secret(_) => Some("secret"),
+            Self::Sign(_) => Some("sign"),
+            Self::Egress(_) => Some("egress"),
+            Self::Runner(_) => Some("runner"),
+            Self::Invalid(_) => Some("invalid"),
+            Self::Audit { also, .. } => also.as_ref()?.left_undone(),
         }
     }
 }
@@ -986,6 +981,7 @@ impl SandboxController {
         self.forget_bootstrap(key);
         let outcome = match self.parts.provider.destroy(key).await {
             Ok(Destroyed::Confirmed) => EffectOutcome::Confirmed,
+            Ok(Destroyed::NotFound) => EffectOutcome::NotFound,
             Ok(Destroyed::Uncertain) => EffectOutcome::Uncertain,
             Err(error) => {
                 tracing::info!(%error, sandbox = %key, "destroy not confirmed; the sweep asks again");

@@ -19,9 +19,10 @@ use nessa_sandbox::{
         EgressAllowSet, EgressCandidate, EgressError, EgressHostPolicy, EgressVerdict, Initiator,
         InstanceState, MeteredAudit, MeteredProvider, NativeSnapshots, Presence, PresignedUpload,
         ProfileGitHosts, Refusal, RunnerAdmission, RunnerLink, RunnerSnapshot, RunnerTokens,
-        SandboxAction, SandboxAudit, SandboxAuditEvent, SandboxController, SandboxMeasure,
-        SandboxMeter, SandboxProvider, SandboxSecrets, SandboxState, SandboxStore, SnapshotUploads,
-        SpecTemplate, SweepChecks, Swept, TellingAudit, WakePhase, Woken, BOOTSTRAP_TOKEN,
+        SandboxAction, SandboxAudit, SandboxAuditError, SandboxAuditEvent, SandboxController,
+        SandboxMeasure, SandboxMeter, SandboxProvider, SandboxSecrets, SandboxState, SandboxStore,
+        SnapshotUploads, SpecTemplate, SweepChecks, Swept, TellingAudit, WakePhase, Woken,
+        BOOTSTRAP_TOKEN,
     },
     infrastructure::{
         write_test_root, MemoryProvider, MemoryRunnerTokenSigner, MemorySandboxAudit,
@@ -1654,10 +1655,10 @@ async fn spec_devrun_010_a_sandbox_tells_what_was_saved_and_what_was_lost() {
             "sandbox.asleep machine=2",
             "sandbox.machine_destroyed machine=2 cause=left_over",
             "sandbox.reset machine=2",
-            "sandbox.machine_destroyed machine=2 cause=reset",
+            "sandbox.machine_not_found machine=2 cause=reset",
             "sandbox.save_delete_asked machine=2 cause=reset",
             "sandbox.destroying machine=2",
-            "sandbox.machine_destroyed machine=2 cause=destroy",
+            "sandbox.machine_not_found machine=2 cause=destroy",
         ]
     );
 }
@@ -1707,7 +1708,7 @@ fn spec_devrun_010_a_check_that_fails_is_told_once_until_it_works() {
     let sandbox = SandboxId::for_conversation(CHAT).unwrap();
     let stuck = || {
         Ok(Swept {
-            failed: vec![(sandbox.clone(), ControllerError::NotServing)],
+            failed: vec![(sandbox.clone(), ControllerError::Runner("gone".to_owned()))],
             ..Swept::default()
         })
     };
@@ -1728,11 +1729,12 @@ fn spec_devrun_010_a_check_that_fails_is_told_once_until_it_works() {
             .for_each(|fact| run.raise(fact));
         told.in_run(&run).split_off(before)
     };
-    let failed_here = format!("sandbox.check_failed conversation={CHAT} cause=not_serving");
+    let failed_here = format!("sandbox.check_failed conversation={CHAT} cause=runner");
     assert!(round(fine()).is_empty());
     assert_eq!(round(stuck()), [failed_here]);
     assert!(round(stuck()).is_empty());
     assert_eq!(round(away()), ["sandbox.check_failed cause=provider"]);
+    assert!(round(Err(ControllerError::NotLeading)).is_empty());
     assert!(round(away()).is_empty());
     assert_eq!(round(stuck()), ["sandbox.check_works_again"]);
     assert_eq!(
@@ -1740,4 +1742,48 @@ fn spec_devrun_010_a_check_that_fails_is_told_once_until_it_works() {
         [format!("sandbox.check_works_again conversation={CHAT}")]
     );
     assert!(round(fine()).is_empty());
+}
+
+#[tokio::test]
+async fn spec_devrun_010_a_machine_that_went_away_by_itself_is_told_as_lost_work() {
+    let world = World::new();
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let link = Link::default();
+    let told = told_lines_in(async {
+        let first = asked(controller.wake(CHAT, person()).await.unwrap());
+        world.boot(&first).await;
+        admission.admit(&world.hello(&first, 1)).await.unwrap();
+        world.provider.destroy(&first).await.unwrap();
+        *link.absent.lock().unwrap() = Duration::from_secs(100);
+        world.advance(Duration::from_secs(100));
+        for _ in 0..3 {
+            controller.sweep(&link).await.unwrap();
+        }
+        let restored = world.controller(2, incarnation(2));
+        restored.wake(CHAT, person()).await.unwrap();
+    })
+    .await;
+    assert_eq!(
+        of_chat(told),
+        [
+            "sandbox.wake_requested machine=1 last_save=none",
+            "sandbox.awake machine=1",
+            "sandbox.work_lost machine=1 cause=machine_gone last_save=none",
+            "sandbox.taken_over machine=1 last_save=none",
+            "sandbox.wake_requested machine=2 last_save=none",
+        ]
+    );
+}
+
+#[test]
+fn spec_devrun_010_a_step_that_was_done_is_not_told_as_failed_when_its_audit_is_full() {
+    let full = |also: Option<ControllerError>| ControllerError::Audit {
+        failure: SandboxAuditError("full".to_owned()),
+        also: also.map(Box::new),
+    };
+    assert_eq!(full(None).left_undone(), None);
+    assert_eq!(full(Some(ControllerError::Raced)).left_undone(), None);
+    let runner = ControllerError::Runner("gone".to_owned());
+    assert_eq!(full(Some(runner)).left_undone(), Some("runner"));
 }

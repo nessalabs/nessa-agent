@@ -15,7 +15,7 @@ use super::backup_output::print;
 use super::serving_restore::{
     deletion_fenced, exclude_deleted_streams, install_serving_stores_audited,
     merge_published_session, namespace_is_restore_root, remove_imported_stream, serving_has_stream,
-    serving_namespace_is_foreign,
+    serving_namespace_is_foreign, Merged,
 };
 use crate::conversation::application::{ConversationError, OpenPreparation};
 use crate::core::RunError;
@@ -723,7 +723,8 @@ impl DeferredConversationOpen for GatewayDeferredOpen {
             DeferredStep::Fetch => {}
         }
         match self.fetch(conversation_id) {
-            Ok(()) => {
+            Ok(Merged::Deleted) => Ok(()),
+            Ok(Merged::Kept) => {
                 Run::here().raise(
                     Fact::new("backup.conversation_restored").id("conversation", conversation_id),
                 );
@@ -775,7 +776,7 @@ impl From<RestoreFault> for NotFetched {
 }
 
 impl GatewayDeferredOpen {
-    fn fetch(&self, conversation_id: &str) -> Result<(), NotFetched> {
+    fn fetch(&self, conversation_id: &str) -> Result<Merged, NotFetched> {
         let audit = FileRestoreAudit::open(&self.binding.audit, WallClock)
             .map_err(|_| NotFetched::unavailable("audit"))?;
         let held: Box<dyn nessa_backup::application::DeferredSessionSource> =
@@ -796,7 +797,6 @@ impl GatewayDeferredOpen {
             progress: &mut progress,
         })?;
         merge_published_session(&self.namespace, &self.binding.live, conversation_id)
-            .map(|_| ())
             .map_err(|_| NotFetched::unavailable("not_merged"))
     }
 }

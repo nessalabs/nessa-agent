@@ -860,14 +860,11 @@ impl SandboxRuns {
         };
         if let Err(error) = &slept {
             tracing::info!(%error, conversation = %side.conversation, "an idle sandbox did not sleep");
-            if !matches!(
-                error,
-                ControllerError::NotLeading | ControllerError::Raced | ControllerError::NotServing
-            ) {
+            if let Some(cause) = error.left_undone() {
                 Run::here().raise(
                     Fact::new("sandbox.sleep_failed")
                         .id("conversation", &side.conversation)
-                        .word("cause", error.word()),
+                        .word("cause", cause),
                 );
             }
         }
@@ -1482,7 +1479,8 @@ impl OrgSandboxes for OrgSandboxService {
         person: &'a str,
     ) -> SandboxFuture<'a, Result<Option<SandboxView>, SandboxResetError>> {
         let runs = Arc::clone(&self.0);
-        let task = tokio::spawn(runs.reset_now(conversation.to_owned(), person.to_owned()));
+        let task =
+            nessa_telemetry::spawn(runs.reset_now(conversation.to_owned(), person.to_owned()));
         Box::pin(async move { task.await.unwrap_or(Err(SandboxResetError::Unavailable)) })
     }
 

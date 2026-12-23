@@ -331,6 +331,7 @@ pub async fn provider_contract(
 
     match provider.destroy(&a1).await.unwrap() {
         Destroyed::Confirmed => {}
+        Destroyed::NotFound => panic!("case 10: the machine was listed"),
         Destroyed::Uncertain => assert_eq!(
             settled(provider, &a1).await,
             InstanceState::Gone,

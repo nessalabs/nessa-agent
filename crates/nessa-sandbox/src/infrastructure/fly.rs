@@ -415,7 +415,7 @@ impl SandboxProvider for FlyMachinesProvider {
     async fn destroy(&self, key: &InstanceKey) -> Result<Destroyed, SandboxError> {
         let machines = self.lookup(key).await?;
         if machines.is_empty() {
-            return Ok(Destroyed::Uncertain);
+            return Ok(Destroyed::NotFound);
         }
         let mut answer = Destroyed::Confirmed;
         let mut changed = false;

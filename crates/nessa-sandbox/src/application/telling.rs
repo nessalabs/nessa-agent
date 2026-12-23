@@ -21,14 +21,18 @@ fn fact(event: &SandboxAuditEvent) -> Option<Fact> {
     };
     if let Some(effect) = &event.effect {
         let named = match (&effect.kind, &effect.outcome) {
-            (EffectKind::DestroyInstance, EffectOutcome::Asked) => "sandbox.machine_destroy_asked",
+            (EffectKind::DestroyInstance, EffectOutcome::Asked) => return None,
             (EffectKind::DestroyInstance, EffectOutcome::Confirmed) => "sandbox.machine_destroyed",
+            (EffectKind::DestroyInstance, EffectOutcome::NotFound) => "sandbox.machine_not_found",
             (EffectKind::DestroyInstance, EffectOutcome::Uncertain | EffectOutcome::Failed(_)) => {
                 "sandbox.machine_not_destroyed"
             }
             (
                 EffectKind::DeleteSnapshot(_),
-                EffectOutcome::Asked | EffectOutcome::Confirmed | EffectOutcome::Uncertain,
+                EffectOutcome::Asked
+                | EffectOutcome::Confirmed
+                | EffectOutcome::NotFound
+                | EffectOutcome::Uncertain,
             ) => "sandbox.save_delete_asked",
             (EffectKind::DeleteSnapshot(_), EffectOutcome::Failed(_)) => "sandbox.save_not_deleted",
         };
@@ -136,7 +140,7 @@ impl LeftRunning {
         let machine = event.instance.name();
         match effect.outcome {
             EffectOutcome::Asked => true,
-            EffectOutcome::Confirmed => {
+            EffectOutcome::Confirmed | EffectOutcome::NotFound => {
                 left.remove(&machine);
                 true
             }
@@ -161,14 +165,21 @@ impl SweepChecks {
             Ok(swept) => swept
                 .failed
                 .iter()
-                .map(|(sandbox, error)| (Some(sandbox.conversation().to_owned()), error.word()))
+                .filter_map(|(sandbox, error)| {
+                    Some((
+                        Some(sandbox.conversation().to_owned()),
+                        error.left_undone()?,
+                    ))
+                })
                 .collect(),
-            Err(error) => self
-                .failing
-                .clone()
-                .into_iter()
-                .chain([(None, error.word())])
-                .collect(),
+            Err(error) => {
+                let Some(why) = error.left_undone() else {
+                    return Vec::new();
+                };
+                let mut failing = self.failing.clone();
+                failing.insert(None, why);
+                failing
+            }
         };
         let told = |name, conversation: &Option<String>| {
             Fact::new(name).id_some("conversation", conversation.as_deref())
