@@ -77,7 +77,9 @@ fn spec_nchook_010_a_chat_that_is_gone_before_the_first_try_is_never_tried() {
     ] {
         let (world, hook) = World::with_a_hook();
         *world.chats.cannot_take.lock().unwrap() = Some(cannot);
-        world.cloud.receives(&hook, github(None, "one"));
+        for _ in 0..100 {
+            world.cloud.receives(&hook, github(None, "one"));
+        }
         world.lives(None, async |_life| world.settles().await);
         assert_eq!(set_aside(&world), [(reason, Some(CHAT_A.to_owned()))]);
         assert_eq!(world.chats.asked.load(Ordering::SeqCst), 0);
@@ -120,7 +122,12 @@ fn spec_nchook_010_after_an_earlier_try_only_a_refused_turn_surely_did_not_start
 #[test]
 fn spec_nchook_010_an_address_removed_after_an_earlier_try_leaves_its_chat() {
     let (world, hook) = World::with_a_hook();
-    world.chats.answers.lock().unwrap().push_back(NoTurn::Later);
+    world
+        .chats
+        .answers
+        .lock()
+        .unwrap()
+        .extend([NoTurn::Later; 2]);
     world.cloud.receives(&hook, github(None, "one"));
     world.lives(None, async |life| {
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
@@ -139,7 +146,12 @@ fn spec_nchook_010_an_address_removed_after_an_earlier_try_leaves_its_chat() {
 fn spec_nchook_010_the_issue_moves_between_two_tries() {
     let (world, hook) = World::with_a_hook();
     *world.chats.issue_is_in.lock().unwrap() = Some(CHAT_B.to_owned());
-    world.chats.answers.lock().unwrap().push_back(NoTurn::Later);
+    world
+        .chats
+        .answers
+        .lock()
+        .unwrap()
+        .extend([NoTurn::Later; 2]);
     world.cloud.receives(&hook, github(None, "one"));
     world.lives(None, async |_life| {
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
@@ -194,6 +206,25 @@ fn spec_nchook_010_a_chat_that_stays_away_holds_for_one_day_at_most() {
     });
     let aside = [(DeadLetterReason::TurnUnconfirmed, Some(CHAT_A.to_owned()))];
     assert_eq!(set_aside(&world), aside);
+}
+
+#[test]
+fn spec_nchook_010_a_day_with_the_computer_off_does_not_count_as_trying() {
+    let (world, hook) = World::with_a_hook();
+    world
+        .chats
+        .answers
+        .lock()
+        .unwrap()
+        .extend([NoTurn::Later; 3]);
+    world.cloud.receives(&hook, github(None, "one"));
+    world.lives(None, async |_life| {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    });
+    world.clock.goes_on(3 * LONGEST_HOLD_SECONDS);
+    world.lives(None, async |_life| world.settles().await);
+    assert_eq!(world.chats.turns().len(), 1);
+    assert!(set_aside(&world).is_empty());
 }
 
 #[test]

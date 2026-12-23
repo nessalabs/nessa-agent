@@ -111,7 +111,6 @@ struct StoredState {
     dead_letters: Vec<StoredDeadLetter>,
     unfinished: Vec<StoredUnfinished>,
     leaving: Vec<String>,
-    has_looked_for_strays: bool,
 }
 
 impl TryFrom<StoredHook> for HookRecord {
@@ -247,7 +246,6 @@ impl TryFrom<StoredState> for HooksState {
                 .into_iter()
                 .map(HookId::new)
                 .collect::<Result<_, _>>()?,
-            has_looked_for_strays: stored.has_looked_for_strays,
         })
     }
 }
@@ -283,7 +281,6 @@ impl From<&HooksState> for StoredState {
                 .iter()
                 .map(|hook_id| hook_id.as_str().to_owned())
                 .collect(),
-            has_looked_for_strays: state.has_looked_for_strays,
         }
     }
 }

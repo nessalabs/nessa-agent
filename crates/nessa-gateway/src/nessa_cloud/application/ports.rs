@@ -154,6 +154,9 @@ pub enum CloudAuditEvent {
     HookRevoked {
         hook_id: String,
     },
+    HookGoneFromCloud {
+        hook_id: String,
+    },
     HookRevokeFailed {
         hook_id: String,
         cause: &'static str,

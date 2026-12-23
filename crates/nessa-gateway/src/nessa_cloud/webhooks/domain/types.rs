@@ -376,6 +376,8 @@ impl DeadLetterReason {
                 | Self::InvalidSignature
                 | Self::StaleTimestamp
                 | Self::BudgetExceeded
+                | Self::UnauthorizedCreator
+                | Self::ConversationUnavailable
         )
     }
 

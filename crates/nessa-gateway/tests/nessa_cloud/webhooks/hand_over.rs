@@ -217,6 +217,19 @@ fn spec_nchook_005_a_vault_that_cannot_be_read_for_a_while_ends_nothing() {
 }
 
 #[test]
+fn spec_nchook_005_a_vault_that_cannot_be_read_at_the_start_ends_nothing() {
+    let (world, hook) = World::with_a_hook();
+    world.vault.cannot_be_read.store(true, Ordering::SeqCst);
+    world.cloud.receives(&hook, github(None, "held"));
+    world.lives(None, async |_life| {
+        tokio::time::sleep(HOUR).await;
+        world.vault.cannot_be_read.store(false, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_secs(301)).await;
+        assert_eq!(world.chats.turns().len(), 1);
+    });
+}
+
+#[test]
 fn spec_nchook_006_a_flood_of_unsigned_webhooks_takes_one_line() {
     let (world, hook) = World::with_a_hook();
     world.cloud.receives(&hook, Err(NotOpened::Locked));

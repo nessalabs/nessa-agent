@@ -317,6 +317,33 @@ fn spec_nchook_008_an_address_left_from_another_account_is_removed() {
 }
 
 #[test]
+fn spec_nchook_008_both_sides_agree_after_every_start() {
+    let (world, hook) = World::with_a_hook();
+    let older = world.vault.saved();
+    let mut stray = String::new();
+    world.lives(None, async |life| {
+        let made = life.hooks.create_hook(caller(), github_hook()).await;
+        stray = made.unwrap().hook.hook_id().as_str().to_owned();
+        world.settles().await;
+    });
+    world.vault.puts_back(older);
+    world.lives(None, async |_life| {
+        waits_until("the stray is gone", || world.cloud.state().live.len() == 1).await;
+        world.settles().await;
+    });
+    agrees(&world, "an older copy of the vault");
+
+    world.cloud.state().live.clear();
+    world.lives(None, async |_life| {
+        waits_until("the list is empty", || world.vault.saved().hooks.is_empty()).await;
+    });
+    let told = world.audit.told.lock().unwrap();
+    for hook_id in [stray, hook] {
+        assert!(told.contains(&CloudAuditEvent::HookGoneFromCloud { hook_id }));
+    }
+}
+
+#[test]
 fn spec_nchook_003_a_secret_that_was_not_saved_is_told_as_that() {
     let (world, hook) = World::with_a_hook();
     world.lives(None, async |life| {

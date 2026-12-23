@@ -2,7 +2,7 @@ use super::state::HooksState;
 use super::types::{DeadLetterEntry, HookRecord};
 
 const STATE: usize = 320;
-const ADDRESS: usize = 450;
+const ADDRESS: usize = 470;
 const SET_ASIDE: usize = 190;
 const LOOSE_END: usize = 32;
 

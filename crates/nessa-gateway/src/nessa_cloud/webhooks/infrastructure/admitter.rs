@@ -120,8 +120,8 @@ impl HooksTurnAdmitter for EventBindingTurnAdmitter {
             action_id: format!("cloud-hook-check-{conversation_id}"),
             person: None,
         };
-        let active = service.active_execution(conversation, caller).await;
-        active.map(drop).map_err(|error| match error {
+        let may = service.may_submit(&conversation, &caller).await;
+        may.map_err(|error| match error {
             ConversationError::NotFound | ConversationError::Deleted => {
                 CannotTake::ConversationUnavailable
             }

@@ -18,7 +18,7 @@ use zeroize::Zeroizing;
 use crate::nessa_cloud::{
     application::{
         AuditUnavailable, CloudAccess, CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller,
-        CloudError, StoreError,
+        CloudConnectionWatcher, CloudError, StoreError,
     },
     webhooks::{
         application::{
@@ -591,7 +591,7 @@ impl World {
             clock: self.clock.clone(),
         });
         hooks.set_target_resolver(self.chats.clone());
-        hooks.ensure_worker_running();
+        hooks.connection_changed();
         Life {
             hooks,
             sign_ins,

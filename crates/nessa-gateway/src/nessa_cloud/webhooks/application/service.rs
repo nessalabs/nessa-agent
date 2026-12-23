@@ -11,19 +11,20 @@ use super::ports::{
     BellSilent, HeldInbox, HeldInboxes, HooksTurnAdmitter, HooksVaultStore, InboxBell,
     InboxProblem, MadeHook, WebhookSignatures, WebhookTargetResolver,
 };
-use super::round::{ties_up_loose_ends, LooseEnd, Round, RoundEnd};
+use super::round::{inbox_itself, ties_up_loose_ends, LooseEnd, Remembered, Round, RoundEnd};
 use crate::nessa_cloud::application::{
     CloudAccess, CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller,
     CloudConnectionWatcher, CloudError, StoreError,
 };
 use crate::nessa_cloud::webhooks::domain::{
     DeadLetterEntry, HookCreator, HookId, HookLabel, HookProblem, HookProvider, HookRecord,
-    HookSigningSecret, HooksState, HooksStreamState, Place, TurnBudget, UnfinishedHook,
+    HookSigningSecret, HooksState, HooksStreamState, TurnBudget, UnfinishedHook,
 };
 
 const FIRST_WAIT: Duration = Duration::from_secs(1);
 const LONGEST_WAIT: Duration = Duration::from_secs(300);
 const ASKS_AT_LEAST_EVERY: Duration = Duration::from_secs(300);
+const MOST_TIES: usize = 32;
 const PAUSE_AFTER_MANY: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,6 +69,7 @@ struct WorkerState {
     active_id: Option<u64>,
     next_id: u64,
     wake_epoch: u64,
+    compared: Option<u64>,
     stream_state: HooksStreamState,
 }
 
@@ -107,6 +109,7 @@ impl NessaCloudWebhooks {
                 active_id: None,
                 next_id: 0,
                 wake_epoch: 0,
+                compared: None,
                 stream_state: HooksStreamState::Idle,
             }),
             wake: Notify::new(),
@@ -127,22 +130,14 @@ impl NessaCloudWebhooks {
     }
 
     pub async fn list_hooks(self: &Arc<Self>) -> Result<HooksListView, WebhooksError> {
+        self.ensure_worker_running();
         let held = match self.held().await {
             Ok(held) => held,
-            Err(WebhooksError::VaultLocked) => {
-                self.ensure_worker_running();
-                return Ok(HooksListView::Locked);
-            }
+            Err(WebhooksError::VaultLocked) => return Ok(HooksListView::Locked),
             Err(WebhooksError::NotConnected) => return Ok(HooksListView::Disconnected),
-            Err(error) => {
-                self.ensure_worker_running();
-                return Err(error);
-            }
+            Err(error) => return Err(error),
         };
         let state = self.load(&held).await?;
-        if state.has_work() {
-            self.ensure_worker_running();
-        }
         Ok(self.shows(state))
     }
 
@@ -423,7 +418,7 @@ impl NessaCloudWebhooks {
         tokio::spawn(async move { working.works().await });
     }
 
-    async fn one_round(&self, held: &HeldInbox, confirmed: &mut Option<Place>) -> RoundEnd {
+    async fn one_round(&self, held: &HeldInbox, remembered: &mut Remembered) -> RoundEnd {
         self.ties_up_first(held).await;
         let resolver = self
             .target_resolver
@@ -441,7 +436,7 @@ impl NessaCloudWebhooks {
             clock: ports.clock.as_ref(),
             changes: &self.changes,
         }
-        .run(confirmed)
+        .run(remembered)
         .await
     }
 
@@ -452,7 +447,7 @@ impl NessaCloudWebhooks {
             Err(_) => return Work::CannotTell,
         };
         match self.load(&held).await {
-            Ok(state) if state.has_work() => Work::Held(held),
+            Ok(state) if state.has_work() || !self.has_compared(&held) => Work::Held(held),
             Ok(_) => Work::Nothing,
             Err(_) => Work::CannotTell,
         }
@@ -464,36 +459,68 @@ impl NessaCloudWebhooks {
     }
 
     async fn ties_up(&self, held: &HeldInbox) {
-        let Ok(state) = self.load(held).await else {
-            return;
-        };
-        if !state.has_loose_ends() {
-            return;
+        for _ in 0..MOST_TIES {
+            if !self.ties_some(held).await.unwrap_or(false) {
+                return;
+            }
         }
-        let tying = ties_up_loose_ends(held.inbox.as_ref(), &state);
-        let Ok(tied) = held.holding.while_it_lasts(tying).await else {
-            return;
-        };
+    }
+
+    async fn ties_some(&self, held: &HeldInbox) -> Result<bool, WebhooksError> {
+        let state = self.load(held).await?;
+        let compares = !self.has_compared(held);
+        if !compares && !state.has_loose_ends() {
+            return Ok(false);
+        }
+        let tying = ties_up_loose_ends(held.inbox.as_ref(), &state, compares);
+        let tied = held.holding.while_it_lasts(tying).await;
+        let tied = tied.map_err(no_longer)?;
         if tied.is_empty() {
-            return;
+            return Ok(false);
         }
-        let _ = self
-            .change(held, |state| {
-                for end in tied {
-                    match end {
-                        LooseEnd::Found { request, hook_id } => {
-                            state.takes_hook_back(&request, hook_id);
-                        }
-                        LooseEnd::NeverMade(request) => {
-                            state.gives_up_hook(&request);
-                        }
-                        LooseEnd::Gone(hook_id) => state.hook_is_gone(&hook_id),
-                        LooseEnd::LookedForStrays => state.has_looked_for_strays = true,
+        for end in &tied {
+            match end {
+                LooseEnd::Gone(hook_id) => self.tells_gone(hook_id).await?,
+                LooseEnd::Compared(there) => {
+                    for hook_id in state.unknown_there(there) {
+                        self.tells_gone(hook_id).await?;
                     }
                 }
-                Ok(())
-            })
-            .await;
+                LooseEnd::Found { .. } | LooseEnd::NeverMade(_) => {}
+            }
+        }
+        let mut has_compared = false;
+        self.change(held, |state| {
+            for end in tied {
+                match end {
+                    LooseEnd::Found { request, hook_id } => {
+                        state.takes_hook_back(&request, hook_id);
+                    }
+                    LooseEnd::NeverMade(request) => {
+                        state.gives_up_hook(&request);
+                    }
+                    LooseEnd::Gone(hook_id) => state.hook_is_gone(&hook_id),
+                    LooseEnd::Compared(there) => has_compared = state.agrees_with(&there),
+                }
+            }
+            Ok(())
+        })
+        .await?;
+        if has_compared {
+            self.lock_worker().compared = Some(held.holding.pass().number());
+        }
+        Ok(true)
+    }
+
+    fn has_compared(&self, held: &HeldInbox) -> bool {
+        self.lock_worker().compared == Some(held.holding.pass().number())
+    }
+
+    async fn tells_gone(&self, hook_id: &HookId) -> Result<(), WebhooksError> {
+        let gone = CloudAuditEvent::HookGoneFromCloud {
+            hook_id: hook_id.as_str().to_owned(),
+        };
+        self.record(&random_id(16)?, &inbox_itself(), gone).await
     }
 
     async fn held(&self) -> Result<HeldInbox, WebhooksError> {
@@ -552,7 +579,11 @@ impl NessaCloudWebhooks {
 
     fn shows(&self, state: HooksState) -> HooksListView {
         HooksListView::Connected {
-            stream_state: self.stream_state(),
+            stream_state: if state.has_work() {
+                self.stream_state()
+            } else {
+                HooksStreamState::Idle
+            },
             hooks: state.hooks,
         }
     }
@@ -614,6 +645,7 @@ impl Working {
     async fn works(self) {
         let mut reopens_after = self.hooks.first_wait;
         let mut looks_after = self.hooks.first_wait;
+        let mut remembered = Remembered::default();
         while let Some(epoch) = self.hooks.epoch(self.worker_id) {
             let held = match self.hooks.work().await {
                 Work::Held(held) => held,
@@ -651,7 +683,9 @@ impl Working {
             } else {
                 HooksStreamState::Reconnecting
             });
-            let end = self.follows(&pass, &mut bell, &mut reopens_after).await;
+            let end = self
+                .follows(&pass, &mut bell, &mut reopens_after, &mut remembered)
+                .await;
             if end == Followed::Broke {
                 self.shows(HooksStreamState::Reconnecting);
                 tokio::select! {
@@ -668,9 +702,9 @@ impl Working {
         pass: &Pass,
         bell: &mut Option<Box<dyn InboxBell>>,
         reopens_after: &mut Duration,
+        remembered: &mut Remembered,
     ) -> Followed {
         let hooks = &self.hooks;
-        let mut confirmed: Option<Place> = None;
         let mut tries_after = hooks.first_wait;
         loop {
             let Work::Held(held) = hooks.work().await else {
@@ -679,7 +713,7 @@ impl Working {
             if held.holding.pass().number() != pass.number() {
                 return Followed::Ended;
             }
-            let end = hooks.one_round(&held, &mut confirmed).await;
+            let end = hooks.one_round(&held, remembered).await;
             drop(held);
             let waits = match end {
                 RoundEnd::Pause => {
@@ -734,14 +768,11 @@ async fn listens(bell: &mut Option<Box<dyn InboxBell>>) -> Result<(), BellSilent
 
 impl CloudConnectionWatcher for NessaCloudWebhooks {
     fn connection_changed(&self) {
-        self.wake.notify_one();
         let Some(this) = self.self_weak.upgrade() else {
             return;
         };
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.spawn(nessa_telemetry::Run::here().carry(async move {
-                let _ = this.list_hooks().await;
-            }));
+        if tokio::runtime::Handle::try_current().is_ok() {
+            this.wakes();
         }
     }
 }

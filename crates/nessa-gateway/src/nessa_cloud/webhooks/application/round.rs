@@ -22,6 +22,29 @@ pub(super) enum RoundEnd {
 
 struct Later;
 
+#[derive(Default)]
+pub(super) struct Remembered {
+    confirmed: Option<Place>,
+    trying: Option<Trying>,
+}
+
+#[derive(Clone, Copy)]
+struct Trying {
+    order: u64,
+    since_seconds: u64,
+}
+
+impl Remembered {
+    fn tried_since(&mut self, order: u64, now_seconds: u64) -> u64 {
+        let first = Trying {
+            order,
+            since_seconds: now_seconds,
+        };
+        let trying = self.trying.filter(|trying| trying.order == order);
+        self.trying.insert(trying.unwrap_or(first)).since_seconds
+    }
+}
+
 enum Dealt {
     Started,
     SetAside,
@@ -41,13 +64,13 @@ pub(super) struct Round<'a> {
 }
 
 impl Round<'_> {
-    pub(super) async fn run(&self, confirmed: &mut Option<Place>) -> RoundEnd {
+    pub(super) async fn run(&self, remembered: &mut Remembered) -> RoundEnd {
         let mut started = 0;
         loop {
             if started >= STARTS_IN_ONE_ROUND {
                 return RoundEnd::Pause;
             }
-            match self.one_answer(confirmed, &mut started).await {
+            match self.one_answer(remembered, &mut started).await {
                 Ok(true) => {}
                 Ok(false) => return RoundEnd::NothingLeft,
                 Err(Later) => return RoundEnd::Later,
@@ -57,7 +80,7 @@ impl Round<'_> {
 
     async fn one_answer(
         &self,
-        confirmed: &mut Option<Place>,
+        remembered: &mut Remembered,
         started: &mut usize,
     ) -> Result<bool, Later> {
         let place = self.state().await?.place;
@@ -90,13 +113,13 @@ impl Round<'_> {
             }
             Found::Waiting => {}
             Found::NothingMore => {
-                self.confirms(&place, confirmed).await?;
+                self.confirms(&place, &mut remembered.confirmed).await?;
                 return Ok(false);
             }
         }
         let mut held_back = false;
         for webhook in &waiting.webhooks {
-            match self.deals_with(webhook, &waiting.inbox).await {
+            match self.deals_with(webhook, &waiting.inbox, remembered).await {
                 Ok(Dealt::Started) => *started += 1,
                 Ok(Dealt::SetAside) => {}
                 Err(Later) => {
@@ -109,7 +132,7 @@ impl Round<'_> {
             }
         }
         let place = self.state().await?.place;
-        self.confirms(&place, confirmed).await?;
+        self.confirms(&place, &mut remembered.confirmed).await?;
         if held_back {
             return Err(Later);
         }
@@ -129,7 +152,12 @@ impl Round<'_> {
         Ok(())
     }
 
-    async fn deals_with(&self, webhook: &WaitingWebhook, inbox: &str) -> Result<Dealt, Later> {
+    async fn deals_with(
+        &self,
+        webhook: &WaitingWebhook,
+        inbox: &str,
+        remembered: &mut Remembered,
+    ) -> Result<Dealt, Later> {
         let _guard = self.changes.lock().await;
         self.held.holding.may_go_on().map_err(|_| Later)?;
         let mut state = self.state().await?;
@@ -203,13 +231,14 @@ impl Round<'_> {
             event_id: &turn.event_id,
             text: &turn.formatted_text,
         };
+        let tried_since = remembered.tried_since(webhook.order, self.now_seconds());
         let reason = match self.admitter.admit_turn(asked).await {
             Ok(execution_id) => {
                 return self
                     .has_started(state, webhook, &hook, &chosen, execution_id)
                     .await
             }
-            Err(NoTurn::Later) if !chosen.has_held_too_long(self.now_seconds()) => {
+            Err(NoTurn::Later) if !chosen.has_held_too_long(tried_since, self.now_seconds()) => {
                 return Err(Later)
             }
             Err(NoTurn::Later | NoTurn::Unconfirmed) => DeadLetterReason::TurnUnconfirmed,
@@ -398,7 +427,7 @@ impl Round<'_> {
     }
 }
 
-fn inbox_itself() -> CloudCaller {
+pub(super) fn inbox_itself() -> CloudCaller {
     CloudCaller {
         organization_id: "local".to_owned(),
         principal_id: "nessa-cloud-inbox".to_owned(),
@@ -409,6 +438,7 @@ fn inbox_itself() -> CloudCaller {
 pub(super) async fn ties_up_loose_ends(
     inbox: &dyn CloudInbox,
     state: &HooksState,
+    compares: bool,
 ) -> Vec<LooseEnd> {
     let mut tied = Vec::new();
     for asked in &state.unfinished {
@@ -424,39 +454,24 @@ pub(super) async fn ties_up_loose_ends(
         }
     }
     for hook_id in &state.leaving {
-        if !is_removed(inbox, hook_id).await {
-            return tied;
+        match inbox.remove_hook(hook_id).await {
+            Ok(()) | Err(super::ports::InboxProblem::Gone) => {
+                tied.push(LooseEnd::Gone(hook_id.clone()));
+            }
+            Err(_) => return tied,
         }
-        tied.push(LooseEnd::Gone(hook_id.clone()));
     }
-    if !state.has_looked_for_strays && has_no_strays(inbox, state).await {
-        tied.push(LooseEnd::LookedForStrays);
+    if tied.is_empty() && compares {
+        if let Ok(there) = inbox.addresses().await {
+            tied.push(LooseEnd::Compared(there));
+        }
     }
     tied
-}
-
-async fn is_removed(inbox: &dyn CloudInbox, hook_id: &HookId) -> bool {
-    matches!(
-        inbox.remove_hook(hook_id).await,
-        Ok(()) | Err(super::ports::InboxProblem::Gone)
-    )
-}
-
-async fn has_no_strays(inbox: &dyn CloudInbox, state: &HooksState) -> bool {
-    let Ok(there) = inbox.addresses().await else {
-        return false;
-    };
-    for hook_id in &there {
-        if state.hook(hook_id.as_str()).is_none() && !is_removed(inbox, hook_id).await {
-            return false;
-        }
-    }
-    true
 }
 
 pub(super) enum LooseEnd {
     Found { request: String, hook_id: HookId },
     NeverMade(String),
     Gone(HookId),
-    LookedForStrays,
+    Compared(Vec<HookId>),
 }

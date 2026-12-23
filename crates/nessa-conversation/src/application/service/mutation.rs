@@ -65,6 +65,15 @@ impl ConversationService {
         let _ = self.inner.commands.set(storage);
     }
 
+    /// Whether `caller` may start a turn in `id` now. Nothing is opened or saved.
+    pub async fn may_submit(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<(), ConversationError> {
+        ensure_live(self, id, caller).await
+    }
+
     /// The bound command store, when composition or a test has supplied one.
     pub fn commands(&self) -> Option<Arc<dyn CreationStorage>> {
         self.inner.commands.get().cloned()

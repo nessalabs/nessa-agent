@@ -1,6 +1,6 @@
 use super::limits::{
-    LONGEST_HOLD_SECONDS, MAX_CLOUD_DEAD_LETTERS, MAX_CLOUD_HOOKS, MAX_SAVED_ADDRESS_BYTES,
-    MAX_SAVED_BYTES, MAX_UNFINISHED_CHANGES, NEW_ADDRESS_BYTES,
+    LEAST_TRYING_SECONDS, LONGEST_HOLD_SECONDS, MAX_CLOUD_DEAD_LETTERS, MAX_CLOUD_HOOKS,
+    MAX_SAVED_ADDRESS_BYTES, MAX_SAVED_BYTES, MAX_UNFINISHED_CHANGES, NEW_ADDRESS_BYTES,
 };
 use super::place::{Missed, Place};
 use super::types::{
@@ -22,8 +22,9 @@ pub struct ChosenChat {
 }
 
 impl ChosenChat {
-    pub fn has_held_too_long(&self, now_seconds: u64) -> bool {
+    pub fn has_held_too_long(&self, tried_since_seconds: u64, now_seconds: u64) -> bool {
         now_seconds.saturating_sub(self.since_seconds) >= LONGEST_HOLD_SECONDS
+            && now_seconds.saturating_sub(tried_since_seconds) >= LEAST_TRYING_SECONDS
     }
 }
 
@@ -42,7 +43,6 @@ pub struct HooksState {
     pub dead_letters: Vec<DeadLetterEntry>,
     pub unfinished: Vec<UnfinishedHook>,
     pub leaving: Vec<HookId>,
-    pub has_looked_for_strays: bool,
 }
 
 impl HooksState {
@@ -61,7 +61,7 @@ impl HooksState {
     }
 
     pub fn has_loose_ends(&self) -> bool {
-        !self.has_looked_for_strays || !self.unfinished.is_empty() || !self.leaving.is_empty()
+        !self.unfinished.is_empty() || !self.leaving.is_empty()
     }
 
     pub fn hook(&self, hook_id: &str) -> Option<&HookRecord> {
@@ -140,6 +140,27 @@ impl HooksState {
 
     pub fn hook_is_gone(&mut self, hook_id: &HookId) {
         self.leaving.retain(|one| one != hook_id);
+    }
+
+    pub fn unknown_there<'a>(&'a self, there: &'a [HookId]) -> impl Iterator<Item = &'a HookId> {
+        let hooks = self.hooks.iter().map(HookRecord::hook_id);
+        hooks.filter(|hook_id| !there.contains(hook_id))
+    }
+
+    pub fn agrees_with(&mut self, there: &[HookId]) -> bool {
+        self.hooks.retain(|hook| there.contains(hook.hook_id()));
+        for hook_id in there {
+            let is_known = self.hook(hook_id.as_str()).is_some() || self.leaving.contains(hook_id);
+            if is_known {
+                continue;
+            }
+            if self.unfinished.len() + self.leaving.len() >= MAX_UNFINISHED_CHANGES {
+                return false;
+            }
+            self.leaving.push(hook_id.clone());
+        }
+        self.makes_room();
+        true
     }
 
     pub fn chosen_for(&self, order: u64) -> Option<&ChosenChat> {
