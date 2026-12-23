@@ -1,16 +1,20 @@
 //! Live model controls preserve the native turn and commit a single selection.
 use super::*;
+use crate::application::SubmittedMessage;
 use crate::application::{ConversationModelRequestState, SelectionRecord};
 use crate::conversation_test_support::{access_policy, mode_fixture};
 use crate::infrastructure::LocalConversationStore;
+use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
 use nessa_agent_ports::agent_execution::providers::{
     ExecutionReport, ObservationFailure, ObservationFailureCause, ProviderExecutionReply,
     ProviderOperationFailure, ProviderSessionState,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_session_store::InMemoryStorage;
+use nessa_session_view::domain::ConversationModelId;
 use nessa_session_view::view::{ConversationModelChangeEffect, ConversationModelChangeStatus};
 use std::time::Duration;
+use uuid::Uuid;
 
 fn caller() -> ConversationCaller {
     ConversationCaller {
