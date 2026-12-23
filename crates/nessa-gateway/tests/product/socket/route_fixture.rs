@@ -27,12 +27,10 @@ use nessa_protocol::clock::Clock as UptimeClock;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::read_scope::{ReadRefusal, ReceiverReadScope};
-use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
-use nessa_sdk::application::agent_execution::sessions::{
-    ProviderContext, SessionChange, SessionSaveUnit, SessionStorage,
-};
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
+use nessa_agent_ports::agent_execution::sessions::{ProviderContext, SessionChange, SessionSaveUnit, SessionStorage};
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_session_store::RecordStorage;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};

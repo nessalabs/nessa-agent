@@ -18,15 +18,13 @@ use super::infrastructure::{
     read_line, relay, write_line, Answer, ConversationGrants, Hello, ListedToolUis, OsTokens,
     Refusal, Relay, RelayFailure, StandInOrigin, TokenSource, HELLO_TIMEOUT, MAX_HELLO_BYTES,
 };
+use nessa_acp::sessions::{StandInGrant, StandInGrants, StdioMcpServer};
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_domain::agent_execution::tools::McpTool;
+use nessa_agent_ports::clock::RuntimeClock;
 use nessa_conversation_core::ConversationId;
+use nessa_mcp_client::{McpServerLaunch, McpServers, MCP_SESSION_VARIABLE};
 use nessa_projection::McpToolUis;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::domain::agent_execution::tools::McpTool;
-use nessa_sdk::infrastructure::{
-    acp::sessions::{StandInGrant, StandInGrants, StdioMcpServer},
-    clock::RuntimeClock,
-    mcp::{McpServerLaunch, McpServers, MCP_SESSION_VARIABLE},
-};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, ffi::OsString, path::PathBuf, sync::Arc};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
@@ -417,7 +415,7 @@ async fn without_a_token_an_opens_stand_ins_are_refused() {
 #[test]
 fn an_opening_refused_for_a_revoked_grant_is_unknown_session_and_anything_else_unavailable() {
     use super::infrastructure::opening_refused;
-    use nessa_sdk::infrastructure::mcp::McpError;
+    use nessa_mcp_client::McpError;
     let (reason, message) = opening_refused(McpError::Closed);
     assert_eq!(reason, StandInRefusal::UnknownSession);
     assert!(message.contains("no open conversation"), "{message}");

@@ -1,7 +1,7 @@
 //! Narrow injection of the existing committed-record producer.
 
+use nessa_agent_ports::agent_execution::sessions::{ChangeWatchError, CommittedChangeWatch};
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::{ChangeWatchError, CommittedChangeWatch};
 
 /// Register payloadless record interest after current passive admission.
 ///

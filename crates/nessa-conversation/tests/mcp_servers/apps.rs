@@ -1,7 +1,8 @@
 //! What an app's call is told of each way the SDK's session can fail (#348).
 use super::failure;
 use crate::application::{McpAppError, McpAppFailure};
-use nessa_sdk::infrastructure::{acp::sessions::McpServerProblem, mcp::McpError};
+use nessa_acp::sessions::McpServerProblem;
+use nessa_mcp_client::McpError;
 
 #[test]
 fn each_session_failure_is_the_one_the_app_is_told() {

@@ -1,17 +1,13 @@
 //! Real hosted ACP cleanup retains executable-use ownership across remote End.
 use super::*;
 use crate::application::{GrantedTerms, LeaseHold, LeaseRelease, LeaseScope};
-use nessa_sdk::application::agent_execution::{
-    agents::AgentFuture,
-    executions::{ExecutionAudit, ExecutionAuditRecord},
-    providers::{
-        ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseError, ExecutableUseGuard,
-        ExecutableUseSnapshot, HarnessCleanupFuture, HarnessControl, HarnessHost, HarnessLaunch,
-        HarnessProcess,
-    },
+use nessa_acp::{
+    binding::AcpBinding,
+    harness_process::SupervisedHarness,
+    sessions::{AcpConfig, McpServerList, OpenCredentials, StandInSessions},
+    vendors::claude::Claude,
 };
-use nessa_sdk::application::dto::{ModalitiesDto, ModelMetadataDto};
-use nessa_sdk::domain::{
+use nessa_agent_domain::{
     agent_execution::{
         leases::{
             EnvironmentRef, LeaseCleanup, LeaseId, LeaseRefusal, LeaseTerms, SandboxProfiles,
@@ -20,12 +16,16 @@ use nessa_sdk::domain::{
     },
     common::value_objects::TokenLimits,
 };
-use nessa_sdk::infrastructure::{
-    acp::binding::AcpBinding,
-    acp::sessions::{AcpConfig, McpServerList, OpenCredentials, StandInSessions},
-    acp::vendors::claude::Claude,
-    harness_process::SupervisedHarness,
+use nessa_agent_ports::agent_execution::{
+    agents::AgentFuture,
+    executions::{ExecutionAudit, ExecutionAuditRecord},
+    providers::{
+        ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseError, ExecutableUseGuard,
+        ExecutableUseSnapshot, HarnessCleanupFuture, HarnessControl, HarnessHost, HarnessLaunch,
+        HarnessProcess,
+    },
 };
+use nessa_agent_ports::dto::{ModalitiesDto, ModelMetadataDto};
 use std::{collections::BTreeMap, sync::atomic::AtomicUsize};
 
 struct UseAuthority {
@@ -123,13 +123,14 @@ impl LeaseHold for RemoteHold {
     }
     fn ends(
         &self,
-    ) -> Option<EnvironmentFuture<'static, nessa_sdk::domain::agent_execution::leases::LeaseEndCause>>
-    {
+    ) -> Option<
+        EnvironmentFuture<'static, nessa_agent_domain::agent_execution::leases::LeaseEndCause>,
+    > {
         None
     }
     fn end(
         &self,
-        _: nessa_sdk::domain::agent_execution::leases::LeaseEndCause,
+        _: nessa_agent_domain::agent_execution::leases::LeaseEndCause,
     ) -> EnvironmentFuture<'_, LeaseRelease> {
         Box::pin(async move {
             self.0.state.ends.fetch_add(1, Ordering::SeqCst);
@@ -204,10 +205,10 @@ fn provider(workspace: &Path, executable: ExecutableUseSnapshot) -> AcpBinding<C
         mcp_servers: McpServerList::none(),
         stand_ins: StandInSessions::none(),
         permissions: PermissionOfferPolicy::once_only(),
-        refusal:
-            nessa_sdk::application::agent_execution::permissions::ConfiguredRefusal::continue_turn(),
+        refusal: nessa_agent_ports::agent_execution::permissions::ConfiguredRefusal::continue_turn(
+        ),
         permission_deadlines:
-            nessa_sdk::domain::agent_execution::permissions::PermissionDeadlinePolicy::standard(),
+            nessa_agent_domain::agent_execution::permissions::PermissionDeadlinePolicy::standard(),
         launch_timeout: Duration::from_secs(5),
         startup_timeout: Duration::from_secs(5),
         execution_timeout: None,
@@ -217,13 +218,13 @@ fn provider(workspace: &Path, executable: ExecutableUseSnapshot) -> AcpBinding<C
         max_frame_bytes: 1024 * 1024,
         max_incoming_frame_bytes: 1024 * 1024,
         images: None,
-        clock: Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
-        workspace_paths: Arc::new(nessa_sdk::infrastructure::workspace_paths::FilesystemPaths),
+        clock: Arc::new(nessa_agent_ports::clock::RuntimeClock::new()),
+        workspace_paths: Arc::new(nessa_acp::workspace_paths::FilesystemPaths),
         permission_rules: Arc::new(
-            nessa_sdk::application::agent_execution::permissions::IdlePermissionRules,
+            nessa_agent_ports::agent_execution::permissions::IdlePermissionRules,
         ),
         review_notices: Arc::new(
-            nessa_sdk::application::agent_execution::permissions::IdleReviewNotices,
+            nessa_agent_ports::agent_execution::permissions::IdleReviewNotices,
         ),
     };
     let text = ModalitiesDto {
@@ -352,7 +353,7 @@ async fn remote_end_cannot_acknowledge_an_unattempted_hosted_executable_guard() 
         attempts.load(Ordering::SeqCst) > 0,
         "the SDK owner attempted its own guard release after actual End"
     );
-    let graph = nessa_sdk::domain::agent_execution::subagents::OwnershipGraph::restore(
+    let graph = nessa_agent_domain::agent_execution::subagents::OwnershipGraph::restore(
         SqliteOwnershipStore::open(&root.join("ownership.sqlite3"))
             .unwrap()
             .read()
@@ -361,7 +362,7 @@ async fn remote_end_cannot_acknowledge_an_unattempted_hosted_executable_guard() 
     );
     assert_eq!(
         graph.physical(&lifetime, &lifetime),
-        Some(nessa_sdk::domain::agent_execution::subagents::PhysicalFact::Failed),
+        Some(nessa_agent_domain::agent_execution::subagents::PhysicalFact::Failed),
         "physical End cannot release the SDK guard's graph accounting"
     );
     assert!(

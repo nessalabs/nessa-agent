@@ -1,7 +1,7 @@
 use super::ConversationService;
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_ports::agent_execution::sessions::{HostTurnOutcome, TurnOutcomeError};
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::{HostTurnOutcome, TurnOutcomeError};
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
 
 /// What became of a host's word on how a turn ended.
 #[derive(Debug, Eq, PartialEq)]

@@ -4,6 +4,7 @@ use std::time::Duration;
 use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::{Sink, Stream, StreamExt};
+use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_auth::application::app_credential::AppCredentialBinding;
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{
@@ -15,7 +16,6 @@ use nessa_protocol::product::generated::{
     ConversationCreateParams, ProductMethod,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
-use nessa_sdk::domain::agent_execution::executions::Initiation;
 use nessa_timer::clock::{interval, timeout};
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::{AppMethodRight, AppRightAccess, AppRightGroup, AppRightReach};

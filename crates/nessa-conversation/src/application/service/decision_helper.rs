@@ -1,5 +1,8 @@
 use std::time::Duration;
 
+use nessa_agent_domain::agent_execution::executions::{ExecutionId, Resumption};
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::commands::MutationFailure;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_conversation_core::decision_explain::{cut_utf8_prefix, utf8_floor_boundary};
@@ -12,9 +15,6 @@ use nessa_conversation_core::decision_helper::{
 };
 use nessa_conversation_core::project_rules::normalize_topic_key;
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::agents::AgentError;
-use nessa_sdk::application::agent_execution::commands::MutationFailure;
-use nessa_sdk::domain::agent_execution::executions::{ExecutionId, Resumption};
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationSummary, SettledAsk,
 };
@@ -652,7 +652,7 @@ impl ConversationService {
         text: String,
     ) -> Result<(), ConversationError> {
         let action_id = caller.action_id.clone();
-        let initiation = nessa_sdk::domain::agent_execution::executions::Initiation::owner();
+        let initiation = nessa_agent_domain::agent_execution::executions::Initiation::owner();
         match self
             .submit_as(
                 helper,
@@ -1978,7 +1978,7 @@ impl ConversationService {
         let (_record, binding) = self.resolve_helper_binding(source).await?;
         self.helper_target(source, caller, &binding, &target, None)
             .await?;
-        let parsed = nessa_sdk::domain::agent_execution::prompts::ArtifactId::parse(&artifact_id)
+        let parsed = nessa_agent_domain::agent_execution::prompts::ArtifactId::parse(&artifact_id)
             .map_err(|_| ConversationError::InvalidInput)?;
         let artifact = self.linked_artifact(&target, parsed).await?;
         let (chosen, bytes) = self

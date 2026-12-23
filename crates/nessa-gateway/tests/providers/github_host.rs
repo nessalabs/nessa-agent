@@ -25,12 +25,12 @@ impl HarnessControl for Stuck {
         &mut self,
         grace: std::time::Duration,
         kill_timeout: std::time::Duration,
-    ) -> nessa_sdk::application::agent_execution::providers::HarnessCleanupFuture<'_> {
+    ) -> nessa_agent_ports::agent_execution::providers::HarnessCleanupFuture<'_> {
         let left = self.left.load(Ordering::SeqCst);
         if left > 0 {
             self.left.store(left - 1, Ordering::SeqCst);
             return Box::pin(async {
-                Err(nessa_sdk::application::agent_execution::agents::AgentError::CleanupUncertain)
+                Err(nessa_agent_ports::agent_execution::agents::AgentError::CleanupUncertain)
             });
         }
         self.process.cleanup(grace, kill_timeout)

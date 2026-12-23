@@ -2,8 +2,8 @@
 //! again. Each is valid on its own; these check that they describe the same
 //! gateway, so changing one without the other fails here.
 use crate::application::{MAX_LISTED_CONVERSATIONS, MAX_POLICY_REVISION};
-use nessa_sdk::domain::agent_execution::tools::{MAX_MCP_NAME_BYTES, MAX_TOOL_INPUT_BYTES};
-use nessa_sdk::domain::mcp_apps::MAX_UI_URI_BYTES;
+use nessa_agent_domain::agent_execution::tools::{MAX_MCP_NAME_BYTES, MAX_TOOL_INPUT_BYTES};
+use nessa_agent_domain::mcp_apps::MAX_UI_URI_BYTES;
 use nessa_session_view::domain::{ConversationPreview, ConversationTitle, LATEST_TIME_MS};
 use nessa_session_view::view::{
     MAX_ASK_ASSUMPTIONS, MAX_ASK_BACKGROUND_BYTES, MAX_ASK_CHOICE_DETAIL_BYTES, MAX_ASK_LINE_BYTES,
@@ -182,7 +182,7 @@ fn a_tool_states_the_mcp_name_and_structured_result_bounds_the_view_keeps() {
     // app's own call already state.
     assert_eq!(
         mcp["argumentsJson"]["x-utf8MaxBytes"].as_u64(),
-        Some(nessa_sdk::domain::agent_execution::tools::MAX_MCP_ARGUMENTS_BYTES as u64)
+        Some(nessa_agent_domain::agent_execution::tools::MAX_MCP_ARGUMENTS_BYTES as u64)
     );
 }
 
@@ -190,7 +190,7 @@ fn a_tool_states_the_mcp_name_and_structured_result_bounds_the_view_keeps() {
 fn an_app_calls_schema_states_the_bounds_the_gateway_keeps() {
     use crate::application::RESOURCE_TICKET_LIFETIME_MS;
     use crate::mcp_servers::domain::{MAX_APP_ARGUMENTS_BYTES, MAX_APP_RESULT_BYTES};
-    use nessa_sdk::domain::mcp_apps::MAX_UI_HTML_BYTES;
+    use nessa_agent_domain::mcp_apps::MAX_UI_HTML_BYTES;
     let schema = schema();
     let defs = &schema["$defs"];
     let arguments = &defs["McpCallToolParams"]["properties"]["argumentsJson"];
@@ -228,7 +228,7 @@ fn an_app_calls_schema_states_the_bounds_the_gateway_keeps() {
 #[test]
 fn an_apps_message_and_context_schemas_state_the_bounds_the_gateway_keeps() {
     use crate::application::ConversationLimits;
-    use nessa_sdk::domain::agent_execution::{
+    use nessa_agent_domain::agent_execution::{
         executions::ExecutionId,
         prompts::{AppModelContext, McpAppSource, UserMessage},
         tools::MAX_MCP_NAME_BYTES,

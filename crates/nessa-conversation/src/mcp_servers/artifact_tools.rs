@@ -4,12 +4,12 @@ use crate::application::{
     LIST_ARTIFACT_COMMENTS_TOOL, READ_ARTIFACT_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
 };
 use crate::mcp_servers::owner_ask::{parse, supplied};
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::domain::{
     ArtifactCommentLimits, CommentAuthor, CommentAuthorKind, CommentId, CommentReply, CommentText,
 };
 use nessa_conversation_core::ConversationId;
 use nessa_docs_core::edits::{TextEdit, MAX_EDITS};
-use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;

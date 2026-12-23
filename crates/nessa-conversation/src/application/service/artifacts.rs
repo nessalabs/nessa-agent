@@ -9,6 +9,17 @@ use crate::application::{
     ConversationError, HeldRange, HeldRangeError, LibraryRefusal, RequestedConversation,
 };
 use crate::domain::{Conversation, ConversationDeletion};
+use nessa_agent_domain::agent_execution::prompts::{ArtifactAsk, ArtifactShown};
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_agent_engine::agent_execution::sessions::SessionManager;
+use nessa_agent_ports::agent_execution::{
+    commands::CreationFailure,
+    permissions::ActionContext,
+    sessions::{
+        is_document, ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, PublishedFile,
+        ShownArtifacts, StorageError, StorageFuture,
+    },
+};
 use nessa_artifacts::{
     application::{
         Artifact, ArtifactOwner, ArtifactStore, ArtifactStoreError, ArtifactVersion, ArtifactWrite,
@@ -25,16 +36,6 @@ use nessa_conversation_core::ConversationId;
 use nessa_docs::application::{NewText, Save};
 use nessa_docs_core::edits::{locate, EditRefusal, TextEdit};
 use nessa_projection::projection::MAX_VIEW_ARTIFACTS;
-use nessa_sdk::application::agent_execution::{
-    commands::CreationFailure,
-    permissions::ActionContext,
-    sessions::{
-        is_document, ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, PublishedFile,
-        SessionManager, ShownArtifacts, StorageError, StorageFuture,
-    },
-};
-use nessa_sdk::domain::agent_execution::prompts::{ArtifactAsk, ArtifactShown};
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
 use nessa_session_view::view::{
     ConversationArtifact, ConversationArtifactActor, ConversationArtifactActorKind,
     ConversationArtifactSource, ConversationArtifactSourceKind, ConversationView,

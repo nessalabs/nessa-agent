@@ -3,7 +3,7 @@
 //! For the wrappers that make an SDK binding or an eraser per deletion; they
 //! run only where the agents they wrap do.
 use crate::application::ProviderSessionEraser;
-use nessa_sdk::application::agent_execution::providers::ProviderSessionDeleter;
+use nessa_agent_ports::agent_execution::providers::ProviderSessionDeleter;
 use std::{future::Future, pin::Pin, sync::Arc};
 
 /// What a deletion launched and may still be releasing: an SDK binding or an
@@ -78,7 +78,7 @@ impl<T: DeletionOwner + ?Sized> LaunchedDeletions<T> {
 mod launched_deletions_tests {
     use super::*;
     use crate::{application::ConversationFuture, domain::ProviderSessionErasure};
-    use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
+    use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
     use std::sync::atomic::{AtomicBool, Ordering};
 
     struct Owner(AtomicBool);
