@@ -59,6 +59,7 @@ export const PACKAGE_DENYLISTS = Object.freeze({
   "nessa-client-core": Object.freeze([
     "nessa-server",
     "nessa-conversation",
+    "nessa-conversation-local",
     "nessa-conversation-stores",
     "nessa-gateway",
   ]),

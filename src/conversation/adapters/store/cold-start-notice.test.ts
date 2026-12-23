@@ -4,7 +4,16 @@ import { systemClock } from "../../../../packages/nessa-client/src/transport/sys
 import { systemIds } from "../../../../packages/nessa-client/src/transport/system-ids"
 import { WebSocketWire } from "../../../../packages/nessa-client/src/transport/web-socket-wire"
 import { WireSession } from "../../../../packages/nessa-client/src/transport/wire-session"
-import { createConversationApi } from "../../../../packages/nessa-client/src/presentation/conversation-api"
+import { Calls } from "../../../../packages/nessa-client/src/application/calls"
+import { clientChat } from "../../../../packages/nessa-client/src/application/client-chat"
+import { longestWait } from "../../../../packages/nessa-client/src/domain/method-waits"
+import { productMethodRules } from "../../../../packages/nessa-client/src/generated/product-method-rules"
+import {
+  sharedRefusals,
+  type ProductMethods,
+} from "../../../../packages/nessa-client/src/generated/product-methods"
+import { clientGroups } from "../../../../packages/nessa-client/src/presentation/client-groups"
+import { checkedAnswer } from "../../../../packages/nessa-client/src/protocol/answer-rules"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
 import { textContent } from "../../model"
@@ -43,15 +52,35 @@ beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
 it("uses the configured ordinary deadline when an admitted command never answers", async () => {
+  const timeoutMs = 25
   const { socket, sent, deliver } = fakeSocket()
   const wire = new WireSession(new WebSocketWire(socket, systemClock), {
     clock: systemClock,
     newRunId: systemIds.runId,
-    requestTimeoutMs: 25,
+    requestTimeoutMs: timeoutMs,
   })
   let next = 0
+  const requester = new Calls<ProductMethods>({
+    connection: {
+      look: () => ({
+        status: "connected",
+        peer: { gatewayId: "gateway", organizationId: "here", principalId: "person" },
+        sender: wire,
+      }),
+      onChange: () => () => {},
+      onEvent: () => () => {},
+    },
+    clock: systemClock,
+    ids: { requestId: () => `id-${next++}` },
+    rules: productMethodRules,
+    sharedRefusals,
+    timeoutMs,
+    longestWait,
+    readAnswer: checkedAnswer,
+  })
   const client = {
-    conversation: createConversationApi(wire, () => `id-${next++}`),
+    calls: clientGroups(requester),
+    chat: clientChat(requester, timeoutMs),
   } as unknown as NessaClient
   const store = makeStore(
     createDependencies({
