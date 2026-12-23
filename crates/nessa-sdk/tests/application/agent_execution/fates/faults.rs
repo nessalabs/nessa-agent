@@ -59,7 +59,47 @@ fn add(faults: Faults, error: &AgentError, counts: bool) -> Faults {
                 counts,
             })
         }
-        single => faults.and(Fault {
+        single @ (AgentError::AttachmentUnavailable(_)
+        | AgentError::AttachmentAuthorizationStale
+        | AgentError::OutputRetentionLimit
+        | AgentError::DiagnosticLimit
+        | AgentError::Configuration(_)
+        | AgentError::SubmissionConflict
+        | AgentError::SubmissionUnresolved
+        | AgentError::Scheduling(_)
+        | AgentError::StorageDuringClose { .. }
+        | AgentError::Storage(_)
+        | AgentError::StorageInitialization { .. }
+        | AgentError::Unsupported(_)
+        | AgentError::InvalidInput(_)
+        | AgentError::RefusedAfterSave
+        | AgentError::AfterSaveUnavailable
+        | AgentError::UnknownApp(_)
+        | AgentError::UserImage(_)
+        | AgentError::UserFile(_)
+        | AgentError::ImageInputRefused(_)
+        | AgentError::MessageTooLarge { .. }
+        | AgentError::Busy
+        | AgentError::ApprovalModeChanged
+        | AgentError::Closed
+        | AgentError::SteeringUnconfirmed
+        | AgentError::StalePermission
+        | AgentError::Protocol(_)
+        | AgentError::AgentUnavailable
+        | AgentError::AuthenticationRequired { .. }
+        | AgentError::UsageLimitReached(_)
+        | AgentError::ContextNotRestored { .. }
+        | AgentError::Provider { .. }
+        | AgentError::Transport(_)
+        | AgentError::AgentExited(_)
+        | AgentError::Deadline
+        | AgentError::StartupDeadline(_)
+        | AgentError::Backpressure
+        | AgentError::CleanupUncertain
+        | AgentError::AuditFailure
+        | AgentError::AuditAndCleanupFailure
+        | AgentError::PermissionAnswerDeliveryAndAuditFailure { .. }
+        | AgentError::BeforeInvocationHook(_)) => faults.and(Fault {
             retryable: single.leaves_work_owed(),
             limit: single.blocks_immediate_resume(),
             counts,

@@ -1160,7 +1160,7 @@ product route fixture they build on is `pub` behind the gateway's
 `test-support` feature. The default log filter in `core/logging.rs` names every
 Nessa crate the gateway is built from: a filter of named targets drops the rest.
 
-[`nessa-agent-core`](../crates/nessa-agent-core/src/fate.rs) owns what became of a
+[`nessa-agent-core`](../crates/nessa-agent-core/src/fate.rs) will own what became of a
 message sent to an agent: whether the agent may have been given it, and whether its
 work is owed. `fate` folds one message and the turns that resumed it, one saved step
 at a time, with Kani proofs in `src/fate_proofs.rs`; `messages` adds what later

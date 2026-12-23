@@ -182,3 +182,40 @@ fn spec_embed_014_a_declined_message_is_kept_until_its_ending_is_saved() {
     messages.release(|_| false);
     assert_eq!(messages.kept(), 1);
 }
+
+#[test]
+fn spec_embed_006_a_message_stopped_before_it_ran_at_once_was_not_applied() {
+    let steps = [Step::NotTaken, Step::Result(Outcome::Cancelled)];
+    let messages = session(&[("a", Sent::Immediate, &steps)]);
+    assert_eq!(messages.fate(&"a").unwrap().applied(), Applied::No);
+    let steps = [Step::Result(Outcome::Finished)];
+    let messages = session(&[("a", Sent::Immediate, &steps)]);
+    assert_eq!(messages.fate(&"a").unwrap().applied(), Applied::Unknown);
+}
+
+#[test]
+fn spec_embed_014_a_message_run_at_once_is_let_go_when_it_settles() {
+    let mut messages = Messages::default();
+    for id in 0..500_u32 {
+        messages.admit(id, Sent::Immediate, true).unwrap();
+        let done = Step::Result(Outcome::Finished);
+        messages.step(&id, done, true).unwrap();
+        messages.release(|_| false);
+        assert_eq!(messages.kept(), 0);
+    }
+}
+
+#[test]
+fn spec_embed_014_a_settled_message_that_stays_live_is_let_go() {
+    let mut messages = session(&[("a", Sent::Queued, &DONE), ("b", Sent::Queued, &DONE)]);
+    assert!(messages.owed(|_| true).is_empty());
+    messages.release(|_| false);
+    assert_eq!(messages.kept(), 1);
+}
+
+#[test]
+fn spec_embed_014_a_stop_saved_after_a_failed_ending_ends_the_retry() {
+    let mut messages = session(&[("a", Sent::Queued, &ran_into(RETRYABLE))]);
+    run(&mut messages, "a", &[Step::StopAsked(Cause::Stopped)]);
+    assert!(owed(&messages, &[]).is_empty());
+}

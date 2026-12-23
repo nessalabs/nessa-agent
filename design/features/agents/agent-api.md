@@ -104,8 +104,8 @@ Each becomes a requirement above in the pull request that makes it true.
 | EMBED-009: A `Turn` gives its own turn's events only, from the first. | builder and handles | engine tests with two turns and a slow reader |
 | EMBED-010: A closed agent stays closed. | builder and handles | engine test over every handle's calls |
 | EMBED-011: Every public name of nessa-sdk is on a checked list, documented, and usable without another Nessa crate. | public surface | a test that reads the list, `deny(missing_docs)`, and an example built outside the workspace |
-| EMBED-014: What became of a message is decided in one place, one saved step at a time; `applied()`, `owed()` and recovery all read it. | the fate core | a Kani proof of one step from any valid state in nessa-agent-core, the exhaustive comparison with today, and a test that `AgentError` and `resumption.rs` decide nothing themselves |
-| EMBED-015: The agent sees a repeated message only behind the notice that says so. | the fate core | tests over every resume, already in `resumption` |
+| EMBED-014: What became of a message is decided in one place, one saved step at a time; `applied()`, `owed()` and recovery all read it. | `owed` | a Kani proof of one step from any valid state in nessa-agent-core, the exhaustive comparison with today, and a test that `AgentError` and `resumption.rs` decide nothing themselves |
+| EMBED-015: The agent sees a repeated message only behind the notice that says so. | `owed` | tests over every resume, already in `resumption` |
 | EMBED-016: An outside project starts an agent and names its model in nessa-sdk's own words. No type of nessa-types, `AgentRegistry` included, is needed or re-exported. | builder and handles | the outside example (`crates/nessa-sdk/examples/outside`), which holds a conversation |
 | EMBED-012: nessa-server uses only names from nessa-sdk's root and the listed ports. | callers | the architecture check |
 | EMBED-013: Whether a failed turn is owed, blocks an immediate resume, or hit a usage limit is the same answer as today for every saved turn that can be built. | errors | the decision on the whole record (`resumption.rs`), old against new over whole histories, before `AgentError` goes; and a save and load of every `TurnError` |
@@ -176,7 +176,8 @@ then an audit. The list is for people to read. No decision reads it.
 
 One pure function decides it, in a new crate with no dependencies,
 `nessa-agent-core`, with generic ids. It takes the saved steps of a message and of
-every turn that resumed it, one at a time, and does constant work for each. What
+every turn that resumed it, one at a time, and does constant work
+for each on the message it belongs to. What
 must be true of it:
 
 - It is the only place that decides. `leaves_work_owed`,
@@ -221,16 +222,19 @@ answers after every step, with entries let go and with none let go:
 
 | Messages | Resumed turns for each | Steps |
 | --- | --- | --- |
-| one, in each of the five ways to send it | up to three, the most there can be | every step the domain accepts, alone and in every order, with a stop captured before its ending, a decline, a process that ends at any point, and each result failed again afterwards |
+| one, in each of the five ways to send it | up to three, the most there can be | every order of the steps the domain accepts, with a stop captured before or after its ending, a decline, a process that ends at any point, and one more failure after any result |
 | one, in each way | one | the same, with each step saved or lost |
 | two: immediate, queued or steered | one, or two in the wide run | whole turns, in every order |
+| up to six, in each way | up to three | 300 fixed random sessions of up to 60 steps |
 | three queued | none, or one in the wide run | whole turns that differ in what they do to another message |
 
-- **Errors** are compared on their own: each single error, and every nesting of up
-  to three faults.
-- **Why longer ones add nothing:** a third resumed turn reaches no state of a
-  message that two did not. Three messages give no message an answer that two did
-  not, because messages affect each other only by order.
+- **Errors.** Every nesting of up to three faults is compared. What each single
+  error counts as is still read from `AgentError`, and the fixture pins it.
+- **Longer sessions** are sampled, not covered. Messages affect each other only
+  through the newest one, the newest that moved the session on, and its usage limit.
+- **Left out:** the generator writes a steer's fallback before it runs and never
+  replays a cancellation prepared before a restart for a message that is not owed.
+  The caller of `release` keeps such a message until that step is saved.
 - **Liveness and an unsaved decline** cannot be given to `owed_turn_ids`, so the test
   hands today's code the record it reads the same way. The test file says which.
 - **Kept after the old code goes:** today's answers are in `fates.fixture.txt`. The
@@ -243,7 +247,8 @@ pull request:
 
 - A steered message that the agent did not take, and that waited in the queue when
   the host stopped, is not owed. It is never sent. The new `applied()` answers `No`
-  for it, so a caller can send it again.
+  for it once its ending is saved, so a caller can send it again. If the process was
+  killed, no ending is saved and the answer stays `Unknown`.
 - A turn whose result is known, but whose later save or audit failed, is owed if
   its ending is then written as the host's own stop. It runs a second time. The
   domain accepts that record; whether the scheduler can write it is not shown.
@@ -347,7 +352,8 @@ Handles are one reference and an id. Sending, stopping and answering stay at
 today's cost; the queue holds at most 64 entries. Each `Turn` keeps at most 256
 unread events, where today one stream of 256 is shared by all turns. An
 `Aftermath` holds at most 32 faults. The answer for a message is a fixed-size
-entry, updated in constant work for each saved step.
+entry, updated in constant work for each saved step; finding it, a new message and
+letting entries go are linear in the messages kept.
 
 ## Plan
 

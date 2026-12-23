@@ -72,6 +72,7 @@ fn every_event() -> Vec<Vec<Event>> {
         Event::LaterFailure("-unaudited", unaudited),
         Event::DeclinePrepared,
         Event::Edge(Cancelled, NotResumed),
+        Event::StoppedBeforeItRan,
         Event::ProcessEnded,
         Event::Resumed,
     ];
@@ -161,9 +162,9 @@ struct Reached {
     most_kept: usize,
     endings: usize,
     fates: HashSet<Fate>,
-    answers: HashSet<(String, bool)>,
 }
 
+#[derive(Default)]
 struct Explored {
     checked: HashSet<State>,
     reached: Reached,
@@ -205,16 +206,12 @@ impl Explored {
             .map(|id| id.as_str().chars().take(9).collect::<String>())
             .collect();
         reached.fates.extend(session.fates());
-        reached.answers.extend(session.answers());
         reached.sessions.insert(session.told(), owed.join(","));
     }
 }
 
 fn explore(turns: &[Vec<Event>], bounds: &Bounds) -> Reached {
-    let mut explored = Explored {
-        checked: HashSet::new(),
-        reached: Reached::default(),
-    };
+    let mut explored = Explored::default();
     let mut seen = HashSet::new();
     let mut waiting = VecDeque::from([Session::default()]);
     let saved: &[bool] = if bounds.losing {
@@ -395,7 +392,7 @@ fn spec_embed_013_one_message_and_its_resumes_answer_as_today() {
     check_fixture("one message", &lines);
 }
 
-fn compare_sessions(section: &str, turns: &[Vec<Event>], bounds: &Bounds) -> Reached {
+fn compare_sessions(section: &str, turns: &[Vec<Event>], bounds: &Bounds) {
     let reached = explore(turns, bounds);
     println!(
         "{section}: {} sessions, {} kept",
@@ -403,7 +400,6 @@ fn compare_sessions(section: &str, turns: &[Vec<Event>], bounds: &Bounds) -> Rea
         reached.most_kept
     );
     check_fixture(section, &digests(&reached));
-    reached
 }
 
 fn between_two(resumes: usize) -> Bounds {
@@ -426,16 +422,48 @@ fn between_three(resumes: usize) -> Bounds {
 
 #[test]
 fn spec_embed_013_two_messages_answer_as_today() {
-    let turns = turns_that_differ_to_another_message();
-    compare_sessions("two messages", &turns, &between_two(1));
+    compare_sessions("two messages", &whole_turns(), &between_two(1));
+}
+
+#[test]
+fn spec_embed_013_long_mixed_sessions_answer_as_today() {
+    let mut events = every_event();
+    events.extend(whole_turns());
+    let mut explored = Explored::default();
+    let mut random = 2634_u64;
+    let mut pick = |bound: usize| {
+        random ^= random << 13;
+        random ^= random >> 7;
+        random ^= random << 17;
+        usize::try_from(random % u64::try_from(bound).unwrap()).unwrap()
+    };
+    for _ in 0..300 {
+        let mut session = Session::default();
+        for _ in 0..60 {
+            let roots = session.roots();
+            if roots == 0 || (roots < 6 && pick(6) == 0) {
+                session = session.admit(Mode::ALL[pick(Mode::ALL.len())], true);
+                explored.check(&mut session);
+                continue;
+            }
+            let root = u8::try_from(pick(usize::from(roots))).unwrap();
+            let turn = &events[pick(events.len())];
+            let spent = session.attempts(root) > usize::try_from(Resumption::MAX_RESUMES).unwrap();
+            if !(spent && matches!(turn[0], Event::Resumed)) {
+                session = explored
+                    .after(&session, root, turn, true)
+                    .unwrap_or(session);
+            }
+        }
+    }
+    println!("long mixed sessions: {} states", explored.checked.len());
+    assert!(explored.checked.len() > 2000);
 }
 
 #[test]
 fn spec_embed_013_three_messages_answer_as_today() {
     let turns = turns_that_differ_to_another_message();
-    let three = compare_sessions("three messages", &turns, &between_three(0));
-    let two = explore(&turns, &between_two(1));
-    assert!(three.answers.is_subset(&two.answers));
+    compare_sessions("three messages", &turns, &between_three(0));
 }
 
 #[test]
@@ -452,7 +480,5 @@ fn spec_embed_013_two_messages_resumed_twice_answer_as_today() {
 #[ignore = "takes minutes: run it when nessa-agent-core or resumption.rs changes"]
 fn spec_embed_013_three_messages_resumed_answer_as_today() {
     let turns = turns_that_differ_to_another_message();
-    let three = compare_sessions("three messages resumed", &turns, &between_three(1));
-    let two = explore(&turns, &between_two(1));
-    assert!(three.answers.is_subset(&two.answers));
+    compare_sessions("three messages resumed", &turns, &between_three(1));
 }

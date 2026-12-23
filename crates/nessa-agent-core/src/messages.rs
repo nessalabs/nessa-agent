@@ -6,6 +6,9 @@
 //! entry go once nothing can make it owed and it affects no other message, so a
 //! session keeps what is live, what is owed, the newest message that moved on
 //! for good, and what came after that one.
+//!
+//! With `n` messages kept, a step, a new message and [`Messages::release`] are
+//! `O(n)`, and [`Messages::owed`] is `O(n log n)`.
 
 use crate::fate::{Contradiction, Fate, Owing, Sent, Step};
 
@@ -135,26 +138,24 @@ impl<Id: PartialEq> Messages<Id> {
     }
 
     /// Forget every message that can never be owed again and no longer affects
-    /// another one. A message this process does not hold gets no further step
-    /// unless it is owed or was declined, so nothing but `live` and the entry
-    /// itself is asked.
-    pub fn release(&mut self, live: impl Fn(&Id) -> bool) {
-        let Some(past) = self
+    /// another one. `may_step` is whether a step of a message may still be saved
+    /// by this process, or by one that picks up a stop it had prepared. That is
+    /// not `live`: a settled message can stay live for as long as its agent does.
+    pub fn release(&mut self, may_step: impl Fn(&Id) -> bool) {
+        let past = self
             .kept
             .iter()
             .rev()
             .find(|entry| {
-                !live(&entry.id)
+                !may_step(&entry.id)
                     && entry.fate.moved_on(false)
                     && entry.fate.owing(false, false).is_none()
             })
-            .map(|entry| entry.first)
-        else {
-            return;
-        };
+            .map(|entry| entry.first);
         self.kept.retain(|entry| {
-            entry.newest >= past
-                || live(&entry.id)
+            let still_judged = past.is_none_or(|past| entry.newest >= past);
+            (entry.fate.takes_a_place() && still_judged)
+                || may_step(&entry.id)
                 || entry.fate.owing(true, false).is_some()
                 || entry.fate.awaits_its_ending()
         });

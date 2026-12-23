@@ -1,7 +1,7 @@
 //! One message and every turn that resumed it, folded one saved step at a time.
 //!
 //! ```text
-//! Fate::new(sent) -> step(Dispatched) -> step(Ended(Restart)) -> resume(position) -> step(...)
+//! Fate::new(sent) -> step(Dispatched) -> step(Ended(Restart)) -> resume(saved) -> step(...)
 //!                    applied(): may the words have been given, or still be?
 //!                    owing(..): is the work owed, and what would settle it?
 //! ```
@@ -124,12 +124,12 @@ pub enum Step {
     /// The words are known not to have reached the agent: a steer the agent did
     /// not take, or a message run at once that was stopped first.
     NotTaken,
-    /// A stop was captured, before its ending.
+    /// A stop was captured. It can be saved before the ending or after it.
     StopAsked(Cause),
     /// The turn's result. A failure recorded later replaces it, and carries
     /// what it replaced.
     Result(Outcome),
-    /// The turn's ending.
+    /// The turn's ending. A message run at once has none: its result ends it.
     Ended(Cause),
     /// The host decided not to resume it. Its [`Cause::Final`] ending follows.
     Declined,
@@ -218,7 +218,7 @@ impl Fate {
             }
             Step::Joined => open && unsent && self.sent == Sent::IntoRunningTurn,
             Step::NotTaken => open && unsent && turn.result != Some(Outcome::Finished),
-            Step::StopAsked(_) => open && turn.stop.is_none(),
+            Step::StopAsked(_) => turn.stop.is_none(),
             Step::Result(Outcome::Failed(_)) => true,
             Step::Result(Outcome::Cancelled) => turn.result.is_none(),
             Step::Result(Outcome::Finished) => {
@@ -281,10 +281,14 @@ impl Fate {
             }
     }
 
+    fn has_ended(&self) -> bool {
+        let run_at_once = self.sent == Sent::Immediate;
+        self.turn.end.is_some() || (run_at_once && self.turn.result.is_some())
+    }
+
     /// What a caller is told, from this message's own turns alone.
     pub fn applied(&self) -> Applied {
-        let settled =
-            self.turn.end.is_some() && !self.unsaved && self.owing(false, false).is_none();
+        let settled = self.has_ended() && !self.unsaved && self.owing(false, false).is_none();
         if settled && !self.may_have_been_given() {
             Applied::No
         } else {
@@ -338,6 +342,11 @@ impl Fate {
     /// Whether the newest turn ended in a usage limit.
     pub fn hit_a_limit(&self) -> bool {
         matches!(self.turn.result, Some(Outcome::Failed(faults)) if faults.is_limit())
+    }
+
+    /// Whether another message is judged by this one, or this one by another.
+    pub(crate) fn takes_a_place(&self) -> bool {
+        self.sent != Sent::Immediate
     }
 
     /// Whether the host declined it and the ending that says so is still to be

@@ -63,6 +63,7 @@ pub(super) enum Event {
     Result(&'static str, Settled),
     LaterFailure(&'static str, fn(Settled) -> AgentError),
     DeclinePrepared,
+    StoppedBeforeItRan,
     ProcessEnded,
     Resumed,
 }
@@ -147,7 +148,12 @@ fn append(
 fn accepted_by_the_domain(record: &InvocationRecord) -> bool {
     let mut history =
         InvocationHistory::new(record.request.execution_id.clone(), record.submission);
-    record
+    let cancelled = record.cancellation.as_ref();
+    cancelled.is_none_or(|stop| {
+        history
+            .record_cancellation(stop.cancellation().unwrap())
+            .is_ok()
+    }) && record
         .scheduling
         .iter()
         .all(|edge| history.schedule(edge.transition().unwrap()).is_ok())
@@ -244,13 +250,14 @@ impl Turn {
         let stop = stop.map_or(String::new(), |stop| format!("!{:?}", stop.cause));
         let flag = |set: bool, text: &'static str| if set { text } else { "" };
         format!(
-            "{}{:?}#{attempts}:{}{stop}={}{}{}{}{}",
+            "{}{:?}#{attempts}:{}{stop}={}{}{}{}{}{}",
             self.root,
             self.mode,
             edges.join(">"),
             self.result,
             self.later,
             flag(self.fell_back, "+fell-back"),
+            flag(self.record.cancellation.is_some(), "+never-ran"),
             flag(self.declined, "+declined"),
             flag(self.live, "+live"),
         )
@@ -385,9 +392,20 @@ impl Session {
                 turn.fell_back = true;
                 Some(Some(Step::NotTaken))
             }
+            Event::StoppedBeforeItRan => {
+                let fresh = turn.record.cancellation.is_none() && turn.record.result.is_none();
+                if turn.mode != Mode::Immediate || !turn.live || !fresh {
+                    return None;
+                }
+                turn.record.cancellation = Some(InvocationCancellationEvent {
+                    cause: SchedulingCause::SessionClosed,
+                    actor: Some(caller()),
+                });
+                accepted_by_the_domain(&turn.record).then_some(Some(Step::NotTaken))
+            }
             Event::StopAsked(asked) => {
                 let known = turn.record.local_cancellation.is_some();
-                if !turn.live || known || ended || turn.mode == Mode::Immediate {
+                if !turn.live || known {
                     return None;
                 }
                 turn.record.local_cancellation = Some(InvocationCancellationEvent {
@@ -432,14 +450,12 @@ impl Session {
             }
             Event::Edge(stage, why) => {
                 let after_its_ending = *why == SchedulingCause::NotResumed;
-                let asked = turn.record.local_cancellation.as_ref();
-                let written_later = asked.map_or(SchedulingCause::Interrupted, |stop| stop.cause);
                 let allowed = if after_its_ending {
                     turn.declined && ended || (!turn.live && !ended && owed_now)
                 } else if turn.live {
                     !ended && *why != SchedulingCause::Interrupted
                 } else {
-                    !ended && owed_now && *why == written_later
+                    !ended && owed_now
                 };
                 let steered = turn.mode == Mode::SteeredIntoATurn;
                 let runs = *stage == InvocationStage::Running;
@@ -552,18 +568,6 @@ impl Session {
     pub(super) fn fates(&self) -> Vec<Fate> {
         let fate = |root| self.everything.fate(&root).copied().unwrap();
         (0..self.roots).map(fate).collect()
-    }
-
-    pub(super) fn answers(&self) -> Vec<(String, bool)> {
-        let owed = self.owed();
-        let newest = |root: u8| self.turns.iter().rfind(|turn| turn.root == root).unwrap();
-        (0..self.roots)
-            .map(newest)
-            .map(|turn| {
-                let told = turn.told(self.attempts(turn.root)).split_off(1);
-                (told, owed.contains(&turn.record.request.execution_id))
-            })
-            .collect()
     }
 
     pub(super) fn kept(&self) -> usize {
