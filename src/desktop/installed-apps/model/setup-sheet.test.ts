@@ -401,6 +401,22 @@ describe("rights by group", () => {
     expect(normal).toMatchObject({ kind: "flat", lines: [{ name: "agents.read" }] })
   })
 
+  it("[APPRIGHT-012|unit|own-is-not-everywhere] shows its own project as lines and all of them as cards that name what they give", () => {
+    const { critical, normal } = sheetLayout([
+      "projects.read",
+      "projects.change",
+      "projects.read.everywhere",
+      "projects.change.everywhere",
+    ])
+    expect(critical.map((line) => line.name)).toEqual([
+      "projects.read.everywhere",
+      "projects.change.everywhere",
+    ])
+    expect(critical[0]?.facts.detail).toMatch(/what changed in their files/)
+    expect(critical[1]?.facts.detail).toMatch(/any folder on this computer/)
+    expect(JSON.stringify(normal)).toContain("projects.read")
+  })
+
   it("[APPRIGHT-004|unit|everywhere-critical] makes every right that reaches everywhere critical and off at first, and no other", () => {
     for (const name of Object.keys(appRightsIncluded) as AppRight[]) {
       const everywhere = name.endsWith(".everywhere")

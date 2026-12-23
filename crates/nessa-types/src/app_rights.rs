@@ -20,6 +20,8 @@ pub enum AppRightGroup {
     Usage,
     /// `agents`
     Agents,
+    /// `projects`
+    Projects,
 }
 
 impl AppRightGroup {
@@ -34,6 +36,7 @@ impl AppRightGroup {
             Self::Devices => "devices",
             Self::Usage => "usage",
             Self::Agents => "agents",
+            Self::Projects => "projects",
         }
     }
 }
@@ -137,11 +140,19 @@ pub enum AppRight {
     AgentsRead,
     /// `agents.change.everywhere`
     AgentsChangeEverywhere,
+    /// `projects.read`
+    ProjectsRead,
+    /// `projects.change`
+    ProjectsChange,
+    /// `projects.read.everywhere`
+    ProjectsReadEverywhere,
+    /// `projects.change.everywhere`
+    ProjectsChangeEverywhere,
 }
 
 impl AppRight {
     /// Every right, in manifest order.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 27] = [
         Self::ChatsRead,
         Self::ChatsChange,
         Self::ChatsReadEverywhere,
@@ -165,6 +176,10 @@ impl AppRight {
         Self::UsageChangeEverywhere,
         Self::AgentsRead,
         Self::AgentsChangeEverywhere,
+        Self::ProjectsRead,
+        Self::ProjectsChange,
+        Self::ProjectsReadEverywhere,
+        Self::ProjectsChangeEverywhere,
     ];
 
     /// The right spelled `name`, or `None` when there is no such right.
@@ -198,6 +213,10 @@ impl AppRight {
             Self::UsageChangeEverywhere => "usage.change.everywhere",
             Self::AgentsRead => "agents.read",
             Self::AgentsChangeEverywhere => "agents.change.everywhere",
+            Self::ProjectsRead => "projects.read",
+            Self::ProjectsChange => "projects.change",
+            Self::ProjectsReadEverywhere => "projects.read.everywhere",
+            Self::ProjectsChangeEverywhere => "projects.change.everywhere",
         }
     }
 
@@ -227,6 +246,10 @@ impl AppRight {
             Self::UsageChangeEverywhere => AppRightGroup::Usage,
             Self::AgentsRead => AppRightGroup::Agents,
             Self::AgentsChangeEverywhere => AppRightGroup::Agents,
+            Self::ProjectsRead => AppRightGroup::Projects,
+            Self::ProjectsChange => AppRightGroup::Projects,
+            Self::ProjectsReadEverywhere => AppRightGroup::Projects,
+            Self::ProjectsChangeEverywhere => AppRightGroup::Projects,
         }
     }
 
@@ -256,6 +279,10 @@ impl AppRight {
             Self::UsageChangeEverywhere => AppRightAccess::Change,
             Self::AgentsRead => AppRightAccess::Read,
             Self::AgentsChangeEverywhere => AppRightAccess::Change,
+            Self::ProjectsRead => AppRightAccess::Read,
+            Self::ProjectsChange => AppRightAccess::Change,
+            Self::ProjectsReadEverywhere => AppRightAccess::Read,
+            Self::ProjectsChangeEverywhere => AppRightAccess::Change,
         }
     }
 
@@ -285,6 +312,10 @@ impl AppRight {
             Self::UsageChangeEverywhere => AppRightReach::Everywhere,
             Self::AgentsRead => AppRightReach::Own,
             Self::AgentsChangeEverywhere => AppRightReach::Everywhere,
+            Self::ProjectsRead => AppRightReach::Own,
+            Self::ProjectsChange => AppRightReach::Own,
+            Self::ProjectsReadEverywhere => AppRightReach::Everywhere,
+            Self::ProjectsChangeEverywhere => AppRightReach::Everywhere,
         }
     }
 
@@ -338,6 +369,15 @@ impl AppRight {
             }
             Self::AgentsRead => &[Self::AgentsRead],
             Self::AgentsChangeEverywhere => &[Self::AgentsRead, Self::AgentsChangeEverywhere],
+            Self::ProjectsRead => &[Self::ProjectsRead],
+            Self::ProjectsChange => &[Self::ProjectsRead, Self::ProjectsChange],
+            Self::ProjectsReadEverywhere => &[Self::ProjectsRead, Self::ProjectsReadEverywhere],
+            Self::ProjectsChangeEverywhere => &[
+                Self::ProjectsRead,
+                Self::ProjectsChange,
+                Self::ProjectsReadEverywhere,
+                Self::ProjectsChangeEverywhere,
+            ],
         }
     }
 

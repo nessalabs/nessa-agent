@@ -173,6 +173,7 @@ pub enum AccessAction {
     ChannelList,
     /// Create a conversation in a channel.
     ChannelUse,
+    ChannelRead,
     /// Read or edit a channel's runtime settings.
     ChannelSettings,
     /// Change one Nessa setting, as far as its level lets the subject: the
@@ -228,7 +229,7 @@ pub enum AccessAction {
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 62] = [
+    pub const ALL: [Self; 63] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -260,6 +261,7 @@ impl AccessAction {
         Self::ChannelCreate,
         Self::ChannelList,
         Self::ChannelUse,
+        Self::ChannelRead,
         Self::ChannelSettings,
         Self::SettingChange,
         Self::TerminalUse,
@@ -327,6 +329,7 @@ impl AccessAction {
             Self::ChannelCreate => "channel.create",
             Self::ChannelList => "channel.list",
             Self::ChannelUse => "channel.use",
+            Self::ChannelRead => "channel.read",
             Self::ChannelSettings => "channel.settings",
             Self::SettingChange => "setting.change",
             Self::TerminalUse => "terminal.use",
