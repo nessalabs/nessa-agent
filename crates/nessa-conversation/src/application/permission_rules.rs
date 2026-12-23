@@ -12,6 +12,7 @@
 //! remember | revoke ──▶ rule row + audit row, one transaction
 //! ```
 
+use async_trait::async_trait;
 use nessa_sdk::application::agent_execution::permissions::{ActionContext, PermissionCaller};
 use nessa_sdk::domain::agent_execution::permissions::PermissionEffect;
 
@@ -141,6 +142,11 @@ pub fn rule_principal(caller: PermissionCaller) -> RulePrincipal {
 
 /// List and revoke. Cedar admits or refuses `principal`; the owner is not assumed.
 pub trait PermissionRuleCatalog: Send + Sync {
+    fn authorize(
+        &self,
+        principal: RulePrincipal,
+        change: RuleChange,
+    ) -> Result<(), RuleCatalogError>;
     /// The valid rules, in the order they were stored, at most the response bound.
     fn list(&self, principal: RulePrincipal)
         -> Result<Vec<ListedPermissionRule>, RuleCatalogError>;
@@ -153,4 +159,22 @@ pub trait PermissionRuleCatalog: Send + Sync {
         principal: RulePrincipal,
         actor: &ActionContext,
     ) -> Result<bool, RuleCatalogError>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PublishedReview {
+    pub conversation_id: String,
+    pub execution_id: String,
+    pub permission_id: String,
+    pub tool: String,
+}
+
+#[async_trait]
+pub trait ReviewBoard: Send + Sync {
+    fn current(&self) -> (u64, Vec<PublishedReview>);
+    fn is_current(&self, generation: u64, visibility: u64) -> bool;
+    async fn wait_after(&self, seen: u64);
+    fn visibility(&self) -> u64;
+    fn recheck_visibility(&self);
+    async fn wait_for_visibility(&self, seen: u64);
 }

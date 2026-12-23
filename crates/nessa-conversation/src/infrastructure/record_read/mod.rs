@@ -4,7 +4,6 @@
 //! or for the work budget, and that budget starts when discovery calls start.
 mod operation;
 mod source;
-pub use operation::{DISCOVERY_STEPS_PER_READ, READ_WORK_BUDGET};
 pub use source::{InvalidReadWorkBudget, NessaRecordReadSource};
 
 #[cfg(any(test, feature = "test-support"))]

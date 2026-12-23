@@ -187,7 +187,11 @@ mod drive_tools;
 mod environment;
 mod error;
 mod error_code;
+#[cfg(unix)]
+mod launched_deletions;
 mod live_changes;
+#[cfg(unix)]
+pub use launched_deletions::LaunchedDeletions;
 mod mcp_apps;
 mod metadata_target;
 mod setup_steps;
@@ -197,8 +201,12 @@ mod model_changes;
 mod owner_phone_policy;
 pub use metadata_target::ConversationMetadataReader;
 pub use ports::{ConversationAdmissionSnapshot, ConversationAdmissionToken, ReviewNoticeClaim};
+#[cfg(any(test, feature = "contract-tests"))]
+pub mod contract_tests;
 mod passive_read;
 mod permission_rules;
+#[cfg(any(test, feature = "contract-tests"))]
+pub mod stand_ins;
 pub use passive_read::AdmittedCatalogueRead;
 mod local_team;
 mod org_sandbox;
@@ -327,8 +335,8 @@ pub use nessa_conversation_core::decision_voice_lease;
 pub use nessa_conversation_core::selection::Cause as SwitchFailureCause;
 pub use permission_rules::{
     rule_principal, ListedPermissionRule, PermissionRuleCatalog, PermissionRulePolicyEvaluator,
-    PermissionRuleUnavailable, RuleCatalogError, RuleChange, RulePrincipal, RuleSettlement,
-    RuleSubject, StoredPermissionRule,
+    PermissionRuleUnavailable, PublishedReview, ReviewBoard, RuleCatalogError, RuleChange,
+    RulePrincipal, RuleSettlement, RuleSubject, StoredPermissionRule,
 };
 pub use ports::{
     can_show_anyway, AnswerAttempt, AttachmentRelease, AttachmentReleaseCause, ChangeCursor,
@@ -363,7 +371,7 @@ pub use provider_sessions::{
 pub use record_read::{
     PrincipalRecordReadSource, PrincipalRecordScope, ReadRecords, RecordHead, RecordReadError,
     RecordReadFuture, RecordReadLease, RecordReadOperation, RecordReadResponse, RecordReadSource,
-    RecordReadValue,
+    RecordReadValue, DISCOVERY_STEPS_PER_READ, READ_WORK_BUDGET,
 };
 pub use resource_shares::{
     AgentBilling, AgentBillings, HeldOrgLink, IssueShareAdmission, OrgLinkShares, OrgLinkStore,

@@ -46,6 +46,13 @@ is the example: one contract, run on
 [memory, SQLite and Postgres](../../crates/nessa-secrets/tests/contract.rs), and
 in nessa-kms-aws on its key service.
 
+When the fake and the real adapter live in the port's own crate, gate the module
+on `any(test, feature = "contract-tests")` instead of naming the crate in its own
+`[dev-dependencies]`: the crate's unit tests see it, and another crate's tests
+take the fake by the feature. nessa-conversation does this for remembered rules
+and waiting reviews, and nessa-gateway's tests use its
+[fake](../../crates/nessa-conversation/src/application/stand_ins/permission_rules.rs).
+
 ## What goes in the contract, and what doesn't
 
 - In it: what the caller relies on. A write can be read back, a stale guard is

@@ -1785,7 +1785,7 @@ fn noted_permission_caller(principal: RulePrincipal) -> PermissionCaller {
 fn remembered_rules<'a>(
     state: &'a ProductRouteState,
     request_id: &str,
-) -> Result<&'a crate::conversation::infrastructure::PermissionMemory, Box<OutgoingMessage>> {
+) -> Result<&'a dyn PermissionRuleCatalog, Box<OutgoingMessage>> {
     state
         .conversation
         .permission_rules

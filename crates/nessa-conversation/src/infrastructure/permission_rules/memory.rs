@@ -10,6 +10,7 @@
 //! A share that changes who may read a conversation asks the waiting-review
 //! publishers to filter again, without moving the board's generation.
 
+use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_local_database::OpenError;
 use nessa_sdk::application::agent_execution::permissions::{
@@ -25,7 +26,8 @@ use tokio::sync::watch;
 
 use crate::application::{
     rule_principal, ListedPermissionRule, PermissionRuleCatalog, PermissionRulePolicyEvaluator,
-    RuleCatalogError, RuleChange, RulePrincipal, RuleSettlement, RuleSubject, StoredPermissionRule,
+    PublishedReview, ReviewBoard, RuleCatalogError, RuleChange, RulePrincipal, RuleSettlement,
+    RuleSubject, StoredPermissionRule,
 };
 
 use super::cedar::CedarPermissionRuleEvaluator;
@@ -41,19 +43,6 @@ const PUBLISHED_REVIEWS: usize = MAX_NOTICES;
 /// How many rules `conversation.permissionRules` may return. The wire schema
 /// states the same bound. A new key past it is not stored; replacing a key is.
 const MAX_RULES: usize = 256;
-
-/// One waiting review, as a notice names it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PublishedReview {
-    /// Conversation the review belongs to.
-    pub conversation_id: String,
-    /// Execution that owns the review.
-    pub execution_id: String,
-    /// Pending permission identity.
-    pub permission_id: String,
-    /// Tool the review named.
-    pub tool: String,
-}
 
 /// Why the rules file was not opened.
 #[derive(Debug)]
@@ -142,33 +131,12 @@ impl PermissionMemory {
             clock,
         })
     }
+}
 
-    /// Whether Cedar permits `principal` to make `change`.
-    ///
-    /// [`RuleCatalogError::Refused`] when Cedar denies it.
-    /// [`RuleCatalogError::Unavailable`] when Cedar cannot be asked. A change
-    /// that cannot be authorized is not made.
-    pub fn authorize(
-        &self,
-        principal: RulePrincipal,
-        change: RuleChange,
-    ) -> Result<(), RuleCatalogError> {
-        let grant = match change {
-            RuleChange::Grant => Some(RuleSubject {
-                tool: "rule",
-                site: None,
-            }),
-            RuleChange::Revoke | RuleChange::List => None,
-        };
-        match self.evaluator.may(principal, change, grant) {
-            Ok(true) => Ok(()),
-            Ok(false) => Err(RuleCatalogError::Refused),
-            Err(_) => Err(RuleCatalogError::Unavailable),
-        }
-    }
-
+#[async_trait]
+impl ReviewBoard for PermissionMemory {
     /// The generation and the waiting reviews a notice should carry.
-    pub fn current(&self) -> (u64, Vec<PublishedReview>) {
+    fn current(&self) -> (u64, Vec<PublishedReview>) {
         let waiting = lock(&self.waiting);
         let skip = waiting.notices.len().saturating_sub(PUBLISHED_REVIEWS);
         (
@@ -180,7 +148,7 @@ impl PermissionMemory {
     /// Whether both shared versions still match a filtered candidate, without
     /// cloning its notices. Audited publishers check before snapshot admission
     /// (`review_notice_reselects_after_shared_changes_during_audit`).
-    pub fn is_current(&self, generation: u64, visibility: u64) -> bool {
+    fn is_current(&self, generation: u64, visibility: u64) -> bool {
         let waiting = lock(&self.waiting);
         generation != u64::MAX
             && visibility != u64::MAX
@@ -189,7 +157,7 @@ impl PermissionMemory {
     }
 
     /// Wait until the generation is no longer `seen`.
-    pub async fn wait_after(&self, seen: u64) {
+    async fn wait_after(&self, seen: u64) {
         let mut updates = self.generation.subscribe();
         loop {
             drop(updates.borrow_and_update());
@@ -203,7 +171,7 @@ impl PermissionMemory {
     }
 
     /// The visibility generation a notice publisher last filtered at.
-    pub fn visibility(&self) -> u64 {
+    fn visibility(&self) -> u64 {
         lock(&self.waiting).visibility
     }
 
@@ -212,7 +180,7 @@ impl PermissionMemory {
     /// A share or an unshare does not change the board's generation. A session
     /// that could see a review can lose that conversation while the review is
     /// still waiting, and the next snapshot is the filtered set.
-    pub fn recheck_visibility(&self) {
+    fn recheck_visibility(&self) {
         let next = {
             let mut waiting = lock(&self.waiting);
             waiting.visibility = waiting.visibility.saturating_add(1);
@@ -222,7 +190,7 @@ impl PermissionMemory {
     }
 
     /// Wait until visibility should be filtered again.
-    pub async fn wait_for_visibility(&self, seen: u64) {
+    async fn wait_for_visibility(&self, seen: u64) {
         let mut updates = self.visibility.subscribe();
         loop {
             drop(updates.borrow_and_update());
@@ -451,6 +419,25 @@ impl ReviewNotices for PermissionMemory {
 }
 
 impl PermissionRuleCatalog for PermissionMemory {
+    fn authorize(
+        &self,
+        principal: RulePrincipal,
+        change: RuleChange,
+    ) -> Result<(), RuleCatalogError> {
+        let grant = match change {
+            RuleChange::Grant => Some(RuleSubject {
+                tool: "rule",
+                site: None,
+            }),
+            RuleChange::Revoke | RuleChange::List => None,
+        };
+        match self.evaluator.may(principal, change, grant) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(RuleCatalogError::Refused),
+            Err(_) => Err(RuleCatalogError::Unavailable),
+        }
+    }
+
     fn list(
         &self,
         principal: RulePrincipal,
@@ -802,6 +789,23 @@ mod tests {
             execution_id: &execution,
             conversation_id: "conversation",
         })
+    }
+
+    #[test]
+    fn the_live_rules_keep_the_review_board_contract() {
+        let (_directory, memory) = open();
+        crate::application::contract_tests::review_board_contract(&memory);
+    }
+
+    #[test]
+    fn the_live_rules_keep_the_rule_catalog_contract() {
+        let (_directory, memory) = open();
+        let stored = remember(&memory, "Bash", PermissionEffect::Allow)
+            .unwrap()
+            .reference()
+            .rule_id()
+            .to_owned();
+        crate::application::contract_tests::permission_rule_catalog_contract(&memory, &stored);
     }
 
     #[test]
