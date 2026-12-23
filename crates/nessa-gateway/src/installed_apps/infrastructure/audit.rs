@@ -414,6 +414,7 @@ fn fact(record: &AppsRecord) -> Fact {
             on,
             reason,
             stored,
+            ..
         } => failed("app.permission_change_failed", reason)
             .word("permission", permission)
             .word("after", switch(if *stored { *on } else { *before })),
@@ -453,6 +454,7 @@ fn fact(record: &AppsRecord) -> Fact {
         AppsEvent::TrustLowered { before, after, .. } => named("app.trust_lowered")
             .word("before", before)
             .word("after", after),
+        AppsEvent::PermissionsRenamed { .. } => named("app.permissions_renamed"),
         AppsEvent::SourceBlockRequested { blocked, .. } => {
             named("app.source_block_change_requested").word("to", switch(*blocked))
         }
@@ -528,6 +530,7 @@ mod tests {
                 on: true,
                 reason: "store_unavailable",
                 stored: true,
+                also: Vec::new(),
             },
         );
         let told = crate::told_facts::told_in(async {

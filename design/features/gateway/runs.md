@@ -114,7 +114,7 @@ name is not a valid record, and `fact` in the other audits.
 | `agent.warmed_up`, `warm_up_failed` | an agent was prepared before anybody asked for it | `provider` (its program), `cause`, `failure` |
 | `app.install_requested`, `installed`, `install_failed`, `update_asked`, `update_requested`, `updated`, `update_failed`, `uninstall_requested`, `uninstalled`, `uninstall_failed` | an app is installed, updated or removed | `trust`, `approvedBy`, `cause`, `failure`, `request` |
 | `app.setup_step_reached`, `setup_failed`, `mount_change_requested`, `mounted`, `unmounted`, `mount_change_failed` | an app is set up (`setup_step_reached` comes before the step is saved), or shown in the sidebar | `step`, `to`, `cause`, `failure`, `request` |
-| `app.permission_change_requested`, `permission_changed`, `permission_change_failed`, `credential_issued`, `credentials_revoked`, `team_approval_change_requested`, `team_approved`, `team_approval_removed`, `team_approval_change_failed`, `team_approval_dropped`, `trust_lowered`, `source_block_change_requested`, `source_blocked`, `source_unblocked`, `source_block_change_failed` | what an app may do, or where apps may come from, changes. `after`: what holds although it failed | `permission`, `to`, `before`, `after`, `count`, `cause`, `failure`, `request` |
+| `app.permission_change_requested`, `permission_changed`, `permission_change_failed`, `permissions_renamed`, `credential_issued`, `credentials_revoked`, `team_approval_change_requested`, `team_approved`, `team_approval_removed`, `team_approval_change_failed`, `team_approval_dropped`, `trust_lowered`, `source_block_change_requested`, `source_blocked`, `source_unblocked`, `source_block_change_failed` | what an app may do, or where apps may come from, changes. `after`: what holds although it failed | `permission`, `to`, `before`, `after`, `count`, `cause`, `failure`, `request` |
 | `app.record_delete_requested`, `record_deleted`, `record_delete_failed`, `conversations_stopped`, `conversations_erased`, `project_removed` | something an app kept or started ends | `chats`, `cause`, `failure`, `request` |
 
 A change to what already was is told too: `app.mounted` says that the app is in the
@@ -161,4 +161,4 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
 - A panic while records are read is told in a run of its own, beside the failure of
   the read.
 - Facts for shared docs and copies, then for conversations and what they use, the
-  linking of devices, and an app registered with GitHub.
+  linking of devices, rented machines, and an app registered with GitHub.
