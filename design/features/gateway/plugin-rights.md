@@ -88,6 +88,23 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   plugin in again by itself. A plugin that runs its own program needs its access
   given again, as after any permission change.
 
+## One call, in order
+
+An app signs in on the same session route as any client, with the credential the
+owner issued it. `crates/nessa-gateway/src/product/app_session.rs` then takes
+each request through these steps:
+
+| Step | When it fails |
+| --- | --- |
+| The method names a right in the manifest | `forbidden` |
+| Its parameters decode, which says whose work it names and what else it asks for | `invalid_request` |
+| The credential is still current | the session closes |
+| Cedar `appCredential.call` admits that right at that reach, with what else is asked | `forbidden` |
+| The conversation handler runs it as the app's own principal, and `appCredential.use` holds how much the app may keep and run | `app_limit_reached`, or the handler's own answer |
+
+The app's identity holds none of the grants the ordinary Product dispatcher
+authorizes by, so it is never handed to that one.
+
 ## Requirements
 
 - **APPRIGHT-001**: A method is open to plugins only when the manifest gives it a

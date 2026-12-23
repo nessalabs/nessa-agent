@@ -977,8 +977,6 @@ mod tests {
         ));
     }
 
-    /// Which methods an app may call is policy's, from the rights its
-    /// owner approved; a revoked credential ends the session instead.
     #[test]
     fn policy_admits_an_app_only_the_methods_its_rights_name() {
         let root = tempfile::tempdir().unwrap();

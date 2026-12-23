@@ -14969,8 +14969,6 @@ impl ProductMethod {
         }
     }
 
-    /// What an app needs to call the method, or `None` when no app may
-    /// (manifest `right`).
     pub const fn right(self) -> Option<nessa_types::app_rights::AppMethodRight> {
         match self {
             ProductMethod::SessionAuthenticate => None,

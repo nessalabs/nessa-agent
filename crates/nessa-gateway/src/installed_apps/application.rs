@@ -282,8 +282,6 @@ pub enum CredentialRefusal {
 /// revokes an app's credentials, and an app's session is checked against
 /// the same store.
 pub trait AppCredentialAuthority: Send + Sync {
-    /// Revoke every live credential of `app`, then issue one holding exactly
-    /// `rights`, approved by `owner`.
     fn issue<'a>(
         &'a self,
         owner: &'a AuthenticatedSession,

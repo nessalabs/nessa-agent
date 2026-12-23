@@ -341,9 +341,6 @@ when {
     principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId })
 };
 
-// What a call asks for beyond its method's right. A place or a file on this
-// computer is never an app's to name. Full access needs changing every chat,
-// and an agent lead is a chat too, only in the app's own project.
 @id("app_call.shape")
 forbid (
     principal is Nessa::Actor,
@@ -363,12 +360,6 @@ unless {
             ])))
 };
 
-// What an app session may call: each method names its group and whether it
-// reads or changes (`protocol/product/manifest.json`), and the owner approved
-// rights in those words. A right to change includes reading, and one that
-// reaches everywhere includes the app's own work. A method that names no
-// right is not an app's to call. Whose conversation it is stays the
-// conversation policy's to decide.
 @id("app_call.right")
 permit (
     principal is Nessa::Actor,

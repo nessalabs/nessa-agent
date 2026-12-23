@@ -1,24 +1,3 @@
-//! An installed app's own session on the Product socket.
-//!
-//! An app signs in with the credential the owner issued it
-//! (`apps.issueCredential`), on the same `/session` route and handshake as
-//! any client, so `@nessa/client` works unchanged. What it may then do is
-//! decided here and nowhere else:
-//!
-//! ```text
-//! request ──▶ a method with a right (`manifest.json`)? ───────────── no ──▶ forbidden
-//!         ──▶ its params decode? ─────────────────────────────────── no ──▶ invalid_request
-//!         ──▶ AdmitAppCall: credential still current? ──────────── no ──▶ close
-//!             Cedar `appCredential.call` admits that right, at the
-//!             reach the request names, with what else it asks for
-//!             (`full`, a lead, an environment, linked files), for
-//!             the rights the owner approved? ──────────────────── no ──▶ forbidden
-//!         ──▶ conversation handler, as the app's own principal
-//! ```
-//!
-//! How much an app may keep and run is not decided here: the conversation
-//! service asks Cedar (`appCredential.use`) where a create or a send takes
-//! effect, and answers `app_limit_reached` itself (`principals`).
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -49,12 +28,10 @@ use super::wire::ready_frame;
 use crate::installed_apps::application::{AppCredentialAuthority, AppsError, InstalledApps};
 use nessa_protocol::product_contract::generated::SessionCloseReason;
 
-/// The right `method` needs of an app, or `None` when it is no app's to call.
 pub(super) fn right_of(method: &str) -> Option<AppMethodRight> {
     ProductMethod::parse(method).and_then(ProductMethod::right)
 }
 
-/// What one request asks for, beyond its method's right.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Asked {
     reach: AppRightReach,
@@ -142,8 +119,6 @@ fn authority(
     Some((apps, apps.credentials()?))
 }
 
-/// Policy's answer to this call, now:
-/// `Ok(false)` refuses this one call, `Err` ends the session.
 async fn admit(
     state: &ProductRouteState,
     session: &ScopedAppSession,
@@ -460,10 +435,6 @@ async fn dispatch(
     .await
 }
 
-/// Whose work `frame` names and what it asks for beyond its method, for
-/// policy to decide (`app_call.right`, `app_call.shape`), or
-/// `invalid_request` when its params do not decode. A conversation it names
-/// is its own here: whose that one is, the conversation policy decides.
 /// A new conversation that names no approval mode is given `auto`, never
 /// the gateway's default: an app cannot answer a review.
 fn asked(frame: &mut RequestFrame, own_project: Option<&str>) -> Result<Asked, &'static str> {

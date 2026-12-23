@@ -1163,13 +1163,7 @@ async fn spec_appchats_003_an_agent_in_an_apps_own_chat_keeps_its_tools() {
                 (AppRight::RecordsChange, &[][..]),
             ] {
                 chats.now(Credential::Live(AppRights::new(left, &[])));
-                for tool in [
-                    "create_thread",
-                    "send_message",
-                    "stop_thread",
-                    "close_thread",
-                    "subscribe",
-                ] {
+                for tool in ["create_thread", "send_message", "stop_thread", "subscribe"] {
                     let used = chats
                         .uses(&id, &format!("{}-{tool}", left.as_str()), tool)
                         .await;

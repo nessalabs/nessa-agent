@@ -13,7 +13,6 @@ use crate::domain::{
 use nessa_types::{app_identity::ExtensionAppId, app_rights::AppRight};
 use std::collections::BTreeSet;
 
-/// What an owner approved an app for, or what a stored credential still means.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AppRights(BTreeSet<AppRight>);
 
@@ -26,7 +25,6 @@ impl AppRights {
         )
     }
 
-    /// A stored name that is no right today admits nothing.
     pub(crate) fn restore(names: &[String]) -> Self {
         Self(
             names
@@ -63,8 +61,6 @@ pub struct ApprovedAppIssue {
     pub origin: CredentialOrigin,
 }
 
-/// One app namespace and the exact rights bound by that approval.
-/// Obtained only by matching an authority-provided approval to its issuance.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AppCredentialBinding {
     app: ExtensionAppId,

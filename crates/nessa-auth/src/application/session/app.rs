@@ -40,17 +40,10 @@ impl ScopedAppSession {
         self.identity.auth_revision()
     }
 
-    /// The app and the rights approved at entry. Ask
-    /// [`ReadCurrentAppSession`] before acting on them.
     pub fn binding(&self) -> &AppCredentialBinding {
         &self.binding
     }
 
-    /// The app's own identity as a session, for the one dispatcher that
-    /// serves an app: it checks [`ReadCurrentAppSession`] and the method's
-    /// right first, and acts only on conversations this principal
-    /// owns. Never hand it to the ordinary Product dispatcher, which
-    /// authorizes by grants this identity does not hold.
     pub fn app_identity(&self) -> &AuthenticatedSession {
         &self.identity
     }
@@ -110,8 +103,6 @@ impl AuthenticateAppSession<'_> {
     }
 }
 
-/// Current app identity and approved rights, for a caller to ask
-/// policy about a separate operation. The binding is not a permission verdict.
 pub struct ReadCurrentAppSession<'a> {
     pub credentials: &'a dyn AppCredentials,
     pub clock: &'a dyn Clock,
@@ -134,8 +125,6 @@ impl ReadCurrentAppSession<'_> {
     }
 }
 
-/// Something a request asks for beyond its method's right, which policy
-/// decides apart from it (`app_call.shape`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AppCallAsk {
     /// A new conversation in `full` approval mode.
@@ -159,8 +148,6 @@ impl AppCallAsk {
     }
 }
 
-/// One call as policy reads it: what its method needs, whose work it names,
-/// and what else it asks for.
 #[derive(Clone, Copy, Debug)]
 pub struct AppCallFacts<'a> {
     pub method: &'a str,
@@ -182,9 +169,6 @@ pub struct AppUsage {
     pub starts_work: bool,
 }
 
-/// Whether an app session may make a call now: its credential is still
-/// current, and policy admits the call for the rights its owner approved. `Denied` is a refusal of this one
-/// call; any other error ends the session.
 pub struct AdmitAppCall<'a> {
     pub credentials: &'a dyn AppCredentials,
     pub clock: &'a dyn Clock,

@@ -126,16 +126,11 @@ pub struct Resource {
     app_call: Option<AppCall>,
 }
 
-/// What an app session asks to call, and the rights its owner approved:
-/// facts for policy, not a verdict.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct AppCall {
     pub(crate) method: String,
     pub(crate) rights: Vec<AppRight>,
-    /// What the method needs, and whose work the request names.
     pub(crate) need: Option<(AppMethodRight, AppRightReach)>,
-    /// What the request itself asks for, beyond the method, as policy
-    /// spells it (`fullAccess`, `startLead`, `environment`, `linkedFiles`).
     pub(crate) asks: Vec<String>,
     /// What the app already uses, when the call is asked about its limits
     /// (`appCredential.use`).
