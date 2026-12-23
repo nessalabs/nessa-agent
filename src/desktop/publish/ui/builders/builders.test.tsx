@@ -240,6 +240,33 @@ describe("the two-changes box", () => {
     },
   )
 
+  it.each([4, 5])(
+    "[BUILDUI-002|test|merged-through-the-gateway] offers the version with both when the agent saves between reading the page at version %i and its clash",
+    async (halfway) => {
+      let looks = 0
+      let isDone = false
+      const { publish } = worldOf("build-merge")
+      const { show } = worldOf("build-merge", {
+        change: async () => {
+          isDone = true
+        },
+        page: async (id) => {
+          const page = await publish.page(id)
+          if (!isDone || !page.ready) return page
+          looks += 1
+          return { ...page, ready: { ...page.ready, version: looks === 1 ? halfway : 6 } }
+        },
+        clash: async (id) => (isDone ? null : publish.clash(id)),
+      })
+      const onSettled = vi.fn()
+      await show(clashBox({ onSettled }))
+      await press("Merge with agent")
+      expect(looks).toBe(2)
+      expect(button("Publish version 6")).toBeDefined()
+      expect(onSettled).not.toHaveBeenCalled()
+    },
+  )
+
   it("[BUILDUI-002|test|merged-through-the-gateway] looks again every few seconds while the agent merges, and only then", async () => {
     vi.useFakeTimers()
     try {

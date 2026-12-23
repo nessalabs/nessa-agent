@@ -6,9 +6,9 @@ import { ago } from "../../../workspace/model/decisions"
 import {
   isSamePress,
   stepAfter,
-  watchedMerge,
-  type Building,
+  watchMerge,
   type ClashStep,
+  type MergeWatch,
 } from "../../model/building"
 import type { PageClash as Clash } from "../../model/clash"
 import { PersonAvatar } from "../person-row"
@@ -47,14 +47,17 @@ export function PageClash({
     dismiss()
     onLeave()
   }
-  const [watched, setWatched] = useState<Building | null>(null)
+  const [watch, setWatch] = useState<MergeWatch | null>(null)
   const page = read.kind === "read" ? read.value.page : null
   const clash = read.kind === "read" ? read.value.clash : null
-  const asked = change.kind === "none" || change.kind === "refused" ? null : change.change
   useEffect(() => {
-    if (page && clash) setWatched(watchedMerge({ page, clash }, asked))
-  }, [page, clash, asked])
-  const step = page ? stepAfter(watched, { page, clash }) : undefined
+    if (page) setWatch((now) => watchMerge(now, { page, clash }, change))
+  }, [page, clash, change])
+  const cleared = clash === null ? watch?.cleared : undefined
+  useEffect(() => {
+    if (cleared) reread()
+  }, [cleared, reread])
+  const step = page ? stepAfter(watch, { page, clash }) : undefined
   useVisibilityPoll({
     enabled: step?.kind === "merging",
     intervalMs: mergeLookMs,

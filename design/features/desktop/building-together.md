@@ -125,9 +125,11 @@ that is ready. The sample `build-merge-quiet` ends a merge the same way, so the
 window story runs both.
 
 A quick agent can be done before the page is read even once while merging. So the
-box also counts its own press as a merge running, unless it was refused
-(`watchedMerge`). While a merge runs, the open box reads the page again every
-three seconds; the window's own reads are 30 seconds apart.
+box also counts its own press as a merge running until a read says otherwise
+(`watchMerge`). The page and its clash are two reads, and the agent can save in
+between. So the first read without a clash only makes the box read once more, and
+that read decides which version has both. While a merge runs, the open box reads
+the page again every three seconds; the window's own reads are 30 seconds apart.
 
 ## Verification
 

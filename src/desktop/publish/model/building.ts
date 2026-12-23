@@ -1,3 +1,4 @@
+import type { HeldChange } from "../../cloud/model/held"
 import type { PageClash } from "./clash"
 import type { PageDraft, PublishedPage } from "./page"
 import type { BuildingChange, OverPageChange, PageChange } from "./page-change"
@@ -58,38 +59,49 @@ export function clashStep({ page, clash }: Building): ClashStep {
   }
 }
 
-export function watchedMerge(
-  { page, clash }: Building,
-  asked: PageChange | null,
-): Building {
-  const isAsked = asked?.kind === "merge" && asked.overClash === clash?.change
-  return {
-    page,
-    clash: clash && isAsked ? { ...clash, merge: { kind: "merging" } } : clash,
-  }
+export interface MergeWatch {
+  readonly last: Building & { readonly clash: PageClash }
+  readonly isRunning: boolean
+  readonly cleared?: Building
 }
 
-export function stepAfter(watched: Building | null, building: Building): ClashStep {
+export function watchMerge(
+  watch: MergeWatch | null,
+  building: Building,
+  press: HeldChange<PageChange>,
+): MergeWatch | null {
   const { page, clash } = building
-  const { ready } = page
-  const isMerged =
+  if (clash === null)
+    return watch?.isRunning && !watch.cleared ? { ...watch, cleared: building } : watch
+  const isSameRead = watch?.last.page === page && watch.last.clash === clash
+  const isAsked =
+    press.kind === "sending" &&
+    press.change.kind === "merge" &&
+    press.change.overClash === clash.change
+  const wasRunning = isSameRead && watch.isRunning && press.kind !== "refused"
+  const isRunning = clash.merge.kind === "merging" || isAsked || wasRunning
+  return isSameRead && watch.isRunning === isRunning
+    ? watch
+    : { last: { page, clash }, isRunning }
+}
+
+export function stepAfter(watch: MergeWatch | null, building: Building): ClashStep {
+  const { page, clash } = building
+  const wasRunning =
     clash === null &&
-    watched?.clash?.merge.kind === "merging" &&
-    watched.page.pageId === page.pageId &&
-    page.state === "live" &&
-    ready !== undefined &&
-    ready.version > (watched.page.ready?.version ?? 0)
-  return clashStep(
-    isMerged
-      ? {
-          page,
-          clash: {
-            ...watched.clash,
-            merge: { kind: "merged", version: ready.version },
-          },
-        }
-      : building,
-  )
+    watch?.isRunning &&
+    watch.last.page.pageId === page.pageId &&
+    page.state === "live"
+  if (!wasRunning) return clashStep(building)
+  const { last, cleared } = watch
+  if (!cleared || cleared.page === page) return { kind: "merging", clash: last.clash }
+  const { ready } = page
+  return ready && ready.version > (last.page.ready?.version ?? 0)
+    ? clashStep({
+        page,
+        clash: { ...last.clash, merge: { kind: "merged", version: ready.version } },
+      })
+    : { kind: "settled" }
 }
 
 export type UpdateStep =
