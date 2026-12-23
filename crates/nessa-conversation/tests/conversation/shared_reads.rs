@@ -1,7 +1,7 @@
 //! A chat shared with a person (phase 8A): they read it as a follower, so
 //! the read never opens its agent, and every command stays the owner's.
-use super::sharing::shared_use::SharedToolCall;
-use super::*;
+use super::super::*;
+use super::shared_use::SharedToolCall;
 use crate::application::{
     ConversationFuture, ReceivedCursor, RequestShape, RequestedConversation, ResourceShare,
     ResourceShareChange, ResourceShareReceipt, ResourceShareTransition, ResourceShares,
@@ -140,7 +140,7 @@ async fn spec_artstore_011_a_share_reads_only_through_a_live_link() {
         )
         .await
         .unwrap();
-    let record = super::super::load_conversation(service.inner.metadata.as_ref(), &id)
+    let record = super::super::super::load_conversation(service.inner.metadata.as_ref(), &id)
         .await
         .unwrap()
         .unwrap();
@@ -483,7 +483,9 @@ async fn a_sharees_note_is_checked_and_written_under_the_share_guard() {
         "a comment share's note is saved and never passed to the agent"
     );
 
-    let writing = Arc::clone(&service.inner.share_guard).write_owned().await;
+    let writing = Arc::clone(&service.inner.sharing.share_guard)
+        .write_owned()
+        .await;
     let waiting = {
         let service = service.clone();
         let id = id.clone();
@@ -604,7 +606,7 @@ async fn a_shared_commands_effect_is_asked_again_and_applied_under_the_share_gua
     let hold = service.shared_effect(&id, &shared).await.unwrap();
     assert!(hold.is_some());
     let write = {
-        let guard = Arc::clone(&service.inner.share_guard);
+        let guard = Arc::clone(&service.inner.sharing.share_guard);
         tokio::spawn(async move { drop(guard.write_owned().await) })
     };
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;

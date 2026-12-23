@@ -135,7 +135,8 @@ async fn child_creation_audit_failure_cannot_strand_unacquired_cleanup() {
     let (mut service, storage, metadata) = fixture(&root, provider.clone());
     Arc::get_mut(&mut service.inner)
         .expect("fixture is not shared yet")
-        .creation_audit = Arc::new(RejectChildCreationAudit);
+        .creating
+        .replace_audit(Arc::new(RejectChildCreationAudit));
     let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
     let parent = id();
     opened(&service, &provider, &parent).await;

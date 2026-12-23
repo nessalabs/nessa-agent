@@ -119,7 +119,7 @@ async fn a_report_waits_for_final_settlement_after_a_slow_hook() {
     let pending = store.pending().await.unwrap().len();
     eprintln!(
         "slow settled: parent_reports={reports}, durable_pending={pending}, in_memory_pending={}",
-        service.inner.thread_reports.waiting()
+        service.inner.sending.thread_reports.waiting()
     );
     service.forget_thread_report(&child, "slow-report").await;
     drop(parent_live);
@@ -198,7 +198,7 @@ async fn failed_send_cleanup_for_another_child_preserves_the_saved_report() {
     let pending = store.pending().await.unwrap().len();
     eprintln!(
         "private conflicting target: durable_pending={pending}, in_memory_pending={}",
-        service.inner.thread_reports.waiting()
+        service.inner.sending.thread_reports.waiting()
     );
     service.forget_thread_report(&child, "report-binding").await;
     drop(release);
@@ -292,7 +292,7 @@ async fn a_pending_mcp_report_survives_a_conflicting_target_retry() {
     );
     let remaining = store.pending().await.unwrap();
     let count = remaining.len();
-    eprintln!("MCP pending conflicting target: durable_before=1, durable_after={count}, in_memory_pending={}",service.inner.thread_reports.waiting());
+    eprintln!("MCP pending conflicting target: durable_before=1, durable_after={count}, in_memory_pending={}",service.inner.sending.thread_reports.waiting());
     assert_eq!(
         count, 1,
         "MCP conflicting retry must preserve the first pending durable row"
