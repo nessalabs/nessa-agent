@@ -14,13 +14,13 @@ sources:
   - src/desktop/workspace/adapters/gateway/artifact-comment-pages.ts
   - src/desktop/workspace/model/artifact-comment-pending.ts
   - src/desktop/workspace/adapters/gateway/artifacts-gateway.ts
-sourceRevision: "99b17d3764bbdfda4753ce4e3553c28a8bd570e6"
+sourceRevision: "a046ad43880975379a8beac407a9d285dc70e03a"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ArtifactView.tla
   config: tla/services/desktop/workspace/ArtifactView.cfg
 modelCheck:
-  sourceRevision: "99b17d3764bbdfda4753ce4e3553c28a8bd570e6"
+  sourceRevision: "a046ad43880975379a8beac407a9d285dc70e03a"
   checker: tlc-1.7.4
   date: 2026-12-22T20:21:10.099Z
   config: tla/services/desktop/workspace/ArtifactView.cfg

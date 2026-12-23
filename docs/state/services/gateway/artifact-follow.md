@@ -11,7 +11,7 @@ sources:
   - crates/nessa-gateway/src/product/subscription/artifacts.rs
   - src/desktop/workspace/adapters/gateway/artifact-changes.ts
 diagramLinks: {}
-sourceRevision: "b2e399869874421fac2df7f65518e4213615ed63"
+sourceRevision: "a046ad43880975379a8beac407a9d285dc70e03a"
 model:
   spec: tla/services/gateway/ArtifactFollow.tla
   config: tla/services/gateway/ArtifactFollow.cfg
