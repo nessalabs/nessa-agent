@@ -22,10 +22,10 @@ use nessa_compute::{
         Refusal, Regions,
     },
     infrastructure::{
-        lambda::{LambdaConfig, Pace},
-        LambdaAccount, LambdaKeys, LambdaProvider, SystemPrograms,
+        lambda::LambdaConfig, LambdaAccount, LambdaKeys, LambdaProvider, SystemPrograms,
     },
 };
+use nessa_lambda_client::Pace;
 use serde_json::{json, Value};
 use tempfile::TempDir;
 use zeroize::Zeroizing;
