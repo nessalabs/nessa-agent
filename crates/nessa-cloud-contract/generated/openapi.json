@@ -11189,7 +11189,7 @@
     "/_api/v1/pages": {
       "post": {
         "operationId": "createPage",
-        "description": "Makes a page with nothing live and holds its address. The page keeps the request id, so a late repeat answers the same page. Every page that is not deleted counts toward published_pages.",
+        "description": "Makes a page with nothing live and holds its address. The page keeps the request id, so a late repeat answers the same page. Every page that is not deleted counts toward the account's pages. An account made here hears over_limit and feature_paused, one from the older website limit_reached and paused.",
         "parameters": [],
         "responses": {
           "200": {
@@ -11265,7 +11265,31 @@
                       ],
                       "properties": {
                         "error": {
+                          "$ref": "#/components/schemas/OverLimit"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
                           "$ref": "#/components/schemas/Paused"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/FeaturePaused"
                         }
                       },
                       "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
@@ -12318,6 +12342,18 @@
                       "properties": {
                         "error": {
                           "$ref": "#/components/schemas/Paused"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/FeaturePaused"
                         }
                       },
                       "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
@@ -13678,7 +13714,7 @@
     "/_api/v1/pages/{page}/releases": {
       "post": {
         "operationId": "startRelease",
-        "description": "Starts a version, which visitors cannot see. The version keeps the request id, so a late repeat answers the same version. Counts toward publishes_per_day. Files the page already has are not missing. For the owner and builders.",
+        "description": "Starts a version, which visitors cannot see. The version keeps the request id, so a late repeat answers the same version. Counts toward publishes_per_day, and the files of all versions the page keeps toward stored_bytes, each file once. Files the page already has are not missing. For the owner and builders.",
         "parameters": [
           {
             "name": "page",
@@ -13775,7 +13811,31 @@
                       ],
                       "properties": {
                         "error": {
+                          "$ref": "#/components/schemas/OverLimit"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
                           "$ref": "#/components/schemas/Paused"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/FeaturePaused"
                         }
                       },
                       "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
@@ -14364,6 +14424,18 @@
                       ],
                       "properties": {
                         "error": {
+                          "$ref": "#/components/schemas/FeaturePaused"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
                           "$ref": "#/components/schemas/PageStopped"
                         }
                       },
@@ -14727,6 +14799,18 @@
                       "properties": {
                         "error": {
                           "$ref": "#/components/schemas/Paused"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/FeaturePaused"
                         }
                       },
                       "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."

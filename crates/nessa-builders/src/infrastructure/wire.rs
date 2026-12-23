@@ -59,8 +59,8 @@ fn refusal(refusal: Refusal) -> PagesProblem {
         Refusal::RequestReused { .. } => PagesProblem::RequestReused,
         Refusal::CopiesOff { .. } => PagesProblem::CopiesOff,
         Refusal::PageStopped { .. } => PagesProblem::PageStopped,
-        Refusal::Paused { .. } => PagesProblem::Paused,
-        Refusal::LimitReached { .. } => PagesProblem::LimitReached,
+        Refusal::Paused { .. } | Refusal::FeaturePaused { .. } => PagesProblem::Paused,
+        Refusal::LimitReached { .. } | Refusal::OverLimit { .. } => PagesProblem::LimitReached,
         Refusal::CursorExpired { .. } => PagesProblem::CursorExpired,
         _ => PagesProblem::Refused,
     }

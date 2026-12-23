@@ -1,6 +1,6 @@
 {
   "version": "0.1.0",
-  "digest": "sha256:2f85c3684a6a3c76a605f39c086f922132e416a1e111d4cb702cc0809589950b",
+  "digest": "sha256:2a9615c1d4f6b1c0a83464014292ed9fad589e2e43d99409071f421ceb429e44",
   "files": [
     "check-copy.mjs",
     "examples.json",

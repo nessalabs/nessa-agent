@@ -3028,7 +3028,7 @@ export type Operations = {
     readonly query: null
     readonly body: CreatePageRequest
     readonly answer: Page
-    readonly refusal: InvalidRequest | SignInRequired | LimitReached | Paused | RequestReused | UsernameNeeded | AddressTaken | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | LimitReached | OverLimit | Paused | FeaturePaused | RequestReused | UsernameNeeded | AddressTaken | SlowDown | TemporarilyUnavailable
   }
   listPages: {
     readonly path: null
@@ -3077,7 +3077,7 @@ export type Operations = {
     readonly query: null
     readonly body: SetDraftRequest
     readonly answer: Page
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | Paused | PageStopped | NotFound | RequestReused | DraftChanged | ReleaseIncomplete | ReleaseGone | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | Paused | FeaturePaused | PageStopped | NotFound | RequestReused | DraftChanged | ReleaseIncomplete | ReleaseGone | SlowDown | TemporarilyUnavailable
   }
   closeDraft: {
     readonly path: CloseDraftPath
@@ -3126,7 +3126,7 @@ export type Operations = {
     readonly query: null
     readonly body: StartReleaseRequest
     readonly answer: Release
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | LimitReached | Paused | PageStopped | NotFound | RequestReused | WrongMode | TooLarge | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | LimitReached | OverLimit | Paused | FeaturePaused | PageStopped | NotFound | RequestReused | WrongMode | TooLarge | SlowDown | TemporarilyUnavailable
   }
   listReleases: {
     readonly path: ListReleasesPath
@@ -3147,7 +3147,7 @@ export type Operations = {
     readonly query: null
     readonly body: Bytes
     readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | Paused | PageStopped | NotFound | ReleaseGone | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | Paused | FeaturePaused | PageStopped | NotFound | ReleaseGone | SlowDown | TemporarilyUnavailable
   }
   downloadFile: {
     readonly path: DownloadFilePath
@@ -3161,7 +3161,7 @@ export type Operations = {
     readonly query: null
     readonly body: SwitchPageRequest
     readonly answer: Page
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | Paused | PageStopped | NotFound | Changed | RequestReused | ReleaseIncomplete | DraftChanged | ReleaseGone | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | Paused | FeaturePaused | PageStopped | NotFound | Changed | RequestReused | ReleaseIncomplete | DraftChanged | ReleaseGone | SlowDown | TemporarilyUnavailable
   }
   takeDownPage: {
     readonly path: TakeDownPagePath
@@ -3941,6 +3941,7 @@ export const refusalStatus = {
   "key_in_use": 409,
   "already_invited": 409,
   "content_missing": 409,
+  "feature_paused": 403,
   "username_needed": 409,
   "address_taken": 409,
   "copies_off": 403,
@@ -3953,7 +3954,6 @@ export const refusalStatus = {
   "not_live": 409,
   "task_ended": 403,
   "servers_not_allowed": 403,
-  "cannot_open": 422,
-  "feature_paused": 403
+  "cannot_open": 422
 } as const
 

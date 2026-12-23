@@ -9945,6 +9945,35 @@
     },
     {
       "operation": "createPage",
+      "name": "one page too many, for an account made here",
+      "request": {
+        "body": {
+          "requestId": "request_11111111111111111111111111111111",
+          "kind": "app",
+          "access": {
+            "mode": "public",
+            "name": "trip-planner"
+          }
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "over_limit",
+            "message": "Shown in logs only",
+            "limit": "pages",
+            "allowed": 10,
+            "used": 10,
+            "asked": 1,
+            "tierHelps": true,
+            "whileNew": false
+          }
+        }
+      }
+    },
+    {
+      "operation": "createPage",
       "name": "publishing is paused",
       "request": {
         "body": {
@@ -9961,6 +9990,31 @@
         "body": {
           "error": {
             "code": "paused",
+            "message": "Shown in logs only",
+            "feature": "publishing",
+            "forEveryone": false
+          }
+        }
+      }
+    },
+    {
+      "operation": "createPage",
+      "name": "publishing is paused, for an account made here",
+      "request": {
+        "body": {
+          "requestId": "request_11111111111111111111111111111111",
+          "kind": "app",
+          "access": {
+            "mode": "public",
+            "name": "trip-planner"
+          }
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "feature_paused",
             "message": "Shown in logs only",
             "feature": "publishing",
             "forEveryone": false
@@ -10513,6 +10567,32 @@
         "body": {
           "error": {
             "code": "paused",
+            "message": "Shown in logs only",
+            "feature": "publishing",
+            "forEveryone": true
+          }
+        }
+      }
+    },
+    {
+      "operation": "switchPage",
+      "name": "publishing is paused, for an account made here",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_22222222222222222222222222222222",
+          "revision": 1,
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "fromDraft": false
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "feature_paused",
             "message": "Shown in logs only",
             "feature": "publishing",
             "forEveryone": true
@@ -11571,6 +11651,51 @@
     },
     {
       "operation": "startRelease",
+      "name": "too many versions today, for an account made here",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_77777777777777777777777777777777",
+          "content": {
+            "mode": "public",
+            "files": [
+              {
+                "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+                "bytes": 5120,
+                "path": "index.html",
+                "mediaType": "text/html"
+              },
+              {
+                "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+                "bytes": 900,
+                "path": "js/app.js",
+                "mediaType": "text/javascript"
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "over_limit",
+            "message": "Shown in logs only",
+            "limit": "publishes_per_day",
+            "allowed": 50,
+            "used": 50,
+            "asked": 1,
+            "tierHelps": false,
+            "whileNew": false,
+            "resetsAtMs": 1766448000000
+          }
+        }
+      }
+    },
+    {
+      "operation": "startRelease",
       "name": "publishing is paused",
       "request": {
         "path": {
@@ -11602,6 +11727,46 @@
         "body": {
           "error": {
             "code": "paused",
+            "message": "Shown in logs only",
+            "feature": "publishing",
+            "forEveryone": true
+          }
+        }
+      }
+    },
+    {
+      "operation": "startRelease",
+      "name": "publishing is paused, for an account made here",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_77777777777777777777777777777777",
+          "content": {
+            "mode": "public",
+            "files": [
+              {
+                "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+                "bytes": 5120,
+                "path": "index.html",
+                "mediaType": "text/html"
+              },
+              {
+                "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+                "bytes": 900,
+                "path": "js/app.js",
+                "mediaType": "text/javascript"
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "feature_paused",
             "message": "Shown in logs only",
             "feature": "publishing",
             "forEveryone": true
@@ -11908,6 +12073,28 @@
         "body": {
           "error": {
             "code": "paused",
+            "message": "Shown in logs only",
+            "feature": "publishing",
+            "forEveryone": false
+          }
+        }
+      }
+    },
+    {
+      "operation": "uploadFile",
+      "name": "publishing is paused, for an account made here",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "feature_paused",
             "message": "Shown in logs only",
             "feature": "publishing",
             "forEveryone": false
@@ -12579,6 +12766,32 @@
         "body": {
           "error": {
             "code": "paused",
+            "message": "Shown in logs only",
+            "feature": "publishing",
+            "forEveryone": false
+          }
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "publishing is paused, for an account made here",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": null,
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "feature_paused",
             "message": "Shown in logs only",
             "feature": "publishing",
             "forEveryone": false

@@ -82,10 +82,10 @@ fn refusal(refusal: &Refusal) -> CloudProblem {
         Refusal::CopiesStopped { .. } => CloudProblem::CopiesStopped,
         Refusal::CursorExpired { .. } => CloudProblem::CursorExpired,
         Refusal::KeyReplaced { .. } => CloudProblem::KeyReplaced,
-        Refusal::LimitReached { .. } => CloudProblem::LimitReached,
+        Refusal::LimitReached { .. } | Refusal::OverLimit { .. } => CloudProblem::LimitReached,
         Refusal::NotFound { .. } => CloudProblem::NotFound,
         Refusal::PartsMissing { .. } => CloudProblem::PartsMissing,
-        Refusal::Paused { .. } => CloudProblem::Paused,
+        Refusal::Paused { .. } | Refusal::FeaturePaused { .. } => CloudProblem::Paused,
         Refusal::Forbidden { .. } => CloudProblem::Refused { code: "forbidden" },
         Refusal::InvalidRequest { .. } => CloudProblem::Refused {
             code: "invalid_request",
