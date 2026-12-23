@@ -211,15 +211,6 @@ export function renameFacts(facts, manifest, plan) {
           const listed = [...new Set(own)]
           return [key, listed.filter((code) => !Object.hasOwn(plan.sharedErrors, code))]
         }
-        if (key === "errorDetails")
-          return [
-            key,
-            Object.fromEntries(
-              Object.entries(value)
-                .map(([code, type]) => [codeOf(method, code), rename.type(type)])
-                .filter(([code]) => !Object.hasOwn(plan.sharedErrors, code)),
-            ),
-          ]
         return [key, value]
       }),
     ]),

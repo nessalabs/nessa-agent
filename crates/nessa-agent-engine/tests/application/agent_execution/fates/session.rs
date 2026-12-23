@@ -1,21 +1,23 @@
 use super::faults::{outcome, Settled};
-use nessa_agent_core::fate::{Applied, Cause, Fate, Owing, Sent, Step};
+use nessa_agent_core::fate::{Applied, Cause, Fate, Outcome, Owing, Sent, Step};
 use nessa_agent_core::messages::Messages;
 use nessa_agent_domain::agent_execution::{
     executions::{
         ExecutionId, ExecutionOutcome, Initiation, InvocationHistory, InvocationKind,
-        InvocationStage, Resumption, SchedulingCause, SchedulingInitiator, SchedulingTransition,
-        SubmissionMode,
+        InvocationStage, QueueMutation, Resumption, SchedulingCause, SchedulingInitiator,
+        SchedulingTransition, SubmissionMode,
     },
     prompts::{PromptText, UserMessage},
+    sessions::{ExecutionSessionId, ProviderContext, SessionId},
 };
 use nessa_agent_engine::agent_execution::{
-    agents::{owed_turn_ids, resumed_turn_id, AgentError},
+    agents::{owed_turn_ids, resumable_turn_ids, resumed_turn_id, AgentError},
     executions::ExecutionRequest,
     permissions::ActionContext,
+    providers::{ExecutionReport, ProviderIdentity, ProviderSessionState},
     sessions::{
         InvocationCancellationEvent, InvocationRecord, InvocationSchedulingEvent,
-        SubmissionAcknowledgement,
+        QueueHistoryRecord, SessionSnapshot, SubmissionAcknowledgement,
     },
 };
 
@@ -60,6 +62,7 @@ pub(super) enum Event {
     FellBack,
     Edge(InvocationStage, SchedulingCause),
     StopAsked(SchedulingCause),
+    Reported,
     Result(&'static str, Settled),
     LaterFailure(&'static str, fn(Settled) -> AgentError),
     DeclinePrepared,
@@ -162,6 +165,17 @@ fn accepted_by_the_domain(record: &InvocationRecord) -> bool {
                 .record_local_cancellation(stop.cancellation().unwrap())
                 .is_ok()
         })
+        && record.provider_report.as_ref().is_none_or(|report| {
+            let result = report.provider_result();
+            history
+                .record_provider_result(
+                    result.map(|result| result.as_ref().copied().map_err(|_| ())),
+                )
+                .is_ok()
+        })
+        && record
+            .local_outcome
+            .is_none_or(|outcome| history.record_local_outcome(outcome).is_ok())
         && record.result.as_ref().is_none_or(|result| {
             history
                 .record_local_result(result.as_ref().copied().map_err(|_| ()))
@@ -228,6 +242,40 @@ fn record(id: ExecutionId, text: String, mode: Mode) -> InvocationRecord {
     record
 }
 
+/// `turns` as one saved session whose queue took in `queued`.
+pub(super) fn snapshot<'a>(
+    turns: Vec<InvocationRecord>,
+    queued: impl Iterator<Item = &'a ExecutionId>,
+) -> SessionSnapshot {
+    SessionSnapshot {
+        model_change: None,
+        current_configuration: None,
+        id: SessionId::new("session").unwrap(),
+        provider: ProviderIdentity::new("provider", "model", "").unwrap(),
+        provider_context: ProviderContext::recorded_after(
+            ExecutionSessionId::new("provider").unwrap(),
+            0,
+        ),
+        invocations: turns,
+        queue_history: queued
+            .map(|id| QueueHistoryRecord {
+                mutation: QueueMutation::Admitted {
+                    id: id.clone(),
+                    kind: InvocationKind::Steering,
+                },
+                actor: Some(caller()),
+                scheduling_length: Some(1),
+            })
+            .collect(),
+        lease: None,
+        handoffs: Vec::new(),
+        plan: None,
+        earlier_plans: Vec::new(),
+        turn_outcomes: Vec::new(),
+        notes: Vec::new(),
+    }
+}
+
 impl Turn {
     fn ended(&self) -> bool {
         self.record.scheduling.last().is_some_and(|edge| {
@@ -274,8 +322,9 @@ impl Turn {
 
     fn as_a_saved_record(&self) -> InvocationRecord {
         let mut record = self.record.clone();
-        if self.live && !self.ended() && record.result.is_none() {
-            record.result = Some(Ok(ExecutionOutcome::Completed));
+        if self.live && !self.ended() && !matches!(record.result, Some(Err(_))) {
+            record.provider_report = None;
+            record.result = Some(Err(AgentError::Closed));
         }
         if self.declined && record.scheduling.last().unwrap().cause != SchedulingCause::NotResumed {
             let target = record.scheduling[0].target.clone();
@@ -343,20 +392,28 @@ impl Session {
         self.turns.iter().filter(|turn| turn.root == root).count()
     }
 
-    fn owed_today(&self) -> Vec<ExecutionId> {
-        let history: Vec<_> = self.turns.iter().map(Turn::as_a_saved_record).collect();
-        owed_turn_ids(&history)
+    fn saved(&self) -> SessionSnapshot {
+        let taken_in = self.turns.iter().filter(|turn| turn.fell_back);
+        snapshot(
+            self.turns.iter().map(Turn::as_a_saved_record).collect(),
+            taken_in.map(|turn| &turn.record.request.execution_id),
+        )
     }
 
     pub(super) fn owed(&self) -> Vec<ExecutionId> {
-        self.found_by(&self.everything)
+        self.found_by(&self.everything, |_| true)
     }
 
-    fn found_by(&self, messages: &Messages<u8>) -> Vec<ExecutionId> {
+    fn found_by(
+        &self,
+        messages: &Messages<u8>,
+        wanted: impl Fn(Owing) -> bool,
+    ) -> Vec<ExecutionId> {
         let live = self.live();
         messages
             .owed(|root| live.contains(root))
             .into_iter()
+            .filter(|owed| wanted(owed.owing))
             .map(|owed| {
                 let turn = &self.turns[usize::try_from(owed.position).unwrap()];
                 assert_eq!(turn.root, *owed.id);
@@ -429,14 +486,32 @@ impl Session {
                 });
                 accepted_by_the_domain(&turn.record).then_some(Some(Step::StopAsked(cause(*asked))))
             }
+            Event::Reported => {
+                let first = turn.record.result.is_none() && turn.record.provider_report.is_none();
+                if !turn.live || !first || !dispatched(&turn.record) {
+                    return None;
+                }
+                turn.record.provider_report = Some(ExecutionReport::new(
+                    Some(Ok(ExecutionOutcome::Completed)),
+                    None,
+                    ProviderSessionState::Usable,
+                ));
+                turn.result = "reported";
+                accepted_by_the_domain(&turn.record)
+                    .then_some(Some(Step::Result(Outcome::Finished)))
+            }
             Event::Result(name, result) => {
                 let first = turn.record.result.is_none();
-                if !turn.live || !first {
+                let reported = turn.record.provider_report.is_some();
+                if !turn.live || !first || (reported && *result != Ok(ExecutionOutcome::Completed))
+                {
                     return None;
                 }
                 turn.record.result = Some(result.clone());
+                turn.record.local_outcome = result.as_ref().ok().copied();
                 turn.result = name;
-                accepted_by_the_domain(&turn.record).then(|| Some(Step::Result(outcome(result))))
+                accepted_by_the_domain(&turn.record)
+                    .then(|| (!reported).then(|| Step::Result(outcome(result))))
             }
             Event::LaterFailure(name, wrap) => {
                 let prior = turn.record.result.clone()?;
@@ -573,6 +648,10 @@ impl Session {
         let limit = (0..self.roots)
             .rfind(|root| self.moved_on(*root))
             .filter(|root| self.everything.fate(root).unwrap().hit_a_limit());
+        let ran = (0..self.roots).rfind(|root| {
+            let mut turns = self.turns.iter().filter(|turn| turn.root == *root);
+            turns.any(|turn| dispatched(&turn.record) || turn.mode == Mode::Immediate)
+        });
         for root in 0..self.roots {
             let Some(fate) = self.released.fate(&root) else {
                 continue;
@@ -585,7 +664,15 @@ impl Session {
                 || (newest > first && queued_later);
             let held = limit.is_some_and(|limit| newest > self.first(limit));
             let waits = held || live.iter().any(|later| *later > root);
+            let left_behind = ran == Some(root)
+                && (0..root).any(|earlier| {
+                    let turn = &self.turns[self.newest(earlier)];
+                    self.released.fate(&earlier).is_some()
+                        && turn.mode == Mode::SteeredIntoATurn
+                        && !dispatched(&turn.record)
+                });
             let explained = past == Some(root)
+                || left_behind
                 || live.contains(&root)
                 || owed.contains(&root)
                 || self.turns[newest].awaits_its_ending()
@@ -595,9 +682,12 @@ impl Session {
     }
 
     pub(super) fn agrees(&self) {
-        let today = self.owed_today();
+        let saved = self.saved();
+        let (owed, resumable) = (owed_turn_ids(&saved), resumable_turn_ids(&saved));
         for messages in [&self.everything, &self.released] {
-            assert_eq!(self.found_by(messages), today, "{}", self.told());
+            assert_eq!(self.found_by(messages, |_| true), owed, "{}", self.told());
+            let again = |owing| matches!(owing, Owing::Resume { .. });
+            assert_eq!(self.found_by(messages, again), resumable, "{}", self.told());
         }
     }
 

@@ -18,7 +18,6 @@ export async function readTransfer(
       offset,
       maxBytes: Math.min(bounds.maxAppTransferPartBytes, transfer.size - offset),
     })) as AppsTransferReadResult
-    if (answer.offset !== offset) throw new Error("Invalid transfer response")
     const part = fromBase64(answer.data)
     if (part.length === 0 || offset + part.length > transfer.size)
       throw new Error("Invalid transfer response")

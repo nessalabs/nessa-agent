@@ -2,14 +2,16 @@ import { describe, expect, it } from "vitest"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { createTeamApi, teamRefusal } from "./team-api.js"
 
-function recording(reply: unknown) {
+function recording(reply: object) {
   const asked: unknown[] = []
   let next = 0
   const api = createTeamApi(
     {
-      request: async (method: string, params: unknown) => {
+      request: async (method: string, params: { requestId?: string }) => {
         asked.push([method, params])
-        return reply
+        return params.requestId === undefined
+          ? reply
+          : { ...reply, requestId: params.requestId }
       },
     } as never,
     () => `request-${++next}`,

@@ -1,14 +1,5 @@
 const promises = ["safe", "remembered", "once"]
-const fields = [
-  "changes",
-  "repeat",
-  "guard",
-  "ends",
-  "proofs",
-  "requestIdOf",
-  "errors",
-  "errorDetails",
-]
+const fields = ["changes", "repeat", "guard", "ends", "proofs", "requestIdOf", "errors"]
 const endingVerb = /^(delete|remove|revoke|cancel|close|end|deny)([A-Z]|$)/
 
 export function methodFacts({
@@ -36,8 +27,7 @@ export function methodFacts({
       }
       for (const key of Object.keys(fact))
         if (!fields.includes(key)) refuse(`unknown field ${key}`)
-      const { changes, repeat, guard, ends, proofs, requestIdOf, errors, errorDetails } =
-        fact
+      const { changes, repeat, guard, ends, proofs, requestIdOf, errors } = fact
       if (typeof changes !== "boolean") refuse("changes must be true or false")
       if (!promises.includes(repeat))
         refuse(`repeat must be one of ${promises.join(", ")}`)
@@ -47,24 +37,16 @@ export function methodFacts({
       if (errors !== undefined) {
         if (!Array.isArray(errors) || new Set(errors).size !== errors.length)
           refuse("errors must be a list without doubles")
-        const known = errorEnums[method] ? defs[errorEnums[method]].enum : []
+        const enums = errorEnums[method] ?? []
+        const known = enums.flatMap((name) => defs[name].enum)
         for (const code of errors) {
           if (shared.has(code)) refuse(`${code} is a refusal any method may give`)
           if (!known.includes(code))
             refuse(
-              `${code} is not a code of ${errorEnums[method] ?? "any enum of the schema"}`,
+              `${code} is not a code of ${enums.join(" or ") || "any enum of the schema"}`,
             )
         }
         own.errors = errors
-      }
-      if (errorDetails !== undefined) {
-        for (const [code, shape] of Object.entries(errorDetails)) {
-          if (!errors?.includes(code))
-            refuse(`details of ${code}, which it does not list`)
-          if (!Object.hasOwn(defs, shape) || defs[shape].type !== "object")
-            refuse(`details of ${code}: ${shape} is not an object of the schema`)
-        }
-        own.errorDetails = errorDetails
       }
       const params = methods[method].params
       const takes = params === null ? {} : (defs[params].properties ?? {})
@@ -121,8 +103,10 @@ export function methodFacts({
 
 export function neverGivenCodes(facts, defs, errorEnums, sharedErrors) {
   const shared = new Set(sharedErrors.map(({ code }) => code))
-  return [...new Set(Object.values(errorEnums))].filter(Boolean).flatMap((name) => {
-    const methods = Object.keys(facts).filter((method) => errorEnums[method] === name)
+  return [...new Set(Object.values(errorEnums).flat())].flatMap((name) => {
+    const methods = Object.keys(facts).filter((method) =>
+      errorEnums[method].includes(name),
+    )
     if (methods.some((method) => facts[method].errors === undefined)) return []
     const given = new Set(methods.flatMap((method) => facts[method].errors))
     return defs[name].enum.filter((code) => !shared.has(code) && !given.has(code))
@@ -154,8 +138,6 @@ export interface ProductMethodRule {
   readonly requestId: boolean
   /** The codes this method adds to the ones any method may be refused with. Missing when they are not listed yet. */
   readonly errors?: readonly string[]
-  /** The shape of the details a code comes with, for each code that has them. */
-  readonly errorDetails?: { readonly [code: string]: string }
 }
 
 /** A method missing here changes something, may happen twice when repeated and takes no request id. Its errors are not listed yet. */

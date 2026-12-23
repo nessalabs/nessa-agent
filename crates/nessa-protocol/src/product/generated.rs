@@ -9534,29 +9534,6 @@ impl TerminalErrorCode {
         }
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TerminalResumeRuleDetails {
-    pub field: TerminalResumeRulePart,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum TerminalResumeRulePart {
-    #[serde(rename = "program")]
-    Program,
-    #[serde(rename = "folder")]
-    Folder,
-    #[serde(rename = "args")]
-    Args,
-}
-impl TerminalResumeRulePart {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Program => "program",
-            Self::Folder => "folder",
-            Self::Args => "args",
-        }
-    }
-}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TerminalResumeState {

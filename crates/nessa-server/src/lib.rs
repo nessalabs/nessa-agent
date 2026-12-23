@@ -11,8 +11,7 @@ pub use nessa_gateway::workspaces;
 pub use nessa_gateway::{
     agent_warm_up, agents, app, attachments, browser_session, cli, core, desktop_runtime, devices,
     env, external_events, github, github_relay, guest_bridge, health, host_install, limits,
-    mcp_servers, product, relay, remote_gateways, secrets, server, timer, vault, voice, web_app,
-    webhooks,
+    mcp_servers, product, relay, remote_gateways, server, timer, vault, voice, web_app, webhooks,
 };
 use nessa_gateway_desk::{host_client, terminal};
 

@@ -782,7 +782,7 @@
     "org_attest.rs": {"owner.surface": "window.own"},
     "guest_dial.rs": {"owner.surface": "window.own"},
     "shares.rs": {"owner.surface": "window.own"},
-    "enterprise.rs": {"owner.surface": "window.own"},
+    "second_right.rs": {"owner.surface": "window.own"},
     "webhook_reset.rs": {"conversation.read": "sessions.history"},
     "page_builds.rs": {"artifacts.change": "artifacts.change"},
     "nessa_cloud_hooks.rs": {"sessions.change": "sessions.change"}

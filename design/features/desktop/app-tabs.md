@@ -72,7 +72,7 @@ stateDiagram-v2
     NoPress --> NoPress: the page asks for a tab, refused
     Asking --> Opened: the gateway says yes, and the page is still there
     Asking --> Told: the gateway says no, and the person is told why
-    Asking --> Dropped: the page has gone
+    Asking --> Dropped: the page has gone, or gave the ask up before it was sent
     Opened --> [*]
     Told --> [*]
     Dropped --> [*]
@@ -84,6 +84,7 @@ stateDiagram-v2
 | Ask with no press, or a second ask on one press | refused, `app_tab_needs_press`, nothing sent |
 | Press, 30 seconds, ask | refused, `app_tab_needs_press`, nothing sent |
 | Press, ask, the page is replaced, yes | nothing opens |
+| Press, ask, the page gives it up while the session opens | the ask is dropped; nothing opens and nobody is told |
 | Yes to a chat the window hasn't listed, the page is replaced, the chat is listed | nothing opens |
 | Press, ask, the permission is turned off, answer | the app's session has ended, so the ask is refused; nothing opens |
 | Yes, then the permission is turned off or the app is removed | the place forgets what it may open; tabs already open stay until closed, and an app that was removed loses its place |

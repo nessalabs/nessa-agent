@@ -15,6 +15,7 @@ sources:
   - crates/nessa-gateway/src/browser_session/application/login_codes.rs
   - crates/nessa-gateway/src/browser_session/domain/value_objects/login_code.rs
   - crates/nessa-gateway/src/product/socket.rs
+  - crates/nessa-gateway/src/product/socket/sign_in.rs
   - crates/nessa-gateway/src/web_app/entrypoint/http.rs
   - src/session/adapters/client/browser-auth.ts
   - crates/nessa-gateway/src/browser_session/application/session.rs

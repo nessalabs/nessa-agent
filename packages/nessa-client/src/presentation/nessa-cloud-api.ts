@@ -8,7 +8,6 @@ import {
   type CloudUsage,
   type NessaCloudProvider,
   type NessaCloudSignInParams,
-  type NessaCloudSignInState,
   type NessaCloudStatus,
 } from "../generated/product.js"
 import { checkedRequests } from "./checked-requests.js"
@@ -23,31 +22,6 @@ export type NessaCloudApi = {
   /** Forget the saved Nessa Cloud connection from the encrypted vault. */
   disconnect(): Promise<NessaCloudStatus>
   usage(): Promise<CloudUsage>
-}
-
-function validSignIn(signIn: NessaCloudSignInState): boolean {
-  if (signIn.state === "failed") {
-    return (
-      Boolean(signIn.cause) && signIn.url === undefined && signIn.provider === undefined
-    )
-  }
-  if (signIn.cause !== undefined || signIn.runId !== undefined) return false
-  if (signIn.url === undefined) return true
-  const parsed = URL.canParse(signIn.url) ? new URL(signIn.url) : null
-  return parsed?.protocol === "https:" || parsed?.protocol === "http:"
-}
-
-function decodeStatus(value: unknown): NessaCloudStatus {
-  const status = value as NessaCloudStatus
-  const connected = status.state === "connected"
-  if (
-    connected !== (status.account !== undefined) ||
-    (status.state === "locked" && status.signIn !== undefined) ||
-    (status.signIn !== undefined && !validSignIn(status.signIn))
-  ) {
-    throw new TypeError("Invalid Nessa Cloud status")
-  }
-  return status
 }
 
 export class NessaCloudAccountError extends Error {
@@ -86,26 +60,25 @@ export class NessaCloudUsageError extends Error {
 
 export function createNessaCloudApi(port: RpcRequester): NessaCloudApi {
   const session = checkedRequests(port)
-  const call = async <T>(
+  const call = async <T = NessaCloudStatus>(
     method: string,
     params: Record<string, unknown>,
-    decode: (value: unknown) => T,
   ): Promise<T> => {
     try {
-      return decode(await session.request(method, params))
+      return (await session.request(method, params)) as T
     } catch (cause) {
       throw new NessaCloudAccountError(cause)
     }
   }
   return {
-    status: () => call(ProductMethod.NessaCloudStatus, {}, decodeStatus),
+    status: () => call(ProductMethod.NessaCloudStatus, {}),
     signIn: (params) => {
       const payload: { provider?: NessaCloudProvider } = {}
       if (params?.provider !== undefined) payload.provider = params.provider
-      return call(ProductMethod.NessaCloudSignIn, payload, decodeStatus)
+      return call(ProductMethod.NessaCloudSignIn, payload)
     },
-    cancelSignIn: () => call(ProductMethod.NessaCloudCancelSignIn, {}, decodeStatus),
-    disconnect: () => call(ProductMethod.NessaCloudDisconnect, {}, decodeStatus),
+    cancelSignIn: () => call(ProductMethod.NessaCloudCancelSignIn, {}),
+    disconnect: () => call(ProductMethod.NessaCloudDisconnect, {}),
     usage: async () => {
       try {
         return (await session.request(ProductMethod.NessaCloudUsage, {})) as CloudUsage

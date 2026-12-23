@@ -22,15 +22,9 @@ export function createRemoteApi(port: RpcRequester): RemoteApi {
       const answer = (await session.request(ProductMethod.RemoteCredential, {
         id,
       })) as RemoteCredentialResult
-      if (answer.id !== id) throw new TypeError("remote.credential answered another id")
       return answer.credential
     },
-    remove: async (id) => {
-      const answer = (await session.request(ProductMethod.RemoteRemove, {
-        id,
-      })) as RemoteGateway
-      if (answer.id !== id) throw new TypeError("remote.remove answered another id")
-      return answer
-    },
+    remove: async (id) =>
+      (await session.request(ProductMethod.RemoteRemove, { id })) as RemoteGateway,
   }
 }
