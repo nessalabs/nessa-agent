@@ -61,6 +61,23 @@ answered_by_areas! {
     FolderRename
     FolderMove
     FolderDelete
+    GithubStatus
+    GithubLiveEvents
+    GithubConnect
+    GithubCancel
+    GithubDisconnect
+    GithubRepositories
+    GithubFeed
+    GithubComments
+    GithubAddComment
+    GithubReactComment
+    GithubUnreactComment
+    McpServersList
+    McpServersSave
+    McpServersRemove
+    McpServersInspect
+    McpServersAuthorize
+    McpServersRevoke
     OwnerChoices
     OwnerPeople
     PersonRename
@@ -144,6 +161,10 @@ answered_by_areas! {
     ComputeStartJob
     ComputeReadJob
     ComputeStopJob
+    RecordList
+    RecordRead
+    RecordWrite
+    RecordDelete
 }
 
 pub(super) use answered_by_an_area;

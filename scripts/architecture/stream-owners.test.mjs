@@ -288,3 +288,30 @@ test("the plugins the person could add have one reader in the window", () => {
     )
   }
 })
+
+test("the client's grouped calls are streams too, by the method each one sends", () => {
+  for (const [line, stream] of [
+    ["await calls.issues.addComment({ issue, body })", /an issue's reads and comments/],
+    ["await calls.cloud.changeDoc({ liveId, data, piece })", /a live document's joins/],
+    ["await calls.issues.getGithubFeed({})", /the GitHub issues and pull requests feed/],
+    ["await organization.getLink()", /organization link status/],
+    ["await calls.sessions.get({ conversationId })", /a conversation's read/],
+    [
+      'readonly artifacts: Pick<ClientGroups["artifacts"], "addReply">',
+      /a session's artifact reads and writes/,
+    ],
+  ])
+    assert.ok(
+      streamOwnerViolations("src/desktop/home/adapters/second.ts", line).some(
+        (violation) => stream.test(violation),
+      ),
+      line,
+    )
+  assert.deepEqual(
+    streamOwnerViolations(
+      "src/desktop/home/adapters/second.ts",
+      'await calls.issues.create({ title }); type A = Pick<ClientGroups["artifacts"], "publish">',
+    ),
+    [],
+  )
+})

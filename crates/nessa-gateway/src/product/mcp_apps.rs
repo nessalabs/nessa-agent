@@ -8,26 +8,22 @@ use crate::conversation::application::{
     error_code, ConversationError, McpAppCall, McpAppContextUpdate, McpAppError, McpAppMessage,
     McpAppRead, McpAppRef, RESOURCE_TICKET_LIFETIME_MS,
 };
+use crate::conversation::mcp_apps_wire::{remote_details, ui_csp, ui_permissions};
 use crate::mcp_servers::entrypoint::http::CONTENT_TYPE;
 use nessa_agent_domain::agent_execution::tools::MAX_MCP_NAME_BYTES;
-use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions, MAX_UI_URI_BYTES};
+use nessa_agent_domain::mcp_apps::MAX_UI_URI_BYTES;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
     ConversationMutationResult, McpAppReference, McpCallToolParams, McpCallToolResult,
-    McpReadResourceParams, McpReadResourceResult, McpReleaseAppParams, McpRemoteErrorDetails,
-    McpSendMessageParams, McpSendMessageResult, McpUiCsp, McpUiPermissions,
-    McpUpdateModelContextParams, MAX_MCP_CONTEXT_BYTES, MIN_MCP_MESSAGE_CHARACTERS,
+    McpReadResourceParams, McpReadResourceResult, McpReleaseAppParams, McpSendMessageParams,
+    McpSendMessageResult, McpUpdateModelContextParams, MAX_MCP_CONTEXT_BYTES,
+    MIN_MCP_MESSAGE_CHARACTERS,
 };
 use nessa_protocol::product_contract::generated::{ConversationErrorCode, MAX_MCP_MESSAGE_BYTES};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
-/// The most characters of a server's error message the wire carries.
-const MAX_REMOTE_MESSAGE_CHARS: usize = 512;
 /// The longest identity of an execution or a tool call.
 const MAX_IDENTITY_BYTES: usize = 256;
-/// The largest JSON-RPC code the wire carries either way: the schema's
-/// integer bound, what a JSON number keeps exactly.
-const MAX_REMOTE_CODE: i64 = 9_007_199_254_740_991;
 
 pub(super) async fn dispatch(
     state: &ProductRouteState,
@@ -259,66 +255,6 @@ fn name(value: &str) -> Result<(), ConversationError> {
     } else {
         Err(ConversationError::InvalidInput)
     }
-}
-
-/// The CSP an app asked for, as the wire carries it: what
-/// `mcp.readResource` answers and `mcpServers.inspect` reports.
-pub(super) fn ui_csp(csp: &UiCsp) -> McpUiCsp {
-    let list = |values: &[Box<str>]| values.iter().map(|value| value.to_string()).collect();
-    McpUiCsp {
-        connect_domains: list(csp.connect_domains()),
-        resource_domains: list(csp.resource_domains()),
-        frame_domains: list(csp.frame_domains()),
-        base_uri_domains: list(csp.base_uri_domains()),
-    }
-}
-
-/// What an app asked of the host, as the wire carries it.
-pub(super) fn ui_permissions(permissions: UiPermissions) -> McpUiPermissions {
-    McpUiPermissions {
-        camera: permissions.camera,
-        microphone: permissions.microphone,
-        geolocation: permissions.geolocation,
-        clipboard_write: permissions.clipboard_write,
-    }
-}
-
-/// A server's JSON-RPC error as the wire carries it, or `None` for a code
-/// past what a JSON number keeps exactly: `mcp_remote_error`'s details and
-/// `mcp_server_remote_error`'s.
-pub(super) fn remote_details(code: i64, message: &str) -> Option<McpRemoteErrorDetails> {
-    (-MAX_REMOTE_CODE..=MAX_REMOTE_CODE)
-        .contains(&code)
-        .then(|| McpRemoteErrorDetails {
-            code,
-            message: remote_message(message),
-        })
-}
-
-/// A server's error message as the wire carries it: at most 512
-/// characters, control characters as spaces.
-fn remote_message(message: &str) -> String {
-    message
-        .chars()
-        .take(MAX_REMOTE_MESSAGE_CHARS)
-        .map(|character| {
-            if character.is_control() || reorders_text(character) {
-                ' '
-            } else {
-                character
-            }
-        })
-        .collect()
-}
-
-/// A character that changes how the text around it reads without being
-/// seen: the bidirectional marks, embeddings, overrides and isolates, and the
-/// line and paragraph separators.
-fn reorders_text(character: char) -> bool {
-    matches!(
-        character,
-        '\u{200E}' | '\u{200F}' | '\u{061C}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{2028}' | '\u{2029}'
-    )
 }
 
 #[cfg(test)]

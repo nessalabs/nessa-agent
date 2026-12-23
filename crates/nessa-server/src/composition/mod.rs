@@ -69,6 +69,8 @@ mod current_agent;
 mod github;
 mod github_app;
 mod github_issue_provider;
+#[cfg(unix)]
+mod github_live;
 mod github_relay;
 #[cfg(unix)]
 mod github_tools;

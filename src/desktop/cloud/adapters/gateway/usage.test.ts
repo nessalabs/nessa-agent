@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest"
 import {
   CloudUsageErrorCode,
-  NessaCloudUsageError,
   NessaRpcError,
   type NessaCloudUsage,
 } from "@nessa/client/internal"
+import { answeringClient, losing, refusing } from "@nessa/client/testing"
 import { refusalOf } from "../../model/refusal"
 import { windowReturns } from "./follow"
 import { gatewayUsage } from "./usage"
@@ -23,7 +23,10 @@ const answered: NessaCloudUsage = {
 }
 
 const source = (usage: () => Promise<NessaCloudUsage>) =>
-  gatewayUsage({ connected: async () => ({ nessaCloud: { usage } }), changes: [] })
+  gatewayUsage({
+    connected: async () => answeringClient({ "nessaCloud.usage": usage }).calls,
+    changes: [],
+  })
 
 const refusedWith = async (cause: unknown) =>
   refusalOf(
@@ -37,7 +40,7 @@ const refusedWith = async (cause: unknown) =>
 describe("usage read through the gateway", () => {
   it("[DEVRUN-008|test|usage] an outage keeps its run", async () => {
     const outage = new NessaRpcError("nessa_cloud_upstream_unavailable", "No.", {}, "R1")
-    expect(await refusedWith(new NessaCloudUsageError(outage))).toEqual({
+    expect(await refusedWith(outage)).toEqual({
       kind: "unavailable",
       runId: "R1",
     })
@@ -71,21 +74,18 @@ describe("usage read through the gateway", () => {
     ["invalid_request", "malformed"],
     ["a_code_from_later", "unanswered"],
   ])("[CLOUDPLAN-007|test|gateway-refusals] %s is %s", async (code, kind) => {
-    const cause = new NessaCloudUsageError(new NessaRpcError(code, "No."))
-    expect(await refusedWith(cause)).toEqual({ kind })
+    expect(await refusedWith(refusing(code))).toEqual({ kind })
   })
 
   it("[CLOUDPLAN-007|test|gateway-refusals] every code the gateway has is told apart from a lost answer", async () => {
-    for (const code of Object.values(CloudUsageErrorCode)) {
-      const cause = new NessaCloudUsageError(new NessaRpcError(code, "No."))
-      expect((await refusedWith(cause)).kind).not.toBe("unanswered")
-    }
-    expect(await refusedWith(new Error("closed"))).toEqual({ kind: "unanswered" })
+    for (const code of Object.values(CloudUsageErrorCode))
+      expect((await refusedWith(refusing(code))).kind).not.toBe("unanswered")
+    expect(await refusedWith(losing())).toEqual({ kind: "unanswered" })
   })
 
   it("[CLOUDPLAN-007|test|gateway-refusals] each refusal is its own, so asking again is seen as new", async () => {
     const usage = source(async () => {
-      throw new Error("closed")
+      throw losing()
     })
     const [first, second] = await Promise.allSettled([
       usage.usage("user_sam"),

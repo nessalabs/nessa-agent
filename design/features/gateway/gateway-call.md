@@ -190,6 +190,22 @@ no area sets up fails the test that composes a real server.
   join, a leave or an admin's change whose answer was lost says that it may have
   happened. When it isn't known whether an organization rule was saved, open
   visits are checked again.
+- `mcpServers.*`: params that can't be read are refused as `invalid_request`, also
+  where the gateway manages no servers, and so is a malformed server id before the
+  list is read. Signing in and out say why the list couldn't be read, where they said
+  `mcp_servers_not_found`. A list must fit one frame for the longest request id,
+  with room for the sign-in of each remote server, so a save near that limit is refused
+  sooner. A refused sign-in says that something may have happened, because the last one
+  was already given up and the provider may have been asked. A method that may ask the
+  provider has 70 seconds, and signing in two minutes.
+- `github.*`: params that can't be read are refused as `invalid_request` first, also
+  while the vault is locked. `github.repositories` refuses as `vault_locked` when the
+  vault was locked while it read, as the feed already did. A comment, a reaction or a
+  sign-out whose end isn't known says that it may have happened. A method that waits for
+  GitHub has two minutes, and one about the sign-in half a minute more, because they wait for each other.
+- `record.*`: a write or a delete refused for its key, its value, a conflict, a full
+  store or an app that is gone says that nothing happened. A person whose params can't
+  be read is refused as `invalid_request` instead of `forbidden`.
 - An installed app or a visitor gets the same treatment for a method that has moved: a
   deadline, an answer when the handler breaks, and `temporarily_unavailable` when the
   gateway is full. A visitor's answer that is too large to send is refused as

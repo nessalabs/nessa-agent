@@ -1,17 +1,16 @@
 import {
   GithubRefusalCode,
-  NessaGithubError,
-  type GithubApi,
+  refusalAmong,
+  type ClientGroups,
   type GithubFeedComment,
   type GithubReactCommentParams,
   type GithubRefusalCode as GithubRefusal,
 } from "@nessa/client/internal"
 import { fromGatewayFeed, type GithubFeedData } from "../model/github-issues-model"
 
-export interface GithubFeedClient {
-  readonly github: Pick<GithubApi, "feed" | "comments"> &
-    Partial<Pick<GithubApi, "addComment" | "reactComment" | "unreactComment">>
-}
+export type GithubFeedCalls = Pick<ClientGroups, "issues">
+
+const refusalOf = refusalAmong(GithubRefusalCode)
 
 export type GithubCommentsOutcome =
   | {
@@ -113,7 +112,7 @@ function remember<V>(cache: Map<string, V>, key: string, value: V, limit: number
 }
 
 export function githubFeedGateway(options: {
-  connected: () => Promise<GithubFeedClient>
+  connected: () => Promise<GithubFeedCalls>
 }): GithubFeedGateway {
   const feedCache = new Map<string, GithubFeedData>()
   const commentsCache = new Map<string, GithubCommentsSnapshot>()
@@ -134,7 +133,7 @@ export function githubFeedGateway(options: {
   }
 
   const errorSentence = (cause: unknown, fallback: string): string => {
-    const refusal = cause instanceof NessaGithubError ? cause.refusal : undefined
+    const refusal = refusalOf(cause)
     if (
       refusal === GithubRefusalCode.VaultLocked ||
       refusal === GithubRefusalCode.GithubNotConnected
@@ -157,8 +156,8 @@ export function githubFeedGateway(options: {
       const seq = (feedReadSeq.get(key) ?? 0) + 1
       feedReadSeq.set(key, seq)
       try {
-        const client = await options.connected()
-        const result = await client.github.feed(
+        const { issues } = await options.connected()
+        const result = await issues.getGithubFeed(
           repositories && repositories.length > 0
             ? { repositories: [...repositories] }
             : {},
@@ -169,7 +168,7 @@ export function githubFeedGateway(options: {
         }
         return { ok: true, data }
       } catch (cause) {
-        const refusal = cause instanceof NessaGithubError ? cause.refusal : undefined
+        const refusal = refusalOf(cause)
         const kind =
           refusal === GithubRefusalCode.VaultLocked
             ? "vaultLocked"
@@ -197,8 +196,8 @@ export function githubFeedGateway(options: {
       const epoch = cacheEpoch
       const seq = bumpCommentsSeq(key)
       try {
-        const client = await options.connected()
-        const result = await client.github.comments({ repository, number })
+        const { issues } = await options.connected()
+        const result = await issues.listGithubComments({ repository, number })
         const snapshot: GithubCommentsSnapshot = {
           comments: result.comments,
           truncated: result.truncated,
@@ -218,11 +217,8 @@ export function githubFeedGateway(options: {
       const key = commentsCacheKey(repository, number)
       const epoch = cacheEpoch
       try {
-        const client = await options.connected()
-        if (!client.github.addComment) {
-          return { ok: false, sentence: "Commenting isn’t available on this gateway." }
-        }
-        const result = await client.github.addComment({ repository, number, body })
+        const { issues } = await options.connected()
+        const result = await issues.addGithubComment({ repository, number, body })
         if (epoch === cacheEpoch) {
           bumpCommentsSeq(key)
           const cached = commentsCache.get(key)
@@ -252,11 +248,8 @@ export function githubFeedGateway(options: {
       const key = commentsCacheKey(repository, number)
       const epoch = cacheEpoch
       try {
-        const client = await options.connected()
-        if (!client.github.reactComment) {
-          return { ok: false, sentence: "Reactions aren’t available on this gateway." }
-        }
-        const result = await client.github.reactComment({
+        const { issues } = await options.connected()
+        const result = await issues.addGithubReaction({
           repository,
           commentId,
           content,
@@ -295,11 +288,8 @@ export function githubFeedGateway(options: {
       const key = commentsCacheKey(repository, number)
       const epoch = cacheEpoch
       try {
-        const client = await options.connected()
-        if (!client.github.unreactComment) {
-          return { ok: false, sentence: "Reactions aren’t available on this gateway." }
-        }
-        const result = await client.github.unreactComment({
+        const { issues } = await options.connected()
+        const result = await issues.removeGithubReaction({
           repository,
           commentId,
           reactionId,

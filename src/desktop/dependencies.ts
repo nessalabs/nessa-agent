@@ -6,11 +6,7 @@ import {
   notSavedNote,
   type DocClient,
 } from "./live-docs"
-import {
-  gatewayAccountKey,
-  pageShown,
-  type CloudAccountKeyClient,
-} from "./cloud/adapters/gateway/account-key"
+import { gatewayAccountKey, pageShown } from "./cloud/adapters/gateway/account-key"
 import { copiesWhenUsed } from "./cloud/adapters/gateway/copies-when-used"
 import { gatewayUsage } from "./cloud/adapters/gateway/usage"
 import {
@@ -30,7 +26,6 @@ import { awsSetupGateway } from "./devices/adapters/aws-setup-gateway"
 import { NessaClient } from "@nessa/client/internal"
 import {
   gatewaySignIn,
-  type SignInAccounts,
   type TerminalSignIn,
 } from "../provider-authentication/adapters/gateway-sign-in"
 import type { Stage } from "@nessa/client/internal"
@@ -59,21 +54,12 @@ import {
   replyStyleGateway,
   type ReplyStyleGateway,
 } from "./settings/adapters/reply-style-gateway"
-import {
-  teamsGateway,
-  type TeamsClient,
-  type TeamsGateway,
-} from "./settings/adapters/teams-gateway"
+import { teamsGateway, type TeamsGateway } from "./settings/adapters/teams-gateway"
 import {
   enterpriseGateway,
-  type EnterpriseClient,
   type EnterpriseGateway,
 } from "./settings/enterprise/adapters/enterprise-gateway"
-import {
-  usageGateway,
-  type UsageClient,
-  type UsageGateway,
-} from "./settings/adapters/usage-gateway"
+import { usageGateway, type UsageGateway } from "./settings/adapters/usage-gateway"
 import {
   lastingGatewayId,
   reachedGateways,
@@ -88,6 +74,8 @@ import {
   linkedGateway,
   linkedOrganization,
   offerKeeper,
+  macClient,
+  organizationClient,
   type OrganizationClient,
   type OrgLink,
   type OrgLinkPorts,
@@ -117,15 +105,7 @@ import { gatewayVault, type VaultSource } from "../vault"
 import type {
   ClientFiles,
   ClientGroups,
-  Agent37Api,
-  ComputeApi,
-  CloudApi,
-  CopiesApi,
-  LibraryApi,
   RemoteApi,
-  VaultApi,
-  BoatApi,
-  ReplyStyleApi,
   AppsApi,
 } from "@nessa/client/internal"
 /**
@@ -159,12 +139,7 @@ import {
   learnAgentsFrom,
   type ReadinessRefreshClient,
 } from "../onboarding/adapters/agents"
-import type {
-  AgentsApi,
-  ArtifactChanged,
-  McpAppsApi,
-  OrgApi,
-} from "@nessa/client/internal"
+import type { AgentsApi, ArtifactChanged, McpAppsApi } from "@nessa/client/internal"
 import {
   bindWaitingReviewNotices,
   browserReviewNotifier,
@@ -187,7 +162,6 @@ import {
   voiceKeyGateway,
   watchedVoiceKey,
   type VoiceGateway,
-  type VoiceClient,
   type WatchedVoiceKey,
 } from "./voice"
 import {
@@ -204,7 +178,6 @@ import {
   terminalResumeGateway,
   type DecisionSettingsGateway,
   type TerminalResumeGateway,
-  type GithubClient,
   type GithubGateway,
   type LinkedDevicesClient,
   type LinkedDevicesGateway,
@@ -213,13 +186,10 @@ import {
   type LaunchSourcesClient,
   type AgentRuntimesGateway,
   type LaunchSourcesGateway,
-  type NativeHooksClient,
   type NativeHooksGateway,
-  type NessaCloudClient,
   type NessaCloudGateway,
   type NessaCloudWebhooksClient,
   type NessaCloudWebhooksGateway,
-  type PermissionRulesClient,
   type PermissionRulesGateway,
 } from "./settings"
 import {
@@ -516,7 +486,8 @@ export function createDesktopDependencies(
       readinessClient = client
     })
   const terminalSignIn =
-    options.terminalSignIn && gatewaySignIn(() => readinessClient, options.terminalSignIn)
+    options.terminalSignIn &&
+    gatewaySignIn(() => readinessClient?.calls, options.terminalSignIn)
   const localChannels = source
     ? channelGateway({
         connected: () => source.connected(),
@@ -555,7 +526,7 @@ export function createDesktopDependencies(
           cloudBoxes: {
             ensure: async (cloud) => {
               const client = await source.connected()
-              const found = await client.cloud.boxes.ensure(cloud)
+              const found = await client.calls.machines.ensureBox({ cloud })
               return {
                 boxId: found.cloudBox.boxId,
                 name: found.cloudBox.name,
@@ -566,21 +537,21 @@ export function createDesktopDependencies(
             },
             wake: async (boxId) => {
               const client = await source.connected()
-              const woken = await client.cloud.boxes.wake(boxId)
+              const woken = await client.calls.machines.wakeBox({ boxId })
               return { url: woken.url }
             },
             state: async (boxId) => {
               const client = await source.connected()
-              const boxes = await client.cloud.boxes.list()
+              const { boxes } = await client.calls.machines.listBoxes()
               return boxes.find((each) => each.boxId === boxId)?.state
             },
             sleep: async (boxId) => {
               const client = await source.connected()
-              await client.cloud.boxes.sleep(boxId)
+              await client.calls.machines.sleepBox({ boxId })
             },
             delete: async (boxId) => {
               const client = await source.connected()
-              await client.cloud.boxes.delete(boxId)
+              await client.calls.machines.deleteBox({ boxId })
             },
           },
         })
@@ -616,7 +587,7 @@ export function createDesktopDependencies(
           succeeded: (alias, action) => toasts.resolve(failureKey(alias, action)),
         })
       : undefined
-  const orgLink: OrgLink | undefined =
+  const orgLink =
     source && gatewayRegistry
       ? windowOrgLink(source, gatewayRegistry, now, newId)
       : undefined
@@ -652,6 +623,8 @@ export function createDesktopDependencies(
     if (gatewayId !== LOCAL_GATEWAY_ID && remoteClient) return remoteClient(gatewayId)
     throw new Error("This gateway is not connected.")
   }
+  const callsAt = async (gatewayId: string) =>
+    ((await clientOf(gatewayId)) as WindowGatewayClient).calls
   const workspace =
     options.workspace ??
     (gatewayRegistry
@@ -776,7 +749,7 @@ export function createDesktopDependencies(
       )
     : samples?.liveDocs
   const installedApps = source
-    ? installedAppsGateway(() => source.connected())
+    ? installedAppsGateway(callsOf(source))
     : samples?.installedApps
   const gatewayInsights = decisionInsightsGateway({
     connected: async (gatewayId) => asDecisionInsightsClient(await clientOf(gatewayId)),
@@ -801,16 +774,17 @@ export function createDesktopDependencies(
     gatewayId: () => string,
   ): WorkspaceSettingsGateways => {
     const open = options.openInBrowser ?? openInBrowser(false)
+    const calls = callsOf({ connected })
     return {
       mcpServers: mcpServersGateway({ connected, after }),
-      agentRuntimes: agentRuntimesGateway({ connected }),
+      agentRuntimes: agentRuntimesGateway({ connected: calls }),
       decisionSettings: decisionSettingsGateway(gatewayInsights.helperOn(gatewayId)),
-      boat: boatGateway(connected, open),
-      nessaCloud: nessaCloudGateway(connected, open),
+      boat: boatGateway(calls, open),
+      nessaCloud: nessaCloudGateway(calls, open),
       cloud: {
-        usage: gatewayUsage({ connected, changes: [windowReturns(window)] }),
+        usage: gatewayUsage({ connected: calls, changes: [windowReturns(window)] }),
         accountKey: gatewayAccountKey({
-          connected,
+          connected: calls,
           returns: [windowReturns(window), pageShown(document)],
           visible: () => document.visibilityState === "visible",
           after,
@@ -818,9 +792,8 @@ export function createDesktopDependencies(
         copies: copiesWhenUsed(async () => {
           const { gatewayCopies } = await import("./cloud/adapters/gateway/copies")
           return gatewayCopies({
-            connected,
-            clientOf: async (gatewayId) =>
-              (await clientOf(gatewayId)) as WindowGatewayClient,
+            connected: calls,
+            clientOf: callsAt,
             changes: [windowReturns(window)],
             after,
           })
@@ -828,13 +801,13 @@ export function createDesktopDependencies(
         vaultHere: () => gatewayId() === LOCAL_GATEWAY_ID,
       },
       nessaCloudWebhooks: nessaCloudWebhooksGateway(connected),
-      replyStyle: replyStyleGateway(connected),
-      teams: teamsGateway({ connected, newId }),
-      usage: usageGateway({ connected, newId }),
-      enterprise: enterpriseGateway({ connected }),
-      agent37: agent37Gateway(connected),
-      rentedMachines: rentedMachinesGateway(connected),
-      github: githubGateway({ connected }),
+      replyStyle: replyStyleGateway(calls),
+      teams: teamsGateway({ connected: calls, newId }),
+      usage: usageGateway({ connected: calls, newId }),
+      enterprise: enterpriseGateway({ connected: calls }),
+      agent37: agent37Gateway(calls),
+      rentedMachines: rentedMachinesGateway(calls),
+      github: githubGateway({ connected: calls }),
     }
   }
   const settingsGatewaysById = new Map<string, WorkspaceSettingsGateways>()
@@ -882,22 +855,20 @@ export function createDesktopDependencies(
     providerLoginAvailable: terminalSignIn?.available,
     linkedDevices,
     devices,
-    nativeHooks: source
-      ? nativeHooksGateway({ connected: () => source.connected() })
-      : undefined,
+    nativeHooks: source ? nativeHooksGateway({ connected: callsOf(source) }) : undefined,
     cookieHelpers: options.cookieHelpers,
     launchSources:
       source && options.mockAgents !== false
         ? launchSourcesGateway({ connected: () => source.connected() })
         : undefined,
     terminalResume: source
-      ? terminalResumeGateway({ connected: () => source.connected() })
+      ? terminalResumeGateway({ connected: callsOf(source) })
       : undefined,
     permissionGrants: options.permissionGrants,
     permissionRules: source
-      ? permissionRulesGateway({ connected: () => source.connected() })
+      ? permissionRulesGateway({ connected: callsOf(source), newId })
       : undefined,
-    vault: options.vault ?? (source ? gatewayVault(() => source.connected()) : undefined),
+    vault: options.vault ?? (source ? gatewayVault(callsOf(source)) : undefined),
     cloudPlaces:
       source && gatewayRegistry
         ? cloudPlaces({
@@ -927,14 +898,10 @@ export function createDesktopDependencies(
       : undefined,
     orgLink,
     reached,
-    outsideKeys: source ? outsideKeysGateway(() => source.connected()) : undefined,
-    githubFeed: source
-      ? githubFeedGateway({ connected: () => source.connected() })
-      : undefined,
-    voice: source ? voiceGateway(() => source.connected()) : undefined,
-    voiceKey: source
-      ? watchedVoiceKey(voiceKeyGateway(() => source.connected()))
-      : undefined,
+    outsideKeys: source ? outsideKeysGateway(callsOf(source)) : undefined,
+    githubFeed: source ? githubFeedGateway({ connected: callsOf(source) }) : undefined,
+    voice: source ? voiceGateway(callsOf(source)) : undefined,
+    voiceKey: source ? watchedVoiceKey(voiceKeyGateway(callsOf(source))) : undefined,
     // Shared on the gateway's own client; the sample shares in memory, and a
     // window with neither offers no Share.
     sharing: source
@@ -1014,8 +981,7 @@ export function createDesktopDependencies(
                   )
                   .map((gateway) => gateway.gatewayId),
               ],
-              clientOf: async (gatewayId) =>
-                (await clientOf(gatewayId)) as WindowGatewayClient,
+              clientOf: callsAt,
               newest: artifacts.newest,
               changes: [windowReturns(window)],
               after,
@@ -1060,6 +1026,8 @@ const noSettingsGateways: Record<keyof WorkspaceSettingsGateways, undefined> = {
   github: undefined,
 }
 
+type SignedInPorts = OrgLinkPorts<OrganizationClient & { readonly source: NessaClient }>
+
 /**
  * The Mac's link to an organization: the Mac is the window's own gateway,
  * and each organization is a remote gateway the window signed in to.
@@ -1069,9 +1037,9 @@ function windowOrgLink(
   registry: DesktopGatewayRegistry,
   now: () => number,
   newId: () => string,
-): OrgLink {
-  const ports: OrgLinkPorts = {
-    mac: () => source.connected(),
+): OrgLink & { readonly ports: SignedInPorts } {
+  const ports: SignedInPorts = {
+    mac: async () => macClient(await source.connected()),
     organizations: () =>
       registry
         .organizations()
@@ -1086,7 +1054,9 @@ function windowOrgLink(
             !["connected", "auth-refused", "refused"].includes(each.status),
         ),
     organization: async (gatewayId) =>
-      (await registry.remoteClient(gatewayId)) as OrganizationClient,
+      organizationClient(
+        (await registry.remoteClient(gatewayId)) as unknown as NessaClient,
+      ),
     onOrganizations: (listener) => registry.subscribe(() => listener()),
     macName: async () =>
       (await (await source.connected()).calls.machines.getOverview()).hub?.hostname ?? "",
@@ -1107,7 +1077,7 @@ const callsOf =
  */
 function windowReached(
   source: GatewaySource<WindowGatewayClient>,
-  ports: OrgLinkPorts,
+  ports: SignedInPorts,
   bridged: BridgedConnect,
   parts: {
     now: () => number
@@ -1124,7 +1094,7 @@ function windowReached(
         return {
           gatewayId: found.gatewayId,
           organizationId: found.organizationId,
-          client: found.organization as unknown as NessaClient,
+          client: found.organization.source,
         }
       },
       mac: async () => (await source.connected()) as unknown as NessaClient,
@@ -1150,38 +1120,18 @@ type WindowGatewayClient = {
   readonly productSession?: { readonly gatewayId: string; readonly buildVersion?: string }
 } & GatewayClient &
   PairingNews &
-  VoiceClient &
-  GithubClient &
   DocClient & {
-    readonly vault: VaultApi
-    readonly copies: CopiesApi
-    readonly library: LibraryApi
-    readonly boat: BoatApi
-    readonly agent37: Agent37Api
-    readonly compute: ComputeApi
-    readonly cloud: CloudApi
     readonly remote: RemoteApi
-    readonly replyStyle: ReplyStyleApi
     readonly apps: AppsApi
   } & McpServersClient &
-  NessaCloudClient &
-  CloudAccountKeyClient &
   NessaCloudWebhooksClient &
   LinkedDevicesClient &
-  NativeHooksClient &
   LaunchSourcesClient &
-  PermissionRulesClient &
   SharingClient &
   DecisionsClient &
   WindowPublishClient &
   WindowCommandClient &
-  TerminalClient &
-  TeamsClient &
-  UsageClient &
-  EnterpriseClient &
-  SignInAccounts & {
-    readonly org: OrgApi
-  } & {
+  TerminalClient & {
     readonly agents: AgentsApi
     readonly mcpApps: McpAppsApi
     readonly files: ClientFiles

@@ -3,6 +3,7 @@ export type { ConnectedClient } from "./entrances/connected-client.js"
 export { FileMismatch } from "./application/client-files.js"
 export type {
   AppResourceParams,
+  ChatFiles,
   ClientFiles,
   FileOptions,
   FileUpload,
@@ -23,7 +24,7 @@ export {
   type PageReference,
   type PageTheme,
 } from "./protocol/page-messages.js"
-export { refusalCode } from "./application/refusal-code.js"
+export { refusalAmong, refusalCode, refusalDetails } from "./application/refusal-code.js"
 export {
   AgentRuntimeCommandErrorCode,
   AgentRuntimeInvalidReason,
@@ -653,6 +654,7 @@ export type {
   ReplyStyles,
 } from "./generated/product.js"
 export {
+  Agent37ErrorCode,
   BoatErrorCode,
   type BoatStatus,
   type BoatSignInState,
@@ -760,7 +762,7 @@ export { type HeldFileFailureCode } from "./application/held-file-read.js"
 export { mcpAppDeadlines } from "./presentation/mcp-apps-api.js"
 export { carriesMcpServersGrant } from "./presentation/mcp-servers-api.js"
 export { GithubRefusalCode } from "./application/github-error.js"
-export { ComputeRefusalCode } from "./application/compute-error.js"
+export { ComputeRefusalCode, computeReason } from "./application/compute-error.js"
 export { VoiceRefusalCode } from "./application/voice-error.js"
 export { PairingRefusalCode } from "./application/pairing-error.js"
 export { type McpServersRefusal } from "./application/mcp-servers-error.js"

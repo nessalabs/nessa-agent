@@ -18,9 +18,6 @@
 //! (`device_pairing`'s `openProduct`): only the credential verifier differs,
 //! through `socket::SessionProof`.
 //!
-//! `mcp_servers` translates `mcpServers.list`, `.save`, `.remove` and
-//! `.inspect` into `mcp_servers::application::McpServerSettings` (#391).
-//!
 //! `turn_timing` notes, on this machine only, how long a send waited for the
 //! first reply text. `nessa doctor` reads that file; nothing is sent.
 //!
@@ -34,7 +31,6 @@ pub(crate) mod agents_describe;
 pub mod agents_listing;
 mod app_artifacts;
 mod app_conversations;
-mod app_records;
 mod app_references;
 mod app_session;
 mod app_tabs;
@@ -89,8 +85,6 @@ mod cloud_account;
 mod cloud_boxes;
 mod conversation;
 mod directory;
-mod github;
-mod github_feed;
 #[cfg(test)]
 #[path = "../../tests/product/groups.rs"]
 mod groups;
@@ -122,7 +116,6 @@ pub use team_profiles::RegistryPresence;
 mod guest;
 mod guest_bridge_route;
 mod mcp_apps;
-pub mod mcp_servers;
 mod native;
 mod nessa_cloud;
 mod nessa_cloud_hooks;
@@ -136,7 +129,6 @@ mod shares;
 mod terminal;
 mod voice;
 
-pub use github::GithubRoutes;
 pub use native::{DeviceCredentials, NativeSessions};
 
 mod agent_accounts;

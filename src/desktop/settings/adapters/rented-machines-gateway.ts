@@ -1,7 +1,9 @@
 import {
-  NessaComputeError,
+  ComputeRefusalCode,
+  computeReason,
+  refusalAmong,
+  type ClientGroups,
   type ComputeAccounts,
-  type ComputeApi,
   type ComputeCloud,
   type ComputeConnectParams,
   type ComputeDisconnectParams,
@@ -22,26 +24,30 @@ export interface RentedMachinesGateway {
   stop(params: ComputeGroupParams): Promise<Told<unknown>>
 }
 
+const refusalOf = refusalAmong(ComputeRefusalCode)
+
 function refusedBy(cause: unknown): Refused {
-  if (!(cause instanceof NessaComputeError) || cause.refusal === undefined) return {}
-  return { refusal: cause.refusal, reason: cause.reason }
+  const refusal = refusalOf(cause)
+  return refusal === undefined ? {} : { refusal, reason: computeReason(cause) }
 }
 
 export function rentedMachinesGateway(
-  connected: () => Promise<{ readonly compute: ComputeApi }>,
+  connected: () => Promise<Pick<ClientGroups, "machines">>,
 ): RentedMachinesGateway {
-  const ask = async <T>(call: (compute: ComputeApi) => Promise<T>): Promise<Told<T>> => {
+  const ask = async <T>(
+    call: (machines: ClientGroups["machines"]) => Promise<T>,
+  ): Promise<Told<T>> => {
     try {
-      return { ok: true, value: await call((await connected()).compute) }
+      return { ok: true, value: await call((await connected()).machines) }
     } catch (cause) {
       return { ok: false, refused: refusedBy(cause) }
     }
   }
   return {
-    accounts: () => ask((compute) => compute.accounts()),
-    connect: (params) => ask((compute) => compute.connect(params)),
-    disconnect: (params) => ask((compute) => compute.disconnect(params)),
-    groups: (cloud) => ask((compute) => compute.groups({ cloud })),
-    stop: (params) => ask((compute) => compute.stop(params)),
+    accounts: () => ask((machines) => machines.listComputeAccounts()),
+    connect: (params) => ask((machines) => machines.connectComputeAccount(params)),
+    disconnect: (params) => ask((machines) => machines.disconnectComputeAccount(params)),
+    groups: (cloud) => ask((machines) => machines.listComputeGroups({ cloud })),
+    stop: (params) => ask((machines) => machines.stopComputeGroup(params)),
   }
 }

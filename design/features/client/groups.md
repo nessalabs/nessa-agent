@@ -61,8 +61,8 @@ Sources:
 - The upload route does not say whether anything was stored, so a refused upload
   says `applied: "unknown"` until it does. The one refusal that leaves the ticket
   unspent is `temporarily_unavailable`.
-- A plugin's page keeps its own `attachments`, which sends a file in pieces
-  because it has no network.
+- A plugin's page has `upload` and `read` of the same `files`. It sends a file in
+  pieces over its session, because it has no network.
 
 ## Observations and assumptions
 
@@ -121,7 +121,8 @@ Sources:
   it is rebuilt in the same step.
 - [x] `files` (piece D) What travels as bytes, at `client.files`.
 - [ ] `screens` (piece D) Our own screens move, and the class goes. Moved:
-  shares, devices, and sending and reading back the files of a chat.
+  shares, devices, installed apps, settings (webhooks go with their folder's rewrite),
+  and sending and reading back the files of a chat.
 
 ## Verification
 
