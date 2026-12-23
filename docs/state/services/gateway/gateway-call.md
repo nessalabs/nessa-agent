@@ -3,6 +3,7 @@ id: gateway-call
 title: Carry one request through the gateway
 kind: statechart
 status: implemented
+sourceRevision: 5ab001846a87dfdfdee06dcc124a0927dee51f59
 parent: gateway
 summary: One request takes a place in its lane, is allowed by Cedar, reaches one
   handler and is answered once. An answer that says nothing happened is always
@@ -38,6 +39,25 @@ model:
     Disconnect: The person's connection goes.
     SignInEnds: The person's credential or membership ends.
 diagramLinks: {}
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-23T11:44:50.261Z
+  config: tla/services/gateway/GatewayCall.cfg
+  modelDigest: b3f516d44d200191bc8dc5358ad77e43e80e4b20372335d7d132dceacd46285c
+  states: 1204
+  held:
+    - TypeOK
+    - NoMeansNothingHappened
+    - ReadsAreNeverUnknown
+    - OneEnd
+    - RecordIsTheAnswer
+    - RunningWorkHoldsItsPlace
+    - PlacesComeBack
+    - LaneIsBounded
+    - AppWorkStops
+    - EntersOnlyWhenAllowed
+  broke: []
+  unchecked: []
 ---
 # Carry one request through the gateway
 
