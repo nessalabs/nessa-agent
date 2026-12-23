@@ -112,6 +112,20 @@ test("[BORDER-002] a build, optional or platform dependency counts like any othe
     only(crateLayerFailures(workspace({ turns: [dep] }), tableWith()), /on store/)
 })
 
+test("[BORDER-002] an optional dependency that only test features turn on is a test's", () => {
+  const optional = { name: "store", kind: null, optional: true }
+  const packages = (features) =>
+    workspace({ program: [optional] }).map((pkg) =>
+      pkg.name === "program" ? { ...pkg, features } : pkg,
+    )
+  const lent = { "test-support": ["dep:store"] }
+  assert.deepEqual(crateLayerFailures(packages(lent), tableWith()), [])
+  only(
+    crateLayerFailures(packages({ ...lent, fast: ["dep:store"] }), tableWith()),
+    /on store/,
+  )
+})
+
 test("[BORDER-006] a use case names no I/O tool unless its crate is a whole context", () => {
   const needs = workspace({ turns: ["files"] })
   only(crateLayerFailures(needs, tableWith()), /use cases never name I\/O tools/)

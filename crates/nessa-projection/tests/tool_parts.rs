@@ -15,13 +15,13 @@ use super::tests::{committed_tool_view, completed_snapshot, event, projection};
 use crate::projection::{bound_view, bound_view_within, Projection, MAX_VIEW_TOOLS};
 #[allow(unused_imports)]
 use crate::{IntoView, ViewOf};
-use nessa_protocol::conversation::view::{ConversationView, MAX_TOOL_STEPS};
-use nessa_sdk::application::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
-use nessa_sdk::application::agent_execution::sessions::SessionSnapshot;
-use nessa_sdk::domain::agent_execution::executions::{ExecutionId, MessageChunk, MessageId};
-use nessa_sdk::domain::agent_execution::tools::{
+use nessa_agent_domain::agent_execution::executions::{ExecutionId, MessageChunk, MessageId};
+use nessa_agent_domain::agent_execution::tools::{
     ToolCallId, ToolCallUpdate, ToolContent, ToolKind, ToolStatus,
 };
+use nessa_agent_engine::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
+use nessa_agent_engine::agent_execution::sessions::SessionSnapshot;
+use nessa_protocol::conversation::view::{ConversationView, MAX_TOOL_STEPS};
 use serde_json::Value;
 
 const CODEX: &str = include_str!(concat!(

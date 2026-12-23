@@ -3,11 +3,11 @@
 //! numbers the published protocol schema states. Each is valid on its own;
 //! these check that together they describe the same gateway.
 use crate::domain::{Attachment, MediaType};
-use nessa_images::Encoding;
-use nessa_sdk::domain::{
+use nessa_agent_domain::{
     agent_execution::prompts::{ImageReference, LinkedFile, UserMessage},
     common::value_objects::ImageMediaType,
 };
+use nessa_images::Encoding;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -38,7 +38,7 @@ fn every_encoding_the_normalizer_can_answer_is_one_a_message_may_name() {
         // And the whole way round: a stored file of that type is an image
         // reference a message can carry.
         let stored = Attachment::new(
-            nessa_sdk::domain::common::value_objects::Sha256Digest::from_bytes([3; 32]),
+            nessa_agent_domain::common::value_objects::Sha256Digest::from_bytes([3; 32]),
             media_type,
             1024,
         )
@@ -135,7 +135,7 @@ fn the_protocol_schema_states_the_same_numbers_the_sdk_enforces() {
     assert_eq!(
         LinkedFile::new(multibyte),
         Err(
-            nessa_sdk::domain::agent_execution::ExecutionError::ValueTooLong {
+            nessa_agent_domain::agent_execution::ExecutionError::ValueTooLong {
                 field: "linked file path",
                 max_bytes: LinkedFile::MAX_PATH_BYTES,
             }
