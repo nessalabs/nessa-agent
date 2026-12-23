@@ -208,23 +208,26 @@ retires the page and its model, or cuts them down to what is left.
 ## Requirements
 
 - **FOLLOW-001** [model]: Across lost connections, slow callers, forgotten changes, replaced stores and lost access, a caller gets every change once and in order from the last one it took, or one fresh start when that place no longer counts; no more waits than there is room for, and once things calm down it holds the newest change or was refused.
-  Model rules: gateway-follow#NoGapAndNoRepeat, gateway-follow#NothingLost, gateway-follow#OneStartPerLoss, gateway-follow#Bounded, gateway-follow#NeverStuck, gateway-follow#Arrives
+  Model rules: gateway-follow#NoGapAndNoRepeat, gateway-follow#NothingLost, gateway-follow#OneStartPerLoss, gateway-follow#Bounded, gateway-follow#NeverStuck
   Tier: pr
 - **FOLLOW-002** [model]: Nothing is read for a caller after its access was taken away, only a refusal is thrown, and it is thrown after the caller took what came before it.
   Model rules: gateway-follow#NothingReadAfterRevoke, gateway-follow#OnlyARefusalIsThrown, gateway-follow#ThrowsLast
   Tier: pr
 - **FOLLOW-003** [model]: A fresh start sent in parts while its rows change, also across a cut, is complete only when it adds up to what is stored at one moment, and a caller that has shown a whole start never shows part of a later one.
-  Model rules: gateway-follow-start#AStartIsOneMoment, gateway-follow-start#ShowsHalfOnlyAtFirst, gateway-follow-start#NothingMadeUp, gateway-follow-start#NeverStuck, gateway-follow-start#Arrives
+  Model rules: gateway-follow-start#AStartIsOneMoment, gateway-follow-start#ShowsHalfOnlyAtFirst, gateway-follow-start#NothingMadeUp, gateway-follow-start#NeverStuck
   Tier: pr
 - **FOLLOW-004** [model]: Follows on one connection, also of one thing, stay apart: each caller takes only its own changes, a stop frees its place before the next open needs it, and the gateway follows nothing for an open that was given up.
   Model rules: gateway-follow-places#ServesWhatIsFollowed, gateway-follow-places#AlwaysAPlace, gateway-follow-places#OnlyMyChanges
   Tier: pr
 - **FOLLOW-005** [model]: The gateway misses no change between watching and reading, lets a follow go when a change could not be written, drops what it read when access ended meanwhile, and notices ended access on a quiet follow.
-  Model rules: gateway-follow-batch#NothingMissed, gateway-follow-batch#NothingReadAfterRevoke, gateway-follow-batch#NeverStuck, gateway-follow-batch#Arrives
+  Model rules: gateway-follow-batch#NothingMissed, gateway-follow-batch#NothingReadAfterRevoke, gateway-follow-batch#NeverStuck
   Tier: pr
 - **FOLLOW-006** [model]: A fact that has no place, such as a running chat, is told whole on every open and in every fresh start, so a change made while the caller was away is not missed.
-  Model rules: gateway-follow-live#NeverAhead, gateway-follow-live#NeverStuck, gateway-follow-live#Arrives
+  Model rules: gateway-follow-live#NeverAhead, gateway-follow-live#NeverStuck
   Tier: pr
+
+The checker also holds each model's `Arrives`, which rules out going round without end. It
+is not cited above, because the checker cannot show a broken version of such a rule.
 
 The rules below get their numbers with the code that proves them.
 
