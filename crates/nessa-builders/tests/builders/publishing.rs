@@ -1,5 +1,6 @@
-use nessa_builders::domain::BuildersProblem;
+use nessa_builders::domain::{digest_of, BuildersProblem};
 use nessa_builders::infrastructure::stand_in::Fault;
+use nessa_cloud_contract::Mode;
 
 use super::support::{caller, two_builders, Nessa, TwoBuilders, BOTH};
 
@@ -14,7 +15,7 @@ async fn maya_takes_it_in(both: &TwoBuilders) -> String {
     let taken = both
         .maya
         .builders
-        .take_in(&caller(), "take", &both.page, None)
+        .take_in(&caller(), "take", &both.page, Mode::Public, None)
         .await
         .unwrap();
     taken.filed.artifact
@@ -77,7 +78,7 @@ async fn spec_pagebuild_007_publishes_after_taking_it_in() {
 
         both.dana
             .builders
-            .take_in(&caller(), "take", &both.page, Some(2))
+            .take_in(&caller(), "take", &both.page, Mode::Public, Some(2))
             .await
             .unwrap();
         let standing = both
@@ -191,11 +192,11 @@ async fn spec_pagebuild_008_a_lost_answer_is_not_behind() {
         both.service
             .switch(&both.page, "user_dana", read.revision, &release)
             .unwrap();
-        let made = both.service.releases_made(&both.page);
 
-        let again = both.dana.publish(&both.page, "app", 2).await.unwrap();
-        assert_eq!(again, release);
-        assert_eq!(both.service.releases_made(&both.page), made);
+        let now = both.dana.read(&both.page).await;
+        let gate = &both.dana.builders;
+        gate.may_go_live(&caller(), &now, "app", 2).await.unwrap();
+        both.dana.switch(&now, &release).await.unwrap();
     }
 }
 
@@ -212,7 +213,7 @@ async fn spec_pagebuild_008_the_record_survives_a_restart() {
             .iter()
             .find(|record| record.release == both.first)
             .unwrap();
-        assert_eq!(first.source.as_ref().unwrap().version, 1);
+        assert_eq!(first.digest, digest_of(b"first"));
         assert_eq!(kept.len(), 2);
 
         dana.builders.forget_page(&both.page).await.unwrap();

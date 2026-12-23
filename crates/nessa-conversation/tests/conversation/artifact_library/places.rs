@@ -436,11 +436,18 @@ async fn spec_folder_006_the_policy_is_asked_wherever_something_is_made() {
     let folder = library.folder(OWNER, "Mine", Place::Top).await;
     let project = library.project(persons(OWNER), "Trips", None).await;
     let plan = library.make(OWNER, "Plan.md", Place::Top).await.unwrap().id;
-    let places = [Place::Top, top_of(&project), Place::Folder(folder)];
+    let shared = library.project(teams(), "Shared", None).await;
+    let places = [
+        (persons(OWNER), Place::Top),
+        (persons(OWNER), top_of(&project)),
+        (persons(OWNER), Place::Folder(folder)),
+        (teams(), top_of(&shared)),
+    ];
     for denial in [AccessDenial::NotPermitted, AccessDenial::Unavailable] {
-        *library.shared.no_library.lock().unwrap() = Some(denial.clone());
         let unsure = denial == AccessDenial::Unavailable;
-        for (at, place) in places.iter().enumerate() {
+        for (at, (owner, place)) in places.iter().enumerate() {
+            *library.shared.no_library.lock().unwrap() =
+                Some((denial.clone(), vec![owner.clone()]));
             let made = library.make(OWNER, "New.md", place.clone()).await;
             let change = LibraryChange::NewFolder {
                 name: called("New"),

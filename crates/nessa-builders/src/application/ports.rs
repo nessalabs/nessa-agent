@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use async_trait::async_trait;
 use nessa_cloud_contract::{
     CloseDraftRequest, InviteRequest, KeyRef, LivePage, Member, MemberPage, MemberRoleRequest,
-    Page, PageToCopy, Release, ReleaseSummaryPage, RemoveMemberRequest, ReplacedContent,
+    Mode, Page, PageToCopy, Release, ReleaseSummaryPage, RemoveMemberRequest, ReplacedContent,
     RestoreSaveRequest, SavePage, SetDraftRequest,
 };
 
@@ -118,6 +118,12 @@ pub enum Added {
     Stale { newest: u32 },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Filing<'a> {
+    New,
+    Page(&'a str),
+}
+
 #[async_trait]
 pub trait Shelf: Send + Sync {
     async fn artifact_of(
@@ -126,14 +132,20 @@ pub trait Shelf: Send + Sync {
         page: &str,
     ) -> Result<Option<String>, BuildersProblem>;
 
+    async fn may_open_up(&self, caller: &Caller, page: &str) -> Result<(), BuildersProblem>;
+
     async fn versions(
         &self,
         caller: &Caller,
         artifact: &str,
     ) -> Result<Vec<VersionHere>, BuildersProblem>;
 
-    async fn filed(&self, caller: &Caller, request: &str)
-        -> Result<Option<Filed>, BuildersProblem>;
+    async fn filed(
+        &self,
+        caller: &Caller,
+        request: &str,
+        filing: Filing<'_>,
+    ) -> Result<Option<Filed>, BuildersProblem>;
 
     async fn make(
         &self,
@@ -148,8 +160,18 @@ pub trait Shelf: Send + Sync {
         caller: &Caller,
         request: &str,
         page: &str,
+        access: Mode,
         file: NewFile,
     ) -> Result<Made, BuildersProblem>;
+
+    async fn seen(
+        &self,
+        caller: &Caller,
+        request: &str,
+        page: &str,
+        artifact: &str,
+        access: Mode,
+    ) -> Result<(), BuildersProblem>;
 
     async fn add(
         &self,
@@ -162,18 +184,10 @@ pub trait Shelf: Send + Sync {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Source {
-    pub artifact: String,
-    pub version: u32,
-    pub note: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReleaseRecord {
     pub release: String,
     pub digest: String,
     pub was_live: bool,
-    pub source: Option<Source>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -212,7 +226,7 @@ pub trait KeptRequests: Send + Sync {
     async fn begin(&self, key: &str, ask: &str, plan: &str)
         -> Result<KeptRequest, BuildersProblem>;
 
-    async fn finish(&self, key: &str, answer: &str) -> Result<(), BuildersProblem>;
+    async fn finish(&self, key: &str, answer: &str) -> Result<String, BuildersProblem>;
 
     async fn forget(&self, key: &str) -> Result<(), BuildersProblem>;
 }
@@ -273,6 +287,7 @@ pub trait ReleaseMaker: Send + Sync {
 pub enum Action {
     TakeIn {
         page: String,
+        access: Mode,
         over: Option<u32>,
     },
     Copy {

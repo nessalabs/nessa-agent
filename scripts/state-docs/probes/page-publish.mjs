@@ -141,4 +141,14 @@ export const probes = [
     expectedRules: ["OpenOnlyByChoice"],
     mutate: (spec) => spec.replace('  /\\ aims # {} => chooser = "first"\n', ""),
   },
+  {
+    document: "gateway-page-access",
+    name: "Take in somebody else's page as public because the cloud says so",
+    expectedRules: ["OpenOnlyByChoice"],
+    mutate: (spec) =>
+      spec.replace(
+        'IF shown = "public" /\\ mode = "public" THEN "public" ELSE "private"',
+        "mode",
+      ),
+  },
 ]

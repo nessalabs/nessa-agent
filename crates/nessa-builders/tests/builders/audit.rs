@@ -78,6 +78,7 @@ async fn what_changed_is_written_down() {
     });
     record.action = Action::TakeIn {
         page: "page_1".into(),
+        access: nessa_cloud_contract::Mode::Private,
         over: None,
     };
     audit.record(&record).await.unwrap();

@@ -1,10 +1,11 @@
-use super::carrier::{Carrier, Desk, Stay, ANSWER_WAIT};
+use super::carrier::{Carrier, Desk, Room, Stay, ANSWER_WAIT};
 use super::page_side::Kept;
 use crate::domain::{Rest, Then};
 use nessa_cloud_contract::LivePage;
-use nessa_docs::application::{LiveEvent, Outside};
+use nessa_docs::application::{HostedDoc, LiveEvent, Outside};
 use nessa_docs::domain::{ConnectionEnd, DocRefusal};
 use nessa_shared_docs_core::switch::Step;
+use nessa_sync::shared_log::application::CarryProblem;
 use nessa_timer::clock;
 
 fn after_doc(refusal: DocRefusal) -> Then {
@@ -19,7 +20,7 @@ fn after_doc(refusal: DocRefusal) -> Then {
 impl Carrier {
     pub(super) async fn sit(&self) -> Kept<Desk> {
         let owner = self.shared.owner.clone();
-        let have = self.room.as_ref().map(|room| room.mirror.state());
+        let have = self.room.as_ref().map(|room| room.carry.state());
         let joined = self
             .ports
             .docs
@@ -62,19 +63,23 @@ impl Carrier {
         }
     }
 
-    pub(super) async fn lacking(&self, desk: &mut Desk, have: &[u8]) -> Kept<Vec<u8>> {
-        let docs = &self.ports.docs;
-        let mut lacking = docs.lacking(&desk.live, have).await;
-        if lacking == Err(DocRefusal::Ended) {
+    pub(super) async fn read_doc<T>(
+        &mut self,
+        desk: &mut Desk,
+        mut read: impl FnMut(Option<&mut Room>, &HostedDoc) -> Result<T, CarryProblem>,
+    ) -> Kept<T> {
+        let docs = self.ports.docs.clone();
+        let mut answer = docs
+            .read_with(&desk.live, |doc| read(self.room.as_mut(), doc))
+            .await;
+        if matches!(answer, Err(DocRefusal::Ended)) {
             *desk = self.sit().await?;
-            lacking = docs.lacking(&desk.live, have).await;
+            answer = docs
+                .read_with(&desk.live, |doc| read(self.room.as_mut(), doc))
+                .await;
         }
-        lacking.map_err(after_doc)
-    }
-
-    pub(super) async fn text(&self) -> Kept<String> {
-        let text = self.ports.docs.text(&self.shared.doc).await;
-        text.map_err(after_doc)
+        let answer = answer.map_err(after_doc)?;
+        answer.map_err(|problem| self.start_anew(problem))
     }
 
     pub(super) async fn local(&mut self, stay: &mut Stay, event: Option<LiveEvent>) -> Kept<()> {
@@ -110,7 +115,7 @@ impl Carrier {
                     was_read = true;
                 }
                 Step::SetKey => page = self.side.set_key(&page).await?,
-                Step::Fill => page = self.replace_content(&page, &mut desk, 0).await?,
+                Step::Fill => page = self.fill(&page, &mut desk).await?,
                 Step::Open => return Ok((page, desk)),
             }
         }

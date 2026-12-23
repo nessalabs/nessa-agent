@@ -1,12 +1,15 @@
 use nessa_builders_core::{decide_take, Here, TakeAsk, TakeDecision};
-use nessa_cloud_contract::{Page, PageKind, PrivateIndex, PublicFile, Release, ReleaseContent};
+use nessa_cloud_contract::{
+    Mode, Page, PageKind, PrivateIndex, PublicFile, Release, ReleaseContent,
+};
 use serde::{Deserialize, Serialize};
 
 use super::kept::{Asked, Remembered};
 use super::service::{Done, PageBuilders};
 use super::standing::{has, of_page, waiting};
 use super::{
-    Action, Added, Caller, Filed, How, Locked, Made, Place, ReleaseRecord, TakenHow, TakenRecord,
+    Action, Added, Caller, Filed, Filing, How, Locked, Made, Place, ReleaseRecord, TakenHow,
+    TakenRecord,
 };
 use crate::domain::{digest_of, plain_file, start_file, BuildersProblem, NewFile, PagesProblem};
 
@@ -40,11 +43,19 @@ impl Step {
             Self::Already(_) => How::AlreadyIn,
         }
     }
+
+    fn artifact(&self) -> Option<&str> {
+        match self {
+            Self::Make => None,
+            Self::Add { artifact, .. } | Self::Already(Filed { artifact, .. }) => Some(artifact),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
 struct TakePlan {
     release: String,
+    access: Mode,
     step: Step,
 }
 
@@ -100,15 +111,17 @@ impl PageBuilders {
         caller: &Caller,
         request: &str,
         page_id: &str,
+        access: Mode,
         over: Option<u32>,
     ) -> Result<Taken, BuildersProblem> {
         let action = Action::TakeIn {
             page: page_id.to_owned(),
+            access,
             over,
         };
         let asked = Asked::new(caller, request, &action)?;
         self.audited(caller, request, action, async {
-            let taken = self.take(caller, &asked, page_id, over).await?;
+            let taken = self.take(caller, &asked, page_id, access, over).await?;
             Ok(done(taken))
         })
         .await
@@ -119,6 +132,7 @@ impl PageBuilders {
         caller: &Caller,
         asked: &Asked,
         page_id: &str,
+        access: Mode,
         over: Option<u32>,
     ) -> Result<Taken, BuildersProblem> {
         for _ in 0..MOST_TAKES {
@@ -129,8 +143,8 @@ impl PageBuilders {
                 }) => return Ok(taken),
                 Some(Remembered { plan, .. }) => (plan, None, true),
                 None => {
-                    self.is_new(caller, asked).await?;
-                    let (plan, file) = self.plan_take(caller, page_id, over).await?;
+                    self.is_new(caller, asked, Filing::Page(page_id)).await?;
+                    let (plan, file) = self.plan_take(caller, page_id, access, over).await?;
                     let kept = self.begin(asked, &plan).await?;
                     let file = (kept.release == plan.release).then_some(file);
                     (kept, file, false)
@@ -155,9 +169,13 @@ impl PageBuilders {
         &self,
         caller: &Caller,
         page_id: &str,
+        access: Mode,
         over: Option<u32>,
     ) -> Result<(TakePlan, NewFile), BuildersProblem> {
         let page = self.parts.pages.page(page_id).await.map_err(of_page)?;
+        if page.mode != access {
+            return Err(PagesProblem::Changed.into());
+        }
         let release = self
             .live_release(&page)
             .await?
@@ -166,7 +184,12 @@ impl PageBuilders {
         let step = self
             .next_step(caller, page_id, &release, &file.digest, over)
             .await?;
-        Ok((TakePlan { release, step }, file))
+        let plan = TakePlan {
+            release,
+            access,
+            step,
+        };
+        Ok((plan, file))
     }
 
     async fn next_step(
@@ -185,7 +208,6 @@ impl PageBuilders {
                     release: release.to_owned(),
                     digest: digest.to_owned(),
                     was_live: true,
-                    source: None,
                 },
             )
             .await?;
@@ -235,7 +257,18 @@ impl PageBuilders {
         file: Option<NewFile>,
     ) -> Result<Option<Taken>, BuildersProblem> {
         let how = plan.step.how();
-        let filed = match self.parts.shelf.filed(caller, &asked.key).await? {
+        if let Some(artifact) = plan.step.artifact() {
+            self.parts
+                .shelf
+                .seen(caller, &asked.key, page_id, artifact, plan.access)
+                .await?;
+        }
+        let filed = match self
+            .parts
+            .shelf
+            .filed(caller, &asked.key, Filing::Page(page_id))
+            .await?
+        {
             Some(filed) => Some(filed),
             None => self.file_it(caller, asked, page_id, &plan, file).await?,
         };
@@ -244,12 +277,44 @@ impl PageBuilders {
             return Ok(None);
         };
         let taken = Taken {
+            release: match plan.step {
+                Step::Already(_) => plan.release,
+                Step::Make | Step::Add { .. } => {
+                    self.release_in(caller, page_id, &filed, plan.release)
+                        .await?
+                }
+            },
             filed,
-            release: plan.release,
             how,
         };
         self.finish(asked, &taken).await;
         Ok(Some(taken))
+    }
+
+    async fn release_in(
+        &self,
+        caller: &Caller,
+        page_id: &str,
+        filed: &Filed,
+        planned: String,
+    ) -> Result<String, BuildersProblem> {
+        let versions = self.parts.shelf.versions(caller, &filed.artifact).await?;
+        let Some(version) = versions
+            .into_iter()
+            .find(|version| version.number == filed.version)
+        else {
+            return Ok(planned);
+        };
+        let records = self.parts.records.of(page_id).await?;
+        let same = |record: &&ReleaseRecord| record.digest == version.digest;
+        let is_planned = records
+            .iter()
+            .filter(same)
+            .any(|record| record.release == planned);
+        Ok(match records.iter().find(same) {
+            Some(record) if !is_planned => record.release.clone(),
+            _ => planned,
+        })
     }
 
     async fn file_it(
@@ -265,7 +330,10 @@ impl PageBuilders {
             Step::Already(filed) => Ok(Some(filed.clone())),
             Step::Make => {
                 let file = self.file_for(page_id, plan, file).await?;
-                match shelf.make_for(caller, &asked.key, page_id, file).await? {
+                match shelf
+                    .make_for(caller, &asked.key, page_id, plan.access, file)
+                    .await?
+                {
                     Made::Filed(filed) => Ok(Some(filed)),
                     Made::AlreadyThere { .. } => Ok(None),
                 }
@@ -406,7 +474,7 @@ impl PageBuilders {
             }) => return Ok(taken),
             Some(Remembered { plan, .. }) => plan,
             None => {
-                self.is_new(caller, asked).await?;
+                self.is_new(caller, asked, Filing::New).await?;
                 let found = self
                     .parts
                     .pages
@@ -426,7 +494,12 @@ impl PageBuilders {
                 self.begin(asked, &plan).await?
             }
         };
-        let filed = match self.parts.shelf.filed(caller, &asked.key).await? {
+        let filed = match self
+            .parts
+            .shelf
+            .filed(caller, &asked.key, Filing::New)
+            .await?
+        {
             Some(filed) => filed,
             None => {
                 let made = self.make_from(caller, asked, address, place, &plan).await;

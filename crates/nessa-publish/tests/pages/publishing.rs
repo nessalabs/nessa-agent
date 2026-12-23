@@ -277,7 +277,8 @@ async fn spec_pagepub_003_a_publish_after_someone_else_s_names_them() {
         panic!("expected a stale change");
     };
     assert_eq!(now.change, view.page.revision + 1);
-    assert_eq!(now.by.as_deref(), Some(ACCOUNT));
+    assert_eq!(now.by.as_deref(), Some("Saurav"));
+    assert_eq!(now.person.as_deref(), Some("person_me"));
     assert_eq!(now.release, Some(live(&view)));
     assert!(now.seen > view.seen);
     assert_eq!(fixture.cloud.switches().len(), 1);

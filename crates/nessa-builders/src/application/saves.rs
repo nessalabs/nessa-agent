@@ -38,6 +38,7 @@ impl PageBuilders {
             change,
         };
         self.audited(caller, request, action, async {
+            self.parts.shelf.may_open_up(caller, page).await?;
             let live = self.parts.pages.live_page(page).await.map_err(of_page)?;
             let asked = RestoreSaveRequest {
                 request_id: request_id_for("restore_save", page, request),

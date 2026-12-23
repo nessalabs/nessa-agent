@@ -74,13 +74,14 @@ export async function revise(
   baseVersion: number,
   text: string,
   requestId: string = randomUUID(),
+  mimeType = "text/markdown",
 ) {
   return owner.artifacts.revise({
     conversationId,
     requestId,
     artifactId,
     baseVersion,
-    upload: await uploadText(owner, conversationId, text),
+    upload: await uploadText(owner, conversationId, text, mimeType),
     replace: false,
   })
 }

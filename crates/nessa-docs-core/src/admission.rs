@@ -28,6 +28,10 @@ pub fn number_from(drawn: u32, is_person: bool) -> u32 {
     }
 }
 
+pub fn is_person_number(number: u32) -> bool {
+    number >= FIRST_PERSON_NUMBER
+}
+
 pub fn copy_is_due(changes: u64, bytes: u64) -> bool {
     changes >= COPY_AFTER_CHANGES || bytes >= COPY_AFTER_BYTES
 }

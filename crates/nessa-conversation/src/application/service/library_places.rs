@@ -10,7 +10,7 @@ use crate::domain::ChannelId;
 use nessa_artifacts::{
     application::{
         Arrange, ArrangeAsk, Arranged, Artifact, ArtifactOwner, ArtifactWrite, Folder, FolderWalk,
-        ListedFolder, VersionAsk, VersionDraft, WriteTarget,
+        ListedFolder, RequestScope, VersionAsk, VersionDraft, WriteTarget,
     },
     domain::{FolderId, Place, ProjectId, ANCHORABLE_MEDIA_TYPE},
 };
@@ -149,22 +149,21 @@ impl ConversationService {
         place: &Place,
         _steady: &OwnersSteady,
     ) -> Result<Owner, ConversationError> {
-        let person = Owner::person(caller.organization_id.clone(), caller.principal_id.clone());
-        if let Place::Folder(id) = place {
-            return Ok(self.changeable_folder(caller, *id).await?.owner);
-        }
-        if let Place::Project(project) = place {
-            let channel =
-                ChannelId::new(project.as_str()).map_err(|_| ConversationError::InvalidInput)?;
-            let Some(owner) = self.channel_use_owner(caller, &channel).await? else {
-                return Err(ConversationError::InvalidInput);
-            };
-            if self.may_in_library(AccessAction::LibraryEdit, caller, &owner)? {
-                return Ok(owner);
+        let owner = match place {
+            Place::Folder(id) => return Ok(self.changeable_folder(caller, *id).await?.owner),
+            Place::Project(project) => {
+                let channel = ChannelId::new(project.as_str())
+                    .map_err(|_| ConversationError::InvalidInput)?;
+                self.channel_use_owner(caller, &channel)
+                    .await?
+                    .ok_or(ConversationError::InvalidInput)?
             }
-        }
-        match self.may_in_library(AccessAction::LibraryEdit, caller, &person)? {
-            true => Ok(person),
+            Place::Top => {
+                Owner::person(caller.organization_id.clone(), caller.principal_id.clone())
+            }
+        };
+        match self.may_in_library(AccessAction::LibraryEdit, caller, &owner)? {
+            true => Ok(owner),
             false => Err(ConversationError::Library(LibraryRefusal::OtherOwner)),
         }
     }
@@ -267,7 +266,11 @@ impl ConversationService {
         )?;
         let steady = self.inner.owner_moves.steady().await;
         if let Some(made) = store
-            .answered(None, author.clone(), request.clone())
+            .answered(
+                RequestScope::Maker(author.principal_id().to_owned()),
+                author.clone(),
+                request.clone(),
+            )
             .await
             .map_err(store_error)?
         {

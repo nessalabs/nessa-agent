@@ -1,6 +1,10 @@
+use std::sync::Arc;
+
 use nessa_builders::application::DraftAsk;
 use nessa_builders::domain::{BuildersProblem, PagesProblem};
 use nessa_builders::infrastructure::stand_in::Fault;
+use nessa_cloud_contract::{Mode, Page};
+use tokio::sync::Barrier;
 
 use super::support::{caller, two_builders, BOTH};
 
@@ -57,7 +61,7 @@ async fn spec_pagebuild_013_a_draft_without_the_live_version_does_not_go_live() 
         let hers = both
             .maya
             .builders
-            .take_in(&caller(), "take", &both.page, None)
+            .take_in(&caller(), "take", &both.page, Mode::Public, None)
             .await
             .unwrap()
             .filed
@@ -77,6 +81,13 @@ async fn spec_pagebuild_013_a_draft_without_the_live_version_does_not_go_live() 
             matches!(refused, BuildersProblem::Behind(who) if who.by.as_deref() == Some("Maya"))
         );
 
+        let has_live = |page: Page| {
+            let dana = &both.dana.builders;
+            let release = page.draft.as_ref().unwrap().release.clone();
+            async move { dana.draft_has_live(&page, &release).await }
+        };
+        assert_eq!(has_live(page).await, Ok(false));
+
         let page = both
             .dana
             .builders
@@ -84,6 +95,15 @@ async fn spec_pagebuild_013_a_draft_without_the_live_version_does_not_go_live() 
             .await
             .unwrap();
         assert_eq!(page.draft.unwrap().over, None);
+
+        both.service.take_down(&both.page);
+        let page = both
+            .dana
+            .builders
+            .publish_draft(&caller(), "three", &ask(&both.page, 2, None))
+            .await
+            .unwrap();
+        assert_eq!(has_live(page).await, Ok(false));
     }
 }
 
@@ -166,6 +186,22 @@ async fn spec_pagebuild_013_the_same_draft_again() {
             .unwrap();
         assert!(page.draft.is_some());
         assert_eq!(both.service.releases_made(&both.page), 2);
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_013_the_same_draft_twice_at_once() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        both.dana.shelf.edit("app", b"second");
+        *both.dana.requests.finish_together.lock().unwrap() = Some(Arc::new(Barrier::new(2)));
+        let (me, asked) = (caller(), ask(&both.page, 2, None));
+        let again = || both.dana.builders.publish_draft(&me, "one", &asked);
+        let (one, other) = tokio::join!(again(), again());
+        let release = one.unwrap().draft.unwrap().release;
+        assert_eq!(other.unwrap().draft.unwrap().release, release);
+        assert_eq!(both.service.releases_made(&both.page), 3);
+        assert_eq!(again().await.unwrap().draft.unwrap().release, release);
     }
 }
 

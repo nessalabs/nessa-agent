@@ -283,6 +283,7 @@ pub enum Dataset {
     Artifacts,
     CloudCopies,
     LiveDocs,
+    PageBuilders,
 }
 
 impl fmt::Display for Dataset {
@@ -303,6 +304,7 @@ impl fmt::Display for Dataset {
             Self::Artifacts => "artifacts",
             Self::CloudCopies => "cloud copies",
             Self::LiveDocs => "live documents",
+            Self::PageBuilders => "apps built together",
         })
     }
 }

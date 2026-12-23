@@ -36,6 +36,13 @@ The orders of steps are on two state pages:
   on the gateway that published.
 - An answer can be lost after the change was made. `temporarily_unavailable`
   says no more than that.
+- Nessa pages checks the change number when it puts a release live, and closing or
+  replacing a draft doesn't move it. So a draft closed between this gateway's
+  check and the switch, or while an unanswered switch is sent again, still goes
+  live. Nobody's published work is lost that way.
+- An artifact that a stop left without its page is the person's own. When
+  somebody else takes the page in first, or the person publishes it elsewhere, it
+  stays in their library.
 - The part of a link after `#` is the page's name. It never leaves this
   computer, not even in a log.
 
@@ -83,26 +90,28 @@ The orders of steps are on two state pages:
 - **PAGEBUILD-002** [provable]: Taking the live version in never covers versions that were never live, unless the person named the newest of them. A version that is no longer the newest is refused with the one that is. When the newest already has the live version in it, nothing is added, whatever was named.
   Proof: `proof_pagebuild_002`
 - **PAGEBUILD-003** [provable]: A merge waits exactly while the live version taken in over unpublished work is the newest version here. When another live version comes in on top of it, the same version still waits.
+  Required scenarios: own-unpublished-work-is-still-offered
   Proof: `proof_pagebuild_003`
 - **PAGEBUILD-004** [provable]: A draft goes live only while it is still the draft and the live release is the one it has in it, and it names one only when its version has it. Any other release goes live again only when it was live before.
   Proof: `proof_pagebuild_004`
 - **PAGEBUILD-005** [model]: With builders publishing, editing and taking the live version in, in any order and with stops between any two steps, every edit that was ever live is in the live release, and nobody is told they are behind their own work.
+  Required scenarios: nobody-is-overwritten
   Model rules: gateway-page-builders#NobodyOverwritten, gateway-page-builders#HasIsTrue, gateway-page-builders#NothingHidden, gateway-page-builders#MineIsKnown
 - **PAGEBUILD-006** [model]: A draft is replaced or closed only by someone who named it, and goes live only over the live release it has in it.
   Model rules: gateway-page-draft#DraftSeen, gateway-page-draft#NothingLost, gateway-page-draft#OverIsTrue
 - **PAGEBUILD-007**: Of two builders who publish at once, the second is refused, nothing of theirs goes live, and the answer names who published, the release and when. It is also refused after a refresh, until the live version is in theirs.
-  Required scenarios: two-builders-publish-at-once, a-refreshed-window-is-still-behind, publishes-after-taking-it-in, a-name-that-cannot-be-read
+  Required scenarios: two-builders-publish-at-once, a-refreshed-window-is-still-behind, publishes-after-taking-it-in, a-name-that-cannot-be-read, an-agent-behind-another-builder-publishes-nothing
 - **PAGEBUILD-008**: A release is written down before the switch. After a stop or a lost answer the gateway knows its own release when it is live, and asking again publishes no second time.
   Required scenarios: written-before-the-switch, a-lost-answer-is-not-behind, the-record-survives-a-restart, a-record-that-cannot-be-written
 - **PAGEBUILD-009**: Taking the live version in makes the artifact the first time, and later adds it as the next version. The same request answers the same version, also after a lost answer.
-  Required scenarios: the-first-time-makes-the-artifact, it-becomes-the-next-version, the-same-request-again, unpublished-work-is-kept, over-a-version-that-is-not-the-newest, an-edit-lands-meanwhile, a-page-with-nothing-live, an-answer-names-the-release-it-took, a-request-is-for-one-thing, two-windows-make-one-artifact, already-in-is-remembered, what-was-made-is-found-first, a-removed-release-does-not-block-a-request, a-deleted-artifact-does-not-block-a-request, a-refused-request-can-be-decided-again, a-forgotten-request-is-not-answered-with-another-release
+  Required scenarios: the-first-time-makes-the-artifact, it-becomes-the-next-version, the-same-request-again, unpublished-work-is-kept, over-a-version-that-is-not-the-newest, an-edit-lands-meanwhile, a-page-with-nothing-live, an-answer-names-the-release-it-took, a-version-made-before-a-stop-keeps-its-release, a-request-is-for-one-thing, two-windows-make-one-artifact, already-in-is-remembered, what-was-made-is-found-first, a-removed-release-does-not-block-a-request, a-deleted-artifact-does-not-block-a-request, a-refused-request-can-be-decided-again, a-forgotten-request-is-not-answered-with-another-release, what-was-taken-in-is-here
 - **PAGEBUILD-010**: A page that is more than one file, too large, or whose bytes do not match their digest does not become an artifact, and nothing is written.
   Required scenarios: more-than-one-file, too-large, wrong-bytes, wrong-bytes-on-a-private-page
 - **PAGEBUILD-011**: Whatever follows # in a link is dropped before anything is sent, logged or recorded. A link that is not a page's own is refused and nothing is sent.
   Required scenarios: the-name-after-the-hash-goes-nowhere, not-a-page-link
 - **PAGEBUILD-012**: A copy is a new artifact with no page. When the owner does not allow copies the answer is `copies_off` and nothing is made.
   Required scenarios: a-copy-has-no-page, copies-are-off, the-same-copy-again, the-same-copy-after-a-new-release, a-removed-release-does-not-block-a-copy
-- **PAGEBUILD-013**: Trying out a version replaces the draft the person saw or none, and a draft someone else set meanwhile is answered with `stale_change`. A repeated request is done. Closing another draft than the one there is `draft_not_found` and closes nothing.
+- **PAGEBUILD-013**: Trying out a version replaces the draft the person saw or none, and a draft someone else set meanwhile is answered with `stale_change`. A repeated request is done, and when it arrives twice at once both use the release that was remembered first. Closing another draft than the one there is `draft_not_found` and closes nothing.
   Required scenarios: the-first-draft, replaces-the-one-seen, someone-else-set-one, the-same-draft-again, the-same-draft-after-someone-published, closing-an-older-draft, a-closed-or-replaced-draft-does-not-go-live, a-draft-without-the-live-version-does-not-go-live, a-refused-draft-can-be-decided-again
 - **PAGEBUILD-014**: Each person on the list is shown as invited, joined or waiting for the key. When it is not known whether they have the key, they are shown as joined with no check code.
   Required scenarios: who-waits-for-the-key, key-state-not-known, a-public-page-has-no-key
@@ -114,6 +123,14 @@ The orders of steps are on two state pages:
   Required scenarios: puts-a-copy-back, changed-meanwhile, a-copy-that-is-gone
 - **PAGEBUILD-018**: Every change is written to the audit log before it is asked for and after it ended, with who asked, the page and what happened, also when it was refused or not confirmed. If the first record can't be written, nothing is asked. If the last one can't, the answer is that it is not confirmed. An email address is not in it.
   Required scenarios: before-and-after, refused-is-recorded, audit-unavailable, an-ending-that-cannot-be-recorded-is-not-confirmed, the-role-before-stays-in-the-audit, a-role-that-was-not-known-stays-not-known, a-change-that-could-not-be-remembered-is-done, no-email-in-the-audit
+- **PAGEBUILD-020**: Taking a page in passes on whether the person saw it public or private, when an artifact is made, gets a version, or already has the live one. A page that is now the other is refused with `stale_change` and nothing is made. Nessa pages' word alone never makes it public here.
+  Required scenarios: what-was-seen-goes-along, seen-the-other-way
+- **PAGEBUILD-021**: Someone just invited can start building with no other step: reading the live page accepts the invitation. Someone who was not invited gets `page_not_found`.
+  Required scenarios: the-first-use-accepts, not-invited
+- **PAGEBUILD-022**: What someone takes in or copies is an artifact of their own in the gateway's artifact store. The first version of a page is made once, also when a stop came before the page was linked to it or two people asked at once. A version goes only over the newest one of an artifact they may change, and its owner can't change until the version is written, and a repeat finds what it made. A Markdown document goes through its live text ([LIVEDOC-017](live-docs.md)): what someone is typing becomes a version first, and the request answers that there is a newer one.
+  Required scenarios: the-first-version-is-the-persons-own-artifact, a-repeat-finds-what-it-made, a-stop-before-the-page-is-linked, two-people-at-once-leave-one-artifact, a-deleted-artifact-is-made-again, an-artifact-that-got-a-page-of-its-own-is-left-alone, who-may-not-edit-changes-nothing, the-next-version-goes-over-the-newest, a-document-is-added-to-under-the-people-typing, a-copy-is-made-once-and-has-no-page, a-gateway-without-a-store-says-so
+- **PAGEBUILD-023**: Everyone who may publish on a gateway uses its one Nessa account, so Nessa pages can't tell them apart. Inviting someone, changing a role and putting back an earlier copy ask first whether the caller may read the page's artifact here. When that artifact is gone nobody may, until the person who published or first took in the page takes it in again, which makes it a new one. Nobody else here can: they would get a page they may not read. Publishing answers the same way when a page is opened to more people (PAGEPUB-020). A page this gateway has no record of can't be checked and is left to Nessa pages. Removing someone is always allowed.
+  Required scenarios: only-who-may-read-it-opens-a-page-to-others, a-colleagues-page-is-not-opened-to-others
 - **PAGEBUILD-019**: The stand-in for Nessa pages and the adapter that builds each HTTP request pass the same tests, with answers that are slow, lost, refused and malformed.
   Required scenarios: same-answers, lost-answers, malformed-answers
 
@@ -141,7 +158,8 @@ Nessa pages' revision and the artifact's newest version, not by this gateway.
 - [x] `steps` `nessa-builders`: ports, stand-ins, the record of releases, people, taking in, copying, drafts and saves.
 - [x] `adapter` The same port tests on the stand-in and through the requests and answers of the contract. The HTTP client itself is the publishing part's.
 - [x] `gateway` The handlers in `product/page_people.rs` and `product/page_builds.rs`, and `page.standing`.
-- [ ] `join` The server builds `PageBuilders` when the artifact store, the HTTP client and the private docs part are in. Until then the methods answer `not_available_yet`. The evaluation check and the conversation stress scenario come with it.
+- [x] `join` The server builds `PageBuilders` over the artifact store, publishing and the signed-in account.
+- [x] `keys` Private pages: `BuilderKeys` of shared documents answers `PageKeys`. When shared documents could not start, `PageKeysNotReady` refuses what needs a key.
 
 ## Verification
 
@@ -150,3 +168,5 @@ Nessa pages' revision and the artifact's newest version, not by this gateway.
 - `cargo kani` in `crates/nessa-builders-core`
 - `cargo test -p nessa-builders`
 - `cargo test -p nessa-gateway --lib page_builders`
+- `node verification/eval/src/run.ts --only PAGEBUILD-005`: 40 steps in random order with restarts, on a real gateway
+- `node verification/eval/src/run.ts --only PAGEBUILD-007`: an agent in the window that is behind another builder

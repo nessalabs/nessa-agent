@@ -11,8 +11,8 @@ use crate::application::{
     AuditAction, AuditEntry, Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten,
     CommentsRead, FacetsBound, FencedChat, Folder, FolderAuditEntry, FolderWalk, LibraryFacet,
     LibraryWalk, Linked, LinkedArtifact, ListedArtifact, ListedFolder, Marked, OpenedMark,
-    Released, RemovedArtifact, RepliesRead, UnlinkBy, WriteRequest, WriteTarget, WritingChat,
-    Written,
+    Released, RemovedArtifact, RepliesRead, RequestScope, UnlinkBy, WriteRequest, WriteTarget,
+    WritingChat, Written,
 };
 use crate::application::{ArtifactRecords, RecordsError, StoredFile};
 use crate::domain::{
@@ -205,6 +205,14 @@ fn made_with(tx: &mut dyn Tx, principal: &str, request: &str) -> Result<bool, Re
 
 fn artifact_scope(id: &ArtifactId) -> String {
     format!("artifact:{id}")
+}
+
+fn request_scope(scope: &RequestScope) -> String {
+    match scope {
+        RequestScope::Chat(conversation) => chat_scope(conversation),
+        RequestScope::Maker(principal) => maker_scope(principal),
+        RequestScope::Artifact(id) => artifact_scope(id),
+    }
 }
 
 fn lock_scope(tx: &mut dyn Tx, scope: &str) -> Result<bool, RecordsError> {
@@ -422,13 +430,11 @@ fn write(
 ) -> Result<Written, RecordsError> {
     let chat = write.target.chat();
     let conversation = chat.map(|(conversation, _)| conversation);
-    let scope = match (&write.target, conversation) {
-        (_, Some(conversation)) => chat_scope(conversation),
-        (WriteTarget::Unlinked { .. } | WriteTarget::Named { .. }, None) => {
-            maker_scope(write.version.author.principal_id())
-        }
-        (WriteTarget::Artifact { id, .. }, None) => artifact_scope(id),
-    };
+    let scope = request_scope(
+        &write
+            .target
+            .request_scope(write.version.author.principal_id()),
+    );
     let chat_gone = match write.target {
         WriteTarget::Artifact { chat: None, .. } => false,
         _ => lock_scope(tx, &scope)?,
@@ -1210,17 +1216,13 @@ impl ArtifactRecords for SqlArtifactRecords {
 
     async fn answered(
         &self,
-        conversation: Option<ConversationId>,
+        scope: RequestScope,
         author: ActionContext,
         request: WriteRequest,
     ) -> Result<Option<Written>, RecordsError> {
         self.read_with(move |tx| {
-            let principal = author.principal_id();
-            let scope = match &conversation {
-                Some(conversation) => chat_scope(conversation),
-                None => maker_scope(principal),
-            };
-            kept_answer(tx, &scope, principal, Some(&request))?
+            let scope = request_scope(&scope);
+            kept_answer(tx, &scope, author.principal_id(), Some(&request))?
                 .map(answered)
                 .transpose()
         })

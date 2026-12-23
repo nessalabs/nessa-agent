@@ -13,7 +13,8 @@ pub(crate) use change::owner_text;
 pub(crate) use change::thread_turned;
 pub use change::{
     ArtifactWrite, AuditAction, AuditEntry, Changed, ChatArtifacts, FencedChat, Linked, Released,
-    RemovedArtifact, UnlinkBy, VersionAsk, WriteRequest, WriteTarget, WritingChat, Written,
+    RemovedArtifact, RequestScope, UnlinkBy, VersionAsk, WriteRequest, WriteTarget, WritingChat,
+    Written,
 };
 pub use comments::{CommentWrite, CommentWritten, CommentsRead, RepliesRead};
 pub use folders::{

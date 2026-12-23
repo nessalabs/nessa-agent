@@ -54,6 +54,19 @@ impl AccountPageKeys {
         keys.artifact_key_for(order, &key_for_room(room), KeyUse::Page)
             .await
     }
+
+    async fn shared_key(
+        &self,
+        caller: &Caller,
+        account: &str,
+        owner: &str,
+        room: &str,
+    ) -> Result<AccountKeySecret, AccountKeyProblem> {
+        self.order(caller, account).await?;
+        let keys = self.keeper()?.keys().await?;
+        keys.open_artifact_key(owner, &key_for_room(room), KeyUse::Page, None)
+            .await
+    }
 }
 
 fn problem(problem: AccountKeyProblem) -> KeyProblem {
@@ -100,6 +113,20 @@ impl PageKeys for AccountPageKeys {
     ) -> Result<KeySecret, KeyProblem> {
         let AccountKeySecret { key, secret } =
             self.key(caller, account, room).await.map_err(problem)?;
+        Ok(KeySecret { key, secret })
+    }
+
+    async fn shared_key_for_room(
+        &self,
+        caller: &Caller,
+        account: &str,
+        owner: &str,
+        room: &str,
+    ) -> Result<KeySecret, KeyProblem> {
+        let AccountKeySecret { key, secret } = self
+            .shared_key(caller, account, owner, room)
+            .await
+            .map_err(problem)?;
         Ok(KeySecret { key, secret })
     }
 }

@@ -1,9 +1,10 @@
+use super::artifact_readers::ArtifactAdmission;
 use super::artifacts::store_error;
-use super::ConversationService;
+use super::{ConversationCaller, ConversationService};
 use crate::application::{AgentToolSource, ConversationError};
 use nessa_artifacts::application::{Artifact, WriteRequest, Written};
 use nessa_artifacts::domain::CommentId;
-use nessa_docs::application::{LiveDocs, Save};
+use nessa_docs::application::{LiveDocs, NewText, Save};
 use nessa_docs::domain::{
     Author, AuthorKind, DocId, DocRefusal, NoRoom, PersonId, Request, RequestId, ThreadId,
 };
@@ -130,6 +131,42 @@ impl ConversationService {
             change: artifact.change,
             added: false,
         }))
+    }
+
+    pub async fn saved_document(
+        &self,
+        caller: &ConversationCaller,
+        artifact: &Artifact,
+        request: &WriteRequest,
+    ) -> Result<Option<Written>, ConversationError> {
+        let author = person_author(&caller.actor()?);
+        if !is_live(artifact.newest.file.media_type()) {
+            return Ok(None);
+        }
+        self.saved_live(artifact, &author, &live_request(request))
+            .await
+    }
+
+    pub async fn replace_document(
+        &self,
+        caller: &ConversationCaller,
+        artifact: &Artifact,
+        _admitted: &ArtifactAdmission,
+        request: &WriteRequest,
+        base: u32,
+        content: Vec<u8>,
+    ) -> Result<u32, ConversationError> {
+        let save = Save {
+            author: person_author(&caller.actor()?),
+            request: live_request(request),
+            new: NewText::Replacement {
+                base,
+                text: whole_text(content)?,
+            },
+            thread: None,
+        };
+        let saved = self.docs()?.save(&doc_id(artifact.id), &save).await;
+        Ok(saved.map_err(SaveError::from)?)
     }
 
     pub(super) async fn ready_live(&self, artifact: &Artifact) -> Result<(), SaveError> {

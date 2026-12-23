@@ -151,9 +151,9 @@ async fn spec_pagebuild_019_malformed_answers() {
             PagesProblem::Unconfirmed,
         ),
         (
-            Err(WireProblem::TooLarge),
-            PagesProblem::Malformed,
-            PagesProblem::Unconfirmed,
+            Err(WireProblem::Locked),
+            PagesProblem::Locked,
+            PagesProblem::Locked,
         ),
     ] {
         let read = answering(answer.clone()).page("page_1").await;

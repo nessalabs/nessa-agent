@@ -28833,7 +28833,7 @@
           "minLength": 1,
           "maxLength": 200,
           "x-utf8MaxBytes": 200,
-          "description": "Who published it."
+          "description": "Who published it. Absent when they are not on the page's list any more, or the list could not be read."
         },
         "at": {
           "type": "integer",
@@ -28846,7 +28846,7 @@
           "description": "Whether it holds the release that is live now. One that does not is refused by page.restore (stale_change) until the live release is taken in."
         }
       },
-      "required": ["release", "url", "by", "at", "hasLive"]
+      "required": ["release", "url", "at", "hasLive"]
     },
     "PageListParams": {
       "type": "object",
@@ -29075,7 +29075,7 @@
           "minLength": 1,
           "maxLength": 200,
           "x-utf8MaxBytes": 200,
-          "description": "Who made it."
+          "description": "Who made it. Absent when they are not on the page's list any more, or the list could not be read."
         },
         "at": {
           "type": "integer",
@@ -29091,7 +29091,7 @@
         },
         "live": { "type": "boolean", "description": "Whether it is the one people see." }
       },
-      "required": ["release", "by", "at", "live"]
+      "required": ["release", "at", "live"]
     },
     "PageReleasesResult": {
       "type": "object",
@@ -29542,12 +29542,16 @@
           "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
         },
         "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." },
+        "access": {
+          "$ref": "#/$defs/PageAccess",
+          "description": "Whether the person was shown this page as public or private. Versions they publish leave this computer unlocked only while they saw it public and it is. Its owner's own choice (page.setAccess) is not changed."
+        },
         "over": {
           "$ref": "#/$defs/ArtifactVersion",
           "description": "Lay the live release over this version, the newest one here, though it was never published. The newer versions stay as earlier versions. A newer version than this one is refused (stale_change). Absent, versions that were never published are refused (unpublished_versions)."
         }
       },
-      "required": ["requestId", "pageId"]
+      "required": ["requestId", "pageId", "access"]
     },
     "PageArtifactResult": {
       "type": "object",

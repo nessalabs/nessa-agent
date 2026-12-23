@@ -12,8 +12,8 @@ use crate::domain::{Conversation, ConversationDeletion};
 use nessa_artifacts::{
     application::{
         Artifact, ArtifactOwner, ArtifactStore, ArtifactStoreError, ArtifactVersion, ArtifactWrite,
-        ChatArtifacts, LinkedArtifact, RecordsError, VersionAsk, VersionDraft, WriteRequest,
-        WriteTarget, WritingChat, Written,
+        ChatArtifacts, LinkedArtifact, RecordsError, RequestScope, VersionAsk, VersionDraft,
+        WriteRequest, WriteTarget, WritingChat, Written,
     },
     domain::{CommentId, CommentRefusal, Place, Refusal, WholeWriter},
 };
@@ -516,7 +516,7 @@ impl ConversationService {
             .collect())
     }
 
-    pub(super) async fn artifacts_changed(&self, artifact: ArtifactId) {
+    pub async fn artifacts_changed(&self, artifact: ArtifactId) {
         let Some(store) = self.artifact_store() else {
             return;
         };
@@ -579,7 +579,11 @@ impl ConversationService {
         )?;
         let answered = self
             .artifacts()?
-            .answered(Some(id.clone()), actor.clone(), request.clone())
+            .answered(
+                RequestScope::Chat(id.clone()),
+                actor.clone(),
+                request.clone(),
+            )
             .await
             .map_err(store_error)?;
         let listed = match (self.linked_artifact(&id, ask.artifact).await, answered) {
@@ -594,7 +598,11 @@ impl ConversationService {
         let outcome = async {
             let store = self.artifacts()?;
             let answered = store
-                .answered(Some(id.clone()), actor.clone(), request.clone())
+                .answered(
+                    RequestScope::Chat(id.clone()),
+                    actor.clone(),
+                    request.clone(),
+                )
                 .await
                 .map_err(store_error)?;
             if let Some(written) = answered {
@@ -853,7 +861,11 @@ impl ConversationService {
         let store = self.artifacts().map_err(of_service)?;
         let _slot = self.inner.records.publishes().lock(&source.source).await;
         if let Some(written) = store
-            .answered(Some(source.source.clone()), actor.clone(), request.clone())
+            .answered(
+                RequestScope::Chat(source.source.clone()),
+                actor.clone(),
+                request.clone(),
+            )
             .await
             .map_err(of_store)?
         {

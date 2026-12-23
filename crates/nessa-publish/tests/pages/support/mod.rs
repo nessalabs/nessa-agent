@@ -9,7 +9,10 @@ use nessa_cloud_contract::{KeyRef, PageAccess, PageOptions};
 use nessa_cloud_sealing::{ArtifactSecret, Entropy, SealingProblem};
 use nessa_publish::{
     application::*,
-    infrastructure::{stand_in::PagesStandIn, SqliteLedger},
+    infrastructure::{
+        stand_in::{JustMe, PagesStandIn},
+        SqliteLedger,
+    },
 };
 
 pub use served::served;
@@ -118,6 +121,20 @@ impl PageKeys for Keys {
                 secret: secret(),
             }),
         }
+    }
+
+    async fn shared_key_for_room(
+        &self,
+        _caller: &Caller,
+        account: &str,
+        owner: &str,
+        room: &str,
+    ) -> Result<KeySecret, KeyProblem> {
+        assert_eq!(account, ACCOUNT);
+        Ok(KeySecret {
+            key: key(&format!("{room}_of_{owner}")),
+            secret: secret(),
+        })
     }
 }
 
@@ -233,7 +250,7 @@ pub fn fixture_with(service: impl FnOnce(Arc<PagesStandIn>) -> Arc<dyn PagesServ
         accounts: signed.clone(),
         artifacts: artifacts.clone(),
         keys: keys.clone(),
-        builders: Arc::new(NobodyElse),
+        builders: Arc::new(JustMe::new(ACCOUNT)),
         shared: Arc::new(AppsStay),
         ledger: Arc::new(ledger(&folder)),
         audit: audit.clone(),
