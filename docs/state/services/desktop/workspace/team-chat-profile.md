@@ -18,8 +18,8 @@ summary: A team chat runs only on a profile its team may use. The composer shows
   draft kept. The profile owns a new team chat's agent, model and access.
 sources:
   - docs/state/tla/services/desktop/workspace/TeamChatProfile.tla
-  - crates/nessa-conversation/src/application/service/team_registry.rs
-  - crates/nessa-conversation/src/application/service/team_profiles.rs
+  - crates/nessa-conversation/src/application/service/sharing/team_registry.rs
+  - crates/nessa-conversation/src/application/service/sharing/team_profiles.rs
   - src/desktop/workspace/model/team-chat-profile.ts
   - src/desktop/workspace/adapters/store/session-commands.ts
   - src/desktop/workspace/adapters/store/profile-commands.ts

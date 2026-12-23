@@ -1,5 +1,5 @@
 //! Registry ownership when cleanup overtakes a report already taken for delivery.
-use super::super::close_release_tests;
+use super::super::super::close_release_tests;
 use super::*;
 use crate::application::{ConversationLimits, RequestedConversation};
 use crate::conversation_test_support::{fixture, TestClock};

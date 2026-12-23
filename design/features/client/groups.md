@@ -25,8 +25,8 @@ Sources:
 - Groups and actions have their new names now. Parameters, answers and error
   codes keep the contract's names of today, because translating them at run time
   would be a second contract. The rename changes those for everyone at once.
-- `connect(options)` answers with the groups and the connection's own state, and
-  nothing else. New code uses only that.
+- `connect(options)` answers with the groups, `files` and the connection's own
+  state, and nothing else. New code uses only that.
 - `NessaClient.connect` answers with today's class, which carries the same groups
   at `calls`. They share one connection, so a screen can move by itself. The
   class goes when the last screen has moved. Nothing new may use it.
@@ -52,8 +52,17 @@ Sources:
 - Whether `conversation.send` has to start a workspace first is not in its
   parameters, so its wait is always the long one. A caller who knows that no
   workspace has to start can pass a shorter `timeoutMs`; the class of today does.
-- Sending a file's bytes and fetching an app's resource go over HTTP and are no
-  methods of the contract. They stay with today's class until its screens move.
+- What travels as bytes stands beside the groups at `client.files`. Sending a
+  file and fetching an app's page go over HTTP and are no methods of the contract.
+  Reading a held file is `artifacts.read` once per range, put together and checked
+  against its digest here, because every reader needs exactly that. They end with
+  the same two errors as a call. A feature takes only the ones it uses, as a port
+  of its own, and turns the errors into its own words.
+- The upload route does not say whether anything was stored, so a refused upload
+  says `applied: "unknown"` until it does. The one refusal that leaves the ticket
+  unspent is `temporarily_unavailable`.
+- A plugin's page keeps its own `attachments`, which sends a file in pieces
+  because it has no network.
 
 ## Observations and assumptions
 
@@ -81,6 +90,8 @@ Sources:
   Required scenarios: answer-as-sent, fields-that-disagree, another-request, every-rule-shown, as-it-was-sent, class-and-groups-share
 - **GROUPS-008**: A test's client sends, checks, reads and refuses as the real one does on a connection that comes back at once. It takes no answer the contract does not allow, and says which call it was not told to answer. Only tests import it (CALL-010).
   Required scenarios: as-the-real-one, answers-the-contract
+- **GROUPS-009**: `files` hands a file or an app's page over only when it is the one named, by size and SHA-256. An upload and a page are asked for once, on the gateway the client is connected to now, and end at their time limit or when the caller leaves. A range of a held file that is refused as busy is asked again after 250, 500 and 1000 ms, and any other end of a range ends the read. Every end is an answer, a `Refusal` or a `CallFailed`. Bad arguments are refused before anything is sent.
+  Required scenarios: upload-ends-once, refused-before-sending, app-page-as-described, held-file-as-named, busy-range-asked-again, on-the-gateway-of-now
 
 ## How a screen uses the calls
 
@@ -108,6 +119,7 @@ Sources:
 - [x] `switch` The groups become `nessa.client` and the plugins move to them. The
   Experiments app is built in another repository against today's page client, so
   it is rebuilt in the same step.
+- [x] `files` (piece D) What travels as bytes, at `client.files`.
 - [ ] `screens` (piece D) Our own screens move, and the class goes. Moved:
   shares, devices, installed apps, settings (webhooks go with their folder's rewrite).
 
