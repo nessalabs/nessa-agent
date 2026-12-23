@@ -43,7 +43,6 @@ mod artifact_library;
 mod artifact_opened;
 mod attachment;
 pub mod catalogue_read;
-mod enterprise;
 mod event_sequence;
 mod operational_limits;
 mod owner_phone;
