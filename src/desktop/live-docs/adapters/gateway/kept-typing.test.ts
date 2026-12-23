@@ -164,8 +164,8 @@ describe("typing that is kept on this computer", () => {
 
   it("[DOCWIRE-009|test|signed-in-as-another] never sends one person's typing as another's", async () => {
     const { room, computer, ana } = await awayWith([2])
-    const { typingKey } = room.client("Ben")
-    ana.client.typingKey = typingKey
+    const { personKey } = room.client("Ben")
+    ana.client.personKey = personKey
     await ana.reconnectAnew()
     expect(room.log).toEqual([1])
     expect(ana.heard.at(-1)).toBe("ended failed")
@@ -188,7 +188,7 @@ describe("typing that is kept on this computer", () => {
     )
     await ana.wire.become("reconnecting")
     await ana.type(2)
-    ana.client.typingKey = room.client("Ben").typingKey
+    ana.client.personKey = room.client("Ben").personKey
     await ana.reconnectAnew()
     expect(room.log).toEqual([1])
     expect(ana.heard.at(-1)).toBe("ended failed")
@@ -198,7 +198,7 @@ describe("typing that is kept on this computer", () => {
 
   it("[DOCWIRE-009|test|signed-in-as-another-same-connection] asks who it is each time the same connection comes back", async () => {
     const { room, computer, ana } = await awayWith([2])
-    ana.client.typingKey = room.client("Ben").typingKey
+    ana.client.personKey = room.client("Ben").personKey
     await ana.wire.become("connected")
     expect(room.log).toEqual([1])
     expect(room.calls).not.toContain("change 2")
@@ -237,8 +237,8 @@ describe("typing that is kept on this computer", () => {
   it("[DOCWIRE-009|test|key-later] asks for the key again when it isn't given at first", async () => {
     const { room, computer, ana, time } = await awayWith([2])
     await ana.kill()
-    room.next("typingKey", "refuse")
-    room.next("typingKey", "fail")
+    room.next("personKey", "refuse")
+    room.next("personKey", "fail")
     await sendLeft(room, "Ana", computer, time)
     expect(room.log).toEqual([1])
     await time.pass(1_000)

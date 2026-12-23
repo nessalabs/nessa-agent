@@ -400,9 +400,9 @@ export type ProductShapeName =
   | "DocLiveId"
   | "DocPartResult"
   | "DocPerson"
+  | "DocPersonKeyResult"
   | "DocPersonKind"
   | "DocPresence"
-  | "DocTypingKeyResult"
   | "ElicitationForwardingSupport"
   | "EmptyResult"
   | "EnterpriseInspectInviteResult"
@@ -1204,7 +1204,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "folder.move": ["FolderChangeResult"],
   "folder.delete": ["LibraryChangeResult"],
   "doc.join": ["DocJoinResult"],
-  "doc.typingKey": ["DocTypingKeyResult"],
+  "doc.personKey": ["DocPersonKeyResult"],
   "doc.part": ["DocPartResult"],
   "doc.change": ["DocChangeResult"],
   "doc.presence": ["EmptyResult"],
@@ -2043,11 +2043,11 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"data":{"type":["string"],"minLength":0,"maxLength":43692}},"required":["data"]}',
   DocPerson:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"DocPersonKind"},"name":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":256},"person":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["kind","name"]}',
+  DocPersonKeyResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"key":{"type":["string"],"minLength":44,"maxLength":44}},"required":["key"]}',
   DocPersonKind: '{"type":["string"],"enum":["person","agent","invited","guest"]}',
   DocPresence:
     '{"type":["object"],"additionalProperties":false,"properties":{"liveId":{"$ref":"DocLiveId"},"writerId":{"type":["integer"],"minimum":0,"maximum":4294967295},"by":{"$ref":"DocPerson"},"here":{"type":["boolean"]},"data":{"type":["string"],"minLength":0,"maxLength":1368}},"required":["liveId","writerId","by","here"]}',
-  DocTypingKeyResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"key":{"type":["string"],"minLength":44,"maxLength":44}},"required":["key"]}',
   ElicitationForwardingSupport:
     '{"type":["string"],"enum":["unknown","unsupported","supported_with_correlated_round_trip"]}',
   EmptyResult:

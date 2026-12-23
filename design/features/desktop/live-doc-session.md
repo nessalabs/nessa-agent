@@ -100,7 +100,7 @@ sequenceDiagram
 | The document's bytes on the wire: base64, 32 KiB pieces, the parts of a state | `packages/nessa-client/src/presentation/docs-api.ts` |
 | What is unsent, its order, and what of it is on disk | the engine's `Outbox`, one for each open editor |
 | Which window may send what a closed one left | the engine, through Web Locks |
-| The key that locks one person's typing in one document | the gateway, `doc.typingKey` ([LIVEDOC-021](../gateway/live-docs.md)). It is only in memory here. |
+| The key that locks what one person typed | the gateway, `doc.personKey` ([LIVEDOC-021](../gateway/live-docs.md)). It is only in memory here. |
 | Sending what closed windows left | `adapters/gateway/courier.ts`, when the app starts and when a document is opened. It looks again after two seconds, then less and less often, down to every five minutes |
 | Whether the window is connected | the client, read by `adapters/gateway/doc-link.ts` |
 | The text, its merge and the caret | the editor behind `DocSession` |
@@ -172,6 +172,10 @@ cross it.
   was typed after them are in one queue of one window. When the document's
   session has ended, the rest is sent once the notice is closed, or after a
   restart.
+- **One key for a person, not one for each document.** Opening a document without
+  a connection needs a key that this computer already has, also for a document
+  whose key was never asked for. Each piece on disk is still bound to its own
+  document, so it can't be passed off as part of another one.
 - **A disk that fails is tried again**, after one second and then less often, up
   to once a minute. Typing goes on meanwhile.
 - **What was typed on a gateway that was removed stays on disk**, locked, and is
