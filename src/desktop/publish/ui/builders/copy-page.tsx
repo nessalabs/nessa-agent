@@ -6,6 +6,7 @@ import {
   type BringFrom,
   type Brought,
   type CopyChoice,
+  isSamePlace,
   type CopyPlace,
 } from "../../model/bring"
 import { maySend, type HeldChange } from "../../../cloud/model/held"
@@ -43,7 +44,11 @@ export function CopyPage({
   const form = useId()
   const from = copyFrom(url ?? typed, chosen?.place)
   const gone = placeGone(change)
-  const goesElsewhere = gone !== undefined && gone !== chosen?.place
+  const goesElsewhere = gone !== undefined && !isSamePlace(gone, chosen?.place)
+  const options =
+    !chosen || places.some(({ id }) => id === chosen.id)
+      ? places
+      : [{ id: chosen.id, label: chosen.label, disabled: true }, ...places]
   return (
     <ShareFrame
       title="Make your own copy"
@@ -93,7 +98,7 @@ export function CopyPage({
           </div>
         ) : null}
       </form>
-      {chosen && places.length > 1 ? (
+      {chosen && options.length > 1 ? (
         <div className="publish-row building-place">
           <span className="publish-row-text">Put it in</span>
           <ChoiceMenu
@@ -102,11 +107,7 @@ export function CopyPage({
             className="publish-pick"
             label="Put it in"
             value={chosen.id}
-            options={
-              places.some(({ id }) => id === chosen.id)
-                ? places
-                : [{ id: chosen.id, label: chosen.label, disabled: true }, ...places]
-            }
+            options={options}
             disabled={!maySend(change) && gone === undefined}
             onChange={(id) => setChosen(places.find((each) => each.id === id))}
           />

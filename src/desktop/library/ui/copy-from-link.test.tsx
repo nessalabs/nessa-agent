@@ -74,10 +74,12 @@ function Page({
   pages,
   copied,
   kept,
+  projects,
 }: {
   place: LibraryPlace
   pages: Part<PageLink>
   kept: readonly LibraryFolder[]
+  projects: readonly Channel[]
   copied: (artifact: ArtifactRef) => void
 }) {
   const places = {
@@ -92,7 +94,7 @@ function Page({
   const [at, go] = useReducer(stepLibraryPlace, place)
   const { making, box, add } = useCopyFromLink(
     { place: at, go, places, folders: { all: kept } },
-    channels,
+    projects,
     copied,
   )
   return (
@@ -124,6 +126,7 @@ const show = (
   pages: Part<PageLink>,
   copied: (artifact: ArtifactRef) => void = () => {},
   kept: readonly LibraryFolder[] = folders,
+  projects: readonly Channel[] = channels,
 ) =>
   act(async () =>
     root.render(
@@ -134,6 +137,7 @@ const show = (
           pages={pages}
           copied={copied}
           kept={kept}
+          projects={projects}
         />
       </CloudProvider>,
     ),
@@ -269,6 +273,7 @@ const trigger = () =>
   document.querySelector<HTMLButtonElement>('button[aria-label^="Put it in"]')
 
 async function choose(label: string) {
+  if (trigger()?.disabled !== false) throw new Error("The place can’t be changed")
   await act(async () => {
     trigger()?.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
@@ -408,4 +413,28 @@ it("[LIBACT-009|test|copy-place-gone] still names a chosen folder that has gone,
     "Trips › Lisbon",
   ])
   expect(items[0]?.getAttribute("aria-disabled")).toBe("true")
+})
+
+it("[LIBACT-009|test|copy-place-gone] offers the Library when the only folder has gone", async () => {
+  const asked: BringFrom[] = []
+  const publish: PublishSource = {
+    ...publishing(),
+    bring: async (_, from) => {
+      asked.push(from)
+      if (asked.length === 1) throw new CloudRefused({ kind: "place_gone" })
+      return brought
+    },
+  }
+  const at = {
+    ...libraryStart,
+    folder: { gatewayId: "local", folderId: "team" },
+  }
+  await show(publish, at, read, () => {}, folders.slice(0, 1), [])
+  await press("Copy from a link…")
+  await show(publish, at, read, () => {}, [], [])
+  await typeLink()
+  await press("Make a copy")
+  await choose("Library")
+  await press("Make a copy")
+  expect(asked).toMatchObject([{ place: { folderId: "team" } }, { place: {} }])
 })

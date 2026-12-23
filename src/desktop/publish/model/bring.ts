@@ -6,6 +6,10 @@ export interface CopyPlace {
   readonly channelId?: string
 }
 
+export function isSamePlace(one: CopyPlace, other: CopyPlace | undefined): boolean {
+  return one.folderId === other?.folderId && one.channelId === other?.channelId
+}
+
 export interface CopyChoice {
   readonly id: string
   readonly label: string

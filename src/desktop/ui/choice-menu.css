@@ -61,8 +61,5 @@
 }
 
 .choice-menu-list [role="menuitemradio"] {
-  height: auto;
-  min-height: 30px;
   overflow-wrap: anywhere;
-  white-space: normal;
 }
