@@ -18,7 +18,7 @@ fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
         .map(|method| method.as_str())
         .filter(|method| right_of(method).is_some())
         .collect();
-    assert_eq!(open.len(), 86);
+    assert_eq!(open.len(), 88);
     for method in open {
         assert!(action_for_method(method).is_some(), "{method}");
     }
@@ -38,6 +38,8 @@ fn spec_appright_001_what_is_the_persons_alone_has_no_right() {
         "issue.update",
         "issue.comment",
         "terminal.setResumeSettings",
+        "voice.saveKey",
+        "voice.forgetKey",
         "workspace.publish",
         "owner.transfer",
         "channel.setHome",
@@ -129,6 +131,7 @@ fn spec_appright_007_what_has_no_own_part_is_asked_for_everywhere() {
         "server.health",
         "server.reach",
         "server.activity",
+        "voice.status",
         "terminal.list",
         "terminal.read",
         "terminal.open",
@@ -559,4 +562,13 @@ fn spec_appright_017_a_terminal_change_names_the_terminal_or_where_it_starts() {
     for method in ["terminal.attach", "terminal.setResumeSettings"] {
         assert_eq!(right_of(method), None, "{method}");
     }
+}
+
+#[test]
+fn spec_appright_018_a_call_says_it_starts_one() {
+    let mut call = frame("voice.startCall", json!({ "conversationId": "c" }));
+    assert_eq!(
+        asked(&mut call, Some("ch_aaaaaaaaaa")),
+        everywhere(&[AppCallAsk::StartCall])
+    );
 }

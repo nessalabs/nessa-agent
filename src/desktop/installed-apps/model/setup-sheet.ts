@@ -26,6 +26,8 @@ export type GatewayAsk =
   | "sharing.change"
   | "sharing.read.everywhere"
   | "sharing.change.everywhere"
+  | "voice.read.everywhere"
+  | "voice.change.everywhere"
   | "usage.read.everywhere"
   | "usage.change.everywhere"
   | "agents.read"
@@ -185,6 +187,14 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     "Share your chats and projects",
     "It can see everything the permission to see who you share with shows, give anyone in your organization access to any of your chats or projects, and take it away",
   ),
+  "voice.read.everywhere": everywhere(
+    "See whether voice calls are set up",
+    "It can see whether a voice key is saved and which model a call uses, never the key",
+  ),
+  "voice.change.everywhere": everywhere(
+    "Start voice calls on your key",
+    "It can start calls about the chats it may change, billed to your saved voice key. It gets a pass that starts calls for one minute, never the key itself, and a call can go on after that",
+  ),
   "usage.read.everywhere": everywhere(
     "See all tokens and spend",
     "It can see who used what in which chat, how much each person got done, and your cost limits",
@@ -290,6 +300,8 @@ const GIVEN_IN_PART: Readonly<
     "sharing.read.everywhere",
     "sharing.change.everywhere",
   ],
+  "voice.read.everywhere": ["voice.read.everywhere"],
+  "voice.change.everywhere": ["voice.read.everywhere", "voice.change.everywhere"],
   "usage.read.everywhere": ["usage.read.everywhere"],
   "usage.change.everywhere": ["usage.read.everywhere", "usage.change.everywhere"],
   "agents.read": ["agents.read"],
