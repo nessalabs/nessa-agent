@@ -1,5 +1,6 @@
 import {
   referencedContent,
+  wordsAlone,
   type AgentSource,
   type AssistantTurn,
   type Conversation,
@@ -95,20 +96,6 @@ function sameAssistantTurn(a: AssistantTurn, b: AssistantTurn): boolean {
   )
 }
 
-function leftBehind(
-  message: ConversationView["messages"][number],
-): NonNullable<UserTurn["notSent"]> {
-  const wordsAlone =
-    message.userText.trim() !== "" &&
-    message.app === undefined &&
-    message.agent === undefined &&
-    message.plugin === undefined &&
-    message.attachments.length === 0 &&
-    message.files.length === 0 &&
-    (message.uploads ?? []).length === 0
-  return wordsAlone ? { words: message.userText } : {}
-}
-
 /** Replace server facts while preserving unsent drafts and unacknowledged local submissions. */
 export function applyView(current: Conversation, view: ConversationView): Conversation {
   const knownUsers = new Map<string, UserTurn>()
@@ -157,7 +144,9 @@ export function applyView(current: Conversation, view: ConversationView): Conver
         mode: local?.mode,
         steeringTarget: message.steeringTarget,
         steeringOffset: message.steeringOffset,
-        ...(message.notSent === true ? { notSent: leftBehind(message) } : {}),
+        ...(message.notSent === true
+          ? { notSent: wordsAlone(message) ? { words: message.userText } : {} }
+          : {}),
       }
       projected.push(local && sameUserTurn(local, nextUser) ? local : nextUser)
     }

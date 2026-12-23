@@ -46,9 +46,10 @@ import {
   placePublished,
   shownNote,
   usageLimitOnClientClock,
+  nudgeNames,
+  wordsAlone,
 } from "../../../../conversation"
 import { isPlanCall } from "../../model/agent-plan"
-import { nudgeNames } from "../../model/named-file-nudge"
 import { defaultAccess } from "../../model/access"
 import { DEFAULT_CHANNEL_ID } from "../../model/gateway-id"
 import { agentChoice } from "../../../../onboarding/model/onboarding"
@@ -875,21 +876,12 @@ export function transcriptFrom(
       chain.length === 1 &&
       (turn.authenticationRequired !== undefined || turn.usageLimit !== undefined)
     const nudge = nudgeOf(first.executionId, first.userText)
-    const wordsAlone =
-      nudge.nudge === undefined &&
-      first.app === undefined &&
-      first.agent === undefined &&
-      first.plugin === undefined &&
-      first.userText.trim() !== "" &&
-      first.attachments.length === 0 &&
-      first.files.length === 0 &&
-      (first.uploads ?? []).length === 0
     const retry =
       stood === undefined || !saidUnderMessage(stood)
         ? stood
         : ownCard || turn.budgetExhausted !== undefined
           ? undefined
-          : wordsAlone
+          : wordsAlone(first)
             ? { ...stood, resend: first.userText }
             : stood
     const answering = first.artifact?.commentId

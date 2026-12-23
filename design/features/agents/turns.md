@@ -124,7 +124,7 @@ still works. The sources:
   Required scenarios: not-sent-can-be-sent-again
   Tier: pr
 - **TURN-019**: The menu-bar panel says "Not sent" under a message as the desktop window does (TURN-018), in place of "Cancelled", and Send again sends its words beside whatever is in the composer.
-  Required scenarios: panel-knows-what-to-send-again, panel-says-not-sent, panel-sends-again
+  Required scenarios: panel-knows-what-to-send-again, panel-says-not-sent, panel-sends-again, only-a-persons-own-words, a-nudge-is-not-sent-again
   Tier: pr
 
 ## Plan

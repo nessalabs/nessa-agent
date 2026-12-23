@@ -433,8 +433,14 @@ function NotSent({
   onSendAgain: ((words: string) => void) | undefined
 }) {
   return (
-    <span role="status" data-message-not-sent="" className="flex items-center self-end">
-      <ChatMessageReceipt className="mt-0">Not sent</ChatMessageReceipt>
+    <span
+      role="status"
+      data-message-not-sent=""
+      className="mt-1.5 flex items-center gap-1 self-end"
+    >
+      <ChatMessageReceipt className="mt-0 text-(--nessa-attention)">
+        Not sent
+      </ChatMessageReceipt>
       {words === undefined || onSendAgain === undefined ? null : (
         <>
           <span aria-hidden="true" className="nessa-text-2 text-muted-foreground">
@@ -444,6 +450,7 @@ function NotSent({
             variant="plain"
             size="22"
             shape="pill"
+            className="text-foreground"
             onClick={() => onSendAgain(words)}
           >
             Send again

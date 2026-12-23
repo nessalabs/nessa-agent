@@ -337,6 +337,7 @@ export function gatewayAppServer(
     async release(address: AppAddress) {
       // One teardown, one action: every try carries the same request id.
       const requestId = newId()
+      let mayHaveLanded = false
       for (let tried = 0; ; tried++) {
         try {
           await gateway.releaseMcpApp(
@@ -351,8 +352,11 @@ export function gatewayAppServer(
           // Until the gateway has taken it, the mount's reviews stay open,
           // so a release that may not have landed is asked again (#384's
           // rows M5 to M5e).
+          mayHaveLanded ||=
+            (error instanceof CallFailed || error instanceof Refusal) &&
+            error.applied !== "no"
           const wait = releaseRetryMs[tried]
-          if (!releaseMayLand(error) || wait === undefined) throw error
+          if (!(mayHaveLanded || releaseMayLand(error)) || wait === undefined) throw error
           await new Promise<void>((resolve) => after(wait, resolve))
         }
       }

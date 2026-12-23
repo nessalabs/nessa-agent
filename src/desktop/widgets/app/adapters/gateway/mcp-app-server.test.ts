@@ -735,6 +735,19 @@ describe("the release", () => {
     expect(waited).toEqual([...releaseRetryMs])
   })
 
+  it("M5: a release refused after a lost try is still asked again, since the first may have landed", async () => {
+    const releaseApp = vi
+      .fn<AppGateway["releaseMcpApp"]>()
+      .mockRejectedValueOnce(releaseLost())
+      .mockRejectedValueOnce(
+        releaseRefused(ConversationErrorCode.ConversationClosed, "no"),
+      )
+      .mockImplementationOnce(acknowledged)
+    const apps = fakeApps({ releaseMcpApp: releaseApp })
+    await expect(gatewayAppServer(apps).release(address)).resolves.toBeUndefined()
+    expect(releaseApp).toHaveBeenCalledTimes(3)
+  })
+
   it("M5: a release whose answer was lost is asked again, and lands", async () => {
     waited = []
     const lost = releaseLost()

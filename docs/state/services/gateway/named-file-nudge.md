@@ -17,7 +17,7 @@ sources:
   - crates/nessa-conversation/src/application/service/sending/settled_turns.rs
   - crates/nessa-conversation/src/application/ports.rs
   - crates/nessa-projection/src/projection.rs
-  - src/desktop/workspace/model/named-file-nudge.ts
+  - src/conversation/model/named-file-nudge.ts
   - src/desktop/workspace/adapters/gateway/gateway-views.ts
   - crates/nessa-conversation/src/application/service/sending/named_file_nudge.rs
   - crates/nessa-conversation/src/application/service/sending/thread_reports.rs
