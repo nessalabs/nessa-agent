@@ -10,50 +10,18 @@ import { refusalCode } from "../application/refusal-code.js"
 import type { PageLink } from "../transport/page-link.js"
 import type { NessaClient } from "./nessa-client.js"
 
-/** Where a page asks for something to be opened: in its own place, or beside it. */
 export interface PageOpenOptions {
   readonly opens?: "here" | "beside"
 }
 
-/**
- * What Nessa gives a plugin's page as `window.nessa`, before any of the page's
- * own scripts run.
- *
- * @example
- * ```ts
- * import type { NessaPage } from "@nessa/client"
- * declare const nessa: NessaPage
- *
- * nessa.onContext(({ projectId }) => {
- *   if (projectId) void nessa.client.conversation.create({ channelId: projectId })
- * })
- * ```
- */
 export interface NessaPage {
-  /**
-   * The client Nessa's own apps use, as the plugin: each call goes to the
-   * window, which sends it on the plugin's own session, and the gateway decides
-   * whether it runs. Ready at once. Read why one was refused with {@link refusal}.
-   */
   readonly client: NessaClient
-  /** The code a call was refused with, such as `forbidden`, whichever error it rejected with; undefined when nothing refused it. */
   refusal(error: unknown): string | undefined
-  /** The last context the window gave, or undefined when none was heard yet. Subscribe with {@link onContext} to be told it. */
   readonly context: PageContext | undefined
-  /** Nessa's theme now. Its CSS tokens on `:root` follow it by themselves. */
   readonly theme: PageTheme
-  /** Hear where the page is shown: at once when it is known, then on each change. Returns an unsubscribe function. */
   onContext(handler: (context: PageContext) => void): () => void
-  /** Hear a command of the plugin's that the person picked. One picked before anyone listened goes to the first listener. Returns an unsubscribe function. */
   onCommand(handler: (command: PageCommand) => void): () => void
-  /** Hear Nessa's theme change. Read {@link theme} for the current one. Returns an unsubscribe function. */
   onTheme(handler: (theme: PageTheme) => void): () => void
-  /**
-   * Open something in Nessa's window. Allowed while the page has the keyboard,
-   * or once after a picked command.
-   * @throws NessaRpcError with `not_focused`, `not_found`, `forbidden`,
-   * `invalid_request` or `unavailable`; nothing opened.
-   */
   open(reference: PageReference, options?: PageOpenOptions): Promise<void>
 }
 

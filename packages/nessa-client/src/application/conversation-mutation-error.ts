@@ -349,7 +349,6 @@ function certainlyRefused(cause: unknown): boolean {
 
 /** Failed conversation creation or message admission with its original identities and a safe same-command retry. No request is replayed automatically. */
 export class NessaConversationMutationError<T> extends Error {
-  /** False only when the command was certainly refused before admission: by the gateway, by the window a plugin's page runs in, or here because it was too large to send. `code` may still be undefined then; `refusalCode` reads the rest. A rejected create may still have recorded the conversation's ownership; creation is idempotent by conversation ID, so repeating it is safe. */
   readonly uncertain: boolean
   /** Typed conversation rejection code. Undefined for a transport failure, and also for a gateway rejection this build does not know — including the access and routing codes the socket answers with before a conversation command is dispatched. Inspect `cause` for those. Branch on this rather than on the message. */
   readonly code: ConversationErrorCode | undefined

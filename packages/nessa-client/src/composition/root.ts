@@ -184,7 +184,6 @@ export async function establishManagedSession(
   }
 }
 
-/** The real clock for HTTP requests' deadlines; tests of the APIs pass their own. */
 export const httpTimer: RequestTimer = (ms, elapsed) => {
   const timer = setTimeout(elapsed, ms)
   return () => clearTimeout(timer)
