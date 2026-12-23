@@ -355,9 +355,27 @@ pub(super) async fn product_state(
             endpoints: None,
             retired: retired.clone(),
         });
+        // Boat's machines make a Cloud Box's VM, unless a check stands in
+        // for them on this machine (`cloud_box_host`).
+        let (box_settings, box_machines, box_releases): (
+            Arc<dyn Settings>,
+            Arc<dyn BoxCloud>,
+            Arc<dyn BoxReleases>,
+        ) = match cloud_box_host() {
+            Some(host) => (
+                Arc::new(LocalBoxSettings),
+                Arc::new(LocalBoxCloud::new(host.clone(), retired)),
+                Arc::new(host),
+            ),
+            None => (
+                boat_settings.clone(),
+                boat_provider.clone(),
+                Arc::new(GitHubBoxReleases::default()),
+            ),
+        };
         let audit = Arc::new(FileCloudBoxAudit::new(namespace.join("cloud-boxes-audit")));
         let workspaces = Arc::new(
-            Workspaces::new(boat_settings.clone(), boat_provider.clone(), audit.clone())
+            Workspaces::new(box_settings.clone(), box_machines.clone(), audit.clone())
                 .with_image(boat_image())
                 .with_cloud(
                     Cloud::Agent37,
@@ -379,24 +397,6 @@ pub(super) async fn product_state(
                 Arc::new((*workspaces).clone().with_boat_sign_in(sign_in))
             }
             None => workspaces,
-        };
-        // Boat's machines make a Cloud Box's VM, unless a check stands in
-        // for them on this machine (`cloud_box_host`).
-        let (box_settings, box_machines, box_releases): (
-            Arc<dyn Settings>,
-            Arc<dyn BoxCloud>,
-            Arc<dyn BoxReleases>,
-        ) = match cloud_box_host() {
-            Some(host) => (
-                Arc::new(LocalBoxSettings),
-                Arc::new(LocalBoxCloud::new(host.clone(), retired)),
-                Arc::new(host),
-            ),
-            None => (
-                boat_settings.clone(),
-                boat_provider.clone(),
-                Arc::new(GitHubBoxReleases::default()),
-            ),
         };
         let cloud_aws = (config.hosted_identity().is_none()
             && config.served_origin() == crate::core::served_origin::ServedOrigin::Loopback)

@@ -90,9 +90,11 @@ export default story(
         "the removal to be asked for again after a restart",
       )
       assert.equal((await returned.cloud.boxes.list()).boxes[0]?.state, "removing")
-      await world.clock.warp("monotonic", AFTER_A_REMOVAL_MS)
       await waitFor(
-        () => returned.cloud.boxes.list(),
+        async () => {
+          await world.clock.warp("monotonic", AFTER_A_REMOVAL_MS)
+          return returned.cloud.boxes.list()
+        },
         ({ boxes }) => boxes.length === 0,
         soon(),
         "the box to be gone after a restart",
