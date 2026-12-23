@@ -8,8 +8,8 @@ use super::{
 use crate::{
     application::{
         app_credential::{
-            AppCapabilities, AppCapability, AppCredentialBinding, AppCredentialSnapshot,
-            AppCredentials, AppReach, AppReaches, ApprovedAppIssue, IssueAppCredential,
+            AppCredentialBinding, AppCredentialSnapshot, AppCredentials, AppReach, AppReaches,
+            AppRights, ApprovedAppIssue, IssueAppCredential,
         },
         credential_admin::{
             CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest,
@@ -47,7 +47,7 @@ pub(super) enum AppProof {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct StoredAppScope {
     app_id: String,
-    operations: Vec<AppCapability>,
+    operations: Vec<String>,
 }
 
 pub(super) struct AppIssueCommit<'a> {
@@ -182,7 +182,11 @@ impl LocalCredentialStore {
                     .min(),
                 scope: StoredAppScope {
                     app_id: approval.app.as_str().into(),
-                    operations: approval.capabilities.iter().collect(),
+                    operations: approval
+                        .rights
+                        .iter()
+                        .map(|right| right.as_str().to_owned())
+                        .collect(),
                 },
                 observed_revision: snapshot.revision,
             }),
@@ -310,13 +314,14 @@ impl AppReaches for LocalCredentialStore {
             if snapshot.credential.organization_id() != organization
                 || !snapshot.credential.is_valid_at(now)
                 || !snapshot.membership.is_active()
+                || snapshot.standing != crate::application::ports::PersonStanding::Active
             {
                 return Ok(None);
             }
             Ok(Some(AppReach {
                 app: binding.app().clone(),
                 acts_for: binding.person().clone(),
-                capabilities: binding.capabilities().clone(),
+                rights: binding.rights().clone(),
             }))
         })
     }
@@ -523,7 +528,7 @@ pub(super) fn approved_app_binding(
     }
     let approved = ApprovedAppIssue {
         app,
-        capabilities: AppCapabilities::restore(&scope.operations)?,
+        rights: AppRights::restore(&scope.operations),
         organization: credential.organization_id().clone(),
         audience: credential.audience_id().clone(),
         subject: credential.principal_id().clone(),
@@ -543,10 +548,13 @@ mod tests {
     use super::*;
     use crate::application::dto::{RevocationCauseDto, SupersessionDto, TransitionCauseDto};
     use crate::application::{
-        ports::{PortFuture, SessionEvidence, SessionVerifier, VerifiedSessionCredential},
+        ports::{
+            PersonStanding, PersonStandings, PortFuture, SessionEvidence, SessionVerifier,
+            VerifiedSessionCredential,
+        },
         session::{
-            AdmitAppCall, AdmitAppUsage, AppCallAsk, AppUsage, AuthenticateAppSession,
-            AuthenticateSession, ReadCurrentAppSession, ResumeSession,
+            AdmitAppCall, AdmitAppUsage, AppCallAsk, AppCallFacts, AppUsage,
+            AuthenticateAppSession, AuthenticateSession, ReadCurrentAppSession, ResumeSession,
         },
     };
     use crate::{
@@ -554,9 +562,16 @@ mod tests {
         application::ports::AccessReader,
         domain::{AudienceId, AuthContext, IssuanceCause},
     };
+    use nessa_types::app_rights::{
+        AppMethodRight, AppRight, AppRightAccess as Access, AppRightGroup as Group,
+        AppRightReach as Reach,
+    };
     use std::{
         fs,
-        sync::atomic::{AtomicU64, Ordering},
+        sync::{
+            atomic::{AtomicU64, Ordering},
+            Arc, Mutex,
+        },
     };
 
     struct Time(u64);
@@ -581,12 +596,12 @@ mod tests {
         }
     }
 
-    fn request(id: &str, app: &str, capability: AppCapability) -> IssueAppCredential {
+    fn request(id: &str, app: &str, capability: AppRight) -> IssueAppCredential {
         IssueAppCredential {
             request_id: format!("register-{id}"),
             credential_id: CredentialId::new(id).unwrap(),
             app: ExtensionAppId::new(app).unwrap(),
-            capabilities: AppCapabilities::new(capability, &[]),
+            rights: AppRights::new(capability, &[]),
             expires_at: 180,
         }
     }
@@ -629,7 +644,7 @@ mod tests {
         assert!(matches!(
             ready(store.issue_app(
                 &other,
-                request("app-from-helper", "notes", AppCapability::List),
+                request("app-from-helper", "notes", AppRight::ChatsRead),
                 &clock,
                 &policy,
             )),
@@ -637,7 +652,7 @@ mod tests {
         ));
         let IssueCredentialOutcome::Issued { evidence, .. } = ready(store.issue_app(
             &panel,
-            request("app-from-panel", "notes", AppCapability::List),
+            request("app-from-panel", "notes", AppRight::ChatsRead),
             &clock,
             &policy,
         ))
@@ -682,7 +697,7 @@ mod tests {
         .unwrap();
         let IssueCredentialOutcome::Issued { evidence, .. } = ready(store.issue_app(
             &owner,
-            request("app-from-owner", "notes", AppCapability::List),
+            request("app-from-owner", "notes", AppRight::ChatsRead),
             &clock,
             &policy,
         ))
@@ -730,7 +745,7 @@ mod tests {
         let app_b = CredentialId::new("app-credential-b").unwrap();
         let issued = ready(store.issue_app(
             &owner,
-            request(app_a.as_str(), "calendar", AppCapability::Read),
+            request(app_a.as_str(), "calendar", AppRight::RecordsRead),
             &clock,
             &policy,
         ))
@@ -772,7 +787,7 @@ mod tests {
         ));
         ready(store.issue_app(
             &owner,
-            request(app_b.as_str(), "notes", AppCapability::Stop),
+            request(app_b.as_str(), "notes", AppRight::RecordsChange),
             &clock,
             &policy,
         ))
@@ -791,7 +806,7 @@ mod tests {
         let before_replay = fs::read(&path).unwrap();
         let replay = ready(store.issue_app(
             &owner,
-            request(app_a.as_str(), "calendar", AppCapability::Read),
+            request(app_a.as_str(), "calendar", AppRight::RecordsRead),
             &reopen_time,
             &policy,
         ))
@@ -806,8 +821,8 @@ mod tests {
         assert_eq!(repeated_metadata, metadata);
         assert_eq!(repeated_transitions, transitions);
         for (app, operation) in [
-            ("calendar", AppCapability::Stop),
-            ("notes", AppCapability::Read),
+            ("calendar", AppRight::RecordsChange),
+            ("notes", AppRight::RecordsRead),
         ] {
             assert!(matches!(
                 ready(store.issue_app(
@@ -823,8 +838,8 @@ mod tests {
         let binding = store.app_binding(&app_a, 120).unwrap();
         assert_eq!(binding.app().as_str(), "calendar");
         assert_eq!(
-            binding.capabilities().iter().collect::<Vec<_>>(),
-            [AppCapability::Read]
+            binding.rights().iter().collect::<Vec<_>>(),
+            [AppRight::RecordsRead]
         );
         assert_eq!(
             store.app_binding(&app_b, 120).unwrap().app().as_str(),
@@ -870,10 +885,107 @@ mod tests {
         ));
     }
 
-    /// Which methods an app may call is policy's, from the operations its
-    /// owner approved; a revoked credential ends the session instead.
     #[test]
-    fn policy_admits_an_app_only_the_methods_its_operations_name() {
+    fn spec_appright_005_a_credential_kept_under_names_that_are_no_rights_admits_nothing() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("auth/credentials.v1.json");
+        let store = open_store(&path).unwrap();
+        let bootstrap = store.bootstrap(bootstrap()).unwrap();
+        let policy = CedarPolicyEvaluator::new().unwrap();
+        let audience = AudienceId::new("gateway-1").unwrap();
+        let clock = Time(110);
+        let owner = ready(
+            AuthenticateSession {
+                policy: &policy,
+                verifier: &store,
+                access: &store,
+                clock: &clock,
+            }
+            .execute(&bootstrap.evidence, &audience),
+        )
+        .unwrap();
+        let IssueCredentialOutcome::Issued { evidence, .. } = ready(store.issue_app(
+            &owner,
+            request("app-old", "notes", AppRight::ChatsRead),
+            &clock,
+            &policy,
+        ))
+        .unwrap() else {
+            panic!("one new app credential")
+        };
+        drop(store);
+        let mut kept: Registry = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let stored = kept.credentials.last_mut().unwrap();
+        let StoredProof::App(AppProof::AppBearer { scope, .. }) = &mut stored.verifier else {
+            panic!("the app's credential is the newest");
+        };
+        assert_eq!(scope.operations, ["chats.read"]);
+        scope.operations = vec!["list".into(), "send".into()];
+        let receipt = kept.issue_receipts.last_mut().unwrap();
+        assert_eq!(receipt.credential_id, stored.metadata.id);
+        let of = |id: &str| kept.principals.iter().find(|held| held.id == id).unwrap();
+        let principal = of(&stored.metadata.principal_id).clone();
+        let membership = kept
+            .memberships
+            .iter()
+            .find(|member| member.principal_id == principal.id)
+            .unwrap()
+            .clone();
+        receipt.fingerprint = issue_fingerprint(
+            &IssueCredentialRequest {
+                purpose: CredentialIssuePurpose::Product,
+                request_id: receipt.request_id.clone(),
+                issuer_principal_id: receipt.issuer_principal_id.clone(),
+                credential_id: receipt.credential_id.clone(),
+                principal,
+                membership,
+                audience_id: stored.metadata.audience_id.clone(),
+                issued_at: stored.metadata.issued_at,
+                expires_at: stored.metadata.expires_at,
+                grants: stored.metadata.grants.clone(),
+            },
+            Some(scope),
+        )
+        .unwrap();
+        fs::write(&path, serde_json::to_vec(&kept).unwrap()).unwrap();
+
+        let store = open_store(&path).unwrap();
+        let session = ready(
+            AuthenticateAppSession {
+                credentials: &store,
+                clock: &clock,
+                policy: &policy,
+            }
+            .execute(&evidence, &audience),
+        )
+        .unwrap();
+        assert_eq!(session.binding().rights().iter().count(), 0);
+        assert!(matches!(
+            ready(
+                AdmitAppCall {
+                    credentials: &store,
+                    clock: &clock,
+                    policy: &policy,
+                }
+                .execute(
+                    &session,
+                    AppCallFacts {
+                        method: "conversation.list",
+                        right: AppMethodRight {
+                            group: Group::Chats,
+                            access: Access::Read,
+                        },
+                        reach: Reach::Own,
+                        asks: &[],
+                    },
+                )
+            ),
+            Err(AccessError::Denied)
+        ));
+    }
+
+    #[test]
+    fn policy_admits_an_app_only_the_methods_its_rights_name() {
         let root = tempfile::tempdir().unwrap();
         let store = open_store(root.path().join("auth/credentials.v1.json")).unwrap();
         let bootstrap = store.bootstrap(bootstrap()).unwrap();
@@ -890,10 +1002,10 @@ mod tests {
             .execute(&bootstrap.evidence, &audience),
         )
         .unwrap();
-        let mut approval = request("app-call", "notes", AppCapability::List);
-        approval.capabilities = AppCapabilities::new(
-            AppCapability::List,
-            &[AppCapability::Send, AppCapability::Create],
+        let mut approval = request("app-call", "notes", AppRight::ChatsRead);
+        approval.rights = AppRights::new(
+            AppRight::ChatsRead,
+            &[AppRight::WorkspaceChange, AppRight::IssuesChange],
         );
         let IssueCredentialOutcome::Issued { evidence, .. } =
             ready(store.issue_app(&owner, approval, &clock, &policy)).unwrap()
@@ -914,47 +1026,66 @@ mod tests {
             clock: &clock,
             policy: &policy,
         };
-        for method in [
-            "conversation.list",
-            "conversation.create",
-            "conversation.send",
-            "conversation.steer",
+        let call = |method, group, access, reach, asks: &[AppCallAsk]| {
+            ready(admit.execute(
+                &session,
+                AppCallFacts {
+                    method,
+                    right: AppMethodRight { group, access },
+                    reach,
+                    asks,
+                },
+            ))
+        };
+        for (method, group, access) in [
+            ("conversation.list", Group::Chats, Access::Read),
+            ("issue.list", Group::Issues, Access::Read),
+            ("issue.create", Group::Issues, Access::Change),
+            ("reference.open", Group::Workspace, Access::Change),
         ] {
             assert!(
-                ready(admit.execute(&session, method, &[])).is_ok(),
+                call(method, group, access, Reach::Own, &[]).is_ok(),
                 "{method}"
             );
+            assert!(
+                matches!(
+                    call(method, group, access, Reach::Everywhere, &[]),
+                    Err(AccessError::Denied)
+                ),
+                "{method} everywhere"
+            );
         }
-        for method in [
-            "conversation.read",
-            "conversation.stop",
-            "conversation.delete",
-            "apps.installed",
-            "credential.list",
+        for (method, group, access) in [
+            ("conversation.send", Group::Chats, Access::Change),
+            ("artifact.save", Group::Artifacts, Access::Change),
+            ("record.read", Group::Records, Access::Read),
         ] {
             assert!(
                 matches!(
-                    ready(admit.execute(&session, method, &[])),
+                    call(method, group, access, Reach::Own, &[]),
                     Err(AccessError::Denied)
                 ),
                 "{method}"
             );
         }
-        // What a request asks for is policy's too: an app approved to send
-        // still may not link files, nor one approved to create ask for `full`.
-        for (method, ask) in [
-            ("conversation.send", AppCallAsk::LinkedFiles),
-            ("conversation.steer", AppCallAsk::LinkedFiles),
-            ("conversation.list", AppCallAsk::FullAccess),
-            ("conversation.send", AppCallAsk::Channel),
-            ("conversation.send", AppCallAsk::Environment),
+        for ask in [
+            AppCallAsk::LinkedFiles,
+            AppCallAsk::FullAccess,
+            AppCallAsk::StartLead,
+            AppCallAsk::Environment,
         ] {
             assert!(
                 matches!(
-                    ready(admit.execute(&session, method, &[ask])),
+                    call(
+                        "issue.create",
+                        Group::Issues,
+                        Access::Change,
+                        Reach::Own,
+                        &[ask]
+                    ),
                     Err(AccessError::Denied)
                 ),
-                "{method} {ask:?}"
+                "{ask:?}"
             );
         }
         // How much it already has is policy's too, asked by the credential
@@ -1021,7 +1152,13 @@ mod tests {
             })
             .unwrap();
         assert!(matches!(
-            ready(admit.execute(&session, "conversation.list", &[])),
+            call(
+                "conversation.list",
+                Group::Chats,
+                Access::Read,
+                Reach::Own,
+                &[]
+            ),
             Err(AccessError::CredentialRevoked)
         ));
         // A revoked credential is not asked about at all.
@@ -1070,8 +1207,8 @@ mod tests {
 
         let mut apps = Vec::new();
         for (id, name, op) in [
-            ("app-a", "calendar", AppCapability::List),
-            ("app-b", "notes", AppCapability::Read),
+            ("app-a", "calendar", AppRight::ChatsRead),
+            ("app-b", "notes", AppRight::RecordsRead),
         ] {
             let IssueCredentialOutcome::Issued { evidence, .. } =
                 ready(store.issue_app(&owner, request(id, name, op), &clock, &policy)).unwrap()
@@ -1105,11 +1242,14 @@ mod tests {
             credentials: &store,
             clock: &Time(120),
         };
-        for (session, expected) in apps.iter().zip([AppCapability::List, AppCapability::Read]) {
+        for (session, expected) in apps
+            .iter()
+            .zip([AppRight::ChatsRead, AppRight::RecordsRead])
+        {
             assert_eq!(
                 ready(current.execute(session))
                     .unwrap()
-                    .capabilities()
+                    .rights()
                     .iter()
                     .collect::<Vec<_>>(),
                 [expected]
@@ -1182,8 +1322,8 @@ mod tests {
 
         let mut first_subject = None;
         for (id, operation) in [
-            ("app-a", AppCapability::Read),
-            ("app-b", AppCapability::Stop),
+            ("app-a", AppRight::RecordsRead),
+            ("app-b", AppRight::RecordsChange),
         ] {
             let IssueCredentialOutcome::Issued {
                 metadata,
@@ -1216,7 +1356,7 @@ mod tests {
                 first_subject = Some(metadata.principal_id);
             }
         }
-        let mut ambiguous_retry = request("app-c", "calendar", AppCapability::Read);
+        let mut ambiguous_retry = request("app-c", "calendar", AppRight::RecordsRead);
         ambiguous_retry.request_id = "register-app-a".into();
         assert!(matches!(
             ready(store.issue_app(&owner, ambiguous_retry, &clock, &policy)),
@@ -1234,8 +1374,8 @@ mod tests {
         let preserved = store.app_binding(&second, 120).unwrap();
         assert_eq!(preserved.app().as_str(), "calendar");
         assert_eq!(
-            preserved.capabilities().iter().collect::<Vec<_>>(),
-            [AppCapability::Stop]
+            preserved.rights().iter().collect::<Vec<_>>(),
+            [AppRight::RecordsChange]
         );
         let current_first = ready(store.read(&first)).unwrap();
         let current_second = ready(store.read(&second)).unwrap();
@@ -1243,6 +1383,92 @@ mod tests {
             current_first.credential.principal_id(),
             current_second.credential.principal_id()
         );
+    }
+
+    #[test]
+    fn spec_appright_007_an_app_loses_its_rights_while_its_owner_is_not_active() {
+        struct Standing(Mutex<PersonStanding>, PrincipalId);
+        impl PersonStandings for Standing {
+            fn standing(&self, principal: &PrincipalId) -> (PersonStanding, Option<u64>) {
+                assert_eq!(principal, &self.1);
+                (*self.0.lock().unwrap(), Some(1))
+            }
+        }
+        let root = tempfile::tempdir().unwrap();
+        let store = open_store(root.path().join("auth/credentials.v1.json")).unwrap();
+        let bootstrap = store.bootstrap(bootstrap()).unwrap();
+        let policy = CedarPolicyEvaluator::new().unwrap();
+        let audience = AudienceId::new("gateway-1").unwrap();
+        let clock = Time(110);
+        let owner = ready(
+            AuthenticateSession {
+                policy: &policy,
+                verifier: &store,
+                access: &store,
+                clock: &clock,
+            }
+            .execute(&bootstrap.evidence, &audience),
+        )
+        .unwrap();
+        let IssueCredentialOutcome::Issued {
+            metadata, evidence, ..
+        } = ready(store.issue_app(
+            &owner,
+            request("app-a", "notes", AppRight::UsageChangeEverywhere),
+            &clock,
+            &policy,
+        ))
+        .unwrap()
+        else {
+            panic!("issued once")
+        };
+        let app = PrincipalId::new(metadata.principal_id).unwrap();
+        let session = ready(
+            AuthenticateAppSession {
+                credentials: &store,
+                clock: &clock,
+                policy: &policy,
+            }
+            .execute(&evidence, &audience),
+        )
+        .unwrap();
+        let admit = AdmitAppCall {
+            credentials: &store,
+            clock: &clock,
+            policy: &policy,
+        };
+        let organization = owner.context().organization_id().clone();
+        let standings = Arc::new(Standing(
+            Mutex::new(PersonStanding::Active),
+            owner.context().principal_id().clone(),
+        ));
+        store.set_person_standings(standings.clone());
+        for (standing, reaches) in [
+            (PersonStanding::Active, true),
+            (PersonStanding::Suspended, false),
+            (PersonStanding::Removed, false),
+            (PersonStanding::Unlisted, false),
+            (PersonStanding::Active, true),
+        ] {
+            *standings.0.lock().unwrap() = standing;
+            let called = ready(admit.execute(
+                &session,
+                AppCallFacts {
+                    method: "budget.set",
+                    right: AppMethodRight {
+                        group: Group::Usage,
+                        access: Access::Change,
+                    },
+                    reach: Reach::Everywhere,
+                    asks: &[],
+                },
+            ));
+            assert_eq!(called.is_ok(), reaches, "{standing:?}");
+            assert_eq!(
+                store.reach(&organization, &app, 120).unwrap().is_some(),
+                reaches
+            );
+        }
     }
 
     #[test]
@@ -1274,14 +1500,14 @@ mod tests {
         };
         let person = owner.context().principal_id().clone();
         let organization = owner.context().organization_id().clone();
-        let app = issue("app-a", AppCapability::AllChats);
+        let app = issue("app-a", AppRight::ChatsChangeEverywhere);
         let reach = |principal: &PrincipalId, at| store.reach(&organization, principal, at);
         let held = reach(&app, 120).unwrap().unwrap();
         assert_eq!(held.app.as_str(), "notes");
         assert_eq!(held.acts_for, person);
         assert_eq!(
-            held.capabilities.iter().collect::<Vec<_>>(),
-            [AppCapability::AllChats]
+            held.rights.iter().collect::<Vec<_>>(),
+            [AppRight::ChatsChangeEverywhere]
         );
         assert_eq!(reach(&person, 120).unwrap(), None);
         assert_eq!(
@@ -1291,15 +1517,15 @@ mod tests {
             None
         );
         assert_eq!(reach(&app, 180).unwrap(), None, "expired");
-        assert_eq!(issue("app-b", AppCapability::Read), app);
+        assert_eq!(issue("app-b", AppRight::RecordsRead), app);
         assert_eq!(
             reach(&app, 120)
                 .unwrap()
                 .unwrap()
-                .capabilities
+                .rights
                 .iter()
                 .collect::<Vec<_>>(),
-            [AppCapability::Read],
+            [AppRight::RecordsRead],
             "issued again with less, it reaches less at once"
         );
         store
@@ -1329,7 +1555,7 @@ mod tests {
             clock: &clock,
         };
         let owner = ready(auth.execute(&bootstrap.evidence, &audience)).unwrap();
-        let proposal = request("app-new", "calendar", AppCapability::Read);
+        let proposal = request("app-new", "calendar", AppRight::RecordsRead);
         let context = owner.context();
         let collision = app_principal(
             context.principal_id(),
@@ -1453,7 +1679,7 @@ mod tests {
                 cedar: &cedar,
                 advance: &advance,
             };
-            let mut approval = request("app-late", "notes", AppCapability::Read);
+            let mut approval = request("app-late", "notes", AppRight::RecordsRead);
             // It is the approving session, not the proposed app credential,
             // that expires during this second case.
             approval.expires_at = 250;
@@ -1509,7 +1735,7 @@ mod tests {
         assert!(matches!(
             ready(store.issue_app(
                 &other,
-                request("app-new", "notes", AppCapability::Read),
+                request("app-new", "notes", AppRight::RecordsRead),
                 &clock,
                 &policy
             )),
@@ -1519,7 +1745,7 @@ mod tests {
         assert!(matches!(
             ready(store.issue_app(
                 &owner,
-                request("app-new", "notes", AppCapability::Read),
+                request("app-new", "notes", AppRight::RecordsRead),
                 &clock,
                 &policy
             )),

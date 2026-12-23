@@ -1,20 +1,23 @@
 export type Trust = "nessa" | "team" | "local" | "blocked"
 
 export type GatewayAsk =
-  | "list"
-  | "read"
-  | "create"
-  | "subscribe"
-  | "stop"
-  | "send"
-  | "issues"
-  | "allIssues"
-  | "artifacts"
-  | "tabs"
-  | "readOthers"
-  | "allChats"
-  | "github"
-  | "records"
+  | "chats.read"
+  | "chats.change"
+  | "chats.read.everywhere"
+  | "chats.change.everywhere"
+  | "issues.read"
+  | "issues.change"
+  | "issues.read.everywhere"
+  | "issues.change.everywhere"
+  | "artifacts.read"
+  | "artifacts.change"
+  | "artifacts.read.everywhere"
+  | "artifacts.change.everywhere"
+  | "records.read"
+  | "records.change"
+  | "workspace.change"
+  | "usage.read.everywhere"
+  | "usage.change.everywhere"
 
 export type ComputerAsk = "localCode" | "notifications" | "tray"
 
@@ -28,49 +31,78 @@ export interface AskFacts {
   readonly startsOff?: boolean
 }
 
+const everywhere = (label: string, detail?: string): AskFacts => ({
+  label,
+  group: "Critical",
+  critical: true,
+  startsOff: true,
+  detail,
+})
+
 const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
-  list: { label: "See its own chats", group: "Its chats", critical: false },
-  read: { label: "Read its own chats", group: "Its chats", critical: false },
-  create: { label: "Start chats", group: "Its chats", critical: false },
-  subscribe: { label: "Follow its chats live", group: "Its chats", critical: false },
-  stop: { label: "Stop its chats", group: "Its chats", critical: false },
-  send: { label: "Send messages in its chats", group: "Its chats", critical: false },
-  tabs: { label: "Open tabs in its project", group: "Its project", critical: false },
-  issues: {
-    label: "Open issues an agent picks up",
+  "chats.read": { label: "Read its own chats", group: "Its chats", critical: false },
+  "chats.change": {
+    label: "Read, start and message its own chats",
+    group: "Its chats",
+    critical: false,
+  },
+  "issues.read": {
+    label: "Read its project’s issues",
     group: "Its project",
     critical: false,
   },
-  artifacts: {
-    label: "Save artifacts under its name",
+  "issues.change": {
+    label: "Read its project’s issues and open new ones",
     group: "Its project",
     critical: false,
   },
-  records: {
+  "artifacts.read": {
+    label: "Read its project’s artifacts",
+    group: "Its project",
+    critical: false,
+  },
+  "artifacts.change": {
+    label: "Read, change and delete its artifacts",
+    group: "Its project",
+    critical: false,
+  },
+  "records.read": {
+    label: "Read the data it keeps",
+    group: "Its project",
+    critical: false,
+  },
+  "records.change": {
     label: "Keep data for itself and its agents",
     group: "Its project",
     critical: false,
   },
-  allIssues: {
-    label: "Reach issues in all your projects",
-    group: "Critical",
-    critical: true,
+  "workspace.change": {
+    label: "Open chats in Nessa’s window",
+    group: "Nessa’s window",
+    critical: false,
   },
-  readOthers: {
-    label: "Read all your chats",
-    group: "Critical",
-    critical: true,
-    startsOff: true,
-  },
-  allChats: {
-    label: "Use all your chats",
-    group: "Critical",
-    critical: true,
-    startsOff: true,
-    detail:
-      "It can read, start, message and stop any chat, even one whose agent has full access to this computer",
-  },
-  github: { label: "Use your GitHub sign-in", group: "Critical", critical: true },
+  "chats.read.everywhere": everywhere("Read all your chats"),
+  "chats.change.everywhere": everywhere(
+    "Use all your chats",
+    "It can read, start, message and stop any chat, even one whose agent has full access to this computer",
+  ),
+  "issues.read.everywhere": everywhere("Read issues in all your projects"),
+  "issues.change.everywhere": everywhere(
+    "Read issues in all your projects and open new ones",
+  ),
+  "artifacts.read.everywhere": everywhere("Read all your artifacts"),
+  "artifacts.change.everywhere": everywhere(
+    "Use all your artifacts",
+    "It can read, edit, comment on and delete any of them",
+  ),
+  "usage.read.everywhere": everywhere(
+    "See all tokens and spend",
+    "It can see who used what in which chat, how much each person got done, and your cost limits",
+  ),
+  "usage.change.everywhere": everywhere(
+    "See all tokens and spend, and change cost limits",
+    "It can see who used what in which chat and how much each person got done, and set, raise or remove any cost limit",
+  ),
 }
 
 const COMPUTER_ASKS: Readonly<Record<ComputerAsk, AskFacts>> = {
@@ -113,6 +145,76 @@ function startsOff(name: AskName): boolean {
   return askFacts(name).startsOff === true
 }
 
+export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
+  "chats.read": ["chats.read"],
+  "chats.change": ["chats.read", "chats.change"],
+  "chats.read.everywhere": ["chats.read", "chats.read.everywhere"],
+  "chats.change.everywhere": [
+    "chats.read",
+    "chats.change",
+    "chats.read.everywhere",
+    "chats.change.everywhere",
+  ],
+  "issues.read": ["issues.read"],
+  "issues.change": ["issues.read", "issues.change"],
+  "issues.read.everywhere": ["issues.read", "issues.read.everywhere"],
+  "issues.change.everywhere": [
+    "issues.read",
+    "issues.change",
+    "issues.read.everywhere",
+    "issues.change.everywhere",
+  ],
+  "artifacts.read": ["artifacts.read"],
+  "artifacts.change": ["artifacts.read", "artifacts.change"],
+  "artifacts.read.everywhere": ["artifacts.read", "artifacts.read.everywhere"],
+  "artifacts.change.everywhere": [
+    "artifacts.read",
+    "artifacts.change",
+    "artifacts.read.everywhere",
+    "artifacts.change.everywhere",
+  ],
+  "records.read": ["records.read"],
+  "records.change": ["records.read", "records.change"],
+  "workspace.change": ["workspace.change"],
+  "usage.read.everywhere": ["usage.read.everywhere"],
+  "usage.change.everywhere": ["usage.read.everywhere", "usage.change.everywhere"],
+}
+
+function given(name: AskName): readonly AskName[] {
+  return gatewayAsk(name) ? GIVEN[name] : [name]
+}
+
+export function offWith<Name extends AskName>(
+  asks: readonly Name[],
+  off: readonly AskName[],
+): Name[] {
+  return asks.filter((ask) => given(ask).some((name) => off.includes(name)))
+}
+
+export function offAfter<Name extends AskName>(
+  asks: readonly Name[],
+  off: readonly Name[],
+  name: Name,
+  on: boolean,
+): Name[] {
+  return offWith(
+    asks,
+    on ? off.filter((each) => !given(name).includes(each)) : [...off, name],
+  )
+}
+
+export function groupWords(lines: readonly AskLine[]): string {
+  return lines
+    .filter(
+      ({ name }) =>
+        !lines.some((other) => other.name !== name && given(other.name).includes(name)),
+    )
+    .map(({ facts: { label } }, at) =>
+      at === 0 ? label : label.charAt(0).toLowerCase() + label.slice(1),
+    )
+    .join(", ")
+}
+
 export interface NamedAsk {
   readonly label: string
   readonly caution?: string
@@ -151,16 +253,47 @@ export interface SheetLayout {
       }
 }
 
-export function sheetLayout(asks: readonly AskName[]): SheetLayout {
-  const { critical, normal } = asksByWeight(asks)
-  if (normal.length <= FOLD_AFTER)
-    return { critical, normal: { kind: "flat", lines: normal } }
-  const groups: { name: string; lines: AskLine[] }[] = []
+interface AskGroup {
+  readonly name: string
+  readonly lines: AskLine[]
+}
+
+function groupsOf(normal: readonly AskLine[]): AskGroup[] {
+  const groups: AskGroup[] = []
   for (const line of normal) {
     const group = groups.find((each) => each.name === line.facts.group)
     if (group) group.lines.push(line)
     else groups.push({ name: line.facts.group, lines: [line] })
   }
+  return groups
+}
+
+export function groupsApart(
+  asks: readonly AskName[],
+  off: readonly AskName[],
+  apart: readonly string[] = [],
+): string[] {
+  return groupsOf(asksByWeight(asks).normal)
+    .filter(
+      ({ name, lines }) =>
+        apart.includes(name) ||
+        new Set(lines.map((line) => off.includes(line.name))).size > 1,
+    )
+    .map(({ name }) => name)
+}
+
+export function sheetLayout(
+  asks: readonly AskName[],
+  apart: readonly string[] = [],
+): SheetLayout {
+  const { critical, normal } = asksByWeight(asks)
+  if (normal.length <= FOLD_AFTER)
+    return { critical, normal: { kind: "flat", lines: normal } }
+  const groups = groupsOf(normal).flatMap(({ name, lines }) =>
+    apart.includes(name)
+      ? lines.map((line) => ({ name, lines: [line] }))
+      : { name, lines },
+  )
   return { critical, normal: { kind: "groups", groups } }
 }
 
@@ -177,6 +310,7 @@ export type SheetState =
       readonly asks: readonly AskName[]
       readonly unknown: readonly string[]
       readonly off: readonly AskName[]
+      readonly apart: readonly string[]
       readonly place: "sidebar" | undefined
       readonly placeOn: boolean
       readonly trust: Trust
@@ -243,6 +377,18 @@ function unique<T>(names: readonly T[]): T[] {
   return [...new Set(names)]
 }
 
+function turned(state: SheetState, names: readonly AskName[], on: boolean): SheetState {
+  if (state.kind !== "open") return state
+  const { asks } = state
+  const asked = names.filter((name) => asks.includes(name))
+  if (asked.length === 0) return state
+  const off = asked.reduce<readonly AskName[]>(
+    (left, name) => offAfter(asks, left, name, on),
+    state.off,
+  )
+  return { ...state, off, apart: groupsApart(asks, off, state.apart) }
+}
+
 export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
   switch (event.type) {
     case "open": {
@@ -255,6 +401,7 @@ export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
         ...event.capabilities.filter((name) => !gatewayAsk(name)),
         ...event.desktop.filter((name) => !computerAsk(name)),
       ])
+      const off = offWith(asks, asks.filter(startsOff))
       return {
         kind: "open",
         seq: event.seq,
@@ -263,7 +410,8 @@ export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
         digest: event.digest,
         asks,
         unknown,
-        off: asks.filter(startsOff),
+        off,
+        apart: groupsApart(asks, off),
         place: event.place,
         placeOn: event.place !== undefined,
         trust: event.trust,
@@ -272,22 +420,21 @@ export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
     case "openUpdate": {
       const opened = sheetReducer(state, { ...event, type: "open", place: undefined })
       if (opened.kind !== "open") return opened
+      const off = offWith(
+        opened.asks,
+        opened.asks.filter((name) => event.off.includes(name)),
+      )
       return {
         ...opened,
         purpose: "update",
-        off: opened.asks.filter((name) => event.off.includes(name)),
+        off,
+        apart: groupsApart(opened.asks, off),
       }
     }
-    case "turn": {
-      if (state.kind !== "open" || !state.asks.includes(event.name)) return state
-      const off = state.off.filter((name) => name !== event.name)
-      return { ...state, off: event.on ? off : [...off, event.name] }
-    }
+    case "turn":
+      return turned(state, [event.name], event.on)
     case "turnGroup":
-      return event.names.reduce(
-        (next, name) => sheetReducer(next, { type: "turn", name, on: event.on }),
-        state,
-      )
+      return turned(state, event.names, event.on)
     case "turnPlace":
       if (state.kind !== "open" || state.place === undefined) return state
       return { ...state, placeOn: event.on }
@@ -312,6 +459,7 @@ export function trustWords(trust: Trust): string {
 
 export function offBeforeUpdate(
   gateway: {
+    readonly requested: readonly GatewayAsk[]
     readonly turnedOff: readonly GatewayAsk[]
     readonly added: readonly GatewayAsk[]
   },
@@ -320,9 +468,14 @@ export function offBeforeUpdate(
     readonly granted: readonly string[]
   },
 ): readonly AskName[] {
+  const on = gateway.requested.filter(
+    (name) => !gateway.turnedOff.includes(name) && !gateway.added.includes(name),
+  )
   return [
     ...gateway.turnedOff,
-    ...gateway.added.filter(startsOff),
+    ...gateway.added.filter(
+      (name) => startsOff(name) && !on.some((held) => GIVEN[held].includes(name)),
+    ),
     ...computer.requested
       .filter(computerAsk)
       .filter((name) => !computer.granted.includes(name)),

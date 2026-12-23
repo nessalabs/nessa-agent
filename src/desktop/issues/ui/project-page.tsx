@@ -1,4 +1,3 @@
-import { labAgents } from "../../../agents/vendors/icon-lab-marks"
 import {
   useCallback,
   useEffect,
@@ -1090,13 +1089,7 @@ export function useTabLabel(
       icon: (
         <AppFace
           face={
-            session
-              ? {
-                  kind: "agent",
-                  agent: (labAgents.find(([t]) => session.title.includes(t))?.[1] ??
-                    agentOf(session.model)) as never,
-                }
-              : { kind: "draft" }
+            session ? { kind: "agent", agent: agentOf(session.model) } : { kind: "draft" }
           }
           size={16}
         />

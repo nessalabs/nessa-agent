@@ -115,7 +115,7 @@ const studentOffer: AppOffer = {
   digest: "a".repeat(64),
   trust: "nessa",
   description: "Courses and deadlines in one place.",
-  inNessa: ["tabs", "github", "camera"],
+  inNessa: ["workspace.change", "issues.read.everywhere", "camera"],
   onComputer: ["notifications"],
 }
 const labOffer: AppOffer = {
@@ -124,7 +124,7 @@ const labOffer: AppOffer = {
   version: "0.4.2",
   digest: "b".repeat(64),
   trust: "team",
-  inNessa: ["list"],
+  inNessa: ["chats.read"],
   onComputer: [],
 }
 const newerLabOffer: AppOffer = {
@@ -598,9 +598,9 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
       {
         kind: "askInNessa",
         items: [
-          { name: "Open tabs in its project" },
+          { name: "Open chats in Nessa’s window" },
           {
-            name: "Use your GitHub sign-in",
+            name: "Read issues in all your projects",
             detail: "Only if you trust where it came from",
           },
           { name: "camera", detail: "This version of Nessa doesn’t know it" },

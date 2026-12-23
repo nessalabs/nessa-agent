@@ -1,4 +1,3 @@
-import { FileGlyph, look as lab } from "../../icon-lab/icon-lab"
 import { useEffect, useRef, type ReactNode } from "react"
 import { DropdownMenuItem, DropdownMenuSeparator } from "@nessa-ui/react/dropdown-menu"
 import {
@@ -6,6 +5,7 @@ import {
   SegmentedControlOption,
 } from "@nessa-ui/react/segmented-control"
 import { useNow } from "../../../clock"
+import { FileGlyph } from "../../ui/file-glyph/file-glyph"
 import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
 import {
   DropdownMenu,
@@ -323,7 +323,7 @@ function ArtifactListRow({
         onClick={() => actions.open(row)}
       >
         <span className="library-row-icon">
-          <KindIcon kind={row.kind} />
+          <FileGlyph kind={row.kind} size={30} />
         </span>
         <span className="library-row-text">
           <span className="library-row-title">{title}</span>
@@ -452,7 +452,7 @@ function Thumb({ kind, title }: { kind: LibraryKind; title: string }): ReactNode
     case "file":
       return (
         <span className="library-thumb-icon" aria-hidden="true">
-          <KindIcon kind={kind} size={22} />
+          <FileGlyph kind={kind} size={56} />
         </span>
       )
   }
@@ -479,11 +479,6 @@ const kindIcons: Readonly<Record<LibraryKind, DesktopIconRole>> = {
 const typeIcons: Readonly<Record<LibraryType, DesktopIconRole>> = {
   any: "library",
   ...kindIcons,
-}
-
-function KindIcon({ kind, size = 15 }: { kind: LibraryKind; size?: number }) {
-  if (lab) return <FileGlyph kind={kind} size={size === 15 ? 30 : 56} />
-  return <DesktopIcon name={kindIcons[kind]} size={size} aria-hidden="true" />
 }
 
 function GridGlyph() {

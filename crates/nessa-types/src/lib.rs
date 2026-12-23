@@ -19,6 +19,9 @@ extern crate self as nessa_types;
 /// Validated app identity shared by package and gateway contracts.
 pub mod app_identity;
 
+/// The rights an app may hold, as the product manifest declares them.
+pub mod app_rights;
+
 /// Which characters a shown name refuses because a person cannot see them.
 pub mod hidden_text;
 

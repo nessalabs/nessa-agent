@@ -331,7 +331,14 @@ export function InstalledAppsProvider({
           return true
         }
         const computer = await installedAppGrants(checked.review.appId)
-        const answer = await ask(from, checked.review, offBeforeUpdate(checked, computer))
+        const answer = await ask(
+          from,
+          checked.review,
+          offBeforeUpdate(
+            { ...checked, requested: checked.review.requestedCapabilities },
+            computer,
+          ),
+        )
         if (!answer) return false
         changes.current += 1
         const approved = await from.update(pkg, makeRequestId(), {

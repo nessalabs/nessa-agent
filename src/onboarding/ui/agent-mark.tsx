@@ -1,9 +1,14 @@
 import { MARKS, type Mark } from "../../agents/vendors/marks"
 import { agentChoice, type AgentId } from "../model/onboarding"
 
+/** The mark the gateway's description names for `id`, if it names one. */
+export function agentMarkId(id: AgentId): string | undefined {
+  return agentChoice(id)?.description.mark
+}
+
 /** The published mark the gateway's description names for `id`, if one ships. */
 function markOf(id: AgentId): Mark | undefined {
-  const mark = agentChoice(id)?.description.mark
+  const mark = agentMarkId(id)
   return mark !== undefined && Object.hasOwn(MARKS, mark) ? MARKS[mark] : undefined
 }
 

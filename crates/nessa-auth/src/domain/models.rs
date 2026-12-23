@@ -6,6 +6,7 @@ use super::{
     Initiator, IssuanceCause, MembershipId, OrganizationId, PrincipalId, ResourceId,
     RevocationCause, Supersession, TransitionCause,
 };
+use nessa_types::app_rights::{AppMethodRight, AppRight, AppRightReach};
 
 /// The read action: the grant a device's or a reading peer's pairing issues.
 pub(crate) const CONVERSATION_READ: &str = "conversation.read";
@@ -125,14 +126,11 @@ pub struct Resource {
     app_call: Option<AppCall>,
 }
 
-/// What an app session asks to call, and the operations its owner approved:
-/// facts for policy, not a verdict.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct AppCall {
     pub(crate) method: String,
-    pub(crate) capabilities: Vec<String>,
-    /// What the request itself asks for, beyond the method, as policy
-    /// spells it (`fullAccess`, `channel`, `environment`, `linkedFiles`).
+    pub(crate) rights: Vec<AppRight>,
+    pub(crate) need: Option<(AppMethodRight, AppRightReach)>,
     pub(crate) asks: Vec<String>,
     /// What the app already uses, when the call is asked about its limits
     /// (`appCredential.use`).

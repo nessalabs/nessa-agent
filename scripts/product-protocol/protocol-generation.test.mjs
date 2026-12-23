@@ -55,6 +55,80 @@ test("event filter bounds and conditional metadata publish from their schema own
       /NON_NULL_EVENT_SUBSCRIPTION_OPTIONS: &\[&str\] = &\["after", "replay", "kinds"\];/,
     )
   }))
+
+test("[APPRIGHT-001|unit|right-declared-once] a right published for one method reaches both languages", () =>
+  fixture((path) => {
+    edit(path, "protocol/product/manifest.json", (manifest) => {
+      manifest.rightGroups.issues = { read: ["own"], change: ["own"] }
+      manifest.methods["issue.update"].right = "issues.change"
+    })
+    const result = generate(path, "generate-product-protocol")
+    assert.equal(result.status, 0, result.stderr)
+    const read = (name) => readFileSync(join(path, name), "utf8")
+    const ts = read("packages/nessa-client/src/generated/product.ts")
+    const rust = read("crates/nessa-types/src/app_rights.rs")
+    for (const text of [ts, rust]) {
+      assert.match(text, /"issues\.change"/)
+      assert.doesNotMatch(text, /"issues\.change\.everywhere"/)
+      assert.match(text, /"chats\.change\.everywhere"/)
+    }
+    assert.match(ts, /"issues\.change": \["issues\.read", "issues\.change"\]/)
+    assert.match(rust, /Self::IssuesChange => &\[Self::IssuesRead, Self::IssuesChange\]/)
+    assert.match(
+      read("crates/nessa-protocol/src/product/generated.rs"),
+      /ProductMethod::IssueUpdate\s*=>\s*Some\(/,
+    )
+  }))
+
+test("[APPRIGHT-007|unit|no-own-part] changing may reach everywhere only while reading is the app's own", () =>
+  fixture((path) => {
+    edit(path, "protocol/product/manifest.json", (manifest) => {
+      manifest.rightGroups.issues = { read: ["own"], change: ["everywhere"] }
+    })
+    const result = generate(path, "generate-product-protocol")
+    assert.equal(result.status, 0, result.stderr)
+    const ts = readFileSync(
+      join(path, "packages/nessa-client/src/generated/product.ts"),
+      "utf8",
+    )
+    const rust = readFileSync(join(path, "crates/nessa-types/src/app_rights.rs"), "utf8")
+    assert.doesNotMatch(ts, /"issues\.change"|"issues\.read\.everywhere"/)
+    assert.match(
+      ts,
+      /"issues\.change\.everywhere": \["issues\.read", "issues\.change\.everywhere"\]/,
+    )
+    assert.match(
+      rust,
+      /\(AppRightGroup::Issues, AppRightAccess::Change\) => AppRightReach::Everywhere/,
+    )
+    assert.doesNotMatch(rust, /AppRightGroup::Issues, AppRightAccess::Read/)
+  }))
+
+test("[APPRIGHT-001|unit|unknown-right-refused] an undeclared group, access or reach publishes nothing", () => {
+  const change = (right) => (manifest) => (manifest.methods["issue.update"].right = right)
+  for (const [spoil, told] of [
+    [change("vault.read"), /declared group/],
+    [change("issues.write"), /declared group/],
+    [change("issues.change.everywhere"), /declared group/],
+    [change(null), /declared group/],
+    [
+      (manifest) => (manifest.rightGroups.vault = { read: ["own"] }),
+      /exactly when a method asks for it/,
+    ],
+    [(manifest) => delete manifest.rightGroups.issues.read, /exactly when a method/],
+    [(manifest) => (manifest.rightGroups.issues = {}), /reaches of each access/],
+    [(manifest) => (manifest.rightGroups.issues.read = ["all"]), /reaches of each/],
+    [(manifest) => (manifest.rightGroups.issues.write = ["own"]), /reaches of each/],
+  ])
+    fixture((path) => {
+      edit(path, "protocol/product/manifest.json", spoil)
+      const result = unchanged(path, productOutputs, () =>
+        generate(path, "generate-product-protocol"),
+      )
+      assert.match(result.stderr, told)
+    })
+})
+
 function fixture(run) {
   const path = mkdtempSync(join(tmpdir(), "nessa-generation-"))
   try {

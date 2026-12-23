@@ -20,9 +20,9 @@
 use super::{ChannelError, ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    OwnerTransfer, RequestShape,
+    ListedConversation, OwnerTransfer, Reader, RequestShape,
 };
-use crate::domain::{Channel, ChannelId, Conversation, ConversationRefusal};
+use crate::domain::{Channel, ChannelId, CommentAuthor, Conversation, ConversationRefusal};
 use nessa_auth::application::owner_moves::{OwnerMoves, OwnerMoving, OwnersSteady};
 use nessa_auth::application::{
     app_credential::{is_app_principal, AppReach, AppReaches},
@@ -161,6 +161,36 @@ impl ConversationService {
         }
     }
 
+    pub(super) fn writing_app(
+        &self,
+        caller: &ConversationCaller,
+    ) -> Result<Option<AppReach>, ConversationError> {
+        if !is_app_principal(&caller.principal_id) {
+            return Ok(None);
+        }
+        self.app_reach(caller)?
+            .map(Some)
+            .ok_or(ConversationError::NotFound)
+    }
+
+    pub(super) fn written_by(caller: &ConversationCaller, app: &AppReach) -> ConversationCaller {
+        ConversationCaller {
+            principal_id: app.acts_for.clone(),
+            surface_id: CommentAuthor::app_surface(&app.app),
+            ..caller.clone()
+        }
+    }
+
+    pub(super) fn opener(
+        record: &Conversation,
+        caller: &ConversationCaller,
+    ) -> Result<ConversationCaller, ConversationError> {
+        if !is_app_principal(&caller.principal_id) {
+            return Ok(caller.clone());
+        }
+        ConversationCaller::owner_of(record, &caller.surface_id, &caller.action_id)
+    }
+
     fn listed_for_app(
         &self,
         caller: &ConversationCaller,
@@ -188,6 +218,25 @@ impl ConversationService {
             AccessDecision::Deny(AccessDenial::Unavailable) => Err(ConversationError::Unavailable),
             AccessDecision::Deny(_) => Ok(None),
         }
+    }
+
+    pub(super) async fn listed_in_app_projects(
+        &self,
+        caller: &ConversationCaller,
+        archived: bool,
+    ) -> Result<Vec<ListedConversation>, ConversationError> {
+        if self.app_acts_for(caller)?.is_none() {
+            return Ok(Vec::new());
+        }
+        let ids = self
+            .inner
+            .metadata
+            .of_app(&caller.organization_id, &caller.principal_id)
+            .await?;
+        self.inner
+            .listing
+            .listed(&ids, archived, &Reader::Owner)
+            .await
     }
 
     pub(super) fn unplaced_owner(

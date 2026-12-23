@@ -285,7 +285,9 @@ other `main` push workflows (sandbox runner, store contract, pinned agents,
 evaluation) have no superseded plan at all, so a day of merges still stacks a
 queue of runs nobody needs. Every 15 minutes `sweep-queue.yml` runs
 `scripts/ci-sweep-queue.mjs`, which cancels each `main` push run that has not
-started while a newer `main` push run of the same workflow is also waiting. It
+started while a newer `main` push run of the same workflow is also waiting. A
+run has started once any of its jobs has: GitHub calls a run `queued` again
+while its next jobs wait for a runner. The sweep
 never touches a started `main` run, a scheduled run or a merge queue run, and
 the newest waiting run of each workflow always stays, so the commit it
 checks covers the cancelled ones. `scripts/ci-sweep-queue.test.mjs` walks the

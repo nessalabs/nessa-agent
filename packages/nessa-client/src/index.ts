@@ -378,7 +378,8 @@ export {
 } from "./presentation/apps-api.js"
 export {
   AppsErrorCode,
-  AppCapability,
+  AppRight,
+  appRightsIncluded,
   type AppCatalogueEntry,
   type AppPackage,
   type AppPackageAsset,
@@ -393,6 +394,36 @@ export {
   type AppsIssueCredentialResult,
   type AppsPermissionsResult,
   type InstalledApp,
+} from "./generated/product.js"
+export { type ComputeApi } from "./presentation/compute-api.js"
+export { ComputeRefusalCode, NessaComputeError } from "./application/compute-error.js"
+export {
+  ComputeCloud,
+  ComputeErrorCode,
+  ComputeJobState,
+  ComputeMachineState,
+  type ComputeAccount,
+  type ComputeAccounts,
+  type ComputeAddress,
+  type ComputeAddresses,
+  type ComputeCloudParams,
+  type ComputeConnectParams,
+  type ComputeDisconnectParams,
+  type ComputeGroup,
+  type ComputeGroupParams,
+  type ComputeGroupSummary,
+  type ComputeGroups,
+  type ComputeJobParams,
+  type ComputeJobRead,
+  type ComputeMachine,
+  type ComputeOffer,
+  type ComputeOffers,
+  type ComputeReadJobParams,
+  type ComputeRunParams,
+  type ComputeRunResult,
+  type ComputeStartJobParams,
+  type ComputeStartParams,
+  type ComputeStopResult,
 } from "./generated/product.js"
 export { type VoiceApi } from "./presentation/voice-api.js"
 export {

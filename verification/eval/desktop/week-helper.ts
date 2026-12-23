@@ -55,7 +55,7 @@ function weekHelper(says: string) {
     entrypoint: "index.html",
     icon: null,
     source: "labs.example.com",
-    requestedCapabilities: ["allChats"],
+    requestedCapabilities: ["chats.change.everywhere"],
     views: [{ id: "home", title: "Week helper", places: ["pane"], opens: "beside" }],
     assets: [
       {
@@ -90,7 +90,7 @@ export async function addWeekHelper(
   await page
     .locator(`[data-plugin="catalogue:${WEEK_HELPER}:${digest}"] [data-plugin-add]`)
     .click()
-  const ask = page.locator(`[data-setup-critical="allChats"]`)
+  const ask = page.locator(`[data-setup-critical="chats.change.everywhere"]`)
   await ask.waitFor()
   await allow(ask)
   await answerSetup(page, abort, WEEK_HELPER, true)

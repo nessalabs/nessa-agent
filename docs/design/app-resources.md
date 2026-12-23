@@ -14,8 +14,8 @@ owner sees and ends what it does.
 | --- | --- | --- |
 | Conversations | `conversation.create` from the app's session makes one owned by its principal. The owner's list never shows it, and another app cannot find it. | `apps.installed` counts each app's conversations and how many are running. `apps.stop` stops the running ones. Revoking stops them, and uninstalling deletes them. |
 | Turns and their history | They live in the app's conversations, so they are owned by the app too. Each command records the app's principal, and the owner's credential when the owner stopped or deleted it. | The same as for conversations. |
-| Its records | JSON values under keys, kept with the installed package ([plugin records](../../design/features/gateway/plugin-records.md)). Its page reads and writes them with `records` left on, and so do agents in chats made for it. No other app's page or agent reaches them. | Turn `records` off, which keeps them and refuses every call. Uninstalling deletes them with the package. |
-| Its credential | One live credential per app, holding exactly the capabilities its package requested and the owner approved at install. | Revoke it (`apps.revokeCredentials`). Uninstall revokes it first. |
+| Its records | JSON values under keys, kept with the installed package ([plugin records](../../design/features/gateway/plugin-records.md)). Its page reads and writes them with `records.change` left on (`records.read` only reads), and so do agents in chats made for it. No other app's page or agent reaches them. | Turn `records.change` off, which keeps them and refuses every call. Uninstalling deletes them with the package. |
+| Its credential | One live credential per app, holding exactly the rights its package requested and the owner approved at install. | Revoke it (`apps.revokeCredentials`). Uninstall revokes it first. |
 
 ## Used, never owned
 
@@ -24,20 +24,22 @@ conversations, and only as policy allows:
 
 - **Configured agents and models.** An app's conversation runs on an agent
   the owner configured. It may name one when it creates a conversation.
-- **Approval modes.** An app's conversation starts in `auto`. It may never
-  ask for `full`, because an app cannot answer a review (`app_call.shape`).
-- **Channels and environments.** These are the owner's. An app may not name
-  one (`app_call.shape`).
+- **Approval modes.** An app's conversation starts in `auto`. It may
+  ask for `full` only with `chats.change.everywhere`, because an app cannot
+  answer a review (`app_call.shape`).
+- **Projects and environments.** These are the owner's. An app names a project
+  other than its own only with a right that reaches everywhere
+  (`app_call.right`), and never an environment (`app_call.shape`).
 - **Files and uploads on this computer.** An app may not link them to a
   message (`app_call.shape`).
 - **Agent leads.** An app may open an issue with an agent lead only in its
-  own project, and only with `issues` and `tabs` left on (`app_call.shape`,
+  own project, and only with `issues.change` and `chats.change` left on (`app_call.shape`,
   `startLead`). The issue names the app and the person it acts for. The
   lead is a chat in the app's project like any other the app starts there:
   the person owns it, and it goes with the project at uninstall.
 - **Saved artifacts.** An app may save a small text file (markdown or plain,
-  at most 8 KiB, so one request fits one frame) only in its own project, and only with `artifacts` left
-  on (`artifact.save`, `app_call.artifacts`, `app_call.shape`). Each save
+  at most 8 KiB, so one request fits one frame) only in its own project, and only with
+  `artifacts.change` left on (`artifact.save`, `app_call.right`). Each save
   starts a chat there, the person's and made for the app like the lead, and
   records the file as version 1 of a new artifact. The record's actor is the
   person the app acts for, with the app's id beside it
@@ -45,12 +47,14 @@ conversations, and only as policy allows:
 
 ## Not reachable in the first release
 
-An app's session is served only the conversation methods its capabilities
-name (`APP_METHODS` in `crates/nessa-gateway/src/product/app_session.rs`).
+An app's session is served only the methods its rights name, and only a method
+the Product manifest gives a `right`
+([rights by group](../../design/features/gateway/plugin-rights.md)).
 Everything else is `forbidden`: terminals, windows, settings, credentials,
 notices, MCP connectors, workspaces, cloud boxes, timers and webhooks. None of
-these is app-owned by default. Giving an app one later is a new capability
-the owner approves, with its own policy, never a side effect of another.
+these is app-owned by default. Giving an app one later is a `right` on the
+method in the manifest, which the owner approves, never a side effect of
+another.
 
 ## Limits
 

@@ -263,7 +263,7 @@ async fn a_dynamic_starter_names_its_server_and_what_it_asks_for() {
     );
     assert_eq!(
         made["review"]["requestedCapabilities"],
-        json!(["list", "read", "create", "send"])
+        json!(["chats.change"])
     );
     // Its review says the same, and a static starter names no server.
     let reviewed = payload(
@@ -898,8 +898,9 @@ mod credentials {
         IssuedAppCredential,
     };
     use nessa_auth::application::app_credential::{
-        AppCapabilities, AppCapability, AppCredentialSnapshot, AppCredentials,
+        AppRights, AppCredentialSnapshot, AppCredentials,
     };
+    use nessa_types::app_rights::AppRight;
     use nessa_auth::application::ports::{AccessError, CredentialEvidence, PortFuture};
     use nessa_apps_core::source::AppSource;
     use nessa_auth::domain::{AudienceId, CredentialId};
@@ -909,7 +910,7 @@ mod credentials {
     /// A credential store that records what it was asked.
     #[derive(Default)]
     struct Store {
-        issued: Mutex<Vec<(String, Vec<AppCapability>)>>,
+        issued: Mutex<Vec<(String, Vec<AppRight>)>>,
         revoked: Mutex<Vec<String>>,
         revoke_fails: AtomicBool,
     }
@@ -933,19 +934,19 @@ mod credentials {
             _: &'a AuthenticatedSession,
             _: String,
             app: ExtensionAppId,
-            capabilities: AppCapabilities,
+            rights: AppRights,
         ) -> PortFuture<'a, IssuedAppCredential, CredentialRefusal> {
-            let capabilities: Vec<_> = capabilities.iter().collect();
+            let rights: Vec<_> = rights.iter().collect();
             self.issued
                 .lock()
                 .unwrap()
-                .push((app.as_str().to_owned(), capabilities.clone()));
+                .push((app.as_str().to_owned(), rights.clone()));
             Box::pin(async move {
                 Ok(IssuedAppCredential {
                     credential_id: "app-1".into(),
                     secret: "app-1.secret".into(),
                     expires_at: 99,
-                    capabilities,
+                    rights,
                 })
             })
         }
@@ -1089,7 +1090,7 @@ mod credentials {
     #[tokio::test]
     async fn spec_plugin_019_a_sign_in_is_issued_only_for_the_version_named() {
         let fixture = fixture().await;
-        let review = fixture.install("notes", &["list"]).await;
+        let review = fixture.install("notes", &["chats.read"]).await;
         let issue = |request: &str, digest: Value| {
             fixture.call(
                 "apps.issueCredential",
@@ -1103,14 +1104,14 @@ mod credentials {
         assert!(fixture.store.issued.lock().unwrap().is_empty());
         assert!(fixture.store.revoked.lock().unwrap().is_empty());
         let issued = payload(issue("c2", review["digest"].clone()).await);
-        assert_eq!(issued["capabilities"], json!(["list"]));
+        assert_eq!(issued["capabilities"], json!(["chats.read"]));
     }
 
     #[tokio::test]
     async fn spec_plugin_002_a_permission_turned_off_on_the_sheet_is_never_issued() {
         let fixture = fixture().await;
         fixture
-            .install_off("notes", &["list", "send"], &["send", "read"])
+            .install_off("notes", &["chats.read", "chats.change"], &["chats.change", "issues.read"])
             .await;
         let issued = payload(
             fixture
@@ -1120,23 +1121,23 @@ mod credentials {
                 )
                 .await,
         );
-        assert_eq!(issued["capabilities"], json!(["list"]));
+        assert_eq!(issued["capabilities"], json!(["chats.read"]));
         assert!(fixture.store.revoked.lock().unwrap().is_empty());
         assert!(fixture.kept.0.lock().unwrap().iter().any(|record| matches!(
             &record.event,
-            AppsEvent::InstallRequested { trust: "local", turned_off, .. } if turned_off == &["send"]
+            AppsEvent::InstallRequested { trust: "local", turned_off, .. } if turned_off == &["chats.change"]
         )));
     }
 
     #[tokio::test]
     async fn spec_plugin_014_a_permission_change_whose_revoke_fails_is_recorded_failed() {
         let fixture = fixture().await;
-        fixture.install("notes", &["list", "send"]).await;
+        fixture.install("notes", &["chats.read", "chats.change"]).await;
         fixture.store.revoke_fails.store(true, Ordering::SeqCst);
         let refused = fixture
             .call(
                 "apps.setPermission",
-                json!({ "requestId": "p1", "appId": "notes", "permission": "send", "on": false }),
+                json!({ "requestId": "p1", "appId": "notes", "permission": "chats.change", "on": false }),
             )
             .await;
         assert!(!code_of(refused).is_empty());
@@ -1150,7 +1151,7 @@ mod credentials {
             .collect();
         assert!(kept.iter().any(|event| matches!(
             event,
-            AppsEvent::PermissionChangeFailed { permission: "send", before: true, on: false, stored: false, .. }
+            AppsEvent::PermissionChangeFailed { permission: "chats.change", before: true, on: false, stored: false, .. }
         )), "{kept:?}");
         assert!(!kept
             .iter()
@@ -1158,10 +1159,63 @@ mod credentials {
     }
 
     #[tokio::test]
+    async fn spec_appright_004_no_right_stays_on_without_what_it_gives() {
+        let fixture = fixture().await;
+        let asked = ["chats.read", "chats.change", "chats.change.everywhere"];
+        fixture.install_off("notes", &asked, &["chats.read"]).await;
+        let off = json!(["chats.read", "chats.change", "chats.change.everywhere"]);
+        let held = payload(
+            fixture
+                .call("apps.permissions", json!({ "appId": "notes" }))
+                .await,
+        );
+        assert_eq!(held["turnedOff"], off);
+        for (permission, on, left, also) in [
+            (
+                "chats.change",
+                true,
+                json!(["chats.change.everywhere"]),
+                &["chats.read"][..],
+            ),
+            (
+                "chats.change.everywhere",
+                true,
+                json!([]),
+                &[][..],
+            ),
+            (
+                "chats.read",
+                false,
+                off.clone(),
+                &["chats.change", "chats.change.everywhere"][..],
+            ),
+        ] {
+            let answered = payload(
+                fixture
+                    .call(
+                        "apps.setPermission",
+                        json!({ "requestId": permission, "appId": "notes", "permission": permission, "on": on }),
+                    )
+                    .await,
+            );
+            assert_eq!(answered["turnedOff"], left, "{permission}");
+            let records = fixture.kept.0.lock().unwrap();
+            assert!(
+                records.iter().any(|record| matches!(
+                    &record.event,
+                    AppsEvent::PermissionChanged { permission: named, also: moved, .. }
+                        if *named == permission && moved == also
+                )),
+                "{permission}"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn spec_plugin_013_installing_again_with_other_choices_is_not_a_retry() {
         let fixture = fixture().await;
         let review = fixture
-            .install_off("notes", &["list", "send"], &["send"])
+            .install_off("notes", &["chats.read", "chats.change"], &["chats.change"])
             .await;
         let starter = payload(
             fixture
@@ -1178,7 +1232,7 @@ mod credentials {
                 .unwrap(),
         )
         .unwrap();
-        manifest["requestedCapabilities"] = json!(["list", "send"]);
+        manifest["requestedCapabilities"] = json!(["chats.read", "chats.change"]);
         let mut package = starter["package"].clone();
         package["manifest"] = json!(engine.encode(serde_json::to_vec(&manifest).unwrap()));
         let other = fixture
@@ -1192,7 +1246,7 @@ mod credentials {
             fixture
                 .call(
                     "apps.install",
-                    json!({ "requestId": "i-notes", "package": package, "reviewedDigest": review["digest"], "turnedOff": ["send"] }),
+                    json!({ "requestId": "i-notes", "package": package, "reviewedDigest": review["digest"], "turnedOff": ["chats.change"] }),
                 )
                 .await,
         );
@@ -1202,17 +1256,17 @@ mod credentials {
     #[tokio::test]
     async fn spec_plugin_002_a_permission_turned_off_revokes_and_is_not_issued_again() {
         let fixture = fixture().await;
-        fixture.install("notes", &["list", "send"]).await;
+        fixture.install("notes", &["chats.read", "chats.change"]).await;
         assert_eq!(
             payload(
                 fixture
                     .call(
                         "apps.setPermission",
-                        json!({ "requestId": "p1", "appId": "notes", "permission": "send", "on": false }),
+                        json!({ "requestId": "p1", "appId": "notes", "permission": "chats.change", "on": false }),
                     )
                     .await
             ),
-            json!({ "requestId": "p1", "turnedOff": ["send"] })
+            json!({ "requestId": "p1", "turnedOff": ["chats.change"] })
         );
         assert_eq!(*fixture.store.revoked.lock().unwrap(), vec!["notes"]);
         let kept: Vec<AppsEvent> = fixture
@@ -1226,15 +1280,16 @@ mod credentials {
         let asked = kept.iter().position(|event| {
             *event
                 == AppsEvent::PermissionChangeRequested {
-                    permission: "send",
+                    permission: "chats.change",
                     before: true,
                     on: false,
+                    also: vec![],
                 }
         });
         let changed = kept.iter().position(|event| {
             matches!(
                 event,
-                AppsEvent::PermissionChanged { permission: "send", before: true, on: false, generation: 1 }
+                AppsEvent::PermissionChanged { permission: "chats.change", before: true, on: false, generation: 1, .. }
             )
         });
         assert!(asked.is_some() && asked < changed, "{kept:?}");
@@ -1246,13 +1301,13 @@ mod credentials {
                 )
                 .await,
         );
-        assert_eq!(issued["capabilities"], json!(["list"]));
+        assert_eq!(issued["capabilities"], json!(["chats.read"]));
         assert_eq!(
             payload(
                 fixture
                     .call(
                         "apps.setPermission",
-                        json!({ "requestId": "p2", "appId": "notes", "permission": "send", "on": true }),
+                        json!({ "requestId": "p2", "appId": "notes", "permission": "chats.change", "on": true }),
                     )
                     .await
             ),
@@ -1264,7 +1319,7 @@ mod credentials {
     async fn spec_plugin_019_permissions_answers_what_was_asked_for_and_what_is_off() {
         let fixture = fixture().await;
         fixture
-            .install_off("notes", &["send", "list", "allChats"], &["allChats"])
+            .install_off("notes", &["chats.change", "chats.read", "chats.change.everywhere"], &["chats.change.everywhere"])
             .await;
         fixture.install("quiet", &[]).await;
         let read = |app: &'static str| {
@@ -1272,14 +1327,14 @@ mod credentials {
         };
         assert_eq!(
             payload(read("notes").await),
-            json!({ "requested": ["list", "send", "allChats"], "turnedOff": ["allChats"] })
+            json!({ "requested": ["chats.read", "chats.change", "chats.change.everywhere"], "turnedOff": ["chats.change.everywhere"] })
         );
-        for (request, on, off) in [("p1", true, json!([])), ("p2", false, json!(["allChats"]))] {
+        for (request, on, off) in [("p1", true, json!([])), ("p2", false, json!(["chats.change.everywhere"]))] {
             payload(
                 fixture
                     .call(
                         "apps.setPermission",
-                        json!({ "requestId": request, "appId": "notes", "permission": "allChats", "on": on }),
+                        json!({ "requestId": request, "appId": "notes", "permission": "chats.change.everywhere", "on": on }),
                     )
                     .await,
             );
@@ -1292,8 +1347,8 @@ mod credentials {
                     )
                     .await,
             );
-            let mut wanted = vec!["list", "send"];
-            wanted.extend(on.then_some("allChats"));
+            let mut wanted = vec!["chats.read", "chats.change"];
+            wanted.extend(on.then_some("chats.change.everywhere"));
             assert_eq!(issued["capabilities"], json!(wanted));
         }
         assert_eq!(
@@ -1306,13 +1361,13 @@ mod credentials {
     #[tokio::test]
     async fn spec_plugin_019_a_permission_the_app_did_not_ask_for_is_refused() {
         let fixture = fixture().await;
-        fixture.install("notes", &["list"]).await;
+        fixture.install("notes", &["chats.read"]).await;
         let recorded = fixture.kept.0.lock().unwrap().len();
         for on in [true, false] {
             let refused = fixture
                 .call(
                     "apps.setPermission",
-                    json!({ "requestId": "p1", "appId": "notes", "permission": "allChats", "on": on }),
+                    json!({ "requestId": "p1", "appId": "notes", "permission": "chats.change.everywhere", "on": on }),
                 )
                 .await;
             assert_eq!(code_of(refused), "app_permission_not_requested");
@@ -1324,11 +1379,11 @@ mod credentials {
     #[tokio::test]
     async fn an_installed_app_is_issued_exactly_what_its_package_requests() {
         let fixture = fixture().await;
-        let review = fixture.install("notes", &["send", "list", "create"]).await;
+        let review = fixture.install("notes", &["chats.change", "chats.read", "issues.read"]).await;
         // The review names them in a fixed order, as the owner approves them.
         assert_eq!(
             review["requestedCapabilities"],
-            json!(["list", "create", "send"])
+            json!(["chats.read", "chats.change", "issues.read"])
         );
         let issued = payload(
             fixture
@@ -1346,14 +1401,14 @@ mod credentials {
                 "credentialId": "app-1",
                 "credential": "app-1.secret",
                 "expiresAt": 99,
-                "capabilities": ["list", "create", "send"],
+                "capabilities": ["chats.read", "chats.change", "issues.read"],
             })
         );
         assert_eq!(
             *fixture.store.issued.lock().unwrap(),
             vec![(
                 "notes".to_owned(),
-                vec![AppCapability::List, AppCapability::Create, AppCapability::Send]
+                vec![AppRight::ChatsRead, AppRight::ChatsChange, AppRight::IssuesRead]
             )]
         );
         assert!(fixture.kept.0.lock().unwrap().iter().any(|record| matches!(
@@ -1365,7 +1420,7 @@ mod credentials {
     #[tokio::test]
     async fn a_credential_whose_record_is_lost_is_taken_back_and_reported() {
         let fixture = fixture().await;
-        fixture.install("notes", &["list"]).await;
+        fixture.install("notes", &["chats.read"]).await;
         fixture.kept.1.store(true, Ordering::SeqCst);
         assert_eq!(
             code_of(
@@ -1429,10 +1484,10 @@ mod credentials {
     async fn spec_plugin_006_registry_lists_source() {
         let fixture = fixture().await;
         let review = fixture
-            .install_with("notes", &["list"], &[], Some("apps.example.com"))
+            .install_with("notes", &["chats.read"], &[], Some("apps.example.com"))
             .await;
         assert_eq!(review["source"], json!("apps.example.com"));
-        let local = fixture.install("calendar", &["list"]).await;
+        let local = fixture.install("calendar", &["chats.read"]).await;
         assert_eq!(local.get("source"), None);
         assert_eq!(
             payload(fixture.call("apps.installed", json!({})).await),
@@ -1525,9 +1580,9 @@ mod credentials {
     async fn spec_plugin_006_block_ends_live_app() {
         let fixture = fixture().await;
         fixture
-            .install_with("notes", &["list"], &[], Some("apps.example.com"))
+            .install_with("notes", &["chats.read"], &[], Some("apps.example.com"))
             .await;
-        fixture.install("calendar", &["list"]).await;
+        fixture.install("calendar", &["chats.read"]).await;
         fixture.store.revoke_fails.store(true, Ordering::SeqCst);
         let block = json!({ "requestId": "b1", "source": "example.com", "blocked": true });
         assert_eq!(
@@ -1580,7 +1635,7 @@ mod credentials {
     #[tokio::test]
     async fn spec_plugin_006_half_removed_stays_refused() {
         let fixture = fixture().await;
-        fixture.install("notes", &["list"]).await;
+        fixture.install("notes", &["chats.read"]).await;
         fixture.kept.1.store(true, Ordering::SeqCst);
         assert_eq!(
             code_of(
@@ -1614,7 +1669,7 @@ mod credentials {
                 )
                 .await,
         );
-        fixture.install("notes", &["list"]).await;
+        fixture.install("notes", &["chats.read"]).await;
         payload(
             fixture
                 .call(
@@ -1628,7 +1683,7 @@ mod credentials {
     #[tokio::test]
     async fn uninstalling_revokes_first_and_a_failed_revoke_keeps_the_app() {
         let fixture = fixture().await;
-        let review = fixture.install("notes", &["list"]).await;
+        let review = fixture.install("notes", &["chats.read"]).await;
         fixture.store.revoke_fails.store(true, Ordering::SeqCst);
         assert_eq!(
             code_of(
@@ -1682,7 +1737,7 @@ mod credentials {
     async fn spec_plugin_005_local_update_asks_again() {
         let fixture = fixture().await;
         let first = fixture
-            .install_off("notes", &["list", "send"], &["send"])
+            .install_off("notes", &["chats.read", "chats.change"], &["chats.change"])
             .await;
         let made = payload(
             fixture
@@ -1700,7 +1755,7 @@ mod credentials {
         )
         .unwrap();
         manifest["packageVersion"] = json!("1.1.0");
-        manifest["requestedCapabilities"] = json!(["list", "send"]);
+        manifest["requestedCapabilities"] = json!(["chats.read", "chats.change"]);
         let mut package = made["package"].clone();
         package["manifest"] = json!(engine.encode(serde_json::to_vec(&manifest).unwrap()));
         assert_eq!(
@@ -1725,7 +1780,7 @@ mod credentials {
         );
         assert_eq!(asked["requestId"], json!("u1"));
         assert_eq!(asked["review"]["trust"], json!("local"));
-        assert_eq!(asked["turnedOff"], json!(["send"]));
+        assert_eq!(asked["turnedOff"], json!(["chats.change"]));
         assert_eq!(asked.get("app"), None);
         let digest = asked["review"]["digest"].clone();
         assert_ne!(digest, first["digest"]);
@@ -1910,7 +1965,7 @@ mod catalogue {
         assert_eq!(shipped["digest"], json!(SHIPPED[0].digest));
         assert_eq!(
             shipped["requestedCapabilities"],
-            json!(["issues", "artifacts", "tabs"])
+            json!(["chats.change", "issues.change", "artifacts.change"])
         );
         assert_eq!(shipped["desktop"], json!([]));
         let read = payload(
@@ -2183,10 +2238,7 @@ mod catalogue {
             assert!(approved < nessa_app_package::MAX_APPROVED_VERSIONS, "never refused");
             let version = format!("{approved:0>128}");
             let (package, digest) = shaped(&state, &session, &app, &version, |manifest| {
-                manifest["requestedCapabilities"] = json!([
-                    "list", "read", "create", "subscribe", "stop", "send", "issues", "allIssues",
-                    "artifacts", "tabs", "readOthers", "github", "records"
-                ]);
+                manifest["requestedCapabilities"] = json!(nessa_types::app_rights::AppRight::ALL.map(|right| right.as_str()));
                 manifest["desktop"] = json!(["notifications", "tray"]);
             })
             .await;
@@ -2262,8 +2314,9 @@ mod admission {
     use nessa_apps_core::source::AppSource;
     use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
     use nessa_auth::application::app_credential::{
-        AppCapabilities, AppCapability, AppCredentialSnapshot, AppCredentials, IssueAppCredential,
+        AppRights, AppCredentialSnapshot, AppCredentials, IssueAppCredential,
     };
+    use nessa_types::app_rights::AppRight;
     use nessa_auth::application::credential_admin::IssueCredentialOutcome;
     use nessa_auth::application::dto::{
         CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
@@ -2310,7 +2363,7 @@ mod admission {
             _: &'a AuthenticatedSession,
             _: String,
             _: ExtensionAppId,
-            _: AppCapabilities,
+            _: AppRights,
         ) -> PortFuture<'a, IssuedAppCredential, CredentialRefusal> {
             Box::pin(async { Err(CredentialRefusal::Unavailable) })
         }
@@ -2466,10 +2519,10 @@ mod admission {
     }
 
     async fn with_an_app() -> Gateway {
-        with_an_app_that(AppCapability::List).await
+        with_an_app_that(AppRight::ChatsRead).await
     }
 
-    async fn with_an_app_that(may: AppCapability) -> Gateway {
+    async fn with_an_app_that(may: AppRight) -> Gateway {
         let folder = tempfile::tempdir().unwrap();
         for private in ["private", "auth"] {
             nessa_local_storage::create_directory(&folder.path().join(private)).unwrap();
@@ -2530,7 +2583,7 @@ mod admission {
                     request_id: "c1".into(),
                     credential_id: CredentialId::new("app-notes").unwrap(),
                     app,
-                    capabilities: AppCapabilities::new(may, &[]),
+                    rights: AppRights::new(may, &[]),
                     expires_at: 1_000_000,
                 },
                 &Now,
@@ -2742,7 +2795,7 @@ mod admission {
         assert_eq!(text(peer.message().await)["id"], "one");
         assert_eq!(asked(), [VersionAction::Install]);
 
-        let gateway = with_an_app_that(AppCapability::Issues).await;
+        let gateway = with_an_app_that(AppRight::IssuesChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
         assert_eq!(ready["ok"], true, "{ready}");
@@ -2884,7 +2937,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_plugin_006_another_projects_issue_refused_to_an_app_is_journaled() {
-        let gateway = with_an_app_that(AppCapability::Issues).await;
+        let gateway = with_an_app_that(AppRight::IssuesChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
         assert_eq!(ready["ok"], true, "{ready}");
@@ -2967,7 +3020,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appref_001_an_app_has_only_its_own_chats_opened() {
-        let gateway = with_an_app_that(AppCapability::Tabs).await;
+        let gateway = with_an_app_that(AppRight::WorkspaceChange).await;
         let state = with_two_chats(&gateway).await;
         let (mut peer, ready) = gateway.sign_in_to(state).await;
         assert_eq!(ready["payload"]["methods"], json!(["reference.open"]));
@@ -2990,8 +3043,85 @@ mod admission {
     }
 
     #[tokio::test]
-    async fn spec_appref_001_an_app_without_tabs_has_nothing_opened() {
-        let gateway = with_an_app_that(AppCapability::Send).await;
+    async fn spec_appright_007_an_app_reads_spend_and_only_one_that_may_sets_a_limit() {
+        use crate::product::budgets::tests::{holding, ledger, spend};
+        use crate::product::BudgetRoutes;
+
+        let limit = json!({
+            "requestId": "limit-1", "revision": 0, "scope": { "kind": "organization" },
+            "period": "month", "limitMicros": 5_000_000
+        });
+        for (may, changes) in [
+            (AppRight::UsageReadEverywhere, false),
+            (AppRight::UsageChangeEverywhere, true),
+        ] {
+            let gateway = with_an_app_that(may).await;
+            let directory = tempfile::tempdir().unwrap();
+            let kept = ledger(&directory);
+            holding(&kept).await;
+            for n in 10..110 {
+                spend(&kept, n, "team", "person", 100).await;
+            }
+            let shared = Arc::new(kept);
+            let state = gateway.started_unchecked().with_budgets(Arc::new(BudgetRoutes {
+                limits: shared.clone(),
+                usage: shared,
+            }));
+            let (mut peer, ready) = gateway.sign_in_to(state).await;
+            let mut offered = vec!["usage.summary", "budget.list", "modelUsage.list"];
+            if changes {
+                offered.extend(["budget.set", "budget.remove"]);
+            }
+            let mut methods: Vec<String> =
+                serde_json::from_value(ready["payload"]["methods"].clone()).unwrap();
+            methods.sort();
+            offered.sort_unstable();
+            assert_eq!(methods, offered);
+
+            let past = asked_of(&mut peer, "all", "modelUsage.list", json!({})).await;
+            assert_eq!(past["error"]["code"], "response_too_large", "{past}");
+            let rows =
+                asked_of(&mut peer, "rows", "modelUsage.list", json!({ "limit": 2 })).await;
+            assert_eq!(rows["payload"]["rows"].as_array().unwrap().len(), 2, "{rows}");
+            let window = json!({ "from": "2026-01-01", "to": "2026-01-02", "by": "organization" });
+            let summary = asked_of(&mut peer, "sum", "usage.summary", window).await;
+            assert_eq!(
+                summary["error"]["code"], "budget_store_unavailable",
+                "this gateway keeps no summary, and the call reached the one who says so: {summary}"
+            );
+            let set = asked_of(&mut peer, "set", "budget.set", limit.clone()).await;
+            let kept = asked_of(&mut peer, "kept", "budget.list", json!({})).await;
+            let limits = kept["payload"]["limits"].as_array().unwrap();
+            if changes {
+                assert_eq!(set["payload"], json!({ "revision": 1 }), "{set}");
+                let by = limits[0]["setBy"].as_str().unwrap();
+                assert!(by.starts_with("app:"), "{by}");
+                let mut gone = limit.clone();
+                gone.as_object_mut().unwrap().remove("limitMicros");
+                gone["requestId"] = json!("limit-2");
+                gone["revision"] = json!(1);
+                let removed = asked_of(&mut peer, "gone", "budget.remove", gone).await;
+                assert_eq!(removed["payload"], json!({ "revision": 2 }), "{removed}");
+            } else {
+                assert_eq!(set["error"]["code"], "forbidden", "{set}");
+                assert!(limits.is_empty(), "{kept}");
+                let records = gateway.journal.settled(2).await;
+                assert_eq!(denials(&records), ["budget.set"]);
+                let refused = records
+                    .iter()
+                    .find(|record| record.event == SessionEvent::Denied)
+                    .unwrap();
+                assert_eq!(
+                    refused.app.as_ref().unwrap().target.as_deref(),
+                    Some("organization")
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_appref_001_an_app_without_the_window_has_nothing_opened() {
+        let gateway = with_an_app_that(AppRight::ChatsChange).await;
         let state = with_two_chats(&gateway).await;
         let (mut peer, _) = gateway.sign_in_to(state).await;
         let refused = asked_of(
@@ -3017,7 +3147,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appchats_005_a_change_refused_to_an_app_is_journaled_and_a_read_is_not() {
-        let gateway = with_an_app_that(AppCapability::AllChats).await;
+        let gateway = with_an_app_that(AppRight::ChatsChangeEverywhere).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
         assert_eq!(ready["ok"], true, "{ready}");
@@ -3070,7 +3200,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appchats_004_a_permission_turned_off_ends_a_session_at_its_next_call() {
-        let gateway = with_an_app_that(AppCapability::AllChats).await;
+        let gateway = with_an_app_that(AppRight::ChatsChangeEverywhere).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
         assert_eq!(ready["ok"], true, "{ready}");
@@ -3093,7 +3223,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_plugin_006_an_issue_call_of_an_app_with_no_project_is_journaled() {
-        let gateway = with_an_app_that(AppCapability::Issues).await;
+        let gateway = with_an_app_that(AppRight::IssuesChange).await;
         let state = gateway.started_unchecked();
         assert_eq!(
             answered(&gateway, &state, || (), "issue.list", json!({}), None).await,
@@ -3105,7 +3235,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_plugin_006_an_issue_call_policy_cannot_answer_is_not_a_refusal() {
-        let gateway = with_an_app_that(AppCapability::Issues).await;
+        let gateway = with_an_app_that(AppRight::IssuesChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let unreadable = || {
             gateway

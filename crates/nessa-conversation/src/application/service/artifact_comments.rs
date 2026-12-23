@@ -243,11 +243,14 @@ impl ConversationService {
         artifact: ArtifactId,
         ask: CommentAsk,
     ) -> Result<CommentAnswer, ConversationError> {
-        let author = CommentAuthor {
-            kind: CommentAuthorKind::Person,
-            person: actor.principal_id.as_str().to_owned(),
-            surface: actor.surface_id.clone(),
-            execution: None,
+        let author = match self.writing_app(&actor)? {
+            Some(app) => CommentAuthor::for_app(app.acts_for.as_str(), &app.app),
+            None => CommentAuthor {
+                kind: CommentAuthorKind::Person,
+                person: actor.principal_id.as_str().to_owned(),
+                surface: actor.surface_id.clone(),
+                execution: None,
+            },
         };
         self.write_comment(id, access, actor, (author, None), artifact, ask)
             .await?
@@ -301,7 +304,7 @@ impl ConversationService {
             access.answerer(),
         )?;
         let owner = caller_owner(&record, &access)?;
-        let live = self.resolve(&id, &access).await?;
+        let live = self.resolve(&id, &Self::opener(&record, &access)?).await?;
         self.remove_owed_artifact_comments(&id, &live).await;
         let manager = live.agent.session_manager();
         let listed = Self::listed(manager, &artifact).await?;
@@ -335,6 +338,12 @@ impl ConversationService {
             },
             CommentAsk::Resolve { thread, resolved } => CommentChange::Resolve { thread, resolved },
         };
+        self.access().admit_to(
+            AccessAction::ArtifactComment,
+            &record,
+            &access.organization_id,
+            access.answerer(),
+        )?;
         let write = CommentWrite {
             conversation: id.clone(),
             artifact,

@@ -72,7 +72,11 @@ const joinCardSources = [
 
 const SHARES = "src/desktop/shares/"
 
-const librarySources = ["src/desktop/library/"]
+const librarySources = [
+  "src/desktop/library/",
+  "src/desktop/ui/file-glyph/",
+  "src/desktop/ui/folder/",
+]
 
 const sharedProjectSources = [
   "shares-preview.html",
@@ -1228,7 +1232,7 @@ export const screens = [
     size: { width: 1440, height: 900 },
     open: async (page) => {
       await page.locator('[data-plugin="app:lab-notes"] .settings-plugin-open').click()
-      await page.locator('[data-app-permission="allChats"]').waitFor()
+      await page.locator('[data-app-permission="chats.change.everywhere"]').waitFor()
     },
     sources: [
       "src/desktop/installed-apps/model/app-permissions.ts",
@@ -1342,7 +1346,7 @@ export const screens = [
     size: { width: 1440, height: 900 },
     open: async (page) => {
       await page.locator('[data-plugins-section="team"] [data-plugin-add]').click()
-      await page.locator('[data-setup-critical="allChats"]').waitFor()
+      await page.locator('[data-setup-critical="chats.change.everywhere"]').waitFor()
     },
     sources: [
       "src/desktop/installed-apps/model/setup-sheet.ts",
@@ -2510,6 +2514,18 @@ export const screens = [
     sources: librarySources,
   },
   {
+    name: "library-projects",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openLibrary(page)
+      await page.getByRole("tab", { name: "Projects" }).click()
+      await page.locator("[data-library-folder]").first().waitFor()
+    },
+    sources: librarySources,
+  },
+  {
     name: "issues-library",
     page: "/desktop.html",
     ready: css.workspace,
@@ -2793,6 +2809,19 @@ export const screens = [
   {
     name: "app-setup-sheet-update",
     page: "/__lightbox/?state=apps-setup-sheet--update-asks-again",
+    ready: "[data-setup-sheet]",
+    size: { width: 1280, height: 860 },
+    sources: [
+      "src/desktop/installed-apps/ui/ask-cards.",
+      "src/desktop/installed-apps/ui/setup-sheet.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.css",
+      "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
+      "src/desktop/installed-apps/model/setup-sheet.ts",
+    ],
+  },
+  {
+    name: "app-setup-sheet-group-apart",
+    page: "/__lightbox/?state=apps-setup-sheet--update-group-apart",
     ready: "[data-setup-sheet]",
     size: { width: 1280, height: 860 },
     sources: [
@@ -3113,7 +3142,7 @@ export const screens = [
     sources: [
       "src/desktop/issues/ui/projects-page.",
       "src/desktop/issues/ui/pinned-projects.",
-      "src/desktop/issues/ui/project-icons.ts",
+      "src/desktop/ui/folder/",
       "src/desktop/issues/ui/issues-sidebar.",
       "src/desktop/issues/ui/general-tabs.tsx",
       "src/desktop/issues/ui/issues-layout.tsx",

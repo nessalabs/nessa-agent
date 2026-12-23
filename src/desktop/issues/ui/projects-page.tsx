@@ -1,9 +1,7 @@
-import { LabFolder } from "../../icon-lab/lab-folder"
-import { look as lab } from "../../icon-lab/icon-lab"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
-import { useMemo, type CSSProperties } from "react"
-import { AppFace, projectFace } from "../../ui/app-face/app-face"
+import { useMemo } from "react"
+import { ProjectFolder } from "../../ui/folder/project-folder"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { useSidebarView } from "../../workspace"
 import { openChannelCreation, showContent } from "../../workspace/adapters/store/commands"
@@ -14,7 +12,6 @@ import {
 import { selectChannels } from "../../workspace/adapters/store/selectors"
 import { showProject } from "../adapters/store/project-tabs-commands"
 import { usePinnedProjects } from "./pinned-projects"
-import { useProjectFace } from "./project-icons"
 import { ProjectContextMenu } from "./project-menu"
 import "./projects-page.css"
 
@@ -70,7 +67,6 @@ function ProjectCard({
 }) {
   const dispatch = useWorkspaceDispatch()
   const sidebar = useSidebarView()
-  const { hue } = useProjectFace(id, name)
   const open = () => {
     sidebar?.dispatch({ type: "workspaceMoved" })
     dispatch(showContent({ content: "panes" }))
@@ -78,25 +74,11 @@ function ProjectCard({
   }
   return (
     <ProjectContextMenu id={id} pinned={pinned} onOpen={open} onPin={onPin}>
-      <li
-        className="projects-card"
-        data-pinned={pinned || undefined}
-        data-neutral={hue === null || undefined}
-        style={{ "--folder-hue": hue ?? 0 } as CSSProperties}
-      >
+      <li className="projects-card" data-pinned={pinned || undefined}>
         <button type="button" className="projects-card-open" onClick={open}>
-          {lab ? (
-            <span className="projects-folder" aria-hidden="true">
-              <LabFolder id={id} name={name} size={22} />
-            </span>
-          ) : (
-            <span className="projects-folder" aria-hidden="true">
-              <span className="projects-folder-back" />
-              <span className="projects-folder-front">
-                <AppFace face={projectFace(id, name)} look="bare" />
-              </span>
-            </span>
-          )}
+          <span className="projects-folder" aria-hidden="true">
+            <ProjectFolder id={id} name={name} />
+          </span>
           <span className="projects-card-name">{name}</span>
         </button>
       </li>

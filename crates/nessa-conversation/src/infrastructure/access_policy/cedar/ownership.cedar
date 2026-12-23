@@ -112,7 +112,7 @@ permit (
 )
 when {
     principal has app &&
-    principal.app.capabilities.contains("allChats") &&
+    principal.app.rights.contains("chats.change.everywhere") &&
     resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace
@@ -126,7 +126,7 @@ permit (
 )
 when {
     principal has app &&
-    principal.app.capabilities.contains("allChats") &&
+    principal.app.rights.contains("chats.change.everywhere") &&
     resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace &&
@@ -143,7 +143,7 @@ when {
     principal has app &&
     resource has fullAccess &&
     resource.fullAccess &&
-    !principal.app.capabilities.contains("allChats")
+    !principal.app.rights.contains("chats.change.everywhere")
 };
 
 @id("app.no_decision_helper_chat")
@@ -152,7 +152,12 @@ forbid (
     action in [
         NessaConversation::Action::"conversation.locate",
         NessaConversation::Action::"conversation.act",
-        NessaConversation::Action::"conversation.read"
+        NessaConversation::Action::"conversation.read",
+        NessaConversation::Action::"artifact.read",
+        NessaConversation::Action::"artifact.revise",
+        NessaConversation::Action::"artifact.unpublish",
+        NessaConversation::Action::"artifact.comment",
+        NessaConversation::Action::"attachment.keep"
     ],
     resource is NessaConversation::Conversation
 )
@@ -170,7 +175,90 @@ permit (
 )
 when {
     principal has app &&
-    principal.app.capabilities.containsAny(["readOthers", "allChats"]) &&
+    principal.app.rights.containsAny(["chats.read.everywhere", "chats.change.everywhere"]) &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+@id("app.own_artifacts_read")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"artifact.read",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny([
+        "artifacts.read",
+        "artifacts.change",
+        "artifacts.read.everywhere",
+        "artifacts.change.everywhere"
+    ]) &&
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    !resource.deleted
+};
+
+@id("app.person_artifacts_read")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"artifact.read",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny([
+        "artifacts.read.everywhere",
+        "artifacts.change.everywhere"
+    ]) &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+@id("app.own_artifacts_change")
+permit (
+    principal is NessaConversation::Person,
+    action in [
+        NessaConversation::Action::"artifact.revise",
+        NessaConversation::Action::"artifact.unpublish",
+        NessaConversation::Action::"artifact.comment",
+        NessaConversation::Action::"attachment.keep"
+    ],
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny([
+        "artifacts.change",
+        "artifacts.change.everywhere"
+    ]) &&
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    !resource.deleted
+};
+
+@id("app.person_artifacts_change")
+permit (
+    principal is NessaConversation::Person,
+    action in [
+        NessaConversation::Action::"artifact.revise",
+        NessaConversation::Action::"artifact.unpublish",
+        NessaConversation::Action::"artifact.comment",
+        NessaConversation::Action::"attachment.keep"
+    ],
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.rights.contains("artifacts.change.everywhere") &&
     resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace &&
@@ -185,7 +273,7 @@ permit (
 )
 when {
     principal has app &&
-    principal.app.capabilities.containsAny(["readOthers", "allChats"]) &&
+    principal.app.rights.containsAny(["chats.read.everywhere", "chats.change.everywhere"]) &&
     resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace
@@ -306,6 +394,19 @@ when {
 permit (
     principal is NessaConversation::Person,
     action == NessaConversation::Action::"artifact.revise",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+@id("owner.attachment_keep")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"attachment.keep",
     resource is NessaConversation::Conversation
 )
 when {
@@ -554,7 +655,7 @@ permit (
 )
 when {
     principal has app &&
-    principal.app.capabilities.contains("allChats") &&
+    principal.app.rights.contains("chats.change.everywhere") &&
     resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization
 };
@@ -751,10 +852,74 @@ when {
     !resource.deleted
 };
 
-@id("agent.app_records")
+@id("app.agent_tools")
 permit (
     principal is NessaConversation::AgentTurn,
-    action == NessaConversation::Action::"app.records",
+    action == NessaConversation::Action::"conversation.agent_tools",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    principal.organization == resource.organization &&
+    principal.ownerInitiated &&
+    !resource.deleted &&
+    context has appHolds &&
+    context has appNeedsOneOf &&
+    context.appHolds.containsAny(context.appNeedsOneOf)
+};
+
+@id("app.start_thread")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"conversation.start_thread",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    principal.organization == resource.organization &&
+    principal.ownerInitiated &&
+    !resource.deleted &&
+    context has threadAccess
+};
+
+@id("app.close_created")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"conversation.close_created",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    principal.organization == resource.organization &&
+    principal.ownerInitiated &&
+    resource has createdBy &&
+    resource.createdBy == principal.conversation &&
+    !resource.deleted
+};
+
+@id("app.agent_reads_and_plans")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action in [
+        NessaConversation::Action::"conversation.read_turns",
+        NessaConversation::Action::"plan.write"
+    ],
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    principal.organization == resource.organization &&
+    !resource.deleted
+};
+
+@id("agent.app_records_read")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"app.records.read",
     resource is NessaConversation::Conversation
 )
 when {
@@ -763,5 +928,20 @@ when {
     principal.organization == resource.organization &&
     !resource.deleted &&
     context has appHolds &&
-    context.appHolds.contains("records")
+    context.appHolds.containsAny(["records.read", "records.change"])
+};
+
+@id("agent.app_records_change")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"app.records.change",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    (principal in resource.owner || resource.madeFor == principal.id) &&
+    principal.organization == resource.organization &&
+    !resource.deleted &&
+    context has appHolds &&
+    context.appHolds.contains("records.change")
 };
