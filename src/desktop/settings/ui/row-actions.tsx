@@ -25,8 +25,8 @@ export type RowChoice = {
 
 function passFocusOn(id: string) {
   const held = document.activeElement
-  if (!(held instanceof HTMLElement) || held.dataset.rowMore !== id) return
-  const rows = [...document.querySelectorAll<HTMLElement>("[data-row-more]")]
+  if (!(held instanceof HTMLElement) || held.dataset.rowControl !== id) return
+  const rows = [...document.querySelectorAll<HTMLElement>("[data-row-control]")]
   const at = rows.indexOf(held)
   const next =
     rows[at + 1] ??
@@ -48,18 +48,20 @@ export function RowActions({
   const id = useId()
   useLayoutEffect(() => () => passFocusOn(id), [id])
   const choose = (choice: RowChoice) => {
+    if (disabled) return
     if (choice.ask) setAsking(choice)
     else if ("run" in choice) choice.run()
   }
   if (choices.length === 0) return null
   const only = choices.length === 1 ? choices[0] : undefined
   return (
-    <div className="settings-row-actions">
+    <div className="settings-row-actions" data-working={disabled ? "" : undefined}>
       {disabled ? <Working /> : null}
       {only && "run" in only ? (
         <RowAction
-          disabled={disabled}
+          aria-disabled={disabled}
           data-row-action={only.id}
+          data-row-control={id}
           onClick={() => choose(only)}
         >
           {only.ask ? `${only.label}…` : only.label}
@@ -71,7 +73,8 @@ export function RowActions({
               icon="moreHorizontal"
               label={`More for ${of}`}
               size="sm"
-              data-row-more={id}
+              data-row-more=""
+              data-row-control={id}
             />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">

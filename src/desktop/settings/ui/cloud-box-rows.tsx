@@ -140,7 +140,8 @@ export function CloudBoxRow({ box, act }: { box: CloudBox; act: Act }) {
       setBusy(false)
     }
   }
-  const said = refused ?? noteOf(box) ?? "Not connected to this window."
+  const said =
+    [refused, noteOf(box)].filter(Boolean).join(" ") || "Not connected to this window."
   return (
     <ItemRow
       data-cloud-box={box.boxId}

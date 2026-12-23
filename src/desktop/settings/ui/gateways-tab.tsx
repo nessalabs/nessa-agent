@@ -226,10 +226,9 @@ export function GatewaysTab() {
               gateway.status !== "connected" &&
               box !== undefined &&
               cloudBoxActions(box).includes("tryAgain")
-            const said =
-              rowError?.of === gateway.gatewayId
-                ? rowError.says
-                : connectedBoxDetail(gateway.detail, box && noteOf(box))
+            const failure =
+              rowError?.of === gateway.gatewayId ? rowError.says : gateway.detail
+            const said = connectedBoxDetail(failure, box && noteOf(box))
             return (
               <ItemRow
                 key={gateway.gatewayId}
