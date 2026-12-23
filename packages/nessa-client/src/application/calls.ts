@@ -166,7 +166,7 @@ class Call {
         return this.read(news.payload, send)
       case "refused":
         return this.take(
-          { type: "refused", send, applied: news.error.applied ?? "unknown" },
+          { type: "refused", send, applied: news.error.applied },
           { cause: news.error, refusal: news.error },
         )
       case "lost":

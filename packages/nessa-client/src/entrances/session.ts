@@ -1,4 +1,3 @@
-import { LocalFileCredentialSource } from "../transport/local-credential-source.js"
 import { NessaCredentialUnavailableError } from "../ports/credential-source.js"
 import { ManagedSession } from "../application/managed-session.js"
 import { NessaClientConfig } from "../application/client-config.js"
@@ -31,38 +30,19 @@ import { fetchAttachmentUpload } from "../transport/attachment-upload.js"
 import { mcpResourceUrl } from "../application/mcp-resource-fetch.js"
 import type { McpResourceRequest } from "../ports/mcp-resource-fetch.js"
 import { fetchMcpResource } from "../transport/mcp-resource-fetch.js"
-import { WireSession } from "../transport/index.js"
+import { WireSession } from "../transport/wire-session.js"
 import { systemClock } from "../transport/system-clock.js"
 import { systemIds } from "../transport/system-ids.js"
 import { WebSocketWire } from "../transport/web-socket-wire.js"
 import { wait } from "../application/wait.js"
-import { nodeGatewayEndpointSource } from "../transport/local-gateway-endpoint.js"
 
-export type EstablishedSession = {
+export const defaultUrl = "ws://127.0.0.1:7421"
+
+type EstablishedSession = {
   wire: WireSession
   ready: ProductSessionReady
   profile: "product"
   url: string
-}
-
-/**
- * Composition root — wires transport + application flow into a session.
- * Presentation wraps this into `NessaClient` (avoids an import cycle).
- */
-export async function establishSession(
-  options: NessaClientConnectOptions,
-  defaultUrl: string,
-): Promise<EstablishedSession> {
-  const prepared = await composeLocalSources(options)
-  const config = prepared.config ?? new NessaClientConfig()
-  return retryProductConnection(
-    async () => (await establishPreparedAttempt(prepared, defaultUrl)).session,
-    {
-      wait: (ms) => wait(systemClock, ms),
-      random: Math.random,
-    },
-    config.retry,
-  )
 }
 
 type PreparedAttempt = {
@@ -72,16 +52,12 @@ type PreparedAttempt = {
 
 async function establishPreparedAttempt(
   options: NessaClientConnectOptions,
-  defaultUrl: string,
   signal?: AbortSignal,
 ): Promise<PreparedAttempt> {
   signal?.throwIfAborted()
   const located = await locateEndpoint(options)
   signal?.throwIfAborted()
-  const resolved = resolveConnectOptions(
-    await loadCredential(located, defaultUrl),
-    defaultUrl,
-  )
+  const resolved = resolveConnectOptions(await loadCredential(located), defaultUrl)
   return { session: await establishAttempt(resolved, signal), resolved }
 }
 
@@ -129,15 +105,10 @@ async function establishAttempt(
   }
 }
 
-/** Compose the persistent facade after initial authentication succeeds. */
-export async function establishManagedSession(
-  options: NessaClientConnectOptions,
-  defaultUrl: string,
-) {
-  const prepared = await composeLocalSources(options)
-  const config = prepared.config ?? new NessaClientConfig()
+export async function establishManagedSession(options: NessaClientConnectOptions) {
+  const config = options.config ?? new NessaClientConfig()
   const initial = await retryProductConnection(
-    () => establishPreparedAttempt(prepared, defaultUrl),
+    () => establishPreparedAttempt(options),
     {
       wait: (ms) => wait(systemClock, ms),
       random: Math.random,
@@ -147,13 +118,12 @@ export async function establishManagedSession(
   const managed = new ManagedSession(
     initial.session,
     config,
-    async (signal) =>
-      (await establishPreparedAttempt(prepared, defaultUrl, signal)).session,
+    async (signal) => (await establishPreparedAttempt(options, signal)).session,
     {
       random: Math.random,
       wait: (ms, signal) => wait(systemClock, ms, signal),
     },
-    prepared.pinGatewayIdentity ? initial.session.ready.gatewayId : undefined,
+    options.pinGatewayIdentity ? initial.session.ready.gatewayId : undefined,
   )
   const requester: Requester<ProductMethods> = new Calls<ProductMethods>({
     connection: managed,
@@ -223,7 +193,6 @@ async function locateEndpoint(
 
 async function loadCredential(
   options: NessaClientConnectOptions,
-  defaultUrl: string,
 ): Promise<NessaClientConnectOptions> {
   if (options.auth !== undefined) return options
   const stage = options.stage ?? "dev"
@@ -240,28 +209,5 @@ async function loadCredential(
   return {
     ...options,
     auth: { credential: await source.load({ clientId: options.client.id, stage, url }) },
-  }
-}
-
-async function composeLocalSources(
-  options: NessaClientConnectOptions,
-): Promise<NessaClientConnectOptions> {
-  if (typeof process === "undefined" || !process.versions?.node) return options
-  const namespace = {
-    home: process.platform === "win32" ? process.env.USERPROFILE : process.env.HOME,
-    dataDir: process.env.NESSA_DATA_DIR,
-    instance: process.env.NESSA_INSTANCE,
-    uid: process.getuid?.(),
-  }
-  return {
-    ...options,
-    endpointSource:
-      options.url === undefined
-        ? (options.endpointSource ?? (await nodeGatewayEndpointSource(namespace)))
-        : options.endpointSource,
-    credentialSource:
-      options.auth === undefined
-        ? (options.credentialSource ?? new LocalFileCredentialSource(namespace))
-        : options.credentialSource,
   }
 }

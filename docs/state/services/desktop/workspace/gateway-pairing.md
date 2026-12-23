@@ -17,7 +17,7 @@ sources:
   - src/desktop/devices/model/gateway-pairing.ts
   - src/desktop/devices/model/gateway-pairing.test.ts
   - src/desktop/dependencies.ts
-  - packages/nessa-client/src/presentation/nessa-client.ts
+  - packages/nessa-client/src/presentation/gateway-client.ts
   - verification/eval/desktop/stories/gateway-pairing-invitation.ts
 diagramLinks: {}
 ---

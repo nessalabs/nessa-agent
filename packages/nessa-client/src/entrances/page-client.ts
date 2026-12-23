@@ -1,5 +1,5 @@
 import { createNessaPage, type NessaPage } from "../presentation/nessa-page.js"
-import { NessaClient } from "../presentation/nessa-client.js"
+import { GatewayClient } from "../presentation/gateway-client.js"
 import type { PageHostContext, PageTheme } from "../protocol/page-messages.js"
 import { PageLink } from "../application/page-link.js"
 import type { PagePort } from "../ports/page-port.js"
@@ -29,7 +29,7 @@ function uuid(random: PageHost["random"]): string {
 export function openNessaPage({ port, theme, wear, random }: PageHost): NessaPage {
   const link = new PageLink(port)
   const session = new PageSession(link)
-  const client = NessaClient.overSession(session, {
+  const client = GatewayClient.overSession(session, {
     newRequestId: () => uuid(random),
     upload: pieceUpload(session),
     resources: { get: noNetwork },

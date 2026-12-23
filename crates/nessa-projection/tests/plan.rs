@@ -5,17 +5,17 @@
 use super::tests::{committed, completed_snapshot, projection, scheduled};
 use crate::projection::{bound_view, earlier_turns, Projection, MAX_VIEW_BYTES};
 use crate::tool_uis::NoMcpToolUis;
+use nessa_agent_domain::agent_execution::executions::{ExecutionId, InvocationStage, MessageChunk};
+use nessa_agent_domain::agent_execution::prompts::{MessageSender, PromptText, UserMessage};
+use nessa_agent_domain::agent_execution::tools::{
+    McpCallArguments, McpTool, ToolCallId, ToolCallUpdate, ToolStatus,
+};
+use nessa_agent_engine::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
+use nessa_agent_engine::agent_execution::sessions::{PlanRecord, PlanSteps, SessionSnapshot};
 use nessa_protocol::conversation::plan::{ConversationPlanStatus, PLAN_SERVER, PLAN_TOOL};
 use nessa_protocol::conversation::view::ConversationView;
 use nessa_protocol::conversation::view::{
     ConversationBound, ConversationPartPosition, ConversationPoint,
-};
-use nessa_sdk::application::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
-use nessa_sdk::application::agent_execution::sessions::{PlanRecord, PlanSteps, SessionSnapshot};
-use nessa_sdk::domain::agent_execution::executions::{ExecutionId, InvocationStage, MessageChunk};
-use nessa_sdk::domain::agent_execution::prompts::{MessageSender, PromptText, UserMessage};
-use nessa_sdk::domain::agent_execution::tools::{
-    McpCallArguments, McpTool, ToolCallId, ToolCallUpdate, ToolStatus,
 };
 use std::collections::HashSet;
 use std::sync::Arc;

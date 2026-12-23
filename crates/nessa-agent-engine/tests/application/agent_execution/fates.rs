@@ -1,17 +1,19 @@
-//! What became of a message: `nessa-agent-core` against today's `resumption.rs`.
+//! What became of a message: production, which reads whole saved records,
+//! against `nessa-agent-core` fed the same steps as they happen.
 //!
 //! ```text
-//! every history the domain accepts -> owed_turn_ids (today)
-//!                                  -> Messages::owed (new), with and without release
+//! every history the domain accepts -> owed_turn_ids (whole records)
+//!                                  -> Messages::owed (step by step), with and without release
 //! ```
 //!
-//! Both answer after every step. `fates.fixture.txt` keeps today's answers for
-//! the day the old code goes: one line for each error and each single message,
-//! one digest for each longer session. `UPDATE_FATES=1` writes it again.
+//! Both answer after every step. `fates.fixture.txt` keeps the answers of the
+//! code that decided this before `nessa-agent-core`: one line for each error and
+//! each single message, one digest for each longer session. `UPDATE_FATES=1`
+//! writes it again.
 //!
-//! `owed_turn_ids` takes no liveness. Today's code reads a turn this process
+//! `owed_turn_ids` takes no liveness. It reads a turn this process
 //! holds exactly as it reads one with a finished result and no ending, so
-//! `Turn::as_todays_code_reads_it` gives it one. A decline whose edge is not
+//! `Turn::as_a_saved_record` gives it one. A decline whose edge is not
 //! saved yet is read as one whose edge is.
 
 mod faults;
@@ -22,9 +24,9 @@ use nessa_agent_core::fate::{Applied, Fate, Outcome};
 use nessa_agent_domain::agent_execution::executions::{
     ExecutionOutcome, InvocationStage, Resumption, SchedulingCause,
 };
-use nessa_agent_engine::agent_execution::agents::AgentError;
+use nessa_agent_engine::agent_execution::agents::{owed_turn_ids, AgentError};
 use nessa_agent_engine::agent_execution::sessions::StorageError;
-use session::{Event, Mode, Session, State};
+use session::{finished_without_running, Event, Mode, Session, State};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use InvocationStage::{Cancelled, Injected, Running, Settled as Ended};
@@ -481,4 +483,9 @@ fn spec_embed_013_two_messages_resumed_twice_answer_as_today() {
 fn spec_embed_013_three_messages_resumed_answer_as_today() {
     let turns = turns_that_differ_to_another_message();
     compare_sessions("three messages resumed", &turns, &between_three(1));
+}
+
+#[test]
+fn spec_embed_014_a_record_that_contradicts_itself_is_never_sent_again() {
+    assert!(owed_turn_ids(&[finished_without_running()]).is_empty());
 }

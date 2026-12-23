@@ -1,5 +1,6 @@
 import { dirname } from "node:path"
 import { baseRef, comparesBase } from "./eval-old-places.mjs"
+import { isForTests } from "./test-features.mjs"
 
 export const CRATE_LAYERS = "scripts/architecture/crate-layers.json"
 
@@ -18,7 +19,7 @@ function internalNeeds(packages) {
       pkg.name,
       new Set(
         (pkg.dependencies ?? [])
-          .filter((dep) => dep.kind !== "dev" && names.has(dep.name))
+          .filter((dep) => names.has(dep.name) && !isForTests(pkg, dep))
           .map((dep) => dep.name),
       ),
     ]),
@@ -113,13 +114,13 @@ function listFailures(edges, table) {
   return failures.map((failure) => `${CRATE_LAYERS}: ${failure}`)
 }
 
-export function crateLayerBase(variables, show, localBase) {
+export function crateLayerBase(variables, show, localBase, file = CRATE_LAYERS) {
   if (!comparesBase(variables)) return null
   const ref = variables.GITHUB_ACTIONS ? baseRef(variables) : localBase()
   if (ref === null) return null
   if (show(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) === undefined)
     return { ref, missing: true }
-  const text = show(["show", `${ref}:${CRATE_LAYERS}`])
+  const text = show(["show", `${ref}:${file}`])
   return text === undefined ? null : { ref, table: JSON.parse(text) }
 }
 
