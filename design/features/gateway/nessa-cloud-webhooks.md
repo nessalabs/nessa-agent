@@ -23,19 +23,22 @@ This section is the plan. The rules above describe the code until that step land
 and the ones below then take the place of NCHOOK-001 and of what NCHOOK-002 and 003
 say about sequences, keys and the stream.
 
-- **NCHOOK-004**: The gateway's place is the inbox and the last order it is done with. It is saved in one write with what was set aside and what the person is told is missing, after the turn started and before the webhook is confirmed. An answer that names another inbox starts that one from 0. A stop at any step loses no webhook and starts no second turn: the webhook's own id finds the turn it started.
+- **NCHOOK-004**: The gateway's place is the inbox and the last order it is done with. It is saved in one write with what was set aside and what the person is told is missing, after the turn started and before the webhook is confirmed. An answer that names another inbox starts that one from 0. An answer whose orders have a gap that the service doesn't say it gave up on is refused. A stop at any step loses no webhook.
   Required scenarios: every-order-of-stops-loses-no-webhook, an-answer-that-skips-or-repeats-is-refused, a-stop-at-every-step, ten-thousand-in-the-local-cloud
   Model rules: gateway-webhook-hand-over#NothingGoesMissing, gateway-webhook-hand-over#ThePlaceIsTrue, gateway-webhook-hand-over#OneTurnEach
 - **NCHOOK-005**: The gateway asks when it starts, when the inbox rings, and every five minutes, and goes on until nothing waits. When something can't be done now (the vault is locked, a chat can't be written, no network) it stops there, confirms nothing more, and tries again later.
   Required scenarios: a-lost-ring-is-made-good, a-locked-vault-holds-everything, a-later-webhook-never-overtakes
 - **NCHOOK-006**: A webhook opens only with this device's own key, for its account, device, address, id and time. One that can't be opened, has no readable content, or came to an address this gateway doesn't know is set aside with its reason and confirmed.
   Required scenarios: a-damaged-webhook-holds-nothing-back, a-webhook-for-another-address-is-set-aside
-- **NCHOOK-007**: Webhooks that Nessa Cloud gave up on after 14 days are shown to the person once, as how many and since when, so they can ask the sending service.
+- **NCHOOK-007**: Webhooks that Nessa Cloud gave up on after 14 days are shown to the person once, as at most how many and when this gateway found out, so they can ask the sending service.
   Required scenarios: missed-webhooks-are-told-once
 - **NCHOOK-008**: Making an address keeps its request id first. An answer that was lost, or a stop before the address was saved, leaves no address behind that the person can't see: the kept request finds it, and it is removed. Removing works the same way round: it leaves the list at once and is asked for until the service says it is gone.
   Required scenarios: a-lost-answer-leaves-no-hidden-address, a-removal-is-finished-after-a-stop
 - **NCHOOK-009**: A person can give the sending service's own signing secret, for services that make it themselves (Stripe, Linear, Sentry). Nessa makes one only when none is given. A given secret is never shown again.
   Required scenarios: a-stripe-secret-is-accepted, a-given-secret-is-never-answered
+- **NCHOOK-010**: A webhook starts at most one turn. Its chat is chosen and saved before the first try, and every later try goes to that chat. When the chat's record says a turn was attempted and not whether it began, the webhook is set aside as one that may have started, with its chat, and the next one goes on. A different message under an event id that was used before is set aside too. The turn is found by the sender's event id, or by Nessa Cloud's webhook id when there is none.
+  Required scenarios: a-stop-while-the-turn-starts-holds-nothing-back, the-issue-moves-between-two-tries, a-used-event-id-with-another-message, a-repeat-without-an-event-id
+  Model rules: gateway-webhook-turn#OneTurnInOneChat, gateway-webhook-turn#StartedIsTrue, gateway-webhook-turn#AlwaysAWayOn
 
 A webhook from Nessa Cloud's GitHub App is signed for an id that the website and the
 gateway both derive from the address: SHA-256 of its secret part, as base64url.
@@ -44,7 +47,8 @@ gateway both derive from the address: SHA-256 of its secret part, as base64url.
 |---|---|
 | What waits, its order, what was given up on | Nessa Cloud |
 | How far this gateway is, its addresses' chats, signing secrets and what was set aside | one vault entry of this gateway |
-| Whether a webhook started a turn | the chat's event binding, by the webhook's id |
+| Which chat a webhook goes to | the vault entry, saved before the first try |
+| Whether a webhook started a turn | the chat's record of commands |
 | Whether the sign-in still counts | the pass of the sign-in |
 
 What goes away with it: the inbox key pair and its rotation, the binary socket, the
@@ -57,13 +61,13 @@ again ([how](https://claude.ai/artifact/EWBGvHnNkFZBj1bZ4jEsdZ)).
 - [x] `protocol` Add `nessaCloudHooks.{list,create,revoke,quota,deadLetters,dismissDeadLetter}` to `protocol/product/{v1.json,manifest.json,surface-hints.json}` with `x-whole` list caps and regenerate `@nessa/client` `NessaCloudHooksApi`.
 - [x] `gateway` Implement `crates/nessa-gateway/src/nessa_cloud/webhooks/{domain,application,infrastructure}` (RFC 9180 HPKE + PADME + `ruzstd`, provider signature verifiers, bounded extractors, `VaultHooksStore`, signed HTTP control client, binary WebSocket stream worker, `ResumeSession` + `EventBinding::admit` turn admitter, durable audit) and compose in `nessa-server`.
 - [x] `desktop` Add `Settings › Connections › Webhooks` (`webhooks-tab.tsx`, `webhook-create-dialog.tsx`, `nessa-cloud-webhooks-gateway.ts`), coherence fixture screen, and end-to-end Chromium evaluation story `verification/eval/desktop/stories/nessa-cloud-webhooks.ts`.
-- [x] `place` The state model of the hand-over and the decision about each answer.
+- [x] `place` The state models of the hand-over and of a webhook's turn, and the decision about each answer.
 - [ ] `inbox` Take, save and confirm over the client for Nessa Cloud, with the signed socket's ring. Everything of nessa-hooks is removed in the same step. Needs the `gateway` and `socket` steps of [the client](cloud-client.md).
 
 ## Verification
 
-- State and model: [Taking webhooks from Nessa Cloud](../../../docs/state/services/gateway/webhook-hand-over.md), with controls that break each rule.
-- `crates/nessa-gateway/src/nessa_cloud/webhooks/domain/place.rs`: every order of stops, arrivals and late confirmations with two inboxes of three webhooks.
+- State and model: [Taking webhooks from Nessa Cloud](../../../docs/state/services/gateway/webhook-hand-over.md) and [Starting a webhook's turn](../../../docs/state/services/gateway/webhook-turn.md), with controls that break each rule.
+- `crates/nessa-gateway/src/nessa_cloud/webhooks/domain/place.rs`: a stop after every step of a round, with arrivals and late confirmations between rounds, over two inboxes of three webhooks.
 - Rust integration tests in `crates/nessa-gateway/tests/nessa_cloud/webhooks.rs` covering `NCHOOK-001`, `NCHOOK-002`, and `NCHOOK-003`.
 - `crates/nessa-hpke/tests/sealing.rs`: the RFC 9180 ChaCha20-Poly1305 vector, a value sealed before the `hpke` crate was used, and refusals.
 - Vitest tests in `packages/nessa-client/src/presentation/nessa-cloud-hooks-api.test.ts`, `src/desktop/settings/adapters/nessa-cloud-webhooks-gateway.test.ts`, and `src/desktop/settings/ui/webhooks-tab.test.tsx`.

@@ -8,15 +8,16 @@ summary: A gateway takes what waits in its inbox at Nessa Cloud, starts a turn
   or sets the webhook aside, saves how far it is, and only then confirms.
 sources:
   - crates/nessa-gateway/src/nessa_cloud/webhooks/application/service.rs
+  - crates/nessa-gateway/src/nessa_cloud/webhooks/domain/place.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/WebhookHandOver.tla
   config: tla/services/gateway/WebhookHandOver.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T11:36:43.321Z
+  date: 2026-12-23T11:57:07.591Z
   config: tla/services/gateway/WebhookHandOver.cfg
-  modelDigest: 669693310abbdf6e687752ba41f302b50fac604d354593a8b53c8825610a5702
+  modelDigest: f46a2c8d0f0f511afb8f27cc8d8115a4103c98e38b8daabdffd28318756e48a3
   states: 1143
   held:
     - TypeOK
@@ -57,8 +58,8 @@ done with. It is saved in the same write as what was set aside and what the pers
 is told is missing.
 
 It can stop at any point. It then asks again from its place, and the webhook it was
-at comes once more. That webhook's own id is kept with the turn it started, so the
-same one again finds that turn and starts no second one.
+at comes once more. [Starting a webhook's turn](webhook-turn.md) follows why that
+starts no second turn and never holds back the webhooks after it.
 
 A webhook that can't be opened or used is set aside with the reason. Otherwise it
 would hold back every later one.
@@ -69,7 +70,7 @@ would hold back every later one.
 |---|---|
 | What waits, its order, what was given up on | Nessa Cloud |
 | How far this gateway is | The gateway's place, in the vault |
-| Whether a webhook already started a turn | The chat's own record of turns, by the webhook's id |
+| Whether a webhook already started a turn | The chat's own record of commands, see [the turn](webhook-turn.md) |
 | Whether the sign-in still counts | The sign-in's owner. An ended one stops the round |
 
 ## Rules the model checks
@@ -89,6 +90,8 @@ takes one step away and breaks a rule.
 
 ## Left out
 
-- Signing out for good. What waits then is removed on purpose (INBOX-006).
-- A sender that sends the same event twice. Its own event id finds the first turn.
+- What still waited when the computer signed out, or signed in again. The service
+  removes it on purpose (INBOX-006), and the person isn't told. `NothingGoesMissing`
+  speaks of the inbox the computer has now.
+- How a turn starts. Here that is one step that happens or doesn't.
 - How long the gateway waits before it asks again.

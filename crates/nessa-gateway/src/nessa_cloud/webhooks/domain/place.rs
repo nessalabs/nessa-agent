@@ -79,7 +79,7 @@ impl Place {
         let begins_after = self.after.max(answer.lost_through);
         let mut before = begins_after;
         for &order in answer.orders {
-            if order <= before {
+            if order <= before || order - before != 1 {
                 return false;
             }
             before = order;
@@ -187,6 +187,7 @@ mod tests {
                     Found::Missed { place, missed } => {
                         world.saved = numbered(&place);
                         for order in missed.first..=missed.through {
+                            assert!(order <= world.lost, "{order} still waits");
                             world.told.insert((world.inbox, order));
                         }
                         stops.push(world.clone());
@@ -265,13 +266,28 @@ mod tests {
         };
         assert_eq!(answer(&[5, 6], 9, 0), Ok(Found::Waiting));
         assert_eq!(answer(&[], 4, 0), Ok(Found::NothingMore));
+        assert_eq!(
+            answer(&[7, 8], 9, 6),
+            Ok(Found::Missed {
+                place: Place::new("inbox1".to_owned(), 6),
+                missed: Missed {
+                    first: 5,
+                    through: 6
+                },
+            })
+        );
+        assert_eq!(place.done_with(3), place);
         for (orders, last, lost_through) in [
             (&[4, 5][..], 9, 0),
             (&[6, 5], 9, 0),
             (&[5, 5], 9, 0),
             (&[5, 6], 5, 0),
             (&[5], 9, 5),
+            (&[7], 9, 0),
+            (&[5, 8], 9, 0),
+            (&[8], 9, 6),
             (&[], 9, 0),
+            (&[], 5, 6),
             (&[], 3, 0),
         ] {
             assert_eq!(answer(orders, last, lost_through), Err(NotAnAnswer));

@@ -111,8 +111,8 @@ HearsWhatWasGivenUp ==
   /\ hand' = Rest(hand.webhooks)
   /\ UNCHANGED <<inbox, waiting, last, lost, begun, handled, confirm>>
 
-\* Starting a turn keeps the webhook's own id with it, so the same one again
-\* finds that turn.
+\* One step here. WebhookTurn.tla follows how the same webhook again finds the
+\* turn it started.
 Handles ==
   /\ Works
   /\ hand.lost <= place.after
