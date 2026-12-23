@@ -156,7 +156,9 @@ function devicesAfter(
     if (!removed) return refuse("gone")
     if (removed.here) return refuse("not_allowed")
     if (!isSampleCode(change.code)) return refuse("wrong_code")
-    return devices.filter((each) => each !== removed)
+    return removed.signedIn
+      ? devices.map((each) => (each === removed ? { ...removed, opens: false } : each))
+      : devices.filter((each) => each !== removed)
   }
   if (change.kind === "sign_out_device")
     return devices.filter((each) => each.deviceId !== change.deviceId || each.here)

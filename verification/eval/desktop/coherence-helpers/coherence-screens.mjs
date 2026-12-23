@@ -1627,6 +1627,17 @@ export const screens = [
       },
     },
     {
+      name: "account-key-sign-out-too",
+      cloud: "limits-usage",
+      open: async (page) => {
+        await page.getByRole("button", { name: "See all…" }).click()
+        await page.getByRole("button", { name: "Remove Mac mini" }).click()
+        await page.getByLabel("Recovery code").fill("7KQM-4TXD-91RA-VH3E")
+        await page.getByRole("button", { name: "Remove", exact: true }).click()
+        await page.locator('button:enabled:has-text("Sign out")').waitFor()
+      },
+    },
+    {
       name: "account-key-approve",
       cloud: "library-approve",
       ready: "[data-account-key-approve]",

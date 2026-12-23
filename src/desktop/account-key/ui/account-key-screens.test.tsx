@@ -781,7 +781,10 @@ describe("the person's computers", () => {
     opens: true,
     signedIn: true,
   })
-  const others = [other("mini", "Mac mini"), other("old", "Old laptop")]
+  const others = [other("mini", "Mac mini"), other("old", "Old laptop")].map((each) => ({
+    ...each,
+    signedIn: false,
+  }))
   const names = () =>
     [...document.querySelectorAll("[data-account-key-computer]")].map((each) =>
       each.getAttribute("data-account-key-computer"),
@@ -868,6 +871,24 @@ describe("the person's computers", () => {
       { kind: "sign_out_device", deviceId: "phone" },
     ])
     expect(names()).toEqual(["here", "web", "gone", "plain"])
+  })
+
+  it("ACCOUNTKEY-018 still-signed-in: says that the key is gone and asks to sign out too", async () => {
+    const { sent } = await shows(onlyMe, same, [other("mini", "Mac mini")])
+    await press("See all…")
+    await pressRemove("Mac mini")
+    await type(sampleRecoveryCode)
+    await press("Remove")
+    expect(said()).toContain("Sign Mac mini out too?")
+    expect(said()).toContain("can’t open your synced artifacts any more")
+    expect(dialog()?.querySelector("input")).toBeNull()
+    await rest()
+    await press("Sign out")
+    expect(sent.map(({ change }) => change.kind)).toEqual([
+      "remove_device",
+      "sign_out_device",
+    ])
+    expect(names()).toEqual(["here"])
   })
 
   it("ACCOUNTKEY-018 a-second-press-is-not-the-answer: a double press on Remove… signs nothing out", async () => {

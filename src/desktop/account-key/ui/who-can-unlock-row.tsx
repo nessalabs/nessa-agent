@@ -83,7 +83,7 @@ export function WhoCanUnlockRow({ account }: { account: string }) {
         <ItemRow
           data-setting="account-key-computers"
           label="Devices on your account"
-          detail="What’s signed in to your account."
+          detail="What’s signed in, or can open your synced artifacts."
           control={<RowAction onClick={() => setListing(true)}>See all…</RowAction>}
         />
       ) : null}
