@@ -4,9 +4,9 @@ title: Start an agent and let its handles go
 kind: statechart
 status: proposed
 parent: sdk
-summary: Opening gives an agent that takes messages before its program runs. Start
-  answers with a usable agent or with one that can still be closed. Dropping the last
-  handle lets taken work finish, then releases the agent.
+summary: Opening gives an agent that takes messages before its program runs.
+  Start answers with a usable agent or with one that can still be closed.
+  Dropping the last handle lets taken work finish, then releases the agent.
 sources:
   - docs/state/tla/services/sdk/AgentStartAndDrop.tla
   - design/features/agents/agent-api.md
@@ -18,7 +18,7 @@ model:
   config: tla/services/sdk/AgentStartAndDrop.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T08:13:33.757Z
+  date: 2026-12-23T08:43:32.313Z
   config: tla/services/sdk/AgentStartAndDrop.cfg
   modelDigest: dad300340efe607a420cad09d31c5a287d6baaaa4a2b1447996ea2e3d92dc4f0
   states: 151

@@ -19,7 +19,7 @@ model:
   config: tla/services/sdk/AgentHandles.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T08:13:32.052Z
+  date: 2026-12-23T08:43:30.227Z
   config: tla/services/sdk/AgentHandles.cfg
   modelDigest: 39fa048837fc46cc608d1e21a487a2f8fb797380962599d8cf24ef0bc7657b70
   states: 863

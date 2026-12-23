@@ -16,7 +16,7 @@ model:
   config: tla/services/sdk/TurnEvents.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T08:13:34.700Z
+  date: 2026-12-23T08:43:33.383Z
   config: tla/services/sdk/TurnEvents.cfg
   modelDigest: eb77c64801e05274f43ff3047f4e3b58be9414d77826a18a288236763c6c1882
   states: 279

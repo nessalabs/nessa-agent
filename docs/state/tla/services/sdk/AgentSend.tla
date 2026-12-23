@@ -55,12 +55,13 @@ Finish ==
   /\ place = "Running" /\ ~down /\ place' = "Ended"
   /\ UNCHANGED <<call, record, effects, had, fresh, down>>
 \* A turn is cut: by a close, or because it, the turn ahead of it or the start
-\* failed. A close for restart and a failure worth retrying leave it owed. When
-\* the ending is not saved, the record still says it is live and recovery finds it.
-Cut(owed, kept) ==
+\* failed. A close for restart and a failure worth retrying leave it owed. The
+\* ending and the result are saved apart. With either lost, recovery finds it owed.
+EverySaved(ending, result) == ending /\ result
+Cut(owed, ending, result) ==
   /\ place \in {"Queued", "Running"} /\ ~down /\ down' = TRUE
-  /\ place' = IF owed \/ ~kept THEN "Owed" ELSE "Ended"
-  /\ call' = Learn(Fate(had, owed, kept))
+  /\ place' = IF owed \/ ~ending \/ ~result THEN "Owed" ELSE "Ended"
+  /\ call' = Learn(Fate(had, owed, EverySaved(ending, result)))
   /\ UNCHANGED <<record, effects, had, fresh>>
 
 CallerLeaves ==
@@ -107,7 +108,7 @@ FreshId ==
 
 Next ==
   \/ Refuse \/ SaveOk \/ SaveUnanswered \/ AgentTakes \/ AgentDeclines \/ NotHandedOver
-  \/ AgentSilent \/ Run \/ Finish \/ (\E owed, kept \in BOOLEAN : Cut(owed, kept))
+  \/ AgentSilent \/ Run \/ Finish \/ (\E o, e, r \in BOOLEAN : Cut(o, e, r))
   \/ CallerLeaves \/ GoesDown \/ ComesBack \/ Resume \/ Decline
   \/ SameIdAgain \/ SameIdOtherwise \/ FreshId
 Spec == Init /\ [][Next /\ UNCHANGED steering]_vars

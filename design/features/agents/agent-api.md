@@ -104,10 +104,10 @@ Each becomes a requirement above in the pull request that makes it true.
 | EMBED-009: A `Turn` gives its own turn's events only, from the first. | builder and handles | engine tests with two turns and a slow reader |
 | EMBED-010: A closed agent stays closed. | builder and handles | engine test over every handle's calls |
 | EMBED-011: Every public name of nessa-sdk is on a checked list, documented, and usable without another Nessa crate. | public surface | a test that reads the list, `deny(missing_docs)`, and an example built outside the workspace |
-| EMBED-014: What became of a message is decided in one place, one saved step at a time; `applied()`, `owed()` and recovery all read it. | the fate core | a Kani proof of one step from any valid state in nessa-agent-core, and a test that `AgentError` and `resumption.rs` decide nothing themselves |
+| EMBED-014: What became of a message is decided in one place, one saved step at a time; `applied()`, `owed()` and recovery all read it. | the fate core | a Kani proof of one step from any valid state in nessa-agent-core, the exhaustive comparison with today, and a test that `AgentError` and `resumption.rs` decide nothing themselves |
 | EMBED-015: The agent sees a repeated message only behind the notice that says so. | the fate core | tests over every resume, already in `resumption` |
 | EMBED-012: nessa-server uses only names from nessa-sdk's root and the listed ports. | callers | the architecture check |
-| EMBED-013: Whether a failed turn is owed, blocks an immediate resume, or hit a usage limit is the same answer as today for every saved turn that can be built. | errors | the decision on the whole record (`resumption.rs`), old against new over every shape and cause, before `AgentError` goes; and a save and load of every `TurnError` |
+| EMBED-013: Whether a failed turn is owed, blocks an immediate resume, or hit a usage limit is the same answer as today for every saved turn that can be built. | errors | the decision on the whole record (`resumption.rs`), old against new over whole histories, before `AgentError` goes; and a save and load of every `TurnError` |
 
 ## Errors
 
@@ -175,34 +175,49 @@ then an audit. The list is for people to read. No decision reads it.
 
 One pure function decides it, in a new crate with no dependencies,
 `nessa-agent-core`, with generic ids. It takes the saved steps of a message and of
-every turn that resumed it, one at a time, and keeps a fixed state:
+every turn that resumed it, one at a time, and does constant work for each. What
+must be true of it:
 
-| State | Meaning |
-| --- | --- |
-| `given` | the agent may have been given the words, in any of those turns |
-| `ending` | still live, finished, cut and by what, failed, or declined |
-| `retryable` | every fault that counts against owing so far can be retried |
-| `limit` | a usage limit that holds back an immediate resume |
-| `saved` | the ending is in the store |
+- It is the only place that decides. `leaves_work_owed`,
+  `blocks_immediate_resume`, `usage_limit` and the owed decisions in
+  `resumption.rs` move into it and leave nothing behind. The engine puts its
+  answer on every `SendError` and `TurnError`; recovery reads the same answer.
+- "Nothing happened" needs every step to be saved, the result as well as the
+  ending.
+- Only "the words may have been given" carries over from a turn to the one that
+  resumes it. Whether a fault can be retried, and a usage limit, start again.
+- A fault counts against owing, or not, when it enters the function. The list for
+  people is cut later, and no decision reads it.
+- How a message was sent and whether this process is running a turn are inputs.
+  The function never looks them up.
+- What recovery lists is the same as today, for whole histories. What a caller is
+  told is new: today no error says whether anything happened.
 
-Each step is constant work. A fault counts against owing or not when it enters
-the function, before the list for people is cut: today a fault beside a known
-result does not count (`ExecutionObservation` with a result,
-`StorageAfterExecution`), and any other does. The store's saved nesting still says
-which it was, so the saved form does not change.
+It keeps one fixed-size entry for each original message, not one for the session.
+An entry can go when its message is neither live nor owed and is no longer the
+newest message or the newest one that ended for good, since only those two can
+rule out an earlier one. Loading a session reads its history once.
 
-A second fold of the same kind reads the finished chains of a session in order
-and keeps three positions: the newest turn that ended for good, whether a usage
-limit holds what waits behind it, and the newest message. Recovery lists a
-turn as owed when its chain says so and those positions do not rule it out, as
-`OwedHistory` does today.
+The exact table of states and steps is written with the code, in the pull request
+that adds the crate, and not here. Four reviews showed that prose cannot restate
+`resumption.rs` exactly. That pull request does not merge until an exhaustive test
+finds the old and new answers equal:
 
-`leaves_work_owed`, `blocks_immediate_resume`, `usage_limit` and the owed
-decisions in `resumption.rs` move into this crate and leave nothing behind. The
-engine puts the answer on every `SendError` and `TurnError` it returns.
-`applied()` is `No` only for never given, not owed and saved. `applied()` and
-`owed()` look at the chain alone, so a turn that a later message has overtaken
-still answers `Unknown`; that is the safe side.
+- **Histories:** every order of up to three original messages, each queued,
+  steered or immediate, with up to two resumed turns, up to two faults for each
+  turn in every nesting production can build, each step saved or lost, and each
+  turn live here or not.
+- **Why longer ones add nothing:** the test also collects every state it reaches
+  and fails if one more message, resume or fault reaches a new one. Messages
+  affect each other only by order: an earlier one can be ruled out by a later one
+  that ended for good, and by the newest message. Three cover one of each.
+- **Kept after the old code goes:** today's answers are saved as a fixture first,
+  so a later change to one is deliberate.
+- **Named cases:** a cut saved without its result; a resumed turn after an audit
+  fault; a known good result beside a fault; a result saved without its ending; a
+  declined steer that was cut; and a message resumed after the one behind it.
+- An answer of today's that looks wrong is kept, listed as a named case, and
+  reported.
 
 Ports get their own answers and never see an operation's error. An audit sink
 answers `EvidenceFault::Audit`. The store answers `StorageError`, and its save
@@ -303,12 +318,12 @@ Handles are one reference and an id. Sending, stopping and answering stay at
 today's cost; the queue holds at most 64 entries. Each `Turn` keeps at most 256
 unread events, where today one stream of 256 is shared by all turns. An
 `Aftermath` holds at most 32 faults. The answer for a message is a fixed-size
-state, folded in constant work for each saved step.
+entry, updated in constant work for each saved step.
 
 ## Plan
 
 - [x] `model` Model the handles, start and drop, one message, and a turn's events, with a control for each rule.
-- [ ] `core` Add nessa-agent-core with the two folds and their proofs, and move `resumption.rs` onto it. A crate of its own, so it does not wait for the split.
+- [ ] `core` Add nessa-agent-core with its proofs and the exhaustive comparison, and move `resumption.rs` onto it. A crate of its own, so it does not wait for the split.
 - [ ] `errors` Add the operation types and shared causes, move every producer over, and delete `AgentError`. Waits for step 1 of the crate split; step 2 of the split waits for it.
 - [ ] `handles` Add the builder, `Draining`, and the handles over the one state machine.
 - [ ] `callers` Move nessa-conversation, nessa-gateway and nessa-server, one handle at a time, in an order agreed with the owner of nessa-conversation's layout. Then delete the old methods.
@@ -349,6 +364,12 @@ A resumed turn hid that an earlier one had the words, an ending in memory stood
 for one that was never saved, and one slot for each kind of fault lost the second.
 The answer now comes from one function over the whole history, and recovery uses
 the same one.
+
+A fourth round agreed with that shape and showed, by running today's code, five
+histories where the plan's table of states gave another answer. The plan now says
+what must be true, and the comparison with the running code decides the rest. The
+one point that changes what a caller is told, a result lost after its ending was
+saved, is in the send model.
 
 ## Verification
 

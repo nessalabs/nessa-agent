@@ -19,9 +19,9 @@ model:
   config: tla/services/sdk/AgentSend.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T08:25:46.470Z
+  date: 2026-12-23T08:43:31.265Z
   config: tla/services/sdk/AgentSend.cfg
-  modelDigest: a03ac1ce5eff9a5b0be43cac9ba1fefd9e59aee53449f5a7412e1bf21be02378
+  modelDigest: 470313579b9c10540c196ed40052bad52429f6faa6ac1a6edc810942a0e1bf20
   states: 105
   held:
     - TypeOK
@@ -58,19 +58,19 @@ the [agent API plan](../../../../design/features/agents/agent-api.md).
 
 A message can have more than one turn: a turn that was cut is resumed by a new
 one. So `applied()` never looks at the newest record alone. One pure function
-reads the saved steps of the message and of every turn that resumed it, in
-order, and keeps a small fixed state:
+reads the saved steps of the message and of every turn that resumed it, in order.
 
-| What it keeps | Set by |
-| --- | --- |
-| the words may have been given | a turn that ran, or a steer that was offered and not refused |
-| the work is still owed | a cut or failure that leaves it owed; cleared by a resume, an ending or a decline |
-| the ending is saved | the saved step itself |
+`applied()` is `No` only when all three hold:
 
-`applied()` is `No` only when the words were never given, nothing is owed and the
-ending is saved. An ending that is only in memory is always `Unknown`: the saved
-record still says the turn is live, and recovery will find it. Recovery reads the
-same function, so it cannot disagree with what the caller was told.
+- No turn of this message may have given the agent the words. This is the one
+  thing that carries over from a turn to the one that resumes it.
+- The newest turn is not owed.
+- Every saved step it was decided from is in the store, the result as well as the
+  ending. A step that is only in memory makes the answer `Unknown`, because the
+  store still says the turn is live or unfinished, and recovery will find it.
+
+Recovery reads the same function, so it cannot disagree with what the caller was
+told.
 
 A saved id is answered from its history before the agent asks whether it is
 closed, full or not ready.
@@ -92,8 +92,8 @@ stateDiagram-v2
     Offering --> Ended: no answer, or the process stopped (Unknown)
     Queued --> Running: it is given to the agent
     Running --> Ended: it finished
-    Queued --> Owed: cut and still owed, or the ending was not saved (Unknown)
-    Running --> Owed: cut and still owed, or the ending was not saved (Unknown)
+    Queued --> Owed: cut and still owed, or not all of its ending was saved (Unknown)
+    Running --> Owed: cut and still owed, or not all of its ending was saved (Unknown)
     Queued --> Ended: cut for good (No, unless an earlier turn had the words)
     Running --> Ended: cut for good (Unknown)
     Owed --> Queued: recovery resumes it
@@ -113,7 +113,7 @@ stateDiagram-v2
 | a message waits | a close for restart, or a failure worth retrying | it is owed, so the answer is unknown |
 | a message waits | any other cut | it never ran and never will: nothing happened |
 | a turn was cut and resumed | the new turn is cut before it runs | unknown: the first turn had the words |
-| a turn is cut | its ending cannot be saved | unknown: recovery still finds it |
+| a turn is cut | its ending or its result cannot be saved | unknown: recovery still finds it |
 | a turn is owed | the host declines it | nothing happened, if no turn ever had the words |
 | an answer of nothing happened | the words go out under a new id | the agent gets them once in total |
 
@@ -144,5 +144,6 @@ the same id is sent again. The session makes this true today by settling
 its pending writes before it reads the record. A caller that uses a new id after
 `Unknown` can give the words twice; the SDK cannot prevent that. How a steered
 message meets a stop is in [mid-turn input](mid-turn-input.md). A steer that
-fell back to the queue and was then cut is never resumed today; the model lets it
-be, and the answer is `Unknown` either way.
+fell back to the queue and was cut before it ran is never resumed today, so it is
+not owed and nothing happened. The model also lets it be owed, which is one more
+case than the code has.

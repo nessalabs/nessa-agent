@@ -106,4 +106,14 @@ export const probes = [
         `IF ~owed /\\ kept THEN "No"`,
       ),
   },
+  {
+    document,
+    name: "Say nothing happened when only the ending was saved",
+    expectedRules: ["NoMeansNever"],
+    mutate: (spec) =>
+      spec.replace(
+        "EverySaved(ending, result) == ending /\\ result",
+        "EverySaved(ending, result) == ending",
+      ),
+  },
 ]
