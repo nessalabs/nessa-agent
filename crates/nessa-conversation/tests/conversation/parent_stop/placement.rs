@@ -2,11 +2,11 @@
 use super::*;
 use crate::application::{ConversationPlaces, Environments, PlacementError};
 use crate::infrastructure::{in_process_environment, FilePlaces};
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus, SessionStorage,
     SessionStorageLease, StorageFuture,
 };
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use std::sync::atomic::AtomicUsize;
 
 struct PausedPlacement {
@@ -144,7 +144,14 @@ async fn an_owned_opening_sealed_during_placement_does_not_acquire_a_lease() {
         before,
         "a lifetime sealed during placement acquired another lease"
     );
-    assert!(matches!(closed, Ok(()) | Err(nessa_sdk::application::agent_execution::subagents::OwnershipFailure::Incomplete)), "{closed:?}");
+    assert!(
+        matches!(
+            closed,
+            Ok(())
+                | Err(nessa_agent_ports::agent_execution::subagents::OwnershipFailure::Incomplete)
+        ),
+        "{closed:?}"
+    );
     // A close that observed an in-flight factory joins the existing cleanup
     // owner after its actual opening result has been transferred.
     coordinator
@@ -277,7 +284,7 @@ async fn a_root_sealed_during_first_placement_closes_from_its_actual_opening() {
     assert!(
         matches!(
             closed,
-            Err(nessa_sdk::application::agent_execution::subagents::OwnershipFailure::Incomplete)
+            Err(nessa_agent_ports::agent_execution::subagents::OwnershipFailure::Incomplete)
         ),
         "pending root: {closed:?}"
     );
@@ -402,7 +409,13 @@ async fn a_root_without_completed_nonacquisition_cannot_claim_absence() {
                 timeout: None,
             })
             .await;
-        assert!(matches!(result, Err(nessa_sdk::application::agent_execution::subagents::OwnershipFailure::Incomplete)), "{fact:?}: {result:?}");
+        assert!(
+            matches!(
+                result,
+                Err(nessa_agent_ports::agent_execution::subagents::OwnershipFailure::Incomplete)
+            ),
+            "{fact:?}: {result:?}"
+        );
         assert_eq!(
             coordinator.lifetime_state(&lifetime),
             Some(LifetimeState::Closing)
@@ -458,7 +471,7 @@ async fn an_earlier_root_absence_cannot_release_a_later_held_lease() {
     assert!(
         matches!(
             result,
-            Err(nessa_sdk::application::agent_execution::subagents::OwnershipFailure::Incomplete)
+            Err(nessa_agent_ports::agent_execution::subagents::OwnershipFailure::Incomplete)
         ),
         "{result:?}"
     );
@@ -571,9 +584,9 @@ async fn a_root_nonacquisition_receipt_cannot_replace_a_failed_history_read() {
         let result = coordinator.end_lifetime(close(first_actor.clone())).await;
         assert!(
             matches!(
-            result,
-            Err(nessa_sdk::application::agent_execution::subagents::OwnershipFailure::Incomplete)
-        ),
+                result,
+                Err(nessa_agent_ports::agent_execution::subagents::OwnershipFailure::Incomplete)
+            ),
             "{result:?}"
         );
         assert_eq!(

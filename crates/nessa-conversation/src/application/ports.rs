@@ -4,16 +4,16 @@ use super::{
 };
 use crate::application::{SelectionRecord, SwitchAuditPhase};
 use crate::domain::{Capabilities, Conversation, ConversationDeletion, ProviderSessionErasure};
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::agent_execution::{prompts::ImageReference, sessions::ExecutionSessionId};
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::sessions::PublishedFile;
 use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_conversation_core::decision_helper::EasyChoices;
 use nessa_conversation_core::selection::Cause;
 use nessa_conversation_core::ConversationId;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::application::agent_execution::sessions::PublishedFile;
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
-use nessa_sdk::domain::agent_execution::{prompts::ImageReference, sessions::ExecutionSessionId};
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationSummary,
 };
@@ -1868,7 +1868,7 @@ pub trait ConversationAttachments: Send + Sync {
         &'a self,
         _organization: &'a OrganizationId,
         _conversation: &'a ConversationId,
-        _file: &'a nessa_sdk::domain::agent_execution::prompts::UploadedFileReference,
+        _file: &'a nessa_agent_domain::agent_execution::prompts::UploadedFileReference,
     ) -> ConversationFuture<'a, bool> {
         Box::pin(async { Ok(false) })
     }

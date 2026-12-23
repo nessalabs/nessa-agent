@@ -14,13 +14,13 @@ use crate::application::{
     SwitchAuditPhase, SwitchOrigin,
 };
 use crate::domain::Conversation;
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_domain::agent_execution::leases::LeaseEndCause;
+use nessa_agent_ports::agent_execution::{
     agents::{AttachmentFailureCode, AttachmentPhase},
     commands::{CreationFailure, CreationReceipt, CreationStorage, CreationStorageError},
     providers::ProviderIdentity,
     sessions::{HandoffIntent, HandoffKind, StorageError},
 };
-use nessa_sdk::domain::agent_execution::leases::LeaseEndCause;
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationSummary, ConversationTitle,
 };
@@ -83,9 +83,31 @@ impl ConversationService {
                 .switch(&id, &caller, agent, model, ChangedBy::Person)
                 .await;
             changed.0.publish(&changed.1);
-            result
+            service.selection_failure(&id, &caller, result).await
         })
         .await
+    }
+
+    pub(super) async fn selection_failure<T>(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+        result: Result<T, ConversationError>,
+    ) -> Result<T, ConversationError> {
+        match result {
+            Err(
+                error @ (ConversationError::SelectionNotApplied { .. }
+                | ConversationError::ModelChangeNotApplied),
+            ) => Err(error),
+            Err(error) => {
+                let begun = self.inner.metadata.selection(id, &caller.action_id).await;
+                Err(match begun {
+                    Ok(None) => error,
+                    Ok(Some(_)) | Err(_) => error.after_it_began(),
+                })
+            }
+            done => done,
+        }
     }
 
     pub(super) async fn switch(
@@ -440,9 +462,12 @@ impl ConversationService {
         }
         let unused = self.inner.records.with(id, |kept| kept.restart.take());
         drop(unused);
-        let held = self.holds_handoff_of(id, caller).await?;
+        let held = self
+            .holds_handoff_of(id, caller)
+            .await
+            .map_err(ConversationError::after_it_began)?;
         if !held {
-            opened?;
+            opened.map_err(ConversationError::after_it_began)?;
         }
         tracing::info!(conversation_id = %id, applied = held, "a start fresh settled");
         Ok(held)
@@ -874,7 +899,7 @@ impl ConversationService {
             .await?;
         self.inherit_profile(&asking, &source, &id)
             .await
-            .map_err(CreationFailure::Target)?;
+            .map_err(|error| CreationFailure::Target(error.after_it_began()))?;
         Ok(created)
     }
 

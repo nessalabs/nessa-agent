@@ -1,9 +1,9 @@
 use crate::domain::ConversationRefusal;
-use nessa_conversation_core::project_rules::RuleState;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     agents::AgentError, permissions::PermissionSelectionState, sessions::StorageError,
 };
+use nessa_conversation_core::project_rules::RuleState;
+use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use std::{error::Error, fmt};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -142,7 +142,7 @@ pub enum ConversationError {
     /// sandbox profile it asks for is not one both its binding and the
     /// environment can hold (row L2). Nothing ran, and the refusal is in the
     /// conversation's records.
-    LeaseRefused(nessa_sdk::domain::agent_execution::leases::LeaseRefusal),
+    LeaseRefused(nessa_agent_domain::agent_execution::leases::LeaseRefusal),
     /// The conversation's latest lease is one this build cannot read, so its
     /// agent is not opened under a new one (row L21): it may be a later
     /// build's lease still running, and this build will never read it.
@@ -227,6 +227,7 @@ pub enum ConversationError {
     Storage(StorageError),
     /// An MCP App's call refused, or failed once sent.
     McpApp(super::mcp_apps::McpAppError),
+    AfterItBegan(Box<ConversationError>),
 }
 impl ConversationError {
     pub(crate) fn refuses_selection_here(&self) -> bool {

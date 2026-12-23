@@ -27,6 +27,9 @@ use crate::product::{
     state::{note_limit, ProductRouteState},
 };
 use crate::timer::clock;
+use nessa_agent_ports::agent_execution::sessions::{
+    ChangeWatchError, ChangeWatchState, CommittedChangeWatch, StorageError,
+};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::Owner;
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
@@ -40,9 +43,6 @@ use nessa_protocol::product::generated::{
 use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
-use nessa_sdk::application::agent_execution::sessions::{
-    ChangeWatchError, ChangeWatchState, CommittedChangeWatch, StorageError,
-};
 use nessa_session_view::domain::ConversationId;
 use nessa_timer::clock::{timeout_at, Instant};
 use serde_json::Value;
@@ -148,15 +148,6 @@ pub(in crate::product) enum Target {
         after: Option<Cursor>,
         request_live_page: bool,
     },
-    /// One project's issues (`issue.subscribe`), or every project's when
-    /// `project` is `None`, resumed after `after`.
-    Issues {
-        project: Option<String>,
-        after: Option<nessa_issues::application::IssueCursor>,
-        /// Whose issues, as the request named them: kind and id. `None`
-        /// is the caller's own.
-        owner: Option<(String, String)>,
-    },
 }
 
 impl Target {
@@ -182,14 +173,6 @@ impl Target {
             // One grant subscription is the connection's capacity, checked
             // before this, so a second is not reported as a duplicate.
             (Self::Grants { .. }, Self::Grants { .. }) => false,
-            (
-                Self::Issues { project, owner, .. },
-                Self::Issues {
-                    project: other,
-                    owner: other_owner,
-                    ..
-                },
-            ) => project == other && owner == other_owner,
             _ => false,
         }
     }
@@ -200,7 +183,6 @@ impl Target {
             Self::View { .. } => product_method::CONVERSATION_SUBSCRIBE,
             Self::List { .. } => product_method::CONVERSATION_SUBSCRIBE_LIST,
             Self::Grants { .. } => product_method::GRANTS_SUBSCRIBE,
-            Self::Issues { .. } => product_method::ISSUE_SUBSCRIBE,
         }
     }
 
@@ -212,7 +194,6 @@ impl Target {
                 product_method::CONVERSATION_UNSUBSCRIBE
             }
             Self::Grants { .. } => product_method::GRANTS_UNSUBSCRIBE,
-            Self::Issues { .. } => product_method::ISSUE_UNSUBSCRIBE,
         }
     }
 }
@@ -349,7 +330,7 @@ impl Sources {
                         .map(|peers| peers.shared_chat_changes()),
                 }
             }
-            Target::Grants { .. } | Target::Issues { .. } => Self {
+            Target::Grants { .. } => Self {
                 records: None,
                 catalogue: Vec::new(),
                 catalogue_owners: Vec::new(),
@@ -446,7 +427,7 @@ pub(super) async fn authorize_batch(
             (None, admitted)
         }
         Target::List { .. } => (Some(read_access::admit_list(state, &current).await?), None),
-        Target::Grants { .. } | Target::Issues { .. } => (None, None),
+        Target::Grants { .. } => (None, None),
     };
     Ok(BatchAdmission {
         session: current,
@@ -552,7 +533,7 @@ async fn read_batch(
             },
         };
         let read = match (target, service) {
-            (Target::Events { .. } | Target::Grants { .. } | Target::Issues { .. }, _) => {
+            (Target::Events { .. } | Target::Grants { .. }, _) => {
                 return Err("invalid_request".to_owned())
             }
             (_, None) => {
@@ -674,8 +655,6 @@ pub(super) struct Run {
     pub reply_by: Instant,
     /// `grants.page` for a grant subscription. Other targets leave it `None`.
     pub pages: Option<tokio::sync::mpsc::Receiver<super::grants::GrantPage>>,
-    /// `issue.page` for an issue feed. Other targets leave it `None`.
-    pub issue_pages: Option<tokio::sync::mpsc::Receiver<super::issues::PageAsk>>,
     focus: Option<WindowFocus>,
 }
 
@@ -693,7 +672,6 @@ impl Run {
         slot: Arc<OwnedSemaphorePermit>,
         received_at: Instant,
         pages: Option<tokio::sync::mpsc::Receiver<super::grants::GrantPage>>,
-        issue_pages: Option<tokio::sync::mpsc::Receiver<super::issues::PageAsk>>,
         focus: Option<WindowFocus>,
     ) -> Self {
         Self {
@@ -708,7 +686,6 @@ impl Run {
             read_by: received_at + PASSIVE_READ_TIMEOUT,
             reply_by: received_at + RECORD_SEND_TIMEOUT,
             pages,
-            issue_pages,
             focus,
         }
     }
@@ -1008,12 +985,6 @@ pub(super) async fn run(mut run: Run) {
     if matches!(run.target, Target::Grants { .. }) {
         return super::grants::run(run).await;
     }
-    if matches!(run.target, Target::Issues { .. }) {
-        let Some(pages) = run.issue_pages.take() else {
-            return;
-        };
-        return super::issues::run(run, pages).await;
-    }
     let live = match (&run.target, run.focus.take(), &run.state.linking.peers) {
         (Target::View { conversation, .. }, Some(focus), Some(peers))
             if peers.live_records_enabled() =>
@@ -1054,7 +1025,6 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
         read_by,
         reply_by,
         pages: _,
-        issue_pages: _,
         focus: _,
     } = run;
     let refuse = |code: &str, slot: Arc<OwnedSemaphorePermit>| {
@@ -1084,10 +1054,7 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
     drop(initial_scope);
     let after = match &target {
         Target::View { after, .. } => after.clone(),
-        Target::List { .. }
-        | Target::Events { .. }
-        | Target::Grants { .. }
-        | Target::Issues { .. } => None,
+        Target::List { .. } | Target::Events { .. } | Target::Grants { .. } => None,
     };
     let mut sent = Sent::new(deliveries.clone(), id.clone(), after.clone());
     let mut feed = ListFeed::new(id.clone());
@@ -1245,24 +1212,12 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
 mod tests {
     use super::*;
     use crate::product::event_sequence::EventSequence;
-    use nessa_sdk::application::agent_execution::sessions::committed_changes::{
+    use nessa_agent_ports::agent_execution::sessions::committed_changes::{
         CommittedChangeRegistration, CommittedChangeSignal,
     };
 
     struct Registered;
     impl CommittedChangeRegistration for Registered {}
-
-    #[test]
-    fn two_boards_with_one_project_filter_are_two_subscriptions() {
-        let board = |owner: Option<(&str, &str)>| Target::Issues {
-            project: None,
-            after: None,
-            owner: owner.map(|(kind, id)| (kind.to_owned(), id.to_owned())),
-        };
-        assert!(!board(None).same(&board(Some(("group", "g1")))));
-        assert!(!board(Some(("group", "g1"))).same(&board(Some(("group", "g2")))));
-        assert!(board(Some(("group", "g1"))).same(&board(Some(("group", "g1")))));
-    }
 
     /// Row L3.
     fn sent(deliveries: &Arc<SubscriptionDeliveries>) -> Sent {
@@ -1279,12 +1234,12 @@ mod tests {
 
     fn entry(byte: u8, version: u32, change: u64) -> ArtifactIndexEntry {
         ArtifactIndexEntry {
-            artifact: nessa_sdk::application::agent_execution::sessions::ArtifactId::from_bytes(
+            artifact: nessa_agent_ports::agent_execution::sessions::ArtifactId::from_bytes(
                 [byte; 16],
             ),
             version,
             change,
-            name: nessa_sdk::application::agent_execution::sessions::ArtifactName::new("plan.md")
+            name: nessa_agent_ports::agent_execution::sessions::ArtifactName::new("plan.md")
                 .unwrap(),
             place: nessa_artifacts::domain::Place::Top,
         }

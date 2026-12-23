@@ -8,12 +8,12 @@ use crate::application::{
 };
 use crate::conversation_test_support::{MemoryRepository, ProviderFactory, RecordingModeAudit};
 use async_trait::async_trait;
+use nessa_agent_domain::agent_execution::leases::{LeaseId, LeasePhase};
+use nessa_agent_ports::agent_execution::providers::ApprovalMode;
+use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
+use nessa_agent_ports::agent_execution::sessions::{CurrentLease, LeaseRecord};
 use nessa_conversation_core::selection::Cause;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::providers::ApprovalMode;
-use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
-use nessa_sdk::application::agent_execution::sessions::{CurrentLease, LeaseRecord};
-use nessa_sdk::domain::agent_execution::leases::{LeaseId, LeasePhase};
 use std::sync::Mutex as StdMutex;
 
 struct Case {
@@ -411,16 +411,17 @@ async fn spec_model_033_s18_request_conflict() {
             ..c.actor.clone()
         };
         assert!(matches!(
-            c.service
-                .set_model(
-                    c.id.clone(),
-                    actor,
-                    Some(agent),
-                    ConversationModelId::new(model).unwrap()
-                )
-                .await,
-            Err(ConversationError::RequestConflict)
-        ));
+                   c.service
+                       .set_model(
+                           c.id.clone(),
+                           actor,
+                           Some(agent),
+                           ConversationModelId::new(model).unwrap()
+                       )
+                       .await,
+                   Err(ConversationError::AfterItBegan(cause))
+        if matches!(*cause, ConversationError::RequestConflict)
+               ));
     }
     assert!(matches!(
         c.service
@@ -431,7 +432,8 @@ async fn spec_model_033_s18_request_conflict() {
                 ConversationModelId::new("second-model").unwrap()
             )
             .await,
-        Err(ConversationError::RequestConflict)
+        Err(ConversationError::AfterItBegan(cause))
+            if matches!(*cause, ConversationError::RequestConflict)
     ));
     c.service.shutdown().await.unwrap();
 }
@@ -1545,7 +1547,7 @@ async fn a_selection_not_offered_here_is_read_without_opening() {
 
 #[tokio::test]
 async fn every_other_refusal_still_refuses_the_read() {
-    use nessa_sdk::domain::agent_execution::leases::LeaseRefusal;
+    use nessa_agent_domain::agent_execution::leases::LeaseRefusal;
     for refusal in [
         ConversationError::LeaseRefused(LeaseRefusal::EnvironmentBusy),
         ConversationError::LeaseRefused(LeaseRefusal::AgentUnavailable),

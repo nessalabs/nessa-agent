@@ -43,10 +43,9 @@ and its ordering tables are in
 
 ## Plan
 
-- The values that cross the border and the ports sit in `nessa-agent-engine`
+- The values that cross the border and the ports sit in `nessa-agent-ports`
   under `agent_execution::mcp_servers`, beside what the ACP binding and the
-  client already share there. They move to `nessa-agent-ports` with those when
-  that crate exists (issue 2634, piece S).
+  client already share there.
 - The ports are small, one per kind of caller: `McpConfigured` (what is
   configured), `McpServerSet` (replacing it), `McpOpener` (open a session under a
   grant), `McpOnceOpener` (open one outside any), `McpDeclaredUis` (what a listed
@@ -59,9 +58,8 @@ and its ordering tables are in
 - What our own MCP servers say (which protocol revision to answer with, and the
   skills methods) is in `nessa-mcp-protocol`, which is pure. They are servers and
   don't need a client for it.
-- `nessa-conversation` and `nessa-gateway` still take the engine's names through
-  `nessa-sdk`, which depends on the client, so an edit to the client builds them
-  again until piece S has them name the engine itself.
+- `nessa-conversation` builds the client only for its `test-support` fixtures, so
+  an edit to the client doesn't rebuild it or `nessa-gateway` outside tests.
 - The bearer a remote server gets is given by the authorization owner through
   `RemoteAuthorization`. The adapters that join the two are in `nessa-server`.
 

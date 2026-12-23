@@ -11,8 +11,8 @@ use nessa_agent_domain::effective_capabilities::value_objects::{
 };
 use nessa_agent_domain::model_metadata::entities::ModelMetadata;
 use nessa_agent_domain::model_metadata::value_objects::{Modalities, ModelFeatures, ModelProvider};
-use nessa_agent_engine::agent_execution::agents::AgentError;
-use nessa_agent_engine::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::providers::{
     ApprovalMode, ApprovalModeChoice, HarnessHost, HarnessLaunch, ProviderSessionDeletion,
 };
 use nessa_types::agents::AgentDescriptor;
@@ -44,7 +44,7 @@ impl super::super::Kiro {
     /// Typed process-start failure from the supervised harness boundary.
     pub fn start_on_host(
         command: Command,
-    ) -> Result<nessa_agent_engine::agent_execution::providers::HarnessProcess, AgentError> {
+    ) -> Result<nessa_agent_ports::agent_execution::providers::HarnessProcess, AgentError> {
         crate::harness_process::SupervisedHarness::start_private(move |home| {
             let mut command = command;
             let state = command

@@ -1,5 +1,10 @@
 use std::{collections::BTreeMap, ffi::OsString, path::Path};
 
+use nessa_agent_domain::agent_execution::leases::{LeaseEndCause, LeaseId, LeaseRefusal};
+use nessa_agent_ports::agent_execution::{
+    agents::AgentError,
+    providers::{HarnessLaunch, HarnessProcess},
+};
 use nessa_conversation::{
     application::{
         LeaseRelease, OrgSandboxes, SandboxOpen, SandboxPhase, SandboxResetError, SandboxRun,
@@ -12,13 +17,6 @@ use nessa_protocol::{
         Adopted, Cleanup, EgressConnection, Exited, McpOpened, Output, OutputClosed, Started,
         ACP_CHANNEL,
     },
-};
-use nessa_sdk::{
-    application::agent_execution::{
-        agents::AgentError,
-        providers::{HarnessLaunch, HarnessProcess},
-    },
-    domain::agent_execution::leases::{LeaseEndCause, LeaseId, LeaseRefusal},
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -276,7 +274,7 @@ async fn a_turn_runs_through_the_sandbox_and_ends_with_the_runners_cleanup() {
     assert_eq!(
         run.end(LeaseEndCause::Idle).await,
         LeaseRelease::Released(
-            nessa_sdk::domain::agent_execution::leases::LeaseCleanup::Confirmed { forced: false }
+            nessa_agent_domain::agent_execution::leases::LeaseCleanup::Confirmed { forced: false }
         )
     );
     let connections = world.audit.connections();
@@ -536,7 +534,7 @@ async fn a_lost_runs_end_answers_once_its_sandbox_is_asleep() {
         .expect("a sandbox asleep accounts for the lost run");
     assert_eq!(
         run.end(LeaseEndCause::Lost).await,
-        LeaseRelease::Released(nessa_sdk::domain::agent_execution::leases::LeaseCleanup::NotHeld)
+        LeaseRelease::Released(nessa_agent_domain::agent_execution::leases::LeaseCleanup::NotHeld)
     );
     assert!(
         !process

@@ -122,7 +122,7 @@ export const streamOwners = [
       "src/": null,
     },
     fakes: [],
-    patterns: [/\bsubscriptions\s*\.\s*issues\s*\(/, /["'`]issue\.subscribe["'`]/],
+    patterns: [/\.\s*issues\s*\??\.\s*follow\s*\(/, /["'`]issue\.follow["'`]/],
   },
   {
     stream: "an artifact followed by itself",
@@ -150,15 +150,12 @@ export const streamOwners = [
   {
     stream: "the gateway's subscriptions API",
     owners: {
-      "src/desktop/": [
-        "src/desktop/workspace/adapters/gateway/gateway-source.ts",
-        "src/desktop/issues/adapters/gateway/issue-gateway.ts",
-      ],
+      "src/desktop/": "src/desktop/workspace/adapters/gateway/gateway-source.ts",
       "src/": ["src/conversation/adapters/gateway/effects.ts"],
     },
     fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
     patterns: [
-      /(?<!\bthis)\.\s*subscriptions\s*(?:\??\.\s*(?:view|list|events|issues)\b|[;\n),]|$)/,
+      /(?<!\bthis)\.\s*subscriptions\s*(?:\??\.\s*(?:view|list|events)\b|[;\n),]|$)/,
       /\bSubscriptionApi\b/,
       /\{[^}]*\bsubscriptions\b[^}]*\}\s*=/,
     ],

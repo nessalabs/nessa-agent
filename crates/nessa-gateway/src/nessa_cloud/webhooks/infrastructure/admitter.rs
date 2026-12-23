@@ -1,6 +1,7 @@
 use std::sync::{Arc, RwLock};
 
 use async_trait::async_trait;
+use nessa_agent_ports::agent_execution::commands::MutationFailure;
 use nessa_auth::{
     application::{
         ports::{AccessError, AccessReader, Clock, PolicyEvaluator, SessionEvidence},
@@ -8,7 +9,6 @@ use nessa_auth::{
     },
     domain::{AudienceId, Resource},
 };
-use nessa_sdk::application::agent_execution::commands::MutationFailure;
 use nessa_session_view::domain::ConversationId;
 
 use crate::conversation::application::{ConversationError, ConversationService};

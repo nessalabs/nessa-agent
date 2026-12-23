@@ -81,10 +81,14 @@ requests, the device flow's steps, the app's public facts, the ports
 the provider in. It does no I/O and names none of our crates.
 `crates/nessa-github-https/` answers both ports over HTTPS; only nessa-server and
 tests name it. `crates/nessa-keychain/` keeps one named secret in this computer's
-credential store, with a missing entry distinct from a failure of the store. The
-gateway still owns the person's sign-in and the ports of its store, vault access and
-audit (`crates/nessa-gateway/src/github/`), and its `github` module also gives its
-callers the shared names they use with it. The provider names none of the gateway.
+credential store, with a missing entry distinct from a failure of the store.
+`crates/nessa-github-access/` owns the person's sign-in in the gateway, the team's
+GitHub App with its installation tokens, and the ports they need.
+`crates/nessa-gateway-work/src/github/` answers the ports of the person's store, vault
+access and audit, of the app's signature and of background work. nessa-server answers
+the app's registry from its secrets, and the app's audit is nessa-mcp-authorization's.
+The gateway's own `github` module only passes these
+names on to `github_relay`. The provider names none of the gateway.
 
 ## Today
 
@@ -686,17 +690,21 @@ own current lifecycle and API contracts.
 | `nessa-agent-domain/src/agent_execution/` | Sessions, execution ordering, tools, permissions, prompts, and the subagent lifetime graph; DDD roles beneath each feature. |
 | `nessa-agent-engine/src/agent_execution/agents/` | Public Agent, scheduling, submission retry recovery, and one lifecycle owner for work generations, active work, and shutdown. Resumption saves `InvocationRecord::resumed_from` atomically with admitted successor input; persistence validates its preceding resumable source and exact binding through that same resumption owner before publication or restoration. The retained admission fact is independent of current eligibility; observation, submission retry following and live/historical owed supersession consume the canonical-link decision. Ordinary input never supplies that owner fact; `conformance/resumption/canonical_admission.rs` exercises actual caller-created collisions and restoration. An installed owned lifetime seals descendant admission; `Agent::close` stays attachment-only. |
 | `nessa-agent-engine/src/agent_execution/subagents/` | Ownership coordinator for admitted child attempts, retained cleanup owners and tree drains. `publication.rs` owns audit eligibility and durable projection through the write fence; `root.rs` owns admission through ID delivery and unclaimed-result reconciliation. Domain graph and actual Agent gates own lifecycle and runnable admission. Stage-specific publication semantics live in the [ADR329 audit-eligibility table](adr/todo/329-subagents.md#sdk-audit-eligibility-and-owned-root-delivery-628). `supervision.rs` contains injected effect phases after Ready capture; first-owner drain generations and bounded debt follow the [owned settlement table](adr/todo/329-subagents.md#owned-settlement-and-supervision-625-646-649). |
-| `nessa-agent-engine/src/agent_execution/providers/`, `hooks/` | Injected execution ports, operation capabilities, and typed invocation callbacks. |
-| `nessa-agent-engine/src/agent_execution/sessions/` | Local session identity, exclusive storage lease, backend-issued load/save bindings and immutable semantic units in `storage/save.rs`, the name of one lifetime of a stream in `storage/stream_incarnation.rs`, retained attachment resources, snapshot evidence mapped through domain history rules, agreement between an agent turn's initiation and message sender (`authorship.rs`, at admission, incremental input folding and restoration), which apps a message may name (`app_sources.rs`: an MCP tool call of an earlier turn, asked at admission and of restored history), where a steered message stands in its target turn (`steering_position.rs`: target and offset taken at admission and read from saved history in one place), the validated committed transcript state/fold and retained allocation accounting, and the injected streaming commit clock port. `contract_tests.rs`, behind the `contract-tests` feature, holds what every session store promises; nessa-session-store runs it on memory and SQLite, and nessa-postgres on Postgres. |
-| `nessa-agent-engine/src/agent_execution/executions/`, `permissions/`, `tools/` | Domain coordination, weak permission authority carriers, attributed decisions, and observation/review projections. |
+| `nessa-agent-ports/src/agent_execution/providers/` | Injected execution ports and operation capabilities. |
+| `nessa-agent-engine/src/agent_execution/hooks/` | Typed invocation callbacks, and running them within a deadline and a thread limit. |
+| `nessa-agent-ports/src/agent_execution/agents/` | `AgentError` and the values it holds, which failure can pass (`faults.rs`), attachment phase and failure, and how saved history says a turn is owed or continues another (`saved_turns.rs`, `saved_resumption.rs`). |
+| `nessa-agent-ports/src/runner.rs` | What states that the engine did something: evidence constructors and the controls of a provider session. `nessa-sdk` does not offer it. |
+| `nessa-agent-engine/src/agent_execution/sessions/` | `SessionManager`: the local session, its writer lease and its retained attachment. |
+| `nessa-agent-ports/src/agent_execution/sessions/` | The storage port and its lease, backend-issued load/save bindings and immutable semantic units in `storage/save.rs`, the name of one lifetime of a stream in `storage/stream_incarnation.rs`, snapshot evidence mapped through domain history rules, agreement between an agent turn's initiation and message sender (`authorship.rs`, at admission, incremental input folding and restoration), which apps a message may name (`app_sources.rs`: an MCP tool call of an earlier turn, asked at admission and of restored history), where a steered message stands in its target turn (`steering_position.rs`: target and offset taken at admission and read from saved history in one place), the validated committed transcript state/fold and retained allocation accounting, and the injected streaming commit clock port. `contract_tests.rs`, behind the `contract-tests` feature, holds what every session store promises; nessa-session-store runs it on memory and SQLite, and nessa-postgres on Postgres. |
+| `nessa-agent-ports/src/agent_execution/executions/`, `permissions/`, `tools/` | Domain coordination, weak permission authority carriers, attributed decisions, and observation/review projections. |
 | `nessa-acp/src/`, and `vendors/` in it | Shared transport lifecycle, and one module per provider for its own configuration and tool translation. Verification shared by more than one provider moves up out of `vendors/`, as ordered session configuration did once Codex and Opencode both needed it. |
 | `nessa-mcp-client/src/` | The MCP client: server connections over stdio and HTTP, stand-ins for the tools a harness calls, reading and verifying a server's skills, and app resources. |
 | `nessa-mcp-protocol/src/` | What Nessa's own MCP servers answer, with no I/O: the protocol revision (`versions.rs`, also what the client speaks) and the skills methods (`skills.rs`). |
-| `nessa-agent-engine/src/agent_execution/mcp_servers/` | What the ACP and MCP adapters both say about MCP servers, below both of them: a configured server and what it may be started with (`server.rs`, `launch.rs`), a remote one and its authorization and HTTP ports (`remote.rs`, `authorization.rs`, `http_exchange.rs`), the gate on a session's calls (`gate.rs`), a tool list read page by page (`listed.rs`), why talking to a server failed (`error.rs`), a grant and the sessions registered under it (`owner.rs`), the ports the client's callers hold (`ports.rs`), and an in-memory client for their tests (`fake.rs`, `test-support`). |
+| `nessa-agent-ports/src/agent_execution/mcp_servers/` | What the ACP and MCP adapters both say about MCP servers, below both of them: a configured server and what it may be started with (`server.rs`, `launch.rs`), a remote one and its authorization and HTTP ports (`remote.rs`, `authorization.rs`, `http_exchange.rs`), the gate on a session's calls (`gate.rs`), a tool list read page by page (`listed.rs`), why talking to a server failed (`error.rs`), a grant and the sessions registered under it (`owner.rs`), the ports the client's callers hold (`ports.rs`), and an in-memory client for their tests (`fake.rs`, `test-support`). |
 | `nessa-session-records/src/` | What saved session records say, with no database: `physical_record.rs` holds the stream identity, record schema and size limit; `stream_fact.rs` cuts one fact into records and puts it together again; `save_group.rs` owns the shared unpublished-unit/completion lineage codec; `snapshot/` serializes explicit evidence; `transcript.rs` folds records into a transcript, with chunked semantic checkpoints. |
 | `nessa-session-store/src/` | Memory snapshots, SQLite semantic record persistence, physical source construction, bounded terminal-discovery progress for sync-engine, shared read/write admission and shutdown ownership, the Tokio streaming commit clock adapter, and the ownership snapshot file `ownership.sqlite3`: `nessa-local-storage::physical_operation` owns physical admission and captured cleanup, with an independent Worker per adapter; sibling `ownership/tests.rs` holds queue, cancellation, poison and runtime watchdog regressions; `ownership/settlement.rs` owns the strict typed close-proof/Completion codec and `ownership/tests/settlement.rs` its real reopen and contradiction cases. |
-| `nessa-acp/src/json_rpc/`, `nessa-acp/src/process.rs`, `nessa-agent-engine/src/model_metadata_json.rs` | Framing, process supervision, and model catalog parsing. |
-| `nessa-agent-engine/src/clock.rs` | The clock every ACP protocol deadline is measured on: `RuntimeClock` from composition, and `clock/manual.rs` (feature `test-support`) in tests, which moves only when the test moves it. |
+| `nessa-acp/src/json_rpc/`, `nessa-acp/src/process.rs`, `nessa-agent-ports/src/model_metadata_json.rs` | Framing, process supervision, and model catalog parsing. |
+| `nessa-agent-ports/src/clock.rs` | The clock every ACP protocol deadline is measured on: `RuntimeClock` from composition, and `clock/manual.rs` (feature `test-support`) in tests, which moves only when the test moves it. |
 | `tests/` in each crate | Matching invariant, public orchestration, and storage boundaries. SDK ownership publication interleavings use independent audit gates in `nessa-agent-engine/tests/application/agent_execution/subagents/publication.rs`; pure targeted-discard and absence-token correlation cases remain in `nessa-agent-domain/tests/domain/agent_execution/ownership.rs`, with `ownership/{settlement,settlement_relationships}.rs` children for bounded debt, Completion and retained-history refusals. Public `subagents/{supervision,effects,transfers,settlement,inflight_absence,gate_waiters}.rs` children cover effect faults, Ready capture, immutable generations, live admission exclusion and participation-gate notifications. Public ownership SQLite proof/Completion refusal lives in `nessa-session-store/tests/session_storage/ownership_settlement.rs`. Public memory binding/retry/reset observations live in `nessa-session-store/tests/session_storage/memory.rs`; `record.rs` owns public writer/watch/interruption/retry cases, `record_source.rs` owns publication/restored-extension cases, `discovery.rs` owns bounded query ordering/physical faults, `save_group.rs` owns emitted checkpoint contradictions, `contract.rs` runs the port's shared contract on memory and SQLite, and `saved_earlier.rs` opens a database recorded before the records crate. Their boundary fixture module constructs exported immutable data and obtains actual producer receipts. All are rooted from the external public storage integration module; the inherited internal discovery fixture remains separate. ACP tests live in `nessa-acp/tests/acp/` and are included by the library through a test-only path declaration to exercise crate-private controls; Python handlers stay beside those contracts under `fixtures/`. |
 
 Composition chooses models, provider configuration, storage, and the required
@@ -1231,6 +1239,7 @@ calls of one connection.
 | `crates/nessa-gateway-machines` | `devices` (this computer, as `devices.list` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets) and `agent_warm_up` (an agent's first launch). Its handlers are still in `nessa-gateway/src/product`; they come here one file at a time, with agent accounts, model keys, budgets and usage |
 | `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice. `area.rs` puts the area together; `door.rs` asks who may touch a chat, which `product/chat_access.rs` in the gateway answers; `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../design/features/gateway/sessions-area.md)) |
 | `crates/nessa-gateway-work` | The handlers for the Library's folders, and the store and the audit of plugins. Its handlers for artifacts, issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
+| `crates/nessa-github-access` | What connecting, keeping and ending a GitHub sign-in does, for a person and for a team's app, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-installed-apps` | What installing, updating, setting up and removing a plugin does, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews. `terminal/` is the person's terminals ([terminals](design/terminals.md)); its engine runs in `nessa-terminal-helper`, which names this crate and not the gateway. `host_client/` is `nessa host`, which sets a gateway up on another machine over SSH. The gateway still names this crate, until its socket reaches terminals through the way in |
 | `crates/nessa-host-release` | Which Nessa build another machine may install: the signed manifest of a release, checked against the updater's key. `nessa host` and Cloud Boxes both ask it, and it reads no network |
@@ -1271,9 +1280,9 @@ work can't hold up another:
 a message sent to an agent: whether the agent may have been given it, and whether its
 work is owed. `fate` folds one message and the turns that resumed it, one saved step
 at a time, with Kani proofs in `src/fate_proofs.rs`; `messages` adds what later
-messages do to it and forgets the ones that can change nothing. In nessa-agent-engine,
-`agents/saved_turns.rs` reads saved records as those steps, `agents/faults.rs` says
-which failure can pass, and `agents/resumption.rs` acts on the answer. The comparison
+messages do to it and forgets the ones that can change nothing. In nessa-agent-ports,
+`agents/saved_turns.rs` reads saved records as those steps, and `agents/faults.rs` says
+which failure can pass; `agents/resumption.rs` in nessa-agent-engine acts on the answer. The comparison
 of whole records with single steps is
 `crates/nessa-agent-engine/tests/application/agent_execution/fates.rs`.
 
@@ -1287,7 +1296,9 @@ the decision under the submission lock. It also owns
 crates that store files, artifacts and webhook deliveries by conversation name it
 without the wire contract.
 
-`nessa-changes` answers in its own types. What the wire says about a change, and the
+`nessa-changes` answers in its own types and reads a repository only through its port
+`RepositoryReader`. `nessa-changes-git` is that port over the `git` program and plain
+file reads; only nessa-server names it. What the wire says about a change, and the
 published shape a guide must fit, are in nessa-conversation's `changes_wire`, which the
 gateway and the agent tools both use. Its `SchemaGuideShape` is the port `GuideShape`.
 The guides themselves are kept in nessa-conversation-stores' channels store, so backups
@@ -2832,8 +2843,8 @@ The client incoming wire admission uses `packages/nessa-client/src/protocol/uniq
 
 ### Durable creation command owners
 
-SDK `application/agent_execution/commands/creation.rs` owns immutable creation
-bindings, progress and effect order. `commands/mutation.rs` owns the same
+`agent_execution/commands/creation.rs` owns immutable creation bindings and
+progress in `nessa-agent-ports`, and their effect order in `nessa-agent-engine`. `commands/mutation.rs` owns the same
 per-request stream for submit and exact-turn Stop. `infrastructure/session_storage/creation.rs`
 implements that lease, one stream per principal and request, with the existing SQLite runtime; it does not
 modify the conversation semantic record writer. The host consumers live under
@@ -3127,7 +3138,7 @@ presses the ordinary Stop button.
 
 `nessa-server/src/composition/github_tools.rs` serves fixed repository, issue
 and pull request GETs as a separate built-in MCP server. It uses the same live
-source-turn admission before `github/application/connections.rs` reads the
+source-turn admission before `nessa-github-access/src/connections.rs` reads the
 current sign-in. `nessa-github/src/domain/repository.rs` owns validated path segments
 and operations; `nessa-github-https/src/api.rs` fixes the GitHub host, request
 deadline, redirect policy and body bound. Provider opens and managed shell
@@ -3162,7 +3173,7 @@ vocabulary: domain identities/order, application catch-up and ports, and
 infrastructure adapters for the existing `GithubConnections` token owner,
 HTTPS/WebSocket and encrypted SQLite. `application/catch_up.rs` obtains the
 existing zeroizing credential for each page request; `transport.rs` owns bounded
-success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `VaultSecret` of `nessa-vault`; `github/infrastructure/token_vault.rs` uses a separate vault entry for sign-in. `nessa-keychain` holds this computer's vault key and is the legacy import adapter. `nessa-local-database::encryption` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
+success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `VaultSecret` of `nessa-vault`; `nessa-gateway-work/src/github/token_vault.rs` uses a separate vault entry for sign-in. `nessa-keychain` holds this computer's vault key and is the legacy import adapter. `nessa-local-database::encryption` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
 and `infrastructure/selection.rs` commits selection changes and cleanup evidence.
 `product/github.rs` serializes enable/disable with sign-out;
 `settings/ui/github-row.tsx` presents that state. Composition

@@ -3,10 +3,10 @@ use super::{
 };
 use crate::application::{AccessAction, HeldRange, HeldRangeError};
 use base64::{engine::general_purpose::STANDARD, Engine};
+use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_projection::transcript::{
     page, uploads, PageError, TranscriptAttachmentRange, TranscriptPage,
 };
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
 
 pub(crate) const WHOAMI: &str = "whoami";
 pub(crate) const READ: &str = "read_transcript";

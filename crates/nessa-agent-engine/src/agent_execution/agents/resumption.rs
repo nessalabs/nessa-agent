@@ -19,29 +19,23 @@
 #![deny(missing_docs)]
 
 use super::agent::told_two_endings;
-use super::saved_turns::{self, dispatched, ended_owed, stopped_owed};
+use super::saved_resumption::successor_request;
+use super::saved_turns::{self, dispatched};
 use super::scheduling::Scheduler;
 use super::{Agent, AgentError, QueueAdmission};
 use crate::agent_execution::caller_wake::{contain_caller_wake, CallerWaiter};
 use crate::agent_execution::{
-    executions::{
-        ExecutionAuditRecord, ExecutionRequest, ExecutionUpdate, Submitter, TurnResumption,
-        TurnResumptionRecord,
-    },
+    executions::{ExecutionAuditRecord, ExecutionUpdate, Submitter, TurnResumption},
     permissions::ActionContext,
     providers::{ApprovalMode, ExecutionReport},
-    sessions::{
-        InvocationRecord, InvocationSchedulingEvent, NoteCandidates, SessionSnapshot, StorageError,
-    },
+    sessions::{InvocationRecord, InvocationSchedulingEvent, NoteCandidates, StorageError},
 };
 use nessa_agent_core::fate::Owing;
-use nessa_agent_domain::agent_execution::{
-    executions::{
-        ExecutionId, ExecutionOutcome, Initiation, InvocationKind, InvocationStage, Resumption,
-        SchedulingCause, SchedulingInitiator, SchedulingTransition, SubmissionMode,
-    },
-    prompts::{PromptText, UserMessage},
+use nessa_agent_domain::agent_execution::executions::{
+    ExecutionId, ExecutionOutcome, Initiation, InvocationKind, InvocationStage, Resumption,
+    SchedulingCause, SchedulingInitiator, SchedulingTransition,
 };
+use nessa_agent_ports::runner::turn_resumption;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::{watch, MutexGuard};
@@ -61,24 +55,6 @@ impl Drop for DeclineFlight {
             .remove(&self.execution);
     }
 }
-
-/// Opens the successor of a turn the provider had been given.
-const CUT_OFF_NOTICE: &str = "[Nessa restarted while you were working on this request, so your \
-last turn was cut off before it finished. Some of it may already be done: check the current \
-state before repeating any step, then carry on. If the work is already finished, say so and \
-stop.]\n\nThe request was:\n\n";
-/// Opens the successor of a turn that never reached the provider.
-const UNSENT_NOTICE: &str = "[Nessa restarted before this message reached you, so it is sent \
-again now. Check the current state first: earlier work may have changed it.]\n\n";
-/// Opens the successor of a turn the provider failed while working on it.
-const FAILED_NOTICE: &str = "[Your last turn on this request ended early because the agent \
-failed, so it is sent again now. Some of it may already be done: check the current state before \
-repeating any step, then carry on. If the work is already finished, say so and stop.]\n\nThe \
-request was:\n\n";
-/// Opens the successor of a turn a failure kept from reaching the provider.
-const HELD_NOTICE: &str = "[This message did not reach you because the agent failed before it \
-could, so it is sent again now. Check the current state first: earlier work may have changed \
-it.]\n\n";
 
 /// One turn whose work is owed, as [`Agent::owed_turns`] found it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -175,128 +151,6 @@ pub enum Declined {
     AlreadyFinished,
 }
 
-/// The exact canonical successor already saved for `execution`, if any.
-/// The SDK owner's saved resumption admission, forward queued admission,
-/// a recorded owed stop, identity, caller,
-/// initiation and the continuation request must agree. This
-/// reads a relationship, not runtime completion or permission to resume; later
-/// person input cannot erase an acknowledged successor. Use [`owed_turn_ids`]
-/// for historical resumption eligibility and [`Agent::unsettled_execution_ids`]
-/// for unfinished work admitted by a live Agent.
-pub fn resumed_turn_id(
-    history: &[InvocationRecord],
-    execution: &ExecutionId,
-) -> Option<ExecutionId> {
-    let positions = positions(history);
-    canonical_successor(history, *positions.get(execution)?, &positions)
-        .map(|index| history[index].request.execution_id.clone())
-}
-
-/// For each turn of `history`, the place of its canonical successor.
-pub(super) fn canonical_successors(history: &[InvocationRecord]) -> Vec<Option<usize>> {
-    let positions = positions(history);
-    (0..history.len())
-        .map(|index| canonical_successor(history, index, &positions))
-        .collect()
-}
-
-fn positions(history: &[InvocationRecord]) -> HashMap<&ExecutionId, usize> {
-    history
-        .iter()
-        .enumerate()
-        .map(|(index, record)| (&record.request.execution_id, index))
-        .collect()
-}
-
-/// The same saved relationship decides observation and owed supersession.
-/// Inferring a cut-off is enough to propose a resume, never to prove that its
-/// successor was admitted: resume records that stop before saving queued work.
-fn canonical_successor(
-    history: &[InvocationRecord],
-    index: usize,
-    positions: &HashMap<&ExecutionId, usize>,
-) -> Option<usize> {
-    let source = &history[index];
-    let next = Resumption::of(&source.request.execution_id).successor()?;
-    let successor = *positions.get(&next).filter(|&&place| place > index)?;
-    let edge = source.scheduling.last()?;
-    (ended_owed(source) && matches_resumption_admission(source, &history[successor], edge.cause))
-        .then_some(successor)
-}
-
-fn matches_resumption_admission(
-    source: &InvocationRecord,
-    successor: &InvocationRecord,
-    cause: SchedulingCause,
-) -> bool {
-    successor.resumed_from.as_ref() == Some(&source.request.execution_id)
-        && successor.submission == SubmissionMode::Queued
-        && successor.actor == source.actor
-        && successor.initiation == source.initiation
-        && Resumption::of(&source.request.execution_id)
-            .successor()
-            .is_some_and(|next| {
-                successor_request(source, cause, next)
-                    .is_ok_and(|request| request == successor.request)
-            })
-}
-
-/// Validate the retained admission fact, independently of whether its source
-/// is still owed today. The persistence owner supplies only a preceding source.
-pub(crate) fn validate_saved_resumption(
-    successor: &InvocationRecord,
-    source: Option<&InvocationRecord>,
-) -> Result<(), StorageError> {
-    if successor.resumed_from.is_none() {
-        return Ok(());
-    }
-    if source.is_some_and(|source| {
-        source.scheduling.iter().enumerate().any(|(at, edge)| {
-            stopped_owed(source, at) && matches_resumption_admission(source, successor, edge.cause)
-        })
-    }) {
-        Ok(())
-    } else {
-        Err(StorageError::Corrupt(
-            "resumption origin does not match a preceding resumable admission".into(),
-        ))
-    }
-}
-
-/// Exact saved turns whose work is owed when no local execution owns it.
-/// This is the historical counterpart of [`Agent::owed_turns`], sharing its
-/// supersession rules. It grants no permission or instruction to resume. An
-/// exhausted chain remains owed until the host declines it; a running final
-/// attempt is therefore still an exact Stop target. A turn that only lacks its
-/// ending is here too, since opening the Agent has that to settle.
-pub fn owed_turn_ids(snapshot: &SessionSnapshot) -> Vec<ExecutionId> {
-    owed_ids(snapshot, |_| true)
-}
-
-/// Those of [`owed_turn_ids`] whose words will be sent to the agent again.
-pub fn resumable_turn_ids(snapshot: &SessionSnapshot) -> Vec<ExecutionId> {
-    owed_ids(snapshot, |owing| matches!(owing, Owing::Resume { .. }))
-}
-
-/// Those of [`owed_turn_ids`] the agent had finished: only their result or
-/// ending is still to be saved ([`Agent::settle_finished_turns`]).
-pub fn finished_turn_ids(snapshot: &SessionSnapshot) -> Vec<ExecutionId> {
-    owed_ids(snapshot, |owing| owing == Owing::Finish)
-}
-
-fn owed_ids(snapshot: &SessionSnapshot, wanted: impl Fn(Owing) -> bool) -> Vec<ExecutionId> {
-    saved_turns::owed(snapshot, |_| false)
-        .into_iter()
-        .filter(|owed| wanted(owed.owing))
-        .map(|owed| {
-            snapshot.invocations[owed.index]
-                .request
-                .execution_id
-                .clone()
-        })
-        .collect()
-}
-
 /// The edge that ends an owed turn: the one it stopped at, or for a turn whose
 /// process ended first, a cancellation with the cause and caller of the stop
 /// already captured. Answers whether it still has to be recorded.
@@ -361,91 +215,6 @@ fn not_resumed(
     )
     .map_err(|error| AgentError::InvalidInput(error.to_string()))?;
     Ok(saved_edge(&transition, Some(actor)))
-}
-
-/// The notices a successor's text may open with, and whether each says the
-/// provider had been given the request.
-const NOTICES: [(&str, bool); 4] = [
-    (CUT_OFF_NOTICE, true),
-    (FAILED_NOTICE, true),
-    (UNSENT_NOTICE, false),
-    (HELD_NOTICE, false),
-];
-
-/// What a person asked for in `record`: its own text, or for a successor
-/// turn, the original request without the notice written for the model.
-/// A person's view shows this, so the notice never reads as their message
-/// (`a_turn_the_provider_failed_is_sent_again_after_its_backoff`, and
-/// `a_turn_owed_behind_a_pending_mode_change_is_resumed_once_it_settles` for
-/// its queued preview). `None` when the turn is
-/// not a successor: its text is the person's as it is.
-pub fn resumed_request(record: &InvocationRecord) -> Option<&str> {
-    if Resumption::of(&record.request.execution_id).attempt() == 0 {
-        return None;
-    }
-    let mut request = record.request.user_message.text_str();
-    while let Some(rest) = NOTICES
-        .into_iter()
-        .find_map(|(notice, _)| request.strip_prefix(notice))
-    {
-        request = rest;
-    }
-    Some(request)
-}
-
-/// The successor's request: a notice, then the original message. The images
-/// of a turn the provider was given are left out, since the model has seen
-/// them; a turn it never had is sent whole.
-fn successor_request(
-    record: &InvocationRecord,
-    cause: SchedulingCause,
-    successor: ExecutionId,
-) -> Result<ExecutionRequest, AgentError> {
-    let original = &record.request.user_message;
-    // A successor's own text opens with its notice: the next one replaces
-    // it rather than stacking on it, and says the provider had the request
-    // when an earlier turn in the chain reached it.
-    let mut request = original.text_str();
-    let mut dispatched = dispatched(record);
-    while let Some((rest, reached)) = NOTICES
-        .into_iter()
-        .find_map(|(notice, reached)| request.strip_prefix(notice).map(|rest| (rest, reached)))
-    {
-        request = rest;
-        dispatched |= reached;
-    }
-    let notice = match (dispatched, cause.stopped_by_failure()) {
-        (true, false) => CUT_OFF_NOTICE,
-        (false, false) => UNSENT_NOTICE,
-        (true, true) => FAILED_NOTICE,
-        (false, true) => HELD_NOTICE,
-    };
-    let room = ExecutionRequest::MAX_MESSAGE_BYTES - notice.len();
-    let mut end = request.len().min(room);
-    while !request.is_char_boundary(end) {
-        end -= 1;
-    }
-    let text = PromptText::new(format!("{notice}{}", &request[..end]))
-        .map_err(|error| AgentError::InvalidInput(error.to_string()))?;
-    let images = if dispatched {
-        Vec::new()
-    } else {
-        original.images().to_vec()
-    };
-    let message = UserMessage::new(
-        Some(text),
-        images,
-        original.files().to_vec(),
-        original.uploads().to_vec(),
-    )
-    .map_err(|error| AgentError::InvalidInput(error.to_string()))?
-    .sent_by(original.sender().clone());
-    Ok(ExecutionRequest {
-        execution_id: successor,
-        user_message: message,
-        estimated_input_tokens: record.request.estimated_input_tokens,
-        reserved_output_tokens: record.request.reserved_output_tokens,
-    })
 }
 
 impl Agent {
@@ -603,7 +372,7 @@ impl Agent {
         // attempt is the decision.
         self.finish_in_flight_decline(&turn.execution_id).await;
         let audit = |resumption| {
-            ExecutionAuditRecord::TurnResumed(TurnResumptionRecord::new(
+            ExecutionAuditRecord::TurnResumed(turn_resumption(
                 self.inner.manager.id().clone(),
                 turn.execution_id.clone(),
                 cause,
@@ -831,21 +600,19 @@ impl Agent {
             })
             .await?;
         let audited = self
-            .record_resumption_audit(ExecutionAuditRecord::TurnResumed(
-                TurnResumptionRecord::new(
-                    self.inner.manager.id().clone(),
-                    turn.execution_id.clone(),
-                    cause,
-                    reached,
-                    submitted,
-                    decision
-                        .event()
-                        .actor
-                        .clone()
-                        .ok_or(AgentError::SubmissionConflict)?,
-                    TurnResumption::Declined,
-                ),
-            ))
+            .record_resumption_audit(ExecutionAuditRecord::TurnResumed(turn_resumption(
+                self.inner.manager.id().clone(),
+                turn.execution_id.clone(),
+                cause,
+                reached,
+                submitted,
+                decision
+                    .event()
+                    .actor
+                    .clone()
+                    .ok_or(AgentError::SubmissionConflict)?,
+                TurnResumption::Declined,
+            )))
             .await;
         let acknowledged = match audited {
             Ok(()) => self

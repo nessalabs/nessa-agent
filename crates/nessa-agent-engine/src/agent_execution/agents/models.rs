@@ -3,8 +3,7 @@
 use super::lifecycle::WorkPermit;
 use super::{Agent, AgentError};
 use crate::agent_execution::executions::{
-    ConfigurationControl, ConfigurationControlRequest, ConfigurationControlStage,
-    ExecutionAuditRecord,
+    ConfigurationControlRequest, ConfigurationControlStage, ExecutionAuditRecord,
 };
 use crate::agent_execution::{
     caller_wake::{contain_caller_wake, CallerWaiter},
@@ -15,6 +14,7 @@ use crate::agent_execution::{
         ProviderOperationStage, ProviderSessionState,
     },
 };
+use nessa_agent_ports::runner::{ConfigurationControl, ProviderSessionControls as _};
 use std::{
     future::{poll_fn, Future},
     panic::{catch_unwind, AssertUnwindSafe},
@@ -258,7 +258,7 @@ impl Agent {
         actor: ActionContext,
     ) -> ProviderOperationResult<ModelChangeEffect> {
         let _scheduler = self.inner.scheduler.lock().await;
-        let permit = self.inner.lifecycle.accept_control().map_err(|error| {
+        let permit = self.inner.lifecycle.accept_setting().map_err(|error| {
             ProviderOperationFailure::before_effect_with_cause(error, ModelChangeCause::Interrupted)
         })?;
         let control = self.configuration_control(

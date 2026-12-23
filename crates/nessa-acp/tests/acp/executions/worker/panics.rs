@@ -4,13 +4,13 @@ use crate::executions::event_queue::EventReceiver;
 use nessa_agent_domain::agent_execution::permissions::{PermissionOptionId, PermissionStateView};
 use nessa_agent_domain::agent_execution::prompts::{PromptText, UserMessage};
 use nessa_agent_domain::agent_execution::tools::ToolCallUpdate;
-use nessa_agent_engine::agent_execution::executions::ExecutionRequest;
-use nessa_agent_engine::agent_execution::permissions::{
+use nessa_agent_ports::agent_execution::executions::ExecutionRequest;
+use nessa_agent_ports::agent_execution::permissions::{
     ActionContext, ApprovalAttribution, ApprovalBasis, PermissionAnswer,
 };
-use nessa_agent_engine::agent_execution::providers::ProviderCleanup;
-use nessa_agent_engine::agent_execution::tools::ToolReviewInput;
-use nessa_agent_engine::agent_execution::traces::LocalTraceStore;
+use nessa_agent_ports::agent_execution::providers::ProviderCleanup;
+use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
+use nessa_agent_ports::agent_execution::traces::LocalTraceStore;
 use std::{pin::Pin, sync::Mutex, task::Context};
 
 #[derive(Clone, Copy)]
@@ -121,7 +121,7 @@ fn spawn_worker<P: AcpProfile>(
         PermissionAuthoritySource::default(),
         recovery.clone(),
         0,
-        nessa_agent_engine::agent_execution::executions::NativeHooksLaunchCause::Open,
+        nessa_agent_ports::agent_execution::executions::NativeHooksLaunchCause::Open,
         None,
         None,
         Arc::new(std::sync::atomic::AtomicBool::new(false)),

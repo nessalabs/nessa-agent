@@ -6,7 +6,7 @@ status: implemented
 summary: "A parent lifetime admits child agents until its ownership seal closes."
 parent: sdk
 sources:
-  - crates/nessa-agent-engine/src/agent_execution/agents/lifetime.rs
+  - crates/nessa-agent-ports/src/agent_execution/agents/lifetime.rs
   - crates/nessa-agent-engine/src/agent_execution/subagents/mod.rs
   - crates/nessa-agent-engine/src/agent_execution/subagents/coordinator.rs
   - crates/nessa-agent-domain/src/agent_execution/subagents/graph.rs

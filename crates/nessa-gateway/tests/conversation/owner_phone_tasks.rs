@@ -161,7 +161,7 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
         Err("issue_not_permitted".to_owned())
     );
 
-    for method in ["issue.subscribe", "issue.unsubscribe", "issue.page"] {
+    for method in ["issue.follow", "issue.children"] {
         assert!(
             crate::product::socket::admit_now(&state, session, method)
                 .await
@@ -221,7 +221,7 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
     use crate::conversation::domain::{
         ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
     };
-    use nessa_sdk::domain::agent_execution::executions::Initiation;
+    use nessa_agent_domain::agent_execution::executions::Initiation;
     use nessa_session_view::domain::ConversationApprovalMode::Auto;
     use nessa_session_view::domain::ConversationId;
 

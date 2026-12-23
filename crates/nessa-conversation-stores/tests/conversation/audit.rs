@@ -1,31 +1,14 @@
 use super::*;
 use crate::conversation_test_support::{Provider, ProviderFactory, RecordingModeExecutionAudit};
 use crate::infrastructure::execution_facts::configuration_changed;
-use nessa_sdk::application::agent_execution::{
-    agents::{Agent, AttachmentRequest},
-    executions::{
-        AdmittedQuestion, AttachmentAuditCause, AttachmentAuditStage, ExecutionController,
-        ExecutionUpdate, LateProviderResultRecord, QueueAdmissionRecord, QueueOrderRecord,
-        QueueSettlementRecord, SessionClosureRecord, SteeringAcknowledgementRecord,
-    },
-    permissions::{
-        ActionContext, ApprovalAttribution, ApprovalBasis, ApprovalRuleReference,
-        CancellationOrigin, HookRefusal, PermissionAnswer, PermissionAnswerDelivery,
-        PermissionAnswerRecord, QuestionAnswerRecord, QuestionRefusalRecord, RefusedAsk,
-        ReviewDeclineRecord,
-    },
-    providers::ProviderOperationStage,
-    sessions::SessionManager,
-    tools::ToolReviewInput,
-};
-use nessa_sdk::domain::agent_execution::{
+use nessa_agent_domain::agent_execution::{
     executions::{
         ExecutionId, ExecutionOutcome, InvocationKind, QueueOrderChange, SchedulingCause,
         SubmissionMode,
     },
     sessions::{AttachmentCause, ExecutionSession, ExecutionSessionId, SessionId},
 };
-use nessa_sdk::domain::agent_execution::{
+use nessa_agent_domain::agent_execution::{
     permissions::{
         CustomPermissionCancellationReason, PermissionCancellationReason, PermissionDecision,
         PermissionEffect, PermissionId, PermissionOfferPolicy, PermissionOption,
@@ -39,7 +22,27 @@ use nessa_sdk::domain::agent_execution::{
     tools::{ToolCallId, ToolCallUpdate},
     ExecutionError,
 };
-use nessa_sdk::infrastructure::session_storage::{InMemoryStorage, RuntimeMessageCommitClock};
+use nessa_agent_engine::agent_execution::{
+    agents::{Agent, AttachmentRequest},
+    sessions::SessionManager,
+};
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::{
+    executions::{
+        AdmittedQuestion, AttachmentAuditCause, AttachmentAuditStage, ExecutionController,
+        ExecutionUpdate, LateProviderResultRecord, QueueAdmissionRecord, QueueOrderRecord,
+        QueueSettlementRecord, SessionClosureRecord, SteeringAcknowledgementRecord,
+    },
+    permissions::{
+        ActionContext, ApprovalAttribution, ApprovalBasis, ApprovalRuleReference,
+        CancellationOrigin, HookRefusal, PermissionAnswer, PermissionAnswerDelivery,
+        PermissionAnswerRecord, QuestionAnswerRecord, QuestionRefusalRecord, RefusedAsk,
+        ReviewDeclineRecord,
+    },
+    providers::ProviderOperationStage,
+    tools::ToolReviewInput,
+};
+use nessa_session_store::InMemoryStorage;
 use serde_json::Value;
 use std::fs;
 struct TestClock;
@@ -246,10 +249,8 @@ fn audit_maps_complete_queue_transition_with_priority_and_actor() {
 }
 #[test]
 fn effort_level_change_keeps_target_levels_stage_and_actor() {
-    use nessa_sdk::application::agent_execution::executions::{
-        EffortChangeOutcome, EffortLevelChange,
-    };
-    use nessa_sdk::domain::model_metadata::value_objects::EffortLevel;
+    use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
+    use nessa_agent_ports::agent_execution::executions::{EffortChangeOutcome, EffortLevelChange};
     let change = EffortLevelChange::new(
         SessionId::new("session").unwrap(),
         "instance:2".into(),
@@ -450,7 +451,7 @@ fn audit_maps_permission_selection_delivery_and_custom_cancellation_exactly() {
 }
 
 fn deadline_answer_value(
-    deadline: nessa_sdk::domain::agent_execution::permissions::PermissionReviewDeadline,
+    deadline: nessa_agent_domain::agent_execution::permissions::PermissionReviewDeadline,
 ) -> serde_json::Value {
     let id = ExecutionId::new("execution").unwrap();
     let permission = PermissionId::new("permission").unwrap();
@@ -570,7 +571,7 @@ fn audit_maps_a_rule_answer_exactly() {
 
 #[test]
 fn audit_maps_a_deadline_answer_exactly() {
-    use nessa_sdk::domain::agent_execution::permissions::{
+    use nessa_agent_domain::agent_execution::permissions::{
         PermissionReviewDeadline, PermissionToolClass, STANDARD_DENY_REASON,
     };
     use serde_json::json;
@@ -634,7 +635,7 @@ fn audit_maps_a_deadline_answer_exactly() {
 
 #[test]
 fn audit_records_that_a_deadline_refusal_stopped_the_turn() {
-    use nessa_sdk::domain::agent_execution::permissions::{
+    use nessa_agent_domain::agent_execution::permissions::{
         PermissionReviewDeadline, PermissionToolClass, STANDARD_DENY_REASON, STANDARD_STOP_REASON,
     };
     use serde_json::json;
@@ -810,7 +811,7 @@ fn audit_maps_a_declined_review_as_a_claim_about_a_tool_nobody_was_offered() {
                 ReviewDecline::new(
                     tool,
                     reason,
-                    nessa_sdk::domain::agent_execution::permissions::RefusalOutcome::Continue,
+                    nessa_agent_domain::agent_execution::permissions::RefusalOutcome::Continue,
                 ),
                 delivery,
                 None,
@@ -1207,7 +1208,7 @@ fn answer_audit_correlation_matches_the_admitted_question_event() {
 
 #[test]
 fn audit_names_the_deadline_that_cancelled_a_review_it_could_not_refuse() {
-    use nessa_sdk::domain::agent_execution::permissions::{
+    use nessa_agent_domain::agent_execution::permissions::{
         PermissionReviewDeadline, PermissionToolClass, STANDARD_DENY_REASON,
     };
     use serde_json::json;
@@ -1276,7 +1277,7 @@ fn audit_names_the_deadline_that_cancelled_a_review_it_could_not_refuse() {
 
 #[test]
 fn audit_maps_why_a_hooks_launch_happened() {
-    use nessa_sdk::application::agent_execution::executions::{
+    use nessa_agent_ports::agent_execution::executions::{
         NativeHooksLaunchCause, NativeHooksLaunchRecord,
     };
     let open = record_value(&ExecutionAuditRecord::NativeHooksLaunch(
@@ -1333,7 +1334,7 @@ fn audit_maps_why_a_hooks_launch_happened() {
 
 #[test]
 fn spec_hostrt_021_above_unenforced_max_audited() {
-    use nessa_sdk::application::agent_execution::executions::{
+    use nessa_agent_ports::agent_execution::executions::{
         NativeHooksLaunchCause, UntestedVersionLaunchRecord,
     };
     let open = record_value(&ExecutionAuditRecord::UntestedVersionLaunch(
@@ -1378,7 +1379,7 @@ mod physical;
 
 #[tokio::test]
 async fn native_configuration_audit_keeps_requested_and_acknowledged_settings_separate() {
-    use nessa_sdk::application::agent_execution::providers::ApprovalMode;
+    use nessa_agent_ports::agent_execution::providers::ApprovalMode;
     let factory = Arc::new(ProviderFactory::default());
     let audit = Arc::new(RecordingModeExecutionAudit::default());
     let manager = SessionManager::open(
@@ -1525,14 +1526,12 @@ async fn native_configuration_audit_keeps_requested_and_acknowledged_settings_se
 
 #[tokio::test]
 async fn durable_queue_admission_keeps_the_admitted_model_after_selection_changes() {
-    use nessa_sdk::application::agent_execution::{
-        agents::SteeringDelivery,
-        executions::{ExecutionRequest, Submitter},
-    };
-    use nessa_sdk::domain::agent_execution::{
+    use nessa_agent_domain::agent_execution::{
         executions::{GrantInitiator, Initiation},
         prompts::{PromptText, UserMessage},
     };
+    use nessa_agent_engine::agent_execution::{agents::SteeringDelivery, executions::Submitter};
+    use nessa_agent_ports::agent_execution::executions::ExecutionRequest;
 
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("audit");

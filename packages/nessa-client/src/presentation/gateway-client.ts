@@ -198,7 +198,7 @@ export class GatewayClient {
   readonly peer: PeerApi
   /** The gateway's GitHub sign-in: read it, start it, cancel it, or forget it. */
   readonly github: GithubApi
-  /** A project's issues: read, write, and page what `subscriptions.issues` follows. */
+  /** Issues: read, write and follow them. */
   readonly issues: IssueApi
   /** The gateway's realtime voice key, and the voice calls it starts. */
   readonly voice: VoiceApi
@@ -276,7 +276,7 @@ export class GatewayClient {
     this.pairing = createPairingApi(wire)
     this.peer = createPeerApi(wire)
     this.github = createGithubApi(wire)
-    this.issues = createIssueApi(wire)
+    this.issues = createIssueApi(wire, follower)
     this.voice = createVoiceApi(wire)
     this.compute = createComputeApi(wire)
     this.vault = createVaultApi(wire)
@@ -286,11 +286,6 @@ export class GatewayClient {
     this.terminals = createTerminalApi(wire)
     this.channels = createChannelApi(wire)
     this.appRelay = createAppRelayApi(wire)
-  }
-
-  /** @internal A client over a session an entrance made. */
-  static overSession(session: ClientSession, host: ClientHost): GatewayClient {
-    return new GatewayClient(session, host)
   }
 
   /**

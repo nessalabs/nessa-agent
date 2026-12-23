@@ -281,6 +281,12 @@ const cases: readonly Case[] = [
     },
   ],
   [
+    "issue.children",
+    { issue: "iss_1" },
+    { issues: [], complete: true },
+    { "ends early with no way on": { complete: false } },
+  ],
+  [
     "issue.setSource",
     { projectId: "default", requestId: "r" },
     {
@@ -949,7 +955,6 @@ const shownByTheirReaders: readonly (keyof ProductMethods)[] = [
   "conversation.read",
   "conversation.shares",
   "issue.list",
-  "issue.page",
   "issue.readSource",
   "mcp.callTool",
   "mcp.readResource",

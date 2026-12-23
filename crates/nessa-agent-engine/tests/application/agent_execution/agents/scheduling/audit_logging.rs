@@ -6,7 +6,7 @@ use crate::agent_execution::{
     },
     executions::{ExecutionAudit, ExecutionAuditRecord},
 };
-use crate::in_memory_storage::InMemoryStorage;
+use nessa_session_store::InMemoryStorage;
 use std::{
     env,
     io::{self, Write},

@@ -7,6 +7,7 @@ use crate::conversation::application::{
     ConversationCaller, ConversationError, ConversationService, RequestedConversation,
 };
 use crate::conversation::domain::ChannelId;
+use nessa_agent_ports::agent_execution::commands::CreationFailure;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AuthenticatedSession, ScopedAppSession};
@@ -22,7 +23,6 @@ use nessa_issues::domain::{
 };
 use nessa_protocol::product::generated as wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-use nessa_sdk::application::agent_execution::commands::CreationFailure;
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::domain::ConversationId;
 use nessa_types::app_rights::AppRightReach;
@@ -76,6 +76,7 @@ pub(super) async fn dispatch(
         "issue.list"
             | "issue.read"
             | "issue.readText"
+            | "issue.children"
             | "issue.readGithub"
             | "issue.slot"
             | "issue.slotClose"
@@ -134,6 +135,7 @@ pub(super) async fn dispatch(
         "issue.list" => call.list().await,
         "issue.read" => call.read().await,
         "issue.readText" => call.read_text().await,
+        "issue.children" => call.children().await,
         "issue.update" => call.update().await,
         "issue.setStatus" => call.set_status().await,
         "issue.handOff" => call.hand_off().await,
@@ -268,7 +270,7 @@ pub(super) enum BoardAccess {
 
 pub(super) fn shared_action(method: &str) -> Option<SharedAction> {
     match method {
-        "issue.list" | "issue.read" | "issue.readText" | "issue.subscribe" => {
+        "issue.list" | "issue.read" | "issue.readText" | "issue.children" | "issue.follow" => {
             Some(SharedAction::Read)
         }
         "issue.comment" => Some(SharedAction::Comment),
@@ -761,6 +763,34 @@ impl Call<'_> {
             bytes: bytes(&text),
             text,
         })
+    }
+
+    async fn children(&self) -> Answer {
+        let params: wire::IssueChildrenParams = self.params()?;
+        let above = params.cursor.map_or(Ok(0), |cursor| {
+            u32::try_from(cursor.number).map_err(|_| Refused::Invalid)
+        })?;
+        let parent = self.allowed_issue(&params.issue).await?;
+        self.project_allowed(&parent.project).await?;
+        let page = self
+            .service
+            .children(self.owner.clone(), parent.project, parent.id, above)
+            .await?
+            .ok_or(IssueError::NotFound)?;
+        let cards: Vec<_> = page.issues.iter().map(wire_card).collect();
+        let mut result = wire::IssueChildrenResult {
+            issues: Vec::new(),
+            complete: page.complete,
+            cursor: None,
+        };
+        let kept = fit(&result, &cards, |card| Some(card));
+        result.complete = page.complete && kept == cards.len();
+        result.issues = cards.into_iter().take(kept).collect();
+        let last = result.issues.last().map(|card| card.number);
+        result.cursor = last
+            .filter(|_| !result.complete)
+            .map(|number| wire::IssueChildrenCursor { number });
+        json(&result)
     }
 
     async fn update(&self) -> Answer {

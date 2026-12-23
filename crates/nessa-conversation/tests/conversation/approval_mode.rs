@@ -462,11 +462,12 @@ async fn terminal_retry_rejects_each_foreign_query_identity_before_effects() {
         *repository.mode_readback_fault.lock().unwrap() = Some(ModeReadbackFault::Record(change));
         assert!(
             matches!(
-                service
-                    .set_approval_mode(id.clone(), actor.clone(), ConversationApprovalMode::Auto)
-                    .await,
-                Err(ConversationError::RequestConflict)
-            ),
+                           service
+                               .set_approval_mode(id.clone(), actor.clone(), ConversationApprovalMode::Auto)
+                               .await,
+                           Err(ConversationError::AfterItBegan(cause))
+            if matches!(*cause, ConversationError::RequestConflict)
+                       ),
             "{change:?}"
         );
         assert_eq!(
@@ -1469,7 +1470,7 @@ mod unchanged;
 /// Found by the conversation stress check (`verification/desktop/scripts/conversation-stress.mjs`).
 #[tokio::test]
 async fn a_message_after_a_failed_turn_runs_at_the_mode_chosen_live() {
-    use nessa_sdk::application::agent_execution::providers::{
+    use nessa_agent_ports::agent_execution::providers::{
         ExecutionReport, ObservationFailure, ObservationFailureCause, ProviderExecutionReply,
         ProviderSessionState,
     };
@@ -1480,7 +1481,7 @@ async fn a_message_after_a_failed_turn_runs_at_the_mode_chosen_live() {
         .unwrap();
     assert_eq!(
         *provider.mode_updates.lock().unwrap(),
-        vec![nessa_sdk::application::agent_execution::providers::ApprovalMode::Full]
+        vec![nessa_agent_ports::agent_execution::providers::ApprovalMode::Full]
     );
     let failure = AgentError::Protocol("the provider refused the prompt".into());
     *provider.execution_reply.lock().unwrap() =
@@ -1565,7 +1566,7 @@ async fn a_message_after_a_failed_turn_runs_at_the_mode_chosen_live() {
 /// (`verification/desktop/scripts/conversation-chaos.mjs`).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn messages_sent_while_a_failed_turn_settles_are_not_refused_for_the_mode() {
-    use nessa_sdk::application::agent_execution::providers::{
+    use nessa_agent_ports::agent_execution::providers::{
         ExecutionReport, ObservationFailure, ObservationFailureCause, ProviderExecutionReply,
         ProviderSessionState,
     };
@@ -1669,12 +1670,12 @@ async fn messages_sent_while_a_failed_turn_settles_are_not_refused_for_the_mode(
 /// (`verification/desktop/scripts/conversation-chaos.mjs`).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_agent_that_recovers_by_itself_keeps_the_mode_chosen_live() {
-    use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
-    use nessa_sdk::application::agent_execution::providers::{
+    use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
+    use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
+    use nessa_agent_ports::agent_execution::providers::{
         ApprovalMode, CleanupReport, CloseOutcome, ExecutionReport, ProviderExecutionReply,
         ProviderSessionState,
     };
-    use nessa_sdk::domain::agent_execution::executions::ExecutionOutcome;
     let (service, provider, _repository, _, _) = mode_fixture();
     provider.session_resume.store(true, Ordering::SeqCst);
     let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
@@ -1807,11 +1808,11 @@ async fn an_agent_that_recovers_by_itself_keeps_the_mode_chosen_live() {
 /// the conversation chaos check.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_answer_to_an_agent_that_let_its_process_go_is_stale() {
-    use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
-    use nessa_sdk::application::agent_execution::providers::{
+    use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
+    use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
+    use nessa_agent_ports::agent_execution::providers::{
         CleanupReport, CloseOutcome, ExecutionReport, ProviderExecutionReply, ProviderSessionState,
     };
-    use nessa_sdk::domain::agent_execution::executions::ExecutionOutcome;
     let (service, provider, _repository, _, _) = mode_fixture();
     provider.session_resume.store(true, Ordering::SeqCst);
     let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
@@ -1847,7 +1848,7 @@ async fn an_answer_to_an_agent_that_let_its_process_go_is_stale() {
     tokio::time::timeout(Duration::from_secs(5), async {
         while !matches!(
             live.agent.attachment_status().phase(),
-            nessa_sdk::application::agent_execution::agents::AttachmentPhase::Absent
+            nessa_agent_ports::agent_execution::agents::AttachmentPhase::Absent
         ) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -1993,7 +1994,7 @@ async fn review_cold_preset_after_durable_configuration_is_applied() {
 // initial model keeps its declared Full preset support, without widening that
 // fixture's deliberately Ask-only second model.
 async fn cold_preset_preserves_durable_owner(saved_model: bool, restart: bool) {
-    use nessa_sdk::application::agent_execution::executions::ExecutionAuditRecord;
+    use nessa_agent_ports::agent_execution::executions::ExecutionAuditRecord;
     use nessa_session_view::domain::ConversationModelId;
     let (mut service, provider, repository, execution_audit, mode_audit) = mode_fixture();
     let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
@@ -2297,7 +2298,7 @@ async fn a_full_raise_whose_answer_cannot_be_audited_fails_after_trying_every_re
     provider.answer_succeeds.store(false, Ordering::SeqCst);
     *provider.answer_failure.lock().unwrap() = Some((
         AgentError::AuditFailure,
-        nessa_sdk::application::agent_execution::permissions::PermissionSelectionState::Pending,
+        nessa_agent_ports::agent_execution::permissions::PermissionSelectionState::Pending,
     ));
     let raiser = caller();
     let raise =

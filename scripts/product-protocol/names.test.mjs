@@ -63,8 +63,8 @@ test("[NAMES-002|test|one-name-twice] two things never get one name", () => {
     names.methods["issue.read"].client = "issues.list"
   }, /client calls of .*would all be called issues\.list/)
   finds(({ names }) => {
-    names.undeclaredEvents["browser.agent"].name = "issues.changed"
-  }, /events .*would all be called issues\.changed/)
+    names.undeclaredEvents["browser.agent"].name = "pairings.waitingChanged"
+  }, /events .*would all be called pairings\.waitingChanged/)
   finds(({ names }) => {
     names.values.WorkspacePaneKind.widget = "plugin"
   }, /values of WorkspacePaneKind: .*would all be called plugin/)
@@ -104,12 +104,12 @@ test("[NAMES-003|test|unknown-words] a name is a listed noun and a listed verb",
     names.methods["issue.read"].name = "issue.get"
   }, /issue\.get is not a listed noun/)
   finds(({ names }) => {
-    names.events["issue.changed"].area = "desk"
-  }, /event issue\.changed: issues\.changed is not a noun/)
+    names.events["pairing.waiting"].area = "desk"
+  }, /event pairing\.waiting: pairings\.waitingChanged is not a noun/)
   finds(({ names }) => (names.verbs.fetch = "Get."), /verb fetch is explained but/)
   finds(({ names }) => {
-    names.events["issue.changed"].name = "issues.change"
-  }, /issues\.change is not a noun and something that happened/)
+    names.events["pairing.waiting"].name = "pairings.change"
+  }, /pairings\.change is not a noun and something that happened/)
 })
 
 test("[NAMES-003|test|area-and-client] the area and the client call follow the name", () => {

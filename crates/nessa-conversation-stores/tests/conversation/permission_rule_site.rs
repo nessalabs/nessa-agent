@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
+use nessa_agent_ports::agent_execution::permissions::{
+    ActionContext, PermissionCaller, PermissionRules, RememberError, RememberRequest,
+};
 use nessa_auth::application::ports::Clock;
 use nessa_local_database::rusqlite::Connection;
 use nessa_local_database::OpenError;
-use nessa_sdk::application::agent_execution::permissions::{
-    ActionContext, PermissionCaller, PermissionRules, RememberError, RememberRequest,
-};
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
-use nessa_sdk::domain::agent_execution::permissions::PermissionEffect;
 
 use super::{lock, PermissionMemory, RulesOpenError};
 use crate::application::{PermissionRuleCatalog, RulePrincipal};
@@ -42,7 +42,7 @@ fn remember(
     tool: &str,
     site: Option<&str>,
     effect: PermissionEffect,
-) -> Result<nessa_sdk::application::agent_execution::permissions::SettledRule, RememberError> {
+) -> Result<nessa_agent_ports::agent_execution::permissions::SettledRule, RememberError> {
     let execution = ExecutionId::new("turn-1").unwrap();
     memory.arm("conversation", &execution, true);
     memory.remember(RememberRequest {

@@ -29,7 +29,7 @@
 //! acp::sessions::ForwardedResults <- take -- ACP worker
 //!
 //! mcp and acp do not name each other: what both say about MCP servers is
-//! `nessa_agent_engine::agent_execution::mcp_servers`.
+//! `nessa_agent_ports::agent_execution::mcp_servers`.
 //! ```
 //! Arrows show calls and translation, not ownership shared between layers. The
 //! vendor `sessions` modules are alternatives, not a chain: a host reaches one

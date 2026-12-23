@@ -20,14 +20,12 @@ use nessa_agent_domain::effective_capabilities::value_objects::{
     BindingRestrictions, EffectiveCapabilities,
 };
 use nessa_agent_domain::model_metadata::value_objects::{Modalities, ModelFeatures};
-use nessa_agent_engine::agent_execution::agents::AgentFuture;
-use nessa_agent_engine::agent_execution::executions::ExecutionAuditRecord;
-use nessa_agent_engine::agent_execution::providers::{
-    ExecutableUseSnapshot, OperationCapabilities,
-};
-use nessa_agent_engine::agent_execution::tools::ToolReviewInput;
-use nessa_agent_engine::agent_execution::traces::LocalTraceStore;
-use nessa_agent_engine::dto::{ModalitiesDto, ModelMetadataDto};
+use nessa_agent_ports::agent_execution::agents::AgentFuture;
+use nessa_agent_ports::agent_execution::executions::ExecutionAuditRecord;
+use nessa_agent_ports::agent_execution::providers::{ExecutableUseSnapshot, OperationCapabilities};
+use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
+use nessa_agent_ports::agent_execution::traces::LocalTraceStore;
+use nessa_agent_ports::dto::{ModalitiesDto, ModelMetadataDto};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -155,7 +153,7 @@ fn config() -> AcpConfig {
         mcp_servers: crate::sessions::McpServerList::none(),
         stand_ins: crate::sessions::StandInSessions::none(),
         permissions: PermissionOfferPolicy::once_only(),
-        refusal: nessa_agent_engine::agent_execution::permissions::ConfiguredRefusal::continue_turn(
+        refusal: nessa_agent_ports::agent_execution::permissions::ConfiguredRefusal::continue_turn(
         ),
         permission_deadlines:
             nessa_agent_domain::agent_execution::permissions::PermissionDeadlinePolicy::standard(),
@@ -168,13 +166,13 @@ fn config() -> AcpConfig {
         max_frame_bytes: 4096,
         max_incoming_frame_bytes: 4096,
         images: None,
-        clock: Arc::new(nessa_agent_engine::clock::RuntimeClock::new()),
+        clock: Arc::new(nessa_agent_ports::clock::RuntimeClock::new()),
         workspace_paths: Arc::new(crate::workspace_paths::UnresolvedPaths),
         permission_rules: std::sync::Arc::new(
-            nessa_agent_engine::agent_execution::permissions::IdlePermissionRules,
+            nessa_agent_ports::agent_execution::permissions::IdlePermissionRules,
         ),
         review_notices: std::sync::Arc::new(
-            nessa_agent_engine::agent_execution::permissions::IdleReviewNotices,
+            nessa_agent_ports::agent_execution::permissions::IdleReviewNotices,
         ),
     }
 }
@@ -209,7 +207,7 @@ fn published_when_start_fails(allowed: bool) -> ProviderOperationCapabilities {
     };
     let Err(error) = factory.start(
         None,
-        nessa_agent_engine::agent_execution::executions::NativeHooksLaunchCause::Open,
+        nessa_agent_ports::agent_execution::executions::NativeHooksLaunchCause::Open,
     ) else {
         panic!("the process is refused before it exists");
     };
@@ -308,7 +306,7 @@ fn spec_hostrt_028_settings_cannot_widen_preset() {
     use crate::vendors::claude::sessions::profile::ClaudeProfile;
     let profile = ClaudeProfile::new(
         None,
-        nessa_agent_engine::agent_execution::providers::ApprovalMode::Ask,
+        nessa_agent_ports::agent_execution::providers::ApprovalMode::Ask,
         None,
     )
     .with_api_key_helper(Some("nessa-helper".into()));
@@ -341,7 +339,7 @@ fn spec_hostrt_028_settings_cannot_widen_preset() {
     );
     let without_helper = ClaudeProfile::new(
         None,
-        nessa_agent_engine::agent_execution::providers::ApprovalMode::Ask,
+        nessa_agent_ports::agent_execution::providers::ApprovalMode::Ask,
         None,
     )
     .new_session_params(&with_provider_settings(), &capabilities());
@@ -370,7 +368,7 @@ fn reported_model(current: &str) -> serde_json::Value {
 fn ask_profile() -> crate::vendors::claude::sessions::profile::ClaudeProfile {
     crate::vendors::claude::sessions::profile::ClaudeProfile::new(
         None,
-        nessa_agent_engine::agent_execution::providers::ApprovalMode::Ask,
+        nessa_agent_ports::agent_execution::providers::ApprovalMode::Ask,
         None,
     )
 }

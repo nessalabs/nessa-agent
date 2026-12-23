@@ -33,15 +33,11 @@ export {
   type IssueApi,
   type IssueSlotOpened,
   type IssueSlotRead,
-  type IssueChangesFrame,
-  type IssueFeedHandlers,
-  type IssueSourceFrame,
-  type IssueCountsFrame,
-  type IssueGithubFrame,
-  type IssueFeedSubscription,
+  type IssuesFollowed,
 } from "../presentation/index.js"
 export {
   pageMessages,
+  pageSessionClosed,
   pageTokensCss,
   pageTokensStyleId,
   type PageHostContext,
@@ -254,3 +250,11 @@ export { pageBounds } from "../presentation/pages-api.js"
 export type { NessaCloudApi } from "../presentation/nessa-cloud-api.js"
 export type { NessaCloudHooksApi } from "../presentation/nessa-cloud-hooks-api.js"
 export { following } from "../application/following.js"
+export type {
+  PairingApproveResult,
+  PairingCreateParams,
+  PairingCreateResult,
+  PairingPendingResult,
+  ShareOffersResult,
+} from "../generated/product.js"
+export { FOLLOW_STEADY_MS } from "../domain/model/follow.js"

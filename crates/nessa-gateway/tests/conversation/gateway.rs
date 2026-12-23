@@ -1,6 +1,7 @@
 /// Product conversation boundaries exercise current authorization before any agent effect.
 mod gateway {
     include!("gateway_selection.rs");
+    include!("gateway_refusals.rs");
     use super::super::conversation_support;
     use super::*;
     use crate::conversation::application::ConversationLimits;
@@ -202,7 +203,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
     fn bind_command_store(service: &crate::conversation::application::ConversationService) {
         let directory = tempfile::tempdir().expect("command store");
         let storage = Arc::new(
-            nessa_sdk::infrastructure::session_storage::RecordStorage::new(
+            nessa_session_store::RecordStorage::new(
                 directory.path().join("records"),
             )
             .expect("command store"),
@@ -214,7 +215,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         crate::conversation::application::ConversationService,
         Arc<conversation_support::ProviderFactory>,
         Arc<conversation_support::MemoryRepository>,
-        Arc<nessa_sdk::infrastructure::session_storage::InMemoryStorage>,
+        Arc<nessa_session_store::InMemoryStorage>,
     ) {
         let built = conversation_support::fixture(ConversationLimits::default());
         bind_command_store(&built.0);
@@ -549,7 +550,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                     crate::conversation::application::ProviderSessionErasers::default(),
                 deletion_budgets: conversation_support::DELETION_BUDGETS,
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 clock: Arc::new(conversation_support::TestClock),
                 environment: nessa_conversation_stores::infrastructure::in_process_environment().into(),

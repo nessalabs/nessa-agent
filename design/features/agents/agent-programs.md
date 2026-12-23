@@ -22,7 +22,7 @@ Sources:
 flowchart LR
   server["nessa-server puts it together"] --> gateway["nessa-gateway"]
   server --> acp["nessa-acp"]
-  gateway -- "asks AgentProgram to bind" --> ports["ports in the engine"]
+  gateway -- "asks AgentProgram to bind" --> ports["nessa-agent-ports"]
   gateway -- "asks LocalPrograms to start" --> own["the gateway's own port"]
   acp -- "implements AgentProgram" --> ports
 ```
@@ -43,9 +43,8 @@ flowchart LR
 
 ## Observations and assumptions
 
-- `nessa-sdk` still re-exports the adapter to the gateway and the conversations.
-  An edit to `nessa-acp` stops rebuilding them when they name the crates they use
-  instead of `nessa-sdk`, which is step 3 of piece S in issue 2634.
+- An edit to `nessa-acp` rebuilds the SDK's front and `nessa-server` only. The
+  gateway and the conversations name the crates behind `nessa-sdk` instead.
 - Nothing here changes over time: a program is bound, and the provider it gives
   owns the session. The [agent accounts page](../../../docs/state/services/gateway/agent-accounts.md)
   owns the order of admission and start.
@@ -74,7 +73,7 @@ flowchart LR
 | PROGRAM-001 | `spec_program_001_bound_with_this_start` in `crates/nessa-acp/tests/acp/contracts/programs.rs`; the gateway's side is `spec_program_001_*` in `crates/nessa-gateway/tests/agents/launched_provider.rs` |
 | PROGRAM-002 | `scripts/architecture/agent-programs.test.mjs` |
 | PROGRAM-003 | `scripts/architecture/agent-programs.test.mjs`; `spec_agent_001_registries_match_descriptors` holds the list to the descriptors |
-| PROGRAM-004 | `agent_program_contract` in `crates/nessa-agent-engine/src/agent_execution/providers/contract_tests.rs`, run on the stand-in in `crates/nessa-agent-engine/tests/application/agent_execution/providers/stand_in.rs` and on every program in `crates/nessa-acp/tests/acp/contracts/programs.rs` |
+| PROGRAM-004 | `agent_program_contract` in `crates/nessa-agent-ports/src/agent_execution/providers/contract_tests.rs`, run on the stand-in in `crates/nessa-agent-engine/tests/application/agent_execution/providers/stand_in.rs` and on every program in `crates/nessa-acp/tests/acp/contracts/programs.rs` |
 | PROGRAM-005 | `spec_program_005_own_logins_match_descriptors` in `crates/nessa-acp/tests/acp/vendors.rs` |
 | PROGRAM-006 | `local_programs_contract` in `crates/nessa-gateway/src/core/local_programs/contract_tests.rs`, run on the stand-in there and on the real one in `crates/nessa-server/src/infrastructure/local_programs.rs` |
 | PROGRAM-007 | `spec_program_007_*` in `crates/nessa-agent-engine/tests/application/agent_execution/providers/stand_in.rs` |

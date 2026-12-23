@@ -14,23 +14,22 @@ use crate::conversation_test_support::{
     TestClock, DELETION_BUDGETS,
 };
 use crate::infrastructure::{LocalConversationStore, LocalScheduledMessages};
+use nessa_agent_domain::agent_execution::tools::{McpTool, ToolCallId};
+use nessa_agent_ports::agent_execution::agents::{UsageLimit, UsageLimitKind, UsageLimitProvider};
+use nessa_agent_ports::agent_execution::commands::{
+    CreationFailure, CreationStorage, MutationOutcome,
+};
+use nessa_agent_ports::agent_execution::providers::{
+    ExecutionReport, ObservationFailure, ObservationFailureCause, ProviderExecutionReply,
+    ProviderSessionState,
+};
+use nessa_agent_ports::agent_execution::sessions::HandoffKind;
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_local_database::rusqlite::Connection;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::agents::{
-    UsageLimit, UsageLimitKind, UsageLimitProvider,
-};
-use nessa_sdk::application::agent_execution::commands::{
-    CreationFailure, CreationStorage, MutationOutcome,
-};
-use nessa_sdk::application::agent_execution::providers::{
-    ExecutionReport, ObservationFailure, ObservationFailureCause, ProviderExecutionReply,
-    ProviderSessionState,
-};
-use nessa_sdk::application::agent_execution::sessions::HandoffKind;
-use nessa_sdk::domain::agent_execution::tools::{McpTool, ToolCallId};
-use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+use nessa_session_store::RecordStorage;
 use nessa_session_view::view::{ConversationHandoffKind, ConversationMessageStatus};
 
 const BOUND: Duration = Duration::from_secs(10);
@@ -79,7 +78,22 @@ impl std::fmt::Display for Seen {
 }
 const CODEX_MODEL: &str = "codex-model";
 
+#[derive(Default)]
+struct FixtureClock {
+    at_next_reading: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
+
+impl Clock for FixtureClock {
+    fn unix_milliseconds(&self) -> u64 {
+        if let Some(act) = self.at_next_reading.lock().unwrap().take() {
+            act();
+        }
+        TestClock.unix_milliseconds()
+    }
+}
+
 struct Fixture {
+    clock: Arc<FixtureClock>,
     service: ConversationService,
     claude: Arc<ProviderFactory>,
     codex: Arc<ProviderFactory>,
@@ -118,15 +132,16 @@ impl Fixture {
         let claude = Arc::new(ProviderFactory::default());
         let codex = Arc::new(ProviderFactory::default());
         let agent = |provider: Arc<
-            dyn nessa_sdk::application::agent_execution::providers::AgentProvider,
+            dyn nessa_agent_ports::agent_execution::providers::AgentProvider,
         >| ConversationAgent {
             workspace: None,
             provider,
             execution_audit: Arc::new(crate::conversation_test_support::AcceptingAudit),
             reserved_output_tokens: 4096,
             readiness: None,
-            sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+            sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
         };
+        let clock = Arc::new(FixtureClock::default());
         let agents = ConversationAgents::new(
             HashMap::from([
                 (
@@ -163,7 +178,7 @@ impl Fixture {
                 provider_sessions: claude_erasers(),
                 deletion_budgets: DELETION_BUDGETS,
                 message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
-                clock: Arc::new(TestClock),
+                clock: clock.clone(),
                 environment: crate::infrastructure::in_process_environment().into(),
             },
             ConversationLimits::default(),
@@ -172,6 +187,7 @@ impl Fixture {
         .unwrap();
         service.bind_commands(storage.clone());
         Self {
+            clock,
             service,
             claude,
             codex,
@@ -421,6 +437,7 @@ impl Fixture {
 
     async fn restart(self) -> Self {
         let Self {
+            clock: _,
             service,
             storage,
             metadata,
@@ -1279,8 +1296,8 @@ async fn a_fork_retried_while_the_first_runs_is_saved_once() {
         matches!(
             retried,
             Err(CreationFailure::Storage(
-                nessa_sdk::application::agent_execution::commands::CreationStorageError::Storage(
-                    nessa_sdk::application::agent_execution::sessions::StorageError::Busy
+                nessa_agent_ports::agent_execution::commands::CreationStorageError::Storage(
+                    nessa_agent_ports::agent_execution::sessions::StorageError::Busy
                 )
             ))
         ),
@@ -2274,14 +2291,16 @@ impl OpenPreparation for RefusingHistory {
 }
 
 async fn write_deferred_turn(storage: &RecordStorage, id: &str) -> Result<(), String> {
-    use nessa_sdk::application::agent_execution::executions::ExecutionRequest;
-    use nessa_sdk::application::agent_execution::permissions::ActionContext;
-    use nessa_sdk::application::agent_execution::sessions::{
+    use nessa_agent_domain::agent_execution::executions::{
+        ExecutionId, Initiation, SubmissionMode,
+    };
+    use nessa_agent_domain::agent_execution::prompts::{PromptText, UserMessage};
+    use nessa_agent_domain::agent_execution::sessions::SessionId;
+    use nessa_agent_ports::agent_execution::executions::ExecutionRequest;
+    use nessa_agent_ports::agent_execution::permissions::ActionContext;
+    use nessa_agent_ports::agent_execution::sessions::{
         InvocationRecord, SessionChange, SessionSaveUnit, SessionStorage, SubmissionAcknowledgement,
     };
-    use nessa_sdk::domain::agent_execution::executions::{ExecutionId, Initiation, SubmissionMode};
-    use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
-    use nessa_sdk::domain::agent_execution::sessions::SessionId;
 
     let session = SessionId::new(id).map_err(|error| error.to_string())?;
     let lease = storage
@@ -2454,27 +2473,22 @@ async fn a_continuation_reads_back_to_the_persons_turn_and_its_device() {
     fixture.retire().await;
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_refused_resume_whose_new_session_fails_waits_for_start_fresh() {
-    use nessa_sdk::application::agent_execution::agents::{AttachmentFailureCode, AttachmentPhase};
+async fn resume_refused(fixture: &Fixture, id: &ConversationId) {
     use nessa_session_view::view::ConversationStartupFailureCode;
-    use std::sync::atomic::Ordering;
-    let fixture = Fixture::new();
-    let id = fixture.create().await;
-    fixture.turn(&id, "first").await;
+    fixture.turn(id, "first").await;
     let slot = fixture
         .service
         .inner
         .conversations
         .lock()
         .await
-        .get(&id)
+        .get(id)
         .cloned()
         .unwrap();
     fixture
         .service
         .stop_and_release(
-            &id,
+            id,
             slot,
             &caller("stop").actor().unwrap(),
             &McpAppInitiator::System,
@@ -2495,23 +2509,21 @@ async fn a_refused_resume_whose_new_session_fails_waits_for_start_fresh() {
         Some(AgentError::ContextNotRestored { diagnostic: None });
     *fixture.claude.then_open_failure.lock().unwrap() =
         Some(AgentError::Protocol("the new session did not open".into()));
-    let refused = AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
-        AttachmentFailureCode::ContextNotRestored,
-    ));
-    let submit = |action: &'static str| {
+    let _ = tokio::time::timeout(
+        BOUND,
         fixture.service.submit(
             id.clone(),
-            caller(action),
-            action.to_owned(),
+            caller("second"),
+            "second".into(),
             SubmittedMessage {
-                uploads: Vec::new(),
-                text: format!("said {action}"),
+                text: "said second".into(),
                 ..SubmittedMessage::default()
             },
             SubmissionMode::Queue,
-        )
-    };
-    let _ = tokio::time::timeout(BOUND, submit("second")).await.unwrap();
+        ),
+    )
+    .await
+    .unwrap();
     tokio::time::timeout(BOUND, async {
         loop {
             let view = fixture
@@ -2529,6 +2541,74 @@ async fn a_refused_resume_whose_new_session_fails_waits_for_start_fresh() {
     })
     .await
     .expect("the refused resume is shown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_sessarea_016_a_start_fresh_that_stopped_the_agent_and_opened_none_may_have_happened()
+{
+    let fixture = Fixture::new();
+    let id = fixture.create().await;
+    resume_refused(&fixture, &id).await;
+    let (metadata, deleted) = (fixture.metadata.clone(), id.clone());
+    let delete = move || {
+        let deletion = ConversationDeletion::new(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new("person").unwrap(),
+            "panel".into(),
+            "delete".into(),
+            1_700_000_000_200,
+        )
+        .unwrap();
+        std::thread::spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(metadata.record_deletion(&deleted, deletion))
+                .unwrap()
+        })
+        .join()
+        .unwrap();
+    };
+    *fixture.clock.at_next_reading.lock().unwrap() = Some(Box::new(delete));
+    let failed = tokio::time::timeout(
+        BOUND,
+        fixture.service.start_fresh(id.clone(), caller("fresh")),
+    )
+    .await
+    .unwrap();
+    match failed {
+        Err(ConversationError::AfterItBegan(cause)) => {
+            assert!(matches!(*cause, ConversationError::Deleted));
+        }
+        other => panic!("{other:?}"),
+    }
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_refused_resume_whose_new_session_fails_waits_for_start_fresh() {
+    use nessa_agent_ports::agent_execution::agents::{AttachmentFailureCode, AttachmentPhase};
+    use std::sync::atomic::Ordering;
+    let fixture = Fixture::new();
+    let id = fixture.create().await;
+    resume_refused(&fixture, &id).await;
+    let refused = AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
+        AttachmentFailureCode::ContextNotRestored,
+    ));
+    let submit = |action: &'static str| {
+        fixture.service.submit(
+            id.clone(),
+            caller(action),
+            action.to_owned(),
+            SubmittedMessage {
+                uploads: Vec::new(),
+                text: format!("said {action}"),
+                ..SubmittedMessage::default()
+            },
+            SubmissionMode::Queue,
+        )
+    };
     let opens = fixture.claude.open_calls.load(Ordering::SeqCst);
     match tokio::time::timeout(BOUND, submit("third")).await.unwrap() {
         Err(ConversationError::Agent(error)) => assert_eq!(error, refused),
@@ -2739,8 +2819,8 @@ async fn recover_scheduled_fallback(transferred: bool) {
     use crate::application::{
         ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
     };
+    use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
     use nessa_conversation_core::selection::Cause;
-    use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
 
     let fixture = Fixture::new().with_models();
     let id = fixture.create().await;

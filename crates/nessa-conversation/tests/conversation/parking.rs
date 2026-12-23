@@ -10,13 +10,13 @@ use crate::conversation_test_support::{
     MemoryAttachments, MemoryListing, MemoryRepository, MemorySummaries, Provider, ProviderFactory,
     RecordingFileLinkAudit, RecordingTurnOriginAudit, DELETION_BUDGETS,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_domain::agent_execution::{executions::ExecutionOutcome, sessions::SessionId};
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit, SessionStorage, SessionStorageLease, StorageFuture,
 };
-use nessa_sdk::domain::agent_execution::{executions::ExecutionOutcome, sessions::SessionId};
-use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_session_store::InMemoryStorage;
 use nessa_session_view::view::{
     ConversationLeaseCause, ConversationLeaseState, ConversationMessageStatus,
 };
@@ -244,7 +244,7 @@ impl Fixture {
                 provider_sessions: claude_erasers(),
                 deletion_budgets: DELETION_BUDGETS,
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 clock: clock.clone(),
                 environment,

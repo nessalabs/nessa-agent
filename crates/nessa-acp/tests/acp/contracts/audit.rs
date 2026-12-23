@@ -1,6 +1,6 @@
 //! Session closure evidence survives idle state, failure, and missing observers.
 use super::support::*;
-use nessa_agent_engine::agent_execution::providers::ObservationFailureCause;
+use nessa_agent_ports::agent_execution::providers::ObservationFailureCause;
 use tokio::sync::oneshot;
 
 #[tokio::test]

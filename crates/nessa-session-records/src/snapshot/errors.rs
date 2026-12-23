@@ -1,15 +1,15 @@
 use nessa_agent_domain::agent_execution::executions::{ExecutionOutcome, SchedulingError};
 use nessa_agent_domain::common::value_objects::ImageMediaType;
-use nessa_agent_engine::agent_execution::agents::{
+use nessa_agent_ports::agent_execution::agents::{
     AccountPlan, AgentError, AgentExit, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
     AttachmentFailureCode, AttachmentPhase, ProviderDiagnostic, UsageLimit, UsageLimitKind,
     UsageLimitProvider, UsageLimitRecovery,
 };
-use nessa_agent_engine::agent_execution::hooks::{HookError, HookFailure};
-use nessa_agent_engine::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::hooks::{HookError, HookFailure};
+use nessa_agent_ports::agent_execution::providers::{
     CloseOutcome, ImageInputRefusal, UserFileError, UserImageError,
 };
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     StorageError, StorageShutdownFailure, UnknownApp,
 };
 use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
@@ -916,7 +916,7 @@ impl From<ScheduleError> for SchedulingError {
 #[cfg(test)]
 mod storage_failure_tests {
     use super::*;
-    use nessa_agent_engine::agent_execution::sessions::StorageShutdownFailure;
+    use nessa_agent_ports::agent_execution::sessions::StorageShutdownFailure;
 
     #[test]
     fn shutdown_diagnostics_keep_both_causes_in_the_existing_codec() {

@@ -73,11 +73,14 @@ nessa-backup = { path = "../nessa-backup" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-conversation-stores = { path = "../nessa-conversation-stores" }
 nessa-changes = { path = "../nessa-changes" }
+nessa-changes-git = { path = "../nessa-changes-git" }
 # Issues (nessa-agent#1540), composed in composition/issues.rs.
 nessa-issues = { path = "../nessa-issues" }
 nessa-app-package = { path = "../nessa-app-package" }
 nessa-installed-apps = { path = "../nessa-installed-apps" }
 nessa-apps-core = { path = "../nessa-apps-core" }
+nessa-github = { path = "../nessa-github" }
+nessa-github-access = { path = "../nessa-github-access" }
 nessa-github-https = { path = "../nessa-github-https" }
 nessa-github-provider = { path = "../nessa-github-provider" }
 # Turn and decision spans, sent only where config.json turns a sink on.

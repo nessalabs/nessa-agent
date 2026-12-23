@@ -43,7 +43,7 @@ export const productGroups = {
     setSource: "issue.setSource",
     syncSource: "issue.sync",
     getGithub: "issue.readGithub",
-    listChildren: "issue.page",
+    listChildren: "issue.children",
   },
   organization: {
     issueCredential: "credential.issue",
@@ -589,7 +589,6 @@ export const internalMethods = {
   "conversation.subscribeList": "following",
   "conversation.unsubscribe": "following",
   "conversation.subscribeEvents": "following",
-  "issue.subscribe": "following",
-  "issue.unsubscribe": "following",
+  "issue.follow": "following",
   "artifact.follow": "following",
 } as const

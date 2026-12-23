@@ -306,7 +306,7 @@ panicked. Tokio also drops the wakers it has not reached yet when one unwinds,
 so other tasks waiting on the same receipt could sleep forever.
 
 **Owner.** One primitive, `contain_caller_wake` in
-`nessa-agent-engine/src/agent_execution/caller_wake.rs`, owns caller-waker faults. A
+`nessa-agent-ports/src/agent_execution/caller_wake.rs`, owns caller-waker faults. A
 public wait passes it the caller's waker and its own identity. It polls the
 wait with a waker of its own, which calls the caller's waker inside
 `catch_unwind`. A panic is logged with the wait's identity and goes no further. A
@@ -752,12 +752,18 @@ runtime destruction.
 
 ## Reports from supervised close and suspend
 
-`Agent::close_report(action)` and `Agent::suspend_report(action)` return an
-`AgentCloseReport` from the same supervised transaction used by `close` and
-`suspend`. They add no cleanup owner or retry. Final cancellation stays final;
-suspend retains its owed-work meaning. Dropping the caller stops its wait, while
+`Agent::close_report(how, actor)` returns an `AgentCloseReport` from the same
+supervised transaction used by `close` and `suspend`. It adds no cleanup owner or
+retry. `Close::Now` ends the work for good, `Close::ForRestart` leaves it owed, and
+`Close::WhenIdle` first waits for the work already taken while it takes no more. Dropping the caller stops its wait, while
 the transaction continues on the owning Tokio runtime. The outer error means
 that transaction did not return a report.
+
+A close tries an unacknowledged cancellation receipt again only when no other
+transaction holds the scheduler. One that waits behind the first cancellation joins
+its receipt and spends no second audit deadline. The cancellation records and the
+owner's cleanup proof are saved together; a proof that is not acknowledged is kept
+for the next close.
 
 Read `cleanup()` for the full lifecycle `CleanupReport`, and `scheduling()` for
 pending-work cancellation persistence and audit. Confirmed resources can coexist

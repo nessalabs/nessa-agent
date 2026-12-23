@@ -1,7 +1,7 @@
 use super::mutation::SubmittedCommand;
 use super::{ConversationError, ConversationService};
+use nessa_agent_ports::agent_execution::commands::{MutationFailure, MutationOutcome};
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::commands::{MutationFailure, MutationOutcome};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SubmissionSettled {
@@ -32,12 +32,17 @@ fn settled_by_answer<T>(
             MutationFailure::Conflict
             | MutationFailure::Target(ConversationError::IdempotencyConflict),
         ) => ByAnswer::Conflict,
-        Err(MutationFailure::Target(
-            ConversationError::NotFound
-            | ConversationError::Deleted
-            | ConversationError::Revoked
-            | ConversationError::RevokedAfterSave,
-        )) => ByAnswer::Settled(SubmissionSettled::Gone),
+        Err(MutationFailure::Target(error))
+            if matches!(
+                error.cause(),
+                ConversationError::NotFound
+                    | ConversationError::Deleted
+                    | ConversationError::Revoked
+                    | ConversationError::RevokedAfterSave
+            ) =>
+        {
+            ByAnswer::Settled(SubmissionSettled::Gone)
+        }
         Err(_) => ByAnswer::Settled(SubmissionSettled::Later),
     }
 }

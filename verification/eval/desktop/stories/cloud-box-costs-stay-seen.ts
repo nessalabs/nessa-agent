@@ -6,7 +6,7 @@ import { pretendBoxCloud } from "../pretend-box-cloud.ts"
 
 const OLD_MACHINE = "vm-from-an-older-nessa"
 const AFTER_A_REMOVAL_MS = 130_000
-const LONG_MS = 25_000
+const LONG_MS = 120_000
 
 export default story(
   {
@@ -64,10 +64,7 @@ export default story(
         (count) => count === 1,
         soon(),
         "the box to be connected",
-      ).catch(async (error) => {
-        console.error("DBGR", await page.locator("body").innerText(), JSON.stringify(await client.cloud.boxes.list()))
-        throw error
-      })
+      )
       assert.equal(await row.count(), 1)
 
       cloud.trouble("away", true)
@@ -105,13 +102,6 @@ export default story(
       await openSettingsTab(page, abort, "Connections", "Gateways")
       await reads("none")
       assert.equal(await other.count(), 1)
-    } catch (error) {
-      const { execSync } = await import("node:child_process")
-      const root = cloud.environment.NESSA_CLOUD_BOX_HOST
-      const sh = (c: string) => { try { return execSync(c, { encoding: "utf8" }) } catch (e) { return String(e) } }
-      console.error("DBG", cloud.events().slice(-15), sh(`ls -laR ${root}/vms | grep -v "^total\|^$" | head -70; tail -n 60 ${root}/vms/*/.nessa-box/*.log ${root}/vms/*/*.log || true`).slice(0, 9000))
-      console.error("DBGL", people.owner && sh("pgrep -af nessa-eval-box-cloud").slice(0, 2000))
-      throw error
     } finally {
       cloud.close()
     }

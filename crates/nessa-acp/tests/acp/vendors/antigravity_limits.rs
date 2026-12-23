@@ -1,5 +1,5 @@
 use super::*;
-use nessa_agent_engine::agent_execution::agents::UsageLimitRecovery;
+use nessa_agent_ports::agent_execution::agents::UsageLimitRecovery;
 use serde_json::json;
 
 /// Unix milliseconds for 2026-12-07T12:00:00Z.
@@ -143,7 +143,7 @@ fn the_upgrade_link_rule_is_the_wire_pattern() {
         for url in cases[key].as_array().unwrap() {
             let url = url.as_str().unwrap();
             assert_eq!(
-                nessa_agent_engine::agent_execution::agents::AccountPlan::upgrade_url_kept(url),
+                nessa_agent_ports::agent_execution::agents::AccountPlan::upgrade_url_kept(url),
                 kept,
                 "{url}"
             );

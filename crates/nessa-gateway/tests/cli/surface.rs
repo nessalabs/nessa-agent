@@ -231,7 +231,7 @@ fn the_surface_wait_outlasts_a_delete_and_an_app_review() {
 
 #[test]
 fn nessa_mcp_serves_drive_nessa_skill_with_verified_manifest() {
-    use nessa_sdk::domain::mcp_skills::{SkillFileUri, EXTENSION};
+    use nessa_agent_domain::mcp_skills::{SkillFileUri, EXTENSION};
 
     let input = concat!(
         r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28"}}"#,

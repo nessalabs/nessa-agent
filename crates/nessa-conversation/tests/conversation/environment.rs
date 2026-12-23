@@ -5,17 +5,15 @@ use super::*;
 use crate::application::LeaseScope;
 use crate::conversation_test_support::{Provider, ProviderFactory};
 use crate::infrastructure::in_process_environment;
-use nessa_sdk::application::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::application::agent_execution::providers::{
+use nessa_agent_domain::agent_execution::leases::{CommandTerms, CommandWork, SshDestination};
+use nessa_agent_domain::agent_execution::{executions::MessageChunk, leases::LeaseRevision};
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_agent_ports::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::providers::{
     HarnessHost, HarnessHostIdentity, HarnessLaunch, HarnessProcess,
 };
-use nessa_sdk::application::agent_execution::sessions::{
-    EnvironmentPath, PublishedFile, StorageError,
-};
-use nessa_sdk::domain::agent_execution::leases::{CommandTerms, CommandWork, SshDestination};
-use nessa_sdk::domain::agent_execution::{executions::MessageChunk, leases::LeaseRevision};
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_agent_ports::agent_execution::sessions::{EnvironmentPath, PublishedFile, StorageError};
 use std::collections::VecDeque;
 
 /// A wall clock stopped at one moment.
@@ -506,7 +504,7 @@ async fn a_granted_duration_is_recorded_as_the_deadline() {
 
 #[tokio::test]
 async fn a_model_target_and_its_normalized_factory_keep_the_original_lease_fence() {
-    use nessa_sdk::application::agent_execution::providers::ModelChange;
+    use nessa_agent_ports::agent_execution::providers::ModelChange;
     let factory = Arc::new(ProviderFactory::default());
     let original = Arc::new(Provider::new(factory.clone()));
     let opening = open_lease(
@@ -604,7 +602,7 @@ impl HarnessHost for UnstartedHost {
 }
 #[tokio::test]
 async fn hosted_lease_fence_and_normalization_delegate_the_captured_host_owner() {
-    use nessa_sdk::application::agent_execution::providers::ModelChange;
+    use nessa_agent_ports::agent_execution::providers::ModelChange;
     let host: Arc<dyn HarnessHost> = Arc::new(UnstartedHost);
     let other: Arc<dyn HarnessHost> = Arc::new(UnstartedHost);
     let factory = Arc::new(ProviderFactory::default());
@@ -655,9 +653,10 @@ async fn hosted_lease_fence_and_normalization_delegate_the_captured_host_owner()
 #[tokio::test]
 async fn an_opening_while_the_lease_ends_waits_for_the_agents_close() {
     use crate::conversation_test_support::AcceptingAudit;
-    use nessa_sdk::application::agent_execution::agents::{Agent, AttachmentRequest};
-    use nessa_sdk::application::agent_execution::sessions::SessionManager;
-    use nessa_sdk::infrastructure::session_storage::{InMemoryStorage, RuntimeMessageCommitClock};
+    use nessa_agent_engine::agent_execution::agents::{Agent, AttachmentRequest};
+    use nessa_agent_engine::agent_execution::sessions::SessionManager;
+    use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+    use nessa_session_store::InMemoryStorage;
 
     let opening = open_lease(
         in_process_environment().as_ref(),

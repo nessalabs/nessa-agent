@@ -160,7 +160,7 @@
     },
     "nessa-agent-ports": {
       "layer": "ports",
-      "only": ["nessa-agent-core", "nessa-agent-domain", "nessa-timer"]
+      "only": ["nessa-agent-core", "nessa-agent-domain", "nessa-timer", "nessa-types"]
     },
     "nessa-deployment": {
       "layer": "ports",
@@ -314,6 +314,10 @@
         "nessa-timer",
         "nessa-types"
       ]
+    },
+    "nessa-github-access": {
+      "layer": "use cases",
+      "only": ["nessa-github", "nessa-mcp-authorization", "nessa-timer"]
     },
     "nessa-installed-apps": {
       "layer": "use cases",
@@ -501,6 +505,10 @@
       "layer": "adapters",
       "area": "work"
     },
+    "nessa-changes-git": {
+      "layer": "adapters",
+      "only": ["nessa-changes"]
+    },
     "nessa-github-https": {
       "layer": "adapters",
       "only": ["nessa-github", "nessa-https-archives", "nessa-protocol"]
@@ -612,7 +620,6 @@
     "zbus"
   ],
   "expected": {
-    "nessa-agent-ports": "S",
     "nessa-contract-cloud": "C",
     "nessa-contract-desk": "C",
     "nessa-contract-machines": "C",
@@ -622,36 +629,6 @@
     "nessa-gateway-cloud": "cloud"
   },
   "toRemove": [
-    {
-      "from": "nessa-acp",
-      "to": "nessa-agent-engine",
-      "piece": "S"
-    },
-    {
-      "from": "nessa-artifacts",
-      "to": "nessa-agent-engine",
-      "piece": "S"
-    },
-    {
-      "from": "nessa-attachments",
-      "to": "nessa-agent-engine",
-      "piece": "S"
-    },
-    {
-      "from": "nessa-catalog",
-      "to": "nessa-agent-engine",
-      "piece": "S"
-    },
-    {
-      "from": "nessa-changes",
-      "to": "libc",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-client-core",
-      "to": "nessa-agent-engine",
-      "piece": "S"
-    },
     {
       "from": "nessa-conversation",
       "to": "libc",
@@ -666,11 +643,6 @@
       "from": "nessa-conversation",
       "to": "nessa-local-storage",
       "piece": "V"
-    },
-    {
-      "from": "nessa-conversation",
-      "to": "nessa-sdk",
-      "piece": "S"
     },
     {
       "from": "nessa-conversation",
@@ -704,14 +676,8 @@
     },
     {
       "from": "nessa-conversation-stores",
-      "to": "nessa-sdk",
-      "piece": "S",
-      "movedFrom": "nessa-conversation"
-    },
-    {
-      "from": "nessa-docs",
-      "to": "nessa-agent-engine",
-      "piece": "S"
+      "to": "nessa-session-store",
+      "piece": "V"
     },
     {
       "from": "nessa-gateway",
@@ -840,6 +806,11 @@
     },
     {
       "from": "nessa-gateway",
+      "to": "nessa-github-access",
+      "piece": "P"
+    },
+    {
+      "from": "nessa-gateway",
       "to": "nessa-host-core",
       "piece": "F"
     },
@@ -925,8 +896,13 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-sdk",
-      "piece": "S"
+      "to": "nessa-agent-domain",
+      "piece": "P"
+    },
+    {
+      "from": "nessa-gateway",
+      "to": "nessa-agent-ports",
+      "piece": "P"
     },
     {
       "from": "nessa-gateway",
@@ -952,27 +928,6 @@
       "from": "nessa-gateway",
       "to": "nessa-webhooks",
       "piece": "P"
-    },
-    {
-      "from": "nessa-mcp-client",
-      "to": "nessa-agent-engine",
-      "piece": "S"
-    },
-    {
-      "from": "nessa-projection",
-      "to": "nessa-agent-engine",
-      "piece": "S"
-    },
-    {
-      "from": "nessa-session-records",
-      "to": "nessa-agent-engine",
-      "piece": "S",
-      "movedFrom": "nessa-session-store"
-    },
-    {
-      "from": "nessa-session-store",
-      "to": "nessa-agent-engine",
-      "piece": "S"
     }
   ]
 }

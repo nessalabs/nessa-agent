@@ -25,6 +25,7 @@ use crate::product::{
 };
 use crate::providers::slot_pages::MAX_CONNECTION_PAGES;
 use crate::providers::slots::MAX_PAGE_BYTES;
+use nessa_agent_ports::agent_execution::sessions::{NoteRecord, NoteText};
 use nessa_app_package::MAX_PAGE_RECORDS;
 use nessa_attachments::application::HeldReads;
 use nessa_attachments::domain::Attachment;
@@ -42,13 +43,12 @@ use nessa_peer_gateways::infrastructure::{
 };
 use nessa_protocol::product::generated::{
     LIBRARY_PAGE_BYTES, MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_CONNECTION_FOLLOWS,
-    MAX_CONNECTION_GRANT_SUBSCRIPTIONS, MAX_CONNECTION_ISSUE_SUBSCRIPTIONS,
-    MAX_CONNECTION_LIST_SUBSCRIPTIONS, MAX_LIBRARY_PAGE, MAX_LIBRARY_QUERY_CHARS,
-    MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
-    MAX_RECORD_RESPONSE_BYTES, MAX_SHARE_PAGE, SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
+    MAX_CONNECTION_GRANT_SUBSCRIPTIONS, MAX_CONNECTION_LIST_SUBSCRIPTIONS, MAX_LIBRARY_PAGE,
+    MAX_LIBRARY_QUERY_CHARS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
+    MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES, MAX_SHARE_PAGE,
+    SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
 };
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
-use nessa_sdk::application::agent_execution::sessions::{NoteRecord, NoteText};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -246,12 +246,6 @@ fn catalogue() -> &'static [Limit] {
             meaning: "a grant subscription past this on one socket is refused, and it does not take a conversation subscription slot",
         },
         Limit {
-            id: "socket.issue_subscriptions",
-            tier: "fixed",
-            owner: "protocol/product/v1.json x-subscriptionLimits.issueTargets",
-            meaning: "an issue subscription past this on one socket is refused",
-        },
-        Limit {
             id: "socket.follows",
             tier: "fixed",
             owner: "protocol/product/v1.json x-followLimits.follows",
@@ -350,25 +344,25 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "conversation.notes",
             tier: "fixed",
-            owner: "NoteRecord::MAX_PER_CONVERSATION in crates/nessa-agent-engine/src/agent_execution/sessions/notes.rs",
+            owner: "NoteRecord::MAX_PER_CONVERSATION in crates/nessa-agent-ports/src/agent_execution/sessions/notes.rs",
             meaning: "the notes one conversation keeps, every author's together; one more conversation.message is refused message_quota_exceeded and nothing is saved",
         },
         Limit {
             id: "conversation.note_rate",
             tier: "fixed",
-            owner: "NoteRecord::MAX_PER_AUTHOR_IN_WINDOW and RATE_WINDOW_MS in crates/nessa-agent-engine/src/agent_execution/sessions/notes.rs",
+            owner: "NoteRecord::MAX_PER_AUTHOR_IN_WINDOW and RATE_WINDOW_MS in crates/nessa-agent-ports/src/agent_execution/sessions/notes.rs",
             meaning: "the notes one author, a principal under one authority, leaves in one conversation in any 60 seconds on the gateway's wall clock; one more is refused message_quota_exceeded, and a clock set back makes no room",
         },
         Limit {
             id: "conversation.pending_notes",
             tier: "fixed",
-            owner: "NoteRecord::MAX_PENDING in crates/nessa-agent-engine/src/agent_execution/sessions/notes.rs",
+            owner: "NoteRecord::MAX_PENDING in crates/nessa-agent-ports/src/agent_execution/sessions/notes.rs",
             meaning: "the next_turn notes one conversation keeps waiting for a turn, not counting one past its lifetime; one more next_turn note is refused message_quota_exceeded and nothing is saved",
         },
         Limit {
             id: "conversation.note_lifetime",
             tier: "fixed",
-            owner: "NoteRecord::PENDING_LIFETIME_MS in crates/nessa-agent-engine/src/agent_execution/sessions/notes.rs",
+            owner: "NoteRecord::PENDING_LIFETIME_MS in crates/nessa-agent-ports/src/agent_execution/sessions/notes.rs",
             meaning: "how long a next_turn note waits for a turn, from when it was accepted, on the gateway's wall clock; the first turn admitted after that retires it expired",
         },
         Limit {
@@ -380,7 +374,7 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "conversation.note_bytes",
             tier: "fixed",
-            owner: "NoteText::MAX_BYTES in crates/nessa-agent-engine/src/agent_execution/sessions/notes.rs, the schema's ConversationMessageParams",
+            owner: "NoteText::MAX_BYTES in crates/nessa-agent-ports/src/agent_execution/sessions/notes.rs, the schema's ConversationMessageParams",
             meaning: "the longest note's text, in UTF-8 bytes; a longer or all-blank one is refused invalid_request",
         },
         Limit {
@@ -783,10 +777,6 @@ pub fn effective_json(
     put(
         "socket.grant_subscriptions",
         count(MAX_CONNECTION_GRANT_SUBSCRIPTIONS),
-    );
-    put(
-        "socket.issue_subscriptions",
-        count(MAX_CONNECTION_ISSUE_SUBSCRIPTIONS),
     );
     put("socket.follows", count(MAX_CONNECTION_FOLLOWS));
     put("socket.follow_answers", count(MOST_ANSWERS_WAITING));

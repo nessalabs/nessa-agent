@@ -5,7 +5,7 @@ use crate::executions::worker::provider_failure_with;
 use crate::json_rpc::RpcError;
 use crate::vendors::{claude::Claude, codex::Codex};
 use crate::wire::StandardAcp;
-use nessa_agent_engine::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use serde_json::json;
 
 const EXPIRED: &str = "Failed to authenticate: OAuth session expired and could not be refreshed";

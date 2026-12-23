@@ -7,10 +7,10 @@ use crate::wire::ErrorReading;
 use nessa_agent_domain::agent_execution::tools::ToolCallUpdate;
 use nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities;
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
-use nessa_agent_engine::agent_execution::agents::AgentError;
-use nessa_agent_engine::agent_execution::executions::ExecutionRequest;
-use nessa_agent_engine::agent_execution::providers::{ApprovalMode, ModelChangeTiming};
-use nessa_agent_engine::agent_execution::tools::ToolReviewInput;
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::executions::ExecutionRequest;
+use nessa_agent_ports::agent_execution::providers::{ApprovalMode, ModelChangeTiming};
+use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 

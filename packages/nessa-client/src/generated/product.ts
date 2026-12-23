@@ -414,7 +414,7 @@ export interface ShareChangeResult {
 export interface ShareView {
   /** The project, chat or issue the share is on. */
   resource: SharedResourceRef
-  /** Who owns it now, read at this answer: where the person it is shared with reaches it. For an issue, the board it is on: pass it as `owner` to issue.read, issue.readText, issue.comment, issue.list and issue.subscribe. Absent when it is gone, and in share.received when the share has ended. */
+  /** Who owns it now, read at this answer: where the person it is shared with reaches it. For an issue, the board it is on: pass it as `owner` to issue.read, issue.readText, issue.comment, issue.list, issue.children and issue.follow. Absent when it is gone, and in share.received when the share has ended. */
   owner?: WorkOwner
   /** What the work is called now, read at this answer: a chat's title, a project's name or an issue's title. Absent when it is gone, and in share.received when the share has ended. */
   title?: string
@@ -2007,6 +2007,8 @@ export interface ConversationMessage {
   resumeAttempt?: number
   /** True when this turn ended and the gateway's retry loop will send it again by itself: its history still owes the work, its chain has a try left, and the loop has not left it to the next opening. Absent otherwise. */
   retryOwed?: boolean
+  /** True when the host stopped this turn before the agent was given its words, no earlier try of its chain gave them either, and a newer message or a usage limit left it behind, so nothing will send it. Never with retryOwed, or when it was stopped or declined while it was still owed. Absent otherwise. */
+  notSent?: boolean
   /** When the gateway's next failure retry for this conversation is due, in Unix milliseconds, on the message whose retry is owed. Absent when no retry is scheduled, as after a restart until the gateway reopens the conversation. */
   retryAtMs?: number
   /** Images the user sent with this turn, in attachment order. */
@@ -5645,10 +5647,11 @@ export interface FollowsEnded {
   again: boolean
   refusal?: FollowRefusal
 }
-/** What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. */
+/** What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. issue_not_permitted: these issues are not, or no longer, the caller's to read. */
 export const FollowErrorCode = {
   FollowLimitReached: "follow_limit_reached",
   ArtifactNotFound: "artifact_not_found",
+  IssueNotPermitted: "issue_not_permitted",
 } as const
 export type FollowErrorCode = (typeof FollowErrorCode)[keyof typeof FollowErrorCode]
 /** Change a conversation approval preset using the native harness boundary; existing reviews are not answered by this command. */
@@ -8899,7 +8902,7 @@ export const IssueErrorCode = {
 export type IssueErrorCode = (typeof IssueErrorCode)[keyof typeof IssueErrorCode]
 /** Open an issue (issue.create). */
 export interface IssueCreateParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The project (channel) the issue is in: default for the default channel. */
   projectId: string
@@ -8933,7 +8936,7 @@ export interface IssueListParams {
   providerDiscussionFor?: string
   /** Opt into the configured provider on the personal project at exactly this source version. Sync takes one page. List returns a separate current read-only projection on the unfiltered first page. */
   providerSourceVersion?: number
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** Only this project's issues. */
   projectId?: string
@@ -9042,7 +9045,7 @@ export interface IssueListResult {
 }
 /** Read one issue and a page of its timeline (issue.read). */
 export interface IssueReadParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
@@ -9060,7 +9063,7 @@ export interface IssueReadResult {
 }
 /** Edit an issue's fields (issue.update). Fields left out stay as they are. */
 export interface IssueUpdateParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
@@ -9084,7 +9087,7 @@ export interface IssueUpdateResult {
 }
 /** Move an issue's status as its owner (issue.setStatus). */
 export interface IssueSetStatusParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
@@ -9100,7 +9103,7 @@ export interface IssueSetStatusResult {
 }
 /** Hand an issue's lead to a thread, or take it back (issue.handOff). */
 export interface IssueHandOffParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
@@ -9118,7 +9121,7 @@ export interface IssueHandOffResult {
 }
 /** Add or remove a helper thread (issue.setHelper). */
 export interface IssueSetHelperParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
@@ -9139,7 +9142,7 @@ export const IssueSlotName = { IssueDetails: "issue.details" } as const
 export type IssueSlotName = (typeof IssueSlotName)[keyof typeof IssueSlotName]
 /** Read an opened provider issue's slot page (issue.slot): the ui:// page its provider lists for the slot, and the one input it may see. Only the board's owner reads it, under the issue policy as issue.read: a slot page writes to the provider as its owner, so a share does not reach it. */
 export interface IssueSlotParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
@@ -9172,7 +9175,7 @@ export interface IssueSlotPage {
 }
 /** A slot page's call (issue.slotCall): only a comment or a reaction, on its own issue, from a page instance still open on this connection. The gateway names the issue's scope, handle and version and mints the intent; the page names none of them. Only the board's owner may, under the issue policy asked again now; a share does not reach it. */
 export interface IssueSlotCallParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The page instance asking, as issue.slot named it. The gateway calls the provider about that page's issue only while the instance is open on this connection; otherwise issue_slot_closed. */
   page: string
@@ -9181,7 +9184,7 @@ export interface IssueSlotCallParams {
 }
 /** End a slot page instance on this connection (issue.slotClose): the window no longer shows it, and no call names it any more. */
 export interface IssueSlotCloseParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The page instance to end, as issue.slot named it. Ending one already ended, or never opened here, changes nothing. */
   page: string
@@ -9215,7 +9218,7 @@ export interface IssueSlotCallResult {
 }
 /** Comment on an issue as its owner (issue.comment). A comment does not move the version. */
 export interface IssueCommentParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
@@ -9235,7 +9238,7 @@ export interface IssueCommentResult {
 }
 /** Link or unlink an outside issue (issue.linkExternal). */
 export interface IssueLinkExternalParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
@@ -9294,14 +9297,14 @@ export interface IssueSyncStatus {
 }
 /** Where a project takes its issues from (issue.readSource). */
 export interface IssueReadSourceParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The project (channel): default for the default channel. */
   projectId: string
 }
 /** Choose where a project takes its issues from (issue.setSource). */
 export interface IssueSetSourceParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The project (channel): default for the default channel. */
   projectId: string
@@ -9321,11 +9324,11 @@ export interface IssueSourceResult {
   /** How the project's syncs stand: the runner, the source version and how the last read ended. */
   sync: IssueSyncStatus
 }
-/** Ask for a sync of a project's GitHub source now (issue.sync). It answers at once; the sync's end comes as issue.sourceChanged. With providerSourceVersion, poll one shareable provider page and return its committed outcome. */
+/** Ask for a sync of a project's GitHub source now (issue.sync). It answers at once; whoever follows the project's issues is told when it ends. With providerSourceVersion, poll one shareable provider page and return its committed outcome. */
 export interface IssueSyncParams {
   /** Opt into the configured provider on the personal project at exactly this source version. Sync takes one page. List returns a separate current read-only projection on the unfiltered first page. */
   providerSourceVersion?: number
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The project (channel): default for the default channel. */
   projectId: string
@@ -9424,7 +9427,7 @@ export interface IssueEntryAck {
 }
 /** One whole text of an issue that a page cut (issue.readText). */
 export interface IssueReadTextParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
@@ -9440,56 +9443,78 @@ export interface IssueReadTextResult {
   /** Its size in bytes. */
   bytes: number
 }
-/** Follow one project's issues, or every project's (issue.subscribe). The reply comes after the first read, then issue.changed until issue.subscriptionEnded or issue.unsubscribe. */
-export interface IssueSubscribeParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+/** Follow the issues of one project, or of every project. A fresh start has each issue as it stands; then each issue that changed. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface IssueFollowParams {
+  followId: FollowId
+  /** The place of the last change taken. Without it, or when it no longer counts, the follow begins with a fresh start. */
+  after?: FollowPlace
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only a project shared with them, named with projectId. */
   owner?: WorkOwner
-  /** The project (channel): default for the default channel. Without it the feed follows every project the person may read, and also sends issue.counts. */
+  /** The project (channel): default for the default channel. Without it, every project the person may read is followed, with their open counts. */
   projectId?: string
-  /** The cursor of the last issue.changed (or of the head) this client applied. Without it, or when it no longer resumes, the reply says resumed false. */
-  after?: IssueCursor
+  /** A fresh start also has the done and canceled issues changed at or after this time, in Unix milliseconds. Without it, only open ones. An issue that changes later is told whatever its status. */
+  closedSince?: number
 }
-/** The subscription is live. */
-export interface IssueSubscribeResult {
-  subscriptionId: ConversationSubscriptionId
-  /** Where frames start when resumed is false: the store's newest change when the subscription opened. */
-  head: IssueCursor
-  /** true: frames follow strictly after the after sent, and what the client holds stays valid. false: frames follow head; read a new copy with issue.page. */
-  resumed: boolean
+/** One thing a follow of issues tells. Exactly one field is there. An issue comes with its place. The others are facts: each is told whole, and replaces the last one of its kind. */
+export interface IssueFollowed {
+  /** One issue as it stands now, lowest changeSeq first. */
+  issue?: IssueCard
+  /** Where the followed project takes its issues from, and how its syncs stand. Told only to its owner. */
+  source?: IssueSourceState
+  /** There instead of source when it can't be read now. What was told of it before no longer counts, and the gateway looks again within a minute. */
+  sourceUnreadable?: true
+  /** The open count of every project, when every project is followed. */
+  counts?: IssueCounts
+  /** Which issues had their linked GitHub work read again. Told only to the project's owner. */
+  github?: IssueGithubReads
 }
-/** Where the next issue.page continues: above this number. */
-export interface IssuePageCursor {
+/** Where a project takes its issues from, as it stands now. */
+export interface IssueSourceState {
+  /** Public identifier of the configured provider offered for this personal project, as issue.readSource answers it. It grants no access. */
+  availableProvider?: string
+  /** The project (channel): default for the default channel. */
+  projectId: string
+  /** The project's issue source as it stands now. */
+  source: IssueSourceView
+  /** How the project's syncs stand now. */
+  sync: IssueSyncStatus
+  /** Which reading of the provider's board stands now. It differs after each complete reading, so a caller that shows the board reads it again. Absent for a source without one. */
+  boardRevision?: number
+}
+/** A sheet that shows one of these with another mark asks issue.readGithub again with cached. Nothing reads GitHub because of it. */
+export interface IssueGithubReads {
+  /** Every issue of this project whose held GitHub read changed, newest first. */
+  reads: IssueGithubMark[]
+}
+/** One issue whose linked GitHub work was read again and changed. */
+export interface IssueGithubMark {
+  /** The issue. */
+  issueId: string
+  /** Another number each time the read changed. It says nothing across gateway restarts. */
+  mark: number
+}
+/** Where the next issue.children continues: above this number. */
+export interface IssueChildrenCursor {
   /** The highest issue number the page before held. */
   number: number
 }
-/** Read one page of the subscription's project, or of every project it follows, as it stands now (issue.page): issues by number, or one issue's sub-issues. Changes while paging arrive as issue.changed. */
-export interface IssuePageParams {
-  subscriptionId: ConversationSubscriptionId
+/** Read the issues directly under one issue, closed ones included, by number (issue.children). It takes the whole project: someone an issue alone is shared with is refused. */
+export interface IssueChildrenParams {
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** Whose issue. Omitted is the caller; a guest from another gateway must name it. */
+  owner?: WorkOwner
   /** The cursor of the page before; without it, the first page. */
-  cursor?: IssuePageCursor
-  /** Also hold done and canceled issues changed at or after this time, in Unix milliseconds. Without it, only open issues. */
-  closedSince?: number
-  /** Read the issues directly under this one instead, closed ones included, by number. Not with closedSince. An issue that is not in the subscription's project, or on a feed of every project not in one the person may read, is issue_not_found, and the subscription stays open. */
-  parent?: string
+  cursor?: IssueChildrenCursor
 }
-/** One page of a project's issues. */
-export interface IssuePageResult {
+/** One page of the issues under an issue. */
+export interface IssueChildrenResult {
   /** Up to 256 issues that fit one answer, by number. */
   issues: IssueCard[]
   /** No issue above cursor is left. */
   complete: boolean
   /** Pass it to read the next page. Absent when complete. */
-  cursor?: IssuePageCursor
-}
-/** Issues in the followed projects changed. Apply each card whose changeSeq is above the one held. */
-export interface IssueChanged {
-  subscriptionId: ConversationSubscriptionId
-  /** The cursor of the frame before, or the subscribe's after or head. */
-  after: IssueCursor
-  /** The highest changeSeq in this frame. Resume from it. */
-  cursor: IssueCursor
-  /** The followed issues changed since after, lowest changeSeq first, each as it stands now. */
-  issues: IssueCard[]
+  cursor?: IssueChildrenCursor
 }
 /** One project the person may read that has issues. */
 export interface IssueProjectCount {
@@ -9498,23 +9523,10 @@ export interface IssueProjectCount {
   /** Its issues not done or canceled. */
   open: number
 }
-/** The open count of every project, on a feed without a project: after it opens, then whenever a pass finds the list changed. Replace the list held with it. */
+/** The open count of every project the person may read, as a whole list that replaces the last one. */
 export interface IssueCounts {
-  /** The owner-wide issue.subscribe feed this list belongs to. */
-  subscriptionId: ConversationSubscriptionId
   /** Every project the person may read that has issues, by projectId (an owner has at most x-channelRules.maxChannels projects). A project not named is not shown. */
   projects: IssueProjectCount[]
-}
-/** The followed project's source as it stands when the feed opens, after its first frames; then each time it changes, or a sync of it starts, reads a page or ends. */
-export interface IssueSourceChanged {
-  /** The issue.subscribe feed this frame belongs to. */
-  subscriptionId: ConversationSubscriptionId
-  /** The project (channel): default for the default channel. */
-  projectId: string
-  /** The project's issue source as it stands now. */
-  source: IssueSourceView
-  /** How the project's syncs stand now. */
-  sync: IssueSyncStatus
 }
 /** cached: the gateway's read while it is fresh (30 seconds while a check runs, else 5 minutes), read again past that. now: read again unless the held read is under 10 seconds old. */
 export const IssueGithubRefresh = { Cached: "cached", Now: "now" } as const
@@ -9522,7 +9534,7 @@ export type IssueGithubRefresh =
   (typeof IssueGithubRefresh)[keyof typeof IssueGithubRefresh]
 /** Read an issue's linked GitHub work: its pull requests, their checks and reviews, and its linked GitHub issues (issue.readGithub). Only the person who holds the gateway's GitHub sign-in may; agents may not. The gateway keeps what it read in memory only. */
 export interface IssueReadGithubParams {
-  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
@@ -9592,17 +9604,6 @@ export interface IssueReadGithubResult {
   issues: IssueGithubIssue[]
   /** More pull requests are linked than shown. */
   truncated: boolean
-}
-/** The gateway read an issue's linked GitHub work again and it changed. A sheet showing it asks issue.readGithub again with cached; nothing reads GitHub because of this frame. */
-export interface IssueGithubChanged {
-  /** The issue.subscribe feed this frame belongs to. */
-  subscriptionId: ConversationSubscriptionId
-  /** The issue whose GitHub read changed. */
-  issueId: string
-}
-/** Stop following a project's issues (issue.unsubscribe). */
-export interface IssueUnsubscribeParams {
-  subscriptionId: ConversationSubscriptionId
 }
 /** Start a new thread in the issue's project, named after the issue, and hand it the lead. The thread is sent the issue as its first message and starts work. */
 export interface IssueStartLead {
@@ -12652,7 +12653,6 @@ export const subscriptionLimits = {
   conversationTargets: 8,
   listTargets: 2,
   grantTargets: 1,
-  issueTargets: 4,
   deliveryTimeoutMs: 10000,
 } as const
 export const conversationSubscriptionIdPattern = "^[1-9][0-9]{0,19}$" as const
@@ -12721,7 +12721,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 458,
+  maxReadyMethods: 457,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -13263,9 +13263,8 @@ export const ProductMethod = {
   IssueSetSource: "issue.setSource",
   IssueSync: "issue.sync",
   IssueReadGithub: "issue.readGithub",
-  IssueSubscribe: "issue.subscribe",
-  IssuePage: "issue.page",
-  IssueUnsubscribe: "issue.unsubscribe",
+  IssueFollow: "issue.follow",
+  IssueChildren: "issue.children",
   ShareGrant: "share.grant",
   ShareRevoke: "share.revoke",
   ShareList: "share.list",
@@ -13432,11 +13431,6 @@ export const ProductEvent = {
   ConversationSubscriptionEnded: "conversation.subscriptionEnded",
   GrantsChanged: "grants.changed",
   GrantsSubscriptionEnded: "grants.subscriptionEnded",
-  IssueChanged: "issue.changed",
-  IssueSourceChanged: "issue.sourceChanged",
-  IssueCounts: "issue.counts",
-  IssueGithubChanged: "issue.githubChanged",
-  IssueSubscriptionEnded: "issue.subscriptionEnded",
   PermissionReviewWaiting: "permission.reviewWaiting",
   PairingWaiting: "pairing.waiting",
   WorkspaceCommand: "workspace.command",
@@ -13867,9 +13861,8 @@ export const productReadyMethods = [
   "issue.setSource",
   "issue.sync",
   "issue.readGithub",
-  "issue.subscribe",
-  "issue.page",
-  "issue.unsubscribe",
+  "issue.follow",
+  "issue.children",
   "share.grant",
   "share.revoke",
   "share.list",
@@ -14329,9 +14322,8 @@ export const productMethodGrants = {
   "issue.setSource": "issues.change",
   "issue.sync": "issues.change",
   "issue.readGithub": "issues.read",
-  "issue.subscribe": "issues.read",
-  "issue.page": "issues.read",
-  "issue.unsubscribe": "issues.read",
+  "issue.follow": "issues.read",
+  "issue.children": "issues.read",
   "share.grant": "sharing.change",
   "share.revoke": "sharing.change",
   "share.list": "sharing.read",

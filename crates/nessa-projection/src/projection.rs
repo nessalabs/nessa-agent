@@ -5,20 +5,20 @@ use nessa_agent_domain::agent_execution::leases::{
     EnvironmentRef, LeaseCleanup, LeaseEndCause, LeasePhase, LeaseRefusal, LeaseRevision,
     SandboxProfile,
 };
-use nessa_agent_engine::agent_execution::permissions::{
+use nessa_agent_launch::protocol::{
+    BudgetPeriodKind, BudgetScopeKind, PayerKind, TurnFactsRecord, TurnOutcomeRecord,
+};
+use nessa_agent_ports::agent_execution::permissions::{
     is_remember_option, ApprovalRuleReference, CancellationOrigin, DeclinedReview,
     PermissionCancellation,
 };
-use nessa_agent_engine::agent_execution::{
-    agents::{resumable_turn_ids, resumed_request, AgentError, UsageLimit, UsageLimitRecovery},
+use nessa_agent_ports::agent_execution::{
+    agents::{ended_turns, resumed_request, AgentError, UsageLimit, UsageLimitRecovery},
     executions::{ExecutionEvent, ExecutionUpdate, SubmissionMode},
     sessions::{
         CommittedSession, CommittedStatus, CurrentLease, CurrentLeaseState, InvocationRecord,
         LeaseRecord, PlanRecord, SessionSnapshot,
     },
-};
-use nessa_agent_launch::protocol::{
-    BudgetPeriodKind, BudgetScopeKind, PayerKind, TurnFactsRecord, TurnOutcomeRecord,
 };
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, LATEST_TIME_MS};
@@ -82,7 +82,7 @@ pub const MAX_VIEW_ARTIFACTS: usize = 64;
 pub const MAX_VIEW_NOTES: usize = 64;
 /// Most handoffs the view lists: as many as a conversation keeps.
 pub const MAX_VIEW_HANDOFFS: usize =
-    nessa_agent_engine::agent_execution::sessions::HandoffRecord::MAX_PER_CONVERSATION;
+    nessa_agent_ports::agent_execution::sessions::HandoffRecord::MAX_PER_CONVERSATION;
 pub use nessa_protocol::product::generated::{
     MAX_LISTED_REVIEWS, MAX_REVIEW_ENTRY_TOOL_NAME_BYTES,
 };
@@ -955,13 +955,13 @@ fn selection_of_snapshot(snapshot: &SessionSnapshot) -> Option<ConversationSelec
         .as_ref()
         .and_then(|configuration| configuration.after().approval_mode())
         .map(|mode| match mode {
-            nessa_agent_engine::agent_execution::providers::ApprovalMode::Ask => {
+            nessa_agent_ports::agent_execution::providers::ApprovalMode::Ask => {
                 ConversationApprovalMode::Ask
             }
-            nessa_agent_engine::agent_execution::providers::ApprovalMode::Auto => {
+            nessa_agent_ports::agent_execution::providers::ApprovalMode::Auto => {
                 ConversationApprovalMode::Auto
             }
-            nessa_agent_engine::agent_execution::providers::ApprovalMode::Full => {
+            nessa_agent_ports::agent_execution::providers::ApprovalMode::Full => {
                 ConversationApprovalMode::Full
             }
         })
@@ -1155,20 +1155,28 @@ impl Projection {
             projection.leave(&strays);
         }
         if let Some(snapshot) = snapshot {
-            projection.mark_owed_retries(snapshot);
+            projection.mark_ended_turns(snapshot);
         }
         projection.bump();
         projection
     }
 
-    fn mark_owed_retries(&mut self, snapshot: &SessionSnapshot) {
-        let owed: HashSet<String> = resumable_turn_ids(snapshot)
-            .into_iter()
+    fn mark_ended_turns(&mut self, snapshot: &SessionSnapshot) {
+        let ended = ended_turns(snapshot);
+        let owed: HashSet<&str> = ended
+            .resumable
+            .iter()
             .filter(|id| Resumption::of(id).successor().is_some())
-            .map(|id| id.as_str().to_owned())
+            .map(ExecutionId::as_str)
             .collect();
+        let unsent: HashSet<&str> = ended.unsent.iter().map(ExecutionId::as_str).collect();
         for message in &mut self.view.messages {
-            message.retry_owed = (owed.contains(&message.execution_id)
+            let id = message.execution_id.as_str();
+            message.not_sent = (unsent.contains(id)
+                && message.error.is_none()
+                && message.status == ConversationMessageStatus::Cancelled)
+                .then_some(true);
+            message.retry_owed = (owed.contains(id)
                 && message.usage_limit.is_none()
                 && message.authentication_required.is_none()
                 && matches!(
@@ -1543,6 +1551,7 @@ impl Projection {
             resumed_from: None,
             resume_attempt: None,
             retry_owed: None,
+            not_sent: None,
             retry_at_ms: None,
             attachments: Vec::new(),
             files: Vec::new(),

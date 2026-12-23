@@ -49,11 +49,14 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
 - **A place counts for one history and one reach.** The source puts both in it: the
   store's name and what the caller may read. When either is different, the caller gets
   a fresh start. So a project shared with someone later brings its older issues too.
-- **After a restore, every place stops counting.** The gateway has one random name. It
-  makes one when it finds none, and keeps it in a file no backup carries. A restore
-  removes that file. The engine puts the name in front of every place and compares it
-  before the source sees the place. So no store needs a new name of its own, and a second
-  restore of the same copy counts as another one.
+- **After a restore, every place stops counting.** The engine puts the stores' own
+  random name, the store incarnation of the
+  [deployment lease](../../../docs/state/services/gateway/deployment-leader.md), in
+  front of every place and compares it before the source sees the place. A restart keeps
+  that name. A restore makes a new one before it replaces the first database, so a
+  second restore of the same copy counts as another one, and so does the rollback of a
+  failed update. A store that can be replaced on its own, such as a file beside a
+  database server, names its own history in its places, as issues do.
 - **Every open gets a first answer,** also when nothing changed. It then has no
   `change` and no `more`. The state is `live` once that answer
   is complete and the caller took all of it. Changes made after that do not end it.
@@ -66,8 +69,8 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
   fresh start**, before the part without `more`. The caller no longer sees a reconnect,
   so nothing may be lost in one. This holds for running and shared chats, and for an
   issue's source and counts. GitHub work has no whole state here. It is a notice to read
-  again, so one notice for all of it comes at each open and start. It names GitHub's newest
-  change, so the client reads only when that moved.
+  again. It names the issues whose GitHub work changed last, each with a mark, so the
+  client reads again only the ones whose mark is new to it.
 - **A picture has no place.** It is sent whole at each open and replaces what waits.
 - **The loop puts a start together, not the caller.** It yields `{ start, changes }`,
   with everything that waits at that moment, so a slow caller draws once for many changes.
@@ -191,7 +194,7 @@ peer's chat stays with the window's focus owner, which already counts who shows 
 |---|---|---|
 | The agents | picture | done: `product/following/agents.rs` |
 | One artifact | picture | done: `product/following/artifact.rs` |
-| Issues of a project, or of all | log, plus source, counts and GitHub work | `issues.rs` |
+| Issues of a project, or of all | log, plus source, counts and GitHub work | done: `product/following/issues.rs` |
 | Grants of a paired gateway | log | `grants.rs` |
 | The chat list | log of rows, plus running chats and shared chats | `list_feed.rs` |
 | A chat's view | picture | `target.rs` |
@@ -200,8 +203,9 @@ peer's chat stays with the window's focus owner, which already counts who shows 
 What each keeps, moves or drops:
 
 - **Issues.** What to follow includes how far back closed tasks go (`closedSince`), so
-  a start does not send every closed task there is. Counts are read again every
-  minute through `look_again`.
+  a start does not send every closed task there is. Its places hold where the caller is,
+  up to where old closed tasks were left out, `closedSince`, which projects it may not
+  read and the store's name. Counts are read again every minute through `look_again`.
 - **The chat list.** A place names a mark for each catalogue the person reads, so a
   different set of catalogues is a fresh start. The place holds a short sum of the marks,
   because it has 1,024 bytes and a person may be in many groups. A paired reader, who is
@@ -250,7 +254,7 @@ retires the page and its model, or cuts them down to what is left.
 | Page | When | What is left |
 |---|---|---|
 | `client-event-registration`, the opens and unclaimed frames of `client-subscriptions` | The last source moves | What a connection does |
-| `desktop-workspace-issues-view`, `desktop-workspace-issues-store-history`, `desktop-workspace-issues-counts` | Issues move | The board: what it paints, and moves made while it waits |
+| `desktop-workspace-issues-view`, without its model; its two neighbours for the store's history and the counts are gone | Issues moved | The board: what it paints, and moves made while it waits |
 | `gateway-list-feed` | The list moves | Which rows a read tells |
 | `ListFirstRows` | The list moves | That a list appears from its first frame |
 | [Record subscriptions](../../../docs/design/record-subscriptions.md) | With each source | What a chat's view holds |
@@ -276,8 +280,8 @@ retires the page and its model, or cuts them down to what is left.
   Model rules: gateway-follow-live#NeverAhead, gateway-follow-live#NeverStuck
   Tier: pr
 
-- **FOLLOW-007**: The client's pure follow ends up to date, refused or left in every state it can reach, with places in every part of a start or only at its end; it waits for no more than its room, says `live` only for a complete copy, gives a later start in one piece, goes on inside a start that was cut, and waits longer after each ending.
-  Required scenarios: every-state-with-places, every-state-with-room-for-two, every-state-with-late-places, slow-caller, every-state-with-empty-ends, cut-start, longer-waits
+- **FOLLOW-007**: The client's pure follow ends up to date, refused or left in every state it can reach, with places in every part of a start or only at its end; it waits for no more than its room, says `live` only for a complete copy, gives a later start in one piece, and also the first when the caller already shows a whole copy, goes on inside a start that was cut, and waits longer after each ending.
+  Required scenarios: every-state-with-places, every-state-with-room-for-two, every-state-with-late-places, slow-caller, every-state-with-empty-ends, cut-start, longer-waits, shown-before
   Tier: pr
 - **FOLLOW-008**: Leaving the loop by `break`, `return`, `throw` or from inside `onState` stops the follow once, also before the first answer, and leaves no timer, listener or open follow. A loop nobody reads asks for nothing.
   Required scenarios: leaving-once, leaving-during-a-pause, never-read, leaving-from-on-state
@@ -327,8 +331,17 @@ retires the page and its model, or cuts them down to what is left.
 - **FOLLOW-023**: On a real connection, follows share the writer and the event numbers with everything else. An ask is answered without a request slot. A slow client gets the newest instead of each step, one that takes nothing is told to follow again, and one that asks without listening loses its connection.
   Required scenarios: review-notices-and-follows-share-one-numbering, a-stopped-follow-says-nothing-more, a-slow-client-gets-the-newest, a-client-that-takes-nothing-follows-again, a-follow-ends-with-its-connection, a-bad-ask-and-one-follow-too-many-are-refused, who-asks-and-never-listens-loses-the-connection
   Tier: pr
-- **FOLLOW-024**: The client's real link passes the tests of the pretend one that the loop is checked with. It goes on from the last place taken, and throws an open that was turned down, a refusal, and what it cannot read, which it also stops at the gateway. A client that nothing is told, such as a plugin's page, refuses to follow at once.
-  Required scenarios: a-client-that-is-told-nothing-refuses, real-and-pretend-link, on-from-the-last-place, turned-down, refused, unreadable, closed-or-too-large, not-sent, sending-throws, strange-events
+- **FOLLOW-024**: The client's real link passes the tests of the pretend one that the loop is checked with. It goes on from the last place taken, and throws an open that was turned down, a refusal, and what it cannot read, which it also stops at the gateway.
+  Required scenarios: real-and-pretend-link, on-from-the-last-place, turned-down, refused, unreadable, closed-or-too-large, not-sent, sending-throws, strange-events
+  Tier: pr
+- **FOLLOW-025**: A follow of one project's issues, or of every project's, tells each issue as it stands, moved also by a comment or a sub-task. A start leaves out issues closed before the time the caller names, and those are told when they change. The source's own places still count after a restart, and not in another store. A follow of one project tells the owner its source with the provider that can be chosen for it, each reading of a provider's board and the issues whose GitHub work changed last. A follow of every project tells the counts, and only what the person may read. A source that can't be read is told as unreadable, keeps nothing else back and is looked at again after a minute, and so is a provider the gateway can't say anything about. The tasks inside a task are a plain read in pages.
+  Required scenarios: the-tasks-of-a-project-keep-what-every-source-promises, the-tasks-of-every-project-keep-what-every-source-promises, ten-thousand-tasks-come-whole, tasks-go-on-after-a-restart-and-start-over-in-a-new-store, old-closed-tasks-are-left-out-of-a-start-and-told-when-they-change, a-task-moves-with-its-comments-and-its-sub-tasks, a-follow-of-every-project-counts-and-shows-only-what-the-person-may-read, counts-of-as-many-projects-as-there-can-be-fit-one-frame, what-nobody-announces-is-looked-at-each-minute, the-owner-is-told-the-projects-source-and-its-github-work, a-source-that-can-not-be-read-keeps-nothing-else-back, a-task-s-sub-tasks-are-read-in-pages, a-null-is-no-answer-to-what-to-follow, read-in-the-client, sub-tasks-in-the-client
+  Tier: pr
+- **FOLLOW-026**: Whoever may read a project's issues can follow them. A project shared with a person, and an owner's phone, are told the issues but neither the source nor GitHub work. Access that ended, also to a project where nothing changes, and a gateway without issues, end the follow for good. When the gateway can't learn what it may tell, it asks to follow again.
+  Required scenarios: a-shared-project-tells-its-tasks-but-not-its-source-or-github, an-owner-phone-follows-the-tasks-without-their-source-or-github, an-owner-phones-follow-ends-once-its-tasks-are-no-longer-permitted, a-follow-that-can-not-learn-what-it-may-tell-is-asked-for-again, a-gateway-without-tasks-says-so-for-good
+  Tier: pr
+- **FOLLOW-027**: Places carry the name of the gateway's stores. It stays through a restart, and every restore makes a new one before it replaces the first database, also a second restore of the same copy and the rollback of a failed update.
+  Required scenarios: places-carry-the-stores-name, every-restore-renames-the-stores-before-it-replaces-one, a-rollback-renames-the-stores
   Tier: pr
 
 The model's own runs are replayed on the same code in `scripts/state-docs/replays/follow.mjs`.
@@ -341,7 +354,6 @@ The rules below get their numbers with the code that proves them.
 | Comes with | Rule | Check |
 |---|---|---|
 | Gateway | Each real source passes `log_contract` or `whole_contract` | With each source |
-| Gateway | A copy is restored while a follower is connected, the follower takes a change, and the same copy is restored again: a fresh start each time | Server test |
 | Both | Gateway restarts and cut connections while chats run: every follower ends with exactly the stored records, and never more than 16 wait | Evaluation suite, seeded |
 
 ## Order of the work

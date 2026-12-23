@@ -416,18 +416,20 @@ import type {
   GuestKeyResult,
   GuestRefreshParams,
   GuestRefreshResult,
+  IssueChildrenParams,
+  IssueChildrenResult,
   IssueCommentParams,
   IssueCommentResult,
   IssueCreateParams,
   IssueCreateResult,
+  IssueFollowParams,
+  IssueFollowed,
   IssueHandOffParams,
   IssueHandOffResult,
   IssueLinkExternalParams,
   IssueLinkExternalResult,
   IssueListParams,
   IssueListResult,
-  IssuePageParams,
-  IssuePageResult,
   IssueReadGithubParams,
   IssueReadGithubResult,
   IssueReadParams,
@@ -446,11 +448,8 @@ import type {
   IssueSlotParams,
   IssueSlotResult,
   IssueSourceResult,
-  IssueSubscribeParams,
-  IssueSubscribeResult,
   IssueSyncParams,
   IssueSyncResult,
-  IssueUnsubscribeParams,
   IssueUpdateParams,
   IssueUpdateResult,
   IssuedCredentialResult,
@@ -1541,12 +1540,13 @@ export interface ProductMethods {
   "issue.setSource": { params: IssueSetSourceParams; result: IssueSourceResult }
   "issue.sync": { params: IssueSyncParams; result: IssueSyncResult }
   "issue.readGithub": { params: IssueReadGithubParams; result: IssueReadGithubResult }
-  "issue.subscribe": { params: IssueSubscribeParams; result: IssueSubscribeResult }
-  "issue.page": { params: IssuePageParams; result: IssuePageResult }
-  "issue.unsubscribe": {
-    params: IssueUnsubscribeParams
-    result: ConversationSubscribeResult
+  "issue.follow": {
+    params: IssueFollowParams
+    result: EmptyResult
+    change: IssueFollowed
+    errors: "follow_limit_reached" | "issue_not_permitted"
   }
+  "issue.children": { params: IssueChildrenParams; result: IssueChildrenResult }
   "share.grant": {
     params: Omit<ShareGrantParams, "requestId">
     result: ShareChangeResult

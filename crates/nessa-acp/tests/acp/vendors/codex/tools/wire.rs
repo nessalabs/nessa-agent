@@ -5,7 +5,7 @@ use nessa_agent_domain::agent_execution::tools::{
     FilePath, ToolContent, ToolContentView, ToolKind, ToolObservation, ToolStatus,
     MAX_STRUCTURED_RESULT_BYTES,
 };
-use nessa_agent_engine::agent_execution::mcp_servers::STRUCTURED_RESULT_OMITTED;
+use nessa_agent_ports::agent_execution::mcp_servers::STRUCTURED_RESULT_OMITTED;
 use serde_json::json;
 
 fn text(value: &str) -> ToolContent {
@@ -411,7 +411,7 @@ fn an_approval_asked_with_no_arguments_is_still_reviewed_with_what_codex_said() 
 fn a_kind_is_not_a_tool_a_project_rule_can_name() {
     use crate::permissions::wire::{admit, PersistentKinds};
     use nessa_agent_domain::agent_execution::permissions::PermissionOfferPolicy;
-    use nessa_agent_engine::agent_execution::permissions::{
+    use nessa_agent_ports::agent_execution::permissions::{
         is_remember_option, REMEMBER_ALLOW, REMEMBER_DENY,
     };
 

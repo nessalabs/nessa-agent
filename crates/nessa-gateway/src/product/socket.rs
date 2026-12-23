@@ -2053,6 +2053,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::IssueList
         | ProductMethod::IssueRead
         | ProductMethod::IssueReadText
+        | ProductMethod::IssueChildren
         | ProductMethod::IssueSlot
         | ProductMethod::IssueSlotCall
         | ProductMethod::IssueSlotClose
@@ -2307,9 +2308,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::GrantsSubscribe
         | ProductMethod::GrantsPage
         | ProductMethod::GrantsUnsubscribe
-        | ProductMethod::IssueSubscribe
-        | ProductMethod::IssuePage
-        | ProductMethod::IssueUnsubscribe
+        | ProductMethod::IssueFollow
         | ProductMethod::ArtifactFollow => Box::pin(std::future::ready(nothing_done(
             &frame.id,
             "unknown_method",
@@ -2495,7 +2494,18 @@ mod tests {
 
     use base64::engine::general_purpose::STANDARD;
     use base64::Engine;
-    use conversation_support::MemoryRepository;
+    use conversation_support::{MemoryRepository, RecordStorage};
+    use nessa_agent_domain::agent_execution::executions::ExecutionId;
+    use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, PermissionId};
+    use nessa_agent_domain::agent_execution::sessions::SessionId;
+    use nessa_agent_ports::agent_execution::permissions::{
+        ActionContext, PermissionCaller, PermissionRules, RememberRequest, ReviewNotice,
+        ReviewNotices,
+    };
+    use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
+    use nessa_agent_ports::agent_execution::sessions::{
+        ProviderContext, SessionChange, SessionSaveUnit, SessionSnapshot, SessionStorage,
+    };
     use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
     use nessa_auth::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator;
     use nessa_auth::application::credential_admin::CredentialAdmin;
@@ -2514,20 +2524,7 @@ mod tests {
         MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
     };
     use nessa_protocol::product::passive_read::encode_response;
-    use nessa_sdk::application::agent_execution::permissions::{
-        ActionContext, PermissionCaller, PermissionRules, RememberRequest, ReviewNotice,
-        ReviewNotices,
-    };
-    use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
-    use nessa_sdk::application::agent_execution::sessions::{
-        ProviderContext, SessionChange, SessionSaveUnit, SessionSnapshot, SessionStorage,
-    };
-    use nessa_sdk::domain::agent_execution::executions::ExecutionId;
-    use nessa_sdk::domain::agent_execution::permissions::{PermissionEffect, PermissionId};
-    use nessa_sdk::domain::agent_execution::sessions::SessionId;
-    use nessa_sdk::infrastructure::session_storage::{
-        RecordStorage, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES as SDK_MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
-    };
+    use nessa_session_records::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES as SDK_MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
     use nessa_session_view::domain::ConversationId;
     use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
     use nessa_session_view::read_scope::{ReadRefusal, ReceiverReadScope};
@@ -2709,6 +2706,10 @@ mod tests {
     mod cloud_usage_tests {
         include!("../../tests/product/socket/cloud_usage.rs");
     }
+    mod sessions_area {
+        include!("../../tests/product/socket/sessions_area.rs");
+    }
+
     mod installed_apps_tests {
         include!("../../tests/product/socket/installed_apps.rs");
     }
@@ -4889,7 +4890,15 @@ mod tests {
                     | ProductMethod::ReferenceOpen
                     | ProductMethod::ProvidersCloseIssue
             );
-            if !method.changes() || only_for_apps || stopped_before.contains(&code.as_str()) {
+            let no_chats_here = code == "conversations_not_configured"
+                && ((method.as_str().starts_with("conversation.")
+                    && !method.as_str().starts_with("conversation.webhook."))
+                    || method.as_str().starts_with("mcp."));
+            if !method.changes()
+                || only_for_apps
+                || no_chats_here
+                || stopped_before.contains(&code.as_str())
+            {
                 reads += 1;
                 assert_eq!(applied, Applied::No, "{} {code}", method.as_str());
             } else if code != "forbidden" && !perhaps_not_built {
@@ -5410,7 +5419,7 @@ mod tests {
             config, entry, inspected_over, LeapingClock, MemoryFiles, RecordingAudit,
             ScriptedInspector,
         };
-        use nessa_sdk::domain::mcp_apps::{UiCsp, UiPermissions};
+        use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions};
         let inspector = Arc::new(ScriptedInspector::default());
         let (settings, _) = inspected_over(
             MemoryFiles::holding(config(vec![entry("a")])),
@@ -5552,7 +5561,7 @@ mod tests {
     #[tokio::test]
     async fn i5_an_answer_past_the_frame_bound_drops_tools_until_it_fits() {
         use crate::mcp_servers::application::{InspectCut, InspectedTool, InspectedUi, Inspection};
-        use nessa_sdk::domain::mcp_apps::{UiCsp, UiPermissions};
+        use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions};
         let source = |n: usize| format!("https://{}.example.com", "d".repeat(400 + n % 7));
         let tool = |n: usize| InspectedTool {
             name: format!("tool_{n}"),

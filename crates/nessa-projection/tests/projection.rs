@@ -34,25 +34,25 @@ use nessa_agent_domain::agent_execution::tools::{
     ToolObservation, ToolStatus,
 };
 use nessa_agent_domain::runner;
-use nessa_agent_engine::agent_execution::agents::{
+use nessa_agent_ports::agent_execution::agents::{
     AgentError, ProviderDiagnostic, UsageLimitKind, UsageLimitProvider,
 };
-use nessa_agent_engine::agent_execution::executions::{
+use nessa_agent_ports::agent_execution::executions::{
     ExecutionController, ExecutionEvent, ExecutionRequest, ExecutionUpdate, PlanProgress,
     SubmissionMode as InvocationSubmissionMode,
 };
-use nessa_agent_engine::agent_execution::permissions::{
+use nessa_agent_ports::agent_execution::permissions::{
     ActionContext, ApprovalRuleReference, CancellationOrigin, DeclinedReview,
 };
-use nessa_agent_engine::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::providers::{
     ExecutionReport, OperationCapabilities, ProviderIdentity, ProviderSessionState,
 };
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus, InvocationRecord,
     InvocationSchedulingEvent, QueueHistoryRecord, SessionSnapshot, StorageError,
     SubmissionAcknowledgement,
 };
-use nessa_agent_engine::agent_execution::tools::ToolReviewInput;
+use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId, LATEST_TIME_MS};
 use nessa_session_view::view::{
@@ -2325,6 +2325,7 @@ fn a_bounded_view_keeps_every_question_and_review_it_lists() {
             resumed_from: None,
             resume_attempt: None,
             retry_owed: None,
+            not_sent: None,
             retry_at_ms: None,
             ..message.clone()
         })
@@ -2609,7 +2610,7 @@ fn authentication_recovery_keeps_independent_required_work_failure() {
 
 #[test]
 fn a_usage_limit_is_published_without_the_provider_failure_sentence() {
-    let limit = nessa_agent_engine::agent_execution::agents::UsageLimit::timed_reset(
+    let limit = nessa_agent_ports::agent_execution::agents::UsageLimit::timed_reset(
         UsageLimitProvider::of(nessa_types::agents::AgentId::CLAUDE),
         UsageLimitKind::FiveHour,
         1_800_000_000_000,
@@ -2728,8 +2729,8 @@ fn a_usage_limit_in_a_later_aggregate_error_is_published_without_a_provider_repo
     assert_eq!(message.required_work_failed, Some(true));
 }
 
-fn weekly_limit() -> nessa_agent_engine::agent_execution::agents::UsageLimit {
-    nessa_agent_engine::agent_execution::agents::UsageLimit::unknown(
+fn weekly_limit() -> nessa_agent_ports::agent_execution::agents::UsageLimit {
+    nessa_agent_ports::agent_execution::agents::UsageLimit::unknown(
         UsageLimitProvider::of(nessa_types::agents::AgentId::CLAUDE),
         UsageLimitKind::Unspecified,
         Some(ProviderDiagnostic::new("You've hit your weekly limit")),
@@ -3737,7 +3738,7 @@ mod notes {
     use super::*;
     use crate::projection::MAX_VIEW_NOTES;
     use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiator};
-    use nessa_agent_engine::agent_execution::sessions::{
+    use nessa_agent_ports::agent_execution::sessions::{
         NoteDelivery, NoteId, NoteRecord, NoteRetirement, NoteRetirementReason, NoteText,
     };
 
@@ -4371,6 +4372,82 @@ fn a_failure_no_retry_follows_is_not_marked_owed() {
     assert_eq!(view.messages[0].retry_owed, None);
 }
 
+fn never_given(id: &ExecutionId, cause: SchedulingCause) -> InvocationRecord {
+    let mut record = failed_turn(id, overloaded());
+    record.result = None;
+    record.provider_report = None;
+    record.scheduling.truncate(1);
+    record.scheduling.push(InvocationSchedulingEvent {
+        before: Some(InvocationStage::Queued),
+        stage: InvocationStage::Cancelled,
+        cause,
+        ..record.scheduling[0].clone()
+    });
+    record
+}
+
+fn answered(id: &str) -> InvocationRecord {
+    let mut record = failed_turn(&ExecutionId::new(id).unwrap(), overloaded());
+    record.result = Some(Ok(ExecutionOutcome::Completed));
+    record.provider_report = None;
+    record.scheduling[2].cause = SchedulingCause::ExecutionSettled;
+    record
+}
+
+#[test]
+fn spec_embed_019_a_message_nothing_will_send_is_marked_not_sent() {
+    let id = ExecutionId::new("execution").unwrap();
+    let waiting = never_given(&id, SchedulingCause::RunnerStopped);
+    let owed = projected(vec![waiting.clone()]);
+    assert_eq!(owed.messages[0].retry_owed, Some(true));
+    assert_eq!(owed.messages[0].not_sent, None);
+    let passed = projected(vec![waiting, answered("later")]);
+    assert_eq!(
+        passed.messages[0].status,
+        ConversationMessageStatus::Cancelled
+    );
+    assert_eq!(passed.messages[0].retry_owed, None);
+    assert_eq!(passed.messages[0].not_sent, Some(true));
+    assert_eq!(passed.messages[1].not_sent, None);
+}
+
+#[test]
+fn spec_embed_019_a_message_held_back_by_a_usage_limit_is_marked_not_sent() {
+    let first = ExecutionId::new("first").unwrap();
+    let limited = failed_turn(&first, AgentError::UsageLimitReached(weekly_limit()));
+    let behind = ExecutionId::new("behind").unwrap();
+    let held = never_given(&behind, SchedulingCause::RunnerStopped);
+    let view = projected(vec![limited, held]);
+    assert!(view.messages[0].usage_limit.is_some());
+    assert_eq!(view.messages[0].not_sent, None);
+    assert_eq!(view.messages[1].retry_owed, None);
+    assert_eq!(view.messages[1].not_sent, Some(true));
+}
+
+#[test]
+fn spec_embed_019_a_message_a_person_stopped_or_that_ran_is_not_marked_not_sent() {
+    let id = ExecutionId::new("execution").unwrap();
+    for cause in [SchedulingCause::TurnStopped, SchedulingCause::SessionClosed] {
+        let view = projected(vec![never_given(&id, cause), answered("later")]);
+        assert_eq!(view.messages[0].not_sent, None, "{cause:?}");
+    }
+    let mut stopped_later = never_given(&id, SchedulingCause::RunnerStopped);
+    stopped_later.scheduling.push(InvocationSchedulingEvent {
+        before: Some(InvocationStage::Cancelled),
+        cause: SchedulingCause::NotResumed,
+        ..stopped_later.scheduling[1].clone()
+    });
+    let view = projected(vec![stopped_later, answered("later")]);
+    assert_eq!(view.messages[0].not_sent, None);
+    let mut unsaved = never_given(&id, SchedulingCause::RunnerStopped);
+    unsaved.result = Some(Err(AgentError::Closed));
+    let view = projected(vec![unsaved, answered("later")]);
+    assert!(view.messages[0].error.is_some());
+    assert_eq!(view.messages[0].not_sent, None);
+    let view = projected(vec![failed_turn(&id, overloaded()), answered("later")]);
+    assert_eq!(view.messages[0].not_sent, None);
+}
+
 #[test]
 fn spec_tturn_004_a_team_turn_shows_the_facts_its_record_fixed() {
     use nessa_agent_domain::agent_execution::executions::HostTurnFacts;
@@ -4479,11 +4556,11 @@ fn a_cut_off_turn_the_host_stops_resuming_stays_cancelled() {
 
 #[test]
 fn spec_ttoken_012_a_refused_team_turn_shows_budget_exhausted_in_place_of_its_own_failure() {
-    use nessa_agent_engine::agent_execution::sessions::{
-        HostTurnOutcome, TurnOutcomeRecord as SavedOutcome,
-    };
     use nessa_agent_launch::protocol::{
         BudgetExhaustedOutcome, BudgetPeriodKind, BudgetScopeKind, TurnOutcomeRecord,
+    };
+    use nessa_agent_ports::agent_execution::sessions::{
+        HostTurnOutcome, TurnOutcomeRecord as SavedOutcome,
     };
     use nessa_session_view::view::{
         ConversationBudgetExhausted, ConversationBudgetPeriod, ConversationBudgetScope,

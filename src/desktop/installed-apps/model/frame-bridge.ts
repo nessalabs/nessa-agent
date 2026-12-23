@@ -65,6 +65,7 @@ export type BridgeEvent =
     }
   | { readonly type: "callForgotten"; readonly document: number; readonly id: unknown }
   | { readonly type: "sessionOpened" }
+  | { readonly type: "sessionDropped" }
   | { readonly type: "sessionRefused"; readonly ended: boolean }
   | { readonly type: "sessionClosed"; readonly ended: boolean }
   | {
@@ -286,6 +287,15 @@ export function bridgeStep(
           sent: [...state.sent, ...state.waiting],
         },
         state.waiting.map((call) => ({ kind: "send", call }) as const),
+      ]
+    }
+    case "sessionDropped": {
+      if (state.session !== "open") return [state, []]
+      return [
+        { ...state, session: "opening", sent: [] },
+        state.sent
+          .filter((call) => call.document === state.document)
+          .flatMap((call) => refuse(call, "app_session_closed", "unknown")),
       ]
     }
     case "sessionRefused":

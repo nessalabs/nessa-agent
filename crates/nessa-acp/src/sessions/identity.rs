@@ -6,7 +6,7 @@
 //! fingerprint, so two profiles with byte-identical configuration still hold
 //! distinct identities.
 //!
-//! [`ProviderIdentity`]: nessa_agent_engine::agent_execution::providers::ProviderIdentity
+//! [`ProviderIdentity`]: nessa_agent_ports::agent_execution::providers::ProviderIdentity
 
 use super::AcpConfig;
 use nessa_agent_domain::agent_execution::{

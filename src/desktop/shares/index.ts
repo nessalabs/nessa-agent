@@ -8,7 +8,7 @@ export { reachedPorts, type BridgedConnect } from "./adapters/reached-ports"
 export { withReachedGateways } from "./adapters/reached-backing"
 export {
   sharesGateway,
-  type SharesClient,
+  type SharesCalls,
   type SharesGateway,
 } from "./adapters/shares-gateway"
 export { SharesProvider, useSharesGateway } from "./ui/shares-context"
