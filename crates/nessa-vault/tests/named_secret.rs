@@ -1,0 +1,78 @@
+use std::sync::Arc;
+
+use nessa_vault::{
+    application::{
+        Audit, AuditRecord, Caller, Clock, Repository, SecretStore, SecretUnavailable, Vault,
+        VaultSecret,
+    },
+    domain::{EntryName, Failure, Passphrase},
+    infrastructure::{EncryptedFileVault, OsEntropy},
+};
+
+struct Stopped;
+impl Clock for Stopped {
+    fn seconds(&self) -> u64 {
+        0
+    }
+}
+
+struct NoAudit;
+impl Audit for NoAudit {
+    fn record(&self, _: &AuditRecord) -> Result<(), Failure> {
+        Ok(())
+    }
+}
+
+fn phrase() -> Passphrase {
+    Passphrase::new("independent cobalt lantern orchard verification".into()).unwrap()
+}
+
+fn locked_vault(root: &tempfile::TempDir) -> Arc<Vault> {
+    let file = Arc::new(EncryptedFileVault::new(
+        root.path().join("vault"),
+        Arc::new(OsEntropy),
+    ));
+    file.create(&phrase(), None, None, &[]).unwrap();
+    Vault::new(file, Arc::new(NoAudit), Arc::new(Stopped))
+}
+
+fn secret(vault: &Arc<Vault>, name: &str) -> VaultSecret {
+    VaultSecret::new(vault.clone(), EntryName::new(name).unwrap())
+}
+
+#[test]
+fn a_named_secret_reaches_its_own_entry_only_while_the_vault_is_open() {
+    let root = tempfile::tempdir().unwrap();
+    let vault = locked_vault(&root);
+    let voice = secret(&vault, "voice-key");
+    let other = secret(&vault, "other-key");
+
+    assert_eq!(voice.read(), Err(SecretUnavailable::Locked));
+    assert_eq!(voice.write(b"early"), Err(SecretUnavailable::Locked));
+    assert_eq!(voice.delete(), Err(SecretUnavailable::Locked));
+
+    let mut owner = vault.session(
+        "window".into(),
+        Caller {
+            principal: "owner".into(),
+            credential: "device".into(),
+        },
+    );
+    vault.unlock(&owner.lease(), phrase()).unwrap();
+
+    assert_eq!(voice.read(), Ok(None));
+    voice.write(b"kept").unwrap();
+    other.write(b"another").unwrap();
+    assert_eq!(voice.read().unwrap().unwrap().as_slice(), b"kept");
+    voice.delete().unwrap();
+    assert_eq!(voice.read(), Ok(None));
+    assert_eq!(other.read().unwrap().unwrap().as_slice(), b"another");
+
+    let opened = vault.unlocked_generation().unwrap();
+    assert!(voice.write_in(opened, b"this time").is_ok());
+    assert_eq!(voice.write_in(opened + 1, b"later"), Err(Failure::Locked));
+    assert_eq!(voice.read().unwrap().unwrap().as_slice(), b"this time");
+
+    owner.close().unwrap();
+    assert_eq!(other.read(), Err(SecretUnavailable::Locked));
+}
