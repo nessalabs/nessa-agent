@@ -167,9 +167,8 @@ export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
   useEffect(() => {
     if (behindChat) ask()
   }, [behindChat, inChat])
-  const version =
-    shown.version ??
-    (unavailable.has("version") && fallback ? versionOfFile(fallback) : undefined)
+  const without = useMemo(() => fallback && versionOfFile(fallback), [fallback])
+  const version = shown.version ?? (unavailable.has("version") ? without : undefined)
   return {
     shown,
     version,

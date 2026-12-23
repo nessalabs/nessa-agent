@@ -11053,6 +11053,20 @@ export interface DocJoinResult {
   /** How many parts the state has. */
   parts: number
 }
+/** Ask whether the caller may keep a copy of one live doc on their computer, and for writer numbers to type with while there is no connection. */
+export interface DocKeepParams {
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** How many writer numbers the caller wants. None are given to someone who may only read. */
+  numbers: number
+}
+/** The caller may read the doc. Someone who may not is refused with artifact_not_found. */
+export interface DocKeepResult {
+  /** Whether the caller may change the doc. */
+  canWrite: boolean
+  /** Yjs client ids that were never given out before, for this caller only. */
+  writers: number[]
+}
 /** The key that locks what the caller's computers keep of live docs. It is the same every time for one person, and nobody else gets it. It says nothing about which artifacts exist or may be opened. */
 export interface DocPersonKeyResult {
   /** 32 bytes, standard base64 with padding. */
@@ -12311,7 +12325,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 443,
+  maxReadyMethods: 444,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -12943,6 +12957,7 @@ export const ProductMethod = {
   FolderMove: "folder.move",
   FolderDelete: "folder.delete",
   DocJoin: "doc.join",
+  DocKeep: "doc.keep",
   DocPersonKey: "doc.personKey",
   DocPart: "doc.part",
   DocChange: "doc.change",
@@ -13415,6 +13430,7 @@ export const productReadyMethods = [
   "folder.move",
   "folder.delete",
   "doc.join",
+  "doc.keep",
   "doc.personKey",
   "doc.part",
   "doc.change",
@@ -13862,6 +13878,7 @@ export const productMethodGrants = {
   "folder.move": "conversation.write",
   "folder.delete": "conversation.write",
   "doc.join": "conversation.read",
+  "doc.keep": "conversation.read",
   "doc.personKey": "conversation.read",
   "doc.part": "conversation.read",
   "doc.change": "conversation.write",

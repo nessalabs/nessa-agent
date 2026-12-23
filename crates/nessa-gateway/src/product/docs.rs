@@ -7,12 +7,12 @@ use super::{
 use crate::live_docs::{DocDesk, DocOwner, PIECE_BYTES};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_docs::application::Piece;
+use nessa_docs::application::{Piece, MAX_KEPT_NUMBERS};
 use nessa_docs::domain::DocRefusal;
 use nessa_protocol::product::generated::{
     product_method, DocChangeParams, DocChangeResult, DocDoneParams, DocDoneResult, DocErrorCode,
-    DocJoinParams, DocJoinResult, DocLeaveParams, DocPartParams, DocPartResult, DocPersonKeyResult,
-    DocPresenceParams, EmptyResult,
+    DocJoinParams, DocJoinResult, DocKeepParams, DocKeepResult, DocLeaveParams, DocPartParams,
+    DocPartResult, DocPersonKeyResult, DocPresenceParams, EmptyResult,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::{de::DeserializeOwned, Serialize};
@@ -79,6 +79,7 @@ pub(super) async fn dispatch(
     } = frame;
     let answer = match method.as_str() {
         product_method::DOC_JOIN => answered(&id, join(desk, params).await),
+        product_method::DOC_KEEP => answered(&id, keep(desk, params).await),
         product_method::DOC_PERSON_KEY => answered(&id, person_key(desk)),
         product_method::DOC_PART => answered(&id, part(desk, params)),
         product_method::DOC_CHANGE => answered(&id, change(desk, params).await),
@@ -108,6 +109,19 @@ async fn join(desk: &DocDesk, asked: Value) -> Result<DocJoinResult, DocErrorCod
         can_write: joined.can_write,
         head: joined.head,
         parts: joined.parts as u64,
+    })
+}
+
+async fn keep(desk: &DocDesk, asked: Value) -> Result<DocKeepResult, DocErrorCode> {
+    let asked: DocKeepParams = params(asked)?;
+    let numbers = usize::try_from(asked.numbers)
+        .ok()
+        .filter(|numbers| *numbers <= MAX_KEPT_NUMBERS)
+        .ok_or(DocErrorCode::InvalidRequest)?;
+    let kept = desk.keep(&asked.artifact_id, numbers).await.map_err(code)?;
+    Ok(DocKeepResult {
+        can_write: kept.can_write,
+        writers: kept.writers.iter().map(|one| one.get().into()).collect(),
     })
 }
 

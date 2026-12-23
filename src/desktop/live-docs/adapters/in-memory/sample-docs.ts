@@ -74,6 +74,8 @@ export function sampleDocs(
     return made
   }
   return {
+    keepName: async () => {},
+    kept: async () => [],
     session: (key, { notLive }) => ({
       open(listener) {
         const session = roomOf(key)?.session(someone("Me"), canWrite)

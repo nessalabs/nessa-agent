@@ -57,6 +57,7 @@
   "artifact.subscribe": "Follows one artifact by a stream of events after the acknowledgement. One call would drop the stream.",
   "artifact.unsubscribe": "Stops an artifact subscription on this connection. It names a subscription the stream minted.",
   "doc.join": "Part of a live doc joined on one connection by the window. An agent changes a doc with its edit_artifact tool.",
+  "doc.keep": "A window asks whether a document may stay on its computer. An agent reads documents through its own tools.",
   "doc.personKey": "The key a window locks a person's live documents and unsaved typing with on its own disk. An agent saves with its edit_artifact tool.",
   "doc.part": "Part of a live doc joined on one connection by the window. An agent changes a doc with its edit_artifact tool.",
   "doc.change": "Part of a live doc joined on one connection by the window. An agent changes a doc with its edit_artifact tool.",

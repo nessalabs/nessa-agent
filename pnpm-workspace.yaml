@@ -5,7 +5,7 @@ packages:
 # pnpm 11 reads build settings from here rather than package.json.
 allowBuilds:
   "@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/80156a5c79c5b5938e9b111687d03184c7b5b611": true
-  "@nessalabs/nessa-sync-web@https://codeload.github.com/nessalabs/sync-engine/tar.gz/428a8db7f746143e499a9d5b74c5647b6829a196#path:/clients/web": true
+  "@nessalabs/nessa-sync-web@https://codeload.github.com/nessalabs/sync-engine/tar.gz/9ee5d0a3d17e51e53590702b357f12812f6fb619#path:/clients/web": true
   esbuild: true
   workerd: true
 

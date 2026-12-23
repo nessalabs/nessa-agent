@@ -6,7 +6,8 @@ import {
   type DocPerson as WirePerson,
   type DocsApi,
 } from "@nessa/client"
-import type { Aside, Batch, Lock, Outbox } from "@nessalabs/nessa-sync-web"
+import type { Aside, Batch, Lock, Outbox, Place } from "@nessalabs/nessa-sync-web"
+import type { Keeping } from "../../application/kept"
 import type { DocSession, DocSessionListener, Lost } from "../../application/ports"
 import {
   deliveryStep,
@@ -19,10 +20,12 @@ import {
   type SaveFailure,
 } from "../../model/delivery"
 import { notSavedReasons, type DocPerson, type NotSaved } from "../../model/doc"
+import { isAccessOver } from "./access-over"
 import type { DocLink } from "./doc-link"
+import { keptCopy, type KeptCopy } from "./kept-copy"
 
 export interface GatewayDocOptions {
-  readonly artifactId: string
+  readonly place: Place
   readonly link: DocLink
   readonly after: (ms: number, run: () => void) => () => void
   readonly merge: (updates: Uint8Array[]) => Uint8Array | Promise<Uint8Array>
@@ -31,6 +34,7 @@ export interface GatewayDocOptions {
   readonly words: (updates: Uint8Array[]) => string | Promise<string>
   readonly notSaved: (lost: Lost) => Promise<void>
   readonly notLive?: () => void
+  readonly keeping?: Keeping
 }
 
 export const SAVE_BYTES = 1024 * 1024
@@ -88,7 +92,9 @@ function connect(
   listener: DocSessionListener | undefined,
   done?: () => void,
 ) {
-  const { artifactId, link, after, merge } = options
+  const { place, link, after, merge } = options
+  const artifactId = place.stream
+  const keeping = listener === undefined ? undefined : options.keeping
   let state = listener === undefined ? newCourier : newDelivery
   let docs: DocsApi | undefined
   let unfollow: (() => void) | undefined
@@ -98,6 +104,7 @@ function connect(
   let box: Outbox | undefined
   let out: Batch | undefined
   let lock: Lock | undefined
+  let copy: KeptCopy | undefined
   let typist: string | undefined
   let opening: Promise<void> | undefined
   const telling = new Set<string>()
@@ -170,10 +177,12 @@ function connect(
         first.settle()
         return listener.joined(said.joined)
       case "changed":
+        copy?.heard(said.update)
         return listener.changed(said.update)
       case "people":
         return listener.people(said.people)
       case "access":
+        copy?.mayWrite(said.canWrite)
         return listener.access(said.canWrite)
       case "status":
         return listener.status(said.status)
@@ -267,9 +276,16 @@ function connect(
 
   const theirs = async (from: DocsApi) => {
     await openBox()
-    const next = await options.lockOf(await from.personKey())
-    typist ??= next.key
+    const secret = await from.personKey()
+    const next = await options.lockOf(secret)
+    const mayKeep = (await keeping?.keys.keep(place.scope, secret)) ?? false
+    if (typist !== next.key && !state.shown && lock === undefined) {
+      copy?.close()
+      copy = undefined
+      typist = next.key
+    }
     if (typist !== next.key) throw new AnotherPerson()
+    if (mayKeep) await openCopy(next)
     if (ended || lock !== undefined) return
     try {
       await keepOnDisk(next)
@@ -278,6 +294,42 @@ function connect(
       console.error("Unsent typing can't be kept on disk yet", cause)
       keepLater(next, DISK_WAIT_MS)
     }
+  }
+
+  const openCopy = async (next: Lock) => {
+    if (keeping === undefined || copy !== undefined || quiet) return
+    const opened = await keptCopy(keeping, place, next).catch((cause: unknown) => {
+      console.error("This document can't be kept here", cause)
+    })
+    if (opened === undefined) return
+    if (copy !== undefined || quiet || ended) {
+      opened.close()
+      return
+    }
+    copy = opened
+    opened.onStale(() => {
+      if (copy === opened) dispatch({ type: "unsure" })
+    })
+  }
+
+  const showWhatIsKept = async () => {
+    const secret = await keeping?.keys.read(place.scope)
+    if (secret === undefined || quiet) return
+    const next = await options.lockOf(secret)
+    if (typist !== undefined || quiet) return
+    typist = next.key
+    await openCopy(next)
+    if (copy === undefined) return
+    const remembered = await copy.remembered()
+    if (remembered === undefined || quiet || state.shown) return
+    await openBox()
+    await keepOnDisk(next)
+    dispatch({ type: "remembered", remembered })
+  }
+
+  const shutOut = () => {
+    copy?.shutOut()
+    copy = undefined
   }
 
   const keepOnDisk = async (next: Lock) => {
@@ -302,24 +354,34 @@ function connect(
     const from = docs
     if (from === undefined) return
     try {
+      await startedFromDisk
       const key = theirs(from)
       key.catch(ignore)
-      if (listener === undefined) await key
+      if (listener === undefined || (keeping !== undefined && copy === undefined)) {
+        await key
+      }
+      const looked = quiet ? undefined : await copy?.look().catch(notKept)
       if (isGone || state.round !== round) return
-      const joined = await from.join(artifactId, whole || quiet ? undefined : have())
+      const needsAll = whole || quiet || copy !== undefined
+      const joined = await from.join(artifactId, needsAll ? undefined : have())
       if (!quiet) first.given()
       dispatch({ type: "opened", round, liveId: joined.liveId })
       if (state.round !== round) return
       const { writer, canWrite, head } = joined
       const [read] = await Promise.all([from.state(joined), key])
+      if (looked !== undefined && state.round === round) {
+        copy?.letIn(looked, read, { canWrite, startsOver: whole, from })
+      }
       dispatch({
         type: "joined",
         round,
         opened: { writer, canWrite, head, state: read },
       })
+      if (state.round === round && state.phase.at === "together") copy?.joined()
     } catch (cause) {
       const why = joinFailure(cause)
       if (why !== "later" && state.round === round && !quiet) first.refused()
+      if (isAccessOver(cause) && state.round === round) shutOut()
       dispatch({ type: "join_failed", round, why })
     }
   }
@@ -359,7 +421,7 @@ function connect(
     try {
       const seq = await to.change(liveId, update)
       if (out === batch) out = undefined
-      from.answered(batch)
+      from.answered(batch, copy)
       dispatch({ type: "saved", round, count, seq })
     } catch (cause) {
       dispatch({ type: "save_failed", round, count, why: saveFailure(cause) })
@@ -378,11 +440,18 @@ function connect(
     showing = false
   }
 
+  const isAt = (liveId: string) => {
+    const { phase } = state
+    return (phase.at === "reading" || phase.at === "together") && phase.liveId === liveId
+  }
+
   const removed = () => {
     if (!quiet || ended || box?.view().isKept === false) return
     isGone = true
     close()
   }
+
+  const startedFromDisk = showWhatIsKept().catch(notKept)
 
   const stop = link.follow((next) => {
     if (next !== undefined && next !== docs) {
@@ -392,8 +461,11 @@ function connect(
           dispatch({ type: "changed", liveId, seq, data, more }),
         presence: ({ liveId, writer, by, here, at }) =>
           dispatch({ type: "presence", liveId, person: person(writer, by, at), here }),
-        ended: (liveId, reason) =>
-          dispatch({ type: "over", liveId, reason: overReasons[reason] }),
+        ended: (liveId, reason) => {
+          const why = overReasons[reason]
+          if (why !== "again" && isAt(liveId)) shutOut()
+          dispatch({ type: "over", liveId, reason: why })
+        },
         unreadable: () => dispatch({ type: "unsure" }),
       })
     }
@@ -407,13 +479,17 @@ function connect(
     unfollow?.()
     timers.forEach((cancel) => cancel())
     timers.clear()
+    copy?.close()
+    copy = undefined
     if (opening === undefined) done?.()
     void closeBox()
   }
 
   return {
     change: (data: Uint8Array) => {
-      if (!quiet) box?.add(data)
+      if (quiet) return
+      copy?.typed()
+      box?.add(data)
     },
     presence: (at: Uint8Array | null) => {
       if (quiet || state.phase.at !== "together") return
@@ -438,6 +514,10 @@ const LEAVE_WAIT_MS = 1_000
 class AnotherPerson extends Error {}
 
 function ignore() {}
+
+function notKept(cause: unknown): undefined {
+  console.error("What is kept of a document could not be read", cause)
+}
 
 function answered(cause: unknown): boolean {
   return cause instanceof NessaDocError && cause.refusal !== undefined

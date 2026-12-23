@@ -896,7 +896,7 @@ const changesPanes: ReadonlySet<string> = new Set(
 )
 
 export const workspaceReducer: typeof workspaceSlice.reducer = (state, action) => {
-  const next = chatDetails.keepChatDetails(workspaceSlice.reducer(state, action))
+  const next = chatDetails.keepChatDetails(state, workspaceSlice.reducer(state, action))
   if (goesSomewhere.has(action.type)) return navigation.navigated(next)
   if (changesPanes.has(action.type) && next.panes !== state?.panes)
     return navigation.navigated(next)

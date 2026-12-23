@@ -89,6 +89,7 @@ pub struct HostDependencies {
     pub vault: Arc<dyn crate::vault::application::VaultConnection>,
     /// Where a passphrase kept for fingerprint unlock lives, behind its prompt.
     pub biometrics: Arc<crate::vault::application::biometrics::KeptPassphrase>,
+    pub doc_keys: Arc<dyn crate::doc_keys::application::DocKeyStore>,
     /// Opens provider-owned CLI login flows without reading their credentials.
     pub provider_login: Arc<dyn crate::provider_authentication::ProviderLogin>,
     /// The settings file: the panel's geometry, the quit policy, and whether
@@ -438,11 +439,26 @@ impl HostDependencies {
         let biometrics = Arc::new(crate::vault::application::biometrics::KeptPassphrase::new(
             biometrics,
         ));
+        #[cfg(target_os = "macos")]
+        let doc_keys: Arc<dyn crate::doc_keys::application::DocKeyStore> =
+            if crate::vault::application::biometrics::stage_keeps_passphrases(
+                service_configuration.stage(),
+            ) {
+                Arc::new(crate::doc_keys::infrastructure::KeychainDocKeys::new(
+                    service_configuration.credential_namespace().clone(),
+                ))
+            } else {
+                Arc::new(crate::doc_keys::application::NoDocKeys)
+            };
+        #[cfg(not(target_os = "macos"))]
+        let doc_keys: Arc<dyn crate::doc_keys::application::DocKeyStore> =
+            Arc::new(crate::doc_keys::application::NoDocKeys);
         Ok(Self {
             preview_transport: Arc::new(crate::preview_forward::GatewayPreviewTransport),
             browser_commands,
             vault,
             biometrics,
+            doc_keys,
             provider_login: Arc::new(crate::platform::PlatformProviderLogin),
             settings,
             agent_credentials: Arc::new(LocalAgentCredentialStore::new(

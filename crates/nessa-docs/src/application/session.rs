@@ -346,6 +346,13 @@ impl Session {
         Ok(joined)
     }
 
+    pub(super) async fn spare_writer(&mut self, person: &PersonId) -> Result<WriterId, DocRefusal> {
+        self.ready()?;
+        let log = self.ports.log.clone();
+        let given = log.new_writer(&self.doc, self.number(), person).await;
+        given.map_err(|error| self.fail(error))
+    }
+
     fn author_of(&self, id: WriterId) -> Result<Author, DocRefusal> {
         let mut members = self.log.members();
         let member = members.find(|one| one.writer == id);

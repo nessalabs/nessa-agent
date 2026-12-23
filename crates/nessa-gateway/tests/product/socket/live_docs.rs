@@ -1,7 +1,7 @@
 use super::*;
 use crate::live_docs::{DocHub, PersonKeys};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use nessa_docs::application::{AccessAsk, DocMerge, DocPorts, LiveDocs};
+use nessa_docs::application::{AccessAsk, DocMerge, DocPorts, LiveDocs, MAX_KEPT_NUMBERS};
 use nessa_docs::domain::{DocId, PersonId, WriterId};
 use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
@@ -78,6 +78,17 @@ async fn spec_livedoc_014_over_the_socket() {
     let read = |answer: &Value| STANDARD.decode(answer["payload"]["key"].as_str().unwrap());
     assert_eq!(read(&one_key).unwrap().len(), 32);
     assert_eq!(read(&one_key), read(&two_key));
+    let kept = json!({"artifactId": ARTIFACT, "numbers": 2});
+    let kept = answer(&mut one, "doc.keep", kept).await;
+    assert_eq!(kept["payload"]["canWrite"], true);
+    assert_eq!(kept["payload"]["writers"].as_array().unwrap().len(), 2);
+    for (numbers, allowed) in [(MAX_KEPT_NUMBERS, true), (MAX_KEPT_NUMBERS + 1, false)] {
+        let many = json!({"artifactId": ARTIFACT, "numbers": numbers});
+        assert_eq!(answer(&mut one, "doc.keep", many).await["ok"], allowed);
+    }
+    let strange = json!({"artifactId": "00000000000000000000000000000002", "numbers": 2});
+    let strange = answer(&mut one, "doc.keep", strange).await;
+    assert_eq!(strange["error"]["code"], "artifact_not_found");
     let mut windows = Vec::new();
     for peer in [&mut one, &mut two] {
         let joined = answer(peer, "doc.join", json!({"artifactId": ARTIFACT})).await;
@@ -153,4 +164,17 @@ async fn spec_livedoc_014_a_long_change_leaves_room_for_requests() {
     }
     assert!(sent.recv().await.is_some());
     forward.abort();
+}
+
+#[test]
+fn spec_livedoc_022_the_protocol_says_the_same_limit() {
+    let protocol: Value =
+        serde_json::from_str(include_str!("../../../../../protocol/product/v1.json")).unwrap();
+    let kinds = &protocol["$defs"];
+    for limit in [
+        &kinds["DocKeepParams"]["properties"]["numbers"]["maximum"],
+        &kinds["DocKeepResult"]["properties"]["writers"]["maxItems"],
+    ] {
+        assert_eq!(limit, MAX_KEPT_NUMBERS);
+    }
 }

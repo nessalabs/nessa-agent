@@ -14,6 +14,7 @@ mod channel_paths;
 mod composition;
 mod desktop_window;
 mod diagnostics;
+mod doc_keys;
 mod gateway;
 mod gateway_config;
 mod gateway_endpoint;
@@ -145,6 +146,7 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             saving::save_file_abort,
             vault::infrastructure::vault_command,
             vault::infrastructure::vault_biometrics,
+            doc_keys::infrastructure::person_key,
             startup::host_startup,
             #[cfg(target_os = "macos")]
             startup::copy_nessa_to_applications,
@@ -205,6 +207,7 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             saving::save_file_abort,
             vault::infrastructure::vault_command,
             vault::infrastructure::vault_biometrics,
+            doc_keys::infrastructure::person_key,
             startup::host_startup,
             startup::restart_nessa,
             startup::quit_nessa,

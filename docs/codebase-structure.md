@@ -498,8 +498,17 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `src/desktop/live-docs/`. `model/delivery.ts` owns when to save,
   wait or join again. What is not saved yet is in the sync engine's queue on this
   computer's disk (`@nessalabs/nessa-sync-web`), which
-  `adapters/storage/window-outboxes.ts` opens and `adapters/crypto/typing-lock.ts`
+  `adapters/window-storage.ts` opens and `adapters/crypto/typing-lock.ts`
   locks. `adapters/gateway/courier.ts` sends what closed windows left.
+  Opening one without a connection
+  ([contract](../design/features/desktop/live-doc-offline.md)) is
+  `adapters/gateway/kept-copy.ts` over the engine's copies,
+  `adapters/storage/kept-docs.ts` for names and unused writer numbers,
+  `adapters/host/person-keys.ts` for the key in the keychain, and
+  `adapters/gateway/rechecks.ts`, which asks the gateway what may stay.
+  `adapters/gateway/standings.ts` says whether a gateway is still set up here, and
+  `adapters/gateway/forgetting.ts` deletes what is kept of one that is gone.
+  `src/desktop/library/model/library-kept.ts` makes the Library's rows of it.
   `application/ports.ts` is `DocSession`, what a live editor reads.
   `adapters/gateway/` carries it over `client.docs`, and `testing/` has a gateway
   and windows in memory. `model/shown.ts` owns what a
@@ -3058,6 +3067,9 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   `composition/vault_session.rs` owns the bounded anonymous-pipe command bridge.
 - `src-tauri/src/vault`: typed host connection port, retained child adapter and
   trusted-window command. Host composition injects endpoint and credential ports.
+- `src-tauri/src/doc_keys`: the keychain entry with the key for what this
+  computer keeps of live documents, one for each gateway, and the
+  trusted-window command `person_key`.
 - `src/vault`: application dialog controller, gateway/native adapters, and UI.
   `settings.ts` is what Settings draws from it; each window hands `VaultProvider`
   the dialog, so the desktop window can load it when it first opens.

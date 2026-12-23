@@ -88,6 +88,8 @@ Sources:
   Required scenarios: the-log-went-back, the-draw-was-given-out
 - **LIVEDOC-021**: `doc.personKey` gives a person the same key each time, also after the gateway restarts, and gives nobody else that key. A person has another key in another organization.
   Required scenarios: one-key-for-one-person, over-the-socket
+- **LIVEDOC-022**: `doc.keep` answers whether a person may still have a document and may write in it. To a person who may write it also gives writer numbers that were never given out, at most eight at once, without showing them as somebody who is there. Changes under these numbers are taken from that person on any later connection, and from nobody else.
+  Required scenarios: spare-numbers, spare-numbers-read-only, spare-numbers-somebody-else, over-the-socket
 
 ## Cost
 

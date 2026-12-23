@@ -42,6 +42,24 @@ export interface LiveDocHost {
   notLive(): void
 }
 
+export interface DocName {
+  readonly name: string
+  readonly mimeType: string
+  readonly size: number
+  readonly version: number
+  readonly digest: string
+  readonly recordedAt: number
+  readonly openedAt: number
+  readonly publisher: "person" | "agent"
+  readonly conversationId?: string
+}
+
+export interface KeptDoc extends LiveDocKey {
+  readonly about: DocName
+}
+
 export interface LiveDocs {
+  keepName(key: LiveDocKey, about: Omit<DocName, "openedAt">): Promise<void>
+  kept(): Promise<readonly KeptDoc[]>
   session(key: LiveDocKey, host: LiveDocHost): DocSession
 }

@@ -114,13 +114,34 @@ async function shown({
   draft,
   mode = "viewing",
   chat = key.sessionId,
-}: { draft?: DraftState; mode?: ArtifactChoices["mode"]; chat?: string | null } = {}) {
+  isAway = false,
+}: {
+  draft?: DraftState
+  mode?: ArtifactChoices["mode"]
+  chat?: string | null
+  isAway?: boolean
+} = {}) {
   const gateway = {
     listener: undefined as DocSessionListener | undefined,
     host: undefined as LiveDocHost | undefined,
     left: 0,
   }
+  const named: object[] = []
   const liveDocs: LiveDocs = {
+    keepName: async (of, about) => void named.push({ ...of, about }),
+    kept: async () => [
+      {
+        gatewayId: key.gatewayId,
+        artifactId: key.artifactId,
+        about: {
+          ...file,
+          name: "Kept notes.md",
+          recordedAt: 1,
+          openedAt: 2,
+          publisher: "agent",
+        },
+      },
+    ],
     session: (_, host) => ({
       open: (listener) => {
         Object.assign(gateway, { listener, host })
@@ -147,6 +168,8 @@ async function shown({
     now: () => 0,
     digestOf: (id, version) => `${id}-${version}`,
   })
+  if (isAway)
+    vi.spyOn(artifacts, "newest").mockRejectedValue(new Error("This gateway is away"))
   const index = testIndex()
   const remove = () => act(async () => artifacts.unpublish(key))
   const workspace = fakeSource({
@@ -178,12 +201,13 @@ async function shown({
       <ArtifactDocument
         artifact={key}
         chat={chat ?? undefined}
-        file={file}
+        file={isAway ? undefined : file}
         choices={choices}
         onChoices={(next) => setChoices((before) => ({ ...before, ...next }))}
       >
-        {({ actions, body, leading, note }) => (
+        {({ title, actions, body, leading, note }) => (
           <>
+            <span data-title={title} />
             {leading}
             {note}
             {actions}
@@ -229,6 +253,7 @@ async function shown({
     )
   return {
     artifacts,
+    named,
     workspace,
     remove,
     gateway,
@@ -509,3 +534,52 @@ it("[LIVEUI-007|test|the-version-it-was-started-on] sends a comment and its ques
     ]),
   )
 })
+
+it("[DOCAWAY-005|test|listed-while-away] keeps a document's name once it is open together with its gateway", async () => {
+  const { named, joins, tell } = await shown()
+  expect(named).toEqual([])
+  await joins()
+  expect(named).toEqual([
+    {
+      gatewayId: "local",
+      artifactId: "notes",
+      about: {
+        name: "notes.md",
+        mimeType: "text/markdown",
+        size: words.length,
+        version: 1,
+        digest: "notes-1",
+        recordedAt: expect.any(Number),
+        publisher: "agent",
+        conversationId: "local:chat",
+      },
+    },
+  ])
+  await tell((to) => to.status("away"))
+  expect(named).toHaveLength(1)
+})
+
+it("[DOCAWAY-001|test|opened-while-away] opens under its kept name while its gateway is away, and is typed in", async () => {
+  const { named, editor, joins, press, tell } = await shown({ isAway: true })
+  await joins()
+  await tell((to) => to.status("away"))
+  expect(host.querySelector<HTMLElement>("[data-title]")?.dataset.title).toBe(
+    "Kept notes",
+  )
+  expect(host.textContent).toContain("Reconnecting…")
+  await press("edit")
+  expect(editor()).toMatchObject({ editor: "live", readOnly: "false" })
+  expect(named).toEqual([])
+})
+
+it.each([
+  [key.sessionId, 1],
+  ["local:not-listed", 0],
+])(
+  "[DOCAWAY-001|test|opened-while-away] offers to ask the agent only in a chat that is listed (%s)",
+  async (chat, asks) => {
+    const { press } = await shown({ chat })
+    await press("comments")
+    expect(host.querySelectorAll(".artifact-ask-chip")).toHaveLength(asks)
+  },
+)
