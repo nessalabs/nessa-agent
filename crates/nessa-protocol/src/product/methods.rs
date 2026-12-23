@@ -198,6 +198,11 @@ impl ErrorCode for dto::TabErrorCode {
         self.as_str()
     }
 }
+impl ErrorCode for dto::ComputeErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum CredentialIssueAnswer {
@@ -2281,6 +2286,16 @@ impl Method for WorkspaceAnswer {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::WorkspaceAnswerParams;
     type Answer = dto::WorkspaceAnswerResult;
+    type Error = UnlistedCode;
+}
+pub struct WorkspaceRead;
+impl Method for WorkspaceRead {
+    const NAME: &'static str = "workspace.read";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = NoParams;
+    type Answer = dto::WorkspaceReadResult;
     type Error = UnlistedCode;
 }
 pub struct WorkspaceArrange;
@@ -4812,4 +4827,134 @@ impl Method for NessaCloudUsage {
     type Params = NoParams;
     type Answer = dto::CloudUsage;
     type Error = dto::CloudUsageErrorCode;
+}
+pub struct ComputeAccounts;
+impl Method for ComputeAccounts {
+    const NAME: &'static str = "compute.accounts";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::ComputeAccounts;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeConnect;
+impl Method for ComputeConnect {
+    const NAME: &'static str = "compute.connect";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeConnectParams;
+    type Answer = dto::ComputeAccounts;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeDisconnect;
+impl Method for ComputeDisconnect {
+    const NAME: &'static str = "compute.disconnect";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeDisconnectParams;
+    type Answer = dto::ComputeAccounts;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeOffers;
+impl Method for ComputeOffers {
+    const NAME: &'static str = "compute.offers";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeCloudParams;
+    type Answer = dto::ComputeOffers;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeGroups;
+impl Method for ComputeGroups {
+    const NAME: &'static str = "compute.groups";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeCloudParams;
+    type Answer = dto::ComputeGroups;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeGroup;
+impl Method for ComputeGroup {
+    const NAME: &'static str = "compute.group";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeGroupParams;
+    type Answer = dto::ComputeGroup;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeStart;
+impl Method for ComputeStart {
+    const NAME: &'static str = "compute.start";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeStartParams;
+    type Answer = dto::ComputeGroup;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeStop;
+impl Method for ComputeStop {
+    const NAME: &'static str = "compute.stop";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeGroupParams;
+    type Answer = dto::ComputeStopResult;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeAddresses;
+impl Method for ComputeAddresses {
+    const NAME: &'static str = "compute.addresses";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeGroupParams;
+    type Answer = dto::ComputeAddresses;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeRun;
+impl Method for ComputeRun {
+    const NAME: &'static str = "compute.run";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeRunParams;
+    type Answer = dto::ComputeRunResult;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeStartJob;
+impl Method for ComputeStartJob {
+    const NAME: &'static str = "compute.startJob";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeStartJobParams;
+    type Answer = dto::EmptyResult;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeReadJob;
+impl Method for ComputeReadJob {
+    const NAME: &'static str = "compute.readJob";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeReadJobParams;
+    type Answer = dto::ComputeJobRead;
+    type Error = dto::ComputeErrorCode;
+}
+pub struct ComputeStopJob;
+impl Method for ComputeStopJob {
+    const NAME: &'static str = "compute.stopJob";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ComputeJobParams;
+    type Answer = dto::EmptyResult;
+    type Error = dto::ComputeErrorCode;
 }

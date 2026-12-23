@@ -82,13 +82,17 @@ export default story(
     const waits = blocks.nth(1)
 
     await prints.locator("[data-run-button]").click()
-    await waitFor(
-      async () =>
-        (await prints.count()) > 0 ? prints.getAttribute("data-run-state") : null,
-      (state) => state === "exited",
+    const first = await waitFor(
+      async () => ({
+        state:
+          (await prints.count()) > 0 ? await prints.getAttribute("data-run-state") : null,
+        refused: await prints.locator(".workspace-run-failure").allInnerTexts(),
+      }),
+      ({ state, refused }) => state === "exited" || refused.length > 0,
       abort,
       "first Run block to exit",
     )
+    assert.deepEqual(first.refused, [], "the first Run was not refused")
 
     const grid = prints.locator('[data-slot="terminal-grid"]')
     await waitFor(
@@ -192,40 +196,60 @@ export default story(
       .getAttribute("data-run-exit")
     assert.notEqual(stoppedExit, "0", "stopped run does not report exit 0")
 
-    await prints.locator("[data-run-button]").click()
+    const panesBefore = await page.locator(PANE).count()
+    const terminalPane = page.locator(".workspace-terminal-pane")
+    const openBesideAndClose = async (block: Locator, run: string, after: string) => {
+      await block.getByRole("button", { name: "Open Beside" }).click()
+      await waitFor(
+        () => terminalPane.count(),
+        (count) => count > 0,
+        abort,
+        `Open Beside to open a terminal pane for ${run}`,
+      )
+      assert.equal(
+        await page.locator(PANE).count(),
+        panesBefore + 1,
+        `Open Beside adds a pane beside the chat for ${run}`,
+      )
+      assert.equal(
+        await block.locator("[data-run-output]").count(),
+        0,
+        `${run} hides inline output while shown in a pane`,
+      )
+      await terminalPane
+        .first()
+        .getByRole("button", { name: /^(Close|End Terminal)$/ })
+        .click()
+      await waitFor(
+        async () => ({
+          panes: await terminalPane.count(),
+          state: await block.getAttribute("data-run-state"),
+        }),
+        ({ panes, state }) => panes === 0 && state === after,
+        abort,
+        `closing the pane to leave ${run} ${after}`,
+      )
+    }
+
+    await openBesideAndClose(prints, "an ended Run", "idle")
+
+    await waits.locator("[data-run-button]").click()
     await waitFor(
       async () =>
         (await client.terminals.list()).filter(
           (each) => each.kind === "run" && each.conversationId === chatId,
         ).length,
-      (count) => count === runs.length + 2,
+      (count) => count === runs.length + 1,
       abort,
       "Run again to start a new run",
     )
-
-    const panesBefore = await page.locator(PANE).count()
-    await prints.getByRole("button", { name: "Open Beside" }).click()
-    const terminalPane = page.locator(".workspace-terminal-pane")
     await waitFor(
-      () => terminalPane.count(),
-      (count) => count > 0,
+      () => waits.getAttribute("data-run-state"),
+      (state) => state === "running",
       abort,
-      "Open Beside to open a terminal pane",
+      "the window to show the new run",
     )
-    assert.equal(
-      await page.locator(PANE).count(),
-      panesBefore + 1,
-      "Open Beside adds a pane beside the chat",
-    )
-    assert.equal(
-      await prints.locator("[data-run-output]").count(),
-      0,
-      "Run hides inline output while shown in a pane",
-    )
-    await terminalPane
-      .first()
-      .getByRole("button", { name: /^(Close|End Terminal)$/ })
-      .click()
+    await openBesideAndClose(waits, "a running Run", "exited")
 
     for (const each of await client.terminals.list()) {
       if (each.kind === "run" && each.conversationId === chatId) {

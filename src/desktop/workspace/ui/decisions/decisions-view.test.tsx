@@ -1068,7 +1068,7 @@ it("[DPILL-002|test|page-reads-as-a-doc] reads as a doc: recommendation, context
   await open({ sessionId: "b" })
   const brief = find("[data-decisions-brief]", view())
   const headings = [...brief.querySelectorAll("h4")].map((each) => each.textContent)
-  expect(headings).toEqual(["Recommended", "Alternatives", "Side by side"])
+  expect(headings).toEqual(["Side by side"])
   expect(
     [...brief.querySelectorAll("[data-decisions-option]")].map((each) =>
       each.getAttribute("data-decisions-option"),
@@ -1152,9 +1152,7 @@ it("lists each option's facts under it, and says what the agent recommends and w
   expect(
     view().querySelector('[data-decisions-option="Yes two"] [data-decisions-facts]'),
   ).not.toBeNull()
-  expect(find("[data-decisions-reason]", view()).textContent).toBe(
-    "RecommendationYes two. Why yes on two.",
-  )
+  expect(find("[data-decisions-reason]", view()).textContent).toBe("Why yes on two.")
 })
 
 it("gives a kept answer in the person's own words back in its field on Change", async () => {

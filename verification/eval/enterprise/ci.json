@@ -10,12 +10,24 @@
     },
     "merge": {
       "profile": "default",
-      "requires": ["world.local", "records.read", "enterprise.authority"],
+      "requires": [
+        "world.local",
+        "records.read",
+        "enterprise.authority",
+        "world.postgres",
+        "world.sandbox.root"
+      ],
       "shards": 2
     },
     "full": {
       "profile": "default",
-      "requires": ["world.local", "records.read", "enterprise.authority"]
+      "requires": [
+        "world.local",
+        "records.read",
+        "enterprise.authority",
+        "world.postgres",
+        "world.sandbox.root"
+      ]
     },
     "chaos": {
       "profile": "brutal",
@@ -24,7 +36,13 @@
     },
     "nightly": {
       "profile": "brutal",
-      "requires": ["world.local", "records.read", "enterprise.authority"]
+      "requires": [
+        "world.local",
+        "records.read",
+        "enterprise.authority",
+        "world.postgres",
+        "world.sandbox.root"
+      ]
     }
   }
 }

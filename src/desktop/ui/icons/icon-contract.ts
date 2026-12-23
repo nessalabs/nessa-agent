@@ -97,6 +97,7 @@ const desktopRoles = [
   "microphoneOff",
   "speaker",
   "speakerOff",
+  "call",
   "endCall",
   // The home header's picture
   "customize",
@@ -140,6 +141,7 @@ const desktopRoles = [
   "evenOut",
   "picture",
   "nightScene",
+  "daylight",
   "transcriptDetailed",
   "transcriptCompact",
   "position",

@@ -79,6 +79,9 @@ pub fn stored(record: &WindowControlAuditRecord) -> Value {
             "call": call,
         }),
         WindowControlVia::Session => json!({ "kind": "session" }),
+        WindowControlVia::App { acts_for } => {
+            json!({ "kind": "app", "actsFor": acts_for.as_str() })
+        }
     };
     json!({
         "kind": "window_control",
@@ -185,5 +188,27 @@ mod tests {
         assert_eq!(outcome["action"]["kind"], "close_pane");
         assert_eq!(outcome["outcome"]["revision"], 4);
         assert_eq!(outcome["via"]["kind"], "agent_tool");
+    }
+
+    #[tokio::test]
+    async fn spec_appright_014_a_plugins_change_keeps_the_plugin_and_its_person() {
+        let root = tempfile::tempdir().unwrap();
+        let audit = DurableWindowControlAudit::new(root.path().join("audit"), Arc::new(ClockAt(7)))
+            .unwrap();
+        let mut change = record(WindowControlOutcome::Applied { revision: 4 });
+        change.caller.principal_id = PrincipalId::new("app:notes").unwrap();
+        change.via = WindowControlVia::App {
+            acts_for: PrincipalId::new("owner").unwrap(),
+        };
+        audit.record(change).await.unwrap();
+        let file = std::fs::read_dir(root.path().join("audit"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap();
+        let kept: Value =
+            serde_json::from_str(&std::fs::read_to_string(file.path()).unwrap()).unwrap();
+        assert_eq!(kept["initiator"]["principalId"], "app:notes");
+        assert_eq!(kept["via"], json!({ "kind": "app", "actsFor": "owner" }));
     }
 }

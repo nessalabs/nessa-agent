@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import { isForTests } from "./test-features.mjs"
 
 const STILL_EMPTY = 100
 
@@ -36,7 +37,7 @@ export function rebuildCosts(packages, sizes) {
   const usedBy = new Map(packages.map((pkg) => [pkg.name, new Set()]))
   for (const pkg of packages)
     for (const dep of pkg.dependencies ?? [])
-      if (dep.kind !== "dev") usedBy.get(dep.name)?.add(pkg.name)
+      if (!isForTests(pkg, dep)) usedBy.get(dep.name)?.add(pkg.name)
   return new Map(
     packages.map(({ name }) => {
       const reached = new Set([name])

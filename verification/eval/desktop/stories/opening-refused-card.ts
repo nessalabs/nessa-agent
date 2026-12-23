@@ -211,7 +211,7 @@ export default story(
       )
       assert.equal(
         ((await card.locator("p").textContent()) ?? "").trim(),
-        "Retry continues this chat in a new session.",
+        "Retry continues this chat with a new agent.",
       )
       assert.deepEqual(
         (await card.locator("button").allTextContents()).map((each) => each.trim()),

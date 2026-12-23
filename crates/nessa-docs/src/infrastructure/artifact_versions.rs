@@ -5,7 +5,7 @@ use nessa_artifacts::application::{
     Artifact, ArtifactStore, ArtifactStoreError, ArtifactWrite, RecordsError, VersionAsk,
     VersionDraft, WriteRequest, WriteTarget,
 };
-use nessa_artifacts::domain::{CommentId, Refusal, WholeWriter};
+use nessa_artifacts::domain::{CommentAuthor, CommentId, Refusal, WholeWriter};
 use nessa_docs_core::admission::is_live_document;
 use nessa_docs_core::version_ledger::VersionBy;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
@@ -116,7 +116,10 @@ fn unreadable<E: std::fmt::Display>(doc: &DocId) -> impl FnOnce(E) -> VersionRef
 
 fn source(doc: &DocId, author: &Author) -> Result<ArtifactSource, VersionRefusal> {
     let AuthorKind::Agent { lease, turn } = &author.kind else {
-        return Ok(ArtifactSource::Person);
+        return Ok(match CommentAuthor::app_on(&author.surface) {
+            Some(app) => ArtifactSource::App { app },
+            None => ArtifactSource::Person,
+        });
     };
     let turn = turn.as_deref().map(ExecutionId::new).transpose();
     Ok(ArtifactSource::Lease {

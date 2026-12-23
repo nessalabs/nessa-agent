@@ -10,80 +10,14 @@ use super::{
 use crate::domain::{
     AudienceId, CredentialId, Initiator, IssuanceCause, OrganizationId, PrincipalId,
 };
-use nessa_types::app_identity::ExtensionAppId;
-use serde::{Deserialize, Serialize};
+use nessa_types::{app_identity::ExtensionAppId, app_rights::AppRight};
 use std::collections::BTreeSet;
 
-/// Exact operations that owner approval can name for this slice.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum AppCapability {
-    List,
-    Read,
-    Create,
-    Subscribe,
-    Stop,
-    /// Send a message in, or steer, one of the app's own conversations.
-    Send,
-    Issues,
-    AllIssues,
-    Artifacts,
-    Tabs,
-    ReadOthers,
-    AllChats,
-    Github,
-    Records,
-}
-
-impl AppCapability {
-    pub const ALL: [Self; 14] = [
-        Self::List,
-        Self::Read,
-        Self::Create,
-        Self::Subscribe,
-        Self::Stop,
-        Self::Send,
-        Self::Issues,
-        Self::AllIssues,
-        Self::Artifacts,
-        Self::Tabs,
-        Self::ReadOthers,
-        Self::AllChats,
-        Self::Github,
-        Self::Records,
-    ];
-
-    pub fn named(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|each| each.as_str() == name)
-    }
-
-    /// The operation's name, as the owner approved it and policy reads it.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::List => "list",
-            Self::Read => "read",
-            Self::Create => "create",
-            Self::Subscribe => "subscribe",
-            Self::Stop => "stop",
-            Self::Send => "send",
-            Self::Issues => "issues",
-            Self::AllIssues => "allIssues",
-            Self::Artifacts => "artifacts",
-            Self::Tabs => "tabs",
-            Self::ReadOthers => "readOthers",
-            Self::AllChats => "allChats",
-            Self::Github => "github",
-            Self::Records => "records",
-        }
-    }
-}
-
-/// Nonempty, bounded set of typed operations. No dynamic operation names.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AppCapabilities(BTreeSet<AppCapability>);
+pub struct AppRights(BTreeSet<AppRight>);
 
-impl AppCapabilities {
-    pub fn new(first: AppCapability, others: &[AppCapability]) -> Self {
+impl AppRights {
+    pub fn new(first: AppRight, others: &[AppRight]) -> Self {
         Self(
             std::iter::once(first)
                 .chain(others.iter().copied())
@@ -91,19 +25,16 @@ impl AppCapabilities {
         )
     }
 
-    pub(crate) fn restore(operations: &[AppCapability]) -> Result<Self, AccessError> {
-        let [first, rest @ ..] = operations else {
-            return Err(AccessError::Unavailable);
-        };
-        let capabilities = Self::new(*first, rest);
-        if capabilities.iter().eq(operations.iter().copied()) {
-            Ok(capabilities)
-        } else {
-            Err(AccessError::Unavailable)
-        }
+    pub(crate) fn restore(names: &[String]) -> Self {
+        Self(
+            names
+                .iter()
+                .filter_map(|name| AppRight::named(name))
+                .collect(),
+        )
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = AppCapability> + '_ {
+    pub fn iter(&self) -> impl Iterator<Item = AppRight> + '_ {
         self.0.iter().copied()
     }
 }
@@ -113,7 +44,7 @@ pub struct IssueAppCredential {
     pub request_id: String,
     pub credential_id: CredentialId,
     pub app: ExtensionAppId,
-    pub capabilities: AppCapabilities,
+    pub rights: AppRights,
     pub expires_at: u64,
 }
 
@@ -121,7 +52,7 @@ pub struct IssueAppCredential {
 /// This input is for an authority adapter, not for Product request decoding.
 pub struct ApprovedAppIssue {
     pub app: ExtensionAppId,
-    pub capabilities: AppCapabilities,
+    pub rights: AppRights,
     pub organization: OrganizationId,
     pub audience: AudienceId,
     pub subject: PrincipalId,
@@ -130,12 +61,10 @@ pub struct ApprovedAppIssue {
     pub origin: CredentialOrigin,
 }
 
-/// One app namespace and the exact capabilities bound by that approval.
-/// Obtained only by matching an authority-provided approval to its issuance.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AppCredentialBinding {
     app: ExtensionAppId,
-    capabilities: AppCapabilities,
+    rights: AppRights,
     person: PrincipalId,
 }
 
@@ -162,7 +91,7 @@ impl AppCredentialBinding {
         }
         Ok(Self {
             app: approval.app.clone(),
-            capabilities: approval.capabilities.clone(),
+            rights: approval.rights.clone(),
             person: approval.person.clone(),
         })
     }
@@ -175,8 +104,8 @@ impl AppCredentialBinding {
         &self.person
     }
 
-    pub fn capabilities(&self) -> &AppCapabilities {
-        &self.capabilities
+    pub fn rights(&self) -> &AppRights {
+        &self.rights
     }
 }
 
@@ -204,7 +133,7 @@ pub trait AppCredentials: Send + Sync {
 pub struct AppReach {
     pub app: ExtensionAppId,
     pub acts_for: PrincipalId,
-    pub capabilities: AppCapabilities,
+    pub rights: AppRights,
 }
 
 pub trait AppReaches: Send + Sync {
@@ -292,7 +221,7 @@ mod tests {
         };
         let approval = ApprovedAppIssue {
             app: ExtensionAppId::new(app).unwrap(),
-            capabilities: AppCapabilities::new(AppCapability::Read, &[AppCapability::List]),
+            rights: AppRights::new(AppRight::ChatsRead, &[AppRight::ChatsChange]),
             organization,
             audience,
             subject,
@@ -362,16 +291,16 @@ mod tests {
 
     #[test]
     fn current_app_session_refuses_each_change_to_the_admitted_binding() {
-        let snapshot = |receipt: &str, app: &str, operation: AppCapability, revision| {
+        let snapshot = |receipt: &str, app: &str, operation: AppRight, revision| {
             let (mut access, mut approval) = fixture("fixture", Some(receipt), app);
             access.revision = revision;
-            approval.capabilities = AppCapabilities::new(operation, &[]);
+            approval.rights = AppRights::new(operation, &[]);
             // Each pair is internally valid at its own revision. Only the
             // admitted session's original facts distinguish the fresh cases.
             let binding = AppCredentialBinding::lookup(&access, Some(&approval)).unwrap();
             AppCredentialSnapshot { access, binding }
         };
-        let initial = snapshot("approval", "notebook", AppCapability::Read, 2);
+        let initial = snapshot("approval", "notebook", AppRight::ChatsRead, 2);
         let original = Snapshots {
             entry: &initial,
             current: &initial,
@@ -401,20 +330,20 @@ mod tests {
                 .execute(&session),
             )
         };
-        let unchanged = snapshot("approval", "notebook", AppCapability::Read, 3);
+        let unchanged = snapshot("approval", "notebook", AppRight::ChatsRead, 3);
         assert_eq!(reread(&unchanged), Ok(initial.binding.clone()));
         for (field, fresh) in [
             (
                 "origin",
-                snapshot("other-approval", "notebook", AppCapability::Read, 3),
+                snapshot("other-approval", "notebook", AppRight::ChatsRead, 3),
             ),
             (
                 "namespace",
-                snapshot("approval", "calendar", AppCapability::Read, 3),
+                snapshot("approval", "calendar", AppRight::ChatsRead, 3),
             ),
             (
-                "capabilities",
-                snapshot("approval", "notebook", AppCapability::List, 3),
+                "rights",
+                snapshot("approval", "notebook", AppRight::ChatsChange, 3),
             ),
         ] {
             assert_eq!(
@@ -423,7 +352,7 @@ mod tests {
                 "{field}"
             );
         }
-        let stale = snapshot("approval", "calendar", AppCapability::Read, 1);
+        let stale = snapshot("approval", "calendar", AppRight::ChatsRead, 1);
         assert_eq!(reread(&stale), Err(AccessError::StaleRevision));
     }
 
@@ -433,8 +362,8 @@ mod tests {
         let binding = AppCredentialBinding::lookup(&snapshot, Some(&approval)).unwrap();
         assert_eq!(binding.app().as_str(), "notebook");
         assert_eq!(
-            binding.capabilities().iter().collect::<Vec<_>>(),
-            [AppCapability::List, AppCapability::Read]
+            binding.rights().iter().collect::<Vec<_>>(),
+            [AppRight::ChatsRead, AppRight::ChatsChange]
         );
     }
 

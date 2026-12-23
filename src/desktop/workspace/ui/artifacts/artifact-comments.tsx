@@ -442,7 +442,7 @@ function CommentBody({
         >
           {author.kind === "agent" ? <Sparkle /> : name.slice(0, 1)}
         </span>
-        <strong>{name}</strong>
+        <strong title={name}>{name}</strong>
         {at === undefined ? (
           <span className="artifact-comment-sending">Sending…</span>
         ) : (

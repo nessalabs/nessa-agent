@@ -1043,6 +1043,35 @@ impl super::application::AuthorityConnector for FakeConnector {
     }
 }
 
+type StandingRead = (bool, nessa_auth::application::ports::PersonStanding);
+
+struct StandingsDuringRead {
+    inner: InProcessFeed,
+    cache: Arc<ViewCache>,
+    people: Vec<nessa_auth::domain::PrincipalId>,
+    seen: Arc<Mutex<Vec<StandingRead>>>,
+}
+
+#[async_trait]
+impl nessa_enterprise::application::AuthorityFeed for StandingsDuringRead {
+    async fn view(
+        &self,
+        organization: &OrganizationId,
+        after: Option<nessa_enterprise::domain::HeldMark>,
+    ) -> nessa_enterprise::application::FeedAnswer {
+        use nessa_auth::application::ports::PersonStandings;
+
+        let standings = super::application::ViewCachePersonStandings::new(self.cache.clone());
+        let held = self.cache.held().is_some();
+        self.seen.lock().unwrap().extend(
+            self.people
+                .iter()
+                .map(|person| (held, standings.standing(person).0)),
+        );
+        self.inner.view(organization, after).await
+    }
+}
+
 #[tokio::test]
 async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
     use nessa_enterprise::application::{AdminCaller, AdminChange, AdminRelayAnswer};
@@ -1066,9 +1095,28 @@ async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
         Arc::new(RandomIds),
         Arc::new(dest_signer),
     ));
-    let dest_feed: Arc<dyn nessa_enterprise::application::AuthorityFeed> = Arc::new(
-        InProcessFeed::new(dest_calls.clone(), dest_stored.clock.clone()),
-    );
+    let standings_read = Arc::new(Mutex::new(Vec::new()));
+    let own_people: Vec<_> = solo
+        .link
+        .cache()
+        .held()
+        .unwrap()
+        .people()
+        .iter()
+        .map(|person| nessa_auth::domain::PrincipalId::new(person.id().as_str()).unwrap())
+        .collect();
+    assert!(!own_people.is_empty());
+    let dest_feed: Arc<dyn nessa_enterprise::application::AuthorityFeed> =
+        Arc::new(StandingsDuringRead {
+            inner: InProcessFeed::new(dest_calls.clone(), dest_stored.clock.clone()),
+            cache: solo.link.cache().clone(),
+            people: own_people
+                .iter()
+                .cloned()
+                .chain([nessa_auth::domain::PrincipalId::new("never-listed").unwrap()])
+                .collect(),
+            seen: standings_read.clone(),
+        });
     let dest_apply: Arc<dyn AuthorityApply> =
         Arc::new(InProcessApply::new(dest_calls, dest_stored.clock));
     let dest_admin = Arc::new(FakeAdminRelay {
@@ -1117,7 +1165,28 @@ async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
         }
     );
     assert_eq!(join_target.seen.lock().unwrap().len(), 1);
+    use nessa_auth::application::ports::PersonStanding;
+    let mut kept = vec![(false, PersonStanding::Active); own_people.len()];
+    kept.push((false, PersonStanding::Unlisted));
+    assert_eq!(
+        *standings_read.lock().unwrap(),
+        kept,
+        "each person keeps their standing between the join and the new enterprise's first view"
+    );
     let joined_view = linked.link.cache().held().unwrap();
+    for person in own_people {
+        use nessa_auth::application::ports::PersonStandings;
+        let expected = joined_view
+            .person(&PersonId::new(person.as_str()).unwrap())
+            .map_or(PersonStanding::Unlisted, |_| PersonStanding::Active);
+        assert_eq!(
+            super::application::ViewCachePersonStandings::new(linked.link.cache().clone())
+                .standing(&person)
+                .0,
+            expected,
+            "once the first view lands it alone decides who is listed"
+        );
+    }
     assert_eq!(
         joined_view.enterprise(),
         &enterprise("ent-e"),

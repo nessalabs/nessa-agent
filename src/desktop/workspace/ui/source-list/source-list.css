@@ -354,29 +354,30 @@
   stroke-width: 1.75;
 }
 
+[data-slot="sidebar-menu-item-badge"]:has(> .workspace-badge) {
+  justify-self: end;
+}
+
 /* A row's count: the kit's `Badge`, as small as the row's caption, in the window's fills. */
 .workspace-badge {
   display: inline-flex;
-  min-width: 18px;
   height: 16px;
   flex: none;
   align-items: center;
-  justify-content: center;
-  padding: 0 5px;
+  justify-content: flex-end;
+  padding: 0;
   border: 0;
-  border-radius: var(--desktop-radius-pill);
   line-height: inherit;
   letter-spacing: inherit;
-  background: var(--desktop-selected);
+  background: none;
   color: var(--desktop-muted);
   font-size: var(--desktop-text-caption);
-  font-weight: 600;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 
-.workspace-badge[data-tone="needs"] {
-  background: color-mix(in oklab, var(--desktop-needs) 18%, transparent);
-  color: var(--desktop-needs);
+.workspace-smart .workspace-badge[data-tone="needs"] {
+  color: var(--desktop-waiting);
 }
 
 .workspace-smart {

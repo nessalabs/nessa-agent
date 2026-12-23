@@ -2,7 +2,6 @@
 //! local registry, as the gateway composes it.
 use super::*;
 use nessa_auth::adapters::local::BootstrapRequest;
-use nessa_auth::application::app_credential::AppCapability;
 use nessa_auth::application::dto::{
     CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
     OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
@@ -10,6 +9,7 @@ use nessa_auth::application::dto::{
 use nessa_auth::application::ports::CredentialEvidence;
 use nessa_auth::application::session::{AuthenticateAppSession, AuthenticateSession};
 use nessa_auth::domain::AudienceId;
+use nessa_types::app_rights::AppRight;
 
 struct Registry {
     _directory: tempfile::TempDir,
@@ -134,7 +134,7 @@ impl Registry {
                 &self.owner,
                 request.into(),
                 app(id),
-                AppCapabilities::new(AppCapability::List, &[AppCapability::Create]),
+                AppRights::new(AppRight::ChatsRead, &[AppRight::IssuesRead]),
             )
             .await
             .unwrap_or_else(|refusal| panic!("issue refused: {refusal:?}"))
@@ -162,8 +162,8 @@ async fn an_issued_credential_signs_in_as_its_app_with_exactly_its_capabilities(
     let registry = registry().await;
     let issued = registry.issue("r1", "notes").await;
     assert_eq!(
-        issued.capabilities,
-        vec![AppCapability::List, AppCapability::Create]
+        issued.rights,
+        vec![AppRight::ChatsRead, AppRight::IssuesRead]
     );
     assert!(issued.expires_at > SystemClock.unix_seconds() + 300 * 24 * 60 * 60);
     assert_eq!(registry.sign_in(&issued.secret).await.unwrap(), "notes");
@@ -193,7 +193,7 @@ async fn issuing_again_revokes_the_one_before_and_a_replay_is_a_conflict() {
             &registry.owner,
             "r2".into(),
             app("notes"),
-            AppCapabilities::new(AppCapability::List, &[]),
+            AppRights::new(AppRight::ChatsRead, &[]),
         )
         .await;
     assert!(matches!(replay, Err(CredentialRefusal::Conflict)));

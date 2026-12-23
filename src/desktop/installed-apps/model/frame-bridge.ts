@@ -10,6 +10,7 @@ export interface FrameCall {
   readonly params: unknown
   readonly bytes: number
   readonly tab?: TabAsk
+  readonly atLeastMs?: number
 }
 
 export interface BridgeLimits {
@@ -59,6 +60,7 @@ export type BridgeEvent =
       readonly id: unknown
       readonly method: unknown
       readonly params: unknown
+      readonly atLeastMs?: number
     }
   | { readonly type: "sessionOpened" }
   | { readonly type: "sessionRefused"; readonly ended: boolean }
@@ -78,7 +80,12 @@ export type BridgeEvent =
 
 export type BridgeAnswer =
   | { readonly kind: "result"; readonly result: unknown }
-  | { readonly kind: "error"; readonly code: string }
+  | {
+      readonly kind: "error"
+      readonly code: string
+      readonly message?: string
+      readonly details?: unknown
+    }
 
 export type BridgeEffect =
   | { readonly kind: "openSession" }
@@ -137,6 +144,7 @@ function callOf(
     id,
     method: event.method,
     params: event.params,
+    ...(event.atLeastMs === undefined ? {} : { atLeastMs: event.atLeastMs }),
     bytes:
       utf8.encode(JSON.stringify(id)).length +
       utf8.encode(event.method).length +

@@ -60,6 +60,13 @@ Cedar action `workspace.read` on that person's own `Workspace`
 (`owner.workspace_read`) decides whether a person may read their windows at
 all, so a later policy can narrow it without code.
 
+An installed plugin reads the same windows through `workspace.read`, and arranges
+them through `workspace.arrange` and `workspace.closePane`, on its own sign-in.
+`app.workspace_read` and `app.workspace_control` admit it to the windows of the
+person it acts for while its rights say so
+([APPRIGHT-014](../../design/features/gateway/plugin-rights.md)). The audit's
+`via` is then `app`, with `actsFor`.
+
 ```mermaid
 sequenceDiagram
     participant W as Desktop window
@@ -115,14 +122,16 @@ connection holds the window) or for at most 1 s; an answered change is made
 either way, and recorded as made.
 
 Each action is checked before the window is asked: the agent-tool admission
-for a tool, the session's `conversation.write` grant for a method, then the
-Cedar action `workspace.control` on the person's own `Workspace`
-(`owner.workspace_control`), and for an action that names a conversation,
-that the person may read it. Every request is recorded in
+for a tool, the session's `conversation.write` grant for a method, or a
+plugin's `workspace.change.everywhere`, then the Cedar action
+`workspace.control` on the person's `Workspace` (`owner.workspace_control`,
+or `app.workspace_control` for a plugin acting for them), and for an action that names a conversation,
+that the person, or the plugin itself, may read it. Every request is recorded in
 `audit/window-control` before the window is asked, and what came of it after,
 refusals included. A change sent to the window that it neither answered
 in time nor stayed connected to answer is recorded as `unconfirmed`, not
-refused: the window may still have made it. Each record holds the caller, the tool call or session, the action, its
+refused: the window may still have made it. Each record holds the caller, the tool
+call, the session or the plugin and the person it acts for, the action, its
 severity and the policies that allowed it.
 
 ```mermaid
