@@ -624,6 +624,8 @@ impl AppRight {
                 | Self::AgentsChangeEverywhere
                 | Self::ProjectsReadEverywhere
                 | Self::ProjectsChangeEverywhere
+                | Self::ComputeReadEverywhere
+                | Self::ComputeChangeEverywhere
                 | Self::Everything
         )
     }

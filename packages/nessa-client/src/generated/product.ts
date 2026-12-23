@@ -11950,6 +11950,8 @@ export const appRightsStartOff: readonly AppRight[] = [
   "agents.change.everywhere",
   "projects.read.everywhere",
   "projects.change.everywhere",
+  "compute.read.everywhere",
+  "compute.change.everywhere",
   "everything",
 ]
 export const ProductHandshakeMethod = "session.authenticate" as const
