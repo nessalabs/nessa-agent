@@ -63,7 +63,7 @@ export function useCloudSources(): CloudSources {
 }
 
 export type HeldControls<T, C> = HeldView<T, C> &
-  Pick<HeldSource<T, C>, "send" | "retry" | "dismiss" | "reread"> & {
+  Pick<HeldSource<T, C>, "send" | "retry" | "dismiss" | "reread" | "readAfresh"> & {
     readonly held: HeldSource<T, C>
   }
 
@@ -115,9 +115,9 @@ function useOwnHeld<T, C>(key: string, ports: OwnPorts<T, C>): HeldSource<T, C> 
 function useControls<T, C>(held: HeldSource<T, C>): HeldControls<T, C> {
   useEffect(() => held.open(), [held])
   const view = useSyncExternalStore(held.subscribe, held.view)
-  const { send, retry, dismiss, reread } = held
+  const { send, retry, dismiss, reread, readAfresh } = held
   return useMemo(
-    () => ({ ...view, send, retry, dismiss, reread, held }),
-    [view, send, retry, dismiss, reread, held],
+    () => ({ ...view, send, retry, dismiss, reread, readAfresh, held }),
+    [view, send, retry, dismiss, reread, readAfresh, held],
   )
 }

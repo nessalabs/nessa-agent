@@ -77,7 +77,7 @@ stateDiagram-v2
 - **BUILDUI-001** [property]: Publishing from these screens never takes out a change that people already saw, in any order of publishes, reads and merges by two people.
   Required scenarios: two-builders, page-read-first, clash-read-first-is-caught, unmerged-is-caught, old-draft-is-caught, both-changes-go-live, draft-has-live, draft-closed, merge-over-clash, merge-access-seen
 - **BUILDUI-002**: The two-changes box says who published first, then that the agent is merging, that both changes are in, or that merging failed. It publishes only the merged version, and closing the box does not stop the merge.
-  Required scenarios: behind, no-note, merging, merged, merged-through-the-gateway, merge-failed, reopened, merged-again, later-version, invite-a-builder-then-merge-and-publish-in-the-window, invite-a-builder-then-merge-and-publish-in-the-window-webkit
+  Required scenarios: behind, no-note, merging, merged, merged-through-the-gateway, merge-through-the-running-gateway, merge-failed, reopened, merged-again, later-version, invite-a-builder-then-merge-and-publish-in-the-window, invite-a-builder-then-merge-and-publish-in-the-window-webkit
 - **BUILDUI-003**: Builders are the owner and the people with the build role. The owner invites by email and removes; a builder sees the same list without either. The list is whole, and each person has the same row as under People, with the number to compare while they wait for access.
   Required scenarios: owner-list, builder-list, waiting-builder, whole-list, invite, already-invited, remove, who-builds
 - **BUILDUI-004**: While a draft is open, the app shows a strip that names it and publishes it. A draft without the live version in it is not offered for publishing. A builder can start one from a version that is not published, update it and close it. A press that would take out another builder's draft says that it replaces it.
@@ -124,6 +124,19 @@ says that both changes are in. One opened later shows the version as any other
 that is ready. The sample `build-merge-quiet` ends a merge the same way, so the
 window story runs both.
 
+A quick agent can be done before the page is read even once while merging. So
+the box also counts its own press as a merge running until a read says otherwise
+(`watchMerge`). The page and its clash are two reads, and the agent can save, or
+someone can publish, in between. So the first read without a clash only makes
+the box read afresh, which drops every read already begun, and that read
+decides. The decision is kept until someone publishes again (`MergeWatch.gone`).
+
+What a box knows belongs to one merge. A new merge press starts over
+(`MergeWatch.press`): it drops the reads already begun, what is on the screen
+can't end it, and if it is refused, only what it added is taken back. While a
+merge runs, the open box reads the page again every three seconds; the window's
+own reads are 30 seconds apart.
+
 ## Verification
 
 `src/desktop/publish/model/building.test.ts` runs the production decisions
@@ -133,3 +146,8 @@ against the stand-in in Vitest. `verification/eval/desktop/building-together.ts`
 plays them where they are mounted, in Chromium and in WebKit: the Builders tab
 (BUILDUI-003), the two-changes box from the Share box (BUILDUI-002) and the strip
 above the app (BUILDUI-004).
+
+`verification/eval/desktop/stories/merge-through-gateway.ts` does it against a
+running gateway and a pretend cloud, with a slow and with a quick agent: another
+builder publishes, the agent merges both changes, and publishing them puts both
+on the page.

@@ -1,13 +1,15 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
-import { useClock } from "../../../../clock"
+import { useClock, useVisibilityPoll } from "../../../../clock"
 import { ReadFailure } from "../../../teams/ui/read-failure"
 import { ago } from "../../../workspace/model/decisions"
 import {
   isSamePress,
+  looksAfresh,
   stepAfter,
-  type Building,
+  watchMerge,
   type ClashStep,
+  type MergeWatch,
 } from "../../model/building"
 import type { PageClash as Clash } from "../../model/clash"
 import { PersonAvatar } from "../person-row"
@@ -17,6 +19,8 @@ import { isBusy, PressNote } from "./press-note"
 import { useBuilding } from "./use-building"
 import "../share-action.css"
 import "./builders.css"
+
+const mergeLookMs = 3_000
 
 type OpenStep = Exclude<ClashStep, { kind: "settled" }>
 
@@ -38,19 +42,27 @@ export function PageClash({
   onClose: () => void
   onSettled: () => void
 }) {
-  const { dismiss } = sharing
+  const { dismiss, reread, readAfresh, isOutdated } = sharing
   const { read, change, isWaiting: isHeldUp, press, note } = useBuilding(sharing)
   const onClose = () => {
     dismiss()
     onLeave()
   }
-  const [watched, setWatched] = useState<Building | null>(null)
+  const [watch, setWatch] = useState<MergeWatch | null>(null)
   const page = read.kind === "read" ? read.value.page : null
   const clash = read.kind === "read" ? read.value.clash : null
   useEffect(() => {
-    if (page && clash) setWatched({ page, clash })
-  }, [page, clash])
-  const step = page ? stepAfter(watched, { page, clash }) : undefined
+    if (!page) return
+    const next = watchMerge(watch, { page, clash, press: change, isOutdated })
+    if (looksAfresh(watch, next)) readAfresh()
+    setWatch(next)
+  }, [watch, page, clash, change, isOutdated, readAfresh])
+  const step = page ? stepAfter(watch, { page, clash }) : undefined
+  useVisibilityPoll({
+    enabled: step?.kind === "merging",
+    intervalMs: mergeLookMs,
+    onPoll: reread,
+  })
   const isSettled = step?.kind === "settled" && !isBusy(change)
   useEffect(() => {
     if (!isSettled) return
@@ -75,7 +87,9 @@ export function PageClash({
   const next = step.kind === "merged" ? step.publish : "merge" in step ? step.merge : null
   const isAgain =
     change.kind === "unsure" && next !== null && isSamePress(change.change, next)
-  const isMoving = isBusy(change) || step.kind === "merging"
+  const isPublishing = change.kind !== "none" && change.change.kind === "update"
+  const isMoving =
+    step.kind === "merging" || (isBusy(change) && (!isMerged || isPublishing))
   return (
     <ShareFrame
       title={isMerged ? "Both changes are in" : `${step.clash.theirs.by} published first`}

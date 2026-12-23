@@ -6,7 +6,7 @@ import {
 } from "../../../cloud/adapters/in-memory/sample-cloud"
 import { standInWorld, testNow } from "../../../cloud/testing/stand-in-world"
 import { artifactRefKey } from "../../../cloud/model/artifact-ref"
-import { refusalOf } from "../../../cloud/model/refusal"
+import { CloudRefused, refusalOf } from "../../../cloud/model/refusal"
 import { parseQualifiedId } from "../../../workspace/model/gateway-id"
 import { tripArtifacts } from "../../../workspace/sample"
 import { readSharing } from "../../application/sharing"
@@ -247,6 +247,101 @@ describe("what only a gateway can answer", () => {
     expect((await source.clash(pageId))?.merge.kind).toBe("merging")
     gateway.set({ chat: "needs-you" })
     expect((await refusedBy(source.change("press-3", merge)))?.kind).toBe("changed_since")
+  })
+
+  it("[CLOUDUI-013|test|merge-just-asked] a merge is starting from the press on, also when its answer is lost, and a refused press changes nothing about it", async () => {
+    const stopped = { hasLive: true, newest: 6, merging: 4 }
+    const world = gatewayWorld("build-merge", { standing: stopped, chat: "idle" })
+    const { source, gateway, pageId } = world
+    const stepNow = async () => (await source.clash(pageId))?.merge.kind
+    const merge = async (press: string) => {
+      const clash = await source.clash(pageId)
+      const overClash = clash?.change ?? 0
+      return source.change(press, { kind: "merge", pageId, overClash, access: "public" })
+    }
+    expect(await stepNow()).toBe("failed")
+    let lose: (cause: Error) => void = () => {}
+    const send = vi
+      .spyOn(gateway.chats, "send")
+      .mockImplementation(() => new Promise((_, reject) => (lose = reject)))
+    const pressed = refusedBy(merge("press-1"))
+    await vi.waitFor(() => expect(send).toHaveBeenCalled())
+    expect(await stepNow()).toBe("merging")
+    lose(new Error("lost"))
+    expect((await pressed)?.kind).toBe("unanswered")
+    expect(await stepNow()).toBe("merging")
+    gateway.set({
+      standing: { ...stopped, hasLive: false },
+      refuse: { "page.checkOut": PageErrorCode.AlreadyPublished },
+    })
+    expect((await refusedBy(merge("press-2")))?.kind).toBe("changed_since")
+    gateway.set({ standing: stopped })
+    expect(await stepNow()).toBe("merging")
+  })
+
+  it.each([false, true])(
+    "[CLOUDUI-013|test|merge-just-asked] a press refused late leaves alone a merge that another press started meanwhile, that one refused too: %s",
+    async (isRefusedToo) => {
+      const stopped = { hasLive: true, newest: 6, merging: 4 }
+      const { source, gateway, pageId } = gatewayWorld("build-merge", {
+        standing: { ...stopped, hasLive: false },
+        chat: "idle",
+      })
+      const refusals: ((cause: unknown) => void)[] = []
+      const checkOut = vi
+        .spyOn(gateway.client.pages, "checkOut")
+        .mockImplementation(() => new Promise((_, reject) => refusals.push(reject)))
+      const merge = async (press: string) => {
+        const overClash = (await source.clash(pageId))?.change ?? 0
+        return source.change(press, {
+          kind: "merge",
+          pageId,
+          overClash,
+          access: "public",
+        })
+      }
+      const first = refusedBy(merge("press-1"))
+      await vi.waitFor(() => expect(checkOut).toHaveBeenCalledTimes(1))
+      if (!isRefusedToo) gateway.set({ standing: stopped })
+      const second = refusedBy(merge("press-2"))
+      if (isRefusedToo) await vi.waitFor(() => expect(checkOut).toHaveBeenCalledTimes(2))
+      else expect(await second).toBeUndefined()
+      for (const refuse of refusals) refuse(new CloudRefused({ kind: "changed_since" }))
+      expect((await first)?.kind).toBe("changed_since")
+      await second
+      gateway.set({ standing: stopped })
+      expect((await source.clash(pageId))?.merge.kind).toBe(
+        isRefusedToo ? "failed" : "merging",
+      )
+    },
+  )
+
+  it("[CLOUDUI-013|test|merge-stopped] an agent that saves and stops while the page is being read did not fail", async () => {
+    const { source, gateway, pageId } = gatewayWorld("build-merge", {
+      standing: { hasLive: true, newest: 6, merging: 4 },
+      chat: "idle",
+    })
+    expect((await source.clash(pageId))?.merge.kind).toBe("failed")
+    const index = gateway.chats.index
+    vi.spyOn(gateway.chats, "index").mockImplementation(async () => {
+      gateway.set({ standing: { hasLive: true, newest: 7, merging: undefined } })
+      return index()
+    })
+    expect(await source.clash(pageId)).toBeNull()
+  })
+
+  it("[CLOUDUI-013|test|merge-just-asked] a merge that was refused is not starting", async () => {
+    const stopped = { hasLive: true, newest: 6, merging: 4 }
+    const { source, gateway, pageId } = gatewayWorld("build-merge", {
+      standing: { ...stopped, hasLive: false },
+      chat: "idle",
+      refuse: { "page.checkOut": PageErrorCode.AlreadyPublished },
+    })
+    const overClash = (await source.clash(pageId))?.change ?? 0
+    const merge = { kind: "merge", pageId, overClash, access: "public" } as const
+    expect((await refusedBy(source.change("press-1", merge)))?.kind).toBe("changed_since")
+    gateway.set({ standing: stopped })
+    expect((await source.clash(pageId))?.merge.kind).toBe("failed")
   })
 
   it.each(["put away", "deleted"] as const)(

@@ -11,6 +11,7 @@ import { CloudRefused, type CloudRefusal } from "../../../cloud/model/refusal"
 import { standInWorld, testNow } from "../../../cloud/testing/stand-in-world"
 import { CloudProvider, useCloudSources } from "../../../cloud/ui/cloud-sources"
 import type { PublishSource } from "../../application/ports"
+import type { PageClash as Clash } from "../../model/clash"
 import type { PageChange } from "../../model/page-change"
 import type { PublishedPage } from "../../model/page"
 import type { BringFrom, Brought } from "../../model/bring"
@@ -211,6 +212,215 @@ describe("the two-changes box", () => {
     await press("Publish version 5")
     expect((await publish.page(pageId)).liveVersion).toBe(5)
     expect(onSettled).toHaveBeenCalled()
+  })
+
+  it.each(["answered", "lost"] as const)(
+    "[BUILDUI-002|test|merged-through-the-gateway] says that both changes are in when the agent was done before the page was read again, answer %s",
+    async (answer) => {
+      let isDone = false
+      const { publish } = worldOf("build-merge")
+      const { show } = worldOf("build-merge", {
+        change: async () => {
+          isDone = true
+          if (answer === "lost") throw new CloudRefused({ kind: "unanswered" })
+        },
+        page: async (id) => {
+          const page = await publish.page(id)
+          return isDone && page.ready
+            ? { ...page, ready: { ...page.ready, version: 6 } }
+            : page
+        },
+        clash: async (id) => (isDone ? null : publish.clash(id)),
+      })
+      const onSettled = vi.fn()
+      await show(clashBox({ onSettled }))
+      await press("Merge with agent")
+      expect(shown()).toContain("Both changes are in")
+      expect(button("Publish version 6")).toBeDefined()
+      expect(onSettled).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([4, 5])(
+    "[BUILDUI-002|test|merged-through-the-gateway] offers the version with both when the agent saves between reading the page at version %i and its clash",
+    async (halfway) => {
+      let looks = 0
+      let isDone = false
+      const { publish } = worldOf("build-merge")
+      const { show } = worldOf("build-merge", {
+        change: async () => {
+          isDone = true
+        },
+        page: async (id) => {
+          const page = await publish.page(id)
+          if (!isDone || !page.ready) return page
+          looks += 1
+          return { ...page, ready: { ...page.ready, version: looks < 3 ? halfway : 6 } }
+        },
+        clash: async (id) => (isDone ? null : publish.clash(id)),
+      })
+      const onSettled = vi.fn()
+      await show(clashBox({ onSettled }))
+      await press("Merge with agent")
+      expect(looks).toBe(3)
+      expect(button("Publish version 6")).toBeDefined()
+      expect(onSettled).not.toHaveBeenCalled()
+    },
+  )
+
+  const heldReads = async () => {
+    const { publish } = worldOf("build-merge")
+    const live = await publish.page(pageId)
+    const behind = await publish.clash(pageId)
+    if (!live.ready || !behind) throw new Error("Nothing to merge")
+    const merging = {
+      ...behind,
+      change: behind.change + 1,
+      merge: { kind: "merging" },
+    } as const
+    const again = { ...behind, change: behind.change + 2 }
+    const now = { version: live.ready.version, clash: behind as Clash | null }
+    const pages: (() => void)[] = []
+    const clashes: (() => void)[] = []
+    const answers: ((lost?: CloudRefused) => void)[] = []
+    let isHeld = false
+    let look: () => void = () => {}
+    const world = worldOf("build-merge", {
+      change: () =>
+        new Promise((resolve, reject) =>
+          answers.push((lost) => (lost ? reject(lost) : resolve())),
+        ),
+      page: async () => {
+        if (isHeld) await new Promise<void>((resolve) => pages.push(resolve))
+        return { ...live, ready: { version: now.version, at: testNow } }
+      },
+      clash: async () => {
+        const { clash } = now
+        if (isHeld) await new Promise<void>((resolve) => clashes.push(resolve))
+        return clash
+      },
+      follow: (changed) => {
+        look = changed
+        return () => {}
+      },
+    })
+    const run = async (go: () => void) => {
+      await act(async () => go())
+      await settle()
+    }
+    return {
+      show: world.show,
+      merging,
+      again,
+      is: (version: number, clash: Clash | null) =>
+        Object.assign(now, { version, clash }),
+      hold: () => (isHeld = true),
+      free: () =>
+        run(() => {
+          isHeld = false
+          for (const go of [...pages.splice(0), ...clashes.splice(0)]) go()
+        }),
+      look: () => run(() => look()),
+      readPage: () => run(() => pages.shift()?.()),
+      answerRead: () => run(() => clashes.shift()?.()),
+      answerPress: (lost?: CloudRefused) => run(() => answers.shift()?.(lost)),
+    }
+  }
+
+  it("[BUILDUI-002|test|merged-through-the-gateway] doesn't take a read that began before the clash cleared for the one that says what was merged", async () => {
+    const box = await heldReads()
+    const onSettled = vi.fn()
+    await box.show(clashBox({ onSettled }))
+    await press("Merge with agent")
+    box.is(5, box.merging)
+    await box.answerPress()
+    box.hold()
+    await box.look()
+    await box.look()
+    box.is(5, null)
+    await box.readPage()
+    await box.readPage()
+    await box.answerRead()
+    expect(button("Merging…")).toBeDefined()
+    await box.answerRead()
+    expect(button("Merging…")).toBeDefined()
+    expect(onSettled).not.toHaveBeenCalled()
+    box.is(6, null)
+    await box.free()
+    expect(button("Publish version 6")).toBeDefined()
+    expect(onSettled).not.toHaveBeenCalled()
+  })
+
+  it.each(["after", "before"] as const)(
+    "[BUILDUI-002|test|merged-again] a late read about the first merge, answered %s merging again, decides nothing about the second",
+    async (order) => {
+      const box = await heldReads()
+      const onSettled = vi.fn()
+      await box.show(clashBox({ onSettled }))
+      await press("Merge with agent")
+      box.is(5, box.merging)
+      await box.answerPress()
+      box.hold()
+      await box.look()
+      await box.look()
+      box.is(5, box.again)
+      await box.readPage()
+      box.is(5, null)
+      await box.readPage()
+      await box.answerRead()
+      if (order === "before") await box.answerRead()
+      await press("Merge with agent")
+      if (order === "after") await box.answerRead()
+      box.is(7, null)
+      await box.readPage()
+      await box.answerRead()
+      expect(shown()).not.toContain("Both changes are in")
+      box.is(8, null)
+      await box.answerPress()
+      await box.free()
+      expect(button("Publish version 8")).toBeDefined()
+      expect(onSettled).not.toHaveBeenCalled()
+    },
+  )
+
+  it("[BUILDUI-002|test|merged-again] a refused press doesn't undo an earlier one whose answer was lost", async () => {
+    const box = await heldReads()
+    const onSettled = vi.fn()
+    await box.show(clashBox({ onSettled }))
+    box.hold()
+    await press("Merge with agent")
+    await box.answerPress(new CloudRefused({ kind: "unanswered" }))
+    await press("See what’s there now")
+    await press("Merge with agent")
+    await box.answerPress(new CloudRefused({ kind: "changed_since" }))
+    box.is(6, null)
+    await box.free()
+    expect(button("Publish version 6")).toBeDefined()
+    expect(onSettled).not.toHaveBeenCalled()
+  })
+
+  it("[BUILDUI-002|test|merged-through-the-gateway] looks again every few seconds while the agent merges, and only then", async () => {
+    vi.useFakeTimers()
+    try {
+      const { publish, passTime } = worldOf("build-merge")
+      const page = vi.spyOn(publish, "page")
+      const looks = worldOf("build-merge", { ...publish, follow: () => () => {} })
+      await looks.show(clashBox())
+      const looked = async (ms: number) => {
+        page.mockClear()
+        await act(async () => vi.advanceTimersByTimeAsync(ms))
+        return page.mock.calls.length
+      }
+      expect(await looked(10_000)).toBe(0)
+      await press("Merge with agent")
+      expect(await looked(3_100)).toBe(1)
+      passTime()
+      await looked(3_100)
+      expect(shown()).toContain("Both changes are in")
+      expect(await looked(10_000)).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("[BUILDUI-002|test|merged-through-the-gateway] a version saved after the merge failed is not called the merged one", async () => {
