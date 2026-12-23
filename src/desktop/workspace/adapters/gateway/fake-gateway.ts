@@ -34,7 +34,6 @@ import {
   type ConversationView,
   type ConversationViewCursor,
   type ListSubscriptionHandlers,
-  type ArtifactSubscriptionHandlers,
   type Subscription,
   type SubscriptionEnd,
   type TerminalApi,
@@ -125,7 +124,6 @@ type Method =
   | "subscribe"
   | "subscribeList"
   | "followAgents"
-  | "subscribeArtifact"
   | "unsubscribe"
   | "create"
   | "attachmentBegin"
@@ -212,7 +210,6 @@ export const fakeCallMethods = {
   createChannel: "channel.create",
   listAgents: "agents.list",
   followAgents: "agents.follow",
-  subscribeArtifact: "artifact.subscribe",
   profilesFor: "profile.list",
   setProfile: "conversation.setProfile",
 } as const satisfies Record<
@@ -568,11 +565,6 @@ type Live =
       readonly target: "list"
       readonly kind: "list"
       readonly handlers: ListSubscriptionHandlers
-    }
-  | {
-      readonly target: string
-      readonly kind: "artifact"
-      readonly handlers: ArtifactSubscriptionHandlers
     }
 
 export function fakeGateway(
@@ -1316,16 +1308,6 @@ export function fakeGateway(
             openingViews -= 1
           })
         }) as never,
-      artifact: (artifactId, handlers, { signal } = {}) =>
-        gated(
-          `artifact:${artifactId}`,
-          signal,
-          () =>
-            answer("subscribeArtifact", [artifactId], () => ({
-              ...opened({ target: artifactId, kind: "artifact", handlers }),
-              change: 0,
-            })) as Promise<Subscription>,
-        ) as never,
       list: (handlers, { signal, ...options } = {}) =>
         gated(
           `list:${options.archived ?? false}`,

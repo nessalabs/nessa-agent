@@ -4,8 +4,8 @@
 //! The terminal keeps one record (last write wins), with one preference
 //! from the spec: while the record's owner runs, a report from a process
 //! under it (an editor its agent opened, say) does not replace it.
-use super::processes::{descends_from, Processes};
 use super::resume_report::{verify, ReportAction, Verdict};
+use nessa_processes::{descends_from, Processes};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -195,9 +195,9 @@ impl ResumeTracker {
 
 #[cfg(test)]
 mod tests {
-    use super::super::processes::ProcessFacts;
     use super::*;
     use base64::Engine;
+    use nessa_processes::ProcessFacts;
     use sha2::{Digest, Sha256};
     use std::sync::Mutex;
 

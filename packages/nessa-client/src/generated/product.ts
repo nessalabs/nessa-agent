@@ -1634,10 +1634,10 @@ export const ArtifactChangeKind = {
 } as const
 export type ArtifactChangeKind =
   (typeof ArtifactChangeKind)[keyof typeof ArtifactChangeKind]
-/** One change to an artifact the session follows, by itself or in a conversation, with the artifact's change number. Several changes made close together may come as one event of each kind. */
+/** One change to an artifact of a conversation the session follows, with the artifact's change number. Several changes made close together may come as one event of each kind. */
 export interface ArtifactChanged {
-  /** The followed conversation that holds the artifact, as a canonical lowercase hyphenated UUID. Absent when the artifact is followed by itself. */
-  conversationId?: string
+  /** The followed conversation that holds the artifact, as a canonical lowercase hyphenated UUID. */
+  conversationId: string
   /** The artifact. */
   artifactId: ArtifactId
   /** What changed. */
@@ -5640,8 +5640,11 @@ export interface FollowsEnded {
   again: boolean
   refusal?: FollowRefusal
 }
-/** Refusals of an open beside the shared ones. follow_limit_reached: this connection follows as much as it may. */
-export const FollowErrorCode = { FollowLimitReached: "follow_limit_reached" } as const
+/** What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. */
+export const FollowErrorCode = {
+  FollowLimitReached: "follow_limit_reached",
+  ArtifactNotFound: "artifact_not_found",
+} as const
 export type FollowErrorCode = (typeof FollowErrorCode)[keyof typeof FollowErrorCode]
 /** Change a conversation approval preset using the native harness boundary; existing reviews are not answered by this command. */
 export interface ConversationSetApprovalModeParams {
@@ -10984,24 +10987,18 @@ export interface ArtifactLinkParams {
   /** The chat to link or unlink. */
   conversationId: string
 }
-/** Follow one artifact by artifact.changed events on this connection, without following a chat. */
-export interface ArtifactSubscribeParams {
+/** Follow one artifact, without following a chat. Where it stands is told at once and each time it changed. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface ArtifactFollowParams {
+  followId: FollowId
   /** The artifact. */
   artifactId: ArtifactId
 }
-/** The subscription, and where the artifact stands as it starts. */
-export interface ArtifactSubscribeResult {
-  /** The subscription. */
-  subscriptionId: ConversationSubscriptionId
-  /** The artifact. */
-  artifactId: ArtifactId
+/** Where a followed artifact stands. Several changes made close together come as one. */
+export interface ArtifactFollowed {
+  /** Its newest version. */
+  version: ArtifactVersion
   /** The artifact's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown. */
   change: number
-}
-/** Stop following one artifact. */
-export interface ArtifactUnsubscribeParams {
-  /** The subscription. */
-  subscriptionId: ConversationSubscriptionId
 }
 /** One folder. */
 export interface ArtifactFolder {
@@ -12592,7 +12589,6 @@ export const subscriptionLimits = {
   listTargets: 2,
   grantTargets: 1,
   issueTargets: 4,
-  artifactTargets: 8,
   deliveryTimeoutMs: 10000,
 } as const
 export const conversationSubscriptionIdPattern = "^[1-9][0-9]{0,19}$" as const
@@ -12661,7 +12657,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 458,
+  maxReadyMethods: 457,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -13286,8 +13282,7 @@ export const ProductMethod = {
   ArtifactChats: "artifact.chats",
   ArtifactLink: "artifact.link",
   ArtifactUnlink: "artifact.unlink",
-  ArtifactSubscribe: "artifact.subscribe",
-  ArtifactUnsubscribe: "artifact.unsubscribe",
+  ArtifactFollow: "artifact.follow",
   FolderList: "folder.list",
   FolderCreate: "folder.create",
   FolderRename: "folder.rename",
@@ -13858,8 +13853,7 @@ export const productReadyMethods = [
   "artifact.chats",
   "artifact.link",
   "artifact.unlink",
-  "artifact.subscribe",
-  "artifact.unsubscribe",
+  "artifact.follow",
   "folder.list",
   "folder.create",
   "folder.rename",
@@ -14320,8 +14314,7 @@ export const productMethodGrants = {
   "artifact.chats": "conversation.read",
   "artifact.link": "conversation.write",
   "artifact.unlink": "conversation.write",
-  "artifact.subscribe": "conversation.read",
-  "artifact.unsubscribe": "conversation.read",
+  "artifact.follow": "conversation.read",
   "folder.list": "conversation.read",
   "folder.create": "conversation.write",
   "folder.rename": "conversation.write",
