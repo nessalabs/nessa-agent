@@ -182,10 +182,15 @@ must be true of it:
   `blocks_immediate_resume`, `usage_limit` and the owed decisions in
   `resumption.rs` move into it and leave nothing behind. The engine puts its
   answer on every `SendError` and `TurnError`; recovery reads the same answer.
+- `applied()` and `owed()` on an error judge the message's own turns alone. Recovery
+  also leaves out what a later message or a usage limit holds back. Those can end:
+  a later message that is live can be cut before it runs. So a message held back is
+  still `Unknown`, and nothing that happens later can make a `No` message owed.
 - "Nothing happened" needs every step to be saved, the result as well as the
   ending.
-- Only "the words may have been given" carries over from a turn to the one that
-  resumes it. Whether a fault can be retried, and a usage limit, start again.
+- Only two things carry over from a turn to the one that resumes it: that the words
+  may have been given, and whether the original turn itself ran. Whether a fault can
+  be retried, and a usage limit, start again.
 - A fault counts against owing, or not, when it enters the function. The list for
   people is cut later, and no decision reads it.
 - How a message was sent and whether this process is running a turn are inputs.
@@ -194,9 +199,10 @@ must be true of it:
   told is new: today no error says whether anything happened.
 
 It keeps one fixed-size entry for each original message, not one for the session.
-An entry can go when its message is neither live nor owed and is no longer the
-newest message or the newest one that ended for good, since only those two can
-rule out an earlier one. Loading a session reads its history once.
+An entry can go only when nothing that can still happen could make its message
+owed: its own turns ended for good, or a failure cut it and a later message has
+since ended for good and can no longer change. A later message that is only live
+does not free it. Loading a session reads its history once.
 
 The exact table of states and steps is written with the code, in the pull request
 that adds the crate, and not here. Four reviews showed that prose cannot restate
@@ -205,17 +211,23 @@ finds the old and new answers equal:
 
 - **Histories:** every order of up to three original messages, each queued,
   steered or immediate, with up to two resumed turns, up to two faults for each
-  turn in every nesting production can build, each step saved or lost, and each
-  turn live here or not.
+  turn in every nesting production can build, each step saved or lost, every
+  cause of a cut, a stop captured before its ending, and a decline.
+- **After every step:** the answers are compared after each step and not only at the
+  end, while turns become live and stop being live, and with entries let go as above.
+  Today has no `applied()` to compare with, so the test checks EMBED-006 itself: no
+  later step makes a message owed after a `No`.
 - **Why longer ones add nothing:** the test also collects every state it reaches
   and fails if one more message, resume or fault reaches a new one. Messages
   affect each other only by order: an earlier one can be ruled out by a later one
-  that ended for good, and by the newest message. Three cover one of each.
+  that ended for good or by the newest message, and a later one can be held by an
+  earlier usage limit. Three cover a message with one of each.
 - **Kept after the old code goes:** today's answers are saved as a fixture first,
   so a later change to one is deliberate.
 - **Named cases:** a cut saved without its result; a resumed turn after an audit
   fault; a known good result beside a fault; a result saved without its ending; a
-  declined steer that was cut; and a message resumed after the one behind it.
+  declined steer that was cut; a message resumed after the one behind it; and a
+  message held back by a live one that is then cut.
 - An answer of today's that looks wrong is kept, listed as a named case, and
   reported.
 
@@ -369,7 +381,9 @@ A fourth round agreed with that shape and showed, by running today's code, five
 histories where the plan's table of states gave another answer. The plan now says
 what must be true, and the comparison with the running code decides the rest. The
 one point that changes what a caller is told, a result lost after its ending was
-saved, is in the send model.
+saved, is in the send model. A fifth check of those edits found that a message held
+back by a live one is only held for now, so it must stay `Unknown` and keep its
+entry.
 
 ## Verification
 

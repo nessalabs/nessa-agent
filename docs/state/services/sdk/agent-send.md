@@ -19,9 +19,9 @@ model:
   config: tla/services/sdk/AgentSend.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T08:43:31.265Z
+  date: 2026-12-23T08:52:04.354Z
   config: tla/services/sdk/AgentSend.cfg
-  modelDigest: 470313579b9c10540c196ed40052bad52429f6faa6ac1a6edc810942a0e1bf20
+  modelDigest: 3c46fc357476cc4753bdf0c1b1b6109323a85d35b48a3e08a5d7608d17248851
   states: 105
   held:
     - TypeOK
@@ -64,13 +64,15 @@ reads the saved steps of the message and of every turn that resumed it, in order
 
 - No turn of this message may have given the agent the words. This is the one
   thing that carries over from a turn to the one that resumes it.
-- The newest turn is not owed.
+- The newest turn is not owed, judged on this message's own turns. A later message
+  or a usage limit can hold it back for now, and that can end, so neither makes
+  the answer `No`.
 - Every saved step it was decided from is in the store, the result as well as the
   ending. A step that is only in memory makes the answer `Unknown`, because the
-  store still says the turn is live or unfinished, and recovery will find it.
+  store still says the turn is live or unfinished, and recovery may find it.
 
-Recovery reads the same function, so it cannot disagree with what the caller was
-told.
+Recovery reads the same function and then also leaves out what a later message or a
+usage limit holds back. So whatever it resumes was never answered `No`.
 
 A saved id is answered from its history before the agent asks whether it is
 closed, full or not ready.
@@ -113,7 +115,7 @@ stateDiagram-v2
 | a message waits | a close for restart, or a failure worth retrying | it is owed, so the answer is unknown |
 | a message waits | any other cut | it never ran and never will: nothing happened |
 | a turn was cut and resumed | the new turn is cut before it runs | unknown: the first turn had the words |
-| a turn is cut | its ending or its result cannot be saved | unknown: recovery still finds it |
+| a turn is cut | its ending or its result cannot be saved | unknown: recovery may still find it |
 | a turn is owed | the host declines it | nothing happened, if no turn ever had the words |
 | an answer of nothing happened | the words go out under a new id | the agent gets them once in total |
 
@@ -143,7 +145,7 @@ It assumes that a save that never answered has either landed or not by the time
 the same id is sent again. The session makes this true today by settling
 its pending writes before it reads the record. A caller that uses a new id after
 `Unknown` can give the words twice; the SDK cannot prevent that. How a steered
-message meets a stop is in [mid-turn input](mid-turn-input.md). A steer that
-fell back to the queue and was cut before it ran is never resumed today, so it is
+message meets a stop is in [mid-turn input](mid-turn-input.md). A steer aimed
+at a running turn that fell back to the queue and was cut before it ran is never resumed today, so it is
 not owed and nothing happened. The model also lets it be owed, which is one more
 case than the code has.

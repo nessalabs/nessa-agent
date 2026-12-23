@@ -56,7 +56,8 @@ Finish ==
   /\ UNCHANGED <<call, record, effects, had, fresh, down>>
 \* A turn is cut: by a close, or because it, the turn ahead of it or the start
 \* failed. A close for restart and a failure worth retrying leave it owed. The
-\* ending and the result are saved apart. With either lost, recovery finds it owed.
+\* ending and the result are saved apart. With either lost, recovery may find it
+\* owed; the code finds fewer of these than the model does.
 EverySaved(ending, result) == ending /\ result
 Cut(owed, ending, result) ==
   /\ place \in {"Queued", "Running"} /\ ~down /\ down' = TRUE

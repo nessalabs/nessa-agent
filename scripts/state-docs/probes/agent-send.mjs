@@ -38,12 +38,12 @@ export const probes = [
   },
   {
     document,
-    name: "Offer a steered message again after a restart",
+    name: "Forget after a restart that a steered message was offered",
     expectedRules: ["GivenOnce"],
     mutate: (spec) =>
       spec.replace(
-        `/\\ place = "Offering" /\\ place' = "Ended" /\\ had' \\in BOOLEAN`,
-        `/\\ place = "Offering" /\\ place' = "Offering" /\\ had' \\in BOOLEAN`,
+        `place = "Offering" /\\ place' = "Ended" /\\ had' \\in BOOLEAN\n        /\\ effects' = IF had' THEN effects + 1 ELSE effects`,
+        `place = "Offering" /\\ place' = "Owed" /\\ had' = FALSE\n        /\\ effects' \\in {effects, effects + 1}`,
       ),
   },
   {
