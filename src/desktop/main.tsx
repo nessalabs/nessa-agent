@@ -30,7 +30,6 @@ import {
 import type { NessaClient } from "@nessa/client"
 import type { SignInAgent } from "../provider-authentication/model/recovery"
 import * as React from "react"
-import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
 import { CodeBlockProvider } from "@nessa-ui/react/code-block"
 import { TooltipProvider } from "@nessa-ui/react/tooltip"
@@ -68,7 +67,7 @@ import {
   recordWindowFailure,
 } from "../host"
 import { ClipboardProvider, HeldFilesProvider, monotonicWallClock } from "../conversation"
-import { recordWindowFailures } from "../diagnostics/window-failures"
+import { recordedRoot } from "../diagnostics/recorded-root"
 import { ClockProvider } from "../clock"
 import { environmentFromVite } from "../env/vite"
 import {
@@ -87,7 +86,6 @@ import type { SeededWindow } from "./seeded-window"
 import { faviconSiteIcon } from "./workspace/adapters/favicon-site-icon"
 import { SiteIconProvider } from "./workspace/ui/transcript/site-icon"
 import { hostAppGateway, hostGateway } from "./adapters/host-gateway"
-import { reportWithComponents } from "../startup/ui/render-error"
 import { RootBoundary } from "../startup/ui/root-boundary"
 import { WindowZoomProvider, type WindowZoomHost } from "./adapters/window-zoom"
 import { workspaceBackend, type WorkspaceBackend } from "./model/workspace-backend"
@@ -838,11 +836,7 @@ function startWindow(
     )
   }
 
-  recordWindowFailures(window, recordWindowFailure)
-  createRoot(container, {
-    onUncaughtError: reportWithComponents,
-    onCaughtError: reportWithComponents,
-  }).render(
+  recordedRoot(container, recordWindowFailure).render(
     <RootBoundary>
       <DesktopRoot />
     </RootBoundary>,

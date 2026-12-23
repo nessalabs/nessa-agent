@@ -6,18 +6,41 @@ const chromium = (error: Error, ...frames: string[]) => {
   return error
 }
 const frame = "    at parse (tauri://localhost/assets/index-a1.js:12:7)"
+const place = "/assets/index-a1.js:12:7"
 
 describe("[DEVRUN-009|test|no-words] a window's failure", () => {
   it("is told by its name and places, without its words", () => {
     const secret = "Unexpected token 'H', \"Hide at six\nat noon:1:2\" is not JSON"
     const error = chromium(new SyntaxError(secret), frame)
-    expect(wordlessFailure(error)).toEqual({ message: "SyntaxError", details: frame })
+    expect(wordlessFailure(error)).toEqual({ message: "SyntaxError", details: place })
   })
 
   it("is told the same in WebKit, whose stack has no words", () => {
     const error = new TypeError("Hide at six")
-    error.stack = "parse@tauri://localhost/a.js:12:7\n@tauri://localhost/a.js:1:1"
-    expect(wordlessFailure(error)).toEqual({ message: "TypeError", details: error.stack })
+    error.stack = [
+      "parse@tauri://localhost/a.js:12:7",
+      "@tauri://localhost/a.js:3:1",
+      "async load@tauri://localhost/a.js:2:1",
+      "module code@tauri://localhost/a.js:1:1",
+    ].join("\n")
+    expect(wordlessFailure(error)).toEqual({
+      message: "TypeError",
+      details: "/a.js:12:7\n/a.js:3:1\n/a.js:2:1\n/a.js:1:1",
+    })
+  })
+
+  it.each([
+    [
+      "    at o.<computed> [as SECRET] (https://nessa.page/a.js?key=SECRET:1:2)",
+      "/a.js:1:2",
+    ],
+    ["    at SECRET (http://localhost/src/a.tsx?t=SECRET:1:2)", "/src/a.tsx:1:2"],
+    ["    at data:text/javascript,SECRET:1:2", ""],
+    ["    at f (blob:https://nessa.page/SECRET.js:1:2)", ""],
+    ["f@https://nessa.page/p#SECRET.js:1:2", ""],
+    ["f@https://nessa.page/SECRET:1:2", ""],
+  ])("tells only the place in %s", (line, details) => {
+    expect(wordlessFailure(chromium(new Error("x"), line)).details).toBe(details)
   })
 
   it("names what it was caused by and where it was drawn", () => {
@@ -28,8 +51,13 @@ describe("[DEVRUN-009|test|no-words] a window's failure", () => {
     const error = chromium(new Error("at six", { cause }), frame)
     Object.assign(error, { components: "Page < Library" })
     expect(wordlessFailure(error).details).toBe(
-      `${frame}\nDrawn in: Page < Library\nCaused by: RangeError\n    at deep (tauri://localhost/b.js:3:4)`,
+      `${place}\nDrawn in: Page < Library\nCaused by: RangeError\n/b.js:3:4`,
     )
+  })
+
+  it("names the part of the window it was loading", () => {
+    const error = Object.assign(chromium(new Error("x"), frame), { surface: "Library" })
+    expect(wordlessFailure(error).details).toBe(`${place}\nLoading: Library`)
   })
 
   it("ends when a cause leads back to itself", () => {
@@ -71,8 +99,8 @@ describe("[DEVRUN-009|test|each-kind-once] the window's records", () => {
     fail(chromium(new TypeError("two"), frame))
     reject(chromium(new RangeError("three"), frame))
     expect(record.mock.calls).toEqual([
-      [{ message: "TypeError", details: frame }],
-      [{ message: "RangeError", details: frame }],
+      [{ message: "TypeError", details: place }],
+      [{ message: "RangeError", details: place }],
     ])
     stop()
     fail(new Error("later"))
@@ -87,5 +115,16 @@ describe("[DEVRUN-009|test|each-kind-once] the window's records", () => {
     for (let at = 0; at < 60; at++)
       fail(chromium(new Error("x"), `    at f (tauri://localhost/a.js:${at}:1)`))
     expect(record).toHaveBeenCalledTimes(50)
+  })
+
+  it("say on the console when the host did not keep one", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {})
+    const { record, fail } = listening()
+    const refused = new Error("no host")
+    record.mockRejectedValueOnce(refused)
+    fail(chromium(new TypeError("Hide"), frame))
+    await vi.waitFor(() => expect(said).toHaveBeenCalledOnce())
+    expect(said.mock.calls[0]).toEqual([expect.any(String), refused])
+    said.mockRestore()
   })
 })

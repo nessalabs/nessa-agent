@@ -77,6 +77,7 @@ p.publish-problem {
   align-items: center;
   gap: 4px;
   color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
 }
 .publish-error-code > code {
   font-variant-numeric: tabular-nums;

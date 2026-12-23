@@ -82,7 +82,7 @@ const lostThings: Readonly<Record<PageChange["kind"], string>> = {
   let_servers_read: "a changed rule",
   take_down: "taking it down",
   delete: "deleting the page",
-  go_back_to_content: "going back to an earlier copy",
+  go_back_to_content: "the earlier copy",
   invite: "an invite",
   set_role: "a changed role",
   remove_person: "removing someone",

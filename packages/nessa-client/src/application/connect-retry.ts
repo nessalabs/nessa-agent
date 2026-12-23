@@ -4,7 +4,6 @@ import { NessaConnectionClosedError } from "./connection-closed-error.js"
 
 /** Temporary transport failure. Never contains credential evidence. */
 export class RetryableConnectError extends Error {
-  /** The run of the request that got no answer in time. */
   readonly runId: string | undefined
 
   constructor(message: string, runId?: string) {

@@ -7,7 +7,6 @@ export function newRunId(
   return Array.from(random, (byte) => LETTERS[byte % LETTERS.length]).join("")
 }
 
-/** A run's id as a person reads and copies it, `XXXX-XXXX-XXXX`. */
 export function errorCode(runId: string): string {
   return runId.replace(/(.{4})(?=.)/g, "$1-")
 }

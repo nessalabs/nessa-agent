@@ -13,7 +13,7 @@ export function ErrorCode({ refusal }: { refusal: CloudRefusal }) {
   return (
     <small className="publish-error-code">
       Error code <code>{code}</code>
-      <CopyErrorDetails details={code} />
+      <CopyErrorDetails details={code} label="Copy error code" />
     </small>
   )
 }

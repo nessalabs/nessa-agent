@@ -7,10 +7,10 @@ export type RecordWindowFailure = (failure: WindowFailure) => Promise<void>
 
 const MOST_KINDS = 50
 const MOST_CAUSES = 5
-const FRAME = /^\s*(?:at .+|[^\s@]*@.+):\d+:\d+\)?$/
+const PLACE =
+  /(?<!blob:)\b(?:tauri|https?):\/\/[^\s/?#]+(\/[\w@./-]+\.(?:js|mjs|ts|tsx))(?:\?[^\s:]*)?(:\d+:\d+)\)?$/
 const NAME = /^[A-Za-z]{1,60}$/
 
-/** An error's name and its places in the program, without its words: they can hold what the page was showing. */
 export function wordlessFailure(value: unknown): WindowFailure {
   const lines: string[] = []
   const seen = new Set<unknown>()
@@ -18,8 +18,8 @@ export function wordlessFailure(value: unknown): WindowFailure {
   while (error instanceof Error && !seen.has(error) && seen.size < MOST_CAUSES) {
     if (seen.size > 0) lines.push(`Caused by: ${nameOf(error)}`)
     seen.add(error)
-    const frames = framesOf(error).join("\n")
-    if (frames && !lines.includes(frames)) lines.push(frames)
+    const places = placesOf(error).join("\n")
+    if (places && !lines.includes(places)) lines.push(places)
     if ("surface" in error && typeof error.surface === "string")
       lines.push(`Loading: ${error.surface}`)
     if ("components" in error && typeof error.components === "string")
@@ -34,18 +34,16 @@ function nameOf(value: unknown): string {
   return NAME.test(value.name) ? value.name : "Error"
 }
 
-function framesOf(error: Error): string[] {
+function placesOf(error: Error): string[] {
   const stack = typeof error.stack === "string" ? error.stack : ""
   const words = `${error.name}: ${error.message}`
-  const told = stack.startsWith(words)
-    ? stack.slice(words.length)
-    : error.message
-      ? stack.split(error.message).join("")
-      : stack
-  return told.split("\n").filter((line) => FRAME.test(line))
+  const told = stack.startsWith(words) ? stack.slice(words.length) : stack
+  return told.split("\n").flatMap((line) => {
+    const place = PLACE.exec(line)
+    return place ? [`${place[1]}${place[2]}`] : []
+  })
 }
 
-/** Records each kind of failure nothing in the window handled, once. */
 export function recordWindowFailures(
   target: Pick<Window, "addEventListener" | "removeEventListener">,
   record: RecordWindowFailure,
@@ -56,7 +54,9 @@ export function recordWindowFailures(
     const kind = `${failure.message}\n${failure.details}`
     if (told.has(kind) || told.size >= MOST_KINDS) return
     told.add(kind)
-    void record(failure).catch(() => {})
+    void record(failure).catch((cause: unknown) =>
+      console.error("[nessa] the host did not keep the window failure", cause),
+    )
   }
   const onError = ({ error }: ErrorEvent) => {
     if (error !== undefined && error !== null) tell(error)
