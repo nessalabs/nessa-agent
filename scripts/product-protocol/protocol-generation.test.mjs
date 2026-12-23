@@ -97,6 +97,11 @@ test("[APPRIGHT-007|unit|no-own-part] changing may reach everywhere only while r
       ts,
       /"issues\.change\.everywhere": \["issues\.read", "issues\.change\.everywhere"\]/,
     )
+    const rust = readFileSync(join(path, "crates/nessa-types/src/app_rights.rs"), "utf8")
+    assert.match(
+      rust,
+      /Self::IssuesChangeEverywhere => Some\(AppMethodRight \{\s*group: AppRightGroup::Issues,\s*access: AppRightAccess::Change,\s*reach: AppRightReach::Everywhere,/,
+    )
     const methods = readFileSync(
       join(path, "crates/nessa-protocol/src/product/generated.rs"),
       "utf8",
@@ -118,6 +123,11 @@ test("[APPRIGHT-001|unit|unknown-right-refused] an undeclared group, access or r
     [change("issues.change.own"), /not a declared right/],
     [change("records.change.everywhere"), /not a declared right/],
     [change("usage.change"), /not a declared right/],
+    [change("everything"), /declared group/],
+    [
+      (manifest) => (manifest.rightGroups.everything = { read: ["own"] }),
+      /the right to all of them/,
+    ],
     [change(null), /declared group/],
     [
       (manifest) => (manifest.rightGroups.vault = { read: ["own"] }),
