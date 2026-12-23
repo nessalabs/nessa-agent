@@ -1,5 +1,5 @@
 use super::copies::Copies;
-use super::engine::{artifacts_failed, asked_text, storage_failed, Session, SETTINGS};
+use super::engine::{artifacts_failed, asked_text, storage_failed, Session};
 use super::sealing::digest_of;
 use super::{CopiesStatus, StatusProblem};
 use crate::domain::{
@@ -243,10 +243,7 @@ impl Copies {
             return;
         };
         let _departure = self.departure();
-        let (left, _) = tokio::join!(
-            self.publisher.leave(&session, Some(&by)),
-            nessa_timer::clock::timeout(SETTINGS.leaving, self.ports.keys.all_ended()),
-        );
+        let left = self.publisher.leave(&session, Some(&by)).await;
         if let Left::Owed(why) = left {
             tracing::warn!(?why, "cloud copies: the stop stays owed");
         }

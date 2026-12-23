@@ -3178,12 +3178,14 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   approval numbers, held to the contract's test values by `tests/vectors.rs`. Its
   README maps each file to the library it uses.
 - `crates/nessa-cloud-client-core`: after each try of a call, try again, wait or stop,
-  and whether the change may have happened; no I/O. `*_proofs.rs` hold the Kani proofs.
+  and whether the change may have happened; when a socket pings and when silence ends it.
+  No I/O. `*_proofs.rs` hold the Kani proofs.
 - `crates/nessa-cloud-client`: the one client for Nessa Cloud, for a gateway and a phone.
   `domain/` has the token, addresses and what a device signs; `application/client.rs`
   tries, `signed_in.rs` calls for one sign-in and renews its token, `signing_in.rs` and
-  `devices.rs` are the device routes, `ports.rs` names what a caller supplies.
-  `infrastructure/http.rs` sends (feature `http`), `stand_in/` is the service in memory,
+  `devices.rs` are the device routes, `socket.rs` is a socket that ends with its sign-in,
+  `socket_worker.rs` keeps it open, `ports.rs` names what a caller supplies. `infrastructure/http.rs` and `web_socket.rs`
+  send (feature `http`), `stand_in/` is the service in memory,
   which checks every signature and fails on demand (feature `stand-in`). Rules:
   [cloud-client.md](../design/features/gateway/cloud-client.md).
 - `crates/nessa-account-key-core`: what a device decides about the account key, with no
@@ -3194,8 +3196,9 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   `approvals.rs` lets devices in, `upkeep.rs` and `lock_again.rs` finish what a change
   left, `artifact_keys.rs` makes and shares artifact keys, `ports.rs` names what a caller
   supplies. `infrastructure/http.rs` calls the key service; `stand_in.rs` is one in memory
-  that can fail on demand (feature `stand-in`). `application/signed_in.rs` holds who is
-  signed in and `keeper.rs` runs the background work and the app's changes;
+  that can fail on demand (feature `stand-in`). `application/signed_in.rs` is the
+  one owner of "this sign-in still counts": work holds its pass, and signing out waits
+  for it ([how](state/services/gateway/sign-in-door.md)). `keeper.rs` runs the background work and the app's changes;
   `infrastructure/sqlite.rs` keeps the device's encrypted database and `vault_codes.rs`
   its recovery code. Its README says how to use it.
 - `crates/nessa-gateway/src/nessa_cloud/account_key`: device names, and the adapters from
@@ -3208,7 +3211,11 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 - `crates/nessa-gateway-follows`: the one engine that tells a caller what changes, and
   `Followed`, the port a thing implements to be followed. `contract_tests.rs` holds the
   tests every such thing passes. Rules: [following.md](../design/features/gateway/following.md).
-- `packages/nessa-client/src/application/following.ts` is the caller's side of it.
+- `crates/nessa-gateway/src/product/following`: what puts the engine on a socket. `access.rs`
+  asks for permission, `outlet.rs` writes, `connection.rs` answers `*.follow` and
+  `follows.stop`, and each thing followed is one file, such as `agents.rs`.
+- `packages/nessa-client/src/application/following.ts` is the loop a caller reads, and
+  `connection-follows.ts` keeps all of a connection's follows for it.
 
 ## Publishing pages
 

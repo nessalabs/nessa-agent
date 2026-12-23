@@ -9,6 +9,7 @@ use nessa_artifacts::application::{
 use nessa_artifacts::domain::{
     CommentAnchor, CommentAuthorKind, CommentChange, CommentId, CommentText, WholeWriter,
 };
+use nessa_account_key::infrastructure::halfway::{signs_out_at, SignedOut};
 use nessa_account_key::infrastructure::stand_in::SLOWED_SECONDS;
 use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
 use nessa_auth::application::ports::{
@@ -26,6 +27,7 @@ use nessa_sdk::domain::common::value_objects::MediaType;
 use crate::nessa_cloud::copies::infrastructure::{ChatFacts, CopiedComments};
 use crate::product::copied_chats::written;
 
+const MOST_TRIES: usize = 50;
 const CHAT: &str = "00000000-0000-4000-8000-000000000001";
 const ANOTHERS_CHAT: &str = "00000000-0000-4000-8000-000000000002";
 
@@ -303,7 +305,7 @@ async fn spec_copy_025_a_refusal_is_kept_for_the_account_it_was_made_for() {
     first.state.policy = Arc::new(ForgetsTheSignIn(first.signed_in.clone(), policy));
     let one = json!({"requestId": "one", "artifactId": plan.to_string(), "copy": false});
     assert_eq!(first.refuses("copies.setArtifact", one).await, "forbidden");
-    assert!(first.signed_in.sign_in_and_span().is_none());
+    assert!(first.signed_in.present().is_none());
     let events = first.records.events(USER).await.unwrap();
     let refused = events.iter().filter(|one| one.cause == "forbidden");
     assert_eq!(refused.count(), 1);
@@ -355,10 +357,19 @@ async fn spec_copy_025_what_is_read_while_somebody_signs_in_is_not_answered() {
         ("copies.find", json!({"artifactIds": [plan.to_string()]})),
     ] {
         first.asks(method, params.clone()).await;
-        let (code, ()) = tokio::join!(first.refuses(method, params), async {
-            first.signed_in.connection_changed();
-        });
-        assert_eq!(code, "nessa_cloud_not_connected", "{method}");
+        let mut refused = None;
+        for _ in 0..MOST_TRIES {
+            let run = signs_out_at(0, first.answers(method, params.clone()), async {
+                first.signed_in.connection_changed();
+            })
+            .await;
+            if run.signed_out == SignedOut::BeforeTheAnswer {
+                refused = Some(run.answer);
+                break;
+            }
+        }
+        let refused = refused.expect("the sign-in never changed while it was read");
+        assert_eq!(refused["error"]["code"], "nessa_cloud_not_connected", "{method}");
     }
 }
 
@@ -484,7 +495,7 @@ async fn spec_copy_023_after_the_key_was_taken_back_the_copies_are_sent_again() 
 }
 
 async fn locks_again(clouds: &Clouds, on: &Computer, copy: impl Fn() -> Copy) {
-    let keys = on.keeper.keys().await.unwrap();
+    let keys = on.keeper.keys();
     for _ in 0..60 {
         clouds.keys.use_versions(vec![copy().key]);
         match keys.keep_up().await {
@@ -560,7 +571,7 @@ async fn spec_copy_021_a_key_made_later_starts_the_copies_that_wait_for_it() {
     let (clouds, first, _, _) = computers_and_clouds().await;
     first.opens_its_artifacts();
     let plan = first.writes("plan.md", "one").await;
-    let keys = first.keeper.keys().await.unwrap();
+    let keys = first.keeper.keys();
     let running = tokio::spawn(first.copies.clone().run(keys.ready(), keys.keys_replaced()));
     has_a_key(&first).await;
     first.asks("copies.set", json!({"requestId": "on", "on": true})).await;
@@ -678,7 +689,7 @@ async fn spec_copy_014_a_key_change_under_way_ends_on_record_when_copies_turn_of
 #[tokio::test]
 async fn spec_copy_021_an_opened_vault_starts_the_copies_that_wait_for_it() {
     let (clouds, first, _, _) = a_computer_with_copies().await;
-    let keys = first.keeper.keys().await.unwrap();
+    let keys = first.keeper.keys();
     let copies = first.copies.clone().run(keys.ready(), keys.keys_replaced());
     let running = [
         tokio::spawn(AccountKeeper::run(Arc::downgrade(&first.keeper))),
@@ -731,7 +742,7 @@ async fn spec_copy_021_a_change_of_the_key_wakes_copies_that_rest() {
 #[tokio::test]
 async fn spec_copy_024_an_artifact_written_while_copies_rest_is_copied_soon() {
     let (clouds, first, _, _) = a_computer_with_copies().await;
-    let keys = first.keeper.keys().await.unwrap();
+    let keys = first.keeper.keys();
     let running = [
         tokio::spawn(first.copies.clone().run(keys.ready(), keys.keys_replaced())),
         tokio::spawn(first.copies.clone().follows_artifacts(first.artifacts.changes())),
@@ -756,13 +767,18 @@ async fn spec_copy_018_a_sign_out_waits_for_a_key_change_that_had_begun() {
     let copies = first.copies.copies.clone();
     let working = tokio::spawn(async move { copies.work().await });
     pause.reached.notified().await;
-    let (out, ()) = tokio::join!(first.connections.disconnect(cloud_caller()), async {
-        working.await.unwrap();
+    let is_out = std::cell::Cell::new(false);
+    let leaves = async {
+        first.connections.disconnect(cloud_caller()).await.unwrap();
+        is_out.set(true);
+    };
+    tokio::join!(leaves, async {
         tokio::time::sleep(Duration::from_millis(100)).await;
-        assert!(first.signed_in.sign_in().is_some());
+        assert!(!is_out.get());
+        assert!(first.signed_in.is_ending());
         pause.go_on.notify_one();
     });
-    out.unwrap();
+    working.await.unwrap();
     let made: Vec<_> = first
         .records()
         .into_iter()

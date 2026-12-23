@@ -37,6 +37,7 @@
     "artifactTargets": 8,
     "deliveryTimeoutMs": 10000
   },
+  "x-followLimits": { "follows": 64, "readsAtOnce": 4, "askAgainMs": 60000 },
   "x-channelRules": {
     "maxChannels": 1000,
     "maxNameChars": 80,
@@ -13731,7 +13732,7 @@
         },
         "nativeHooks": {
           "$ref": "#/$defs/AgentsNativeHooks",
-          "description": "The stored choice the next process start of Claude and Codex reads, whether or not that agent is in this catalog. This is the catalog's only copy of it: agent rows do not repeat it. OpenCode has no entry and stays suppressed. agents.subscribe reads the catalog again each time this choice changes."
+          "description": "The stored choice the next process start of Claude and Codex reads, whether or not that agent is in this catalog. This is the catalog's only copy of it: agent rows do not repeat it. OpenCode has no entry and stays suppressed. agents.follow reads the catalog again each time this choice changes."
         },
         "launchSources": {
           "type": "array",
@@ -13745,7 +13746,7 @@
           "items": { "$ref": "#/$defs/AgentRuntimeStatus" },
           "maxItems": 64,
           "x-whole": "crates/nessa-types/src/agents/registry.rs#MAX_AGENTS",
-          "description": "Every agent's runtime status as agents.runtimeStatus answers it now. agents.subscribe reads the catalog again each time a status is published, so a window waiting on a Re-check or pin generation gets it here."
+          "description": "Every agent's runtime status as agents.runtimeStatus answers it now. agents.follow reads the catalog again each time a status is published, so a window waiting on a Re-check or pin generation gets it here."
         },
         "catalog": {
           "$ref": "#/$defs/AgentCatalogStatus",
@@ -14144,7 +14145,7 @@
         },
         "snapshotId": {
           "$ref": "#/$defs/CatalogSnapshotId",
-          "description": "The catalog snapshot this enablement was applied in (on a retry, the one the first attempt applied it in). agents.listed reaches every window with it."
+          "description": "The catalog snapshot this enablement was applied in (on a retry, the one the first attempt applied it in). agents.follow tells every window of it."
         },
         "gatewayEpoch": {
           "$ref": "#/$defs/GatewayEpoch",
@@ -14761,18 +14762,83 @@
       },
       "required": ["id", "agent"]
     },
-    "AgentsListed": {
+    "FollowId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The caller's name for one follow, unused on this connection while that follow is open."
+    },
+    "FollowPlace": {
+      "type": "string",
+      "maxLength": 1024,
+      "description": "Where a follower is in what it follows. Opaque: give back the last one taken. One that no longer counts starts afresh."
+    },
+    "AgentsFollowParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "followId": { "$ref": "#/$defs/FollowId" } },
+      "required": ["followId"],
+      "description": "Follow the agent catalog, told whole at once and each time it differs. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended."
+    },
+    "FollowsStopParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "followId": { "$ref": "#/$defs/FollowId" } },
+      "required": ["followId"],
+      "description": "Stop one follow of this connection. One that is not open is stopped already."
+    },
+    "FollowsChanged": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
-        "catalog": {
-          "$ref": "#/$defs/AgentsListResult",
-          "description": "The same catalog agents.list returns, read again now."
+        "followId": { "$ref": "#/$defs/FollowId" },
+        "place": { "$ref": "#/$defs/FollowPlace" },
+        "whole": {
+          "type": "boolean",
+          "const": true,
+          "description": "What was held no longer counts; this begins it anew."
+        },
+        "more": {
+          "type": "boolean",
+          "const": true,
+          "description": "There was more to tell when this was read. Without it, the follower has everything."
+        },
+        "change": {
+          "tsType": "unknown",
+          "description": "What changed, in the shape the follow method names. Absent when only the place is told."
         }
       },
-      "required": ["subscriptionId", "catalog"],
-      "description": "The agent catalog as it is now, read after a paired environment connected, disconnected or was revoked, and sent only when it differs from the last one sent. Replace what was held with it. The subscription ends with conversation.subscriptionEnded, as a conversation subscription does."
+      "required": ["followId"],
+      "description": "One change of what a follow tells."
+    },
+    "FollowRefusal": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "details": { "tsType": "unknown" }
+      },
+      "required": ["code"],
+      "description": "Why a follow ended, spelled as a refused call spells it."
+    },
+    "FollowsEnded": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "followId": { "$ref": "#/$defs/FollowId" },
+        "again": {
+          "type": "boolean",
+          "description": "Whether to follow again after the last place taken. False: the caller may not go on."
+        },
+        "refusal": { "$ref": "#/$defs/FollowRefusal" }
+      },
+      "required": ["followId", "again"],
+      "description": "The last thing a follow says."
+    },
+    "FollowErrorCode": {
+      "type": "string",
+      "enum": ["follow_limit_reached"],
+      "description": "Refusals of an open beside the shared ones. follow_limit_reached: this connection follows as much as it may."
     },
     "ConversationSetApprovalModeParams": {
       "type": "object",
@@ -17456,7 +17522,7 @@
         "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" }
       },
       "required": ["subscriptionId"],
-      "description": "Stop one subscription of this connection: conversation.unsubscribe stops one made by conversation.subscribe or conversation.subscribeList, agents.unsubscribe one made by agents.subscribe, and either answers unknown_subscription for the other's. A frame already being written may arrive before the reply; none arrives after it."
+      "description": "Stop one subscription of this connection: conversation.unsubscribe stops one made by conversation.subscribe or conversation.subscribeList and answers unknown_subscription for another kind's. A frame already being written may arrive before the reply; none arrives after it."
     },
     "ConversationViewed": {
       "type": "object",
@@ -17695,7 +17761,7 @@
         "incarnation_changed",
         "grant_log_floor"
       ],
-      "description": "Refusals of subscribe and unsubscribe beside the conversation error codes a refused first read carries. subscription_capacity: the connection's published limit is full. subscription_duplicate: this connection already follows that target; the agent catalog is one target, so a connection follows it at most once. unknown_subscription: no such live subscription on this connection, or one the other unsubscribe stops. cursor_ahead: after names a position past the stored history. incarnation_changed: after names another grant-log incarnation. grant_log_floor: after is older than the oldest retained grant-log record."
+      "description": "Refusals of subscribe and unsubscribe beside the conversation error codes a refused first read carries. subscription_capacity: the connection's published limit is full. subscription_duplicate: this connection already follows that target. unknown_subscription: no such live subscription on this connection. cursor_ahead: after names a position past the stored history. incarnation_changed: after names another grant-log incarnation. grant_log_floor: after is older than the oldest retained grant-log record."
     },
     "ConversationMessageDelivery": {
       "type": "string",

@@ -105,7 +105,7 @@ test("local and CI aggregate the same named frontend and native checks", () => {
     workflow,
     /run: node scripts\/rust-packages\.mjs tested node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- CRATES\r?\n\s+timeout-minutes: \d+\r?\n/,
   )
-  assert.doesNotMatch(workflow, /rust-packages\.mjs \w+ cargo test\b/)
+  assert.doesNotMatch(workflow, /rust-packages\.mjs tested cargo test\b/)
   // Both Windows partitions compile the same package graph; the remaining
   // partition owns dependency crates' tests, including the vault's regressions.
   assert.match(

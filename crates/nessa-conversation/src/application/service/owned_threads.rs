@@ -195,7 +195,7 @@ impl ConversationService {
         let parent = source.conversation().clone();
         let asking = caller.clone();
         let thread = made.clone();
-        let ((receipt, replay), inherited) = tokio::spawn(async move {
+        let ((receipt, replay), inherited) = nessa_telemetry::spawn(async move {
             let prepared = service
                 .prepare_owned_thread(source, id, caller, preparation, access)
                 .await?;
@@ -1198,7 +1198,7 @@ impl ConversationService {
         mode: SubmissionMode,
     ) -> Result<SubmittedCommand, MutationFailure<ConversationError>> {
         let service = self.clone();
-        tokio::spawn(async move {
+        nessa_telemetry::spawn(async move {
             let _admission = service
                 .agent_thread_admission()
                 .await

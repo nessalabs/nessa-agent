@@ -50,7 +50,7 @@ impl AccountPageKeys {
         room: &str,
     ) -> Result<AccountKeySecret, AccountKeyProblem> {
         let order = self.order(caller, account).await?;
-        let keys = self.keeper()?.keys().await?;
+        let keys = self.keeper()?.keys();
         keys.artifact_key_for(order, &key_for_room(room), KeyUse::Page)
             .await
     }
@@ -63,7 +63,7 @@ impl AccountPageKeys {
         room: &str,
     ) -> Result<AccountKeySecret, AccountKeyProblem> {
         self.order(caller, account).await?;
-        let keys = self.keeper()?.keys().await?;
+        let keys = self.keeper()?.keys();
         keys.open_artifact_key(owner, &key_for_room(room), KeyUse::Page, None)
             .await
     }

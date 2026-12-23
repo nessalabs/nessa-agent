@@ -111,7 +111,7 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
 - **Access that ends is noticed within a minute,** also when nothing changes.
 - **Two followers of one thing are two follows.** Each has its own place, and the
   client no longer needs a hub to share one. A connection has 64, whatever they
-  follow. One more is refused with `too_many_follows`, which is thrown. The desktop
+  follow. One more is refused with `follow_limit_reached`, which is thrown. The desktop
   can reach 23 today, where each kind meets its own limit: 8 chats, which it keeps open
   on purpose, 2 chat lists, the agents, 4 issue feeds and 8 artifacts. 64 leaves clear
   room above that. The desktop goes on closing the oldest of its 8 chats, and follows
@@ -190,7 +190,7 @@ peer's chat stays with the window's focus owner, which already counts who shows 
 
 | Followed thing | Kind | Where it is today |
 |---|---|---|
-| The agents | picture | `target.rs` |
+| The agents | picture | done: `product/following/agents.rs` |
 | One artifact | picture | `artifacts.rs` |
 | Issues of a project, or of all | log, plus source, counts and GitHub work | `issues.rs` |
 | Grants of a paired gateway | log | `grants.rs` |
@@ -318,10 +318,19 @@ retires the page and its model, or cuts them down to what is left.
   Required scenarios: a-quiet-follow-notices-ended-access-within-a-minute, a-long-start-notices-ended-access, slow-reads-hide-no-ended-access, reads-again-when-the-source-asks-for-it, never-looks-without-a-pause, gathers-changes-before-one-read
   Tier: pr
 - **FOLLOW-020**: A connection has 64 follows and four reads at once. An id is used by one open follow, a stop or an ending frees its place, and all of them end with the connection.
-  Required scenarios: a-stop-frees-its-place-and-follows-stay-apart, a-follow-that-ended-frees-its-place, a-closed-connection-opens-nothing, four-reads-at-once
+  Required scenarios: a-stop-frees-its-place-and-follows-stay-apart, a-follow-that-ended-frees-its-place, a-closed-connection-opens-nothing, four-reads-at-once, an-id-and-a-place-have-one-size-everywhere
   Tier: pr
 - **FOLLOW-021**: In every order of changes, ended access and a lost frame around each step of a read, the caller gets no gap, no repeat and nothing from after its access ended, and ends with the newest change or an ending.
   Required scenarios: any-order-of-changes-refusals-and-lost-frames
+  Tier: pr
+- **FOLLOW-022**: Whoever may list the agents can follow them, and no one else. They are told as `agents.list` answers them, and again when that answer changes, also after cut connections and gateway restarts. Each open begins with the whole answer, so a caller hears an unchanged one again only when it had to open again. A gateway that lists no agents says so for good; one that can't list them just now asks to follow again.
+  Required scenarios: the-agents-keep-what-every-source-promises, as-they-are-listed-and-again-only-when-they-change, changed-agents-leave-the-chat-list-alone, whoever-may-list-the-agents-may-follow-them, access-that-is-taken-away-ends-the-follow, read-as-they-are-listed, agents-that-can-not-be-listed-now-are-asked-for-again, a-gateway-without-agents-says-so-for-good, many-followers-read-the-agents-in-turn, agents-across-cuts-and-restarts
+  Tier: pr
+- **FOLLOW-023**: On a real connection, follows share the writer and the event numbers with everything else. An ask is answered without a request slot. A slow client gets the newest instead of each step, one that takes nothing is told to follow again, and one that asks without listening loses its connection.
+  Required scenarios: review-notices-and-follows-share-one-numbering, a-stopped-follow-says-nothing-more, a-slow-client-gets-the-newest, a-client-that-takes-nothing-follows-again, a-follow-ends-with-its-connection, a-bad-ask-and-one-follow-too-many-are-refused, who-asks-and-never-listens-loses-the-connection
+  Tier: pr
+- **FOLLOW-024**: The client's real link passes the tests of the pretend one that the loop is checked with. It goes on from the last place taken, and throws an open that was turned down, a refusal, and what it cannot read, which it also stops at the gateway. A client that nothing is told, such as a plugin's page, refuses to follow at once.
+  Required scenarios: a-client-that-is-told-nothing-refuses, real-and-pretend-link, on-from-the-last-place, turned-down, refused, unreadable, closed-or-too-large, not-sent, sending-throws, strange-events
   Tier: pr
 
 The model's own runs are replayed on the same code in `scripts/state-docs/replays/follow.mjs`.
@@ -333,7 +342,6 @@ The rules below get their numbers with the code that proves them.
 
 | Comes with | Rule | Check |
 |---|---|---|
-| Client | The real connection passes the same tests as the fake: frames in order, also before the answer, one time limit for an open, and a stop that frees its place | Shared tests of `FollowLink` |
 | Gateway | Each real source passes `log_contract` or `whole_contract` | With each source |
 | Gateway | A copy is restored while a follower is connected, the follower takes a change, and the same copy is restored again: a fresh start each time | Server test |
 | Both | Gateway restarts and cut connections while chats run: every follower ends with exactly the stored records, and never more than 16 wait | Evaluation suite, seeded |

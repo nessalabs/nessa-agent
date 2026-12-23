@@ -95,6 +95,7 @@ export type PagesCloud = {
   wentLive(page: string): readonly string[]
   publishAs(name: string, page: string, html: string): string
   shareAppOf(name: string, address: string, html: string): string
+  holdNextPageAnswer(): { readonly arrived: Promise<void>; release(): void }
   loseNextSwitchAnswer(): void
   closeDraftBeforeNextSwitch(): void
   allowCopies(page: string): void
@@ -128,6 +129,7 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
   const runsThatLostAnAnswer: unknown[] = []
   const runsWhileDown: unknown[] = []
   let losesNextSwitch = false
+  let beforePageAnswer = (): Promise<void> | undefined => undefined
   let closesDraftFirst = false
   let isDown = false
   let count = 0
@@ -411,6 +413,7 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     if (page === undefined) {
       const made = structuredClone(create(body))
       answers.set(body.requestId, made)
+      await beforePageAnswer()
       return answer(response, 200, made)
     }
     if (parts[4] === "releases") {
@@ -532,6 +535,16 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     },
     closeDraftBeforeNextSwitch: () => {
       closesDraftFirst = true
+    },
+    holdNextPageAnswer: () => {
+      const arrived = Promise.withResolvers<void>()
+      const released = Promise.withResolvers<void>()
+      beforePageAnswer = () => {
+        beforePageAnswer = () => undefined
+        arrived.resolve()
+        return released.promise
+      }
+      return { arrived: arrived.promise, release: () => released.resolve() }
     },
     loseNextSwitchAnswer: () => {
       losesNextSwitch = true

@@ -12,7 +12,7 @@ async fn asked(
     *authority.snapshot.lock().unwrap() = snapshot_with(role, MembershipStatus::Active, grants);
     let session = authenticate(&state).await;
     let state = match answer {
-        Some(answer) => state.with_nessa_cloud_usage(reader(vec![Ok(ACCOUNT)], answer)),
+        Some(answer) => state.with_nessa_cloud_usage(reader(answer)),
         None => state,
     };
     let mut frame = request("asked", "nessaCloud.usage");

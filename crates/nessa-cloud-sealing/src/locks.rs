@@ -16,7 +16,7 @@ use crate::{
     SealingSecret,
 };
 
-const KEY_LOCK: &[u8] = b"nessa-key-lock/v1";
+pub(crate) const KEY_LOCK: &[u8] = b"nessa-key-lock/v1";
 const SENT_BYTES: usize = 32;
 
 struct Drawn<'a> {
@@ -47,8 +47,9 @@ impl TryRng for Drawn<'_> {
 
 impl TryCryptoRng for Drawn<'_> {}
 
-fn lock(
+pub(crate) fn lock(
     entropy: &dyn Entropy,
+    purpose: &[u8],
     plain: &[u8],
     sealing: &[u8; 32],
     additional: &[u8],
@@ -62,7 +63,7 @@ fn lock(
     let (sent, locked) = single_shot_seal_with_rng::<AesGcm256, HkdfSha256, X25519HkdfSha256>(
         &OpModeS::Base,
         &to,
-        KEY_LOCK,
+        purpose,
         plain,
         additional,
         &mut drawn,
@@ -80,15 +81,16 @@ pub fn can_be_locked_for(
     entropy: &dyn Entropy,
     sealing: &[u8; 32],
 ) -> Result<bool, SealingProblem> {
-    match lock(entropy, &[0; 32], sealing, &[]) {
+    match lock(entropy, KEY_LOCK, &[0; 32], sealing, &[]) {
         Ok(_) => Ok(true),
         Err(SealingProblem::UnusableKey) => Ok(false),
         Err(problem) => Err(problem),
     }
 }
 
-fn unlock(
+pub(crate) fn unlock(
     secret: &SealingSecret,
+    purpose: &[u8],
     additional: &[u8],
     locked: &str,
 ) -> Result<Zeroizing<Vec<u8>>, SealingProblem> {
@@ -104,7 +106,7 @@ fn unlock(
         &OpModeR::Base,
         &mine,
         &sent,
-        KEY_LOCK,
+        purpose,
         sealed,
         additional,
     )
@@ -152,7 +154,13 @@ pub fn lock_account_secret(
     lock_for: AccountSecretLock<'_>,
     sealing: &[u8; 32],
 ) -> Result<String, SealingProblem> {
-    lock(entropy, secret.expose(), sealing, &lock_for.additional())
+    lock(
+        entropy,
+        KEY_LOCK,
+        secret.expose(),
+        sealing,
+        &lock_for.additional(),
+    )
 }
 
 pub fn open_account_secret(
@@ -160,7 +168,7 @@ pub fn open_account_secret(
     lock_for: AccountSecretLock<'_>,
     locked: &str,
 ) -> Result<AccountSecret, SealingProblem> {
-    AccountSecret::read(&unlock(with, &lock_for.additional(), locked)?)
+    AccountSecret::read(&unlock(with, KEY_LOCK, &lock_for.additional(), locked)?)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -185,7 +193,7 @@ pub fn lock_sign_in(
     lock_for: SignInLock<'_>,
     sealing: &[u8; 32],
 ) -> Result<String, SealingProblem> {
-    lock(entropy, answer, sealing, &lock_for.additional())
+    lock(entropy, KEY_LOCK, answer, sealing, &lock_for.additional())
 }
 
 pub fn open_sign_in(
@@ -193,7 +201,7 @@ pub fn open_sign_in(
     lock_for: SignInLock<'_>,
     locked: &str,
 ) -> Result<Zeroizing<Vec<u8>>, SealingProblem> {
-    unlock(with, &lock_for.additional(), locked)
+    unlock(with, KEY_LOCK, &lock_for.additional(), locked)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -223,7 +231,13 @@ pub fn lock_artifact_key(
     lock_for: ArtifactKeyLock<'_>,
     sealing: &[u8; 32],
 ) -> Result<String, SealingProblem> {
-    lock(entropy, secret.expose(), sealing, &lock_for.additional())
+    lock(
+        entropy,
+        KEY_LOCK,
+        secret.expose(),
+        sealing,
+        &lock_for.additional(),
+    )
 }
 
 pub fn open_artifact_key(
@@ -231,5 +245,5 @@ pub fn open_artifact_key(
     lock_for: ArtifactKeyLock<'_>,
     locked: &str,
 ) -> Result<ArtifactSecret, SealingProblem> {
-    ArtifactSecret::read(&unlock(with, &lock_for.additional(), locked)?)
+    ArtifactSecret::read(&unlock(with, KEY_LOCK, &lock_for.additional(), locked)?)
 }

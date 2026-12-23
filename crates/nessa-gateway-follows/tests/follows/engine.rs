@@ -17,7 +17,13 @@ fn name() -> Arc<GatewayName> {
 }
 
 fn limits() -> Limits {
-    Limits::new(Duration::from_secs(10), Duration::from_secs(5))
+    Limits {
+        follows: 64,
+        reads_at_once: 4,
+        read: Duration::from_secs(10),
+        write: Duration::from_secs(5),
+        ask_again: Duration::from_secs(60),
+    }
 }
 
 fn follows(writer: &FakeWriter) -> Follows<FakeWriter> {

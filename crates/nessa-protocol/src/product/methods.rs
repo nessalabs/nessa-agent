@@ -368,6 +368,26 @@ impl ErrorCode for GroupRemoveMemberError {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentsFollowError {
+    FollowLimitReached,
+}
+impl ErrorCode for AgentsFollowError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FollowsStopError {}
+impl ErrorCode for FollowsStopError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
 pub struct SessionAuthenticate;
 impl Method for SessionAuthenticate {
     const NAME: &'static str = "session.authenticate";
@@ -1358,25 +1378,25 @@ impl Method for AgentsSetNativeHooks {
     type Answer = dto::AgentsSetNativeHooksResult;
     type Error = UnlistedCode;
 }
-pub struct AgentsSubscribe;
-impl Method for AgentsSubscribe {
-    const NAME: &'static str = "agents.subscribe";
+pub struct AgentsFollow;
+impl Method for AgentsFollow {
+    const NAME: &'static str = "agents.follow";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("server.read");
-    type Params = NoParams;
-    type Answer = dto::ConversationSubscribeResult;
-    type Error = UnlistedCode;
+    type Params = dto::AgentsFollowParams;
+    type Answer = dto::EmptyResult;
+    type Error = AgentsFollowError;
 }
-pub struct AgentsUnsubscribe;
-impl Method for AgentsUnsubscribe {
-    const NAME: &'static str = "agents.unsubscribe";
+pub struct FollowsStop;
+impl Method for FollowsStop {
+    const NAME: &'static str = "follows.stop";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("server.read");
-    type Params = dto::ConversationUnsubscribeParams;
-    type Answer = dto::ConversationSubscribeResult;
-    type Error = UnlistedCode;
+    const GRANT: Option<&'static str> = None;
+    type Params = dto::FollowsStopParams;
+    type Answer = dto::EmptyResult;
+    type Error = FollowsStopError;
 }
 pub struct AgentsRuntimeStatus;
 impl Method for AgentsRuntimeStatus {

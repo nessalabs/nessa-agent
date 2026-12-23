@@ -4,6 +4,7 @@ import type { PageHostContext, PageTheme } from "../protocol/page-messages.js"
 import { PageLink } from "../application/page-link.js"
 import type { PagePort } from "../ports/page-port.js"
 import { PageSession } from "../application/page-session.js"
+import { noFollows } from "../application/no-follows.js"
 import { pieceUpload } from "../application/piece-upload.js"
 import { systemClock } from "../transport/system-clock.js"
 
@@ -33,6 +34,7 @@ export function openNessaPage({ port, theme, wear, random }: PageHost): NessaPag
     upload: pieceUpload(session),
     resources: { get: noNetwork },
     httpTimer: systemClock.after,
+    follower: noFollows,
   })
   return createNessaPage(link, client, theme, wear)
 }
