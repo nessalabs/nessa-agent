@@ -146,10 +146,7 @@ export async function runBlockButtonsStay(
   const output = block.locator("[data-run-output]")
   const grid = output.locator('[data-slot="terminal-grid"]')
 
-  const runUnderPointer = async (
-    on: Locator,
-    end: (terminalId: string) => Promise<unknown>,
-  ) => {
+  const startRun = async (): Promise<string> => {
     await block.locator("[data-run-button]").click()
     await waitFor(
       () => block.getAttribute("data-run-state"),
@@ -163,22 +160,34 @@ export async function runBlockButtonsStay(
       abort,
       "the run to print",
     )
-    const place = await settledCentre(beside, abort)
-    const pointer = await centre(on)
-    await page.mouse.move(pointer.x, pointer.y)
     const terminal = (await client.terminals.list()).find(
       (each) =>
         each.kind === "run" && each.conversationId === chatId && each.state === "running",
     )
     assert.ok(terminal, "the gateway lists the running run")
-    const places = await followEveryFrame(beside)
-    await end(terminal.terminalId)
-    await waitFor(
+    return terminal.terminalId
+  }
+  const runEnds = () =>
+    waitFor(
       () => block.getAttribute("data-run-state"),
       (state) => state === "exited",
       abort,
       "the run to end",
     )
+  const interrupt = (terminalId: string) =>
+    client.terminals.input(terminalId, new Uint8Array([3]))
+
+  const runUnderPointer = async (
+    on: Locator,
+    end: (terminalId: string) => Promise<unknown>,
+  ) => {
+    const terminalId = await startRun()
+    const place = await settledCentre(beside, abort)
+    const pointer = await centre(on)
+    await page.mouse.move(pointer.x, pointer.y)
+    const places = await followEveryFrame(beside)
+    await end(terminalId)
+    await runEnds()
     const moved = (await places()).map((after) =>
       Math.max(Math.abs(after.x - place.x), Math.abs(after.y - place.y)),
     )
@@ -186,7 +195,7 @@ export async function runBlockButtonsStay(
       Math.max(...moved) <= PLACE_TOLERANCE,
       `Open Beside stays under the pointer as the run ends, moved ${Math.max(...moved)}px`,
     )
-    return { terminalId: terminal.terminalId, place }
+    return { terminalId, place }
   }
 
   const clickPointer = async () => {
@@ -216,9 +225,18 @@ export async function runBlockButtonsStay(
     "the chat is at its end, where the box shrinking moves Open Beside",
   )
 
-  const second = await runUnderPointer(beside, (terminalId) =>
-    client.terminals.input(terminalId, new Uint8Array([3])),
+  const leftRunning = await startRun()
+  await page.getByRole("textbox", { name: "Message" }).first().hover()
+  await interrupt(leftRunning)
+  await runEnds()
+  await waitFor(
+    async () => ({ box: await output.boundingBox(), grid: await grid.boundingBox() }),
+    ({ box, grid: drawn }) => Boolean(box && drawn && box.height < drawn.height),
+    abort,
+    "the box to fit when the run ends after the pointer left, with no further move",
   )
+
+  const second = await runUnderPointer(beside, interrupt)
   assert.notEqual(second.terminalId, first.terminalId, "Run again started a new run")
   await clickPointer()
   await waitFor(
@@ -228,7 +246,7 @@ export async function runBlockButtonsStay(
     "a click where Open Beside was to open the terminal",
   )
 
-  for (const { terminalId } of [first, second])
+  for (const terminalId of [first.terminalId, leftRunning, second.terminalId])
     await client.terminals.close(terminalId).catch(() => undefined)
   assert.deepEqual(opened.errors(), [])
 }
