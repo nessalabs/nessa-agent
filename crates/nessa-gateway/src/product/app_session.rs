@@ -18,14 +18,14 @@ use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES}
 use nessa_sdk::domain::agent_execution::executions::Initiation;
 use nessa_timer::clock::{interval, timeout};
 use nessa_types::app_identity::ExtensionAppId;
-use nessa_types::app_rights::{
-    AppMethodRight, AppRight, AppRightAccess, AppRightGroup, AppRightReach,
-};
+use nessa_types::app_rights::{AppMethodRight, AppRightAccess, AppRightGroup, AppRightReach};
 use serde_json::Value;
 use tokio::time::MissedTickBehavior;
 
 use super::session_journal::SocketJournal;
-use super::socket::{bounded_success, close_reason, close_session, failure, refused_with, send};
+use super::socket::{
+    bounded, bounded_success, close_reason, close_session, failure, refused_with, send,
+};
 use super::state::ProductRouteState;
 use super::wire::ready_frame;
 use crate::installed_apps::application::{AppCredentialAuthority, AppsError, InstalledApps};
@@ -33,19 +33,6 @@ use nessa_protocol::product_contract::generated::SessionCloseReason;
 
 pub(super) fn right_of(method: &str) -> Option<AppMethodRight> {
     ProductMethod::parse(method).and_then(ProductMethod::right)
-}
-
-fn narrowest_reach(asked: AppMethodRight) -> AppRightReach {
-    let reaches_own = AppRight::ALL.into_iter().any(|right| {
-        right.group() == asked.group
-            && right.access() == asked.access
-            && right.reach() == AppRightReach::Own
-    });
-    if reaches_own {
-        AppRightReach::Own
-    } else {
-        AppRightReach::Everywhere
-    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -217,7 +204,7 @@ async fn offered(
         let Some(right) = method.right() else {
             continue;
         };
-        if still_reaches(state, session, method.as_str(), narrowest_reach(right)).await? {
+        if still_reaches(state, session, method.as_str(), right.least_reach()).await? {
             methods.push(method.as_str().to_owned());
         }
     }
@@ -312,7 +299,7 @@ pub(super) async fn serve<S>(
         }
         let response = if let Some(right) = right_of(&frame.method) {
             let project = own_project(&state, &session).await;
-            match asked(&mut frame, project.as_deref()) {
+            match asked(&mut frame, right, project.as_deref()) {
                 Err(code) => failure(&frame.id, code),
                 Ok(Asked { reach, asks }) => match admit(
                     &state,
@@ -328,7 +315,10 @@ pub(super) async fn serve<S>(
                 {
                     Ok(true) => {
                         let project = project.as_deref();
-                        answer(&state, &session, &journal, frame, &client, project).await
+                        let id = frame.id.clone();
+                        let answered =
+                            answer(&state, &session, &journal, frame, &client, project).await;
+                        bounded(&id, answered)
                     }
                     Ok(false) => {
                         journal.denied_to_app(&session, &frame.method, target(&frame));
@@ -386,6 +376,17 @@ pub(super) async fn answer(
 const MAX_TARGET_BYTES: usize = 128;
 
 fn target(frame: &RequestFrame) -> Option<String> {
+    let scope = |field: &str| {
+        frame
+            .params
+            .pointer(&format!("/scope/{field}"))
+            .and_then(Value::as_str)
+    };
+    if matches!(frame.method.as_str(), "budget.set" | "budget.remove") {
+        let kind = scope("kind")?;
+        let named = scope("id").map_or(kind.to_owned(), |id| format!("{kind}:{id}"));
+        return (named.len() <= MAX_TARGET_BYTES).then_some(named);
+    }
     let named = match frame.method.as_str() {
         "conversation.fork" => frame.params.get("sourceConversationId"),
         method if method.starts_with("agents.") => frame.params.get("agent"),
@@ -455,6 +456,10 @@ async fn dispatch(
             }
             None => failure(&frame.id, "forbidden"),
         },
+        AppRightGroup::Usage if method == ProductMethod::UsageSummary => {
+            super::usage::dispatch(state, app, frame).await
+        }
+        AppRightGroup::Usage => super::budgets::dispatch(state, app, method, frame).await,
         AppRightGroup::Chats => {
             super::conversation::dispatch_from(state, app, frame, Initiation::owner(), Some(client))
                 .await
@@ -464,7 +469,11 @@ async fn dispatch(
 
 /// A new conversation that names no approval mode is given `auto`, never
 /// the gateway's default: an app cannot answer a review.
-fn asked(frame: &mut RequestFrame, own_project: Option<&str>) -> Result<Asked, &'static str> {
+fn asked(
+    frame: &mut RequestFrame,
+    right: AppMethodRight,
+    own_project: Option<&str>,
+) -> Result<Asked, &'static str> {
     let reach_of = |project: Option<&str>| {
         if project == own_project {
             AppRightReach::Own
@@ -473,7 +482,7 @@ fn asked(frame: &mut RequestFrame, own_project: Option<&str>) -> Result<Asked, &
         }
     };
     let mut asked = Asked {
-        reach: right_of(&frame.method).map_or(AppRightReach::Own, narrowest_reach),
+        reach: right.least_reach(),
         asks: Vec::new(),
     };
     match frame.method.as_str() {

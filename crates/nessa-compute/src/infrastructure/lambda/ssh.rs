@@ -6,7 +6,7 @@ use zeroize::Zeroizing;
 
 use crate::{
     domain::{Command, CommandEnd, ComputeError, MachineId, MOST_OUTPUT_BYTES},
-    infrastructure::{Program, ProgramError, Programs},
+    infrastructure::{Program, ProgramEnv, ProgramError, Programs},
 };
 
 const USER: &str = "ubuntu";
@@ -15,7 +15,7 @@ const REACHED: &[u8] = b"nessa-reached\n";
 
 pub struct Ssh {
     pub program: PathBuf,
-    pub env: Vec<(OsString, OsString)>,
+    pub env: ProgramEnv,
     pub folder: PathBuf,
     pub programs: Arc<dyn Programs>,
 }
@@ -83,7 +83,7 @@ impl Ssh {
             .run(Program {
                 path: self.program.clone(),
                 args,
-                env: self.env.clone(),
+                env: (self.env)(),
                 input: Zeroizing::new(command.input().to_vec()),
                 time: command.time(),
                 keep: MOST_OUTPUT_BYTES + REACHED.len(),

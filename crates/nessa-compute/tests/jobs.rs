@@ -60,7 +60,7 @@ impl World {
     async fn until(&self, job: &Job, wanted: impl Fn(&JobRead) -> bool) -> JobRead {
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
-            let read = self.compute.read_job(job, 0).await.unwrap();
+            let read = self.compute.read_job(job, 0, usize::MAX).await.unwrap();
             if wanted(&read) {
                 return read;
             }
@@ -104,11 +104,14 @@ async fn spec_compute_007_a_job_outlives_the_call_and_tells_how_it_ended() {
     assert_eq!(end.output_bytes, end.output.len() as u64);
     let rest = world
         .compute
-        .read_job(&job, end.output_bytes - 5)
+        .read_job(&job, end.output_bytes - 5, usize::MAX)
         .await
         .unwrap();
     assert_eq!(rest.output, b"last\n");
-    let past = world.compute.read_job(&job, end.output_bytes).await;
+    let past = world
+        .compute
+        .read_job(&job, end.output_bytes, usize::MAX)
+        .await;
     assert_eq!(past.unwrap().output, b"");
 }
 
@@ -123,7 +126,7 @@ async fn spec_compute_007_output_is_read_in_bounded_parts() {
     assert!(first.output.len() < MOST_OUTPUT_BYTES);
     let rest = world
         .compute
-        .read_job(&job, first.output.len() as u64)
+        .read_job(&job, first.output.len() as u64, usize::MAX)
         .await
         .unwrap();
     assert_eq!((first.output.len() + rest.output.len()) as u64, size);
@@ -170,7 +173,7 @@ async fn spec_compute_009_a_stop_ends_everything_the_job_started() {
         .run("while [ ! -s \"$HOME/child\" ]; do sleep 0.05; done")
         .await;
     world.compute.stop_job(&job, &by()).await.unwrap();
-    let read = world.compute.read_job(&job, 0).await.unwrap();
+    let read = world.compute.read_job(&job, 0, usize::MAX).await.unwrap();
     assert_eq!(read.state, JobState::Stopped);
     let child = world
         .run("p=$(cat \"$HOME/child\"); cut -d' ' -f3 /proc/$p/stat 2>/dev/null || echo gone")
@@ -185,7 +188,7 @@ async fn spec_compute_009_a_job_that_ended_stays_ended() {
     let job = world.start("train", "exit 0").await.unwrap();
     world.until(&job, ended).await;
     world.compute.stop_job(&job, &by()).await.unwrap();
-    let read = world.compute.read_job(&job, 0).await.unwrap();
+    let read = world.compute.read_job(&job, 0, usize::MAX).await.unwrap();
     assert_eq!(read.state, JobState::Ended(0));
 }
 
@@ -202,7 +205,7 @@ async fn spec_compute_009_a_killed_or_unknown_job_says_so() {
         ..job
     };
     assert_eq!(
-        world.compute.read_job(&unknown, 0).await,
+        world.compute.read_job(&unknown, 0, usize::MAX).await,
         Err(ComputeError::NotFound)
     );
     assert_eq!(
@@ -213,7 +216,11 @@ async fn spec_compute_009_a_killed_or_unknown_job_says_so() {
 
 impl World {
     async fn state(&self, job: &Job) -> JobState {
-        self.compute.read_job(job, 0).await.unwrap().state
+        self.compute
+            .read_job(job, 0, usize::MAX)
+            .await
+            .unwrap()
+            .state
     }
 
     async fn alive(&self, file: &str) -> bool {

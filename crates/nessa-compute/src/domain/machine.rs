@@ -15,6 +15,15 @@ pub enum ComputeCloud {
     Lambda,
 }
 
+impl ComputeCloud {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Modal => "modal",
+            Self::Lambda => "lambda",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MachineState {
     Starting,

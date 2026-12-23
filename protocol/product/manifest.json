@@ -7,6 +7,7 @@
     "artifacts": { "change": ["own"] },
     "records": { "read": ["own"], "change": ["own"] },
     "workspace": { "change": ["own"] },
+    "usage": { "read": ["everywhere"], "change": ["everywhere"] },
     "agents": { "read": ["own"], "change": ["everywhere"] }
   },
   "methods": {
@@ -2130,30 +2131,35 @@
     "budget.list": {
       "params": null,
       "grant": "budget.manage",
+      "right": "usage.read",
       "lane": "requests",
       "result": "BudgetListResult"
     },
     "budget.set": {
       "params": "BudgetSetParams",
       "grant": "budget.manage",
+      "right": "usage.change",
       "lane": "requests",
       "result": "BudgetChangeResult"
     },
     "budget.remove": {
       "params": "BudgetRemoveParams",
       "grant": "budget.manage",
+      "right": "usage.change",
       "lane": "requests",
       "result": "BudgetChangeResult"
     },
     "modelUsage.list": {
       "params": "ModelUsageListParams",
       "grant": "usage.read",
+      "right": "usage.read",
       "lane": "requests",
       "result": "ModelUsageListResult"
     },
     "usage.summary": {
       "params": "UsageSummaryParams",
       "grant": "usage.read",
+      "right": "usage.read",
       "lane": "requests",
       "result": "UsageSummaryResult"
     },
@@ -2312,6 +2318,84 @@
       "grant": "credential.manage",
       "lane": "requests",
       "result": "NessaCloudDeadLettersResult"
+    },
+    "compute.accounts": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "ComputeAccounts"
+    },
+    "compute.connect": {
+      "params": "ComputeConnectParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "ComputeAccounts"
+    },
+    "compute.disconnect": {
+      "params": "ComputeDisconnectParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "ComputeAccounts"
+    },
+    "compute.offers": {
+      "params": "ComputeCloudParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "ComputeOffers"
+    },
+    "compute.groups": {
+      "params": "ComputeCloudParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "ComputeGroups"
+    },
+    "compute.group": {
+      "params": "ComputeGroupParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "ComputeGroup"
+    },
+    "compute.start": {
+      "params": "ComputeStartParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "ComputeGroup"
+    },
+    "compute.stop": {
+      "params": "ComputeGroupParams",
+      "grant": "credential.manage",
+      "lane": "controls",
+      "result": "ComputeStopResult"
+    },
+    "compute.addresses": {
+      "params": "ComputeGroupParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "ComputeAddresses"
+    },
+    "compute.run": {
+      "params": "ComputeRunParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "ComputeRunResult"
+    },
+    "compute.startJob": {
+      "params": "ComputeStartJobParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "compute.readJob": {
+      "params": "ComputeReadJobParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "ComputeJobRead"
+    },
+    "compute.stopJob": {
+      "params": "ComputeJobParams",
+      "grant": "credential.manage",
+      "lane": "controls",
+      "result": "EmptyResult"
     }
   },
   "events": {

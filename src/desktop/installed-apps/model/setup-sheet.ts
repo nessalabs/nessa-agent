@@ -13,6 +13,8 @@ export type GatewayAsk =
   | "records.read"
   | "records.change"
   | "workspace.change"
+  | "usage.read.everywhere"
+  | "usage.change.everywhere"
   | "agents.read"
   | "agents.change.everywhere"
 
@@ -91,6 +93,14 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   "issues.change.everywhere": everywhere(
     "Read issues in all your projects and open new ones",
   ),
+  "usage.read.everywhere": everywhere(
+    "See all tokens and spend",
+    "It can see who used what in which chat, how much each person got done, and your cost limits",
+  ),
+  "usage.change.everywhere": everywhere(
+    "See all tokens and spend, and change cost limits",
+    "It can see who used what in which chat and how much each person got done, and set, raise or remove any cost limit",
+  ),
 }
 
 const COMPUTER_ASKS: Readonly<Record<ComputerAsk, AskFacts>> = {
@@ -156,6 +166,8 @@ export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
   "records.read": ["records.read"],
   "records.change": ["records.read", "records.change"],
   "workspace.change": ["workspace.change"],
+  "usage.read.everywhere": ["usage.read.everywhere"],
+  "usage.change.everywhere": ["usage.read.everywhere", "usage.change.everywhere"],
   "agents.read": ["agents.read"],
   "agents.change.everywhere": ["agents.read", "agents.change.everywhere"],
 }

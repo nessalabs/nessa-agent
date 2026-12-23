@@ -3708,6 +3708,21 @@ fn dispatch_authorized<'a>(
         | ProductMethod::CloudBoxesDelete => {
             Box::pin(async move { super::cloud_boxes::dispatch(state, session, frame).await })
         }
+        ProductMethod::ComputeAccounts
+        | ProductMethod::ComputeConnect
+        | ProductMethod::ComputeDisconnect
+        | ProductMethod::ComputeOffers
+        | ProductMethod::ComputeGroups
+        | ProductMethod::ComputeGroup
+        | ProductMethod::ComputeStart
+        | ProductMethod::ComputeStop
+        | ProductMethod::ComputeAddresses
+        | ProductMethod::ComputeRun
+        | ProductMethod::ComputeStartJob
+        | ProductMethod::ComputeReadJob
+        | ProductMethod::ComputeStopJob => {
+            Box::pin(async move { super::compute::dispatch(state, session, frame).await })
+        }
         ProductMethod::BoatStatus
         | ProductMethod::BoatSave
         | ProductMethod::BoatSignIn
@@ -4180,7 +4195,10 @@ fn correlatable_invalid_request(text: &str) -> Option<OutgoingMessage> {
 }
 
 pub(super) fn bounded_success(id: &str, payload: &impl serde::Serialize) -> OutgoingMessage {
-    let response = success(id, payload);
+    bounded(id, success(id, payload))
+}
+
+pub(super) fn bounded(id: &str, response: OutgoingMessage) -> OutgoingMessage {
     if response
         .to_wire_text()
         .is_ok_and(|text| text.len() <= MAX_PAYLOAD_BYTES as usize)
@@ -4851,6 +4869,10 @@ mod tests {
 
     mod session_journal_tests {
         include!("../../tests/product/socket/session_journal.rs");
+    }
+
+    mod compute_tests {
+        include!("../../tests/product/socket/compute.rs");
     }
 
     mod voice_tests {

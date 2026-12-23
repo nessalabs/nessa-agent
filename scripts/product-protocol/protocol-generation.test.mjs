@@ -80,6 +80,30 @@ test("[APPRIGHT-001|unit|right-declared-once] a right published for one method r
     )
   }))
 
+test("[APPRIGHT-007|unit|no-own-part] changing may reach everywhere only while reading is the app's own", () =>
+  fixture((path) => {
+    edit(path, "protocol/product/manifest.json", (manifest) => {
+      manifest.rightGroups.issues = { read: ["own"], change: ["everywhere"] }
+    })
+    const result = generate(path, "generate-product-protocol")
+    assert.equal(result.status, 0, result.stderr)
+    const ts = readFileSync(
+      join(path, "packages/nessa-client/src/generated/product.ts"),
+      "utf8",
+    )
+    const rust = readFileSync(join(path, "crates/nessa-types/src/app_rights.rs"), "utf8")
+    assert.doesNotMatch(ts, /"issues\.change"|"issues\.read\.everywhere"/)
+    assert.match(
+      ts,
+      /"issues\.change\.everywhere": \["issues\.read", "issues\.change\.everywhere"\]/,
+    )
+    assert.match(
+      rust,
+      /\(AppRightGroup::Issues, AppRightAccess::Change\) => AppRightReach::Everywhere/,
+    )
+    assert.doesNotMatch(rust, /AppRightGroup::Issues, AppRightAccess::Read/)
+  }))
+
 test("[APPRIGHT-001|unit|unknown-right-refused] an undeclared group, access or reach publishes nothing", () => {
   const change = (right) => (manifest) => (manifest.methods["issue.update"].right = right)
   for (const [spoil, told] of [

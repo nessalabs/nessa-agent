@@ -51,6 +51,7 @@ import { createGuestApi, type GuestApi } from "./guest-api.js"
 import { createVaultApi, type VaultApi } from "./vault-api.js"
 import { createGithubApi, type GithubApi } from "./github-api.js"
 import { createIssueApi, type IssueApi } from "./issue-api.js"
+import { createComputeApi, type ComputeApi } from "./compute-api.js"
 import { createVoiceApi, type VoiceApi } from "./voice-api.js"
 import { createPairingApi, type PairingApi } from "./pairing-api.js"
 import { createPeerApi, type PeerApi } from "./peer-api.js"
@@ -194,6 +195,7 @@ export class NessaClient {
   readonly issues: IssueApi
   /** The gateway's realtime voice key, and the voice calls it starts. */
   readonly voice: VoiceApi
+  readonly compute: ComputeApi
   /** Connection-owned local vault controls; no secret-read API. */
   readonly vault: VaultApi
   /** Fetch a fresh snapshot of the authenticated product identity and restrictions. */
@@ -264,6 +266,7 @@ export class NessaClient {
     this.github = createGithubApi(wire)
     this.issues = createIssueApi(wire)
     this.voice = createVoiceApi(wire)
+    this.compute = createComputeApi(wire)
     this.vault = createVaultApi(wire)
     this.auth = createAuthApi(wire)
     this.workspace = createWorkspaceApi(wire)

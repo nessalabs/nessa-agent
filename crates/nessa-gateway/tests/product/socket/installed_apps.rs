@@ -3043,6 +3043,83 @@ mod admission {
     }
 
     #[tokio::test]
+    async fn spec_appright_007_an_app_reads_spend_and_only_one_that_may_sets_a_limit() {
+        use crate::product::budgets::tests::{holding, ledger, spend};
+        use crate::product::BudgetRoutes;
+
+        let limit = json!({
+            "requestId": "limit-1", "revision": 0, "scope": { "kind": "organization" },
+            "period": "month", "limitMicros": 5_000_000
+        });
+        for (may, changes) in [
+            (AppRight::UsageReadEverywhere, false),
+            (AppRight::UsageChangeEverywhere, true),
+        ] {
+            let gateway = with_an_app_that(may).await;
+            let directory = tempfile::tempdir().unwrap();
+            let kept = ledger(&directory);
+            holding(&kept).await;
+            for n in 10..110 {
+                spend(&kept, n, "team", "person", 100).await;
+            }
+            let shared = Arc::new(kept);
+            let state = gateway.started_unchecked().with_budgets(Arc::new(BudgetRoutes {
+                limits: shared.clone(),
+                usage: shared,
+            }));
+            let (mut peer, ready) = gateway.sign_in_to(state).await;
+            let mut offered = vec!["usage.summary", "budget.list", "modelUsage.list"];
+            if changes {
+                offered.extend(["budget.set", "budget.remove"]);
+            }
+            let mut methods: Vec<String> =
+                serde_json::from_value(ready["payload"]["methods"].clone()).unwrap();
+            methods.sort();
+            offered.sort_unstable();
+            assert_eq!(methods, offered);
+
+            let past = asked_of(&mut peer, "all", "modelUsage.list", json!({})).await;
+            assert_eq!(past["error"]["code"], "response_too_large", "{past}");
+            let rows =
+                asked_of(&mut peer, "rows", "modelUsage.list", json!({ "limit": 2 })).await;
+            assert_eq!(rows["payload"]["rows"].as_array().unwrap().len(), 2, "{rows}");
+            let window = json!({ "from": "2026-01-01", "to": "2026-01-02", "by": "organization" });
+            let summary = asked_of(&mut peer, "sum", "usage.summary", window).await;
+            assert_eq!(
+                summary["error"]["code"], "budget_store_unavailable",
+                "this gateway keeps no summary, and the call reached the one who says so: {summary}"
+            );
+            let set = asked_of(&mut peer, "set", "budget.set", limit.clone()).await;
+            let kept = asked_of(&mut peer, "kept", "budget.list", json!({})).await;
+            let limits = kept["payload"]["limits"].as_array().unwrap();
+            if changes {
+                assert_eq!(set["payload"], json!({ "revision": 1 }), "{set}");
+                let by = limits[0]["setBy"].as_str().unwrap();
+                assert!(by.starts_with("app:"), "{by}");
+                let mut gone = limit.clone();
+                gone.as_object_mut().unwrap().remove("limitMicros");
+                gone["requestId"] = json!("limit-2");
+                gone["revision"] = json!(1);
+                let removed = asked_of(&mut peer, "gone", "budget.remove", gone).await;
+                assert_eq!(removed["payload"], json!({ "revision": 2 }), "{removed}");
+            } else {
+                assert_eq!(set["error"]["code"], "forbidden", "{set}");
+                assert!(limits.is_empty(), "{kept}");
+                let records = gateway.journal.settled(2).await;
+                assert_eq!(denials(&records), ["budget.set"]);
+                let refused = records
+                    .iter()
+                    .find(|record| record.event == SessionEvent::Denied)
+                    .unwrap();
+                assert_eq!(
+                    refused.app.as_ref().unwrap().target.as_deref(),
+                    Some("organization")
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn spec_appref_001_an_app_without_the_window_has_nothing_opened() {
         let gateway = with_an_app_that(AppRight::ChatsChange).await;
         let state = with_two_chats(&gateway).await;
@@ -3142,7 +3219,7 @@ mod admission {
     }
 
     #[tokio::test]
-    async fn spec_appright_007_an_app_that_sees_agents_changes_none() {
+    async fn spec_appright_008_an_app_that_sees_agents_changes_none() {
         let gateway = with_an_app_that(AppRight::AgentsRead).await;
         let (state, audit) = hooked(&gateway);
         let (mut peer, ready) = gateway.sign_in_to(state).await;
@@ -3170,7 +3247,7 @@ mod admission {
     }
 
     #[tokio::test]
-    async fn spec_appright_007_an_app_that_changes_agents_is_recorded_as_itself() {
+    async fn spec_appright_008_an_app_that_changes_agents_is_recorded_as_itself() {
         let gateway = with_an_app_that(AppRight::AgentsChangeEverywhere).await;
         let (state, audit) = hooked(&gateway);
         let (mut peer, ready) = gateway.sign_in_to(state).await;

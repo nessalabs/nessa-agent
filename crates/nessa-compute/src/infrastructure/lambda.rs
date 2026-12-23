@@ -12,7 +12,7 @@ use crate::{
         Command, CommandEnd, ComputeCloud, ComputeError, GroupName, Machine, MachineId,
         MachineSpec, MachineState, MachineTags, Offer, Refusal, Regions,
     },
-    infrastructure::Programs,
+    infrastructure::{ProgramEnv, Programs},
 };
 use ssh::Ssh;
 
@@ -39,7 +39,7 @@ pub trait LambdaKeys: Send + Sync + 'static {
 pub struct LambdaConfig {
     pub api: String,
     pub ssh: PathBuf,
-    pub env: Vec<(std::ffi::OsString, std::ffi::OsString)>,
+    pub env: ProgramEnv,
     pub folder: PathBuf,
     pub pace: Pace,
 }
