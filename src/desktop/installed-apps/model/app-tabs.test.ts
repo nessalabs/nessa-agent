@@ -22,6 +22,7 @@ interface World {
   readonly press: boolean
   readonly paid: readonly Ask[]
   readonly allowed: boolean
+  readonly reconnecting: boolean
   readonly broken: readonly string[]
 }
 
@@ -34,6 +35,7 @@ const start: World = {
   press: false,
   paid: [],
   allowed: false,
+  reconnecting: false,
   broken: [],
 }
 
@@ -61,6 +63,7 @@ function events({ bridge }: World): readonly BridgeEvent[] {
     ]),
     { type: "tabsDrawn", drawn: !bridge.tabsDrawn },
     { type: "sessionOpened" },
+    { type: "sessionDropped" },
     { type: "sessionRefused", ended: false },
     { type: "sessionClosed", ended: false },
     { type: "sessionClosed", ended: true },
@@ -141,11 +144,16 @@ function advance(step: Step) {
       if (effect.kind === "openTab") allowed = true
       if (effect.kind === "tabsEnded") allowed = false
     }
-    if (allowed && bridge.session !== "open") broken.add("openingsEndWithTheirSession")
+    const reconnecting =
+      bridge.session === "opening" &&
+      (world.reconnecting || event.type === "sessionDropped")
+    if (allowed && bridge.session !== "open" && !reconnecting)
+      broken.add("openingsEndWithTheirSession")
     return {
       bridge,
       press,
       allowed,
+      reconnecting,
       paid: duplicate ? paid : paid.filter((ask) => !settled.includes(ask)),
       broken: [...broken].sort(),
     }
@@ -276,6 +284,19 @@ describe("tabs an app opens", () => {
       (state, event) => {
         const [next, effects] = bridgeStep(state, event)
         return [next, effects.filter((effect) => effect.kind !== "tabsEnded")]
+      },
+    ],
+    [
+      "keeps what it may open after its session failed to reconnect",
+      "openingsEndWithTheirSession",
+      (state, event) => {
+        const [next, effects] = bridgeStep(state, event)
+        return [
+          next,
+          event.type === "sessionRefused"
+            ? effects.filter((effect) => effect.kind !== "tabsEnded")
+            : effects,
+        ]
       },
     ],
     [

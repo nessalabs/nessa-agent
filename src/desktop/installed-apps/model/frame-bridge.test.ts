@@ -24,6 +24,7 @@ interface World {
   readonly commandStray: boolean
   readonly commandMissed: boolean
   readonly appliedWrong: boolean
+  readonly leftWaiting: boolean
 }
 
 const limits: BridgeLimits = { calls: 2, bytes: 45 }
@@ -45,6 +46,7 @@ const start: World = {
   commandStray: false,
   commandMissed: false,
   appliedWrong: false,
+  leftWaiting: false,
 }
 
 function events(world: World): readonly BridgeEvent[] {
@@ -185,6 +187,15 @@ function advance(step: Step) {
         (listened &&
           commands.length === 0 &&
           (event.type === "commandWaiting" || !world.listened)),
+      leftWaiting:
+        world.leftWaiting ||
+        (event.type !== "documentLeft" &&
+          [...before.waiting, ...before.sent].some(
+            (call) =>
+              call.document === before.document &&
+              ![...bridge.waiting, ...bridge.sent].includes(call) &&
+              !keys.includes(`${call.document}:${call.id}`),
+          )),
       appliedWrong:
         world.appliedWrong ||
         posts.some(({ document, id, answer }) => {
@@ -207,6 +218,7 @@ const invariants = [
     name: "OnlyACallThatWasSentMayHaveHappened",
     check: (world: World) => !world.appliedWrong,
   },
+  { name: "EndedOnlyWithAnAnswer", check: (world: World) => !world.leftWaiting },
   { name: "AnsweredOnlyWhenOwed", check: (world: World) => !world.doubleAnswer },
   {
     name: "NoneOwedWithoutASession",
@@ -354,6 +366,14 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015, APPPANE-005)", () =>
         event.type === "sessionClosed" && state.session === "open"
           ? [{ ...state, session: "none" }, []]
           : bridgeStep(state, event),
+    ],
+    [
+      "a call that was out when the session dropped is never answered",
+      "EndedOnlyWithAnAnswer",
+      (state, event) => {
+        const [next, effects] = bridgeStep(state, event)
+        return [next, event.type === "sessionDropped" ? [] : effects]
+      },
     ],
     [
       "a call that was out when the session dropped can be answered twice",

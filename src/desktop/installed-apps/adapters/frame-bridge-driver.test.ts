@@ -481,6 +481,24 @@ describe("a session that reconnects (PLUGIN-015)", () => {
     expect(issueCredential).toHaveBeenCalledTimes(2)
   })
 
+  it("[PAGECLIENT-009|test|held-while-reconnecting] keeps the first call when the client dropped before it was handed over", async () => {
+    const { sessions, connect, clients } = world()
+    const made = connect.getMockImplementation()
+    connect.mockImplementation(async (credential) => {
+      const client = await (made as NonNullable<typeof made>)(credential)
+      clients[0]?.turn(reconnecting)
+      return client
+    })
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard({ id: 1, method: "issue.list", params: {} })
+    await settle()
+    expect(clients[0]?.calls).toEqual([])
+    clients[0]?.turn({ status: "connected" })
+    await settle()
+    expect(clients[0]?.calls).toHaveLength(1)
+    expect(posted).toHaveLength(1)
+  })
+
   it("[PAGECLIENT-009|test|held-while-reconnecting] closes the client when the last page leaves while it reconnects", async () => {
     const { sessions, clients } = world()
     const { bridge } = frame(sessions, "a")

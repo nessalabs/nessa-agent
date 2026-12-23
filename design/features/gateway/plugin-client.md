@@ -71,7 +71,9 @@ Sources:
 - An upload or an MCP app's resource needs the network, which a page has not.
 - The window holds 16 calls of a page at a time. A call that the page gave up on, by
   its time limit or a cancel, keeps its place until the gateway answers or the
-  window's own limit passes, because the page has no way to call it back.
+  window's own limit passes, because the page has no way to call it back. If the
+  window was still keeping it for a session that opens or reconnects, it is sent all the
+  same, so a change that timed out or was cancelled says `unknown` and may still happen.
 - The client adds about 590 KB of script to each page, parsed as it opens. A test holds it
   under a limit ([CALL-009](../client/calls.md)).
 
@@ -132,7 +134,11 @@ Sources:
 | A command is kept | another is picked | The later one is kept, as the window keeps one |
 | A call is out | the client is closed | The call rejects as closed; its late answer changes nothing |
 | A call is out | the app's session is replaced | In `nessa.client`, rejected `app_session_closed`; the next call opens a session |
-| A call by topic is out | the app's session is replaced | Asked again if it is a read or remembered; otherwise it fails as lost |
+| A call by topic is out | the app's session drops or is replaced | Asked again if it is a read or remembered; otherwise it fails as lost |
+
+| The app's session reconnects | the page makes a call | The window keeps it and sends it once the session is back |
+| The window keeps a call | the session does not come back | Answered `app_session_closed`, never sent; the next call opens a session |
+| The app's session reconnects | the last page of the plugin goes | The session is closed and does not come back |
 
 ## Verification
 

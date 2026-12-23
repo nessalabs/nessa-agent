@@ -163,7 +163,8 @@ trust tag, and the app then shows under Installed.
   calls are answered `app_session_closed` and its next call issues again. A page's
   client asks again by itself where that is safe, three times at most
   ([PAGECLIENT-009](plugin-client.md)), so it never loops. A session that only lost its
-  connection is kept: its calls wait until it is back. A session whose client closes before the window hears its
+  connection is kept: the calls that were out are answered `app_session_closed`, and
+  new ones wait until it is back. A session whose client closes before the window hears its
   close (a credential superseded while it connects) ends its opening: the
   frames waiting on it are answered `app_session_closed` and the next call
   issues again (`NeverOpenOnAClosedClient`). A dynamic app is never mounted (`dynamic_standalone_only`),

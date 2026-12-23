@@ -339,7 +339,7 @@ the window answers these:
 | Code | Did the call run? |
 | --- | --- |
 | `too_many_requests`, `request_too_large` | No. |
-| `app_session_closed` | Unknown, or no when the error's `applied` says so. The next call opens a new session. `nessa.calls` has already asked again where that is safe. |
+| `app_session_closed` | Unknown, or no when the error's `applied` says so. The next call waits for the session, or opens a new one. `nessa.calls` has already asked again where that is safe. |
 | `app_unavailable` | Unknown for a call already out. The plugin was removed or blocked. |
 | `unavailable` | Unknown, or no when the error's `applied` says so. It may have run out of time and still run. |
 
