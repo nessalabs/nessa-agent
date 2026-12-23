@@ -12,12 +12,12 @@ sources:
   - "packages/nessa-client/src/application/conversation-mutation-error.ts"
   - "packages/nessa-client/src/presentation/conversation-api.ts"
   - "crates/nessa-conversation/src/application/service.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/agents/submissions.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/agents/submissions.rs"
   - "crates/nessa-sdk/docs/agent_execution/scheduling.md"
   - "src/conversation/adapters/store/unsent.test.ts"
   - "src/conversation/ui/notification.test.ts"
   - "packages/nessa-client/src/presentation/conversation-api.test.ts"
-  - "crates/nessa-sdk/tests/application/agent_execution/scheduling/retries.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/scheduling/retries.rs"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/chat/recover-a-refused-or-unconfirmed-send.tla

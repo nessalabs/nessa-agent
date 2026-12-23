@@ -12,6 +12,24 @@ const capacity = entry("capacity")
 const cache = entry("cache")
 
 export const TENANT_GLOBALS = {
+  "crates/nessa-agent-domain/src/agent_execution/executions/value_objects/message.rs": {
+    MESSAGE_CLONES: numbers(
+      "Cell<(usize, usize)>",
+      "counts work for tests; only `test-support` builds compile it",
+    ),
+  },
+  "crates/nessa-agent-engine/src/agent_execution/sessions/retained.rs": {
+    SNAPSHOT_ACCOUNTING_CALLS: numbers(
+      "Cell<usize>",
+      "counts work for tests; only `test-support` builds compile it",
+    ),
+  },
+  "crates/nessa-agent-engine/src/agent_execution/sessions/validation.rs": {
+    VALIDATION_CALLS: numbers(
+      "Cell<(usize, usize)>",
+      "counts work for tests; only `test-support` builds compile it",
+    ),
+  },
   "crates/nessa-agent-launch/src/vendors/claude.rs": {
     ADAPTER: fixed(
       "std::sync::LazyLock<super::ShippedAdapter>",
@@ -224,53 +242,53 @@ export const TENANT_GLOBALS = {
   "crates/nessa-placement/src/infrastructure/schema.rs": {
     SCHEMA: fixed("OnceLock<Schema>", "the router wire schema, compiled in"),
   },
-  "crates/nessa-sdk/src/application/agent_execution/hooks/invocation.rs": {
+  "crates/nessa-agent-engine/src/agent_execution/hooks/invocation.rs": {
     PERMISSION_HOOK_THREADS: capacity(
       "AtomicUsize",
       "the process's cap on permission hook threads; one deployment's stuck hooks take from every deployment's",
     ),
   },
-  "crates/nessa-sdk/src/application/agent_execution/traces/store.rs": {
+  "crates/nessa-agent-engine/src/agent_execution/traces/store.rs": {
     EXPORTING: fixed(
       "RefCell<Vec<usize>>",
       "per thread, the trace stores exporting right now, by address; empty between exports",
     ),
   },
-  "crates/nessa-sdk/src/domain/agent_execution/permissions/value_objects/review_content.rs":
+  "crates/nessa-agent-domain/src/agent_execution/permissions/value_objects/review_content.rs":
     {
       OPENED: numbers(
         "AtomicU64",
         "orders reviews and questions by when they were opened",
       ),
     },
-  "crates/nessa-sdk/src/infrastructure/acp/permissions/workspace.rs": {
+  "crates/nessa-acp/src/permissions/workspace.rs": {
     RESOLVER_THREADS: capacity(
       "Semaphore",
       "the process's cap on threads held by stuck file reads; one deployment's hung mount takes from every deployment's",
     ),
   },
-  "crates/nessa-sdk/src/infrastructure/acp/vendors/antigravity/usage.rs": {
+  "crates/nessa-acp/src/vendors/antigravity/usage.rs": {
     IN_FLIGHT: cache(
       "LazyLock<Mutex<HashMap<Command, Read>>>",
       "agy usage reads in flight, keyed by the whole command (program, arguments, environment); deployments share a read only when they would run the same command, so each gets the answer its own read would have; nothing is kept once it settles",
     ),
   },
-  "crates/nessa-sdk/src/infrastructure/acp/sessions/binding.rs": {
+  "crates/nessa-acp/src/sessions/binding.rs": {
     NEXT_LAUNCH_ID: numbers("AtomicU64", "numbers launches in diagnostics only"),
   },
-  "crates/nessa-sdk/src/infrastructure/clock.rs": {
+  "crates/nessa-agent-engine/src/clock.rs": {
     ANCHOR: fixed(
       "OnceLock<(std::time::Instant, u64)>",
       "the process's start on both clocks",
     ),
   },
-  "crates/nessa-sdk/src/infrastructure/process.rs": {
+  "crates/nessa-acp/src/process.rs": {
     HELD_SPAWNS: capacity(
       "std::sync::Mutex<()>",
       "one held agent start at a time, so no held child inherits another's release pipe; a start of one deployment can wait behind another's for at most a fork and exec",
     ),
   },
-  "crates/nessa-sdk/src/infrastructure/mcp/http.rs": {
+  "crates/nessa-mcp-client/src/http.rs": {
     NEXT_LOCAL: numbers("AtomicU64", "names this process's MCP sessions apart locally"),
   },
   "crates/nessa-server/src/composition/agent_budgets.rs": {

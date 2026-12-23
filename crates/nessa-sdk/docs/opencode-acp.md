@@ -32,7 +32,7 @@ What differs is behind `AcpProfile`:
 
 - **Session configuration is an ordered list**, the same shape Codex needs, and
   the shared verification for it now lives in
-  `infrastructure/acp/sessions/configuration.rs` rather than under `codex_acp/`
+  `nessa-acp/src/sessions/configuration.rs` rather than under `codex_acp/`
   — the two agents name the same two options and were about to verify them
   twice. Opencode's steps are `model` then `mode`, and `verify_update` refuses a
   mode change away from `plan` once the configuration has landed.
@@ -127,7 +127,7 @@ replace the version the admission verified, and see every open refused
 
 ## Verification
 
-Contract tests in `tests/infrastructure/acp/contracts/opencode.rs` run against
+Contract tests in `nessa-acp/tests/acp/contracts/opencode.rs` run against
 `fixtures/opencode_acp_test_handler.py`, which serves the protocol shapes the
 real binary was recorded answering: `agentInfo { name: "OpenCode", version }`,
 no `_meta/steering`, and `session/new` with the `model` and `mode` config

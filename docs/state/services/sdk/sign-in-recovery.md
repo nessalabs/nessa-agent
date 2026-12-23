@@ -11,9 +11,9 @@ summary: A provider error is a sign-in failure when ACP's -32000 says so, or
   sends the message again.
 sources:
   - docs/state/tla/services/sdk/SignInRecovery.tla
-  - crates/nessa-sdk/src/infrastructure/acp/executions/authentication.rs
-  - crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs
-  - crates/nessa-sdk/src/application/agent_execution/agents/error.rs
+  - crates/nessa-acp/src/executions/authentication.rs
+  - crates/nessa-acp/src/executions/worker.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/error.rs
   - crates/nessa-projection/src/projection.rs
   - src/provider-authentication/model/recovery.ts
   - src/provider-authentication/ui/provider-sign-in.tsx
@@ -98,7 +98,7 @@ read Claude's field, and let signing in retire the card. Each breaks its rule.
 
 ## Where it is tested
 
-- `crates/nessa-sdk/tests/infrastructure/acp/executions/authentication.rs`:
+- `crates/nessa-acp/tests/acp/executions/authentication.rs`:
   each wire against each frame.
 - `scripts/mcp-test-server/scripted-scenario.test.mjs`: the scripted harness
   sends each harness's real expired-login frame.

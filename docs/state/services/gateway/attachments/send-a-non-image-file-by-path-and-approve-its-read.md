@@ -8,15 +8,15 @@ parent: "gateway-attachments"
 sources:
   - "docs/adr/done/0013-files-by-path-not-by-payload.md"
   - "src/conversation/model/attachments.ts"
-  - "crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/user_mes\
+  - "crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/user_mes\
     sage.rs"
   - "packages/nessa-client/src/presentation/conversation-api.ts"
   - "crates/nessa-conversation/src/application/service.rs"
   - "crates/nessa-conversation/src/infrastructure/file_link_audit.rs"
-  - "crates/nessa-sdk/src/infrastructure/acp/executions/prompt_content.rs"
+  - "crates/nessa-acp/src/executions/prompt_content.rs"
   - "crates/nessa-conversation/tests/conversation/linked_files.rs"
   - "crates/nessa-conversation/tests/conversation/file_link_audit.rs"
-  - "crates/nessa-sdk/tests/infrastructure/acp/executions/prompt_link_attacks.rs"
+  - "crates/nessa-acp/tests/acp/executions/prompt_link_attacks.rs"
   - "src/panel/ui/use-file-attachments-picker.test.ts"
 diagramLinks: {}
 model:

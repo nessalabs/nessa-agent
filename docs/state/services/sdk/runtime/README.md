@@ -11,10 +11,10 @@ sources:
   - "docs/ARCHITECTURE.md"
   - "crates/nessa-sdk/docs/agent_execution/agent.md"
   - "crates/nessa-gateway/src/product/conversation.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/sessions/message_commit_clock.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/sessions/message_commit_clock.rs"
   - "packages/nessa-client/src/presentation/conversation-api.test.ts"
   - "packages/nessa-client/src/application/conversation-mutation-error.ts"
-  - "crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs"
+  - "crates/nessa-acp/src/executions/worker.rs"
 diagramLinks:
   F0: "sdk-runtime-a-conversation-opens-its-selected-provider"
   F1: "sdk-runtime-the-first-agent-launch-is-warmed-in-the-background"

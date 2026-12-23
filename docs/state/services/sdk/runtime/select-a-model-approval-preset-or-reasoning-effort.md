@@ -15,12 +15,12 @@ sources:
   - "src/desktop/workspace/adapters/store/model-commands.test.ts"
   - "crates/nessa-conversation/src/infrastructure/mode_audit.rs"
   - "crates/nessa-server/src/composition/current_agent.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/agents/agent.rs"
-  - "crates/nessa-sdk/src/infrastructure/acp/sessions/thought_level.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/agents/agent.rs"
+  - "crates/nessa-acp/src/sessions/thought_level.rs"
   - "crates/nessa-conversation/tests/conversation/application.rs"
   - "crates/nessa-server/tests/conversation/launch_configuration.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/agents/effort.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/providers/operation_cap\
+  - "crates/nessa-agent-engine/tests/application/agent_execution/agents/effort.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/providers/operation_cap\
     abilities.rs"
   - "crates/nessa-sdk/docs/agent_execution/agent.md"
 diagramLinks: {}

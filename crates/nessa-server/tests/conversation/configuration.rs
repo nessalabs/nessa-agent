@@ -1114,7 +1114,7 @@ fn spec_hostrt_013_the_selected_codex_providers_key_reaches_the_default_account_
 fn spec_catalog_010_registered_launch_uses_only_configured_metadata() {
     use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
     use nessa_catalog::domain::OverrideState;
-    use nessa_sdk::application::model_catalog::ModelChoices;
+    use nessa_sdk::infrastructure::acp::vendors::discovery::read_model_choices;
     use serde_json::json;
 
     let agent = AgentId::CODEX;
@@ -1124,7 +1124,7 @@ fn spec_catalog_010_registered_launch_uses_only_configured_metadata() {
         {"value":known,"name":"Known"}, {"value":"local","name":"Local"}
     ]}]});
     let native = json!({"data":[{"model":known,"inputModalities":["text"]}]});
-    let choices = ModelChoices::read(agent, &session, true, Some(&native)).unwrap();
+    let choices = read_model_choices(agent, &session, true, Some(&native)).unwrap();
     let sources = CatalogSources {
         discovery: [(agent, choices)].into(),
         ..Default::default()

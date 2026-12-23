@@ -8,7 +8,7 @@ sourceRevision: "aa91831b5331d3461969f6a7be723a6d3325f29b"
 parent: "client"
 sources:
   - "packages/nessa-client/src/transport/wire-session.ts"
-  - "crates/nessa-sdk/src/application/agent_execution/commands/mutation.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/commands/mutation.rs"
   - "crates/nessa-conversation/tests/conversation/mutation_commands.rs"
   - "packages/nessa-client/src/application/conversation-mutation-error.ts"
   - "packages/nessa-client/src/presentation/conversation-api.ts"

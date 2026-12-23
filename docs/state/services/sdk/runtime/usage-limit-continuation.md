@@ -8,7 +8,7 @@ summary: A usage limit ends the turn; an enabled gateway preference may schedule
 sourceRevision: "aa91831b5331d3461969f6a7be723a6d3325f29b"
 parent: sdk-runtime
 sources:
-  - crates/nessa-sdk/src/application/agent_execution/agents/error.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/error.rs
   - crates/nessa-conversation/src/application/service/scheduled_messages.rs
   - crates/nessa-conversation/src/domain/scheduled_message.rs
   - crates/nessa-conversation/src/infrastructure/scheduled_messages.rs

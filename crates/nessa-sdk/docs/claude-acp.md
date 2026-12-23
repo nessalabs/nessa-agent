@@ -251,7 +251,7 @@ This adapter advertises no `audio` capability, though the protocol defines one:
 the difference is the adapter's, not ACP's. The object is a literal in the adapter, not
 something derived from the model, the account, or the client's advertised
 capabilities (`dist/acp-agent.js:916-919`). The SDK reads only `image`
-(`src/infrastructure/acp/executions/worker.rs:619`); `embeddedContext` is read
+(`nessa-acp/src/executions/worker.rs:619`); `embeddedContext` is read
 nowhere in this repository.
 
 ACP defines five content kinds and no more: `text`, `resource_link`, `image`,
@@ -327,7 +327,7 @@ The Python ACP test handlers test protocol faults, startup deadlines, permission
 correlation, sparse patches, queue overflow, repeated Close, completion races,
 session isolation, dropped handles, and a TERM-resistant parent with a reaped
 child. They are adapter/process tests, not provider compatibility evidence.
-Both handlers live under `tests/infrastructure/acp/contracts/fixtures/`: `claude_acp_test_handler.py` is
+Both handlers live under `nessa-acp/tests/acp/contracts/fixtures/`: `claude_acp_test_handler.py` is
 launched by the integration tests, and `test_acp_handler.py` is launched by the
 shared transport's `TestAcpProfile` in its `#[cfg(all(test, unix))]` test module.
 Neither handler is registered in application composition or selected by a runtime
@@ -355,7 +355,7 @@ arguments or the context environment.
 
 Restoration identity is a SHA-256 fingerprint of the context-selecting launch
 inputs, listed on `fingerprint` in
-[`acp/sessions/identity.rs`](../src/infrastructure/acp/sessions/identity.rs);
+[`acp/sessions/identity.rs`](../../nessa-acp/src/sessions/identity.rs);
 model identity is recorded separately. Credential values are never stored in
 session snapshots. Credential rotation assumes the same intended
 provider account and context. Hosts switching accounts must keep the account or
