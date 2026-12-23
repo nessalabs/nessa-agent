@@ -318,8 +318,8 @@ retires the page and its model, or cuts them down to what is left.
 - **FOLLOW-016**: Every source passes one set of tests. Each change wakes it, also one made during a read or after a wait that was dropped. With places, it tells each change after one, in order, and a foreign place, a replaced store or another reach starts afresh. Without places, it is told whole and reads the same while nothing changes.
   Required scenarios: fake-log, fake-log-with-places-of-one-follow, fake-whole
   Tier: pr
-- **FOLLOW-017**: The facts, and a thing without places, are told when they differ from the last ones told, also when nothing is left of them. Every fact is told again with a fresh start.
-  Required scenarios: facts-are-told-when-they-change, a-whole-list-is-told-when-it-differs, a-fresh-start-tells-every-fact-again
+- **FOLLOW-017**: The facts, and a thing without places, are told when they differ from the last ones told, also when nothing is left of them. A fact that stayed as it was is not told beside one that changed. What a read tells of the facts comes before its changes. Every fact is told again with a fresh start.
+  Required scenarios: facts-are-told-when-they-change, a-fact-that-stayed-is-not-told-again, a-whole-list-is-told-when-it-differs, a-fresh-start-tells-every-fact-again
   Tier: pr
 - **FOLLOW-018**: Whatever stops a follow is said to its caller: a closed or failing source, a read or a write that takes too long, a change that fits no frame, a place too long to come back, changes without a place or a start, and a source that panics.
   Required scenarios: how-a-follow-ends

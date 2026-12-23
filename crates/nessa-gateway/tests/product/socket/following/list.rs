@@ -32,9 +32,13 @@ async fn says(fixture: &SubscriptionFixture, chat: &ConversationId, said: &str, 
 
 async fn archive(fixture: &SubscriptionFixture, chat: &ConversationId, archived: bool) {
     let request = Uuid::new_v4().to_string();
-    let params =
-        json!({"conversationId": chat.to_string(), "requestId": request, "archived": archived});
-    let reply = fixture.call("conversation.archive", params).await;
+    let params = json!({"conversationId": chat.to_string(), "requestId": request});
+    let method = if archived {
+        "conversation.archive"
+    } else {
+        "conversation.unarchive"
+    };
+    let reply = fixture.call(method, params).await;
     assert_eq!(reply["ok"], true, "{reply}");
 }
 
@@ -341,7 +345,6 @@ impl SharedChats for OneSharedChat {
                 "updatedAtMs": 1,
                 "running": false,
                 "archived": false,
-                "origin": "Elsewhere",
             }))
             .unwrap()]
         };
