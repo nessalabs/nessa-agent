@@ -36,8 +36,13 @@ function keepEscape(event: KeyboardEvent) {
   if (event.key === "Escape") event.stopPropagation()
 }
 
-function choice(id: string, label: string, run: () => unknown): RowChoice {
-  return { id, label, run: () => void run() }
+function choice(
+  id: string,
+  icon: RowChoice["icon"],
+  label: string,
+  run: () => unknown,
+): RowChoice {
+  return { id, icon, label, run: () => void run() }
 }
 
 export function GatewaysTab() {
@@ -252,7 +257,7 @@ export function GatewaysTab() {
                     choices={[
                       ...(box && again
                         ? [
-                            choice("tryAgain", "Try again", () =>
+                            choice("tryAgain", "refresh", "Try again", () =>
                               runRowAction(
                                 gateway.gatewayId,
                                 () => cloudBoxes.tryAgain(box),
@@ -268,7 +273,7 @@ export function GatewaysTab() {
                       gateway.status !== "waking" &&
                       gateway.status !== "auth-refused"
                         ? [
-                            choice("wake", "Wake", () =>
+                            choice("wake", "resume", "Wake", () =>
                               runRowAction(
                                 gateway.gatewayId,
                                 () => wake(gateway.gatewayId),
@@ -279,7 +284,7 @@ export function GatewaysTab() {
                         : []),
                       ...(cloudBox && sleepCloudBox && gateway.status === "connected"
                         ? [
-                            choice("sleep", "Sleep", () =>
+                            choice("sleep", "pause", "Sleep", () =>
                               runRowAction(
                                 gateway.gatewayId,
                                 () => sleepCloudBox(gateway.gatewayId),
@@ -293,7 +298,7 @@ export function GatewaysTab() {
                       gateway.status !== "connected" &&
                       gateway.status !== "auth-refused"
                         ? [
-                            choice("reconnect", "Reconnect", () =>
+                            choice("reconnect", "refresh", "Reconnect", () =>
                               registry.reconnect(gateway.gatewayId),
                             ),
                           ]
@@ -302,7 +307,7 @@ export function GatewaysTab() {
                       ...(gateway.isLocal
                         ? []
                         : [
-                            choice("remove", "Remove", () =>
+                            choice("remove", "disconnect", "Remove", () =>
                               runRowAction(
                                 gateway.gatewayId,
                                 () => registry.remove(gateway.gatewayId),

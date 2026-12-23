@@ -285,7 +285,7 @@ describe("GatewaysTab", () => {
     await press("delete")
     expect(port.delete).not.toHaveBeenCalled()
     expect(document.querySelector("[data-row-question]")?.textContent).toContain(
-      "everything on it are deleted",
+      "everything on it is deleted",
     )
     await click('[data-row-action="keep"]')
     expect(port.delete).not.toHaveBeenCalled()

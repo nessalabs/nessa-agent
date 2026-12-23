@@ -3903,8 +3903,7 @@
     "server.read"
   ],
   "secondChecks": {
-    "org_link.rs": { "owner.surface": "window.own" },
-    "guest_dial.rs": { "owner.surface": "window.own" },
+    "guest_bridge_route.rs": { "owner.surface": "window.own" },
     "shares.rs": { "owner.surface": "window.own" },
     "second_right.rs": { "owner.surface": "window.own" },
     "webhook_reset.rs": { "conversation.read": "sessions.history" },

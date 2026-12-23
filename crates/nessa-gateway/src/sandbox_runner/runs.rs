@@ -49,6 +49,7 @@ use nessa_sandbox::{
     },
     InstanceKey, SandboxId,
 };
+use nessa_telemetry::{Fact, Run};
 use tokio::{
     io::{AsyncRead, AsyncWrite, ReadBuf},
     sync::{broadcast, mpsc, watch},
@@ -825,7 +826,9 @@ impl SandboxRuns {
             if sleep {
                 side.bump();
                 let runs = Arc::clone(self);
-                tokio::spawn(async move { runs.sleep(&side).await });
+                tokio::spawn(
+                    Run::of_work("sandbox_sleep").carry(async move { runs.sleep(&side).await }),
+                );
             }
         }
         self.prune();
@@ -857,6 +860,13 @@ impl SandboxRuns {
         };
         if let Err(error) = &slept {
             tracing::info!(%error, conversation = %side.conversation, "an idle sandbox did not sleep");
+            if let Some(cause) = error.left_undone() {
+                Run::here().raise(
+                    Fact::new("sandbox.sleep_failed")
+                        .id("conversation", &side.conversation)
+                        .word("cause", cause),
+                );
+            }
         }
         drop(reopen);
         self.publish(&side.conversation);
@@ -1469,7 +1479,8 @@ impl OrgSandboxes for OrgSandboxService {
         person: &'a str,
     ) -> SandboxFuture<'a, Result<Option<SandboxView>, SandboxResetError>> {
         let runs = Arc::clone(&self.0);
-        let task = tokio::spawn(runs.reset_now(conversation.to_owned(), person.to_owned()));
+        let task =
+            nessa_telemetry::spawn(runs.reset_now(conversation.to_owned(), person.to_owned()));
         Box::pin(async move { task.await.unwrap_or(Err(SandboxResetError::Unavailable)) })
     }
 

@@ -1,10 +1,12 @@
-import { useState } from "react"
+import { Fragment, useId, useLayoutEffect, useState } from "react"
 import { IconButton } from "../../ui/icon-button"
+import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
   MenuItem,
+  MenuSeparator,
 } from "../../ui/menu"
 import { Question } from "./question"
 import { RowAction } from "./settings-controls"
@@ -12,12 +14,25 @@ import { RowAction } from "./settings-controls"
 export type RowChoice = {
   readonly id: string
   readonly label: string
+  readonly icon: DesktopIconRole
   readonly ask?: {
     readonly title: string
     readonly says: string
     readonly confirm: string
   }
 } & ({ readonly href: string } | { readonly run: () => void })
+
+function passFocusOn(id: string) {
+  const held = document.activeElement
+  if (!(held instanceof HTMLElement) || held.dataset.rowMore !== id) return
+  const rows = [...document.querySelectorAll<HTMLElement>("[data-row-more]")]
+  const at = rows.indexOf(held)
+  const next =
+    rows[at + 1] ??
+    rows[at - 1] ??
+    document.querySelector<HTMLElement>("[data-gateway-connect]")
+  next?.focus()
+}
 
 export function RowActions({
   of,
@@ -29,6 +44,8 @@ export function RowActions({
   disabled: boolean
 }) {
   const [asking, setAsking] = useState<RowChoice>()
+  const id = useId()
+  useLayoutEffect(() => () => passFocusOn(id), [id])
   const choose = (choice: RowChoice) => {
     if (choice.ask) setAsking(choice)
     else if ("run" in choice) choice.run()
@@ -51,27 +68,31 @@ export function RowActions({
               icon="moreHorizontal"
               label={`More for ${of}`}
               size="sm"
-              disabled={disabled}
-              data-row-more=""
+              data-row-more={id}
             />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {choices.map((choice) =>
+            {choices.map((choice, at) =>
               "href" in choice ? (
                 <MenuItem key={choice.id} asChild data-row-action={choice.id}>
                   <a href={choice.href} target="_blank" rel="noreferrer">
+                    <DesktopIcon name={choice.icon} />
                     {choice.label}
                   </a>
                 </MenuItem>
               ) : (
-                <MenuItem
-                  key={choice.id}
-                  variant={choice.ask ? "destructive" : undefined}
-                  data-row-action={choice.id}
-                  onSelect={() => choose(choice)}
-                >
-                  {choice.ask ? `${choice.label}…` : choice.label}
-                </MenuItem>
+                <Fragment key={choice.id}>
+                  {choice.ask && at > 0 ? <MenuSeparator /> : null}
+                  <MenuItem
+                    variant={choice.ask ? "destructive" : undefined}
+                    disabled={disabled}
+                    data-row-action={choice.id}
+                    onSelect={() => choose(choice)}
+                  >
+                    <DesktopIcon name={choice.icon} />
+                    {choice.ask ? `${choice.label}…` : choice.label}
+                  </MenuItem>
+                </Fragment>
               ),
             )}
           </DropdownMenuContent>
@@ -82,7 +103,7 @@ export function RowActions({
           name="row"
           title={asking.ask.title}
           says={asking.ask.says}
-          keep="Keep"
+          keep="Cancel"
           confirm={asking.ask.confirm}
           onKeep={() => setAsking(undefined)}
           onConfirm={() => {

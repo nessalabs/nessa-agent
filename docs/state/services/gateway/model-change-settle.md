@@ -11,18 +11,18 @@ summary: The gateway settles each selection against SDK history before admitting
   or refusal code.
 sources:
   - crates/nessa-conversation-core/src/selection.rs
-  - crates/nessa-conversation/src/application/service/handoffs.rs
+  - crates/nessa-conversation/src/application/service/moving/handoffs.rs
   - crates/nessa-conversation/src/application/agent_switches.rs
   - crates/nessa-conversation-stores/src/infrastructure/schema.sql
   - crates/nessa-conversation-stores/src/infrastructure/store/agent_switches.rs
-  - crates/nessa-conversation/src/application/service/model_changes.rs
-  - crates/nessa-conversation/src/application/service/scheduled_messages.rs
+  - crates/nessa-conversation/src/application/service/moving/model_changes.rs
+  - crates/nessa-conversation/src/application/service/sending/scheduled_messages.rs
   - crates/nessa-conversation/src/application/service.rs
-  - crates/nessa-conversation/src/application/service/opening_resources.rs
+  - crates/nessa-conversation/src/application/service/creating/opening_resources.rs
   - crates/nessa-conversation/src/application/environment.rs
-  - crates/nessa-conversation/src/application/service/mutation.rs
-  - crates/nessa-conversation/src/application/service/turn_origins.rs
-  - crates/nessa-conversation/src/application/service/agent_tools.rs
+  - crates/nessa-conversation/src/application/service/sending/mutation.rs
+  - crates/nessa-conversation/src/application/service/sending/turn_origins.rs
+  - crates/nessa-conversation/src/application/service/tools/agent_tools.rs
   - crates/nessa-conversation-stores/src/infrastructure/store.rs
   - crates/nessa-conversation/tests/conversation/mutation_commands.rs
   - crates/nessa-agent-engine/src/agent_execution/commands/mutation.rs

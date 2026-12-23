@@ -82,10 +82,23 @@ export function useCloudBoxes(
   return { ...(value ?? nothing), notRead: refused !== undefined, act, tryAgain }
 }
 
-const actionNames: Record<Exclude<CloudBoxAction, "delete">, string> = {
-  tryAgain: "Try again",
-  connect: "Connect",
-  takeOff: "Remove from list",
+const actionFaces: Record<
+  Exclude<CloudBoxAction, "delete">,
+  Pick<RowChoice, "label" | "icon">
+> = {
+  tryAgain: { label: "Try again", icon: "refresh" },
+  connect: { label: "Connect", icon: "connections" },
+  takeOff: { label: "Remove from list", icon: "disconnect" },
+}
+
+function deleteWords(box: CloudBox | undefined): string {
+  if (box?.state === "failed") return "It has no machine. Only its entry goes."
+  const more = box?.extraMachines.length ? ` So is ${box.extraMachines.join(", ")}.` : ""
+  const what =
+    box?.state === "asking"
+      ? "Any machine it got, and everything on it, is deleted."
+      : "Its machine and everything on it is deleted."
+  return `${what}${more} This can’t be undone.`
 }
 
 export function deleteChoice(
@@ -97,12 +110,11 @@ export function deleteChoice(
   return {
     id: "delete",
     label: empty ? "Delete box" : "Delete VM",
+    icon: "delete",
     run,
     ask: {
       title: `Delete ${name}?`,
-      says: empty
-        ? "It has no machine. Only its entry goes."
-        : "Its machine and everything on it are deleted. This can’t be undone.",
+      says: deleteWords(box),
       confirm: "Delete",
     },
   }
@@ -111,7 +123,7 @@ export function deleteChoice(
 export function lostMachineChoices(box: CloudBox | undefined): readonly RowChoice[] {
   if (!box?.lostItsLabel) return []
   const { name, site } = cloudProvider(box.cloud)
-  return [{ id: "site", label: `Open ${name}`, href: site }]
+  return [{ id: "site", label: `Open ${name}`, icon: "openInBrowser", href: site }]
 }
 
 export function CloudBoxRow({ box, act }: { box: CloudBox; act: Act }) {
@@ -149,7 +161,7 @@ export function CloudBoxRow({ box, act }: { box: CloudBox; act: Act }) {
                 ? deleteChoice(box.name, box, () => void press(action))
                 : {
                     id: action,
-                    label: actionNames[action],
+                    ...actionFaces[action],
                     run: () => void press(action),
                   },
             ),

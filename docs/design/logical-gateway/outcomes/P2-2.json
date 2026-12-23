@@ -468,7 +468,7 @@
     "item": "`owner_moves`",
     "sites": [
       "crates/nessa-conversation/src/application/service.rs",
-      "crates/nessa-conversation/src/application/service/group_owners.rs"
+      "crates/nessa-conversation/src/application/service/moving/group_owners.rs"
     ],
     "parts": [
       {
@@ -567,7 +567,7 @@
   {
     "id": "A24",
     "item": "Per-principal command gates `Principals.gates` **[new]**",
-    "sites": ["crates/nessa-conversation/src/application/service/principals.rs"],
+    "sites": ["crates/nessa-conversation/src/application/service/sharing/principals.rs"],
     "parts": [
       {
         "outcome": "leader"
@@ -666,10 +666,10 @@
     "id": "A33",
     "item": "Thread report watches/queuing, background owners, source permits, decision trace spans **[new]**",
     "sites": [
-      "crates/nessa-conversation/src/application/service/thread_reports.rs",
-      "crates/nessa-conversation/src/application/service/background_tasks.rs",
+      "crates/nessa-conversation/src/application/service/sending/thread_reports.rs",
+      "crates/nessa-conversation/src/application/service/sending/background_tasks.rs",
       "crates/nessa-conversation/src/application/source_permits.rs",
-      "crates/nessa-conversation/src/application/service/decision_traces.rs"
+      "crates/nessa-conversation/src/application/service/reviewing/decision_traces.rs"
     ],
     "parts": [
       {
@@ -711,7 +711,7 @@
     "item": "`run_failure_retries`",
     "sites": [
       "crates/nessa-server/src/composition/root.rs",
-      "crates/nessa-conversation/src/application/service/resumption.rs"
+      "crates/nessa-conversation/src/application/service/sending/resumption.rs"
     ],
     "parts": [
       {
@@ -727,7 +727,7 @@
     "item": "`run_scheduled_messages`",
     "sites": [
       "crates/nessa-server/src/composition/root.rs",
-      "crates/nessa-conversation/src/application/service/scheduled_messages.rs"
+      "crates/nessa-conversation/src/application/service/sending/scheduled_messages.rs"
     ],
     "parts": [
       {
@@ -743,7 +743,7 @@
     "item": "`run_parking`",
     "sites": [
       "crates/nessa-server/src/composition/root.rs",
-      "crates/nessa-conversation/src/application/service/parking.rs"
+      "crates/nessa-conversation/src/application/service/ending/parking.rs"
     ],
     "parts": [
       {
@@ -759,7 +759,7 @@
     "item": "`run_auto_picks`",
     "sites": [
       "crates/nessa-server/src/composition/root.rs",
-      "crates/nessa-conversation/src/application/service/auto_picks.rs"
+      "crates/nessa-conversation/src/application/service/reviewing/auto_picks.rs"
     ],
     "parts": [
       {
@@ -775,7 +775,7 @@
     "item": "`resume_unfinished` sweep",
     "sites": [
       "crates/nessa-server/src/composition/root.rs",
-      "crates/nessa-conversation/src/application/service/resumption.rs"
+      "crates/nessa-conversation/src/application/service/sending/resumption.rs"
     ],
     "parts": [
       {
@@ -913,7 +913,9 @@
   {
     "id": "A37",
     "item": "Unstarted owned threads",
-    "sites": ["crates/nessa-conversation/src/application/service/owned_threads.rs"],
+    "sites": [
+      "crates/nessa-conversation/src/application/service/creating/owned_threads.rs"
+    ],
     "parts": [
       {
         "outcome": "leader"
@@ -926,7 +928,7 @@
   {
     "id": "A38",
     "item": "Agent terminal workplaces",
-    "sites": ["crates/nessa-conversation/src/application/service/terminals.rs"],
+    "sites": ["crates/nessa-conversation/src/application/service/tools/terminals.rs"],
     "parts": [
       {
         "outcome": "disabled"

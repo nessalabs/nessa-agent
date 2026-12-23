@@ -689,16 +689,36 @@ export interface ProductMethods {
     params: Omit<CredentialIssueParams, "requestId">
     result: IssuedCredentialResult | ExistingCredentialResult
     requestId: true
+    errors:
+      | "credential_capacity"
+      | "credential_conflict"
+      | "credential_store_unavailable"
+      | "display_name_required"
   }
   "credential.issueWindow": {
     params: CredentialIssueWindowParams
     result: IssuedCredentialResult
+    errors:
+      | "credential_capacity"
+      | "credential_conflict"
+      | "credential_not_found"
+      | "credential_store_unavailable"
   }
-  "credential.list": { params: CredentialListParams; result: CredentialListResult }
+  "credential.list": {
+    params: CredentialListParams
+    result: CredentialListResult
+    errors: "credential_store_unavailable"
+  }
   "credential.revoke": {
     params: Omit<CredentialRevokeParams, "requestId">
     result: CredentialRevokeResult
     requestId: true
+    errors:
+      | "audit_unavailable"
+      | "credential_capacity"
+      | "credential_conflict"
+      | "credential_not_found"
+      | "credential_store_unavailable"
   }
   "group.list": {
     params: Record<string, never>
@@ -843,7 +863,11 @@ export interface ProductMethods {
       | "group_capacity"
       | "group_store_unavailable"
   }
-  "browser.loginCode": { params: Record<string, never>; result: BrowserLoginCodeResult }
+  "browser.loginCode": {
+    params: Record<string, never>
+    result: BrowserLoginCodeResult
+    errors: "browser_login_codes_full"
+  }
   "conversation.create": {
     params: Omit<ConversationCreateParams, "requestId">
     result: ConversationCreateResult
@@ -1594,9 +1618,36 @@ export interface ProductMethods {
     result: ShareOffersResult
     errors: "not_a_member" | "org_unavailable"
   }
-  "org.link": { params: OrgLinkParams; result: OrgLinkStatusResult }
-  "org.gatewayProof": { params: OrgGatewayProofParams; result: OrgGatewayProofResult }
-  "org.unlink": { params: Record<string, never>; result: OrgUnlinkResult }
+  "org.link": {
+    params: OrgLinkParams
+    result: OrgLinkStatusResult
+    errors:
+      | "org_link_changed"
+      | "org_link_unavailable"
+      | "org_mismatch"
+      | "person_mismatch"
+      | "statement_bad_signature"
+      | "statement_expired"
+      | "statement_malformed"
+      | "statement_not_yet_valid"
+      | "statement_older"
+      | "statement_other_gateway"
+      | "statement_other_key"
+      | "statement_other_organization"
+      | "statement_too_long"
+      | "statement_unknown_signer"
+      | "statement_wrong_kind"
+  }
+  "org.gatewayProof": {
+    params: OrgGatewayProofParams
+    result: OrgGatewayProofResult
+    errors: "org_link_unavailable" | "org_mismatch" | "person_mismatch"
+  }
+  "org.unlink": {
+    params: Record<string, never>
+    result: OrgUnlinkResult
+    errors: "org_link_unavailable"
+  }
   "enterprise.status": {
     params: Record<string, never>
     result: EnterpriseStatusResult
@@ -1763,11 +1814,40 @@ export interface ProductMethods {
     errors:
       "enterprise_not_configured" | "enterprise_unavailable" | "directory_view_too_old"
   }
-  "org.linkStatus": { params: Record<string, never>; result: OrgLinkStatusResult }
+  "org.linkStatus": {
+    params: Record<string, never>
+    result: OrgLinkStatusResult
+    errors: "org_link_unavailable"
+  }
   "guest.refresh": { params: GuestRefreshParams; result: GuestRefreshResult }
-  "guest.key": { params: Record<string, never>; result: GuestKeyResult }
-  "guest.dial": { params: GuestDialParams; result: GuestDialResult }
-  "guest.hangUp": { params: GuestHangUpParams; result: EmptyResult }
+  "guest.key": {
+    params: Record<string, never>
+    result: GuestKeyResult
+    errors: "guest_unavailable" | "org_not_linked"
+  }
+  "guest.dial": {
+    params: GuestDialParams
+    result: GuestDialResult
+    errors:
+      | "guest_capacity"
+      | "guest_unavailable"
+      | "org_not_linked"
+      | "statement_bad_signature"
+      | "statement_expired"
+      | "statement_malformed"
+      | "statement_not_yet_valid"
+      | "statement_other_gateway"
+      | "statement_other_key"
+      | "statement_other_organization"
+      | "statement_too_long"
+      | "statement_unknown_signer"
+      | "statement_wrong_kind"
+  }
+  "guest.hangUp": {
+    params: GuestHangUpParams
+    result: EmptyResult
+    errors: "guest_unavailable" | "org_not_linked"
+  }
   "visitor.statement": { params: VisitorStatementParams; result: VisitorStatementResult }
   "budget.list": { params: Record<string, never>; result: BudgetListResult }
   "budget.set": {
