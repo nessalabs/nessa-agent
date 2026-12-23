@@ -7,7 +7,7 @@ use nessa_auth::application::ports::Clock;
 use nessa_device_pairing::application::MachineName;
 use nessa_timer::clock;
 
-use crate::nessa_cloud::application::NessaCloudConnections;
+use crate::nessa_cloud::application::HeldConnections;
 use crate::nessa_cloud::directory::application::{listed_name, DevicesError};
 use crate::nessa_cloud::domain::VerifiedCloudConnection;
 
@@ -61,7 +61,7 @@ pub struct ThisDevice {
 pub struct KnownDevices {
     this: ThisDevice,
     names: Arc<dyn DeviceNames>,
-    connections: Arc<NessaCloudConnections>,
+    connections: HeldConnections,
     clock: Arc<dyn Clock>,
     listed: Mutex<Listed>,
 }
@@ -79,7 +79,7 @@ impl KnownDevices {
     pub fn new(
         this: ThisDevice,
         names: Arc<dyn DeviceNames>,
-        connections: Arc<NessaCloudConnections>,
+        connections: HeldConnections,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
@@ -144,15 +144,18 @@ impl KnownDevices {
         &self,
         devices: &[&str],
     ) -> Result<Option<(String, Vec<NamedDevice>)>, DevicesError> {
-        let Ok(Some((_, connection))) = self.connections.current_connection().await else {
+        let Ok(Some(held)) = self.connections.holds().await else {
             return Ok(None);
         };
-        let account = connection.account().user_id();
+        let account = held.connection.account().user_id();
         if !self.asks_now(account, devices) {
             return Ok(None);
         }
-        let found = self.names.list(&connection).await?;
-        Ok(Some((account.to_owned(), found)))
+        let asking = self.names.list(&held.connection);
+        let Ok(found) = held.holding.while_it_lasts(asking).await else {
+            return Ok(None);
+        };
+        Ok(Some((account.to_owned(), found?)))
     }
 
     fn asks_now(&self, account: &str, devices: &[&str]) -> bool {

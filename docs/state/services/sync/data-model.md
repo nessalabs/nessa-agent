@@ -11,7 +11,7 @@ sources:
   - crates/nessa-protocol/src/conversation/read_scope.rs
   - crates/nessa-client-core/src/read_only_sync/infrastructure/cache/records.rs
   - crates/nessa-client-core/src/read_only_sync/infrastructure/cache/catalogue.rs
-  - crates/nessa-session-store/src/transcript.rs
+  - crates/nessa-session-records/src/transcript.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/cursor.rs
   - crates/nessa-attachments/src/infrastructure/store/source.rs
   - src/desktop/workspace/model/revision.ts
@@ -72,4 +72,4 @@ The cache's `CatalogueStore::reset` does not implement that library transition. 
 
 ## Further reading
 
-[Transcript fold cursors](../../../../crates/nessa-session-store/src/transcript.rs) · [Record cache apply](../../../../crates/nessa-client-core/src/read_only_sync/infrastructure/cache/records.rs) · [Read scope checks](../../../../crates/nessa-protocol/src/conversation/read_scope.rs)
+[Transcript fold cursors](../../../../crates/nessa-session-records/src/transcript.rs) · [Record cache apply](../../../../crates/nessa-client-core/src/read_only_sync/infrastructure/cache/records.rs) · [Read scope checks](../../../../crates/nessa-protocol/src/conversation/read_scope.rs)

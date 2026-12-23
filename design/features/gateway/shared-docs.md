@@ -114,6 +114,8 @@ Sources:
   Required scenarios: typing-goes-on-during-a-slow-copy, a-large-change-leaves-on-a-slow-line, keeps-pinging-while-nobody-listens, larger-gets-longer
 - **SHAREDDOC-019**: When the gateway's document goes back to an earlier moment, after a power cut or from a backup, the room still has what it lost. It comes back with all that was typed on top. A change from the owner's own account may bring text under numbers from here, and nobody else's may. What the owner types on the web stays under their own number. When the document already got its text again from a newer saved version, taking it from the room too would show it twice, so the room's content is replaced with the document instead.
   Required scenarios: the-log-went-back, the-log-went-back-and-its-versions-did-not, an-agent-edits-while-a-copy-is-saved-outside, a-packed-copy-brings-back-what-was-lost-here, the-owner-types-on-the-web-too
+- **SHAREDDOC-020**: Every call about shared documents holds the pass of the sign-in it is made for ([KEYRUN-013](account-key-connection.md)). When somebody signs out, the connection to each room closes at once and nothing more is asked for them.
+  Required scenarios: signing-out-closes-the-line-and-asks-nothing-more
 
 ## Cost
 

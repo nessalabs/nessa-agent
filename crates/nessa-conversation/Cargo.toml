@@ -44,6 +44,7 @@ nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-vault = { path = "../nessa-vault" }
 async-trait = "0.1"
 base64 = "0.22"
+jsonschema = { version = "0.60.2", default-features = false }
 # The tool, access, owner-phone and usage-limit policies' evaluators, the
 # same pinned build nessa-auth and nessa-backup embed.
 cedar-policy = { version = "=4.12.0", default-features = false }

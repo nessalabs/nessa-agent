@@ -100,7 +100,7 @@ stateDiagram-v2
 Each request takes one `Arc<CatalogSnapshot>` and answers every view from it
 (`agents.describe`, `agents.list`, `GET /onboarding/described`, the thread
 tool schema) with its `SnapshotId`. After a publish the gateway sends
-`agents.listed`. A client drops an answer whose `SnapshotId` is older than
+`agents.follow`. A client drops an answer whose `SnapshotId` is older than
 one it holds. (Checked by test, not by the model: a single reader taking one
 value is not an interleaving.)
 

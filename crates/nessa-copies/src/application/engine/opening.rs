@@ -51,10 +51,10 @@ fn row_of(place: Place, details: &CopyDetails, saved_at_ms: u64) -> Option<CopyR
 
 pub(in crate::application) fn same_span(before: &Session, now: &Session) -> Result<(), Why> {
     let (before, now) = (&before.signed_in.span, &now.signed_in.span);
-    if before.sign_in != now.sign_in {
-        Err(Why::SignIn)
-    } else if before.vault != now.vault {
+    if before.vault != now.vault {
         Err(Why::Host("vault_locked"))
+    } else if before.sign_in != now.sign_in {
+        Err(Why::SignIn)
     } else {
         Ok(())
     }

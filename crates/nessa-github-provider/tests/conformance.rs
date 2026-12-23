@@ -65,6 +65,9 @@ fn main() -> ExitCode {
         || Command::new("node").arg("--version").output().is_err()
     {
         println!("conformance: skipped, Node or the repository's node_modules is missing");
+        if std::env::var_os("NESSA_REQUIRE_CONFORMANCE").is_some() {
+            return ExitCode::FAILURE;
+        }
         return ExitCode::SUCCESS;
     }
     let me = std::env::current_exe().unwrap();

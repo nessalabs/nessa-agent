@@ -1519,7 +1519,7 @@ async fn spec_ndev_055_nessa_cloud_status_names_the_directory_listing_when_conne
     };
     let signed_in = cloud(Some(USER));
     let directory = Arc::new(NessaCloudDirectory::new(DirectoryInputs {
-        connections: signed_in.connections.clone(),
+        connections: signed_in.held(),
         store: Arc::new(Listings::default()),
         client: Arc::new(Devices::default()),
         signer: Some(Arc::new(Signer::new())),

@@ -531,10 +531,6 @@
     "readOnly": false,
     "destructive": false
   },
-  "agents.unsubscribe": {
-    "readOnly": false,
-    "destructive": false
-  },
   "agents.runtimeStatus": {
     "readOnly": true,
     "destructive": false

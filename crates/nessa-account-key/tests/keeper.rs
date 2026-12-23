@@ -6,18 +6,18 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_account_key::application::{
-    AccountKeeper, AccountKeys, Action, Admitted, Change, ChangeProblem, DeviceView, Order,
-    Outcome, Session, Sessions, SignIn, SignIns, SignedIn, Status, StatusView, StoreProblem,
+    AccountKeeper, AccountKeys, Action, Change, ChangeProblem, DeviceView, Holding, KeptStore,
+    Order, Outcome, Session, SignIn, SignIns, SignedIn, Status, StatusView, StoreProblem,
 };
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::{Fault, Pause, SLOWED_SECONDS};
-use support::{by_person, caller, halves, lets_in, numbers, order, Cloud, Device};
+use support::{by_person, caller, halves, lets_in, numbers, order, Cloud, Device, Vault};
 use zeroize::Zeroizing;
 
 #[derive(Default)]
 struct VaultSignIn {
     device: String,
-    generation: AtomicU64,
+    kept: Arc<Vault>,
     account: Mutex<Option<String>>,
     pause: Mutex<Option<Arc<Pause>>>,
     fails: Mutex<bool>,
@@ -38,10 +38,7 @@ fn sign_in(account: &str, device: &str) -> SignIn {
 #[async_trait]
 impl SignIns for VaultSignIn {
     fn generation(&self) -> Option<u64> {
-        match self.generation.load(Ordering::SeqCst) {
-            0 => None,
-            generation => Some(generation),
-        }
+        self.kept.generation()
     }
 
     async fn read(&self) -> Result<Option<(u64, SignIn)>, StoreProblem> {
@@ -70,13 +67,13 @@ impl Gateway {
     fn over(device: &Device) -> Self {
         let vault = Arc::new(VaultSignIn {
             device: device.name.clone(),
+            kept: device.vault.clone(),
             ..VaultSignIn::default()
         });
-        vault.generation.store(1, Ordering::SeqCst);
         *vault.account.lock().unwrap() = Some(device.account.clone());
         let signed_in = Arc::new(SignedIn::new(vault.clone()));
         let mut world = device.world(device.directory.clone());
-        world.sessions = signed_in.clone();
+        world.signed_in = signed_in.clone();
         let keys = Arc::new(AccountKeys::new(world));
         let keeper = Arc::new(AccountKeeper::new(keys, signed_in.clone()));
         Self {
@@ -91,8 +88,18 @@ impl Gateway {
         self.signed_in.changes();
     }
 
+    fn locks(&self) {
+        self.vault.kept.lock(true);
+    }
+
+    fn unlocks(&self) {
+        self.vault.kept.lock(false);
+    }
+
     fn present(&self) -> Option<String> {
-        self.signed_in.current().map(|one| one.account)
+        self.signed_in
+            .present()
+            .map(|pass| pass.session().account.clone())
     }
 
     fn runs(&self) {
@@ -112,30 +119,26 @@ impl Gateway {
     }
 
     async fn asks(&self, request: &str, change: Change) -> Result<Status, ChangeProblem> {
-        let _ = self.signed_in.look().await;
-        let Some(admitted) = self.admitted() else {
+        let Ok(Some(pass)) = self.signed_in.pass().await else {
             return Err(AccountKeyProblem::NotConnected.into());
         };
-        self.asks_within(admitted, request, change).await
-    }
-
-    fn admitted(&self) -> Option<Admitted> {
-        let (sign_in, span) = self.signed_in.sign_in_and_span()?;
-        let session = sign_in.session;
-        Some(Admitted { session, span })
+        self.asks_within(pass.holds().unwrap(), request, change)
+            .await
     }
 
     async fn asks_within(
         &self,
-        admitted: Admitted,
+        holding: Arc<Holding>,
         request: &str,
         change: Change,
     ) -> Result<Status, ChangeProblem> {
-        let view = self
-            .keeper
-            .change(caller(), admitted, request, change)
-            .await;
+        let view = self.keeper.change(caller(), holding, request, change).await;
         view.map(|view| view.status)
+    }
+
+    async fn account(&self) -> Result<Option<String>, StoreProblem> {
+        let pass = self.signed_in.pass().await?;
+        Ok(pass.map(|pass| pass.session().account.clone()))
     }
 }
 
@@ -153,35 +156,35 @@ async fn spec_keyrun_001_a_sign_in_that_changed_while_the_vault_was_read_is_not_
     let gateway = Gateway::over(&device);
     let pause = Arc::new(Pause::default());
     *gateway.vault.pause.lock().unwrap() = Some(pause.clone());
-    let (found, ()) = tokio::join!(gateway.signed_in.look(), async {
+    let (found, ()) = tokio::join!(gateway.account(), async {
         pause.reached.notified().await;
         gateway.signs_in(Some("user_2"));
         assert_eq!(gateway.present(), None);
         pause.go_on.notify_one();
     });
-    assert_eq!(found.unwrap().unwrap().account, "user_2");
+    assert_eq!(found, Ok(Some("user_2".to_owned())));
     assert_eq!(gateway.present().as_deref(), Some("user_2"));
-    let held = gateway.signed_in.sign_in().unwrap();
-    assert_eq!(held.token.as_str(), "token of user_2");
+    let held = gateway.signed_in.present().unwrap().holds().unwrap();
+    assert_eq!(held.token().as_str(), "token of user_2");
     gateway.signs_in(None);
     assert_eq!(gateway.present(), None);
-    assert_eq!(gateway.signed_in.look().await, Ok(None));
+    assert_eq!(gateway.account().await, Ok(None));
 }
 
 #[tokio::test]
 async fn spec_keyrun_001_an_opened_vault_is_read_again() {
     let device = Cloud::new().device(1, 1, Some(1));
     let gateway = Gateway::over(&device);
-    gateway.signed_in.look().await.unwrap();
-    gateway.signed_in.look().await.unwrap();
+    gateway.account().await.unwrap();
+    gateway.account().await.unwrap();
     assert_eq!(gateway.vault.reads.load(Ordering::SeqCst), 1);
-    gateway.vault.generation.store(0, Ordering::SeqCst);
+    gateway.locks();
     assert_eq!(gateway.present(), None);
-    assert_eq!(gateway.signed_in.look().await, Err(StoreProblem::Locked));
+    assert_eq!(gateway.account().await, Err(StoreProblem::Locked));
     *gateway.vault.account.lock().unwrap() = Some("user_2".into());
-    gateway.vault.generation.store(2, Ordering::SeqCst);
+    gateway.unlocks();
     assert_eq!(gateway.present(), None);
-    gateway.signed_in.look().await.unwrap();
+    gateway.account().await.unwrap();
     assert_eq!(gateway.present().as_deref(), Some("user_2"));
 }
 
@@ -236,7 +239,7 @@ async fn spec_keyrun_002_a_failed_run_waits_and_a_change_cuts_it_short() {
     *gateway.vault.fails.lock().unwrap() = false;
     let unread = asked(&laptop);
     seconds(60).await;
-    assert_eq!(asked(&laptop), unread + tries[0]);
+    assert_eq!(asked(&laptop), unread + tries[59]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -296,7 +299,8 @@ async fn spec_keyrun_003_a_named_pause_outlives_whatever_happens_here() {
     assert_eq!(slowed, Err(AccountKeyProblem::Service(slow_down).into()));
     let refused = asked(&laptop);
     tokio::time::sleep(Duration::from_millis(500)).await;
-    gateway.vault.generation.store(2, Ordering::SeqCst);
+    gateway.locks();
+    gateway.unlocks();
     gateway.signs_in(Some(&laptop.account));
     tokio::time::sleep(Duration::from_millis(500)).await;
     *gateway.vault.fails.lock().unwrap() = true;
@@ -322,12 +326,12 @@ async fn spec_keyrun_002_the_next_person_does_not_wait_for_the_one_before() {
     gateway.signs_in(Some(&support::account(2)));
     seconds(1).await;
     assert!(asked(&laptop) > before);
-    gateway.vault.generation.store(0, Ordering::SeqCst);
+    gateway.locks();
     seconds(30).await;
     let locked = asked(&laptop);
     seconds(600).await;
     assert_eq!(asked(&laptop), locked);
-    gateway.vault.generation.store(2, Ordering::SeqCst);
+    gateway.unlocks();
     seconds(6).await;
     assert!(asked(&laptop) > locked);
 }
@@ -388,7 +392,7 @@ async fn spec_keyrun_001_a_change_is_not_answered_with_the_next_persons_state() 
         async {
             pause.reached.notified().await;
             gateway.signs_in(Some("user_2"));
-            gateway.signed_in.look().await.unwrap();
+            gateway.account().await.unwrap();
             pause.go_on.notify_one();
         }
     );
@@ -418,7 +422,7 @@ async fn spec_keyrun_001_a_change_never_lands_on_the_next_person() {
         async {
             pause.reached.notified().await;
             gateway.signs_in(Some("user_2"));
-            gateway.signed_in.look().await.unwrap();
+            gateway.account().await.unwrap();
             pause.go_on.notify_one();
         }
     );
@@ -639,7 +643,7 @@ async fn spec_keyrun_005_nobody_signed_in_or_a_locked_vault_is_said_as_it_is() {
     gateway.signs_in(Some(&laptop.account));
     let unreadable = Err(AccountKeyProblem::StorageUnavailable);
     assert_eq!(gateway.devices().await, unreadable);
-    gateway.vault.generation.store(0, Ordering::SeqCst);
+    gateway.locks();
     let locked = Err(AccountKeyProblem::VaultLocked);
     assert_eq!(gateway.devices().await, locked);
 }
@@ -650,14 +654,14 @@ async fn spec_keyrun_002_who_waits_for_the_key_hears_of_a_locked_and_an_opened_v
     let laptop = cloud.first_device(1, 1, 1).await;
     let gateway = Gateway::over(&laptop);
     gateway.runs();
-    let mut ready = gateway.keeper.keys().await.unwrap().ready();
+    let mut ready = gateway.keeper.keys().ready();
     seconds(10).await;
     assert_eq!(*ready.borrow_and_update(), Some(1));
-    gateway.vault.generation.store(0, Ordering::SeqCst);
+    gateway.locks();
     seconds(10).await;
     assert!(ready.has_changed().unwrap());
     assert_eq!(*ready.borrow_and_update(), None);
-    gateway.vault.generation.store(2, Ordering::SeqCst);
+    gateway.unlocks();
     seconds(10).await;
     assert_eq!(*ready.borrow_and_update(), Some(1));
 }
@@ -667,14 +671,14 @@ async fn spec_keyrun_002_a_vault_opened_and_locked_between_two_looks_leaves_nobo
     let cloud = Cloud::new();
     let laptop = cloud.first_device(1, 1, 1).await;
     let gateway = Gateway::over(&laptop);
-    let ready = gateway.keeper.keys().await.unwrap().ready();
-    gateway.vault.generation.store(0, Ordering::SeqCst);
+    let ready = gateway.keeper.keys().ready();
+    gateway.locks();
     gateway.runs();
     seconds(1).await;
-    gateway.vault.generation.store(2, Ordering::SeqCst);
+    gateway.unlocks();
     gateway.status().await.unwrap();
     assert_eq!(*ready.borrow(), Some(1));
-    gateway.vault.generation.store(0, Ordering::SeqCst);
+    gateway.locks();
     seconds(10).await;
     assert_eq!(*ready.borrow(), None);
 }
@@ -788,9 +792,9 @@ async fn spec_keyrun_001_a_sign_in_is_told_once_it_can_be_read() {
     known.changed().await.unwrap();
     assert_eq!(gateway.present().as_deref(), Some(account));
 
-    gateway.vault.generation.store(0, Ordering::SeqCst);
+    gateway.locks();
     assert_eq!(gateway.present(), None);
-    gateway.vault.generation.store(2, Ordering::SeqCst);
+    gateway.unlocks();
     known.changed().await.unwrap();
     assert_eq!(gateway.present().as_deref(), Some(account));
 }
@@ -804,10 +808,9 @@ async fn spec_copy_025_a_change_admitted_before_a_new_sign_in_is_never_made_in_i
         on: true,
         confirmed: true,
     };
-    gateway.signed_in.look().await.unwrap();
-    let earlier = gateway.admitted().unwrap();
-    let account = earlier.session.account.clone();
-    gateway.vault.generation.fetch_add(1, Ordering::SeqCst);
+    gateway.account().await.unwrap();
+    let earlier = gateway.signed_in.present().unwrap().holds().unwrap();
+    let account = laptop.account.clone();
     gateway.signs_in(Some(&laptop.account));
     let saves = laptop.directory.saves_sent();
     let nobody = Err(AccountKeyProblem::NotConnected.into());
@@ -818,6 +821,13 @@ async fn spec_copy_025_a_change_admitted_before_a_new_sign_in_is_never_made_in_i
     assert_eq!((last.initiator, last.account), (by_person(), account));
     let cause = "not_connected";
     assert_eq!(last.outcome, Outcome::Failed { cause });
+    let earlier = gateway.signed_in.pass().await.unwrap().unwrap();
+    let earlier = earlier.holds().unwrap();
+    gateway.locks();
+    gateway.unlocks();
+    let locked = Err(AccountKeyProblem::VaultLocked.into());
+    assert_eq!(gateway.asks_within(earlier, "on", on()).await, locked);
+    assert_eq!(laptop.directory.saves_sent(), saves);
     gateway.asks("on", on()).await.unwrap();
     assert!(laptop.directory.saves_sent() > saves);
 }
@@ -826,8 +836,8 @@ async fn spec_copy_025_a_change_admitted_before_a_new_sign_in_is_never_made_in_i
 async fn spec_copy_025_a_refused_change_is_kept_in_the_history() {
     let laptop = Cloud::new().first_device(1, 1, 1).await;
     let gateway = Gateway::over(&laptop);
-    gateway.signed_in.look().await.unwrap();
-    let session = gateway.signed_in.current().unwrap();
+    gateway.account().await.unwrap();
+    let session = gateway.signed_in.present().unwrap().session().clone();
     let refuses = |change| {
         let keeper = gateway.keeper.clone();
         let of = session.clone();

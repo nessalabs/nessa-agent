@@ -145,3 +145,28 @@ fn permission_cancellation_retains_the_first_cause_for_every_runtime_outcome() {
         }
     }
 }
+
+#[test]
+fn a_detached_review_is_resolved_only_once() {
+    let execution = ExecutionId::new("execution").unwrap();
+    let option = PermissionOptionId::new("allow").unwrap();
+    let closed = PermissionCancellationReason::session_closed;
+    let cancelled = request().into_cancelled(closed()).unwrap();
+    assert_eq!(
+        cancelled.state(),
+        PermissionStateView::Cancelled { reason: &closed() }
+    );
+    let answered = request().into_answered(&execution, &option).unwrap();
+    assert!(matches!(
+        answered.state(),
+        PermissionStateView::Answered { option_id, .. } if option_id == &option
+    ));
+    assert_eq!(
+        cancelled.into_answered(&execution, &option).map(drop),
+        Err(ExecutionError::PermissionResolved)
+    );
+    assert_eq!(
+        answered.into_cancelled(closed()).map(drop),
+        Err(ExecutionError::PermissionResolved)
+    );
+}

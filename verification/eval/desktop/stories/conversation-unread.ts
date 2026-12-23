@@ -52,8 +52,8 @@ const SESSION_READY = {
     "voice.status",
     "agents.describe",
     "agents.list",
-    "agents.subscribe",
-    "agents.unsubscribe",
+    "agents.follow",
+    "follows.stop",
     "conversation.subscribe",
     "conversation.subscribeList",
     "conversation.unsubscribe",
@@ -241,27 +241,23 @@ function createUnreadGateway(seen: { reads: number; unexpected: string[] }) {
         send({ ok: true, payload: AGENTS_LIST })
         return
       }
-      if (frame.method === "agents.subscribe") {
-        subscriptions += 1
-        const subscriptionId = String(subscriptions)
-        send({ ok: true, payload: { subscriptionId } })
+      if (frame.method === "agents.follow") {
+        send({ ok: true, payload: {} })
         seq += 1
+        const followId = frame.params?.followId
         socket.send(
           JSON.stringify({
             type: "event",
-            event: "agents.listed",
+            event: "follows.changed",
             seq,
             stateVersion: 0,
-            payload: { subscriptionId, catalog: AGENTS_LIST },
+            payload: { followId, whole: true, change: AGENTS_LIST },
           }),
         )
         return
       }
-      if (frame.method === "agents.unsubscribe") {
-        send({
-          ok: true,
-          payload: { subscriptionId: String(frame.params?.subscriptionId ?? "") },
-        })
+      if (frame.method === "follows.stop") {
+        send({ ok: true, payload: {} })
         return
       }
       seen.unexpected.push(frame.method ?? "frame")

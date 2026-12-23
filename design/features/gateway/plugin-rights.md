@@ -123,7 +123,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   a pick takes effect. The card says that the program may be any on this computer,
   and that an agent's own hooks can approve actions without asking.
   An agent's accounts and keys (`agentAccount.*`, `modelAccount.*`) have no right,
-  and neither has `agents.subscribe`, since nothing is pushed to a plugin.
+  and neither has `agents.follow`, since nothing is pushed to a plugin.
 - `agents.read` answers what the person's window sees: the paths of the agents'
   programs, and the names of credential variables set in the shell, never a
   value. Reading the status can start the sign-in checks it starts for the

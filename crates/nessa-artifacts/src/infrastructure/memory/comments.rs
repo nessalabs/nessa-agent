@@ -8,7 +8,7 @@ use crate::domain::{
 };
 use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_agent_engine::agent_execution::sessions::ArtifactId;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use std::collections::HashMap;
 
 #[derive(Clone)]

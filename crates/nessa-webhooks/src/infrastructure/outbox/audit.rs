@@ -12,7 +12,7 @@ use crate::application::{
 use crate::domain::StopObservation;
 use crate::domain::{Delivery, LifecycleChange, Phase, RegistrationPhase};
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sync::replication::domain::Scope;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
