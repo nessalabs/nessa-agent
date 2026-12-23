@@ -2,19 +2,20 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use base64::Engine as _;
+use nessa_account_key::application::Admitted;
 use nessa_account_key::domain::{has_hex, DEVICE_PREFIX};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_conversation::application::artifact_kind;
 use nessa_copies::application::{
-    ArtifactCopyState as CopyState, ChangeProblem, CopiesState as State, CopiesStatus as Status,
-    ReadProblem, StatusProblem,
+    ArtifactCopyState as CopyState, ChangeProblem, Copies, CopiesState as State,
+    CopiesStatus as Status, ReadProblem, StatusProblem,
 };
 use nessa_copies::domain::{ByPerson, MOST_FILE_BYTES};
 use nessa_protocol::product::generated::{
-    ArtifactCopy, ArtifactCopyState, CopiesChangeResult, CopiesComputersResult, CopiesErrorCode,
-    CopiesFindParams, CopiesFindResult, CopiesListParams, CopiesListResult, CopiesReadParams,
-    CopiesReadResult, CopiesState, CopiesStatus, CopyComputer, CopyRow, ProductMethod,
-    ProductParams, MAX_RUNTIME_REQUEST_ID_BYTES,
+    action_for_method, ArtifactCopy, ArtifactCopyState, CopiesChangeResult, CopiesComputersResult,
+    CopiesErrorCode, CopiesFindParams, CopiesFindResult, CopiesListParams, CopiesListResult,
+    CopiesReadParams, CopiesReadResult, CopiesState, CopiesStatus, CopyComputer, CopyRow,
+    ProductMethod, ProductParams, MAX_RUNTIME_REQUEST_ID_BYTES,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
@@ -24,6 +25,7 @@ use serde::Serialize;
 use super::{
     account_key::{a_token, MOST_CURSOR_BYTES},
     artifact_library::wire_kind,
+    cloud_account::{admits_its_person, NotAdmitted, Refusal, Refused},
     socket::{failure, success},
     state::ProductRouteState,
 };
@@ -42,34 +44,72 @@ pub(super) async fn dispatch(
     let id = frame.id.clone();
     match answer(state, session, frame).await {
         Ok(response) => response,
-        Err(code) => failure(&id, code.as_str()),
+        Err(Refused::Known(code)) => failure(&id, code.as_str()),
+        Err(Refused::SomebodyElses) => failure(&id, "forbidden"),
     }
+}
+
+async fn its_person(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    keeper: &CopyKeeper,
+    method: ProductMethod,
+    asked: &Asked,
+) -> Result<Option<Admitted>, Refused<CopiesErrorCode>> {
+    let action = action_for_method(method.as_str()).ok_or(CopiesErrorCode::InvalidRequest)?;
+    let Refusal { why, of } =
+        match admits_its_person(state, session, &keeper.signed_in, action).await {
+            Ok(admitted) => return Ok(Some(admitted)),
+            Err(refusal) => refusal,
+        };
+    let known = match why {
+        NotAdmitted::NobodySignedIn if matches!(asked, Asked::Status | Asked::Find(_)) => {
+            return Ok(None);
+        }
+        NotAdmitted::NobodySignedIn => Some(ChangeProblem::NotConnected),
+        NotAdmitted::VaultLocked => Some(ChangeProblem::VaultLocked),
+        NotAdmitted::StorageUnavailable => Some(ChangeProblem::StorageUnavailable),
+        NotAdmitted::SomebodyElses => None,
+    };
+    if let Asked::Change(_, change) = asked {
+        let cause = known.map_or("forbidden", ChangeProblem::cause);
+        let account = of.map(|of| of.account);
+        records_refusal(keeper, person(session), account, change, cause).await;
+    }
+    Err(known.map_or(Refused::SomebodyElses, |problem| refused(problem).into()))
 }
 
 async fn answer(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     frame: RequestFrame,
-) -> Answered {
+) -> Result<OutgoingMessage, Refused<CopiesErrorCode>> {
     let RequestFrame {
         id, method, params, ..
     } = frame;
-    let params = ProductMethod::parse(&method)
-        .and_then(|method| method.decode_params(params).ok())
-        .ok_or(CopiesErrorCode::InvalidRequest)?;
+    let method = ProductMethod::parse(&method).ok_or(CopiesErrorCode::InvalidRequest)?;
+    let params = method
+        .decode_params(params)
+        .map_err(|_| CopiesErrorCode::InvalidRequest)?;
     let asked = asked(params)?;
     let accounts = &state.accounts;
     let keeper = accounts.copies.as_ref().ok_or(match accounts.nessa_cloud {
         Some(_) => CopiesErrorCode::CopiesStorageUnavailable,
         None => CopiesErrorCode::NessaCloudNotConfigured,
     })?;
-    match asked {
+    let admitted = its_person(state, session, keeper, method, &asked).await?;
+    let is_change = matches!(asked, Asked::Change(..));
+    let answered = match asked {
         Asked::Status => {
             let now = keeper.copies.status().await.map_err(unknown)?;
             Ok(success(&id, &status(now)))
         }
         Asked::Change(request_id, change) => {
-            let changed = makes(keeper, person(session), request_id.clone(), change).await?;
+            let by = ByPerson {
+                account: admitted.as_ref().map(|one| one.session.account.clone()),
+                ..person(session)
+            };
+            let changed = makes(keeper, by, request_id.clone(), change).await?;
             let status = status(changed);
             Ok(success(&id, &CopiesChangeResult { request_id, status }))
         }
@@ -77,6 +117,15 @@ async fn answer(
         Asked::List(asked) => list(keeper, asked, &id).await,
         Asked::Find(artifacts) => find(keeper, session, &artifacts, &id).await,
         Asked::Read(asked) => read(keeper, asked, &id).await,
+    }?;
+    match &admitted {
+        Some(admitted) if !is_change && !admitted.span.is_still(&keeper.signed_in) => {
+            Err(CopiesErrorCode::NessaCloudNotConnected.into())
+        }
+        None if keeper.signed_in.sign_in_and_span().is_some() => {
+            Err(CopiesErrorCode::NessaCloudNotConnected.into())
+        }
+        _ => Ok(answered),
     }
 }
 
@@ -152,6 +201,29 @@ fn person(session: &AuthenticatedSession) -> ByPerson {
         organization: context.organization_id().as_str().to_owned(),
         principal: context.principal_id().as_str().to_owned(),
         credential: context.credential_id().as_str().to_owned(),
+        account: None,
+    }
+}
+
+async fn records_refusal(
+    keeper: &CopyKeeper,
+    by: ByPerson,
+    account: Option<String>,
+    change: &Change,
+    cause: &'static str,
+) {
+    let (artifact, asked) = match change {
+        Change::Turn { on } => (None, Copies::asked_to_turn(*on)),
+        Change::Include { artifact, copy } => {
+            (Some(artifact.clone()), Copies::asked_to_include(*copy))
+        }
+    };
+    let copies = keeper.copies.clone();
+    let recording = tokio::spawn(Run::here().carry(async move {
+        copies.refused(by, account, artifact, asked, cause).await;
+    }));
+    if recording.await.is_err() {
+        tracing::warn!("cloud copies: a refusal was not recorded");
     }
 }
 

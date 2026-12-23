@@ -85,12 +85,17 @@ describe("the sample window's cloud", () => {
       for (const { pageId } of pages) {
         await cloud.publish.releases(pageId)
         await cloud.publish.people(pageId)
-        await cloud.publish.clash(pageId)
+        await cloud.publish.building(await cloud.publish.page(pageId))
         await cloud.publish.visits(pageId, 30)
         await cloud.publish.contentCopies(pageId)
       }
       await cloud.publish.standing(trip)
-      await cloud.copies.standing()
+      const copies = cloud.copies.standing()
+      if (name === "account-not-yours")
+        await expect(copies).rejects.toMatchObject({
+          refusal: { kind: "not_your_account" },
+        })
+      else await copies
       await cloud.accountKey.standing()
       const { publishedPages } = await cloud.usage.usage("sam")
       expect(publishedPages.used).toBe(pages.length)

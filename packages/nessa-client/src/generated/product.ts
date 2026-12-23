@@ -10523,7 +10523,7 @@ export type NessaCloudSignInCause =
 export interface NessaCloudSignInState {
   /** Waiting for the browser to return to the local callback, or failed on the last attempt. */
   state: "waiting" | "failed"
-  /** While waiting: the Nessa Cloud enrollment URL to open in the external browser. */
+  /** While waiting, and only for the person who started it: the Nessa Cloud enrollment URL to open in the external browser. */
   url?: string
   /** While waiting: the provider chosen in the Nessa sign-in modal, when one was selected. */
   provider?: NessaCloudProvider

@@ -35,6 +35,7 @@ import {
   clashOf,
   firstRules,
   lastLiveOf,
+  pageAt,
   pageKindOf,
   pageOf,
   releaseOf,
@@ -158,10 +159,11 @@ export function gatewayPublish({
       onPage(pageId, ({ pages }, rawId) =>
         pages.people({ pageId: rawId, ...from(after) }),
       ),
-    clash: (pageId) =>
-      onPage(pageId, async ({ pages, artifacts }, rawId) => {
+    building: (page) =>
+      onPage(page.pageId, async ({ pages, artifacts }, rawId) => {
+        const { pageId } = page
         const standing = await standingHere(pages, rawId)
-        if (!standing || standing.artifactId === undefined) return null
+        if (!standing || standing.artifactId === undefined) return { page, clash: null }
         const { artifactId, live } = standing
         const [here, lastLive] = await Promise.all([
           artifactHere(artifacts, artifactId),
@@ -173,7 +175,12 @@ export function gatewayPublish({
           (now() - Math.max(...askedOn(pageId).values()) < chatStartsWithinMs ||
             (await isChatAtWork(chats, parseQualifiedId(pageId).gatewayId, here)))
         const latest = isAsked && !isMerging ? await standingHere(pages, rawId) : standing
-        return latest ? clashOf(latest, { here, lastLive, isMerging }) : null
+        return latest
+          ? {
+              page: pageAt(page, here, latest),
+              clash: clashOf(latest, { here, lastLive, isMerging }),
+            }
+          : { page, clash: null }
       }),
     visits: (pageId, span) =>
       onPage(pageId, async ({ pages }, rawId) => {

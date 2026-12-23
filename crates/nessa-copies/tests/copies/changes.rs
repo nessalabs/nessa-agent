@@ -1,5 +1,5 @@
 use crate::world::{by, settle, signed_in, turn_on, World, DESK, ME, PERSON};
-use nessa_copies::application::{ChangeProblem, CopiesState, StatusProblem};
+use nessa_copies::application::{ChangeProblem, CopiesState, CopiesStore, StatusProblem};
 use nessa_copies::domain::{CopyEvent, KeyProblem};
 use nessa_copies::stand_ins::Fault;
 use std::sync::{Arc, Mutex};
@@ -371,6 +371,49 @@ async fn a_change_that_was_made_is_answered_when_the_status_cannot_be_read() {
     world.source.faults.break_from(1, Fault::Refuse);
     let status = copies.set_artifact(by(), "one", "a", false).await.unwrap();
     assert_eq!(status.state, CopiesState::Off);
+}
+
+#[tokio::test]
+async fn spec_copy_025_a_change_admitted_for_one_account_never_lands_in_another() {
+    let world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    let copies = world.copies();
+    let for_another = || nessa_copies::domain::ByPerson {
+        account: Some("another account".into()),
+        ..by()
+    };
+    let on = copies.set(for_another(), "on", true).await;
+    assert_eq!(on, Err(ChangeProblem::NotConnected));
+    assert_eq!(copies.status().await.unwrap().state, CopiesState::Off);
+    let left_out = copies.set_artifact(for_another(), "one", "a", false).await;
+    assert_eq!(left_out, Err(ChangeProblem::NotConnected));
+    world.sign_ins.set(Ok(None));
+    copies.set(for_another(), "on", true).await.unwrap_err();
+    let kept = world.store.store.events("another account").await.unwrap();
+    let kept: Vec<_> = kept
+        .iter()
+        .map(|one| {
+            (
+                one.account.as_deref(),
+                one.asked.as_deref(),
+                one.cause.as_str(),
+            )
+        })
+        .collect();
+    let another = Some("another account");
+    assert_eq!(
+        kept,
+        [
+            (another, Some("on"), "not_connected"),
+            (another, Some("leave_out"), "not_connected"),
+            (another, Some("on"), "not_connected"),
+        ]
+    );
+    world.sign_ins.set(Ok(Some(signed_in(ME, DESK))));
+    copies.set(by(), "mine", true).await.unwrap();
+    assert!(copies.set(for_another(), "off", false).await.is_err());
+    settle(&copies).await;
+    assert_eq!(copies.status().await.unwrap().copied, 1);
 }
 
 #[tokio::test]

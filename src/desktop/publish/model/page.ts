@@ -149,3 +149,10 @@ export function nameFault(name: string, longest: number): NameFault | undefined 
 export function tidyAddressName(typed: string): string {
   return typed.toLowerCase().replace(/[^a-z0-9]+/g, "-")
 }
+
+export function withReady(
+  { ready: _before, ...page }: PublishedPage,
+  ready: ReadyVersion | undefined,
+): PublishedPage {
+  return { ...page, ...(ready ? { ready } : {}) }
+}

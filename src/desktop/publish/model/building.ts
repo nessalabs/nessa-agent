@@ -62,19 +62,16 @@ export function clashStep({ page, clash }: Building): ClashStep {
 export interface MergeWatch {
   readonly last: Building & { readonly clash: PageClash }
   readonly isRunning: boolean
-  readonly gone: "no" | "seen" | "sure"
   readonly press?: MergePress
 }
 
 interface MergePress {
   readonly id: string
-  readonly over: PublishedPage
   readonly wasRunning: boolean
 }
 
 export interface WatchedRead extends Building {
   readonly press: HeldChange<PageChange>
-  readonly isOutdated: boolean
 }
 
 function mergeAsked(press: HeldChange<PageChange>): string | undefined {
@@ -84,39 +81,23 @@ function mergeAsked(press: HeldChange<PageChange>): string | undefined {
 
 export function watchMerge(
   watch: MergeWatch | null,
-  { page, clash, press, isOutdated }: WatchedRead,
+  { page, clash, press }: WatchedRead,
 ): MergeWatch | null {
   if (watch?.press && press.kind === "refused" && press.id === watch.press.id) {
     const { press: refused, ...rest } = watch
     return { ...rest, isRunning: refused.wasRunning }
   }
+  if (clash === null) return watch
   const id = mergeAsked(press)
   const isNewPress = id !== undefined && id !== watch?.press?.id
-  if (clash === null) {
-    if (watch && isNewPress && watch.gone !== "sure") {
-      const { last, isRunning: wasRunning } = watch
-      return { last, isRunning: true, gone: "no", press: { id, over: page, wasRunning } }
-    }
-    if (watch?.press?.over === page) return watch
-    if (watch?.gone === "no") return { ...watch, gone: "seen" }
-    if (watch?.gone === "seen" && !isOutdated) return { ...watch, gone: "sure" }
-    return watch
-  }
   const isSameRead = watch?.last.page === page && watch.last.clash === clash
   if (isSameRead && !isNewPress) return watch
   const wasRunning = clash.merge.kind === "merging" || (isSameRead && watch.isRunning)
   return {
     last: { page, clash },
     isRunning: id !== undefined || wasRunning,
-    gone: "no",
-    ...(id === undefined ? {} : { press: { id, over: page, wasRunning } }),
+    ...(id === undefined ? {} : { press: { id, wasRunning } }),
   }
-}
-
-export function looksAfresh(before: MergeWatch | null, now: MergeWatch | null): boolean {
-  const isGone = now?.gone === "seen" && before?.gone === "no"
-  const isPressed = now?.press !== undefined && now.press.id !== before?.press?.id
-  return isGone || isPressed
 }
 
 export function stepAfter(watch: MergeWatch | null, building: Building): ClashStep {
@@ -127,9 +108,7 @@ export function stepAfter(watch: MergeWatch | null, building: Building): ClashSt
     watch.last.page.pageId === page.pageId &&
     page.state === "live"
   if (!isWatched) return clashStep(building)
-  const { last, isRunning, gone } = watch
-  if (gone !== "sure")
-    return isRunning ? { kind: "merging", clash: last.clash } : clashStep(last)
+  const { last, isRunning } = watch
   const { ready } = page
   return isRunning && ready && ready.version > (last.page.ready?.version ?? 0)
     ? clashStep({

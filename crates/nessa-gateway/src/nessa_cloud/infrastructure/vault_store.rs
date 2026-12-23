@@ -39,6 +39,7 @@ struct StoredConnection {
     admission_token: String,
     #[serde(default)]
     account_token: Option<String>,
+    signed_in_by: String,
 }
 
 #[derive(Serialize)]
@@ -56,6 +57,7 @@ struct BorrowedConnection<'a> {
     admission_token: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     account_token: Option<&'a str>,
+    signed_in_by: &'a str,
 }
 
 fn entry_name() -> EntryName {
@@ -104,7 +106,8 @@ impl CloudConnectionStore for VaultCloudConnectionStore {
             let connection =
                 VerifiedCloudConnection::new(account, gateway_key, stored.hooks_url, token)
                     .map_err(|_| StoreError::Unavailable)?
-                    .with_account_token(account_token);
+                    .with_account_token(account_token)
+                    .with_signed_in_by(stored.signed_in_by);
             Ok(Some(connection))
         })
         .await
@@ -132,6 +135,7 @@ impl CloudConnectionStore for VaultCloudConnectionStore {
                     hooks_url: connection.hooks_url(),
                     admission_token: connection.admission_token().as_str(),
                     account_token: connection.account_token().map(AccountToken::as_str),
+                    signed_in_by: connection.signed_in_by(),
                 })
                 .map_err(|_| StoreError::Unavailable)?,
             );

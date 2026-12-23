@@ -5,7 +5,6 @@ import { ReadFailure } from "../../../teams/ui/read-failure"
 import { ago } from "../../../workspace/model/decisions"
 import {
   isSamePress,
-  looksAfresh,
   stepAfter,
   watchMerge,
   type ClashStep,
@@ -42,7 +41,7 @@ export function PageClash({
   onClose: () => void
   onSettled: () => void
 }) {
-  const { dismiss, reread, readAfresh, isOutdated } = sharing
+  const { dismiss, reread } = sharing
   const { read, change, isWaiting: isHeldUp, press, note } = useBuilding(sharing)
   const onClose = () => {
     dismiss()
@@ -53,10 +52,8 @@ export function PageClash({
   const clash = read.kind === "read" ? read.value.clash : null
   useEffect(() => {
     if (!page) return
-    const next = watchMerge(watch, { page, clash, press: change, isOutdated })
-    if (looksAfresh(watch, next)) readAfresh()
-    setWatch(next)
-  }, [watch, page, clash, change, isOutdated, readAfresh])
+    setWatch(watchMerge(watch, { page, clash, press: change }))
+  }, [watch, page, clash, change])
   const step = page ? stepAfter(watch, { page, clash }) : undefined
   useVisibilityPoll({
     enabled: step?.kind === "merging",

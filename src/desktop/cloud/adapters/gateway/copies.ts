@@ -217,7 +217,8 @@ async function statesAt(
     return found.map(({ artifactId, state }) => [keyOf(artifactId), state] as const)
   } catch (cause) {
     const { kind } = refusalFrom(cause)
-    if (kind !== "signed_out" && kind !== "not_available") throw cause
+    if (kind !== "signed_out" && kind !== "not_available" && !isSomebodyElses(cause))
+      throw cause
     return artifactIds.map((artifactId) => [keyOf(artifactId), "off"] as const)
   }
 }
@@ -258,19 +259,26 @@ const refusals: Readonly<Record<CopiesErrorCode, CloudRefusalKind>> = {
   [CopiesErrorCode.ComputerNotFound]: "gone",
   [CopiesErrorCode.CopyNotFound]: "gone",
   [CopiesErrorCode.NotCopyable]: "not_available",
-  [CopiesErrorCode.RequestConflict]: "not_allowed",
+  [CopiesErrorCode.RequestConflict]: "changed_since",
   [CopiesErrorCode.CopyUnreadable]: "not_available",
   [CopiesErrorCode.CopiesStorageUnavailable]: "unavailable",
   [CopiesErrorCode.CopiesAuditUnavailable]: "unavailable",
 }
 
+function isSomebodyElses(cause: unknown): boolean {
+  return cause instanceof NessaCopiesError && cause.code === "forbidden"
+}
+
+function kindOf(cause: NessaCopiesError): CloudRefusal {
+  if (isSomebodyElses(cause)) return { kind: "not_your_account" }
+  if (cause.refusal === undefined)
+    return { kind: cause.isMalformed ? "malformed" : "unanswered" }
+  return { kind: refusals[cause.refusal] } as CloudRefusal
+}
+
 function refusalFrom(cause: unknown): CloudRefusal {
   if (!(cause instanceof NessaCopiesError)) return refusalOf(cause)
-  const refusal =
-    cause.refusal === undefined
-      ? ({ kind: cause.isMalformed ? "malformed" : "unanswered" } as const)
-      : ({ kind: refusals[cause.refusal] } as CloudRefusal)
-  return inRun(refusal, cause.runId)
+  return inRun(kindOf(cause), cause.runId)
 }
 
 async function answered<Answer>(ask: () => Promise<Answer>): Promise<Answer> {

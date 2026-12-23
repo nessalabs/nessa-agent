@@ -9,8 +9,8 @@ use zeroize::Zeroizing;
 use super::keys::hold;
 use super::requests::{digest_of, ForSomethingElse, Request, Requests};
 use super::{
-    AccountKeys, ApprovalView, Caller, DeviceView, Initiator, Order, Progress, Session, SignedIn,
-    Status, StatusView, StoreProblem, Upkept,
+    AccountKeys, Action, Admitted, ApprovalView, Caller, DeviceView, Initiator, Order, Progress,
+    Session, SignInSpan, SignedIn, Status, StatusView, StoreProblem, Upkept,
 };
 use crate::domain::{AccountKeyProblem, KeyServiceProblem};
 
@@ -55,6 +55,33 @@ fn words_of(code: &Option<Zeroizing<String>>) -> &str {
 }
 
 impl Change {
+    fn action(&self) -> Action {
+        match self {
+            Self::Create => Action::MakeAccountKey,
+            Self::Ask => Action::AskToBeLetIn,
+            Self::ConfirmNumber { approval, .. } => Action::ConfirmNumber {
+                approval: approval.clone(),
+            },
+            Self::StopAsking => Action::StopAsking,
+            Self::LetIn { approval, .. } => Action::LetIn {
+                approval: approval.clone(),
+                device: None,
+            },
+            Self::TurnAway { approval } => Action::TurnAway {
+                approval: approval.clone(),
+            },
+            Self::Recover { .. } => Action::Recover,
+            Self::RemoveDevice { device, .. } => Action::RemoveDevice {
+                device: device.clone(),
+            },
+            Self::ReplaceCode { code } => Action::ReplaceRecoveryCode {
+                approved: code.is_some(),
+            },
+            Self::AcceptReplaced { version } => Action::AcceptReplaced { version: *version },
+            Self::SetServerAccess { on, .. } => Action::SetServerAccess { on: *on },
+        }
+    }
+
     fn words(&self) -> Zeroizing<String> {
         Zeroizing::new(match self {
             Self::Create => "create".to_owned(),
@@ -170,10 +197,10 @@ impl AccountKeeper {
     pub async fn change(
         &self,
         caller: Caller,
+        admitted: Admitted,
         request: &str,
         change: Change,
     ) -> Result<StatusView, ChangeProblem> {
-        let order = self.admits(Initiator::Person(caller.clone())).await?;
         if matches!(
             change,
             Change::SetServerAccess {
@@ -184,12 +211,19 @@ impl AccountKeeper {
             return Err(ChangeProblem::NotConfirmed);
         }
         let request = Request {
-            account: order.session().account.clone(),
-            principal: caller.principal_id,
+            account: admitted.session.account.clone(),
+            principal: caller.principal_id.clone(),
             id: request.to_owned(),
         };
         let mut requests = self.requests.lock().await;
-        self.keys.still(&order)?;
+        let order = match self.admits_within(admitted.span, &caller).await {
+            Ok(order) => order,
+            Err(problem) => {
+                self.records_refusal(caller, admitted.session, change, problem.cause())
+                    .await?;
+                return Err(problem.into());
+            }
+        };
         let before = requests
             .starts(&request, digest_of(&change.words()))
             .map_err(|ForSomethingElse| ChangeProblem::RequestReused)?;
@@ -230,6 +264,31 @@ impl AccountKeeper {
         Ok(status.map_err(as_told_after_sending)?)
     }
 
+    async fn admits_within(
+        &self,
+        span: SignInSpan,
+        caller: &Caller,
+    ) -> Result<Order, AccountKeyProblem> {
+        let order = self.admits(Initiator::Person(caller.clone())).await?;
+        if span.is_still(&self.signed_in) {
+            Ok(order)
+        } else {
+            Err(AccountKeyProblem::NotConnected)
+        }
+    }
+
+    pub async fn records_refusal(
+        &self,
+        caller: Caller,
+        session: Session,
+        change: Change,
+        cause: &'static str,
+    ) -> Result<(), AccountKeyProblem> {
+        let by = Initiator::Person(caller);
+        let action = change.action();
+        self.keys.records_refusal(session, by, action, cause).await
+    }
+
     async fn is_in(&self, order: &Order) -> Result<bool, AccountKeyProblem> {
         Ok(self.keys.status_for(order).await?.status.is_in())
     }
@@ -260,6 +319,11 @@ impl AccountKeeper {
             Change::SetServerAccess { on, .. } => keys.set_server_access(order, on).await?,
         }
         Ok(())
+    }
+
+    #[must_use]
+    pub fn signed_in(&self) -> &SignedIn {
+        &self.signed_in
     }
 
     pub async fn admits(&self, initiator: Initiator) -> Result<Order, AccountKeyProblem> {

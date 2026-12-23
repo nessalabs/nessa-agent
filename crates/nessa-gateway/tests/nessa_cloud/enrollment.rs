@@ -652,7 +652,7 @@ async fn spec_ncloud_002_sign_in_saved_and_audited() {
         .await
         .unwrap();
     let CloudStatusView::Disconnected {
-        sign_in: Some(CloudSignInView::Waiting { url, provider }),
+        sign_in: Some(CloudSignInView::Waiting { url, provider, .. }),
     } = started
     else {
         panic!("expected waiting sign-in");
@@ -1056,6 +1056,7 @@ async fn spec_ncloud_002_disconnect_audited() {
     assert!(current.is_some());
     let (_, access) = connections.account_access().await.unwrap().unwrap();
     assert_eq!(access.token.as_str(), token);
+    assert_eq!(access.person, "principal_owner");
     for entry in std::fs::read_dir(&audit_dir).unwrap() {
         let record = std::fs::read_to_string(entry.unwrap().path()).unwrap();
         assert!(!record.contains(&token));

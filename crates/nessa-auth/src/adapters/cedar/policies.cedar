@@ -216,6 +216,17 @@ when {
     principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
 };
 
+@id("nessa_account.its_person_only")
+forbid (
+    principal is Nessa::Actor,
+    action in [Nessa::Action::"copies.read", Nessa::Action::"copies.manage", Nessa::Action::"accountKey.manage"],
+    resource is Nessa::Resource
+)
+when {
+    resource has accountPerson &&
+    principal != resource.accountPerson
+};
+
 @id("app_credential.owner_only")
 forbid (
     principal is Nessa::Actor,

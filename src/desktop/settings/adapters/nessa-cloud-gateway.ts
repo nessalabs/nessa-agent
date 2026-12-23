@@ -129,6 +129,8 @@ export function nessaCloudProblem(cause: unknown, fallback: string): NessaCloudP
   return { text: nessaCloudErrorText(cause.refusal, fallback), runId: cause.runId }
 }
 
+export const nessaCloudSignInElsewhere = "A sign-in started somewhere else is waiting"
+
 export function nessaCloudDetail(
   status: NessaCloudStatus | undefined,
   unread: boolean,
@@ -141,6 +143,7 @@ export function nessaCloudDetail(
     return "Locked"
   }
   if (status.signIn?.state === "waiting") {
+    if (status.signIn.url === undefined) return `${nessaCloudSignInElsewhere}.`
     return status.signIn.provider
       ? `Finish signing in with ${providerShortLabel(status.signIn.provider)} in your browser.`
       : "Finish signing in in your browser."

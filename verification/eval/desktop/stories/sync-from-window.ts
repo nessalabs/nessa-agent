@@ -19,7 +19,7 @@ export default story(
     try {
       const config = cloud.writeConfig(world.server.directory)
       await world.server.restart({ env: { NESSA_CLOUD_APP: config } })
-      const owner = await people.owner.client()
+      const owner = await people.owner.app()
       await owner.vault.setup(PASSPHRASE)
       const { signIn } = await owner.nessaCloud.signIn()
       assert.ok(signIn?.url !== undefined)

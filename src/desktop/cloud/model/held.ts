@@ -36,7 +36,6 @@ export interface Held<T, C> {
 
 export type HeldEvent<T, C> =
   | { readonly type: "ask" }
-  | { readonly type: "outdate" }
   | { readonly type: "answer"; readonly seq: number; readonly value: T }
   | { readonly type: "fail"; readonly seq: number; readonly error: unknown }
   | { readonly type: "send"; readonly id: string; readonly change: C }
@@ -49,7 +48,6 @@ export type HeldEvent<T, C> =
 export interface HeldView<T, C> {
   readonly read: Shown<T>
   readonly change: HeldChange<C>
-  readonly isOutdated: boolean
 }
 
 const key = "held"
@@ -77,8 +75,6 @@ export function heldReducer<T, C>(state: Held<T, C>, event: HeldEvent<T, C>): He
   switch (event.type) {
     case "ask":
       return { ...state, read: teamReadReducer(read, { type: "ask", key }) }
-    case "outdate":
-      return { ...state, read: onlyLaterReads(read) }
     case "answer": {
       const next = teamReadReducer(read, event)
       if (next === read) return state
@@ -152,10 +148,5 @@ export function heldReducer<T, C>(state: Held<T, C>, event: HeldEvent<T, C>): He
 }
 
 export function heldView<T, C>(state: Held<T, C>, reread: () => void): HeldView<T, C> {
-  const { read, change } = state
-  return {
-    read: shownRead(read, reread),
-    change,
-    isOutdated: read.failed !== undefined || read.shown < read.from,
-  }
+  return { read: shownRead(state.read, reread), change: state.change }
 }

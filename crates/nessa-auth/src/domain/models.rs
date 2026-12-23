@@ -122,6 +122,7 @@ pub struct Resource {
     id: ResourceId,
     owner_membership: Option<MembershipId>,
     panel_membership: Option<MembershipId>,
+    account_person: Option<PrincipalId>,
     app_call: Option<AppCall>,
 }
 
@@ -159,6 +160,7 @@ impl Resource {
             id,
             owner_membership: None,
             panel_membership: None,
+            account_person: None,
             app_call: None,
         }
     }
@@ -182,6 +184,16 @@ impl Resource {
 
     pub(crate) fn panel_membership(&self) -> Option<&MembershipId> {
         self.panel_membership.as_ref()
+    }
+
+    #[must_use]
+    pub fn with_account_person(mut self, person: PrincipalId) -> Self {
+        self.account_person = Some(person);
+        self
+    }
+
+    pub(crate) fn account_person(&self) -> Option<&PrincipalId> {
+        self.account_person.as_ref()
     }
 
     /// Attach the method an app session asks to call and its approved

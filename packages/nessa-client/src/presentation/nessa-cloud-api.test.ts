@@ -92,6 +92,11 @@ describe("Nessa Cloud account API", () => {
     })
   })
 
+  it("reads a sign-in whose address is shown to somebody else only", async () => {
+    const waiting = { state: "disconnected", signIn: { state: "waiting" } }
+    expect(await readStatus(waiting)).toEqual(waiting)
+  })
+
   it("redacts untrusted RPC error details behind NessaCloudAccountError", async () => {
     const api = createNessaCloudApi({
       request: async () => {

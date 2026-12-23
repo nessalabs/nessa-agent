@@ -35,6 +35,14 @@ pub struct ByPerson {
     pub organization: String,
     pub principal: String,
     pub credential: String,
+    pub account: Option<String>,
+}
+
+impl ByPerson {
+    #[must_use]
+    pub fn may_ask_for(&self, account: &str) -> bool {
+        self.account.as_deref().is_none_or(|one| one == account)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

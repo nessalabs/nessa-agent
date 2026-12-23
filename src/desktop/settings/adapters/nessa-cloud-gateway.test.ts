@@ -105,6 +105,16 @@ describe("nessaCloudGateway and presentation mappings", () => {
     expect(
       nessaCloudDetail(
         {
+          state: "disconnected",
+          signIn: { state: "waiting", provider: NessaCloudProvider.Google },
+        },
+        false,
+        fallback,
+      ),
+    ).toBe("A sign-in started somewhere else is waiting.")
+    expect(
+      nessaCloudDetail(
+        {
           state: "connected",
           account: {
             userId: "user_1",

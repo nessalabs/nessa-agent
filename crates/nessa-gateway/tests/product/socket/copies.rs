@@ -11,9 +11,11 @@ use nessa_artifacts::domain::{
 };
 use nessa_account_key::infrastructure::stand_in::SLOWED_SECONDS;
 use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
-use nessa_auth::application::ports::PortFuture;
-use nessa_auth::domain::{AppNamespace, Owner, PersonName};
-use nessa_copies::application::CopySource;
+use nessa_auth::application::ports::{
+    AccessError, AccessSnapshot, Decision, PolicyEvaluator, PortFuture,
+};
+use nessa_auth::domain::{Action, AppNamespace, AuthContext, Owner, PersonName, Resource};
+use nessa_copies::application::{CopiesStore, CopySource};
 use nessa_copies::application::ReadProblem;
 use nessa_copies::domain::SourceProblem;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
@@ -231,6 +233,132 @@ async fn spec_copy_016_another_computer_lists_and_reads_what_this_one_copied() {
     assert_eq!(second.reads(&first.device(), plan, 1).await, b"one");
     for asked in [json!({"computerId": second.device()}), json!({"computerId": format!("device_{:032x}", 9)})] {
         assert_eq!(second.refuses("copies.list", asked).await, "computer_not_found");
+    }
+}
+
+#[tokio::test]
+async fn spec_copy_025_another_admin_of_the_gateway_reads_and_changes_nothing() {
+    let (_, first, mut second, plan) = a_computer_with_copies().await;
+    first.catches_up().await;
+    lets_in(&first, &second).await;
+    assert_eq!(second.reads(&first.device(), plan, 1).await, b"one");
+    second.is_used_by_a_colleague().await;
+    let device = first.device();
+    let copy = json!({"computerId": device, "artifactId": plan.to_string(), "version": 1, "offset": 0});
+    for (method, params) in [
+        ("copies.status", json!({})),
+        ("copies.computers", json!({})),
+        ("copies.list", json!({"computerId": device})),
+        ("copies.find", json!({"artifactIds": [plan.to_string()]})),
+        ("copies.read", copy),
+        ("copies.set", json!({"requestId": "theirs", "on": true})),
+        ("copies.setArtifact", json!({"requestId": "one", "artifactId": plan.to_string(), "copy": true})),
+        ("accountKey.requestApproval", json!({"requestId": "ask"})),
+        ("accountKey.setServerAccess", json!({"requestId": "servers", "on": true, "confirmed": true})),
+    ] {
+        assert_eq!(second.refuses(method, params).await, "forbidden", "{method}");
+    }
+    assert_eq!(second.state().await["state"], "ready");
+    let kept = second.records();
+    let kept: Vec<_> = kept
+        .iter()
+        .filter(|one| one["initiator"]["principalId"] == "colleague")
+        .map(|one| {
+            assert_eq!((&one["account"], &one["device"]), (&json!(USER), &json!(second.device())));
+            assert_eq!((&one["outcome"], &one["cause"]), (&json!("failed"), &json!("forbidden")));
+            one["action"].as_str().unwrap()
+        })
+        .collect();
+    assert_eq!(kept.len(), 2, "{kept:?}");
+    let events = second.records.events(USER).await.unwrap();
+    let refused: Vec<_> = events
+        .iter()
+        .filter(|one| one.cause == "forbidden")
+        .map(|one| (one.asked.as_deref(), one.principal.as_deref()))
+        .collect();
+    let by = Some("colleague");
+    assert_eq!(refused, [(Some("on"), by), (Some("copy"), by)]);
+}
+
+struct ForgetsTheSignIn(Arc<SignedIn>, Arc<dyn PolicyEvaluator>);
+
+impl PolicyEvaluator for ForgetsTheSignIn {
+    fn evaluate(
+        &self,
+        context: &AuthContext,
+        action: &Action,
+        resource: &Resource,
+        snapshot: &AccessSnapshot,
+    ) -> Result<Decision, AccessError> {
+        self.0.connection_changed();
+        self.1.evaluate(context, action, resource, snapshot)
+    }
+}
+
+#[tokio::test]
+async fn spec_copy_025_a_refusal_is_kept_for_the_account_it_was_made_for() {
+    let (_, mut first, _, plan) = a_computer_with_copies().await;
+    first.is_used_by_a_colleague().await;
+    let policy = first.state.policy.clone();
+    first.state.policy = Arc::new(ForgetsTheSignIn(first.signed_in.clone(), policy));
+    let one = json!({"requestId": "one", "artifactId": plan.to_string(), "copy": false});
+    assert_eq!(first.refuses("copies.setArtifact", one).await, "forbidden");
+    assert!(first.signed_in.sign_in_and_span().is_none());
+    let events = first.records.events(USER).await.unwrap();
+    let refused = events.iter().filter(|one| one.cause == "forbidden");
+    assert_eq!(refused.count(), 1);
+}
+
+#[tokio::test]
+async fn spec_copy_025_a_change_refused_for_a_new_sign_in_is_kept_for_the_earlier_one() {
+    let (_, mut first, _, _) = a_computer_with_copies().await;
+    let policy = first.state.policy.clone();
+    first.state.policy = Arc::new(ForgetsTheSignIn(first.signed_in.clone(), policy));
+    let off = json!({"requestId": "off", "on": false});
+    has_code(&first, "copies.set", off, "nessa_cloud_not_connected").await;
+    let servers = json!({"requestId": "servers", "on": true, "confirmed": true});
+    has_code(&first, "accountKey.setServerAccess", servers, "nessa_cloud_not_connected").await;
+    let events = first.records.events(USER).await.unwrap();
+    let last = events.last().unwrap();
+    let kept = (last.account.as_deref(), last.asked.as_deref(), last.cause.as_str());
+    assert_eq!(kept, (Some(USER), Some("off"), "not_connected"));
+    let records = first.records();
+    let kept: Vec<_> = records.iter().filter(|one| one["cause"] == "not_connected").collect();
+    assert_eq!(kept.len(), 1, "{records:?}");
+    assert_eq!((&kept[0]["account"], &kept[0]["outcome"]), (&json!(USER), &json!("failed")));
+}
+
+#[tokio::test]
+async fn spec_copy_014_a_change_asked_while_nobody_is_signed_in_is_recorded() {
+    let (_, first, _, plan) = a_computer_with_copies().await;
+    first.signs_out().await.unwrap();
+    let on = json!({"requestId": "late", "on": true});
+    has_code(&first, "copies.set", on, "nessa_cloud_not_connected").await;
+    first.vault.lock(&first.window.lease()).unwrap();
+    let one = json!({"requestId": "one", "artifactId": plan.to_string(), "copy": false});
+    has_code(&first, "copies.setArtifact", one, "vault_locked").await;
+    let events = first.records.events(USER).await.unwrap();
+    let last: Vec<_> = events[events.len() - 2..]
+        .iter()
+        .map(|one| (one.account.as_deref(), one.asked.as_deref(), one.cause.as_str()))
+        .collect();
+    let expected = [(None, Some("on"), "not_connected"), (None, Some("leave_out"), "vault_locked")];
+    assert_eq!(last, expected);
+    assert!(events[events.len() - 2..].iter().all(|one| one.principal.as_deref() == Some(first.me().as_str())));
+}
+
+#[tokio::test]
+async fn spec_copy_025_what_is_read_while_somebody_signs_in_is_not_answered() {
+    let (_, first, _, plan) = a_computer_with_copies().await;
+    for (method, params) in [
+        ("copies.status", json!({})),
+        ("copies.find", json!({"artifactIds": [plan.to_string()]})),
+    ] {
+        first.asks(method, params.clone()).await;
+        let (code, ()) = tokio::join!(first.refuses(method, params), async {
+            first.signed_in.connection_changed();
+        });
+        assert_eq!(code, "nessa_cloud_not_connected", "{method}");
     }
 }
 

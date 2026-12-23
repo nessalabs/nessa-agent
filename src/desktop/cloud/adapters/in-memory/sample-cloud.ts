@@ -17,6 +17,7 @@ import { LOCAL_GATEWAY_ID } from "../../../workspace/model/gateway-id"
 import type { AccountKeyStanding, KeyDevice } from "../../model/account-key"
 import type { ArtifactRef } from "../../model/artifact-ref"
 import type { CopyState } from "../../model/copies"
+import { CloudRefused } from "../../model/refusal"
 import type { CloudSources } from "../../ui/cloud-sources"
 import { askLasts, inMemoryAccountKey, sampleNumber } from "./in-memory-account-key"
 import { inMemoryCopies, type CopySeed } from "./in-memory-copies"
@@ -48,6 +49,7 @@ interface Scene {
   readonly key?:
     "none" | "locked" | "asking" | "asked" | "servers" | "replaced" | "new_code"
   readonly keeping?: boolean
+  readonly notYours?: boolean
   readonly asleep?: boolean
   readonly unused?: boolean
   readonly notesPrivate?: boolean
@@ -113,6 +115,7 @@ const scenes = {
   "library-copy-waiting": { notesCopy: "waiting" },
   "library-asking": { key: "asking", asleep: true },
   "servers-allowed": { key: "servers" },
+  "account-not-yours": { key: "servers", notYours: true },
   "key-replaced": { key: "replaced" },
   "key-new-code": { key: "new_code" },
 } satisfies Record<string, Scene>
@@ -210,8 +213,10 @@ export function sampleCloud(
   )
   return {
     publish,
-    copies,
-    accountKey: key,
+    copies: scene.notYours
+      ? { ...copies, standing: refusesOthers, change: refusesOthers }
+      : copies,
+    accountKey: scene.notYours ? { ...key, change: refusesOthers } : key,
     vaultHere: () => true,
     usage: inMemoryUsage(
       () => ({
@@ -229,6 +234,10 @@ export function sampleCloud(
       ports,
     ),
   }
+}
+
+async function refusesOthers(): Promise<never> {
+  throw new CloudRefused({ kind: "not_your_account" })
 }
 
 const here = (artifactId: string): ArtifactRef => ({

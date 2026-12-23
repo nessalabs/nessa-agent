@@ -117,22 +117,6 @@ describe("a held source", () => {
     ])
   })
 
-  it("[CLOUDUI-002|test|read-afresh] takes no read that began before it was asked to read afresh, and says so until a later one answers", async () => {
-    const { source, shown, set, hold, letGo, reads } = world()
-    source.open()
-    await turns()
-    expect(source.view().isOutdated).toBe(false)
-    hold()
-    source.reread()
-    set("second")
-    source.readAfresh()
-    expect([shown(), source.view().isOutdated]).toEqual(["first", true])
-    letGo()
-    await turns()
-    expect([shown(), source.view().isOutdated]).toEqual(["second", false])
-    expect(reads()).toBe(3)
-  })
-
   it("[CLOUDUI-003|test|closed-and-opened] takes no answer from before it was closed", async () => {
     const { source, shown, set, hold, letGo, tell, reads } = world()
     const close = source.open()
