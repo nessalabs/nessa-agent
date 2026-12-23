@@ -9,6 +9,7 @@ mod locks;
 mod secrets;
 mod statements;
 mod text;
+mod webhook;
 
 pub use account::{public_half, sign_as_device, signed_by, signing_half, AccountKeys, Halves};
 pub use approval::{approval_number, approval_promise, Answering, Asking};
@@ -30,6 +31,7 @@ pub use statements::{
     RequestStatement, SigningInDevice,
 };
 pub use text::{digest_bytes, from_text, from_text_32, to_text};
+pub use webhook::{lock_webhook, open_webhook, padded_length, WebhookLock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SealingProblem {
