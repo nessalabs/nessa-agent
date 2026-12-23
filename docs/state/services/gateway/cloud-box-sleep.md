@@ -49,14 +49,15 @@ model:
     Start: The start takes effect, during the wake or after it.
     Woken: The gateway answers and admits work.
     WakeFails: The wake fails, whether or not the VM started.
+    WakeAgain: The person wakes the box again after a wake that failed.
     StartDies: The start passes its deadline without effect.
     FoundAtRest: The sweep reads the VM at rest once no start can take effect.
 modelCheck:
   sourceRevision: "aa34cc2a54e9a7680a4288c38d35330546cb6c22"
   checker: tlc-1.7.4
-  date: 2026-12-23T18:02:06.257Z
+  date: 2026-12-23T18:07:21.416Z
   config: tla/services/gateway/CloudBoxSleep.cfg
-  modelDigest: cf86b3b41d8968f7ffd117b2c384fec51c7666158d2d955acca8b6e37c3a82ea
+  modelDigest: 2205e5d87fc07383025f042f610fb3e77f022aad280ca22f500c365a9208d3d8
   states: 69
   held:
     - TypeOK
@@ -94,14 +95,14 @@ stateDiagram-v2
 | Stopping receipt | Saved before the stop is asked for, so a restart of the box service finds the stop and settles it before anything wakes the box. |
 | Stop | Boat archives the VM and Agent37 stops its instance. An error from the stop call is not trusted either way. |
 | Settle | The service reads the VM every 2 seconds. Resting or gone records Sleeping. A VM that carries another key, or none, isn't gone: it counts as running. A VM that is gone is found out by the next wake, which says so. Running past the 3-minute deadline, measured on the monotonic clock from when the stop was asked, records Running and reopens the gateway. Anything else past the deadline leaves Stopping and answers `cloud_box_stopping`. |
-| Wake | "May run" is saved before the cloud is asked to start the VM. So a wake that fails halfway leaves a box that says it may run, and that can be put to sleep again. A start whose answer was lost may still take effect, so a failed wake leaves the box recorded as one that may run, even if its VM reads at rest just then. A wake of a Stopping box settles it first, waiting a whole deadline again because a restored receipt has no monotonic start. It never starts a VM whose earlier stop could still take effect. The helper's `status` starts a stopped gateway, or reopens a drained one that kept running. |
+| Wake | "May run" is saved, with a fresh time, before the cloud is asked to start the VM, also when an earlier wake already saved it. So a wake that fails halfway leaves a box that says it may run, and that can be put to sleep again. A start whose answer was lost may still take effect, so a failed wake leaves the box recorded as one that may run, even if its VM reads at rest just then. A wake of a Stopping box settles it first, waiting a whole deadline again because a restored receipt has no monotonic start. It never starts a VM whose earlier stop could still take effect. The helper's `status` starts a stopped gateway, or reopens a drained one that kept running. |
 | Sweep | The sweep compares each listed box with its VM. A VM that rests is recorded asleep only once the record is older than the 3-minute deadline, so no start is still on its way. A VM that runs while its box says it sleeps, for example one started on the cloud's own site, is recorded as running. Pressing Sleep on a resting VM within that deadline answers `cloud_box_stopping`. |
 
 Only the helper starts the box's gateway, and only when the box service asks it to under the box's lock. So the drain lives in the gateway's memory. A gateway whose process ends while drained stays down until the next wake starts it. The negative control "Start the box gateway again outside the box service" shows what would break if anything else, such as an init system, restarted it.
 
 ## Model coverage
 
-The model covers one box, one sleep, and at most one wake, through one box service at a time. It includes:
+The model covers one box, one sleep, and the wakes until one works, through one box service at a time. It includes:
 
 - work starting and ending while the gateway is open
 - lost drain answers and lost reopens

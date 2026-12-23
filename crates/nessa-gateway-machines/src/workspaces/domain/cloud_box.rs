@@ -117,9 +117,7 @@ impl fmt::Display for CloudBoxError {
             Self::ActiveWorkInFlight => {
                 f.write_str("cloud box has active conversations or terminals and cannot sleep")
             }
-            Self::StopUnsettled => {
-                f.write_str("cloud box was asked to stop and has not settled yet")
-            }
+            Self::StopUnsettled => f.write_str("cloud box machine is still starting or stopping"),
             Self::StillRunning => f.write_str("the cloud did not stop the box"),
             Self::InUse => f.write_str("a project's new sessions start on this cloud box"),
             Self::AccountDisconnected => f.write_str("cloud provider account is not connected"),

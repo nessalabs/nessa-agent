@@ -259,6 +259,11 @@ async fn spec_boxmachine_011_try_again_while_the_first_machine_goes_makes_no_sec
     let made = world.boxes.ensure(Cloud::Boat, WHO).await.unwrap();
     assert_eq!(made.summary.box_id, id);
     assert_eq!(world.billed().len(), 1);
+    assert!(world.boxes.delete(&id, WHO).await.unwrap());
+    assert_eq!(
+        world.create(&id).await.unwrap_err(),
+        CloudBoxError::NotFound
+    );
 }
 
 #[tokio::test]

@@ -56,10 +56,14 @@ impl CloudBoxes {
         if !record.listed() {
             return Ok(());
         }
-        match self.placed(record.clone()).await {
-            Ok(_) => return Err(CloudBoxError::OnThisAccount),
-            Err(CloudBoxError::OnAnotherAccount | CloudBoxError::AccountDisconnected) => {}
-            Err(error) => return Err(error),
+        let refused = match self.placed(record.clone()).await {
+            Ok(_) => Some(CloudBoxError::OnThisAccount),
+            Err(CloudBoxError::OnAnotherAccount | CloudBoxError::AccountDisconnected) => None,
+            Err(error) => Some(error),
+        };
+        if let Some(error) = refused {
+            let cause = format!("{error}; request={request:?}");
+            return Err(self.failed(&record, "remove_refused", cause, error, who));
         }
         let _home = self.home_lock.lock().await;
         self.not_a_home(&record, who).await?;

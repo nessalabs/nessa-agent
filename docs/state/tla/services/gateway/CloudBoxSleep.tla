@@ -3,7 +3,7 @@ EXTENDS TLC
 VARIABLES phase, gw, work, lost, vm, req, receipt, woke, start
 vars == <<phase, gw, work, lost, vm, req, receipt, woke, start>>
 
-\* One box, one sleep, then at most one wake. The box service holds the
+\* One box, one sleep, then wakes until one works. The box service holds the
 \* box's lock for each operation, so phase is one operation at a time.
 \* gw is the box gateway's admission: Open, Drained (refuses new work) or
 \* Down (its process ended, or the VM stopped under it). Drained lives in
@@ -85,7 +85,7 @@ Resume == /\ phase = "Ended" /\ receipt = "Stopping" /\ phase' = "Settling"
 Wake == /\ phase = "Ended" /\ ~woke /\ receipt # "Stopping"
         /\ woke' = TRUE /\ phase' = "Waking" /\ receipt' = "Running"
         /\ UNCHANGED <<gw, work, lost, vm, req, start>>
-AskStart == /\ phase = "Waking" /\ start = "None" /\ vm = "Stopped"
+AskStart == /\ phase = "Waking" /\ start # "Live" /\ vm = "Stopped"
             /\ start' = "Live"
             /\ UNCHANGED <<phase, gw, work, lost, vm, req, receipt, woke>>
 \* A live start takes effect once, also after its wake failed, or dies past
@@ -98,6 +98,8 @@ Woken == /\ phase = "Waking" /\ vm = "Running" /\ gw' = "Open" /\ phase' = "Woke
          /\ UNCHANGED <<work, lost, vm, req, receipt, woke, start>>
 WakeFails == /\ phase = "Waking" /\ phase' = "Halted"
              /\ UNCHANGED <<gw, work, lost, vm, req, receipt, woke, start>>
+WakeAgain == /\ phase = "Halted" /\ phase' = "Waking" /\ receipt' = "Running"
+             /\ UNCHANGED <<gw, work, lost, vm, req, woke, start>>
 \* The sweep, once the record is older than the deadline of a start.
 FoundAtRest == /\ phase = "Halted" /\ receipt = "Running" /\ vm = "Stopped"
                /\ start # "Live" /\ receipt' = "Sleeping"
@@ -106,7 +108,7 @@ FoundAtRest == /\ phase = "Halted" /\ receipt = "Running" /\ vm = "Stopped"
 Next == StartWork \/ EndWork \/ Drain \/ DrainLost \/ Record \/ RecordFails
         \/ Request \/ Apply \/ Die \/ Exit \/ Settle \/ Reopen \/ ReopenLost
         \/ Crash \/ Resume \/ Wake \/ Start \/ Woken \/ WakeFails
-        \/ AskStart \/ StartDies \/ FoundAtRest
+        \/ AskStart \/ StartDies \/ FoundAtRest \/ WakeAgain
 Spec == Init /\ [][Next]_vars
 
 TypeOK == /\ gw \in {"Open", "Drained", "Down"} /\ vm \in {"Running", "Stopped"}

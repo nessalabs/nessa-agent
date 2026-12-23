@@ -144,6 +144,25 @@ async fn spec_boxmachine_007_a_machine_that_starts_late_is_said_to_run() {
 }
 
 #[tokio::test]
+async fn spec_boxmachine_007_a_second_wake_is_given_its_own_time_to_start() {
+    let (world, id) = World::made().await;
+    world.boxes.sleep(&id, WHO).await.unwrap();
+    world.trouble(Step::Start, Trouble::Offline);
+    world.boxes.wake(&id, WHO).await.unwrap_err();
+    world.past_the_deadline(&id);
+    world.trouble(Step::Start, Trouble::Late);
+    world.boxes.wake(&id, WHO).await.unwrap_err();
+    assert!(!world.boxes.sweep().await);
+    assert_eq!(
+        world.boxes.sleep(&id, WHO).await.unwrap_err(),
+        CloudBoxError::StopUnsettled
+    );
+    world.clouds.boat.inner.act_late().await;
+    assert_eq!(world.state(&id), CloudBoxState::Running);
+    assert!(world.boxes.sweep().await);
+}
+
+#[tokio::test]
 async fn spec_boxmachine_007_a_box_started_elsewhere_is_put_to_sleep() {
     let (world, id) = World::made().await;
     let mut record = world.record(&id);

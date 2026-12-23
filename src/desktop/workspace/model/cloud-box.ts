@@ -84,7 +84,7 @@ function troubleOf(box: CloudBox, cloud: string): string | undefined {
     case "asking":
       return `${cloud} hasn’t given a clear answer yet. A machine may exist and cost money.`
     case "setting_up":
-      return "Its machine is there and costs money, but Nessa isn’t set up on it yet."
+      return `Nessa isn’t set up on its machine yet.${costs(box)}`
     case "refused":
       return refusedNote(box, cloud)
     case "removing":
@@ -142,7 +142,7 @@ const REFUSAL_WORDS: Readonly<Record<string, string>> = {
     "Still at work: a chat, command or terminal runs here. Sleep it once that finishes.",
   cloud_box_in_use:
     "A project starts its new chats here. Switch it to This Mac in its Where it runs first.",
-  cloud_box_stopping: "Still going to sleep. Try again in a minute.",
+  cloud_box_stopping: "Its machine is still starting or stopping. Try again in a few minutes.",
   cloud_box_still_running: "The cloud didn’t stop it, so it still runs. Try again.",
   cloud_box_being_removed: "This box is being removed.",
   cloud_box_on_another_account:

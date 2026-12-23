@@ -7,7 +7,7 @@ use nessa_cloud_box_core::{Answer, Event, Life, Phase, Why};
 use nessa_timer::clock;
 use std::{collections::VecDeque, sync::Arc};
 use workspace_sdk::{
-    domain::machines::{MachineError, MachineRef, Made, RefusalCause, StopReason},
+    domain::machines::{MachineError, MachineRef, MachineState, Made, RefusalCause, StopReason},
     ports::IConnection,
 };
 
@@ -347,9 +347,8 @@ impl CloudBoxes {
         mut placed: Placed<'a>,
         who: &str,
     ) -> Result<(Placed<'a>, Arc<dyn IConnection>), CloudBoxError> {
-        self.own_machine(&placed, who).await?;
-        let rested = placed.record.power == Power::Rests;
-        if rested {
+        let starts = self.own_machine(&placed, who).await? != MachineState::Running;
+        if starts || placed.record.power == Power::Rests {
             placed.record =
                 self.powered(&placed.record, Power::MayRun, "starting", "asked", who)?;
         }
@@ -357,7 +356,7 @@ impl CloudBoxes {
         let asked = request(&placed.record)?;
         if let Err(error) = placed.machines.ready(&asked, &machine, &own.proven).await {
             let told = self.not_ready(&placed, error, who).await;
-            if rested {
+            if starts {
                 self.look_again();
             }
             return Err(told);
@@ -375,7 +374,11 @@ impl CloudBoxes {
         }
     }
 
-    async fn own_machine(&self, placed: &Placed<'_>, who: &str) -> Result<(), CloudBoxError> {
+    async fn own_machine(
+        &self,
+        placed: &Placed<'_>,
+        who: &str,
+    ) -> Result<MachineState, CloudBoxError> {
         let seen = match self.seen(placed).await {
             Ok(seen) => seen,
             Err(error) => {
@@ -384,7 +387,7 @@ impl CloudBoxes {
             }
         };
         let why = match seen {
-            Seen::Own(_) => return Ok(()),
+            Seen::Own(state) => return Ok(state),
             Seen::GivenUp => return Err(CloudBoxError::BeingRemoved),
             Seen::Another => RefusedFor::AnotherMachine,
             Seen::LostItsLabel => RefusedFor::LostItsLabel,
