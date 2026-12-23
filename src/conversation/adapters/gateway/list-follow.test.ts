@@ -2,10 +2,9 @@ import {
   createSubscriptionGate,
   NessaRpcError,
   type ListSubscriptionHandlers,
-  type NessaClient,
 } from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
-import { FOLLOW_RETRY_MS, gatewayEffects } from "./effects"
+import { FOLLOW_RETRY_MS, gatewayEffects, type ChatConnection } from "./effects"
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -47,7 +46,7 @@ function gateway(
           request(handlers, options),
         ),
     },
-  } as unknown as NessaClient
+  } as unknown as ChatConnection
   return { client, opens, request }
 }
 function follower() {

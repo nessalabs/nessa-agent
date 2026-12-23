@@ -21,7 +21,6 @@ import {
   NessaRpcError,
   createSubscriptionGate,
   deadlinePendingLine,
-  type NessaClient,
   type ConversationView,
   type ConversationViewCursor,
   type ViewSubscriptionHandlers,
@@ -51,6 +50,7 @@ import {
   FOLLOW_RETRY_MS,
   conversationView,
   gatewayEffects,
+  type ChatConnection,
 } from "./effects"
 
 function gatewayView(): ConversationView {
@@ -113,10 +113,10 @@ const unexpectedWait = () => Promise.reject(new Error("no wait expected"))
 const SERVER_NOW_MS = 1_700_000_000_000
 /** The panel's clock, standing still at the gateway's time. */
 const panelNow = () => SERVER_NOW_MS
-const effectsOf = (client: () => NessaClient | null) =>
+const effectsOf = (client: () => ChatConnection | null) =>
   gatewayEffects(client, unexpectedWait, panelNow)
 const clientAnswering = (answers: Answers) =>
-  answeringClient(answers) as unknown as NessaClient
+  answeringClient(answers) as unknown as ChatConnection
 const effectsAnswering = (answers: Answers) => {
   const client = clientAnswering(answers)
   return effectsOf(() => client)
@@ -319,7 +319,7 @@ function subscribing(
           view(conversationId, handlers, options),
         ),
     },
-  } as unknown as NessaClient
+  } as unknown as ChatConnection
   return { client, opens, view, log }
 }
 
@@ -1067,7 +1067,7 @@ it("gives a read with no wire answer at all the same honest word", async () => {
   ]) {
     expect(await reading(cause)).toMatchObject({ reason: "unavailable", cause })
   }
-  const offline = await reading(undefined, null as unknown as NessaClient)
+  const offline = await reading(undefined, null as unknown as ChatConnection)
   expect(offline).toBeInstanceOf(ConversationReadFailedError)
   expect(offline).toMatchObject({ reason: "unavailable" })
 })
@@ -1113,7 +1113,7 @@ function staging(
 ) {
   const { calls } = answeringClient({ "attachment.begin": begin })
   return gatewayEffects(
-    () => ({ calls, files: { upload } }) as unknown as NessaClient,
+    () => ({ calls, files: { upload } }) as unknown as ChatConnection,
     wait,
     panelNow,
   )
@@ -1351,7 +1351,7 @@ it.each([
   async (reason, applied, unavailable) => {
     const send = () =>
       Promise.reject(new CallFailed("conversation.send", reason, applied))
-    const effects = effectsOf(() => ({ chat: { send } }) as unknown as NessaClient)
+    const effects = effectsOf(() => ({ chat: { send } }) as unknown as ChatConnection)
     const error = await settling(effects.submit(aMessage()))
     expect(error instanceof ConversationUnavailableError).toBe(unavailable)
     expect(error).toBeInstanceOf(Error)
@@ -1369,7 +1369,7 @@ it("sends each control as its own call, with exactly what it was given", async (
     "conversation.reorder": ({ requestId }) => ({ requestId, outcome: "applied" }),
     "conversation.setApprovalMode": ({ requestId, mode }) => ({ requestId, mode }),
   })
-  const effects = effectsOf(() => ({ calls, chat }) as unknown as NessaClient)
+  const effects = effectsOf(() => ({ calls, chat }) as unknown as ChatConnection)
   const [turn] = executionTargets({
     conversationId,
     messages: [],
@@ -1852,7 +1852,7 @@ it("stops offering the ticket when the session went away during the wait", async
         connectionState: { status },
         calls,
         files: { upload },
-      }) as unknown as NessaClient,
+      }) as unknown as ChatConnection,
     clock.wait,
     panelNow,
   )
@@ -1914,7 +1914,7 @@ it("tells a begin nobody answered in time as a gateway not reached", async () =>
       ({
         calls: { sessions: { beginAttachmentUpload } },
         files: { upload },
-      }) as unknown as NessaClient,
+      }) as unknown as ChatConnection,
     unexpectedWait,
     panelNow,
   )
@@ -1950,7 +1950,7 @@ it("reports staging with no live connection as unavailable, asking nothing", asy
       ({
         connectionState: { status: "reconnecting" },
         calls: answeringClient({ "attachment.begin": begin }).calls,
-      }) as unknown as NessaClient,
+      }) as unknown as ChatConnection,
   )
   await expect(
     reconnecting.stageAttachment(
@@ -2230,7 +2230,7 @@ it("tells the follower each note as its row shows it, and nothing it does not", 
 it("reads a held file back through the client's verified fetch", async () => {
   const bytes = new Blob(["png"])
   const read = vi.fn(async () => bytes)
-  const effects = effectsOf(() => ({ files: { read } }) as unknown as NessaClient)
+  const effects = effectsOf(() => ({ files: { read } }) as unknown as ChatConnection)
   const file = { digest: `sha256:${"a".repeat(64)}`, mimeType: "image/png", size: 3 }
   const signal = new AbortController().signal
   expect(
