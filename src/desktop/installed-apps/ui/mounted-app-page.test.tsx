@@ -439,7 +439,11 @@ describe("MountedAppPage (MNTAPP-003)", () => {
         method: pageOpen,
         params: { kind: "chat", ...asked },
       })
-      return answers.at(-1)
+      return vi.waitFor(() => {
+        const answer = answers.find((sent) => (sent as { id?: unknown }).id === id)
+        if (!answer) throw new Error("no answer yet")
+        return answer
+      }, 10_000)
     }
     return { frame, ask }
   }
