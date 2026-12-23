@@ -83,9 +83,31 @@ impl ConversationService {
                 .switch(&id, &caller, agent, model, ChangedBy::Person)
                 .await;
             changed.0.publish(&changed.1);
-            result
+            service.selection_failure(&id, &caller, result).await
         })
         .await
+    }
+
+    pub(super) async fn selection_failure<T>(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+        result: Result<T, ConversationError>,
+    ) -> Result<T, ConversationError> {
+        match result {
+            Err(
+                error @ (ConversationError::SelectionNotApplied { .. }
+                | ConversationError::ModelChangeNotApplied),
+            ) => Err(error),
+            Err(error) => {
+                let begun = self.inner.metadata.selection(id, &caller.action_id).await;
+                Err(match begun {
+                    Ok(None) => error,
+                    Ok(Some(_)) | Err(_) => error.after_it_began(),
+                })
+            }
+            done => done,
+        }
     }
 
     pub(super) async fn switch(
@@ -874,7 +896,7 @@ impl ConversationService {
             .await?;
         self.inherit_profile(&asking, &source, &id)
             .await
-            .map_err(CreationFailure::Target)?;
+            .map_err(|error| CreationFailure::Target(error.after_it_began()))?;
         Ok(created)
     }
 

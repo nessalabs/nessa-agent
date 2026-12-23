@@ -1,82 +1,24 @@
 use super::{error_code, ConversationError};
-use nessa_product_values::Applied;
-use nessa_protocol::product::generated::ProductMethod;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::permissions::PermissionSelectionState;
 
-pub fn applied(command: ProductMethod, error: &ConversationError) -> Applied {
-    if refused_before_acting(command, error) {
-        Applied::No
-    } else {
-        Applied::Unknown
+impl ConversationError {
+    pub(crate) fn after_it_began(self) -> Self {
+        if comes_before_the_work(error_code(&self)) {
+            Self::AfterItBegan(Box::new(self))
+        } else {
+            self
+        }
+    }
+
+    pub fn cause(&self) -> &Self {
+        match self {
+            Self::AfterItBegan(cause) => cause.cause(),
+            error => error,
+        }
     }
 }
 
-fn refused_before_acting(command: ProductMethod, error: &ConversationError) -> bool {
-    use ConversationErrorCode as Code;
-    let code = error_code(error);
-    match (command, error) {
-        (
-            ProductMethod::ConversationSetModel | ProductMethod::ConversationSwitchAgent,
-            ConversationError::SelectionNotApplied { .. },
-        ) => return true,
-        (
-            ProductMethod::ConversationAnswer,
-            ConversationError::PermissionAnswer { selection, .. },
-        ) => return *selection == PermissionSelectionState::Pending,
-        (
-            ProductMethod::ConversationSend | ProductMethod::ConversationSteer,
-            ConversationError::AskChanged,
-        ) => return true,
-        (
-            ProductMethod::ConversationClose,
-            ConversationError::Agent(_) | ConversationError::CloseIncomplete { .. },
-        )
-        | (ProductMethod::ConversationSetApprovalMode, ConversationError::Agent(_)) => {
-            return false
-        }
-        _ => {}
-    }
-    match command {
-        ProductMethod::ConversationDelete => {
-            matches!(code, Code::ConversationNotFound | Code::IdempotencyConflict)
-        }
-        ProductMethod::ConversationStop => {
-            matches!(code, Code::InvalidRequest | Code::CapabilitiesRefused)
-        }
-        ProductMethod::ConversationFork => {
-            comes_before_the_work(code)
-                && !matches!(code, Code::ProfileRequired | Code::ProfileNotUsable)
-        }
-        ProductMethod::ConversationCreate
-        | ProductMethod::ConversationSend
-        | ProductMethod::ConversationSteer
-        | ProductMethod::ConversationMessage
-        | ProductMethod::ConversationSetModel
-        | ProductMethod::ConversationSwitchAgent
-        | ProductMethod::ConversationSetApprovalMode
-        | ProductMethod::ConversationStartFresh
-        | ProductMethod::ConversationReorder
-        | ProductMethod::ConversationRemove
-        | ProductMethod::ConversationAnswer
-        | ProductMethod::ConversationAnswerQuestion
-        | ProductMethod::ConversationCancel
-        | ProductMethod::ConversationClose
-        | ProductMethod::ConversationRename
-        | ProductMethod::ConversationArchive
-        | ProductMethod::ConversationUnarchive
-        | ProductMethod::ConversationShare
-        | ProductMethod::ConversationUnshare
-        | ProductMethod::McpCallTool
-        | ProductMethod::McpReadResource
-        | ProductMethod::McpSendMessage
-        | ProductMethod::McpUpdateModelContext
-        | ProductMethod::McpReleaseApp => comes_before_the_work(code),
-        _ => false,
-    }
-}
-
-fn comes_before_the_work(code: ConversationErrorCode) -> bool {
+pub fn comes_before_the_work(code: ConversationErrorCode) -> bool {
     use ConversationErrorCode as Code;
     match code {
         Code::AgentNotConfigured
@@ -182,7 +124,3 @@ fn comes_before_the_work(code: ConversationErrorCode) -> bool {
         | Code::McpResultTooLarge => false,
     }
 }
-
-#[cfg(test)]
-#[path = "../../tests/conversation/applied.rs"]
-mod tests;

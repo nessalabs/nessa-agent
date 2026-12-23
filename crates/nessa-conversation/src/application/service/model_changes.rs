@@ -44,7 +44,7 @@ impl ConversationService {
                 .change_model_as(&id, &caller, expected_agent, model, ChangedBy::Person)
                 .await;
             changed.0.publish(&changed.1);
-            result
+            service.selection_failure(&id, &caller, result).await
         })
         .await
     }

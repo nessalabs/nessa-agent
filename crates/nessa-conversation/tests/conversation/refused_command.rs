@@ -47,10 +47,7 @@ fn all_but(left_out: &[ProductMethod]) -> Vec<ProductMethod> {
 
 #[test]
 fn spec_sessarea_006_refused_before_the_work() {
-    let not_those = all_but(&[
-        ProductMethod::ConversationStop,
-        ProductMethod::ConversationDelete,
-    ]);
+    let not_those = all_but(&[ProductMethod::ConversationDelete]);
     for error in [
         ConversationError::AgentNotConfigured,
         ConversationError::AgentUnavailable,
@@ -63,10 +60,7 @@ fn spec_sessarea_006_refused_before_the_work() {
         certain(&ConversationError::InvalidInput),
         all_but(&[ProductMethod::ConversationDelete])
     );
-    assert_eq!(
-        certain(&ConversationError::NotFound),
-        all_but(&[ProductMethod::ConversationStop])
-    );
+    assert_eq!(certain(&ConversationError::NotFound), CHAT_CHANGES);
 }
 
 #[test]
@@ -89,26 +83,19 @@ fn spec_sessarea_006_cannot_tell() {
 #[test]
 fn spec_sessarea_006_same_words_after_the_work() {
     for error in [
-        ConversationError::ProfileRequired,
+        ConversationError::NotFound,
         ConversationError::ProfileNotUsable,
+        ConversationError::AskChanged,
     ] {
-        assert_eq!(
-            applied(ProductMethod::ConversationFork, &error),
-            Applied::Unknown
-        );
-        assert_eq!(
-            applied(ProductMethod::ConversationSend, &error),
-            Applied::No
-        );
+        let late = ConversationError::AfterItBegan(Box::new(error));
+        assert_eq!(certain(&late), [], "{late:?}");
     }
-    let exited = ConversationError::Agent(AgentError::AgentUnavailable);
+    let gone = ConversationError::Agent(AgentError::AgentUnavailable);
     for (command, expected) in [
         (ProductMethod::ConversationSend, Applied::No),
         (ProductMethod::ConversationClose, Applied::Unknown),
-        (ProductMethod::ConversationSetApprovalMode, Applied::Unknown),
-        (ProductMethod::ConversationStop, Applied::Unknown),
     ] {
-        assert_eq!(applied(command, &exited), expected, "{command:?}");
+        assert_eq!(applied(command, &gone), expected, "{command:?}");
     }
     let close = ConversationError::CloseIncomplete {
         agent: Box::new(ConversationError::AgentUnavailable),

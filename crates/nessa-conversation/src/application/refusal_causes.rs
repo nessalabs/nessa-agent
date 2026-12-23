@@ -110,6 +110,11 @@ fn conversation(out: &mut String, error: &ConversationError) {
             conversation(group.cause(""), inner);
             return group.end();
         }
+        E::AfterItBegan(inner) => {
+            let mut group = Group::new(out, "after-it-began");
+            conversation(group.cause(""), inner);
+            return group.end();
+        }
         E::NotFound => "not-found",
         E::DeferredSourceUnavailable => "deferred-source-unavailable",
         E::DeferredSourceChanged => "deferred-source-changed",

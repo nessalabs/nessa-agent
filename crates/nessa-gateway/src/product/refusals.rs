@@ -1,4 +1,5 @@
-use crate::conversation::application::{applied, ConversationError};
+use crate::conversation::application::ConversationError;
+use nessa_conversation::refused_command::applied;
 use nessa_gateway_frame::{happened, Does, Failed, Happened, Said};
 use nessa_product_values::Applied;
 use nessa_protocol::product::generated::ProductMethod;

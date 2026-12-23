@@ -95,6 +95,9 @@ mod refusals {
             ("conversation.send", message("late")),
             ("conversation.archive", target("archive")),
             ("conversation.close", target("close")),
+            ("conversation.stop", json!({"conversationId":CHAT,"requestId":"stop","executionId":"turn"})),
+            ("conversation.setModel", json!({"conversationId":CHAT,"requestId":"model","model":"test"})),
+            ("conversation.setApprovalMode", json!({"conversationId":CHAT,"requestId":"mode","mode":"ask"})),
         ] {
             assert_eq!(
                 refusal(ask(method, params).await),

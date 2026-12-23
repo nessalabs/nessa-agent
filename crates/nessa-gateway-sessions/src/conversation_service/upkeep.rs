@@ -1,8 +1,7 @@
 use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
-use nessa_conversation::application::{
-    applied, error_code, ConversationError, ConversationService,
-};
+use nessa_conversation::application::{error_code, ConversationError, ConversationService};
+use nessa_conversation::refused_command::applied;
 use nessa_product_values::Applied;
 use nessa_protocol::product::generated::ProductMethod;
 use nessa_session_view::domain::ConversationTitle;

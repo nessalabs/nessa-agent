@@ -462,11 +462,12 @@ async fn terminal_retry_rejects_each_foreign_query_identity_before_effects() {
         *repository.mode_readback_fault.lock().unwrap() = Some(ModeReadbackFault::Record(change));
         assert!(
             matches!(
-                service
-                    .set_approval_mode(id.clone(), actor.clone(), ConversationApprovalMode::Auto)
-                    .await,
-                Err(ConversationError::RequestConflict)
-            ),
+                           service
+                               .set_approval_mode(id.clone(), actor.clone(), ConversationApprovalMode::Auto)
+                               .await,
+                           Err(ConversationError::AfterItBegan(cause))
+            if matches!(*cause, ConversationError::RequestConflict)
+                       ),
             "{change:?}"
         );
         assert_eq!(

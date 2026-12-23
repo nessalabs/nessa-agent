@@ -351,7 +351,18 @@ impl ConversationService {
                     _selection: guard,
                 }));
             }
-            coordinator.execute(binding, Arc::new(target)).await
+            let taken = target.delivery.clone();
+            coordinator
+                .execute(binding, Arc::new(target))
+                .await
+                .map_err(|failure| match failure {
+                    MutationFailure::Target(error)
+                        if taken.lock().map_or(true, |taken| taken.is_some()) =>
+                    {
+                        MutationFailure::Target(error.after_it_began())
+                    }
+                    failure => failure,
+                })
         })
         .await
         .map_err(|error| MutationFailure::TaskFault(CreationTaskFault::from_join_error(error)))??;
@@ -487,6 +498,12 @@ impl ConversationService {
             MutationCoordinator::new(storage)
                 .execute(binding, target)
                 .await
+                .map_err(|failure| match failure {
+                    MutationFailure::Target(error) => {
+                        MutationFailure::Target(error.after_it_began())
+                    }
+                    failure => failure,
+                })
         })
         .await
         .map_err(|error| MutationFailure::TaskFault(CreationTaskFault::from_join_error(error)))?

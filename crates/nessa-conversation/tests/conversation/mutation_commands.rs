@@ -341,6 +341,54 @@ async fn tombstone(metadata: &LocalConversationStore, target: &ConversationId) {
         .unwrap();
 }
 
+struct DeletedAsItIsTaken {
+    metadata: Arc<LocalConversationStore>,
+    target: ConversationId,
+}
+
+impl nessa_sdk::application::agent_execution::executions::AdmissionNotice for DeletedAsItIsTaken {
+    fn admitted(&self) {
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap()
+                    .block_on(tombstone(&self.metadata, &self.target))
+            });
+        });
+    }
+}
+
+#[tokio::test]
+async fn spec_sessarea_006_a_send_whose_chat_is_deleted_as_it_is_taken_may_have_happened() {
+    let directory = tempfile::tempdir().unwrap();
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture(&directory.path().join("data"), provider.clone());
+    let target = id();
+    opened(&service, &provider, &target).await;
+    let sent = service
+        .submit_command_for(
+            storage.clone(),
+            target.clone(),
+            caller("send"),
+            caller("send"),
+            Initiation::owner(),
+            false,
+            "turn".into(),
+            message("hello"),
+            SubmissionMode::Queue,
+            Some(Arc::new(DeletedAsItIsTaken { metadata, target })),
+        )
+        .await;
+    assert!(matches!(
+        sent.err().expect("the chat is gone"),
+        MutationFailure::Target(ConversationError::AfterItBegan(cause))
+            if matches!(*cause, ConversationError::Deleted)
+    ));
+    service.shutdown().await.unwrap();
+}
+
 /// Two granted peers that reuse one request id each keep their own send and
 /// their own stop. Opening the conversation uses the owner. The command
 /// history is the peer's.

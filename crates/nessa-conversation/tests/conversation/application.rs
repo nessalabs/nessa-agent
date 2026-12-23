@@ -117,15 +117,16 @@ async fn an_idle_mode_change_commits_once_and_an_uncertain_change_recovers_prior
         .unwrap();
     assert_eq!(provider.mode_updates.lock().unwrap().len(), 1);
     assert!(matches!(
-        service
-            .set_approval_mode(
-                conversation_id.clone(),
-                caller("panel", "mode-auto"),
-                ConversationApprovalMode::Full,
-            )
-            .await,
-        Err(ConversationError::RequestConflict)
-    ));
+           service
+               .set_approval_mode(
+                   conversation_id.clone(),
+                   caller("panel", "mode-auto"),
+                   ConversationApprovalMode::Full,
+               )
+               .await,
+           Err(ConversationError::AfterItBegan(cause))
+    if matches!(*cause, ConversationError::RequestConflict)
+       ));
     assert_eq!(provider.mode_updates.lock().unwrap().len(), 1);
     *provider.mode_failure.lock().unwrap() = Some(AgentError::Protocol("lost mode reply".into()));
     assert!(matches!(

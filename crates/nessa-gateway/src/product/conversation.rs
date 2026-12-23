@@ -138,7 +138,7 @@ pub async fn dispatch_from(
 }
 
 pub(super) fn conversation_failure(request_id: &str, error: ConversationError) -> OutgoingMessage {
-    match error {
+    match error.cause().clone() {
         ConversationError::SelectionNotApplied { code } => failure_with_details(
             request_id,
             code.as_str(),
@@ -853,7 +853,9 @@ async fn answer(
                             .await
                         {
                             Ok(receipt) => receipt,
-                            Err(error) => return Ok(conversation_failure(&frame.id, error)),
+                            Err(error) => {
+                                return Err(ConversationError::AfterItBegan(Box::new(error)))
+                            }
                         }
                     }
                 };

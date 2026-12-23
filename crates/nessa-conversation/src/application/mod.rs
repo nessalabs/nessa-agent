@@ -180,11 +180,11 @@ pub use connector_use_audit::{ConnectorUseAudit, ConnectorUseAuditRecord};
 mod catalogue_read;
 mod changes_audit;
 pub use changes_audit::{ChangesAudit, ChangesAuditRecord};
-mod applied;
 mod drive_tools;
 mod environment;
 mod error;
 mod error_code;
+mod error_timing;
 #[cfg(unix)]
 mod launched_deletions;
 mod live_changes;
@@ -280,7 +280,6 @@ pub use workspace_windows::{
     WindowFocusHold, WindowPublished, WindowSlot, WorkspaceWindows, MAX_WINDOW_COMMANDS,
 };
 // Input resolution holds a lease on every host, independently of composition.
-pub use applied::applied;
 pub use environment::LeaseHold;
 pub use environment::{
     EnvironmentDeclaration, EnvironmentLease, GrantedTerms, LeaseRelease, LeaseScope,
@@ -289,6 +288,7 @@ pub use error::{
     ConversationError, DeletionFailures, LibraryRefusal, RuleBasisRefusal, StopFailure,
 };
 pub use error_code::error_code;
+pub use error_timing::comes_before_the_work;
 pub use live_changes::{LiveChangePublisher, LiveChanges};
 pub use mcp_apps::{
     ContextDrop, DroppedContexts, HeldResource, McpAppAsk, McpAppAudit, McpAppAuditPhase,
