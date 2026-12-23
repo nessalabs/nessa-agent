@@ -17,7 +17,8 @@ const SAMPLE_DATA = /^src\/(?:.+\/)?fixture\//
 
 const HOST_OR_PATH = /api\.nessalabs\.ai|_api\/v\d/
 const ADDRESS = /\b(?:service_url|ServiceAddress)\b/
-const SENDS = /\b(?:reqwest|tokio_tungstenite|tungstenite|hyper|ureq)\b|\bTcpStream\s*::\s*connect\b/
+const SENDS =
+  /\b(?:reqwest|tokio_tungstenite|tungstenite|hyper|ureq)\b|\bTcpStream\s*::\s*connect\b/
 const A_ROUTE = /\bnessa_cloud_contract\s*::[^;]*\b[A-Z]+_[A-Z_]+\b/
 const TEXT_OR_COMMENT =
   /("(?:\\[\s\S]|[^"\\])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g
