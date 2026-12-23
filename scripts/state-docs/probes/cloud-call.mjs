@@ -26,14 +26,18 @@ export const probes = [
   without("RememberLostAnswers", "Believe a refusal although an earlier try was lost", [
     "NotDoneIsTrue",
   ]),
-  without("LookBeforeSending", "Send a try after the person signed out", ["OnlyForItsSignIn"]),
+  without("LookBeforeSending", "Send a try after the person signed out", [
+    "OnlyForItsSignIn",
+  ]),
   without("LookBeforeTelling", "Tell an answer that came after the person signed out", [
     "OnlyForItsSignIn",
   ]),
   without("StayWithOneSignIn", "Sign a later try as whoever is signed in by then", [
     "OnlyForItsSignIn",
   ]),
-  without("SetTheClockOnce", "Set the clock each time the service says it is off", ["FewTries"]),
+  without("SetTheClockOnce", "Set the clock each time the service says it is off", [
+    "FewTries",
+  ]),
   reaches("NeverMadeUnheard", "A change that was made can end as unknown"),
   reaches("NeverMadeAfterTheEnd", "A try can still arrive after the call is over"),
   reaches("NeverDoneAfterAWrongClock", "A call with a wrong clock can still be answered"),
