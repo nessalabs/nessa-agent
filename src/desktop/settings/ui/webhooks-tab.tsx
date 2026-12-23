@@ -180,6 +180,20 @@ export function WebhooksTab() {
   const [createdResult, setCreatedResult] = useState<MadeWebhook>()
   const [confirmRevoke, setConfirmRevoke] = useState<NessaCloudHookSummary>()
   const [copiedHookId, setCopiedHookId] = useState("")
+  const page = useRef<HTMLDivElement>(null)
+  const hasRemovedLine = useRef(false)
+
+  useEffect(() => {
+    if (busy || confirmRevoke || !hasRemovedLine.current) return
+    hasRemovedLine.current = false
+    const settled = setTimeout(() => {
+      if (document.activeElement !== document.body) return
+      page.current
+        ?.querySelector<HTMLButtonElement>('[data-webhooks="open-create"]')
+        ?.focus()
+    })
+    return () => clearTimeout(settled)
+  }, [busy, confirmRevoke])
 
   const cloud = useNessaCloudConnection()
   const activeCloudGatewayRef = useRef(cloud.gateway)
@@ -411,6 +425,7 @@ export function WebhooksTab() {
       try {
         const listed = await active.revoke(hookId)
         if (!isCurrent()) return
+        hasRemovedLine.current = true
         setListResult(listed)
       } finally {
         if (isCurrent()) setConfirmRevoke(undefined)
@@ -425,6 +440,7 @@ export function WebhooksTab() {
         throw cause
       })
       if (!isCurrent()) return
+      hasRemovedLine.current = true
       setDeadLetters(next.items)
     }, "Could not dismiss it. Try again.")
 
@@ -490,7 +506,7 @@ export function WebhooksTab() {
   }
 
   return (
-    <div data-setting="webhooks" data-webhooks={state ?? "loading"}>
+    <div ref={page} data-setting="webhooks" data-webhooks={state ?? "loading"}>
       {state === "locked" ? (
         <Group note={errorNote}>
           <ItemRow
@@ -578,13 +594,22 @@ export function WebhooksTab() {
             <ItemRow
               label="Incoming webhooks"
               control={
-                <RowAction
-                  disabled={busy || listResult === undefined}
-                  data-webhooks="open-create"
-                  onClick={() => void openCreateDialog()}
-                >
-                  Create webhook…
-                </RowAction>
+                listResult === undefined && readError.text ? (
+                  <RowAction
+                    data-webhooks="read-again"
+                    onClick={() => refreshRef.current()}
+                  >
+                    Try again
+                  </RowAction>
+                ) : (
+                  <RowAction
+                    disabled={busy || listResult === undefined}
+                    data-webhooks="open-create"
+                    onClick={() => void openCreateDialog()}
+                  >
+                    Create webhook…
+                  </RowAction>
+                )
               }
             />
             {listResult?.hooks.map((hook) => (

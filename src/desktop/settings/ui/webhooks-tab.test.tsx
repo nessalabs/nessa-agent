@@ -329,6 +329,52 @@ describe("WebhooksTab", () => {
     expect(document.querySelector(".cloud-error-code")).toBeNull()
   })
 
+  it("keeps the keyboard on the page once a line is gone, and reads an unread list again when asked", async () => {
+    const line = {
+      id: "dl_1",
+      hookId: "hook_gone",
+      count: 1,
+      at: 1_750_000_000,
+      reason: NessaCloudDeadLetterReason.InvalidSignature,
+    }
+    const list = vi
+      .fn<NessaCloudWebhooksGateway["list"]>()
+      .mockRejectedValueOnce(new Error("away"))
+      .mockResolvedValue({
+        state: "connected",
+        streamState: NessaCloudHooksStreamState.Live,
+        hooks: [],
+      })
+    const webhooksGateway: NessaCloudWebhooksGateway = {
+      list,
+      create: vi.fn(),
+      setSigningSecret: vi.fn(),
+      revoke: vi.fn(),
+      deadLetters: async () => ({ items: [line] }),
+      dismissDeadLetter: async () => ({ items: [] }),
+    }
+    await act(async () =>
+      root.render(
+        <NessaCloudProvider gateway={cloudDisconnected}>
+          <NessaCloudWebhooksProvider gateway={webhooksGateway}>
+            <WebhooksTab />
+          </NessaCloudWebhooksProvider>
+        </NessaCloudProvider>,
+      ),
+    )
+    const press = async (name: string) => {
+      const button = host.querySelector<HTMLButtonElement>(`[data-webhooks="${name}"]`)
+      button?.focus()
+      await act(async () => button?.click())
+    }
+    await press("read-again")
+    expect(host.textContent).not.toContain("could not be read")
+    await press("dismiss-dl_1")
+    await vi.waitFor(() =>
+      expect(document.activeElement?.getAttribute("data-webhooks")).toBe("open-create"),
+    )
+  })
+
   it("[DEVRUN-008|test|webhooks-read-again] takes an unread list's error and code away once the list is read", async () => {
     let connect = (_: NessaCloudStatus) => {}
     const cloud: NessaCloudGateway = {

@@ -194,7 +194,7 @@ export function WebhookCreateDialog({
 
   const problem: NessaCloudProblem = labelTooLong
     ? {
-        text: `Webhook name must be ${MAX_HOOK_LABEL_UTF8_BYTES} UTF-8 bytes or fewer.`,
+        text: "That name is too long. Use a shorter one.",
       }
     : error
 
