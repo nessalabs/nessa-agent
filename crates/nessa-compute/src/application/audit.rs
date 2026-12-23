@@ -5,6 +5,7 @@ use crate::domain::{ComputeCloud, ComputeError, GroupName, JobName, MachineId};
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Initiator {
     Person(String),
+    Agent { principal: String, chat: String },
     Nessa,
 }
 

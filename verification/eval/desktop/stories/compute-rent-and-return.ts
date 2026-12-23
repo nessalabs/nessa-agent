@@ -28,6 +28,7 @@ export default story(
       assert.deepEqual(
         connected.accounts.map((account) => [account.cloud, account.connected]),
         [
+          ["boat", false],
           ["modal", false],
           ["lambda", true],
         ],

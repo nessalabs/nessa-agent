@@ -1013,6 +1013,36 @@ when {
     context.appHolds.contains("records.change")
 };
 
+@id("agent.app_machines_read")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"app.machines.read",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    (principal in resource.owner || resource.madeFor == principal.id) &&
+    principal.organization == resource.organization &&
+    !resource.deleted &&
+    context has appHolds &&
+    context.appHolds.containsAny(["compute.read.everywhere", "compute.change.everywhere"])
+};
+
+@id("agent.app_machines_use")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"app.machines.use",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    (principal in resource.owner || resource.madeFor == principal.id) &&
+    principal.organization == resource.organization &&
+    !resource.deleted &&
+    context has appHolds &&
+    context.appHolds.contains("compute.change.everywhere")
+};
+
 @id("app.projects_create")
 permit (
     principal is NessaConversation::Person,

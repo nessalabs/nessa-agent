@@ -13,6 +13,7 @@ import {
   type ComputeJobParams,
   type ComputeJobRead,
   type ComputeOffers,
+  type ComputePrices,
   type ComputeReadJobParams,
   type ComputeRunParams,
   type ComputeRunResult,
@@ -30,6 +31,7 @@ export type ComputeApi = {
   connect(params: ComputeConnectParams): Promise<ComputeAccounts>
   disconnect(params: ComputeDisconnectParams): Promise<ComputeAccounts>
   offers(params: ComputeCloudParams): Promise<ComputeOffers>
+  prices(): Promise<ComputePrices>
   groups(params: ComputeCloudParams): Promise<ComputeGroups>
   group(params: ComputeGroupParams): Promise<ComputeGroup>
   start(params: ComputeStartParams): Promise<ComputeGroup>
@@ -59,6 +61,7 @@ export function createComputeApi(port: RpcRequester): ComputeApi {
     connect: (params) => call(ProductMethod.ComputeConnect, params),
     disconnect: (params) => call(ProductMethod.ComputeDisconnect, params),
     offers: (params) => call(ProductMethod.ComputeOffers, params),
+    prices: () => call(ProductMethod.ComputePrices),
     groups: (params) => call(ProductMethod.ComputeGroups, params),
     group: (params) => call(ProductMethod.ComputeGroup, params),
     start: (params) => call(ProductMethod.ComputeStart, params, START_MS),

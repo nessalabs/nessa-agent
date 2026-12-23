@@ -239,18 +239,35 @@ export default story(
               await channelItem.click()
             }
             await row.waitFor({ timeout: 30_000 })
-            await row.click()
-            const opened =
-              conversationId === teamChat
-                ? `tc-team-ready-${seed}`
-                : `tc-personal-ready-${seed}`
-            const pane = page
-              .locator("[data-pane-key][data-pane-focused]")
-              .filter({ has: page.getByText(opened, { exact: true }) })
-            const composer = pane.locator("textarea").first()
+            await waitFor(
+              async () => {
+                const open = (await row.getAttribute("data-selected")) !== null
+                if (!open) await row.click()
+                return open
+              },
+              (open) => open,
+              AbortSignal.any([abort, AbortSignal.timeout(30_000)]),
+              `the window to open ${conversationId}`,
+            )
+            const composer = page
+              .locator("[data-pane-key][data-pane-focused] textarea")
+              .first()
             await composer.waitFor({ timeout: 15_000 })
             await composer.fill(prompt)
             await composer.press("Enter")
+          }
+
+          const settleRetry = async (conversationId: string, prompt: string) => {
+            const chain = await waitFor(
+              async () =>
+                (await member.conversation.read(conversationId)).messages.filter(
+                  (each) => each.userText === prompt,
+                ),
+              (turns) => turns.length > 1 && turns.at(-1)?.status === "completed",
+              AbortSignal.any([abort, AbortSignal.timeout(60_000)]),
+              `the gateway's retry of ${JSON.stringify(prompt)} to complete`,
+            )
+            assert.ok(chain.at(-1)?.resumedFrom, "the second turn is a retry")
           }
 
           const crossedFrom = provider.requests().length
@@ -266,6 +283,7 @@ export default story(
             crossedFrom,
             "personal chat turn never reached the team connector provider",
           )
+          await settleRetry(personalChat, crossedPrompt)
 
           const beforeCalls = provider.calls().length
           const firstPrompt = `team connector whoami ${seed}`
@@ -348,6 +366,7 @@ export default story(
           assert.ok(refusedRecord)
           assert.equal(refusedRecord.initiator?.principalId, people.member.principalId)
 
+          await settleRetry(teamChat, latePrompt)
           const afterPrompt = `team connector after detach ${seed}`
           await agents.codex.queueTurn(CONNECTOR_TURN)
           await sendInWindow(teamChat, afterPrompt)
