@@ -25,9 +25,9 @@ use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::{ConversationModelChangeEffect, ConversationReorderOutcome};
 use nessa_types::agents::AgentId;
 
-use super::refusals::refused;
 use super::RunningArea;
 use crate::door::{open, NotOpened, Opened};
+use crate::refusals::refused;
 
 type Answer<M> = Result<<M as Method>::Answer, Refused<<M as Method>::Error>>;
 
@@ -57,7 +57,7 @@ fn wire_effect(effect: ConversationModelChangeEffect) -> ModelChangeEffect {
     }
 }
 
-fn mode(wire: WireMode) -> ConversationApprovalMode {
+pub(crate) fn mode(wire: WireMode) -> ConversationApprovalMode {
     match wire {
         WireMode::Ask => ConversationApprovalMode::Ask,
         WireMode::Auto => ConversationApprovalMode::Auto,

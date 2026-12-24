@@ -1,10 +1,10 @@
 mod handlers;
-mod refusals;
+
+pub(crate) use handlers::mode;
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_agent_ports::agent_execution::permissions::PermissionSelectionState;
 use nessa_contract_sessions::methods::{
     ConversationClose, ConversationRemove, ConversationReorder, ConversationResetSandbox,
     ConversationSetApprovalMode, ConversationSetModel, ConversationStartFresh,
@@ -12,29 +12,12 @@ use nessa_contract_sessions::methods::{
 };
 use nessa_conversation::application::ConversationModelSelection;
 use nessa_gateway_frame::Routes;
-use nessa_product_values::shapes::ConversationErrorCode;
-use nessa_product_values::Applied;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_session_view::view::{
-    ConversationAgentExit, ConversationReorderOutcome, ConversationSandboxView,
-};
+use nessa_session_view::view::{ConversationReorderOutcome, ConversationSandboxView};
 use nessa_types::agents::AgentId;
 
 use crate::door::{ChatDoor, Opened};
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Beside {
-    AgentExit(ConversationAgentExit),
-    SelectionNotApplied,
-    Permission(PermissionSelectionState),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NotRun {
-    pub code: ConversationErrorCode,
-    pub applied: Applied,
-    pub beside: Option<Beside>,
-}
+use crate::refusals::NotRun;
 
 #[async_trait]
 pub trait HowItRuns: Send + Sync {

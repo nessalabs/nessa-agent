@@ -37,6 +37,7 @@ eval = ["nessa-eval-control/active", "nessa-enterprise/eval"]
 nessa-contract-desk = { path = "../nessa-contract-desk" }
 nessa-contract-machines = { path = "../nessa-contract-machines" }
 nessa-contract-people = { path = "../nessa-contract-people" }
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-contract-work = { path = "../nessa-contract-work" }
 nessa-session-view = { path = "../nessa-session-view" }
 url = "2"
@@ -114,6 +115,7 @@ nessa-model-egress = { path = "../nessa-model-egress" }
 nessa-types = { path = "../nessa-types" }
 nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 nessa-agent-credentials = { path = "../nessa-agent-credentials" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"
 getrandom = "0.3"

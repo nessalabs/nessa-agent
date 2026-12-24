@@ -5099,6 +5099,12 @@ impl ProductMethod {
             ProductMethod::ConversationRemove => {
                 within::<nessa_contract_sessions::methods::ConversationRemove>()
             }
+            ProductMethod::ConversationStop => {
+                within::<nessa_contract_sessions::methods::ConversationStop>()
+            }
+            ProductMethod::ConversationMessage => {
+                within::<nessa_contract_sessions::methods::ConversationMessage>()
+            }
             ProductMethod::ConversationClose => {
                 within::<nessa_contract_sessions::methods::ConversationClose>()
             }
@@ -5203,6 +5209,9 @@ impl ProductMethod {
             }
             ProductMethod::ConversationStartFresh => {
                 within::<nessa_contract_sessions::methods::ConversationStartFresh>()
+            }
+            ProductMethod::ConversationFork => {
+                within::<nessa_contract_sessions::methods::ConversationFork>()
             }
             ProductMethod::BoatStatus => within::<nessa_contract_machines::methods::BoatStatus>(),
             ProductMethod::BoatSave => within::<nessa_contract_machines::methods::BoatSave>(),

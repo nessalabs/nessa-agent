@@ -893,8 +893,89 @@ export interface ProductMethods {
     params: Omit<ConversationCreateParams, "requestId">
     result: ConversationCreateResult
     requestId: true
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "audit_unavailable"
+      | "context_not_restored"
+      | "agent_not_configured"
+      | "agent_unsupported"
+      | "agent_unavailable"
+      | "agent_sign_in_required"
+      | "agent_startup_deadline"
+      | "agent_exited"
+      | "agent_operation_failed"
+      | "sandbox_unavailable"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "model_change_uncertain"
+      | "submission_conflict"
+      | "submission_unresolved"
+      | "channel_not_found"
+      | "app_limit_reached"
+      | "revoked"
+      | "owner_required"
+      | "profile_required"
+      | "profile_not_usable"
+      | "model_account_missing"
+      | "drive_policy_unenforceable"
+      | "approval_mode_not_applied"
+      | "model_change_not_applied"
+      | "turn_running"
   }
-  "conversation.read": { params: ConversationReadParams; result: ConversationView }
+  "conversation.read": {
+    params: ConversationReadParams
+    result: ConversationView
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "audit_unavailable"
+      | "context_not_restored"
+      | "agent_not_configured"
+      | "agent_unsupported"
+      | "agent_unavailable"
+      | "agent_sign_in_required"
+      | "agent_startup_deadline"
+      | "agent_exited"
+      | "agent_operation_failed"
+      | "sandbox_unavailable"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "model_change_uncertain"
+      | "profile_required"
+      | "profile_not_usable"
+      | "model_account_missing"
+      | "owner_required"
+      | "revoked"
+  }
   "conversation.recordsHead": {
     params: ConversationRecordsHeadParams
     result: ConversationRecordsHeadResult
@@ -903,20 +984,151 @@ export interface ProductMethods {
     params: ConversationRecordsPageParams
     result: ConversationRecordsPageResult
   }
-  "conversation.list": { params: ConversationListParams; result: ConversationListResult }
+  "conversation.list": {
+    params: ConversationListParams
+    result: ConversationListResult
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_configuration_changed"
+  }
   "conversation.observe": {
     params: ConversationObserveParams
     result: ConversationObserveResult
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_configuration_changed"
   }
   "conversation.send": {
     params: Omit<ConversationSendParams, "requestId">
     result: ConversationReceipt
     requestId: true
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "audit_unavailable"
+      | "context_not_restored"
+      | "agent_not_configured"
+      | "agent_unsupported"
+      | "agent_unavailable"
+      | "agent_sign_in_required"
+      | "agent_startup_deadline"
+      | "agent_exited"
+      | "agent_operation_failed"
+      | "sandbox_unavailable"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "model_change_uncertain"
+      | "submission_conflict"
+      | "submission_unresolved"
+      | "steering_unconfirmed"
+      | "revoked"
+      | "revoked_after_save"
+      | "unavailable_after_save"
+      | "share_comment_only"
+      | "stale_permission"
+      | "ask_not_settled"
+      | "selection_changed"
+      | "turn_running"
+      | "approval_mode_not_applied"
+      | "model_change_not_applied"
+      | "profile_required"
+      | "profile_not_usable"
+      | "owner_required"
+      | "model_account_missing"
+      | "drive_policy_unenforceable"
+      | "app_limit_reached"
+      | "image_input_unsupported"
+      | "attachment_not_found"
+      | "attachment_unavailable"
+      | "comment_target_gone"
+      | "message_quota_exceeded"
   }
   "conversation.steer": {
     params: Omit<ConversationSendParams, "requestId">
     result: ConversationReceipt
     requestId: true
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "audit_unavailable"
+      | "context_not_restored"
+      | "agent_not_configured"
+      | "agent_unsupported"
+      | "agent_unavailable"
+      | "agent_sign_in_required"
+      | "agent_startup_deadline"
+      | "agent_exited"
+      | "agent_operation_failed"
+      | "sandbox_unavailable"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "model_change_uncertain"
+      | "submission_conflict"
+      | "submission_unresolved"
+      | "steering_unconfirmed"
+      | "revoked"
+      | "revoked_after_save"
+      | "unavailable_after_save"
+      | "share_comment_only"
+      | "stale_permission"
+      | "ask_not_settled"
+      | "selection_changed"
+      | "turn_running"
+      | "approval_mode_not_applied"
+      | "model_change_not_applied"
+      | "profile_required"
+      | "profile_not_usable"
+      | "owner_required"
+      | "model_account_missing"
+      | "drive_policy_unenforceable"
+      | "app_limit_reached"
+      | "image_input_unsupported"
+      | "attachment_not_found"
+      | "attachment_unavailable"
+      | "comment_target_gone"
+      | "message_quota_exceeded"
   }
   "conversation.remove": {
     params: Omit<ConversationRemoveParams, "requestId">
@@ -957,42 +1169,281 @@ export interface ProductMethods {
     params: Omit<ConversationStopParams, "requestId">
     result: ConversationCommandReceipt
     requestId: true
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "audit_unavailable"
+      | "context_not_restored"
+      | "agent_not_configured"
+      | "agent_unsupported"
+      | "agent_unavailable"
+      | "agent_sign_in_required"
+      | "agent_startup_deadline"
+      | "agent_exited"
+      | "agent_operation_failed"
+      | "sandbox_unavailable"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "model_change_uncertain"
+      | "submission_conflict"
+      | "submission_unresolved"
+      | "steering_unconfirmed"
+      | "turn_running"
+      | "revoked"
+      | "revoked_after_save"
+      | "unavailable_after_save"
+      | "share_comment_only"
   }
   "conversation.receipt": {
     params: ConversationReceiptParams
     result: ConversationReceiptResult
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "agent_unavailable"
+      | "agent_operation_failed"
+      | "revoked"
+      | "share_comment_only"
+      | "submission_conflict"
+      | "submission_unresolved"
+      | "channel_not_found"
   }
   "conversation.message": {
     params: Omit<ConversationMessageParams, "requestId">
     result: ConversationMessageReceipt
     requestId: true
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "audit_unavailable"
+      | "context_not_restored"
+      | "agent_not_configured"
+      | "agent_unsupported"
+      | "agent_unavailable"
+      | "agent_sign_in_required"
+      | "agent_startup_deadline"
+      | "agent_exited"
+      | "agent_operation_failed"
+      | "sandbox_unavailable"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "model_change_uncertain"
+      | "idempotency_conflict"
+      | "message_quota_exceeded"
+      | "revoked"
+      | "share_comment_only"
   }
   "conversation.messageStatus": {
     params: ConversationMessageStatusParams
     result: ConversationMessageStatusResult
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "agent_unavailable"
+      | "agent_operation_failed"
+      | "revoked"
+      | "share_comment_only"
   }
   "conversation.answer": {
     params: Omit<ConversationAnswerParams, "requestId">
     result: ConversationMutationResult
     requestId: true
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "audit_unavailable"
+      | "context_not_restored"
+      | "agent_not_configured"
+      | "agent_unsupported"
+      | "agent_unavailable"
+      | "agent_sign_in_required"
+      | "agent_startup_deadline"
+      | "agent_exited"
+      | "agent_operation_failed"
+      | "sandbox_unavailable"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "model_change_uncertain"
+      | "stale_permission"
+      | "submission_unresolved"
+      | "revoked"
+      | "share_comment_only"
   }
   "conversation.permissionReview": {
     params: ConversationPermissionReviewParams
     result: ConversationPermissionReviewResult
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "agent_unavailable"
+      | "agent_operation_failed"
+      | "revoked"
+      | "share_comment_only"
+      | "stale_permission"
   }
   "conversation.questionReview": {
     params: ConversationQuestionReviewParams
     result: ConversationQuestionReviewResult
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "agent_unavailable"
+      | "agent_operation_failed"
+      | "revoked"
+      | "share_comment_only"
+      | "stale_permission"
   }
   "conversation.answerQuestion": {
     params: Omit<ConversationAnswerQuestionParams, "requestId">
     result: ConversationMutationResult
     requestId: true
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "audit_unavailable"
+      | "context_not_restored"
+      | "agent_not_configured"
+      | "agent_unsupported"
+      | "agent_unavailable"
+      | "agent_sign_in_required"
+      | "agent_startup_deadline"
+      | "agent_exited"
+      | "agent_operation_failed"
+      | "sandbox_unavailable"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "model_change_uncertain"
+      | "stale_permission"
+      | "submission_unresolved"
+      | "revoked"
+      | "share_comment_only"
   }
   "conversation.cancel": {
     params: Omit<ConversationCancelParams, "requestId">
     result: ConversationMutationResult
     requestId: true
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "audit_unavailable"
+      | "context_not_restored"
+      | "agent_not_configured"
+      | "agent_unsupported"
+      | "agent_unavailable"
+      | "agent_sign_in_required"
+      | "agent_startup_deadline"
+      | "agent_exited"
+      | "agent_operation_failed"
+      | "sandbox_unavailable"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "model_change_uncertain"
+      | "stale_permission"
+      | "submission_unresolved"
+      | "revoked"
+      | "share_comment_only"
   }
   "conversation.close": {
     params: Omit<ConversationCloseParams, "requestId">
@@ -2201,21 +2652,138 @@ export interface ProductMethods {
   "conversation.readEarlier": {
     params: ConversationReadEarlierParams
     result: ConversationEarlier
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "audit_unavailable"
+      | "context_not_restored"
+      | "agent_not_configured"
+      | "agent_unsupported"
+      | "agent_unavailable"
+      | "agent_sign_in_required"
+      | "agent_startup_deadline"
+      | "agent_exited"
+      | "agent_operation_failed"
+      | "sandbox_unavailable"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "model_change_uncertain"
   }
-  "conversation.whoami": { params: ConversationWhoamiParams; result: SessionIdentity }
+  "conversation.whoami": {
+    params: ConversationWhoamiParams
+    result: SessionIdentity
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "agent_operation_failed"
+  }
   "conversation.readTranscript": {
     params: ConversationReadTranscriptParams
     result: TranscriptPage
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "agent_operation_failed"
   }
   "conversation.searchTranscript": {
     params: ConversationSearchTranscriptParams
     result: TranscriptPage
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "agent_operation_failed"
   }
   "conversation.readAttachment": {
     params: ConversationReadAttachmentParams
     result: TranscriptAttachmentRange
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "agent_operation_failed"
+      | "attachment_not_found"
+      | "attachment_unavailable"
+      | "attachment_storage_unavailable"
   }
-  "conversation.peek": { params: ConversationReadParams; result: ConversationPeekResult }
+  "conversation.peek": {
+    params: ConversationReadParams
+    result: ConversationPeekResult
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "audit_unavailable"
+      | "context_not_restored"
+      | "agent_not_configured"
+      | "agent_unsupported"
+      | "agent_unavailable"
+      | "agent_sign_in_required"
+      | "agent_startup_deadline"
+      | "agent_exited"
+      | "agent_operation_failed"
+      | "sandbox_unavailable"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "model_change_uncertain"
+  }
   "conversation.setModel": {
     params: Omit<ConversationSetModelParams, "requestId">
     result: ConversationSetModelResult
@@ -2332,6 +2900,49 @@ export interface ProductMethods {
     params: Omit<ConversationForkParams, "requestId">
     result: ConversationCreateResult
     requestId: true
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "conversation_configuration_changed"
+      | "audit_unavailable"
+      | "context_not_restored"
+      | "agent_not_configured"
+      | "agent_unsupported"
+      | "agent_unavailable"
+      | "agent_sign_in_required"
+      | "agent_startup_deadline"
+      | "agent_exited"
+      | "agent_operation_failed"
+      | "sandbox_unavailable"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "model_change_uncertain"
+      | "submission_conflict"
+      | "submission_unresolved"
+      | "channel_not_found"
+      | "app_limit_reached"
+      | "revoked"
+      | "owner_required"
+      | "profile_required"
+      | "profile_not_usable"
+      | "model_account_missing"
+      | "drive_policy_unenforceable"
+      | "approval_mode_not_applied"
+      | "model_change_not_applied"
+      | "turn_running"
   }
   "vault.status": { params: Record<string, never>; result: VaultStatus }
   "vault.setup": { params: VaultPassphraseParams; result: VaultStatus }
@@ -2505,10 +3116,12 @@ export interface ProductMethods {
   "conversation.webhook.cursor": {
     params: ConversationWebhookCursorParams
     result: ConversationWebhookCursorResult
+    errors: "conversations_not_configured" | "conversation_not_found"
   }
   "conversation.webhook.reset": {
     params: ConversationWebhookResetParams
     result: ConversationWebhookResetResult
+    errors: "conversations_not_configured" | "conversation_not_found"
   }
   "conversation.resetSandbox": {
     params: Omit<ConversationResetSandboxParams, "requestId">
@@ -3264,6 +3877,19 @@ export interface ProductMethods {
     params: Omit<ConversationSetProfileParams, "requestId">
     result: ConversationMutationResult
     requestId: true
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "conversation_state_unreadable"
+      | "conversation_storage_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "idempotency_conflict"
+      | "profile_not_usable"
+      | "conversation_configuration_changed"
+      | "revoked"
   }
   "connector.authorize": {
     params: Omit<ConnectorRefParams, "requestId">

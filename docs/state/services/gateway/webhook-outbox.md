@@ -52,7 +52,7 @@ sources:
   - crates/nessa-webhooks/src/infrastructure/outbox/source_reset/mod.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/source_reset/store.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/source_reset/owner.rs
-  - crates/nessa-gateway/src/product/webhook_reset.rs
+  - crates/nessa-gateway/src/product/webhook_places.rs
   - crates/nessa-webhooks/tests/infrastructure/outbox/owner_reset.rs
   - crates/nessa-server/tests/webhooks/infrastructure/product_delivery/owner_reset.rs
   - crates/nessa-server/tests/webhooks/infrastructure/product_delivery/owner_query.rs

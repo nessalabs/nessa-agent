@@ -55,6 +55,14 @@ pub fn owner(session: AuthenticatedSession) -> Caller {
     admitted(session, AdmittedAs::Owner)
 }
 
+pub fn owner_using(client: Option<&str>, session: AuthenticatedSession) -> Caller {
+    let connected = Connected {
+        client: client.map(Into::into),
+        ..connected(session)
+    };
+    Caller::new(connected, AdmittedAs::Owner, "frame".to_owned())
+}
+
 pub fn owner_on(connection: &StandInConnection, session: AuthenticatedSession) -> Caller {
     let connected = Connected {
         connection: connection.id,

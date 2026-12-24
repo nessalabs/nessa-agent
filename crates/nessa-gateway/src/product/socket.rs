@@ -947,9 +947,9 @@ async fn answer_request(
         return super::session_refresh::answer(state, session_of_socket, frame).await;
     }
     match super::read_access::admit_request(state, &session, frame).await {
-        Ok(initiation) => {
+        Ok(_) => {
             let id = frame.id.clone();
-            match Authorized::new(request, initiation) {
+            match Authorized::new(request) {
                 Some(authorized) => dispatch_authorized(state, &session, authorized, places).await,
                 // Authorization refuses a method the manifest lacks first.
                 None => nothing_done(&id, "unknown_method"),
@@ -966,12 +966,17 @@ fn dispatch_authorized<'a>(
     places: Places<'a>,
 ) -> Pin<Box<dyn Future<Output = OutgoingMessage> + Send + 'a>> {
     let method = authorized.method();
-    let (frame, initiation) = authorized.into_parts();
+    let frame = authorized.into_frame();
     match method {
-        ProductMethod::ConversationWebhookCursor | ProductMethod::ConversationWebhookReset => {
-            Box::pin(async move { super::webhook_reset::dispatch(state, session, frame).await })
-        }
-        super::areas::answered_by_an_area!() => {
+        super::areas::answered_by_an_area!()
+        | ProductMethod::ConversationRecordsHead
+        | ProductMethod::ConversationRecordsPage
+        | ProductMethod::ConversationCatalogueHead
+        | ProductMethod::ConversationCatalogueManifest
+        | ProductMethod::ConversationCatalogueResolve
+        | ProductMethod::ConversationSubscribe
+        | ProductMethod::ConversationSubscribeEvents
+        | ProductMethod::ConversationUnsubscribe => {
             Box::pin(async move { failure(&frame.id, "unknown_method") })
         }
         ProductMethod::BudgetList
@@ -1014,44 +1019,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::AppsTransferWrite
         | ProductMethod::AppsTransferRead => {
             Box::pin(async move { super::installed_apps::dispatch(state, session, frame).await })
-        }
-        // Every other `conversation.` method. On a socket the record reads and
-        // the subscriptions are served before this stage and never reach it.
-        ProductMethod::ConversationCreate
-        | ProductMethod::ConversationRead
-        | ProductMethod::ConversationRecordsHead
-        | ProductMethod::ConversationRecordsPage
-        | ProductMethod::ConversationList
-        | ProductMethod::ConversationObserve
-        | ProductMethod::ConversationSend
-        | ProductMethod::ConversationSteer
-        | ProductMethod::ConversationSetProfile
-        | ProductMethod::ConversationStop
-        | ProductMethod::ConversationReceipt
-        | ProductMethod::ConversationMessage
-        | ProductMethod::ConversationMessageStatus
-        | ProductMethod::ConversationAnswer
-        | ProductMethod::ConversationPermissionReview
-        | ProductMethod::ConversationQuestionReview
-        | ProductMethod::ConversationAnswerQuestion
-        | ProductMethod::ConversationCancel
-        | ProductMethod::ConversationCatalogueHead
-        | ProductMethod::ConversationCatalogueManifest
-        | ProductMethod::ConversationCatalogueResolve
-        | ProductMethod::ConversationSubscribe
-        | ProductMethod::ConversationUnsubscribe
-        | ProductMethod::ConversationSubscribeEvents
-        | ProductMethod::ConversationReadEarlier
-        | ProductMethod::ConversationWhoami
-        | ProductMethod::ConversationReadTranscript
-        | ProductMethod::ConversationSearchTranscript
-        | ProductMethod::ConversationReadAttachment
-        | ProductMethod::ConversationPeek
-        | ProductMethod::ConversationFork => {
-            let client = places.client;
-            Box::pin(async move {
-                super::conversation::dispatch_from(state, session, frame, initiation, client).await
-            })
         }
         ProductMethod::TabOpen => Box::pin(async move { nothing_done(&frame.id, "forbidden") }),
         ProductMethod::ArtifactRead => {
@@ -3655,8 +3622,7 @@ mod tests {
                     | ProductMethod::ProvidersCloseIssue
             );
             let no_chats_here = code == "conversations_not_configured"
-                && ((method.as_str().starts_with("conversation.")
-                    && !method.as_str().starts_with("conversation.webhook."))
+                && (method.as_str().starts_with("conversation.")
                     || method.as_str().starts_with("mcp."));
             if !method.changes()
                 || only_for_apps

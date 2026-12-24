@@ -2062,7 +2062,7 @@ impl Method for ArtifactRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ArtifactReadParams;
     type Answer = shapes::ArtifactReadResult;
-    type Error = UnlistedCode;
+    type Error = nessa_product_values::shapes::ConversationErrorCode;
 }
 pub struct ArtifactGet;
 impl Method for ArtifactGet {

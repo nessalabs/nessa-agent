@@ -52,6 +52,8 @@ test("[CONTRACT-022|test|a-limit-with-an-owner-is-named] a limit somebody else o
     "conversation.send",
     "conversation.steer",
     "conversation.remove",
+    "conversation.stop",
+    "conversation.message",
     "conversation.close",
     "conversation.reorder",
     "artifact.save",
@@ -59,6 +61,7 @@ test("[CONTRACT-022|test|a-limit-with-an-owner-is-named] a limit somebody else o
     "conversation.setModel",
     "conversation.switchAgent",
     "conversation.startFresh",
+    "conversation.fork",
     "conversation.resetSandbox",
     "issue.handOff",
   ])

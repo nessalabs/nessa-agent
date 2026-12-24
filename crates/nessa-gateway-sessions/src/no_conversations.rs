@@ -1,6 +1,9 @@
 use std::path::PathBuf;
 
 use async_trait::async_trait;
+use nessa_agent_ports::agent_execution::commands::CreationStage;
+use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
+use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_changes::application::{FileAnswer, FileRequest, StoredGuide};
@@ -10,32 +13,40 @@ use nessa_conversation::application::{
     ChangesFailure, ChannelListing, ConversationCaller, ConversationChanges, ConversationError,
     ConversationModelSelection, ConversationService, DecisionExplainOutcome, DecisionForCall,
     DecisionLogPageResult, DecisionOverview, DecisionsRead, FolderPack, HelperSettingsChange,
-    ListedPermissionRule, PlacedChannel, ProjectRulesRead, RuleChangeOutcome, RuleChangeRequest,
-    RulePrincipal, SeedChunk, SeedState, StoredHelperQueue, StoredHelperSettings, VoiceRead,
-    VoiceReadAnswer,
+    ListedPermissionRule, PlacedChannel, ProjectRulesRead, QuestionChoiceInput,
+    RequestedConversation, RuleChangeOutcome, RuleChangeRequest, RulePrincipal, SeedChunk,
+    SeedState, StoredHelperQueue, StoredHelperSettings, SubmissionMode, SubmittedMessage,
+    VoiceRead, VoiceReadAnswer,
 };
 use nessa_conversation::domain::{
-    Channel, ChannelId, ChannelPlace, ChannelRequest, ChannelTwin, ReplyStyle, ReplyStyleSettings,
-    StyleRole,
+    Channel, ChannelId, ChannelPlace, ChannelRequest, ChannelTwin, ProfileId, ReplyStyle,
+    ReplyStyleSettings, StyleRole,
 };
 use nessa_product_values::shapes::{ChannelErrorCode, ConversationErrorCode};
 use nessa_product_values::Applied;
+use nessa_projection::transcript::{SessionIdentity, TranscriptAttachmentRange, TranscriptPage};
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId, ConversationTitle,
 };
-use nessa_session_view::view::{ConversationReorderOutcome, ConversationSandboxView, OwnerAsk};
+use nessa_session_view::view::{
+    ConversationReorderOutcome, ConversationSandboxView, OwnerAsk, SubmissionReceipt,
+};
 use nessa_types::agents::AgentId;
 use serde_json::Value;
 
+use crate::answering::{Asked, Questions, Range, Reviews, Shown};
 use crate::changes::{ChangesRefused, ChatChanges};
 use crate::decisions::{ChatDecisions, DecisionHelper, DecisionHistory, Explanation, LogPage};
-use crate::door::Opened;
+use crate::door::{Commanded, Opened};
 use crate::failed::Failed;
 use crate::permission_rules::{KeptRules, RulesFailed};
 use crate::project_rules::{RulesAsked, RulesOfProjects};
 use crate::projects::{FitIcon, FolderCopies, KeptProjects, MadeProjects, NotDone};
+use crate::reading::{ChatHistory, Pages};
+use crate::refusals::NotRun;
 use crate::reply_styles::{ReplyStyleChoices, StylesFailed};
-use crate::running::{HowItRuns, NotRun, WaitingTurns};
+use crate::running::{HowItRuns, WaitingTurns};
+use crate::sending::{Fork, LeftNote, NewChats, Notes, Progress, SentTurn, Turns};
 use crate::upkeep::ChatUpkeep;
 use crate::voice::application::AutoPickPause;
 use crate::voice::{DecisionsUnread, WaitingDecisions};
@@ -84,6 +95,10 @@ impl ReplyStyleChoices for NoConversations {
 }
 
 impl KeptRules for NoConversations {
+    fn may_remember(&self, _: RulePrincipal) -> Result<(), RulesFailed> {
+        Err(RulesFailed::NotConfigured)
+    }
+
     fn list(&self, _: RulePrincipal) -> Result<Vec<ListedPermissionRule>, RulesFailed> {
         Err(RulesFailed::NotConfigured)
     }
@@ -447,5 +462,133 @@ impl ChatChanges for NoConversations {
         _: Value,
     ) -> Result<(PathBuf, ChangeVersion), ChangesRefused> {
         Err(NOT_SERVED)
+    }
+}
+
+#[async_trait]
+impl NewChats for NoConversations {
+    async fn starts_in(
+        &self,
+        _: &ConversationCaller,
+        _: Option<&ChannelId>,
+    ) -> Result<ConversationApprovalMode, NotRun> {
+        Err(NOT_RUN)
+    }
+
+    async fn create(&self, _: Opened, _: RequestedConversation) -> Result<(), NotRun> {
+        Err(NOT_RUN)
+    }
+
+    async fn created(
+        &self,
+        _: Opened,
+        _: RequestedConversation,
+    ) -> Result<Option<CreationStage>, NotRun> {
+        Err(NOT_RUN)
+    }
+
+    async fn fork(&self, _: Opened, _: Fork) -> Result<(), NotRun> {
+        Err(NOT_RUN)
+    }
+
+    async fn set_profile(&self, _: Opened, _: ProfileId, _: bool) -> Result<bool, NotRun> {
+        Err(NOT_RUN)
+    }
+}
+
+#[async_trait]
+impl Turns for NoConversations {
+    async fn submit(&self, _: Commanded, _: SentTurn) -> Result<SubmissionReceipt, NotRun> {
+        Err(NOT_RUN)
+    }
+
+    async fn submitted(
+        &self,
+        _: Commanded,
+        _: String,
+        _: SubmittedMessage,
+        _: SubmissionMode,
+    ) -> Result<Option<Progress>, NotRun> {
+        Err(NOT_RUN)
+    }
+
+    async fn stop(&self, _: Commanded, _: String) -> Result<Progress, NotRun> {
+        Err(NOT_RUN)
+    }
+
+    async fn stopped(&self, _: Commanded, _: String) -> Result<Option<Progress>, NotRun> {
+        Err(NOT_RUN)
+    }
+}
+
+#[async_trait]
+impl Notes for NoConversations {
+    async fn leave(&self, _: Commanded, _: String, _: NoteDelivery) -> Result<LeftNote, NotRun> {
+        Err(NOT_RUN)
+    }
+
+    async fn left(&self, _: Commanded) -> Result<Option<LeftNote>, NotRun> {
+        Err(NOT_RUN)
+    }
+}
+
+#[async_trait]
+impl Reviews for NoConversations {
+    async fn answer(
+        &self,
+        _: Commanded,
+        _: Asked,
+        _: String,
+        _: PermissionCaller,
+    ) -> Result<(), NotRun> {
+        Err(NOT_RUN)
+    }
+
+    async fn cancel(&self, _: Commanded, _: Asked, _: String) -> Result<(), NotRun> {
+        Err(NOT_RUN)
+    }
+
+    async fn show(&self, _: Opened, _: String, _: Range) -> Result<Shown, NotRun> {
+        Err(NOT_RUN)
+    }
+}
+
+#[async_trait]
+impl Questions for NoConversations {
+    async fn answer(
+        &self,
+        _: Commanded,
+        _: Asked,
+        _: Option<Vec<QuestionChoiceInput>>,
+    ) -> Result<(), NotRun> {
+        Err(NOT_RUN)
+    }
+
+    async fn show(&self, _: Opened, _: String, _: Range) -> Result<Shown, NotRun> {
+        Err(NOT_RUN)
+    }
+}
+
+#[async_trait]
+impl ChatHistory for NoConversations {
+    async fn turn_now(&self, _: Opened) -> Result<Option<String>, NotRun> {
+        Err(NOT_RUN)
+    }
+
+    async fn transcript(&self, _: Opened, _: Pages) -> Result<TranscriptPage, NotRun> {
+        Err(NOT_RUN)
+    }
+
+    async fn file(
+        &self,
+        _: Opened,
+        _: String,
+        _: u64,
+    ) -> Result<TranscriptAttachmentRange, NotRun> {
+        Err(NOT_RUN)
+    }
+
+    async fn who(&self, _: Opened) -> Result<SessionIdentity, NotRun> {
+        Err(NOT_RUN)
     }
 }

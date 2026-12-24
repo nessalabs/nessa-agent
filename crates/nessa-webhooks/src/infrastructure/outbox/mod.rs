@@ -26,4 +26,4 @@ use schema::SCHEMA;
 pub use store::DeliveryAttempt;
 pub use store::SqlOutbox;
 
-pub use source_reset::{ResetCommand, ResetReceipt};
+pub use source_reset::{ResetCommand, ResetReceipt, ResetSnapshot};

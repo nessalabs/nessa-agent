@@ -1198,7 +1198,7 @@ mod tests {
     use crate::conversation::application::{
         AccessAction, CommentReader, ConversationCaller, ConversationLimits,
     };
-    use crate::product::conversation::dispatch;
+    use crate::product::chat_access::tests::dispatch;
     use crate::product::{ArtifactAccess, ChatAccess, ProductDependencies, ProductRouteState};
     use nessa_gateway_frame::{testing::admitted, AdmittedAs};
 

@@ -41,9 +41,14 @@ use a temporary folder where the real store needs one.
   succeeds or the chat is read, it has to keep saying so.
 - A mode, model or agent choice that finds its request id on record for another
   choice counts as begun: the service can't tell there whose record it is.
-- Setting a chat's profile, resetting its sandbox and settling a decision are
-  not listed yet. Nobody has read where each of them first writes, so they answer
-  "unknown" as before.
+- Setting a chat's profile first writes when the chat is bound to it. Everything
+  that can be refused with a reason of its own is checked before, and a store
+  that gave no answer is unknown.
+- A webhook's place in a chat's record is asked for while the caller's
+  credential is held. The hold is taken once, before anything is read, and kept
+  until the answer is made: asking for it again while a change of the credential
+  waits would wait for itself. The work is kept by the webhook runtime, so it
+  ends also when nobody waits for it any more.
 - A question put to a project's owner about its rules is saved first and then
   written into the chat's record. A refusal of the second step is marked as one
   that came after the work began, because the question is already there.
@@ -84,7 +89,7 @@ use a temporary folder where the real store needs one.
 - **SESSAREA-011**: A revoked rule is gone once, and the revocation is recorded under the person connected, their credential and this request. One whose answer is lost is unknown, and a request id that can't be recorded changes nothing.
   Required scenarios: revoked-once, lost-answer, bad-request-id
 - **SESSAREA-012**: A gateway that runs no conversations answers each of these methods with the code it has for that, and nothing is tried.
-  Required scenarios: no-chats, no-reply-styles, no-permission-rules, no-voice, voice-without-chats, no-decisions, no-project-rules, no-running
+  Required scenarios: no-chats, no-reply-styles, no-permission-rules, no-voice, voice-without-chats, no-decisions, no-project-rules, no-running, no-sending, no-answering, no-history
 - **SESSAREA-013**: Every cause behind a refusal by the conversation service is in the log beside its method and code, because the answer has room for one.
   Required scenarios: causes-are-logged
 - **SESSAREA-014**: Through a running gateway, a person's app names, archives and deletes a chat, remembers an answer, lists and revokes it, and chooses a reply style, each answered as before.
@@ -166,6 +171,41 @@ use a temporary folder where the real store needs one.
 - **SESSAREA-070**: Through a running gateway, a person's app makes a project once, changes its agent, its coordinator and its home, reads its icon, copies its folder into a twin, reads its change and keeps a guide for it, and attaches a picture whose pieces come on two connections. The agent sees that picture.
   Required scenarios: a-project-its-change-and-a-picture
 
+- **SESSAREA-080**: Making, copying, sending, stopping, looking up and leaving a note do the same through the stand-in and through the conversation service: each is done once for one request, the same request with other words is a conflict, a receipt is found only for the request that was made, and nobody sends into or copies a chat that isn't theirs.
+  Required scenarios: contract-on-the-stand-in, contract-on-the-service
+- **SESSAREA-081**: A chat is made only after a phone was asked about the approval mode it would start in: the one that was named, or the one a new chat gets. A copy is made only of a chat the caller may read. A refused one leaves no chat.
+  Required scenarios: a-chat-is-made-and-its-receipt-is-found, a-phone-may-not-start-every-chat, a-chat-that-may-not-be-read-is-not-copied
+- **SESSAREA-082**: A turn keeps what it was sent with: its artifact, the client it came from and whether it was spoken. A turn with files is sent only when a phone may link files. The time to its first word is measured from a send, never from a steer.
+  Required scenarios: a-turn-is-sent-stopped-and-looked-up, a-turn-keeps-the-artifact-it-names, a-turn-keeps-its-client-and-whether-it-was-spoken, a-steered-turn-is-not-timed, a-phone-that-may-not-link-files-sends-nothing
+- **SESSAREA-083**: A turn offers to remember an answer only to someone whose membership, read for this request, makes them an owner here. A membership that can't be read takes the offer away and never the turn.
+  Required scenarios: only-an-owner-is-offered-to-be-remembered
+- **SESSAREA-084**: A note is left once for one request and its state is told to who left it.
+  Required scenarios: a-note-is-left-and-found
+- **SESSAREA-085**: Showing, answering and cancelling what an agent asked do the same through the stand-in and through the conversation service: a review is shown in parts, an offset at or past its end is invalid, an answer or a cancellation ends it once and the next one finds it stale, and to anyone else the chat is not found.
+  Required scenarios: contract-on-the-stand-in, contract-on-the-service
+- **SESSAREA-086**: Each of the fourteen sending and answering methods asks the door once, by its own name, for this caller, chat and request. A command is done as the person the door names and is recorded under the person connected, with whom it was started by: an owner, a grant or a share. A visitor sends nothing.
+  Required scenarios: the-door-is-asked-once-and-names-the-method, a-command-keeps-who-sent-it-apart-from-whose-chat-it-is, an-answer-keeps-who-gave-it-apart-from-whose-chat-it-is, a-visitor-the-share-did-not-admit-commands-nothing
+- **SESSAREA-087**: An id, a key, a choice of agent, a title or a receipt's operation that is none is refused before the service is asked. A receipt names only what its operation has.
+  Required scenarios: a-malformed-request-reaches-nothing, a-malformed-read-reaches-nothing
+- **SESSAREA-088**: What the service may refuse each of these methods with is on that method's list, and an agent that exited is told with how. A refused answer says nothing happened only while the choice still waits, and says what became of it (`selectionState`). A turn that was taken and then refused is unknown. A read never leaves a doubt.
+  Required scenarios: what-the-service-may-meet-is-listed, an-agent-that-exited-says-how, a-refused-answer-says-whether-the-choice-is-spent, an-answer-is-certain-only-while-the-choice-waits, a-turn-refused-after-it-was-kept-is-not-called-untaken, a-read-never-leaves-a-doubt
+- **SESSAREA-089**: Each end of an earlier part of a chat is a point or a turn, never both, and the later end is always named.
+  Required scenarios: each-end-is-a-point-or-a-turn, an-end-named-twice-or-not-at-all-is-none
+- **SESSAREA-090**: An answer, a cancellation and the answers to a question reach exactly what was asked, once, in the caller's words. A part that is shown is at most 32 KiB.
+  Required scenarios: an-answer-reaches-what-was-asked, what-a-question-was-answered-is-kept, what-was-asked-is-shown-in-parts
+- **SESSAREA-091**: A choice to be remembered is taken only from someone whom the phone's door and the policy of the rules let make it, and it says whether an owner or a member made it. An answer for this once asks neither.
+  Required scenarios: a-choice-to-be-remembered-names-who-made-it, a-choice-that-may-not-be-remembered-answers-nothing, an-answer-for-this-once-asks-nobody-who-they-are
+- **SESSAREA-092**: Each of the nine reads looks once at what it names, after the door that belongs to it: the view a person watches, the files they may open, or the record they may read. The answer is what was found, unchanged.
+  Required scenarios: each-read-looks-once-at-what-it-names, a-chat-is-read-as-it-is-shown, a-turn-under-way-is-named
+- **SESSAREA-093**: A chat that says who it is names the chat that started it and the chats it started only when the caller may read each of them.
+  Required scenarios: a-chat-names-only-the-chats-its-reader-may-see
+- **SESSAREA-094**: A read that its door shuts out says why, and nothing of the chat is read.
+  Required scenarios: a-read-that-is-shut-out-says-why
+- **SESSAREA-095**: Where a webhook is in a chat's record is told, with the newest record only when that is asked for, and started over once for the request it was frozen under. A refusal says whether the place may have moved.
+  Required scenarios: the-newest-is-looked-up-only-when-asked-for, starting-over-keeps-the-request-it-answers, a-malformed-request-reaches-nothing, a-refusal-says-whether-the-place-may-have-moved
+- **SESSAREA-096**: Through a running gateway, a person's app makes a chat, sends a turn and finds its receipt, answers what the agent asked, reads the chat, its earlier part, its transcript and its list, leaves a note, and copies the chat.
+  Required scenarios: a-chat-is-talked-in-from-the-app
+
 ## Plan
 
 - `area.rs`: `SessionsArea` puts the area together, for the server and for the
@@ -217,6 +257,21 @@ use a temporary folder where the real store needs one.
 - `attachments`: `UploadDoor` (may this caller act in the chat), `Uploads` and
   two handlers. A ticket is the whole authority for a piece, so a piece asks no
   door. The area keeps the uploads in progress, one set for the gateway.
+- `sending`: `NewChats` (create, look up, fork, profile), `Turns` (submit, stop,
+  look either up), `Notes` and nine handlers. `ReplyTimes` starts the clock for
+  the first word. A command takes a `Commanded`: the chat as the door opened it,
+  who sent it and what started it.
+- `answering`: `Reviews` and `Questions` with five handlers. The policy of
+  remembered rules is asked through `KeptRules`.
+- `standings.rs`: `PhoneDoor` (may this phone start in that mode, link files,
+  remember) and `Standings`, the one place that reads what a caller is now. The
+  permission rules, sending and answering ask it.
+- `reading`: `ChatViews`, answered by the gateway because a person's view, the
+  list and what a share shows are built there and shared with following a chat,
+  and `ChatHistory`, answered by the conversation service, with nine handlers.
+  `bounds.rs` reads the two ends of an earlier part.
+- `webhook_places`: `WebhookPlaces`, answered by the gateway, which holds the
+  webhook runtime and its credentials, and two handlers.
 - `room.rs` cuts a list to what one frame holds. It weighs each row once, so an
   answer costs O(rows).
 - `contract_tests` and `stand_ins`, behind `contract-tests`, as in
@@ -236,8 +291,15 @@ use a temporary folder where the real store needs one.
   without conversations gets the same area over `NoConversations`.
 - `product/call_access.rs` beside it answers `CallDoor`: reading a chat, and
   starting one by voice, are still the gateway's questions to Cedar.
-- The other chat methods are still arms of `product/conversation.rs`. They move
-  here group by group.
+- `product/send_access.rs`, `product/chat_views.rs` and
+  `product/webhook_places.rs` beside it answer `PhoneDoor`, `ChatViews` and
+  `WebhookPlaces`.
+- Four chat methods are still answered by the socket itself: the ones that
+  follow a chat. So are the five that read saved records and the catalogue
+  (`conversation.recordsHead` and `recordsPage`, `conversation.catalogueHead`,
+  `catalogueManifest` and `catalogueResolve`). Those five hold their place in the
+  source until the answer has left the socket, which a handler that gives back an
+  answer can't do.
 
 ## What changes for a person
 
@@ -267,6 +329,14 @@ use a temporary folder where the real store needs one.
   seconds, except `channel.create` 90, `channel.folderPack` and
   `channel.folderSeed` 120, `changes.*` and `attachment.begin` 60, and
   `attachment.write` 180. A change that is waited for no longer still finishes.
+- A chat, a copy, a note and a stop are answered within the time an agent may
+  take to start, and the reads and the other new methods here within the ordinary
+  25 seconds. Before, they had no limit of the gateway's own. Work that is waited
+  for no longer still finishes.
+- A refused `conversation.setProfile` and `conversation.webhook.reset` now say
+  that nothing happened where that is certain. Before, each said "unknown".
+- `conversation.webhook.cursor` with `includeSourceHead` that takes too long is
+  refused as every other late method is. Before, it said `read_timeout`.
 - What the way in changes for every method is in
   [its own list](gateway-call.md#what-changes-for-a-person).
 - Everything else answers as before, with the same codes. A reply style sent
@@ -283,7 +353,7 @@ use a temporary folder where the real store needs one.
 | SESSAREA-006 | `tests/reply_styles_contract.rs` |
 | SESSAREA-007 to 009 | `tests/reply_styles.rs` |
 | SESSAREA-010, 011 | `tests/permission_rules.rs` |
-| SESSAREA-012 | `tests/upkeep.rs`, `tests/reply_styles.rs`, `tests/permission_rules.rs`, `tests/voice.rs`, `tests/decisions.rs`, `tests/project_rules.rs`, `tests/running.rs`, `tests/projects.rs`, `tests/changes.rs`, `tests/uploads.rs` |
+| SESSAREA-012 | `tests/upkeep.rs`, `tests/reply_styles.rs`, `tests/permission_rules.rs`, `tests/voice.rs`, `tests/decisions.rs`, `tests/project_rules.rs`, `tests/running.rs`, `tests/projects.rs`, `tests/changes.rs`, `tests/uploads.rs`, `tests/sending.rs`, `tests/answering.rs`, `tests/reading.rs` |
 | SESSAREA-013 | `tests/upkeep_contract.rs` |
 | SESSAREA-015 | `tests/deletion_deadline.rs`, against `protocol/defaults/agent-startup-budgets.json`; the limit is the method's own (CONTRACT-022) |
 | SESSAREA-014 | `verification/eval/turns/stories/sessarea-a-chat-from-name-to-deletion.ts` |
@@ -308,6 +378,14 @@ use a temporary folder where the real store needs one.
 | SESSAREA-066, 067 | `tests/changes.rs`, `tests/projects_and_changes_contract.rs` |
 | SESSAREA-068, 069 | `tests/uploads.rs`, `tests/uploads_contract.rs`, `src/attachments/answers_tests.rs`; the door behind them in `crates/nessa-gateway/tests/attachments/gateway.rs` |
 | SESSAREA-070 | `verification/eval/turns/stories/sessarea-a-project-its-change-and-a-picture.ts` |
+| SESSAREA-080, 085 | `tests/sending_and_answering_contract.rs` |
+| SESSAREA-081 to 084 | `tests/sending.rs` |
+| SESSAREA-086 to 088 | `tests/sending.rs`, `tests/answering.rs`, `tests/reading.rs`, `src/conversation_service/mod.rs`; the door behind them in `crates/nessa-gateway/tests/product/chat_access.rs` |
+| SESSAREA-089 | `src/reading/bounds.rs` |
+| SESSAREA-090, 091 | `tests/answering.rs` |
+| SESSAREA-092 to 094 | `tests/reading.rs` |
+| SESSAREA-095 | `tests/webhook_places.rs`; the work behind it in `crates/nessa-server/tests/webhooks/infrastructure/product_delivery` |
+| SESSAREA-096 | `verification/eval/turns/stories/sessarea-a-chat-is-talked-in-from-the-app.ts` |
 
 ## Adversarial review
 

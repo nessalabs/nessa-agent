@@ -2,12 +2,13 @@ mod handlers;
 
 use std::sync::Arc;
 
-use nessa_auth::application::ports::{AccessReader, Clock};
 use nessa_contract_sessions::methods::{
     ConversationPermissionRules, ConversationRevokePermissionRule,
 };
 use nessa_conversation::application::{ConversationCaller, ListedPermissionRule, RulePrincipal};
 use nessa_gateway_frame::Routes;
+
+use crate::standings::Standings;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RulesFailed {
@@ -18,6 +19,8 @@ pub enum RulesFailed {
 }
 
 pub trait KeptRules: Send + Sync {
+    fn may_remember(&self, standing: RulePrincipal) -> Result<(), RulesFailed>;
+
     fn list(&self, standing: RulePrincipal) -> Result<Vec<ListedPermissionRule>, RulesFailed>;
 
     fn revoke(
@@ -29,8 +32,7 @@ pub trait KeptRules: Send + Sync {
 }
 
 pub struct PermissionRulesArea {
-    pub access: Arc<dyn AccessReader>,
-    pub clock: Arc<dyn Clock>,
+    pub standings: Standings,
     pub rules: Arc<dyn KeptRules>,
 }
 

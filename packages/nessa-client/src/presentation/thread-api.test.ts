@@ -14,16 +14,22 @@ function commands(reply: (method: string, params: Record<string, unknown>) => un
   return { api: createThreadCommands(conversation, newId, { request }), request }
 }
 
+const asLongAsAStart = { atLeastMs: 368_000 }
+
 describe("thread commands", () => {
   it("creates through the existing owner and keeps original creation defaults", async () => {
     const { api, request } = commands((_method, params) => ({
       conversationId: params.conversationId,
     }))
     expect(await api.createThread({ conversationId: id })).toEqual({ conversationId: id })
-    expect(request).toHaveBeenCalledExactlyOnceWith("conversation.create", {
-      conversationId: id,
-      requestId: "request-1",
-    })
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      "conversation.create",
+      {
+        conversationId: id,
+        requestId: "request-1",
+      },
+      asLongAsAStart,
+    )
   })
 
   it("reuses the caller request ID as the execution identity on explicit repeated sends", async () => {
@@ -69,12 +75,16 @@ describe("thread commands", () => {
     expect(
       await api.sendMessage(id, "a note", { mode: "passive", requestId: "note" }),
     ).toEqual(receipt)
-    expect(request).toHaveBeenCalledExactlyOnceWith("conversation.message", {
-      conversationId: id,
-      requestId: "note",
-      text: "a note",
-      delivery: "record_only",
-    })
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      "conversation.message",
+      {
+        conversationId: id,
+        requestId: "note",
+        text: "a note",
+        delivery: "record_only",
+      },
+      asLongAsAStart,
+    )
   })
 
   it("keeps immutable original inputs and IDs in existing explicit retry", async () => {
@@ -101,11 +111,15 @@ describe("thread commands", () => {
     expect(await api.stopThread(id, { executionId: "old" })).toMatchObject({
       outcome: "already_final",
     })
-    expect(request).toHaveBeenCalledExactlyOnceWith("conversation.stop", {
-      conversationId: id,
-      executionId: "old",
-      requestId: "request-1",
-    })
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      "conversation.stop",
+      {
+        conversationId: id,
+        executionId: "old",
+        requestId: "request-1",
+      },
+      asLongAsAStart,
+    )
   })
 
   it("captures A through passive peek once and does not substitute B after A finishes", async () => {

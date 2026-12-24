@@ -3070,7 +3070,6 @@ mod admission {
                 &app,
                 &journal,
                 with("one", method, params),
-                "test",
                 own_project,
             )
             .await,

@@ -4120,7 +4120,7 @@
     "second_right.rs": {
       "owner.surface": "window.own"
     },
-    "webhook_reset.rs": {
+    "webhook_places.rs": {
       "sessions.history": "sessions.history"
     },
     "page_builds.rs": {
@@ -4141,11 +4141,7 @@
     ],
     "crates/nessa-gateway/src/nessa_cloud/publish/agent.rs": ["page.publish"],
     "crates/nessa-gateway/src/product/account_key.rs": ["accountKey.approve"],
-    "crates/nessa-gateway/src/product/nessa_cloud.rs": ["accountKey.approve"],
-    "crates/nessa-gateway/src/product/webhook_reset.rs": [
-      "conversation.webhook.reset",
-      "conversation.webhook.cursor"
-    ]
+    "crates/nessa-gateway/src/product/nessa_cloud.rs": ["accountKey.approve"]
   },
   "paired": {
     "permission": "sessions.history",

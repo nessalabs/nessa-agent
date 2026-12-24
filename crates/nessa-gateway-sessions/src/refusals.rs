@@ -4,10 +4,24 @@ use nessa_contract_sessions::shapes::{
     ConversationSelectionErrorDetails, ConversationSelectionOutcome,
 };
 use nessa_gateway_frame::Refused;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::{Applied, ErrorCode, ReadBack, SharedRefusal};
+use nessa_session_view::view::ConversationAgentExit;
 use serde_json::{json, Value};
 
-use super::{Beside, NotRun};
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Beside {
+    AgentExit(ConversationAgentExit),
+    SelectionNotApplied,
+    Permission(PermissionSelectionState),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotRun {
+    pub code: ConversationErrorCode,
+    pub applied: Applied,
+    pub beside: Option<Beside>,
+}
 
 fn said(beside: Beside) -> Value {
     match beside {
@@ -27,7 +41,7 @@ fn said(beside: Beside) -> Value {
     }
 }
 
-fn shared(code: &str) -> Option<SharedRefusal> {
+pub(crate) fn shared(code: &str) -> Option<SharedRefusal> {
     [SharedRefusal::InvalidRequest, SharedRefusal::Unavailable]
         .into_iter()
         .find(|shared| shared.code() == code)
@@ -42,7 +56,7 @@ fn reason<E: ReadBack>(not_run: &NotRun) -> Result<E, SharedRefusal> {
         .ok_or(shared)
 }
 
-pub(super) fn refused<E: ReadBack>(not_run: NotRun) -> Refused<E> {
+pub(crate) fn refused<E: ReadBack>(not_run: NotRun) -> Refused<E> {
     match (not_run.applied, reason(&not_run)) {
         (Applied::No, Ok(own)) => Refused::Because(own),
         (Applied::No, Err(shared)) => Refused::Shared(shared),

@@ -1,9 +1,14 @@
 use async_trait::async_trait;
+use nessa_agent_domain::agent_execution::executions::{
+    GrantInitiator, Initiation, SharedInitiator,
+};
 use nessa_conversation::application::{AccessAction, ConversationCaller};
-use nessa_gateway_frame::{Caller, Refused};
+use nessa_gateway_frame::{AdmittedAs, Caller, Refused};
 use nessa_product_values::UnlistedCode;
 use nessa_product_values::{ErrorCode, Method, ReadBack, SharedRefusal};
 use nessa_session_view::domain::ConversationId;
+
+use crate::refusals::shared;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Opened {
@@ -40,8 +45,8 @@ impl Shut {
             Self::NotSignedIn => SharedRefusal::NotSignedIn,
             Self::Unavailable => SharedRefusal::Unavailable,
             Self::Because(code) => {
-                return named(code).map_or(
-                    Refused::Shared(SharedRefusal::Unavailable),
+                return named(code).map_or_else(
+                    || Refused::Shared(shared(code).unwrap_or(SharedRefusal::Unavailable)),
                     Refused::Because,
                 )
             }
@@ -64,6 +69,15 @@ pub trait ChatDoor: Send + Sync {
         request_id: String,
         when_deleted: AccessAction,
     ) -> Result<Opened, Shut>;
+
+    async fn may_read(&self, caller: &Caller, chat: &ConversationId) -> Result<(), Shut>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Commanded {
+    pub chat: Opened,
+    pub by: ConversationCaller,
+    pub started: Initiation,
 }
 
 impl From<Shut> for Refused<UnlistedCode> {
@@ -114,6 +128,37 @@ pub(crate) async fn open<M: Method>(
     door.open(M::NAME, caller, chat, request_id.to_owned(), when_deleted)
         .await
         .map_err(NotOpened::Shut)
+}
+
+fn started_by(caller: &Caller) -> Option<Initiation> {
+    match caller.admitted_as() {
+        AdmittedAs::Owner | AdmittedAs::App { .. } => Some(Initiation::owner()),
+        AdmittedAs::Grant {
+            receiver,
+            policy_revision,
+        } => GrantInitiator::new(receiver.as_str(), *policy_revision)
+            .ok()
+            .map(Initiation::grant),
+        AdmittedAs::Share { person } => SharedInitiator::new(person.as_str())
+            .ok()
+            .map(Initiation::shared),
+        AdmittedAs::Visitor { .. } => None,
+    }
+}
+
+pub(crate) async fn command<M: Method>(
+    door: &dyn ChatDoor,
+    caller: &Caller,
+    chat: &str,
+    request_id: &str,
+) -> Result<Commanded, NotOpened> {
+    let chat = open::<M>(door, caller, chat, request_id, AccessAction::Act).await?;
+    let started = started_by(caller).ok_or(NotOpened::Shut(Shut::NotAllowed))?;
+    Ok(Commanded {
+        chat,
+        by: themselves(caller, request_id.to_owned()),
+        started,
+    })
 }
 
 #[cfg(test)]

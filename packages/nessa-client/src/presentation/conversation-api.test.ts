@@ -99,13 +99,17 @@ it("passes the initial model and mode only on creation", async () => {
     model: "claude-sonnet-5",
     approvalMode: "auto",
   })
-  expect(request).toHaveBeenCalledWith("conversation.create", {
-    conversationId,
-    requestId: "create-model",
-    agent: "claude",
-    model: "claude-sonnet-5",
-    approvalMode: "auto",
-  })
+  expect(request).toHaveBeenCalledWith(
+    "conversation.create",
+    {
+      conversationId,
+      requestId: "create-model",
+      agent: "claude",
+      model: "claude-sonnet-5",
+      approvalMode: "auto",
+    },
+    asLongAsAStart,
+  )
 })
 
 it("passes the SSH host a conversation runs on only when one is named", async () => {
@@ -254,7 +258,7 @@ it("validates attachment lifecycle fields and their cross-field agreement", asyn
   )
 })
 
-it("uses the ordinary configured request deadline for create, read, and send", async () => {
+it("waits for a create as long as a start takes, and the ordinary time for a read and a send", async () => {
   const request = vi.fn(async (method: string, params: unknown) => {
     if (method === "conversation.create") return { conversationId }
     if (method === "conversation.read") return view
@@ -267,7 +271,11 @@ it("uses the ordinary configured request deadline for create, read, and send", a
   await api.create({ conversationId })
   await api.read(conversationId)
   await api.submit(api.prepare(conversationId, "hello"))
-  expect(request.mock.calls.map((call) => call.length)).toEqual([2, 2, 2])
+  expect(request.mock.calls.map((call: unknown[]) => call[2])).toEqual([
+    asLongAsAStart,
+    undefined,
+    undefined,
+  ])
 })
 it("owns immutable message and action identities through an uncertain retry", async () => {
   const request = vi
@@ -590,19 +598,27 @@ it("forks a conversation into the identity it was given", async () => {
   }))
   const api = createConversationApi({ request }, () => forked)
   await expect(api.fork(conversationId)).resolves.toEqual({ conversationId: forked })
-  expect(request).toHaveBeenCalledWith("conversation.fork", {
-    conversationId: forked,
-    requestId: forked,
-    sourceConversationId: conversationId,
-  })
+  expect(request).toHaveBeenCalledWith(
+    "conversation.fork",
+    {
+      conversationId: forked,
+      requestId: forked,
+      sourceConversationId: conversationId,
+    },
+    asLongAsAStart,
+  )
   await api.fork(conversationId, { title: "Side chat: Lisbon", side: true })
-  expect(request).toHaveBeenLastCalledWith("conversation.fork", {
-    conversationId: forked,
-    requestId: forked,
-    sourceConversationId: conversationId,
-    title: "Side chat: Lisbon",
-    side: true,
-  })
+  expect(request).toHaveBeenLastCalledWith(
+    "conversation.fork",
+    {
+      conversationId: forked,
+      requestId: forked,
+      sourceConversationId: conversationId,
+      title: "Side chat: Lisbon",
+      side: true,
+    },
+    asLongAsAStart,
+  )
   expect(() => api.fork("not-a-uuid")).toThrow(TypeError)
   // An answer naming another conversation is not this fork's.
   request.mockResolvedValueOnce({ conversationId })
@@ -622,11 +638,15 @@ it("stops the named turn without closing the attachment", async () => {
     stage: "settled",
     outcome: "cancelled",
   })
-  expect(request).toHaveBeenCalledWith("conversation.stop", {
-    conversationId,
-    requestId: "action",
-    executionId: "turn",
-  })
+  expect(request).toHaveBeenCalledWith(
+    "conversation.stop",
+    {
+      conversationId,
+      requestId: "action",
+      executionId: "turn",
+    },
+    asLongAsAStart,
+  )
 })
 it("accepts bounded full replacement views and rejects mismatched identities or invalid choices", async () => {
   const request = vi.fn().mockResolvedValue(view)
@@ -2352,6 +2372,7 @@ it("leaves a note under a stable request and retries it as the same note", async
         text: "Use the May fares",
         delivery: "next_turn",
       },
+      asLongAsAStart,
     ])
   // A generated request identity when none is given.
   await api.message(conversationId, "fyi", "record_only").catch(() => undefined)
