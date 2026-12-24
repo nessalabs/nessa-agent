@@ -9,7 +9,6 @@ use axum::extract::ws::{CloseFrame, Message};
 use axum::Error;
 use futures_util::stream::SplitSink;
 use futures_util::{Sink, SinkExt, Stream};
-use nessa_contract_desk::shapes::WorkspaceCommand;
 use nessa_contract_machines::shapes::PairingWaiting;
 use nessa_contract_sessions::shapes::{PermissionReviewWaiting, RuleChanged};
 use nessa_product_values::shapes::SessionCloseReason;
@@ -81,9 +80,6 @@ pub(super) enum WireResponse {
     PairingWaiting {
         payload: Box<PairingWaiting>,
         generation: u64,
-    },
-    WindowCommand {
-        payload: Box<WorkspaceCommand>,
     },
     Pushed {
         name: &'static str,
@@ -405,7 +401,6 @@ pub(super) async fn send_queued<S: Sink<Message> + Unpin>(
         }
         WireResponse::ReviewWaiting { .. }
         | WireResponse::PairingWaiting { .. }
-        | WireResponse::WindowCommand { .. }
         | WireResponse::Pushed { .. }
         | WireResponse::RuleChanged { .. } => Err(()),
     }
@@ -441,7 +436,6 @@ pub(super) async fn send_record_queued<S: Sink<Message> + Unpin>(
         message @ (WireResponse::Board(_)
         | WireResponse::ReviewWaiting { .. }
         | WireResponse::PairingWaiting { .. }
-        | WireResponse::WindowCommand { .. }
         | WireResponse::Pushed { .. }
         | WireResponse::RuleChanged { .. }) => {
             drop((slot, record_work, mount));
@@ -491,17 +485,6 @@ fn number_review_notice(message: WireResponse, sequence: &EventSequence) -> Opti
     if let WireResponse::Pushed { name, payload } = &message {
         let seq = sequence.next()?;
         let frame = EventFrame::push(name, payload.as_ref(), seq, 0).ok()?;
-        return Some(WireResponse::ordinary(OutgoingMessage::Event(frame)));
-    }
-    if let WireResponse::WindowCommand { payload } = &message {
-        let seq = sequence.next()?;
-        let frame = EventFrame::push(
-            nessa_contract_desk::events::WORKSPACE_COMMAND,
-            payload,
-            seq,
-            payload.command_id,
-        )
-        .ok()?;
         return Some(WireResponse::ordinary(OutgoingMessage::Event(frame)));
     }
     if let WireResponse::PairingWaiting {

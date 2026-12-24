@@ -25,7 +25,7 @@ A launch the status does not admit is refused with
 
 ### Methods (P0 wire, P1-U behaviour)
 
-- **RUNUPD-001**: Only an active admin may call `agents.recheckRuntimes` or `agents.setExecutablePath`: Cedar action `runtime.manage`, permitted to an active admin holding the `credential.manage` grant, like every other admin action; a member, paired phone, peer gateway and guest are refused `forbidden` before the handler. A plugin is admitted by its own right instead ([APPRIGHT-011](../gateway/plugin-rights.md)), never by this action. `agents.runtimeStatus` is a read under `server.read`.
+- **RUNUPD-001**: Only an active admin may call `agents.recheckRuntimes` or `agents.setExecutablePath`: the permission `agents.manage`, which counts only for an active admin; a member, paired phone, peer gateway and guest are refused `forbidden` before the handler. A plugin is admitted by its own right instead ([APPRIGHT-011](../gateway/plugin-rights.md)), never by this action. `agents.runtimeStatus` is a read under `server.read`.
   Required scenarios: only-an-admin-reaches-the-runtime-commands
 - **RUNUPD-002**: `agents.runtimeStatus`, the `runtimes` of `agents.list` and every change told by `agents.follow` return HostRuntimes' published status and generation, never a copy, with the snapshot and gateway process it came from; they start no runtime check and no new generation (the sign-in reads a status read may start belong to readiness, HOSTRT-009, and to a standard agent's sign-in check, AGENT-038), and `agents.follow` tells them again each time HostRuntimes publishes.
   Model rules: gateway-agent-runtime-status#StatusCurrent
@@ -70,7 +70,7 @@ A launch the status does not admit is refused with
   second program); the pin-to-status step is RUNUPD-003 and RUNUPD-004.
 - RUNUPD-002 `status-starts-no-runtime-check`:
   `spec_runupd_002_status_starts_no_runtime_check` in
-  `crates/nessa-gateway/tests/product/socket/runtime_commands.rs` (status reads
+  `crates/nessa-gateway-machines/tests/agent_programs/runtimes.rs` (status reads
   admit, re-check and validate nothing and start no generation).
   Review decision (2026-12-17): RUNUPD-002 said a status read starts "no
   process", which was never true: an `agents.runtimeStatus` read refreshes
@@ -82,8 +82,7 @@ A launch the status does not admit is refused with
 - A `launch-sources.json` that cannot be read loses its pins as it loses its
   mock choices; the file is only replaced atomically, so this needs outside
   damage.
-- The admin rule uses the existing `credential.manage` grant rather than a new
-  grant: every admin action is shaped that way, and a new grant would leave
-  every existing admin credential without it (no migration in alpha).
+- The admin rule is the permission `agents.manage`, one of administration's
+  ([AUTHZ-007](../enterprise/access-policy.md)).
 - Members who could download runtimes before can no longer change them.
 - A Nessa-run vendor self-update is modelled ([runtime update](../../../docs/state/services/gateway/agent-runtimes/agent-runtime-update.md)) and deferred until Saurav asks for it.

@@ -25,28 +25,44 @@ export default story(
     ])
     const computer = randomUUID()
     try {
-      assert.equal(await refusal(none.devices.list()), "forbidden")
+      assert.equal(await refusal(none.calls.machines.getOverview()), "forbidden")
       const hostname = (who: PersonClient) =>
         waitFor(
-          async () => (await who.devices.list()).hub?.hostname,
+          async () => (await who.calls.machines.getOverview()).hub?.hostname,
           (name) => name !== undefined,
           abort,
           "the gateway to read its own computer",
         )
       assert.equal(await hostname(reader), await hostname(owner))
-      assert.deepEqual(await reader.remote.list(), await owner.remote.list())
-      assert.equal((await reader.server.reach()).tunnel, null)
-      const activity = await reader.server.activity()
+      assert.deepEqual(
+        await reader.calls.machines.listRemoteGateways(),
+        await owner.calls.machines.listRemoteGateways(),
+      )
+      assert.equal((await reader.calls.connection.getGatewayReach()).tunnel, null)
+      const activity = await reader.calls.connection.getGatewayActivity()
       assert.equal(activity.busy, false)
 
-      assert.equal(await refusal(reader.remote.remove(computer)), "forbidden")
-      assert.equal(await refusal(reader.cloud.boxes.delete(computer)), "forbidden")
       assert.equal(
-        await refusal(changer.remote.remove(computer)),
+        await refusal(reader.calls.machines.removeRemoteGateway({ id: computer })),
+        "forbidden",
+      )
+      assert.equal(
+        await refusal(reader.calls.machines.deleteBox({ boxId: computer })),
+        "forbidden",
+      )
+      assert.equal(
+        await refusal(changer.calls.machines.removeRemoteGateway({ id: computer })),
         "remote_not_found",
         "a plugin that may change computers is answered about the computer",
       )
-      assert.equal(await refusal(changer.remote.credential(computer)), "forbidden")
+      assert.equal(
+        await refusal(
+          changer.calls.machines
+            .getRemoteGatewayCredential({ id: computer })
+            .then(({ credential }) => credential),
+        ),
+        "forbidden",
+      )
     } finally {
       none.close()
       reader.close()

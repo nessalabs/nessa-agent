@@ -15,6 +15,7 @@ use nessa_contract_cloud::shapes::{
     CopiesReadResult, CopiesState, CopiesStatus, CopyComputer, CopyRow,
 };
 use nessa_conversation::application::artifact_kind;
+use nessa_conversation::library_wire::kind_told;
 use nessa_copies::application::{
     ArtifactCopyState as CopyState, ChangeProblem, Copies, CopiesState as State,
     CopiesStatus as Status, ReadProblem, StatusProblem,
@@ -27,7 +28,6 @@ use serde::Serialize;
 
 use super::{
     account_key::{a_token, MOST_CURSOR_BYTES},
-    artifact_library::wire_kind,
     cloud_account::{admits_its_person, NotAdmitted, Refusal, Refused},
     cloud_params::cloud_params,
     socket::{failure, success},
@@ -304,7 +304,7 @@ async fn list(keeper: &CopyKeeper, asked: CopiesListParams, id: &str) -> Answere
         .map(|one| CopyRow {
             artifact_id: one.artifact,
             name: one.name,
-            kind: wire_kind(artifact_kind(&one.mime_type)),
+            kind: kind_told(artifact_kind(&one.mime_type)),
             mime_type: one.mime_type,
             size: one.bytes,
             version: one.version.into(),

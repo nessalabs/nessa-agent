@@ -15,7 +15,7 @@ sources:
   - crates/nessa-gateway-machines/src/agents/application/accounts.rs
   - crates/nessa-gateway-machines/src/agents/application/accounts/keys.rs
   - crates/nessa-gateway-machines/src/agents/infrastructure/accounts/keys.rs
-  - crates/nessa-gateway/src/product/agent_accounts.rs
+  - crates/nessa-gateway-machines/src/agent_accounts/mod.rs
 sourceRevision: "e38a864af7bafd94689440e854a0f1c926b5e0e4"
 diagramLinks: {}
 model:
@@ -30,7 +30,8 @@ model:
       active account."
     Write: "The change writes the key into the account's keychain item."
     Commit: "The change records its request, the key flag and the next revision, or
-      puts back the key it found if the revision moved."
+      puts back the key it found if the revision moved. When that write fails, it
+      answers unavailable."
     Fail: "The commit fails, so the change puts back the key it found (or, if that
       write fails too, leaves it) and answers unavailable."
     Reply: "The answer reaches the person and the lock is released."

@@ -107,7 +107,7 @@ export function installedAppsGateway(
             ? {}
             : {
                 reviewedDigest: approval.reviewedDigest,
-                turnedOff: [...approval.turnedOff],
+                turnedOff: [...(approval.turnedOff ?? [])],
               }),
         },
         { requestId },

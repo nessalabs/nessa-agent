@@ -23,7 +23,7 @@ fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
         .map(|method| method.as_str())
         .filter(|method| right_of(method).is_some())
         .collect();
-    assert_eq!(open.len(), 76);
+    assert_eq!(open.len(), 102);
     for method in open {
         assert!(action_for_method(method).is_some(), "{method}");
     }
@@ -42,7 +42,9 @@ fn spec_appright_001_what_is_the_persons_alone_has_no_right() {
         "conversation.subscribe",
         "issue.update",
         "issue.comment",
-        "terminal.open",
+        "terminal.setResumeSettings",
+        "voice.saveKey",
+        "voice.forgetKey",
         "workspace.publish",
         "owner.transfer",
         "channel.setHome",
@@ -109,6 +111,8 @@ fn spec_appright_015_what_takes_or_answers_a_credential_has_no_right() {
         "cloud.aws.",
         "cloud.boxes.create",
         "cloud.boxes.ensure",
+        "compute.connect",
+        "compute.disconnect",
         "credential.",
         "pairing.",
         "phone.",
@@ -167,6 +171,13 @@ fn spec_appright_007_what_has_no_own_part_is_asked_for_everywhere() {
         "server.health",
         "server.reach",
         "server.activity",
+        "voice.status",
+        "terminal.list",
+        "terminal.read",
+        "terminal.open",
+        "terminal.input",
+        "terminal.close",
+        "terminal.rename",
         "devices.list",
         "remote.list",
         "remote.remove",
@@ -528,4 +539,101 @@ fn spec_appright_015_a_change_a_computer_or_box_refuses_is_journaled() {
         assert!(refused_a_change(method, &response), "{method} {code}");
         assert!(!refused_a_change("cloud.read", &response), "{code}");
     }
+}
+
+#[test]
+fn spec_appright_016_a_share_refused_for_its_work_or_its_person_is_journaled() {
+    let share = |method: &str| {
+        serde_json::from_value::<RequestFrame>(serde_json::json!({
+            "type": "req", "id": "1", "method": method,
+            "params": { "resource": { "kind": "conversation", "id": "chat-1" } },
+        }))
+        .unwrap()
+    };
+    for method in ["share.grant", "share.revoke"] {
+        assert_eq!(target(&share(method)).as_deref(), Some("chat-1"));
+        for code in ["share_not_found", "share_subject_not_found"] {
+            assert!(
+                refused_a_change(method, &failure("1", code)),
+                "{method} {code}"
+            );
+        }
+    }
+    assert!(!refused_a_change(
+        "share.list",
+        &failure("1", "share_not_found")
+    ));
+}
+
+#[test]
+fn spec_appright_017_a_terminal_change_names_the_terminal_or_where_it_starts() {
+    let id = "t_1";
+    for (method, params, named) in [
+        (
+            "terminal.input",
+            json!({ "terminalId": id, "data": "bHM=" }),
+            Some(id),
+        ),
+        ("terminal.close", json!({ "terminalId": id }), Some(id)),
+        (
+            "terminal.rename",
+            json!({ "terminalId": id, "title": "x" }),
+            Some(id),
+        ),
+        (
+            "terminal.open",
+            json!({ "conversationId": "c", "command": "ls" }),
+            Some("c"),
+        ),
+        ("terminal.open", json!({ "channelId": "ch" }), Some("ch")),
+        ("terminal.open", json!({}), None),
+    ] {
+        assert_eq!(target(&frame(method, params)).as_deref(), named, "{method}");
+        assert!(super::keeps_each_call(method));
+    }
+    for method in ["terminal.list", "terminal.read", "conversation.send"] {
+        assert!(!super::keeps_each_call(method), "{method}");
+    }
+    let opened = crate::product::socket::success("1", &json!({ "terminal": { "terminalId": id } }));
+    assert_eq!(
+        super::opened_terminal("terminal.open", &opened).as_deref(),
+        Some(id)
+    );
+    assert_eq!(super::opened_terminal("terminal.rename", &opened), None);
+    for method in ["terminal.attach", "terminal.setResumeSettings"] {
+        assert_eq!(right_of(method), None, "{method}");
+    }
+}
+
+#[test]
+fn spec_appright_018_a_call_says_it_starts_one() {
+    let mut call = frame("voice.startCall", json!({ "conversationId": "c" }));
+    assert_eq!(
+        asked(&mut call, Some("ch_aaaaaaaaaa")),
+        everywhere(&[AppCallAsk::StartCall])
+    );
+    for place in [json!("decisions"), json!(null)] {
+        let mut call = frame("voice.startCall", json!({ "place": place }));
+        assert_eq!(
+            asked(&mut call, None),
+            everywhere(&[AppCallAsk::StartCall, AppCallAsk::DecisionsCall])
+        );
+    }
+}
+
+#[test]
+fn spec_appright_019_a_refused_change_names_the_machines_it_was_for() {
+    let group = json!({ "cloud": "boat", "group": "far" });
+    for method in ["compute.start", "compute.stop", "compute.run"] {
+        assert_eq!(
+            target(&frame(method, group.clone())).as_deref(),
+            Some("boat:far"),
+            "{method}"
+        );
+        let response = failure("1", "compute_not_found");
+        assert!(refused_a_change(method, &response), "{method}");
+        assert!(!refused_a_change("compute.group", &response));
+    }
+    let listed = frame("compute.groups", json!({ "cloud": "boat" }));
+    assert_eq!(target(&listed).as_deref(), Some("boat"));
 }

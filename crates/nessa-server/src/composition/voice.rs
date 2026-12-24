@@ -37,7 +37,8 @@ pub(super) fn compose(
             }
         },
     };
-    let Some(provider) = RealtimeHttps::new(endpoint) else {
+    nessa_https_archives::infrastructure::https_archives::install_tls_backend();
+    let Some(provider) = RealtimeHttps::new(endpoint, reqwest::Client::builder()) else {
         tracing::error!("voice is off this run: no HTTPS client could be built");
         return None;
     };

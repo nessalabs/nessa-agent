@@ -3,7 +3,7 @@ import type { CloudRefusal } from "../../cloud/model/refusal"
 
 export type PageKind = "app" | "doc"
 
-export type PageAccess = "public" | "private"
+export type PageAccess = "public" | "link" | "private"
 
 export type PageState = "unpublished" | "live" | "down" | "stopped"
 
@@ -53,6 +53,7 @@ export interface PageSummary {
   readonly name: string
   readonly kind: PageKind
   readonly url: string
+  readonly link?: string
   readonly state: PageState
   readonly access: PageAccess
   readonly releaseId?: string
@@ -82,7 +83,7 @@ export interface AddressOffer {
 
 export interface PageLink {
   readonly pageId: string
-  readonly url: string
+  readonly url?: string
 }
 
 export type PublishedArtifacts = ReadonlyMap<string, PageLink>
@@ -134,6 +135,19 @@ export interface ContentCopy {
 export interface ContentCopies {
   readonly copies: readonly ContentCopy[]
   readonly next?: string
+}
+
+export function linkToSend({
+  access,
+  url,
+  link,
+}: Pick<PageSummary, "access" | "url" | "link">): string | undefined {
+  return access === "link" ? link : url
+}
+
+export function pageLink(page: PageSummary): PageLink {
+  const url = linkToSend(page)
+  return { pageId: page.pageId, ...(url === undefined ? {} : { url }) }
 }
 
 export type NameFault = "empty" | "too_long" | "characters"

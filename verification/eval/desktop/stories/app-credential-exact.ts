@@ -14,7 +14,10 @@ export default story(
     const owner = await people.owner.client()
     const review = await install(owner, "exact", FULL)
     assert.deepEqual(review.requestedCapabilities, ["chats.read", "chats.change"])
-    const issued = await owner.apps.issueCredential("exact", randomUUID())
+    const issued = await owner.calls.plugins.issueCredential(
+      { appId: "exact" },
+      { requestId: randomUUID() },
+    )
     assert.deepEqual(issued.capabilities, ["chats.read", "chats.change"])
     assert.ok(
       await audited(world, "exact", "app_credential", "issued"),

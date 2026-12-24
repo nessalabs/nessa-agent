@@ -1,6 +1,6 @@
 use nessa_cloud_contract::{
-    AnyoneMay, DeletePageRequest, LiveSettingsRequest, Mode, Page, PageAccess, PageOptions,
-    PageStanding, Refusal, TakeDownPageRequest,
+    AnyoneMay, DeletePageRequest, LiveSettingsRequest, PageOptions, PageReach, PageStanding,
+    Refusal, ReplaceLinkRequest, TakeDownPageRequest,
 };
 use nessa_publish_core::Request;
 use serde::Serialize;
@@ -10,8 +10,8 @@ use super::{
     Publish, Session,
 };
 use crate::domain::{
-    digest, has_access, mode_of, name_of, request_id, Moving, PageProblem, PageRecord, Refused,
-    RequestRecord, SwitchCall,
+    digest, request_id, Access, Moving, Page, PageProblem, PageRecord, Refused, RequestRecord,
+    SwitchCall,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,7 +30,7 @@ pub struct Restore {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SetAccess {
     pub ask: ChangeAsk,
-    pub access: PageAccess,
+    pub access: Access,
 }
 
 struct Moved {
@@ -303,7 +303,12 @@ impl Pages {
         let fresh = ask.fresh(session, "setOptions", options);
         let held = self.held(&ask.request, &fresh).await?;
         let page = self.settle_pending(session, &ask.page, record).await?;
-        if held.is_none() && options.searchable && page.mode == Mode::Private {
+        let fits = match page.reach {
+            PageReach::Public => true,
+            PageReach::Link => !options.searchable && !options.copies,
+            PageReach::Private => !options.searchable,
+        };
+        if held.is_none() && !fits {
             return Err(PageProblem::InvalidRequest);
         }
         let asked = self.claim(&ask.request, fresh).await?;
@@ -455,6 +460,52 @@ impl Pages {
             .map_err(|_| PageProblem::Unconfirmed)
     }
 
+    pub async fn replace_link(
+        &self,
+        caller: &Caller,
+        ask: &ChangeAsk,
+    ) -> Result<PageView, PageProblem> {
+        let session = self.session_to_change().await?;
+        let (_turn, record) = self.turn_of_page(&session, &ask.page).await?;
+        let act = PageAct::ReplaceLink;
+        let acting = ask.acting(caller, &session, &act);
+        let acting = self.asked(acting).await?;
+        let ended = self.replace_link_in_turn(&session, ask, record).await;
+        self.ended(&acting, ended, |revision| After {
+            change: Some(*revision),
+            ..After::default()
+        })
+        .await?;
+        self.after(caller, &session, &ask.page).await
+    }
+
+    async fn replace_link_in_turn(
+        &self,
+        session: &Session,
+        ask: &ChangeAsk,
+        record: Option<PageRecord>,
+    ) -> Result<u64, PageProblem> {
+        let fresh = ask.fresh(session, "replaceLink", ());
+        let held = self.held(&ask.request, &fresh).await?;
+        let page = self.settle_pending(session, &ask.page, record).await?;
+        if held.is_none() && page.reach != PageReach::Link {
+            return Err(PageProblem::InvalidRequest);
+        }
+        let asked = self.claim(&ask.request, fresh).await?;
+        let call = ReplaceLinkRequest {
+            request_id: request_id(&ask.request, "link"),
+            revision: ask.change,
+        };
+        let sent = session.pages.replace_link(&ask.page, &call);
+        match self.answered(asked.again, sent).await? {
+            Ok(link) => Ok(link.revision),
+            Err(refused) => self
+                .changed_already(session, &ask.page, ask.change, refused, |_| false)
+                .await
+                .map(|page| page.revision),
+        }
+    }
+
     pub async fn set_access(
         &self,
         caller: &Caller,
@@ -464,8 +515,8 @@ impl Pages {
         let ask = &set.ask;
         let (_turn, record) = self.turn_of_page(&session, &ask.page).await?;
         let act = PageAct::SetAccess {
-            access: mode_of(&set.access),
-            name: name_of(&set.access),
+            access: set.access.reach(),
+            name: set.access.name(),
         };
         let acting = ask.acting(caller, &session, &act);
         let acting = self.asked(acting).await?;
@@ -493,7 +544,11 @@ impl Pages {
         record: PageRecord,
     ) -> Result<Moved, PageProblem> {
         let ask = &set.ask;
-        let fresh = ask.fresh(session, "setAccess", &set.access);
+        let fresh = ask.fresh(
+            session,
+            "setAccess",
+            (set.access.reach(), set.access.name()),
+        );
         let started = match self.held(&ask.request, &fresh).await? {
             Some(held) => held,
             None => {
@@ -503,12 +558,11 @@ impl Pages {
                         self.elsewhere(session, &ask.page).await?,
                     ));
                 }
-                let wanted = mode_of(&set.access);
-                if page.mode == wanted {
+                if page.reach == set.access.reach() {
                     return self.keep_access(session, set, record, page, fresh).await;
                 }
                 let version = self
-                    .can_move(caller, session, &page, &record, wanted)
+                    .can_move(caller, session, &page, &record, &set.access)
                     .await?;
                 self.claim(&ask.request, RequestRecord { version, ..fresh })
                     .await?
@@ -524,7 +578,7 @@ impl Pages {
                         .await
                         .map_err(unconfirmed)?;
                     if page.revision == ask.change {
-                        self.can_move(caller, session, &page, &record, mode_of(&set.access))
+                        self.can_move(caller, session, &page, &record, &set.access)
                             .await
                             .map_err(unconfirmed)?;
                     }
@@ -533,14 +587,19 @@ impl Pages {
                     access: set.access.clone(),
                     revision: ask.change,
                 };
-                let opens = mode_of(&set.access) == Mode::Public;
                 let pending = record.moving.as_ref() == Some(&moving);
-                let moved = if started.again && opens && !pending {
+                let moved = if started.again && set.access.opens() && !pending {
                     self.opened_before(session, record, &moving).await?
                 } else {
                     let record = record.chosen_by(&ask.request);
-                    self.move_page(session, &ask.request, record, moving, started.again)
-                        .await?
+                    self.move_page(
+                        (caller, session),
+                        &ask.request,
+                        record,
+                        moving,
+                        started.again,
+                    )
+                    .await?
                 };
                 let revision = moved.page.revision;
                 let started = RequestRecord {
@@ -573,7 +632,7 @@ impl Pages {
             .await
             .map_err(unconfirmed)?;
         let username = session.account.username.as_deref();
-        let recorded = record.mode == Mode::Public && record.name == name_of(&moving.access);
+        let recorded = record.reach == moving.access.reach() && record.name == moving.access.name();
         if recorded && moving.made(&page, username) {
             return Ok(Mine { page, record });
         }
@@ -590,8 +649,8 @@ impl Pages {
     ) -> Result<Moved, PageProblem> {
         let username = session.account.username.as_deref();
         let agrees = record.clone().as_found(&page, username).is_some();
-        let same = agrees && record.name == name_of(&set.access);
-        if !same && !has_access(&page, &set.access, username) {
+        let same = agrees && record.name == set.access.name();
+        if !same && !set.access.is_of(&page, username) {
             return Err(PageProblem::InvalidRequest);
         }
         self.world
@@ -633,7 +692,7 @@ impl Pages {
         let act = PageAct::Publish {
             artifact: record.artifact.clone(),
             version,
-            access: Some(record.mode),
+            access: Some(record.reach),
             opened: None,
         };
         let acting = Acting {
@@ -663,18 +722,20 @@ impl Pages {
         session: &Session,
         page: &Page,
         record: &PageRecord,
-        wanted: Mode,
+        wanted: &Access,
     ) -> Result<Option<u32>, PageProblem> {
         let live = self.read(session.pages.live_page(&page.page)).await?;
         if self.world.shared.stays(page, &live) {
             return Err(PageProblem::SharedContentStays);
         }
-        if wanted == Mode::Public {
+        if wanted.opens() {
             self.can_open(caller, Some(record)).await?;
         }
         let version = self.live_version(caller, session, page, record).await?;
         self.world.shared.ready(record).await?;
         self.can_lock(caller, session, wanted).await?;
+        self.new_reach((caller, session), &page.page, wanted, page.revision)
+            .await?;
         Ok(version)
     }
 

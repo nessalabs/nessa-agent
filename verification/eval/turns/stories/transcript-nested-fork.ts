@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story } from "../../src/index.ts"
 import { replyText, seedConversation, waitForTurn } from "../turns.ts"
+import { forkChat, sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -19,13 +20,13 @@ export default story(
       "Initial plan",
       abort,
     )
-    const { conversationId: parent } = await client.conversation.fork(root)
-    const { conversationId: child } = await client.conversation.fork(parent)
-    const identity = await client.conversation.whoami(child)
+    const { conversationId: parent } = await forkChat(client, root)
+    const { conversationId: child } = await forkChat(client, parent)
+    const identity = await client.calls.sessions.getIdentity({ conversationId: child })
     assert.equal(identity.rootConversationId, root)
     assert.equal(identity.parentConversationId, parent)
     assert.equal(identity.delegatedBy, undefined)
-    const page = await client.conversation.readTranscript(child)
+    const page = await client.calls.sessions.getTranscript({ conversationId: child })
     assert.equal(page.rootConversationId, root)
     assert.equal(page.parentConversationId, parent)
     assert.equal(page.turns[0].said, "Initial plan")
@@ -55,7 +56,7 @@ export default story(
         { do: "end" },
       ],
     })
-    await client.conversation.submit(client.conversation.prepare(child, prompt))
+    await sendText(client, child, prompt)
     const { turn } = await waitForTurn(
       client,
       child,
@@ -65,14 +66,20 @@ export default story(
       "the fork to read its copied turns",
     )
     assert.equal(replyText(turn), `${child} found Initial plan`)
-    const tools = await client.conversation.searchTranscript(child, {
+    const tools = await client.calls.sessions.searchTranscript({
+      conversationId: child,
       query: "look up previous turns",
     })
     assert.ok(
       tools.turns[0].tools?.some((tool) => tool.title === "Look up previous turns"),
     )
     assert.deepEqual(
-      (await client.conversation.searchTranscript(root, { query: prompt })).turns,
+      (
+        await client.calls.sessions.searchTranscript({
+          conversationId: root,
+          query: prompt,
+        })
+      ).turns,
       [],
     )
   },

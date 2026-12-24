@@ -145,13 +145,6 @@ const conversationFailure: Record<ConversationErrorCode, SharingFailure> = {
   [ConversationErrorCode.AskNotReturned]: "other",
 }
 
-/**
- * The codes the session answers with before a share method is dispatched
- * (`credential.manage` refused, the sign-in no longer accepted), and that
- * `credential.list` and `auth.session` answer with, which are not
- * conversation codes. Those that are (`invalid_request`,
- * `temporarily_unavailable`) are the table above's.
- */
 const sessionFailure = {
   forbidden: "refused",
   unauthorized: "signed-out",

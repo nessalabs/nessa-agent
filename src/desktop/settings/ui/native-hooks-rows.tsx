@@ -35,8 +35,6 @@ type Phase =
 
 type Request = { readonly kind: "read" } | { readonly kind: "save" }
 
-export type NativeHooksPhase = Phase
-
 export const hooksChoiceWords = { on: "On", off: "Off" } as const
 
 interface Held {

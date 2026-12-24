@@ -12,16 +12,16 @@ sourceRevision: "c0e293ec3d3ac5b54454cd06144626fe213ff89c"
 sources:
   - crates/nessa-gateway/src/browser_session/entrypoint/http.rs
   - crates/nessa-gateway/src/browser_session/entrypoint/page_origin.rs
-  - crates/nessa-gateway/src/browser_session/application/login_codes.rs
-  - crates/nessa-gateway/src/browser_session/domain/value_objects/login_code.rs
+  - crates/nessa-browser-sessions/src/application/login_codes.rs
+  - crates/nessa-browser-sessions/src/domain/value_objects/login_code.rs
   - crates/nessa-gateway/src/product/socket.rs
   - crates/nessa-gateway-people/src/credentials/login_code.rs
   - crates/nessa-gateway-people/src/credentials/revoking.rs
   - crates/nessa-gateway/src/product/socket/sign_in.rs
   - crates/nessa-gateway/src/web_app/entrypoint/http.rs
   - src/session/adapters/client/browser-auth.ts
-  - crates/nessa-gateway/src/browser_session/application/session.rs
-  - crates/nessa-gateway/src/browser_session/domain/value_objects/session_state.rs
+  - crates/nessa-browser-sessions/src/application/session.rs
+  - crates/nessa-browser-sessions/src/domain/value_objects/session_state.rs
   - crates/nessa-gateway/src/core/trusted_origin.rs
   - crates/nessa-gateway/src/server/entrypoint/http.rs
   - crates/nessa-gateway/src/server/entrypoint/origin.rs

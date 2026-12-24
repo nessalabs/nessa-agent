@@ -5,12 +5,11 @@ use nessa_session_view::domain::ConversationId;
 
 use super::acting::ActsAs;
 use super::call_access::as_owner;
-use super::conversation::trace_refusal_causes;
 use super::read_access::{admit_command_target, shared_use};
 use super::shared_chat::refuse_write;
 use super::state::ProductRouteState;
 use crate::conversation::application::{
-    error_code, AccessAction, ConversationCaller, ConversationError,
+    error_code, trace_refusal_causes, AccessAction, ConversationCaller, ConversationError,
 };
 
 pub struct ChatAccess(ProductRouteState);

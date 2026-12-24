@@ -197,7 +197,8 @@ fn sessions_on(
         access_policy(),
         Id::new("gateway").unwrap(),
     )))
-    .with_record_source(Arc::new(PrunedRecords));
+    .with_record_source(Arc::new(PrunedRecords))
+    .with_areas(super::support::this_gateway());
     Arc::new(
         NativeSessions::new(state, devices)
             .with_record_mount(Some(record_mounted), fixture.registry.clone()),

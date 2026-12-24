@@ -179,863 +179,7 @@
       }
     },
     "actions": {
-      "person.manage": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "org.policy.set": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "group.manage": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "credential.manage": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "usage.read": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "budget.manage": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "runtime.manage": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "appCredential.issue": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "appCredential.enter": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "appCredential.call": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "appCredential.use": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "environment.serve": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "agents.change": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "artifacts.change": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "docs.change": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "issues.change": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "issues.read": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "organization.change": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "organization.read": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "plugins.change": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "projects.change": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "projects.read": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "records.change": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "sessions.change": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "sessions.read": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "sharing.change": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "sharing.read": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "voice.change": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "window.change": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "window.read": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "agents.read": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "artifacts.read": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "docs.read": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "machines.read": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "plugins.read": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "records.read": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "sessions.history": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "voice.read": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "organization.visit": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "credential.hold": {
-        "appliesTo": {
-          "principalTypes": ["Holder"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "action": {
-                "type": "String",
-                "required": true
-              },
-              "path": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "credential.issue": {
-        "appliesTo": {
-          "principalTypes": ["Recipient"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "path": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "session.enter": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "owner.surface": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "page.read": {
+      "account.manage": {
         "appliesTo": {
           "principalTypes": [
             "Actor"
@@ -1059,79 +203,7 @@
           }
         }
       },
-      "page.publish": {
-        "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "page.share": {
-        "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "copies.read": {
-        "appliesTo": {
-          "principalTypes": [
-            "Actor"
-          ],
-          "resourceTypes": [
-            "Resource"
-          ],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "copies.manage": {
+      "accountKey.change": {
         "appliesTo": {
           "principalTypes": [
             "Actor"
@@ -1179,7 +251,1275 @@
           }
         }
       },
-      "accountKey.manage": {
+      "agents.manage": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "cloud.manage": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "compute.manage": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "copies.change": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "copies.read": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "issues.manage": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "machines.manage": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "organization.manage": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "pages.publish": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "pages.read": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "pages.share": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "plugins.manage": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "sessions.manage": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "sharing.manage": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "terminals.manage": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "usage.manage": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "voice.manage": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "window.manage": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "appCredential.issue": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "appCredential.enter": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "appCredential.call": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "appCredential.use": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "environment.serve": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "agents.change": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "artifacts.change": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "docs.change": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "issues.change": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "issues.read": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "organization.change": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "organization.read": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "plugins.change": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "projects.change": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "projects.read": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "records.change": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "sessions.change": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "sessions.read": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "sharing.change": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "sharing.read": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "voice.change": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "window.change": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "window.read": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "agents.read": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "artifacts.read": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "docs.read": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "machines.read": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "plugins.read": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "records.read": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "sessions.history": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "voice.read": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "organization.visit": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "credential.hold": {
+        "appliesTo": {
+          "principalTypes": [
+            "Holder"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "action": {
+                "type": "String",
+                "required": true
+              },
+              "path": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "credential.issue": {
+        "appliesTo": {
+          "principalTypes": [
+            "Recipient"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "path": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "session.enter": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "owner.surface": {
         "appliesTo": {
           "principalTypes": [
             "Actor"

@@ -165,10 +165,10 @@ describe("terminal open failure words and next steps", () => {
     expect(terminalOpenFailureNextStep).toEqual({
       unavailable: null,
       limit: "terminal-list",
-      elsewhere: "channel-settings",
       "folder-missing": "channel-settings",
       "not-found": null,
       "start-failed": "retry",
+      "start-unsure": "terminal-list",
     })
   })
 

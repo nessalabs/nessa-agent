@@ -156,7 +156,7 @@ sequenceDiagram
     participant Tools as nessa-agents
     participant Gateway
     participant Meta as metadata summaries.ask
-    participant List as list subscription
+    participant List as followed list
     participant Window as desktop window
     participant Panel as floating panel
     participant Host as system notices

@@ -25,7 +25,7 @@ and §15.
   Tier: pr
 - **BUDGET-003**: `modelUsage.list` pages the organization's rows in admission order, never past a request still open, filtered by time, conversation and direct owner (the root group is every row), and every row it answers matches `ModelUsageRow` in `v1.json`, including a request that named no model and a provider request id it could not carry.
   Required scenarios: usage-rows-on-the-wire
-- **BUDGET-004**: Only an active admin who manages the gateway's credentials reads usage or changes limits (Cedar `usage.read`, `budget.manage`). An installed plugin the person gave the usage right is the other caller ([APPRIGHT-007](plugin-rights.md)).
+- **BUDGET-004**: Only an active admin who manages the gateway's credentials reads usage or changes limits (Cedar `usage.manage`). An installed plugin the person gave the usage right is the other caller ([APPRIGHT-007](plugin-rights.md)).
   Required scenarios: member-refused
 
 ## Plan
@@ -49,5 +49,5 @@ one owner.
 
 - `spec_budget_001_set_list_remove_at_the_revision_read`, `spec_budget_001_request_id_names_one_command`, `spec_budget_002_live_team_or_active_person`, `spec_budget_003_usage_rows_on_the_wire`, `spec_budget_004_member_refused` in `crates/nessa-gateway/tests/product/budgets.rs`.
 - Ledger contract suite on SQLite and Postgres (`crates/nessa-model-egress/src/application/contract_tests/ledger.rs`): `a_request_id_names_one_command`, `removing_no_limit_changes_nothing`, `a_limit_carries_the_revision_that_set_it`, `spend_reads_only_the_current_periods`, `rows_filter_by_owning_group`.
-- Cedar evaluator tests for `usage.read` and `budget.manage` in `crates/nessa-auth/src/adapters/cedar/evaluator_tests.rs`.
+- Cedar evaluator tests for the permissions of administration in `crates/nessa-auth/src/adapters/cedar/evaluator_tests.rs`.
 - Eval stories `verification/eval/enterprise/stories/budgets-at-revision.ts`, `budgets-one-command.ts` and `budgets-subjects.ts` hold BUDGET-001 and BUDGET-002 on the wire through a running gateway. A deleted team and a removed person are not tried on the wire yet: deleting a group needs the conversation service, which a world starts only with an agent (`agent.mock`), and a local gateway leaves removing people to its identity provider (`world.hosted`). No check holds those two cases yet, in process or on the wire: they are owed with `agent.mock` and `world.hosted`. Usage paging (BUDGET-003) is held in process only by `spec_budget_003_usage_rows_on_the_wire`; a wire story needs booked rows, which need a model request through the egress (`agent.apiKeyTurn`).

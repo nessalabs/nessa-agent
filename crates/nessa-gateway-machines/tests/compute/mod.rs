@@ -13,10 +13,10 @@ use nessa_compute::{
 use zeroize::Zeroizing;
 
 use super::application::{
-    AccountAction, AccountAudit, AccountEvent, AccountMaker, ComputeAccount, ComputeDesk,
-    DeskError, Initiator, OfferedKey,
+    AccountAction, AccountAudit, AccountEvent, AccountKey, AccountMaker, ComputeAccount,
+    ComputeDesk, DeskError, Initiator, OfferedKey, Prices, SignIn,
 };
-use super::infrastructure::DurableComputeAudit;
+use super::infrastructure::{DownloadedPrices, DurableComputeAudit};
 use nessa_vault::application::{SecretStore, SecretUnavailable};
 
 const CLOUD: ComputeCloud = ComputeCloud::Lambda;
@@ -119,8 +119,10 @@ fn world(ends_machines_itself: bool) -> World {
         cloud: CLOUD,
         ends_machines_itself,
         compute: Compute::new(provider.clone(), machines.clone()),
-        entry: entry.clone(),
-        maker: Arc::new(Maker),
+        key: AccountKey::Saved {
+            entry: entry.clone(),
+            maker: Arc::new(Maker),
+        },
     };
     World {
         desk: Arc::new(ComputeDesk::new(vec![account], accounts.clone())),
@@ -334,8 +336,10 @@ async fn spec_compute_018_an_account_is_not_taken_from_a_start() {
             cloud: CLOUD,
             ends_machines_itself: false,
             compute: Compute::new(provider, held.clone()),
-            entry: entry.clone(),
-            maker: Arc::new(Maker),
+            key: AccountKey::Saved {
+                entry: entry.clone(),
+                maker: Arc::new(Maker),
+            },
         }],
         Arc::new(Accounts::default()),
     ));
@@ -443,6 +447,99 @@ async fn spec_compute_019_a_provider_that_ends_machines_itself_is_not_swept() {
     world.connect("good").await.unwrap();
     world.desk.sweep().await;
     assert!(world.provider.calls().is_empty());
+}
+
+struct Signed(AtomicBool);
+
+#[async_trait]
+impl SignIn for Signed {
+    async fn held(&self) -> Result<bool, SecretUnavailable> {
+        Ok(self.0.load(Ordering::SeqCst))
+    }
+}
+
+#[tokio::test]
+async fn spec_compute_024_a_sign_in_nessa_has_already_rents_without_a_key() {
+    let homes = tempfile::tempdir().unwrap();
+    let signed = Arc::new(Signed(AtomicBool::new(false)));
+    let account = ComputeAccount {
+        cloud: CLOUD,
+        ends_machines_itself: true,
+        compute: Compute::new(
+            Arc::new(MemoryProvider::new(homes.path().to_owned())),
+            Arc::new(MemoryAudit::default()),
+        ),
+        key: AccountKey::SignedIn(signed.clone()),
+    };
+    let accounts = Arc::new(Accounts::default());
+    let desk = ComputeDesk::new(vec![account], accounts.clone());
+    assert_eq!(
+        desk.start(CLOUD, &ask(), &by()).await,
+        Err(DeskError::NotConnected)
+    );
+    signed.0.store(true, Ordering::SeqCst);
+    assert!(desk.accounts().await.unwrap()[0].connected);
+    desk.start(CLOUD, &ask(), &by()).await.unwrap();
+    let offered = OfferedKey {
+        id: None,
+        key: Zeroizing::new("k".to_owned()),
+    };
+    for refused in [
+        desk.connect(CLOUD, offered, BY).await,
+        desk.disconnect(CLOUD, true, BY).await,
+    ] {
+        assert!(matches!(
+            refused,
+            Err(DeskError::Compute(ComputeError::Refused(
+                Refusal::Rejected(_)
+            )))
+        ));
+    }
+    assert!(accounts.events.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn spec_compute_025_prices_are_downloaded_kept_and_never_built_in() {
+    let answers: Arc<Mutex<(usize, axum::http::StatusCode, String)>> = Arc::new(Mutex::new((
+        0,
+        axum::http::StatusCode::NOT_FOUND,
+        String::new(),
+    )));
+    let held = answers.clone();
+    let routes = axum::Router::new().route(
+        "/prices.json",
+        axum::routing::get(move || {
+            let mut held = held.lock().unwrap();
+            held.0 += 1;
+            let answer = (held.1, held.2.clone());
+            async move { answer }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/prices.json", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
+    let folder = tempfile::tempdir().unwrap();
+    let prices = || DownloadedPrices::new(url.clone(), folder.path().join("compute/prices.json"));
+    let answer = |status, body: &str| {
+        let mut held = answers.lock().unwrap();
+        (held.1, held.2) = (status, body.to_owned());
+    };
+    let ok = axum::http::StatusCode::OK;
+    assert_eq!(prices().read().await, None);
+    answer(ok, "<html>");
+    assert_eq!(prices().read().await, None);
+    answer(
+        ok,
+        r#"{"checkedOn":"2026-12-23","prices":[{"cloud":"boat","shape":"small","gpus":0,"microsPerHour":18000}]}"#,
+    );
+    let running = prices();
+    let list = running.read().await.unwrap();
+    assert_eq!(list.prices()[0].micros_per_hour, 18_000);
+    let asked = answers.lock().unwrap().0;
+    assert_eq!(running.read().await, Some(list.clone()));
+    assert_eq!(answers.lock().unwrap().0, asked);
+    answer(axum::http::StatusCode::BAD_GATEWAY, "");
+    assert_eq!(prices().read().await, Some(list));
 }
 
 struct Fixed;

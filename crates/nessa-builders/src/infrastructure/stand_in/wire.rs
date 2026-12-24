@@ -59,8 +59,8 @@ fn refused(problem: PagesProblem) -> CallProblem {
         PagesProblem::CursorExpired => Refusal::CursorExpired { message },
         PagesProblem::Locked
         | PagesProblem::Malformed
-        | PagesProblem::Paused
-        | PagesProblem::LimitReached
+        | PagesProblem::Paused { .. }
+        | PagesProblem::LimitReached(_)
         | PagesProblem::Refused => Refusal::InvalidRequest {
             message,
             field: None,

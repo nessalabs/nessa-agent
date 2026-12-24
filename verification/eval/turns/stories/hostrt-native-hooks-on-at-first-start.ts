@@ -26,7 +26,7 @@ export default story(
       return record(record(record(record(opened.params)._meta).claudeCode).options)
     }
 
-    const listed = await client.agents.list()
+    const listed = await client.calls.agents.list()
     assert.equal(listed.nativeHooks.claude, "on", "a first start lists Claude's hooks on")
     assert.equal(listed.nativeHooks.codex, "on", "a first start lists Codex's hooks on")
 
@@ -41,7 +41,10 @@ export default story(
     assert.deepEqual(first.settingSources, ["user", "project", "local"])
     assert.equal(record(first.settings).disableAllHooks, undefined)
 
-    await client.agents.setNativeHooks("claude", false, "eval-native-hooks-off")
+    await client.calls.agents.setNativeHooks(
+      { agent: "claude", enabled: false },
+      { requestId: "eval-native-hooks-off" },
+    )
     await seedConversation(
       client,
       (turn) => claude.queueTurn(turn),

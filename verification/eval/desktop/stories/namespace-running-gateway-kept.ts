@@ -26,6 +26,6 @@ export default story(
       "listen.json still names the running gateway",
     )
     await assertNamesGateway(before, world.gateway?.url, SOCKETS)
-    await owner.groups.list()
+    await owner.calls.organization.listGroups()
   },
 )

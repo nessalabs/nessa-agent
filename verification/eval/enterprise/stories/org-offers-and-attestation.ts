@@ -100,8 +100,8 @@ export default story(
     const sender = await people.sender.client()
     const teammate = await people.teammate.client()
 
-    const { organizationId } = await admin.auth.session()
-    const keys = await sender.org.keys()
+    const { organizationId } = await admin.calls.connection.get()
+    const keys = await sender.calls.organization.listKeys()
     assert.equal(keys.organizationId, organizationId, "org.keys names the organization")
     assert.ok(keys.keys.length > 0, "org.keys returns at least one signing key")
 
@@ -110,7 +110,7 @@ export default story(
     const provedAtMs = world.clock.wallNow()
 
     const forOther = await refusalCode(
-      sender.org.attestGateway({
+      sender.calls.organization.attestGateway({
         gatewayKey,
         provedAtMs,
         proof: gatewayProof(
@@ -129,7 +129,7 @@ export default story(
 
     const staleAtMs = provedAtMs - STALE_PROOF_MS
     const stale = await refusalCode(
-      sender.org.attestGateway({
+      sender.calls.organization.attestGateway({
         gatewayKey,
         provedAtMs: staleAtMs,
         proof: gatewayProof(
@@ -146,7 +146,7 @@ export default story(
       "registering a gateway with a ten-minute-old proof is refused",
     )
 
-    const registration = await sender.org.attestGateway({
+    const registration = await sender.calls.organization.attestGateway({
       gatewayKey,
       provedAtMs,
       proof: gatewayProof(
@@ -165,13 +165,15 @@ export default story(
       "the gateway registration is signed by a key org.keys names",
     )
 
-    const { offerId } = await sender.shares.offer({
-      requestId: `org-offer-${seed}`,
-      gatewayKey,
-      subject: { kind: "person", id: people.teammate.principalId },
-      title: "Launch plan",
-    })
-    const reaching = await teammate.shares.offers()
+    const { offerId } = await sender.calls.sharing.createShareOffer(
+      {
+        gatewayKey,
+        subject: { kind: "person", id: people.teammate.principalId },
+        title: "Launch plan",
+      },
+      { requestId: `org-offer-${seed}` },
+    )
+    const reaching = await teammate.calls.sharing.listShareOffers()
     assert.ok(
       reaching.offers.some((offer) => offer.offerId === offerId),
       "the teammate's share.offers lists the offer made to them",
@@ -179,7 +181,10 @@ export default story(
 
     const guest = ed25519()
     const guestKey = hex(guest.raw)
-    const session = await teammate.org.attestSession({ gatewayKey, guestKey })
+    const session = await teammate.calls.organization.attestGuest({
+      gatewayKey,
+      guestKey,
+    })
     const signed = statementBody(session.statement)
     assert.equal(signed.kind, "guest-session")
     assert.equal(signed.person, people.teammate.principalId)
@@ -197,20 +202,22 @@ export default story(
     )
 
     const unreached = await refusalCode(
-      sender.org.attestSession({ gatewayKey, guestKey }),
+      sender.calls.organization.attestGuest({ gatewayKey, guestKey }),
     )
     assert.equal(unreached, "no_offer", "a guest session no offer reaches is refused")
 
-    const otherWithdraw = await refusalCode(teammate.shares.offerRevoke(offerId))
+    const otherWithdraw = await refusalCode(
+      teammate.calls.sharing.revokeShareOffer({ offerId }),
+    )
     assert.equal(
       otherWithdraw,
       "offer_not_found",
       "withdrawing someone else's offer is refused offer_not_found",
     )
 
-    await sender.shares.offerRevoke(offerId)
+    await sender.calls.sharing.revokeShareOffer({ offerId })
     const withdrawn = await refusalCode(
-      teammate.org.attestSession({ gatewayKey, guestKey }),
+      teammate.calls.organization.attestGuest({ gatewayKey, guestKey }),
     )
     assert.equal(
       withdrawn,

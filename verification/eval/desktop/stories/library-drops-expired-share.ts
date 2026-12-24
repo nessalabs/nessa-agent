@@ -38,13 +38,15 @@ export default story(
       "the report to be listed",
     )
 
-    await owner.shares.grant({
-      requestId: `${chat}-until`,
-      resource: { kind: "conversation", id: chat },
-      subject: { kind: "person", id: people.reader.principalId },
-      access: "read",
-      endsAtMs: world.clock.wallNow() + EXPIRY_LEAD_MS,
-    })
+    await owner.calls.sharing.setShare(
+      {
+        resource: { kind: "conversation", id: chat },
+        subject: { kind: "person", id: people.reader.principalId },
+        access: "read",
+        endsAtMs: world.clock.wallNow() + EXPIRY_LEAD_MS,
+      },
+      { requestId: `${chat}-until` },
+    )
     assert.deepEqual(
       (await libraryRows(reader)).rows.map((row) => [row.name, row.reach]),
       [["report.md", "share"]],

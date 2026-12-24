@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat } from "../../turns/pages/chat.ts"
 import { STEP_MS, waitForTurn } from "../../turns/turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const INITIAL_ASK = {
   question: "Ship the payments ledger change on Friday?",
@@ -42,20 +43,19 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const codex = world.agent("codex")
-    const listed = await client.agents.list()
+    const listed = await client.calls.agents.list()
     const codexAgent = listed.agents.find((each) => each.agent === "codex")
     const model =
       codexAgent?.defaultModel ?? codexAgent?.models[0]?.modelId ?? "gpt-6-astra"
 
-    const createdChannel = await client.channels.create({
-      requestId: `payments-prul-${randomUUID()}`,
-      name: "payments",
-      agent: "codex",
-      model,
-      coordinator: false,
-    })
+    const createdChannel = (
+      await client.calls.projects.create(
+        { name: "payments", agent: "codex", model, coordinator: false },
+        { requestId: `payments-prul-${randomUUID()}` },
+      )
+    ).channel
     const channelId = createdChannel.channelId
-    const created = await client.conversation.create({
+    const created = await newChat(client, {
       conversationId: randomUUID(),
       requestId: randomUUID(),
       agent: "codex",
@@ -66,9 +66,7 @@ export default story(
     await codex.queueTurn({
       steps: [{ do: "text", chunks: ["Seed reply."] }, { do: "end" }],
     })
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, "seed payments chat"),
-    )
+    await sendText(client, conversationId, "seed payments chat")
     await waitForTurn(
       client,
       conversationId,
@@ -91,13 +89,11 @@ export default story(
       ],
     })
     const beforeAsk = new Set(
-      (await client.conversation.read(conversationId)).messages.map(
+      (await client.calls.sessions.get({ conversationId })).messages.map(
         (each) => each.executionId,
       ),
     )
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, "ask about Friday payments release"),
-    )
+    await sendText(client, conversationId, "ask about Friday payments release")
     const { view: asked } = await waitForTurn(
       client,
       conversationId,
@@ -107,7 +103,7 @@ export default story(
       "initial ask_owner turn to complete",
     )
 
-    const initialAsk = (await client.conversation.list({})).conversations.find(
+    const initialAsk = (await client.calls.sessions.list()).conversations.find(
       (each) => each.conversationId === conversationId,
     )?.ask
     assert.ok(initialAsk, "conversation row carries the initial ask")
@@ -165,7 +161,7 @@ export default story(
         .locator("[data-decisions-reason-saved]")
         .waitFor({ state: "visible", timeout: STEP_MS })
 
-      const stored = await client.conversation.projectRules(channelId)
+      const stored = await client.calls.projects.listRules({ projectId: channelId })
       assert.equal(stored.rules.length, 1)
       const confirmedRule = stored.rules[0]
       assert.ok(confirmedRule)
@@ -195,13 +191,11 @@ export default story(
         steps: [{ do: "text", chunks: ["Noted project rules."] }, { do: "end" }],
       })
       const beforeInject = new Set(
-        (await client.conversation.read(conversationId)).messages.map(
+        (await client.calls.sessions.get({ conversationId })).messages.map(
           (each) => each.executionId,
         ),
       )
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, "check next payout change"),
-      )
+      await sendText(client, conversationId, "check next payout change")
       await waitForTurn(
         client,
         conversationId,
@@ -218,7 +212,7 @@ export default story(
       assert.ok(serialized.includes(ruleText), "agent turn context includes rule text")
       assert.match(serialized, /"rev"\s*:\s*1|\\?"rev\\?"\s*:\s*1/)
 
-      const edited = await client.conversation.changeRule({
+      const edited = await client.calls.projects.changeRule({
         projectId: channelId,
         action: "edit",
         ruleId,
@@ -257,13 +251,11 @@ export default story(
         ],
       })
       const beforeStale = new Set(
-        (await client.conversation.read(conversationId)).messages.map(
+        (await client.calls.sessions.get({ conversationId })).messages.map(
           (each) => each.executionId,
         ),
       )
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, "try asking with outdated rule rev"),
-      )
+      await sendText(client, conversationId, "try asking with outdated rule rev")
       const { view: afterStale } = await waitForTurn(
         client,
         conversationId,
@@ -272,7 +264,7 @@ export default story(
         abort,
         "stale ask_owner refusal turn to complete",
       )
-      const openAfterStale = (await client.conversation.list({})).conversations.find(
+      const openAfterStale = (await client.calls.sessions.list()).conversations.find(
         (each) => each.conversationId === conversationId,
       )?.ask
       assert.equal(
@@ -321,13 +313,11 @@ export default story(
         ],
       })
       const beforeCurrent = new Set(
-        (await client.conversation.read(conversationId)).messages.map(
+        (await client.calls.sessions.get({ conversationId })).messages.map(
           (each) => each.executionId,
         ),
       )
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, "ask with current rule rev 2"),
-      )
+      await sendText(client, conversationId, "ask with current rule rev 2")
       await waitForTurn(
         client,
         conversationId,
@@ -336,7 +326,7 @@ export default story(
         abort,
         "current ask_owner turn to complete",
       )
-      const liveAsk = (await client.conversation.list({})).conversations.find(
+      const liveAsk = (await client.calls.sessions.list()).conversations.find(
         (each) => each.conversationId === conversationId,
       )?.ask
       assert.ok(liveAsk, "current rule basis ask opened cleanly")
@@ -357,7 +347,7 @@ export default story(
         { timeout: STEP_MS },
       )
 
-      const editedAgain = await client.conversation.changeRule({
+      const editedAgain = await client.calls.projects.changeRule({
         projectId: channelId,
         action: "edit",
         ruleId,

@@ -1,5 +1,6 @@
-use crate::browser_session::domain::value_objects::BrowserSessionOrigin;
 use axum::http::{header, HeaderMap, HeaderValue};
+use nessa_browser_sessions::application::TrustedOrigins;
+use nessa_browser_sessions::domain::value_objects::BrowserSessionOrigin;
 use nessa_types::http_origin::HttpOrigin;
 
 const SECURE_COOKIE: &str = "__Host-nessa-session";
@@ -208,13 +209,6 @@ impl ServedOrigin {
         }
     }
 
-    pub fn admits_session_origin(&self, origin: &BrowserSessionOrigin) -> bool {
-        match self {
-            Self::Loopback => is_local_origin(origin.as_str()),
-            Self::Public(public) => origin.as_str() == public.as_str(),
-        }
-    }
-
     pub fn socket_source(&self, page_host: &str) -> String {
         match self {
             Self::Loopback => format!("ws://{page_host}"),
@@ -237,6 +231,15 @@ impl ServedOrigin {
         let port = loopback_authority(host)?;
         host.starts_with("localhost")
             .then(|| port.map(|port| format!(":{port}")).unwrap_or_default())
+    }
+}
+
+impl TrustedOrigins for ServedOrigin {
+    fn admits_session_origin(&self, origin: &BrowserSessionOrigin) -> bool {
+        match self {
+            Self::Loopback => is_local_origin(origin.as_str()),
+            Self::Public(public) => origin.as_str() == public.as_str(),
+        }
     }
 }
 

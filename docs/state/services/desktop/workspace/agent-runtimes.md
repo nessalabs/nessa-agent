@@ -91,7 +91,7 @@ from a connection that has since dropped ([catalog follow](catalog-follow.md)).
 
 Check again (one agent from its dialog, every agent from Check all again under the list) and
 a pin (Use newer copy, a chosen or typed path, Find it automatically instead)
-are commands under `runtime.manage`. The row says "Checking" from the press.
+are commands under `agents.manage`. The row says "Checking" from the press.
 The answer names the generation the command started for each agent (a pin's
 answer, its status's generation):
 

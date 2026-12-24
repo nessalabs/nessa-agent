@@ -21,9 +21,13 @@ mod boat_sign_in_tests;
 mod provider_contract_tests;
 
 #[cfg(test)]
-#[path = "../../tests/workspaces/boat_admission.rs"]
-mod boat_admission_tests;
+#[path = "../../tests/workspaces/boat_provider.rs"]
+mod boat_provider_tests;
 
 #[cfg(test)]
 #[path = "../../tests/workspaces/agent37_provider.rs"]
 mod agent37_provider_tests;
+
+#[cfg(test)]
+#[path = "../../tests/workspaces/cloud_boxes/mod.rs"]
+pub(crate) mod cloud_boxes_tests;

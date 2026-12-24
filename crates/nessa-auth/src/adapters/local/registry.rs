@@ -75,7 +75,9 @@ mod offers;
 mod org_rules;
 mod people;
 mod windows;
-use windows::{catalogue_membership, check_window, window_credential_ids, WindowCommit};
+use windows::{
+    catalogue_membership, check_window, owner_credential_ids, window_credential_ids, WindowCommit,
+};
 #[cfg(test)]
 use windows::{RESERVED_ROOM, WINDOW_LIMIT};
 mod pairing;
@@ -86,6 +88,8 @@ pub use pairing::GrantorPeer;
 
 pub use pairing::DeviceCredentialVerifier;
 use pairing::StoredPairing;
+
+const ISSUES_CREDENTIALS: &str = "organization.manage";
 
 /// Schema 3 added groups. A schema 2 file is given its root groups when it is
 /// opened, since identity and revocations must survive; earlier files are not
@@ -104,7 +108,7 @@ pub struct LocalStoreConfig {
 impl Default for LocalStoreConfig {
     fn default() -> Self {
         Self {
-            max_registry_bytes: 4 * 1024 * 1024,
+            max_registry_bytes: 8 * 1024 * 1024,
             max_credentials: 1_000,
             max_receipts: 2_000,
         }
@@ -1044,7 +1048,7 @@ impl LocalCredentialStore {
             let replaces = Replaces {
                 principal_id: &request.principal.id,
                 organization_id: &request.membership.organization_id,
-                requiring_action: None,
+                administering: None,
             };
             let windows = if request.principal.id == PANEL_PRINCIPAL {
                 window_credential_ids(&next)
@@ -1180,7 +1184,10 @@ impl LocalCredentialStore {
         principal.id = format!("{SURFACE_PREFIX}{surface_id}");
         principal.kind = PrincipalKindDto::Integration;
         principal.display_name = None;
-        membership.role = if actions.iter().any(|action| action == "credential.manage") {
+        membership.role = if actions
+            .iter()
+            .any(|action| nessa_types::permissions::MANAGE.contains(&action.as_str()))
+        {
             MembershipRoleDto::Admin
         } else {
             MembershipRoleDto::Member
@@ -1228,10 +1235,7 @@ impl LocalCredentialStore {
         issued_at: u64,
         expires_at: Option<u64>,
     ) -> Result<BootstrapOutcome, LocalStoreError> {
-        // The replacement must itself be an owner credential: one without
-        // `credential.manage` would leave no manager, and a later recovery,
-        // which selects by that action, could not replace it.
-        if !actions.contains(&"credential.manage") {
+        if !actions.contains(&ISSUES_CREDENTIALS) {
             return Err(LocalStoreError::Conflict);
         }
         let mut slot = self.slot()?;
@@ -1248,14 +1252,11 @@ impl LocalCredentialStore {
             .iter()
             .find(|membership| membership.id == owner_membership_id)
             .ok_or(LocalStoreError::Corrupt)?;
-        // Recovery replaces the owner credential itself, not everything the
-        // owner principal holds: only credentials in the owner's organization
-        // that carry `credential.manage`. That scope selects the credentials to
-        // end; an initialized registry always has one.
+        let owners = owner_credential_ids(current);
         let replaces = Replaces {
             principal_id: &membership.principal_id,
             organization_id: &membership.organization_id,
-            requiring_action: Some("credential.manage"),
+            administering: Some(&owners),
         };
         if !current
             .credentials
@@ -2045,23 +2046,23 @@ fn domain_credential(metadata: &CredentialMetadataDto) -> Result<Credential, Loc
 ///
 /// A credential belongs to one (principal, organization) membership, so a
 /// replacement is always scoped to both; a principal's credentials in other
-/// organizations are never selected. `requiring_action` narrows further to
-/// credentials carrying that grant, which is how owner recovery targets the
-/// owner credential alone. The two automatic revocation sites differ only in
-/// that one field.
 struct Replaces<'a> {
     principal_id: &'a str,
     organization_id: &'a str,
-    requiring_action: Option<&'a str>,
+    administering: Option<&'a HashSet<String>>,
 }
 
 impl Replaces<'_> {
     fn matches(&self, metadata: &CredentialMetadataDto) -> bool {
         metadata.principal_id == self.principal_id
             && metadata.organization_id == self.organization_id
-            && self
-                .requiring_action
-                .is_none_or(|action| metadata.grants.iter().any(|grant| grant.action == action))
+            && self.administering.is_none_or(|owners| {
+                owners.contains(&metadata.id)
+                    || metadata
+                        .grants
+                        .iter()
+                        .any(|grant| grant.action == ISSUES_CREDENTIALS)
+            })
     }
 }
 
@@ -3450,7 +3451,9 @@ mod tests {
             credential_id: "owner-credential".into(),
             issued_at: 100,
             expires_at: Some(200),
-            grants: vec![grant("org-1", "credential.manage")],
+            grants: nessa_types::permissions::MANAGE
+                .map(|action| grant("org-1", action))
+                .to_vec(),
         }
     }
 
@@ -3549,13 +3552,13 @@ mod tests {
         let store = open_store_with_config(&path, small).unwrap();
         store.bootstrap(bootstrap()).unwrap();
         assert!(matches!(
-            store.recover_owner("next".into(), &["credential.manage"], 110, None),
+            store.recover_owner("next".into(), &["organization.manage"], 110, None),
             Err(LocalStoreError::Capacity)
         ));
         drop(store);
         let store = open_store_with_config(&path, larger).unwrap();
         store
-            .recover_owner("next".into(), &["credential.manage"], 110, None)
+            .recover_owner("next".into(), &["organization.manage"], 110, None)
             .unwrap();
         drop(store);
         assert!(open_store_with_config(&path, small).is_err());
@@ -3563,7 +3566,7 @@ mod tests {
         let independent = open_store(root.path().join("other/credentials.v1.json")).unwrap();
         independent.bootstrap(bootstrap()).unwrap();
         independent
-            .recover_owner("next".into(), &["credential.manage"], 110, None)
+            .recover_owner("next".into(), &["organization.manage"], 110, None)
             .unwrap();
         let tiny = LocalStoreConfig {
             max_registry_bytes: 16,
@@ -3710,7 +3713,7 @@ mod tests {
             Err(LocalStoreError::NotInitialized)
         ));
         assert!(matches!(
-            first.recover_owner("c".into(), &["credential.manage"], 100, None),
+            first.recover_owner("c".into(), &["organization.manage"], 100, None),
             Err(LocalStoreError::Conflict)
         ));
         assert!(matches!(
@@ -4053,7 +4056,7 @@ mod tests {
             nessa_types::permissions::work_and(&[
                 "machines.read",
                 "agents.read",
-                "credential.manage",
+                "organization.manage",
             ])
             .into_iter()
             .map(Into::into)
@@ -4129,7 +4132,7 @@ mod tests {
                 "panel",
                 "panel-issue".into(),
                 "panel-token".into(),
-                vec!["credential.manage".into()],
+                vec!["organization.manage".into()],
                 110,
                 None,
             )
@@ -4145,7 +4148,7 @@ mod tests {
         let recovered = store
             .recover_owner(
                 "replacement-owner".into(),
-                &["credential.manage"],
+                &["organization.manage"],
                 150,
                 Some(250),
             )
@@ -4166,36 +4169,46 @@ mod tests {
 
     #[test]
     fn spec_authz_009_a_credential_with_an_unknown_word_loads_and_recovers() {
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("owner/credentials.v1.json");
-        let store = open_store(&path).unwrap();
-        let mut earlier = bootstrap();
-        earlier.grants = ["machines.read", "sessions.change", "credential.manage"]
-            .map(|action| grant("org-1", action))
-            .into();
-        earlier.expires_at = None;
-        let original = store.bootstrap(earlier).unwrap();
-        drop(store);
-        let text = std::fs::read_to_string(&path).unwrap();
-        let old = text.replace("\"sessions.change\"", "\"nobody.used\"");
-        assert_ne!(text, old);
-        std::fs::write(&path, old).unwrap();
-        let store = open_store(&path).unwrap();
-        let audience = AudienceId::new("gateway-1").unwrap();
-        assert!(ready(store.verify(&original.evidence, &audience)).is_ok());
-        let current = nessa_types::permissions::work_and(&[
-            "machines.read",
-            "agents.read",
-            "credential.manage",
-        ]);
-        let recovered = store
-            .recover_owner("owner-current".into(), &current, 150, None)
-            .unwrap();
-        assert_eq!(recovered.metadata.grants.len(), current.len());
-        assert!(ready(store.verify(&original.evidence, &audience)).is_err());
-        drop(store);
-        let store = open_store(&path).unwrap();
-        assert!(ready(store.verify(&recovered.evidence, &audience)).is_ok());
+        for unknown in [
+            &["sessions.change"][..],
+            &["machines.read", "sessions.change", "organization.manage"],
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            let path = root.path().join("owner/credentials.v1.json");
+            let store = open_store(&path).unwrap();
+            let mut earlier = bootstrap();
+            earlier.grants = ["machines.read", "sessions.change", "organization.manage"]
+                .map(|action| grant("org-1", action))
+                .into();
+            earlier.expires_at = None;
+            let original = store.bootstrap(earlier).unwrap();
+            drop(store);
+            let text = std::fs::read_to_string(&path).unwrap();
+            let old = unknown
+                .iter()
+                .enumerate()
+                .fold(text.clone(), |text, (at, word)| {
+                    text.replace(&format!("\"{word}\""), &format!("\"nobody.used{at}\""))
+                });
+            assert_ne!(text, old);
+            std::fs::write(&path, old).unwrap();
+            let store = open_store(&path).unwrap();
+            let audience = AudienceId::new("gateway-1").unwrap();
+            assert!(ready(store.verify(&original.evidence, &audience)).is_ok());
+            let current = nessa_types::permissions::work_and(&[
+                "machines.read",
+                "agents.read",
+                "organization.manage",
+            ]);
+            let recovered = store
+                .recover_owner("owner-current".into(), &current, 150, None)
+                .unwrap();
+            assert_eq!(recovered.metadata.grants.len(), current.len());
+            assert!(ready(store.verify(&original.evidence, &audience)).is_err());
+            drop(store);
+            let store = open_store(&path).unwrap();
+            assert!(ready(store.verify(&recovered.evidence, &audience)).is_ok());
+        }
     }
 
     /// Design row S18: recovery issues exactly the owner grants it is given, for
@@ -4209,7 +4222,7 @@ mod tests {
         earlier.grants = nessa_types::permissions::work_and(&[
             "machines.read",
             "agents.read",
-            "credential.manage",
+            "organization.manage",
         ])
         .into_iter()
         .map(|action| grant("org-1", action))
@@ -4217,7 +4230,7 @@ mod tests {
         earlier.expires_at = None;
         let original = store.bootstrap(earlier).unwrap();
         let identity = store.identity().unwrap();
-        let current = nessa_types::permissions::person_and(&["credential.manage"]);
+        let current = nessa_types::permissions::owner();
         let recovered = store
             .recover_owner("owner-current".into(), &current, 150, None)
             .unwrap();
@@ -4378,7 +4391,7 @@ mod tests {
         let recovered = store
             .recover_owner(
                 "replacement-owner".into(),
-                &["credential.manage"],
+                &["organization.manage"],
                 150,
                 Some(250),
             )
@@ -4887,7 +4900,7 @@ mod tests {
             .revoke_sync(revoke("revoke-reader", "reader-credential", 150))
             .unwrap();
         let recovered = store
-            .recover_owner("owner-2".into(), &["credential.manage"], 160, None)
+            .recover_owner("owner-2".into(), &["organization.manage"], 160, None)
             .unwrap();
 
         let all = transitions(&store);
@@ -5297,7 +5310,7 @@ mod tests {
         let before = fs::read(&path).unwrap();
         let mut refused: Vec<(&str, IssueCredentialRequest)> = Vec::new();
         for action in [
-            "credential.manage",
+            "organization.manage",
             "environment.serve",
             "anything.else",
             "app.identity",
@@ -5330,7 +5343,7 @@ mod tests {
                 "panel",
                 "panel".into(),
                 "panel".into(),
-                vec!["credential.manage".into()],
+                vec!["organization.manage".into()],
                 130,
                 None
             ),

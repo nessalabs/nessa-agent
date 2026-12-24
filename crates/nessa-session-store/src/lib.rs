@@ -63,6 +63,7 @@ mod record;
 mod record_changes;
 mod record_lifecycle;
 mod record_source;
+mod record_streams;
 mod record_writer;
 mod save_batch;
 mod stream_fact;

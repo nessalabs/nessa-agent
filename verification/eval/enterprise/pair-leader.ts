@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import type { AgentHandle, Lease, PersonClient, World } from "../src/index.ts"
 import { LEASE_RECORD, waitFor } from "../src/index.ts"
+import { newChat, sendText } from "../src/client-steps.ts"
 
 export type Replica = {
   readonly slot: string
@@ -82,7 +83,7 @@ export async function roleOf(world: World, slot: string): Promise<string | undef
 }
 
 export async function lastMessage(client: PersonClient, conversationId: string) {
-  return (await client.conversation.read(conversationId)).messages.at(-1)
+  return (await client.calls.sessions.get({ conversationId })).messages.at(-1)
 }
 
 export function sentPrompt(frame: unknown): string[] {
@@ -139,8 +140,8 @@ export async function echo(
   abort: AbortSignal,
   text: string,
 ): Promise<string> {
-  const { conversationId } = await client.conversation.create({ agent: "codex" })
-  await client.conversation.submit(client.conversation.prepare(conversationId, text))
+  const { conversationId } = await newChat(client, { agent: "codex" })
+  await sendText(client, conversationId, text)
   await waitFor(
     () => lastMessage(client, conversationId),
     (message) => message?.userText === text && message.status === "completed",

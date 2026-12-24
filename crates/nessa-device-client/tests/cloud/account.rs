@@ -118,7 +118,7 @@ fn spec_phonecloud_004_opening_the_app_ends_what_was_left() {
 fn spec_phonecloud_002_the_phone_asks_the_service_and_not_the_pages() {
     let released = NessaCloudDefaults::released();
     let local = NessaCloudDefaults::parse(
-        br#"{"webUrl":"http://localhost:1","hooksUrl":"http://localhost:2","devicesUrl":"http://localhost:3","pagesUrl":"http://localhost:4","serviceUrl":"http://localhost:5","issuerPublicKey":"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"}"#,
+        br#"{"webUrl":"http://localhost:1","pagesUrl":"http://localhost:4","serviceUrl":"http://localhost:5","issuerPublicKey":"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"}"#,
     )
     .unwrap();
     for (defaults, service) in [

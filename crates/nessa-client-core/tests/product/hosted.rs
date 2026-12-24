@@ -99,7 +99,7 @@ fn a_hosted_session_opens_with_the_token_then_answers_and_delivers_events() {
         let list = gateway.request().unwrap();
         assert_eq!(list.method, "conversation.list");
         gateway.send(&OutgoingMessage::Event(
-            EventFrame::push("conversation.listed", &json!({"seq":1}), 1, 1).unwrap(),
+            EventFrame::push("artifact.changed", &json!({"seq":1}), 1, 1).unwrap(),
         ));
         gateway.send(&OutgoingMessage::Response(
             ResponseFrame::success(&list.id, &json!({})).unwrap(),
@@ -118,7 +118,7 @@ fn a_hosted_session_opens_with_the_token_then_answers_and_delivers_events() {
         ProductCompletion::Response(response) if response.ok
     ));
     let events = session.events_for(2_000).unwrap();
-    assert_eq!(events.values()[0].event, "conversation.listed");
+    assert_eq!(events.values()[0].event, "artifact.changed");
     session.close().unwrap();
     gateway.join().unwrap();
 }

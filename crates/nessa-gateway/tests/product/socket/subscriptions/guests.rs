@@ -1,5 +1,8 @@
 use super::*;
-use nessa_gateway_people::{GatewayProver, LinkingArea, ThisGateway};
+use nessa_contract_people::shapes::ShareChatsResult;
+use nessa_gateway_people::{
+    GatewayProver, GuestSessionArea, GuestSessions, LinkingArea, NotShared, SharedChats, SharingArea, ThisGateway,
+};
 use crate::conversation::application::{
     ResourceShareChange, ResourceShareTransition, ResourceShares, SharedTarget,
 };
@@ -8,7 +11,7 @@ use nessa_auth::adapters::guest_roster::GuestRoster;
 use nessa_auth::adapters::org_statement::{seal, SignerError, StatementSigner};
 use nessa_auth::adapters::pairing::NativeIdentity;
 use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
-use nessa_auth::application::org_link::{OrgLink, OrgLinkParts};
+use nessa_auth::application::org_link::{OrgLink, OrgLinkParts, OrgLinks};
 use nessa_auth::application::pairing::PrivateKeyMaterial;
 use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
 use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, StatementKind};
@@ -271,11 +274,24 @@ async fn linked() -> Linked {
         people: fixture.state.owner_phone.purpose.clone(),
     });
     registered.access = Arc::new(RegistryOnly(fixture.state.access.clone()));
+    let sessions = Arc::new(
+        DurableSessionJournal::new(journal.path().join("sessions"), fixture.state.clock.clone())
+            .unwrap(),
+    );
+    let guest_sessions = GuestSessionArea {
+        sessions: Some(Arc::new(GuestSessions {
+            roster: roster.clone(),
+            this_gateway: org.gateway,
+            organization: organization.clone(),
+            audience: fixture.state.audience().clone(),
+            links: Arc::new(HeldLink(fixture.service.clone())),
+            journal: sessions.clone(),
+            clock: fixture.state.clock.clone(),
+        })),
+    };
     let state = registered
-        .with_session_journal(Arc::new(
-            DurableSessionJournal::new(journal.path().join("sessions"), fixture.state.clock.clone())
-                .unwrap(),
-        ))
+        .with_areas(guest_sessions.routes())
+        .with_session_journal(sessions)
         .with_guests(Arc::new(GuestRoutes {
             roster,
             this_gateway: org.gateway,
@@ -291,11 +307,37 @@ async fn linked() -> Linked {
     }
 }
 
+struct HeldLink(Arc<ConversationService>);
+
+impl OrgLinks for HeldLink {
+    fn current(&self) -> PortFuture<'_, Option<OrgLink>, AccessError> {
+        Box::pin(async move { crate::product::ServiceLinks(&self.0).current().await })
+    }
+}
+
 struct NoProof;
 
 impl GatewayProver for NoProof {
     fn prove(&self, _: &OrganizationId, _: &PrincipalId, _: u64) -> Option<[u8; 64]> {
         None
+    }
+}
+
+struct ProjectChats(Arc<ConversationService>);
+
+#[async_trait::async_trait]
+impl SharedChats for ProjectChats {
+    async fn in_project(
+        &self,
+        caller: &nessa_gateway_frame::Caller,
+        project: &str,
+    ) -> Result<ShareChatsResult, NotShared> {
+        let by = crate::conversation::application::ConversationCaller::signed_in(caller.session(), caller.frame().to_owned());
+        let read = self.0.shared_chats(&by, project).await?;
+        Ok(ShareChatsResult {
+            chats: read.chats.into_iter().map(crate::product::wire_summary).collect(),
+            complete: read.complete,
+        })
     }
 }
 
@@ -598,7 +640,7 @@ async fn unlinking_ends_a_live_guest_session() {
     *fixture.authority.snapshot.lock().unwrap() = super::super::route_fixture::snapshot_with(
         MembershipRole::Admin,
         nessa_auth::domain::MembershipStatus::Active,
-        &nessa_types::permissions::work_and(&["machines.read", "agents.read", "credential.manage"]),
+        &nessa_types::permissions::owner(),
     );
     share_with_kai(&fixture, &fixture.id).await;
     let key = identity(43).device_key();
@@ -957,7 +999,9 @@ async fn a_guest_reaches_a_shared_issue_only_through_its_share_and_owns_no_board
         ),
         Arc::new(SystemWallClock),
     ));
-    let state = state.with_issues(issues.clone());
+    let state = crate::product::issue_access::tests::with_issues_area(
+        state.with_issues(issues.clone()),
+    );
     let organization = OrganizationId::new("organization").unwrap();
     let owner = Owner::person(organization.clone(), PrincipalId::new("principal").unwrap());
     let open = |title: &'static str| {
@@ -1075,6 +1119,16 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
         ..
     } = linked().await;
     let outside = fixture.create().await;
+    let folder = TempDir::new().unwrap();
+    let sharing = SharingArea {
+        shares: Some(fixture.service.clone()),
+        chats: Some(Arc::new(ProjectChats(fixture.service.clone()))),
+        groups: crate::product::groups::registry(&folder),
+        admission: None,
+        offers: None,
+        clock: state.clock.clone(),
+    };
+    let state = state.with_areas(sharing.routes());
     let now = state.clock.unix_milliseconds();
     let key = identity(43).device_key();
     let mut guest = Guest::open(state.clone(), key);
@@ -1171,6 +1225,40 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
     assert_eq!(read["ok"], true, "{read}");
     drop(guest.input);
     timeout(EXPECTED, guest.socket).await.unwrap().unwrap();
+}
+
+#[derive(Default)]
+struct Heard(std::sync::Mutex<Vec<String>>);
+
+impl nessa_gateway_frame::OnConnection for Heard {
+    fn opened(&self, connection: nessa_gateway_frame::Opened) -> nessa_gateway_frame::UntilItEnds {
+        let who = connection.principal.as_str().to_owned();
+        self.0.lock().unwrap().push(who);
+        Box::new(())
+    }
+}
+
+#[tokio::test]
+async fn spec_connwork_010_a_guest_connects() {
+    let Linked {
+        fixture,
+        state,
+        org,
+        journal: _journal,
+        ..
+    } = linked().await;
+    share_with_kai(&fixture, &fixture.id).await;
+    let heard = Arc::new(Heard::default());
+    let areas = nessa_gateway_frame::OnConnections::default().and("heard", heard.clone());
+    let state = state.with_connection_work(areas);
+    let key = identity(43).device_key();
+    let now = state.clock.unix_milliseconds();
+    let mut guest = Guest::open(state, key);
+    let ready = guest.authenticate(&org.session(&key, now, 1)).await;
+    assert_eq!(ready["ok"], true, "{ready}");
+    let read = json!({"conversationId": fixture.id.to_string()});
+    guest.call("conversation.read", read).await.unwrap();
+    assert_eq!(heard.0.lock().unwrap().len(), 1);
 }
 
 #[tokio::test]

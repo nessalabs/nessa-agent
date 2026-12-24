@@ -13,6 +13,7 @@ summary: Every lead assignment is owed one brief, written in the transaction
 sources:
   - docs/state/tla/services/gateway/IssueLeadBrief.tla
   - crates/nessa-gateway/src/product/issues.rs
+  - crates/nessa-gateway-work/src/issues/changes.rs
   - crates/nessa-issues/src/application/briefs.rs
   - crates/nessa-issues/src/infrastructure/briefs.rs
   - crates/nessa-issues/src/infrastructure/store.rs

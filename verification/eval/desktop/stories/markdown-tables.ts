@@ -32,7 +32,7 @@ export default story(
       abort,
     )
 
-    const beforeView = await client.conversation.read(chatId)
+    const beforeView = await client.calls.sessions.get({ conversationId: chatId })
     const seen = new Set(beforeView.messages.map((message) => message.executionId))
     const promptText = `render tables for ${chatId}`
     const prefix = `Tables: ${promptText}\n\n`
@@ -74,7 +74,7 @@ export default story(
     })
 
     const settledView = await waitFor(
-      () => client.conversation.read(chatId),
+      () => client.calls.sessions.get({ conversationId: chatId }),
       (view) =>
         view.messages.some(
           (each) => !seen.has(each.executionId) && each.status === "completed",
@@ -96,7 +96,7 @@ export default story(
     ].join(" ")
     await waitFor(
       async () => {
-        const { conversations } = await client.conversation.list({})
+        const { conversations } = await client.calls.sessions.list()
         return conversations.find((each) => each.conversationId === chatId)?.preview
       },
       (preview) => preview === expectedPreview,

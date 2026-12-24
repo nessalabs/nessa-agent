@@ -20,27 +20,54 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const accounts = client.agentAccounts
-    const listedDefault = (await accounts.list()).accounts.find(
+    const accounts = client.calls.agents
+    const listedDefault = (await accounts.listAccounts()).accounts.find(
       (one) => one.agent === "codex" && one.id === "default",
     )
     assert.ok(listedDefault, "codex lists no default account")
-    await assert.rejects(accounts.remove("codex", "default", listedDefault.revision), {
-      code: "forbidden",
-    })
-    const work = await accounts.add("codex", "Work", "folder", randomUUID())
-    const home = await accounts.add("codex", "Home", "folder", randomUUID())
-    const key = await accounts.add("claude", "Key", "apiKey", randomUUID())
-    await assert.rejects(accounts.remove("codex", home.id, home.revision + 7), {
-      code: "revision_conflict",
-    })
+    await assert.rejects(
+      accounts.deleteAccount({
+        agent: "codex",
+        id: "default",
+        expectedRevision: listedDefault.revision,
+      }),
+      {
+        code: "forbidden",
+      },
+    )
+    const work = await accounts.addAccount(
+      { agent: "codex", label: "Work", kind: "folder" },
+      { requestId: randomUUID() },
+    )
+    const home = await accounts.addAccount(
+      { agent: "codex", label: "Home", kind: "folder" },
+      { requestId: randomUUID() },
+    )
+    const key = await accounts.addAccount(
+      { agent: "claude", label: "Key", kind: "apiKey" },
+      { requestId: randomUUID() },
+    )
+    await assert.rejects(
+      accounts.deleteAccount({
+        agent: "codex",
+        id: home.id,
+        expectedRevision: home.revision + 7,
+      }),
+      {
+        code: "revision_conflict",
+      },
+    )
     for (const row of [home, key]) {
-      const removing = await accounts.remove(row.agent, row.id, row.revision)
+      const removing = await accounts.deleteAccount({
+        agent: row.agent,
+        id: row.id,
+        expectedRevision: row.revision,
+      })
       assert.equal(removing.state, "removing")
       assert.equal(removing.revision, row.revision + 1)
     }
     const left = await waitFor(
-      async () => (await accounts.list()).accounts,
+      async () => (await accounts.listAccounts()).accounts,
       (listed) => !listed.some((one) => one.id === home.id || one.id === key.id),
       abort,
       "the removed accounts to leave the list",

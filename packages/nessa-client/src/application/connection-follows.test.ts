@@ -133,12 +133,12 @@ it("[FOLLOW-024|test|on-from-the-last-place] follows across a lost connection fr
   const loop = follows.follow(call)
   const first = loop.next()
   tell({ change: 7, place: "p7", whole: true })
-  expect((await first).value).toEqual({ start: true, changes: [7] })
+  expect((await first).value).toEqual({ start: true, changes: [7], more: false })
   connection.drop()
   connection.become(home)
   const second = loop.next()
   tell({ change: 8, place: "p8" })
-  expect((await second).value).toEqual({ start: false, changes: [8] })
+  expect((await second).value).toEqual({ start: false, changes: [8], more: false })
   await loop.return()
   expect(opens().map(({ params }) => params)).toEqual([
     { of: "all", followId: idOf(opens()[0]) },
@@ -233,7 +233,7 @@ it("[FOLLOW-024|test|not-sent] opens again after a pause when an open could not 
   await clock.advance(1_000)
   expect(opens()).toHaveLength(2)
   tell({ change: 1, whole: true })
-  expect((await next).value).toEqual({ start: true, changes: [1] })
+  expect((await next).value).toEqual({ start: true, changes: [1], more: false })
 })
 
 it("[FOLLOW-024|test|sending-throws] throws what sending throws, and leaves nothing", async () => {

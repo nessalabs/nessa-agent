@@ -6,6 +6,7 @@ import { openLibrary, waitForCards } from "../pages/library.ts"
 import { card, menuItem } from "../pages/library-folders.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
 import { makeChannel } from "../stores.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -23,7 +24,7 @@ export default story(
   async ({ world, people, abort }) => {
     const owner = await people.owner.app()
     const channelId = await makeChannel(owner, randomUUID())
-    const { conversationId } = await owner.conversation.create({
+    const { conversationId } = await newChat(owner, {
       conversationId: randomUUID(),
       requestId: randomUUID(),
       agent: "codex",

@@ -20,17 +20,25 @@ export default story(
   },
   async ({ world, people }) => {
     const client = await people.owner.app()
-    const accounts = client.agentAccounts
-    const described = (await client.agents.describe()).agents.map((agent) => agent.name)
+    const accounts = client.calls.agents
+    const described = (await client.calls.agents.listDetails()).agents.map(
+      (agent) => agent.name,
+    )
     assert.ok(described.length > 0, "the gateway describes no agent")
-    const listed = (await accounts.list()).accounts
+    const listed = (await accounts.listAccounts()).accounts
     for (const agent of described)
       assert.ok(
         listed.some((row) => row.agent === agent && row.id === "default"),
         `${agent} lists no default account`,
       )
-    const work = await accounts.add("codex", "Work", "folder", randomUUID())
-    const home = await accounts.add("codex", "Home", "folder", randomUUID())
+    const work = await accounts.addAccount(
+      { agent: "codex", label: "Work", kind: "folder" },
+      { requestId: randomUUID() },
+    )
+    const home = await accounts.addAccount(
+      { agent: "codex", label: "Home", kind: "folder" },
+      { requestId: randomUUID() },
+    )
     assert.notEqual(work.id, home.id, "two adds answered one account")
     const folders = await world.records.read<AccountFolder>(ACCOUNT_FOLDERS)
     for (const made of [work, home]) {
@@ -40,9 +48,15 @@ export default story(
       assert.ok(folder, `${made.id} has no folder`)
       assert.equal(folder.value.mode, 0o700, `${made.id}'s folder is not private`)
     }
-    const key = await accounts.add("claude", "Key", "apiKey", randomUUID())
-    await assert.rejects(accounts.signInCommand("claude", key.id), {
-      code: "invalid_request",
-    })
+    const key = await accounts.addAccount(
+      { agent: "claude", label: "Key", kind: "apiKey" },
+      { requestId: randomUUID() },
+    )
+    await assert.rejects(
+      accounts.getAccountSignInCommand({ agent: "claude", id: key.id }),
+      {
+        code: "invalid_request",
+      },
+    )
   },
 )

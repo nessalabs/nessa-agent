@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { story, waitFor } from "../../src/index.ts"
 import { appWorld } from "../apps.ts"
 import { loadStudentWorkspacePackage } from "../mounted-app.ts"
+import { sentPackage } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -20,15 +21,23 @@ export default story(
   async ({ people, abort }) => {
     const owner = await people.owner.app()
     const pkg = await loadStudentWorkspacePackage()
-    const review = await owner.apps.review(pkg)
+    const review = await owner.calls.plugins.review({
+      transfer: await sentPackage(owner, pkg),
+    })
     assert.deepEqual([...review.requestedCapabilities].sort(), [
       "artifacts.change",
       "chats.change",
       "issues.change",
     ])
-    await owner.apps.install(pkg, review.digest, `eval-${randomUUID()}`)
-    await owner.apps.setMounted("student-workspace", true, `eval-${randomUUID()}`)
-    const own = (await owner.apps.installed()).find(
+    await owner.calls.plugins.install(
+      { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
+      { requestId: `eval-${randomUUID()}` },
+    )
+    await owner.calls.plugins.setPinned(
+      { appId: "student-workspace", sidebar: true },
+      { requestId: `eval-${randomUUID()}` },
+    )
+    const own = (await owner.calls.plugins.list()).apps.find(
       (app) => app.appId === "student-workspace",
     )?.setup?.projectId
     assert.ok(own, "setup made the app's own project")
@@ -51,7 +60,7 @@ export default story(
     await app.getByRole("status").filter({ hasText: "An agent is on it" }).waitFor()
 
     const listed = await waitFor(
-      () => owner.issues.list({ projectId: own }),
+      () => owner.calls.issues.list({ projectId: own }),
       (list) => list.issues.length === 1,
       abort,
       "the page's Get help opens one issue in the app's own project",

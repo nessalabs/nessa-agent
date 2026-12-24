@@ -21,9 +21,6 @@ export function revokedError(error: unknown): boolean {
   return closeReason === "credential_revoked" || revokedError(cause)
 }
 
-const healthy = (health: unknown) =>
-  typeof health === "object" && health !== null && "ok" in health && health.ok === true
-
 /**
  * A small program that works on its own and, given a key, also shows what
  * Nessa says. It holds at most one client: the one its current link opened.
@@ -91,7 +88,7 @@ export class Dashboard {
       return {
         link: "connected",
         tasks,
-        nessa: { healthy: healthy(health), ...(chats === undefined ? {} : { chats }) },
+        nessa: { healthy: health.ok, ...(chats === undefined ? {} : { chats }) },
       }
     } catch (error) {
       if (revokedError(error) && this.#link.version === version) this.#revoked()

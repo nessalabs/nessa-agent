@@ -59,6 +59,7 @@ pub const WORKING: &str = "working";
 #[derive(Default)]
 struct Seen {
     conducts: VecDeque<Conduct>,
+    finishes: bool,
     received: Vec<ExecutionRequest>,
     opened: Vec<Option<ExecutionSessionId>>,
     closed: Vec<SessionCloseRequest>,
@@ -89,6 +90,13 @@ impl StandInAgent {
     #[must_use]
     pub fn then(self, conducts: impl IntoIterator<Item = Conduct>) -> Self {
         lock(&self.seen).conducts.extend(conducts);
+        self
+    }
+
+    /// Take a stop of a turn for its end: the turn completes, as if it had been done.
+    #[must_use]
+    pub fn finishing_when_stopped(self) -> Self {
+        lock(&self.seen).finishes = true;
         self
     }
 
@@ -471,7 +479,11 @@ impl ProviderSessionBackend for Connection {
                         ProviderSessionState::Usable,
                     ));
                 }
-                line.finish(ExecutionOutcome::Cancelled);
+                line.finish(if lock(&self.seen).finishes {
+                    ExecutionOutcome::Completed
+                } else {
+                    ExecutionOutcome::Cancelled
+                });
                 Ok(())
             })
         })

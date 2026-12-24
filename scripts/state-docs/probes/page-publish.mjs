@@ -114,8 +114,8 @@ export const probes = [
     expectedRules: ["OpenOnlyByChoice"],
     mutate: (spec) =>
       spec.replace(
-        "THEN record' = \"private\" /\\ moving' = None",
-        "THEN moving' = None /\\ UNCHANGED record",
+        'record\' = IF move.to = "public" THEN record ELSE "private"',
+        "UNCHANGED record",
       ),
   },
   {
@@ -123,7 +123,7 @@ export const probes = [
     name: "Send an old opening again after a newer closing",
     expectedRules: ["OpenOnlyByChoice"],
     mutate: (spec) =>
-      spec.replace('  /\\ asked[r].to = "public" => moving = asked[r]\n', ""),
+      spec.replace("  /\\ asked[r].to \\in Openings => moving = asked[r]\n", ""),
   },
   {
     document: "gateway-page-access",
@@ -145,10 +145,16 @@ export const probes = [
     document: "gateway-page-access",
     name: "Take in somebody else's page as public because the cloud says so",
     expectedRules: ["OpenOnlyByChoice"],
+    mutate: (spec) => spec.replace('IF shown = mode THEN mode ELSE "private"', "mode"),
+  },
+  {
+    document: "gateway-page-access",
+    name: "Lock files with the link's key while the last choice was private",
+    expectedRules: ["OpenOnlyByChoice"],
     mutate: (spec) =>
       spec.replace(
-        'IF shown = "public" /\\ mode = "public" THEN "public" ELSE "private"',
-        "mode",
+        "run = Idle /\\ Known = mode /\\ Settle",
+        'run = Idle /\\ (Known = mode \\/ mode = "link") /\\ Settle',
       ),
   },
 ]

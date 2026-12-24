@@ -7,6 +7,7 @@ import {
   addWeekHelper,
   openWeekHelper,
 } from "../week-helper.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -17,15 +18,13 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.app()
-    const { conversationId } = await owner.conversation.create({
+    const { conversationId } = await newChat(owner, {
       agent: "codex",
       approvalMode: "full",
     })
-    await owner.conversation.submit(
-      owner.conversation.prepare(conversationId, "Ship on Friday"),
-    )
+    await sendText(owner, conversationId, "Ship on Friday")
     const sums = async () => {
-      const { messages, pending } = await owner.conversation.read(conversationId)
+      const { messages, pending } = await owner.calls.sessions.get({ conversationId })
       return [
         ...messages.map((message) => message.userText),
         ...pending.map((message) => message.text),
@@ -70,7 +69,7 @@ export default story(
         `the switch to show the gateway's answer, ${!from}`,
       )
       assert.deepEqual(
-        (await owner.apps.permissions(WEEK_HELPER)).turnedOff,
+        (await owner.calls.plugins.getPermissions({ appId: WEEK_HELPER })).turnedOff,
         from ? ["chats.change.everywhere"] : [],
       )
       await closeSettings(page, abort)

@@ -12,11 +12,17 @@ it("[COMPUTE-017|test|every-call-carries-its-params] names each method and reads
     accounts: [{ cloud: "modal", connected: true, endsMachinesItself: true }],
     complete: true,
   }
+  const prices = {
+    checkedOn: "2026-12-23",
+    complete: true,
+    prices: [{ cloud: "boat", shape: "small", gpus: 0, microsPerHour: 18_000 }],
+  }
   const answers: Record<string, unknown> = {
     "compute.accounts": accounts,
     "compute.connect": accounts,
     "compute.disconnect": accounts,
     "compute.offers": { offers: [{ shape: "cpu", gpus: 0 }], complete: true },
+    "compute.prices": prices,
     "compute.groups": { groups: [], complete: true },
     "compute.group": group,
     "compute.start": group,
@@ -46,6 +52,7 @@ it("[COMPUTE-017|test|every-call-carries-its-params] names each method and reads
   await api.connect(key)
   await api.disconnect(cloud)
   await api.offers(cloud)
+  expect(await api.prices()).toEqual(prices)
   await api.groups(cloud)
   await api.group(named)
   expect(await api.start(start)).toEqual(group)
@@ -60,6 +67,7 @@ it("[COMPUTE-017|test|every-call-carries-its-params] names each method and reads
     ["compute.connect", key],
     ["compute.disconnect", cloud],
     ["compute.offers", cloud],
+    ["compute.prices", {}],
     ["compute.groups", cloud],
     ["compute.group", named],
     ["compute.start", start],
@@ -78,13 +86,23 @@ it("[COMPUTE-017|test|a-refusal-keeps-its-code-and-reason] tells a refusal from 
       .stop({ cloud: "lambda", group: "g" })
       .catch((error: unknown) => error as NessaComputeError)
   const refused = await failing(
-    new NessaRpcError("compute_uncertain", "it may have happened: cut"),
+    new NessaRpcError("compute_uncertain", "compute_uncertain", { reason: "it was cut" }),
   )
   expect(refused).toMatchObject({
     refusal: ComputeRefusalCode.ComputeUncertain,
+    reason: "it was cut",
     method: "compute.stop",
   })
-  expect((refused as Error).message).toContain("it may have happened: cut")
+  expect((refused as Error).message).toBe(
+    "compute.stop was refused (compute_uncertain): it was cut",
+  )
+  for (const details of [undefined, null, "why", {}, { reason: 1 }, { reason: "" }])
+    expect(
+      await failing(new NessaRpcError("compute_uncertain", "compute_uncertain", details)),
+    ).toMatchObject({
+      reason: undefined,
+      message: "compute.stop was refused (compute_uncertain)",
+    })
   expect(await failing(new Error("closed"))).toMatchObject({ refusal: undefined })
   expect(await failing(new NessaRpcError("new_code", "x"))).toMatchObject({
     refusal: undefined,

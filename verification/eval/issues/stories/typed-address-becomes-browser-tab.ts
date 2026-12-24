@@ -12,6 +12,7 @@ import {
   tabIds,
   waitForFront,
 } from "../window/projects.ts"
+import { everyProject } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -23,7 +24,7 @@ export default story(
   async ({ people, abort }) => {
     const projectId = await asApp(people, (client) => secondProject(client))
     const name = await asApp(people, async (client) => {
-      const listed = await client.channels.list()
+      const listed = await everyProject(client)
       return listed.channels.find((each) => each.channelId === projectId)?.name ?? ""
     })
     const window = await ownerWindow(people, { host: "desktop" })

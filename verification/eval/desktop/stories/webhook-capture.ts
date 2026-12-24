@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 function refusedWith(code: string): (error: unknown) => boolean {
   return (error) =>
@@ -22,7 +23,7 @@ export default story(
     const client = await people.owner.app()
     const chatId = randomUUID()
 
-    const { organizationId, gatewayId } = await owner.auth.session()
+    const { organizationId, gatewayId } = await owner.calls.connection.get()
     const principalId = `eval-webhook-${randomUUID().slice(0, 8)}`
     const request = {
       principal: { id: principalId, kind: "integration" as const },
@@ -38,16 +39,17 @@ export default story(
         { action: "sessions.history", resource: { organizationId, id: gatewayId } },
       ],
     }
-    const issued = await owner.credentials.issue(request)
+    const requestId = randomUUID()
+    const issued = await owner.calls.organization.issueCredential(request, { requestId })
     assert.ok(
       "secret" in issued && typeof issued.secret === "string" && issued.secret.length > 0,
       "a new integration credential answers its secret once",
     )
     const credentialId = issued.credential.id
-    const again = await owner.credentials.issue({
-      ...request,
-      requestId: issued.requestId,
-    })
+    const again = await owner.calls.organization.issueCredential(
+      { ...request },
+      { requestId },
+    )
     assert.equal(
       "secretUnavailable" in again && again.secretUnavailable === true,
       true,
@@ -55,16 +57,14 @@ export default story(
     )
     assert.equal(again.credential.id, credentialId)
 
-    await client.conversation.create({ conversationId: chatId, agent: "codex" })
+    await newChat(client, { conversationId: chatId, agent: "codex" })
     await agents.codex.queueTurn({
       steps: [{ do: "text", chunks: ["webhook setup reply"] }, { do: "end" }],
     })
-    await client.conversation.submit(
-      client.conversation.prepare(chatId, "webhook setup turn"),
-    )
+    await sendText(client, chatId, "webhook setup turn")
     await waitFor(
       async () => {
-        const view = await client.conversation.read(chatId)
+        const view = await client.calls.sessions.get({ conversationId: chatId })
         return view.messages.some(
           (msg) => msg.userText === "webhook setup turn" && msg.status === "completed",
         )
@@ -75,12 +75,18 @@ export default story(
     )
 
     await assert.rejects(
-      () => client.conversation.share(chatId, credentialId, ["read"]),
+      () =>
+        client.calls.sharing.setGrant({
+          conversationId: chatId,
+          credentialId,
+          capabilities: ["read"],
+        }),
       refusedWith("share_target_not_paired"),
       "a credential with no webhook receiver is not a share target",
     )
     await assert.rejects(
-      () => client.conversation.webhookCursor(chatId, credentialId),
+      () =>
+        client.calls.sessions.getWebhookCursor({ conversationId: chatId, credentialId }),
       refusedWith("conversations_not_configured"),
       "a gateway with no webhook receiver refuses webhookCursor",
     )

@@ -108,17 +108,20 @@ export default story(
         abort,
         "focus to return to Threads choice trigger after Escape",
       )
-      assert.equal((await client.replyStyle.read()).nessa.thread, undefined)
+      assert.equal((await client.calls.projects.getReplyStyle()).nessa.thread, undefined)
 
       await pickCustom()
       await writer.waitFor({ state: "visible", timeout: STEP_MS })
       await field.fill(`  ${marker}  `)
-      assert.notEqual((await client.replyStyle.read()).nessa.thread?.mode, "custom")
+      assert.notEqual(
+        (await client.calls.projects.getReplyStyle()).nessa.thread?.mode,
+        "custom",
+      )
 
       await writer.locator('[data-reply-style-save="thread"]').click({ timeout: STEP_MS })
       await writer.waitFor({ state: "detached", timeout: STEP_MS })
       await waitFor(
-        () => client.replyStyle.read(),
+        () => client.calls.projects.getReplyStyle(),
         (read) =>
           read.effective.thread.mode === "custom" &&
           read.effective.thread.text === marker,
@@ -166,7 +169,7 @@ export default story(
       }
 
       const beforeIds = new Set(
-        (await client.conversation.list({})).conversations.map(
+        (await client.calls.sessions.list()).conversations.map(
           (each) => each.conversationId,
         ),
       )
@@ -186,7 +189,7 @@ export default story(
 
       const newChatId = await waitFor(
         async () => {
-          const { conversations } = await client.conversation.list({})
+          const { conversations } = await client.calls.sessions.list()
           return conversations.find((each) => !beforeIds.has(each.conversationId))
             ?.conversationId
         },
@@ -230,7 +233,10 @@ export default story(
       assert.equal(existingReply.includes(marker), false)
       assert.ok(existingReply.includes("How to write to the person:"))
 
-      const cleared = await client.replyStyle.set("thread", undefined)
+      const cleared = await client.calls.projects.setReplyStyle({
+        role: "thread",
+        mode: "default",
+      })
       assert.equal(cleared.nessa.thread, undefined)
       assert.equal(cleared.effective.thread.mode, "plain")
       assert.deepEqual(window.errors(), [])

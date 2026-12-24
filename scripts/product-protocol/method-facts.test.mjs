@@ -48,8 +48,8 @@ const real = {
 }
 const facts = methodFacts(real)
 
-const METHODS_WITHOUT_LISTED_ERRORS = 336
-const CHANGES_WITHOUT_REQUEST_ID = 169
+const METHODS_WITHOUT_LISTED_ERRORS = 202
+const CHANGES_WITHOUT_REQUEST_ID = 170
 
 const small = (fact, { hint, name = "things.rename", requestId = {} } = {}) =>
   methodFacts({
@@ -191,7 +191,7 @@ test("[CONTRACT-015|test|missing-means-careful] the client's table leaves out on
   const careful = { changes: true, repeat: "once", requestId: false }
   for (const [method, { anyErrorDetails: _, ...rule }] of Object.entries(facts))
     assert.deepEqual(productMethodRules[method] ?? careful, rule, method)
-  assert.equal(Object.hasOwn(productMethodRules, "boat.disconnect"), false)
+  assert.equal(Object.hasOwn(productMethodRules, "tab.open"), false)
   assert.doesNotMatch(
     typescriptMethodRules({ "a.b": careful }, timeLimits.common),
     /"a\.b"/,
@@ -284,7 +284,7 @@ test("[CONTRACT-018|test|codes-in-a-group] a method lists the codes of a group a
   assert.throws(() => change(["group_cycle"]), /No method lists the error group/)
 })
 
-test("[CONTRACT-025|test|beside-listed-errors-only] what goes beside any reason is a flat shape of a method with a list", () => {
+test("[CONTRACT-026|test|beside-listed-errors-only] what goes beside any reason is a flat shape of a method with a list", () => {
   const change = (anyErrorDetails, errors) =>
     methodFacts({
       ...real,
@@ -323,12 +323,14 @@ test("[CONTRACT-018|test|both-sides-have-the-codes] Rust and TypeScript name exa
     const entry = map.match(new RegExp(`^  "${method}": \\{([^}]*)\\}`, "m"))[1]
     assert.deepEqual(codesIn(entry.split("errors:")[1]), facts[method].errors, method)
   }
-  assert.doesNotMatch(map.match(/^ {2}"boat\.save": \{([^}]*)\}/m)[1], /errors/)
+  assert.doesNotMatch(map.match(/^ {2}"copies\.list": \{([^}]*)\}/m)[1], /errors/)
 })
 
 test("[CONTRACT-018|test|no-codes-of-its-own] an empty list is a type without values", () => {
   const rust = rustMethodTypes({
-    methods: { "a.b": { params: null, result: null, lane: "requests", grant: null } },
+    methods: {
+      "a.b": { params: null, result: "AResult", lane: "requests", grant: null },
+    },
     facts: { "a.b": { changes: false, errors: [] } },
     enums: { "a.b": [] },
     errorDetails: {},
@@ -362,7 +364,9 @@ test("[CONTRACT-018|test|every-code-is-given] a listed enum has no code that non
 test("[CONTRACT-018|test|two-codes-one-name] codes that read the same in Rust are refused", () => {
   const types = (errors) =>
     rustMethodTypes({
-      methods: { "a.b": { params: null, result: null, lane: "requests", grant: null } },
+      methods: {
+        "a.b": { params: null, result: "AResult", lane: "requests", grant: null },
+      },
       facts: { "a.b": { changes: false, errors } },
       enums: { "a.b": [] },
       errorDetails: {},
@@ -452,7 +456,7 @@ const typesOf = (
     methods: Object.fromEntries(
       ["a.x", "b.x"].map((name) => [
         name,
-        { params: null, result: null, lane: "requests", grant: null },
+        { params: null, result: "AResult", lane: "requests", grant: null },
       ]),
     ),
     facts: {

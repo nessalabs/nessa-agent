@@ -11,6 +11,7 @@ import {
 } from "../../src/index.ts"
 import { settleTurn } from "../group-turns.ts"
 import { createClaudeTeamChat, withSandboxEgress } from "../sandbox-egress.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 const TURN_UIDS = [20_000, 20_999] as const
 
@@ -116,15 +117,13 @@ export default story(
           { do: "end" },
         ],
       })
-      await owner.conversation.submit(
-        owner.conversation.prepare(conversationId, plantPrompt),
-      )
+      await sendText(owner, conversationId, plantPrompt)
       assert.equal(
         await settleTurn(owner, conversationId, plantPrompt, abort),
         "completed",
       )
 
-      const plantView = await owner.conversation.read(conversationId)
+      const plantView = await owner.calls.sessions.get({ conversationId })
       const plantTurn = plantView.messages.find((each) => each.userText === plantPrompt)
       assert.ok(plantTurn)
       const plantedText = plantTurn.parts
@@ -144,15 +143,13 @@ export default story(
           { do: "end" },
         ],
       })
-      await owner.conversation.submit(
-        owner.conversation.prepare(conversationId, tripPrompt),
-      )
+      await sendText(owner, conversationId, tripPrompt)
       assert.equal(
         await settleTurn(owner, conversationId, tripPrompt, abort),
         "completed",
       )
 
-      const tripView = await owner.conversation.read(conversationId)
+      const tripView = await owner.calls.sessions.get({ conversationId })
       const tripTurn = tripView.messages.find((each) => each.userText === tripPrompt)
       assert.ok(tripTurn)
       const trippedText = tripTurn.parts

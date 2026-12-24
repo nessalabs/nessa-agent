@@ -15,7 +15,7 @@ use nessa_auth::application::{
     ports::{AccessError, AccessReader, Clock, PortFuture},
 };
 use nessa_auth::domain::{CredentialId, IssuanceCause, PrincipalId};
-use nessa_protocol::protocol::{
+use nessa_contract_desk::shapes::{
     WebhookNativeMutations, WebhookPendingOutcome, WebhookRefusal, WebhookStatus,
 };
 use nessa_webhooks::application::{

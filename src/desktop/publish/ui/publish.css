@@ -41,6 +41,10 @@
   margin-bottom: 14px;
 }
 
+.publish-page .publish-lead + .publish-rows {
+  margin-top: 14px;
+}
+
 .publish-dialog .publish-note,
 .publish-page .publish-note {
   margin-top: 12px;
@@ -151,6 +155,18 @@ p.publish-problem {
   margin-top: 8px;
 }
 
+.publish-link-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--desktop-muted);
+}
+
+.publish-link-note > span {
+  flex: 1;
+}
+
 .publish-gap {
   height: 8px;
 }
@@ -221,7 +237,8 @@ p.publish-problem {
 }
 
 .publish-row > .publish-text:last-child,
-.publish-foot > .publish-text:last-child {
+.publish-foot > .publish-text:last-child,
+.publish-link-note > .publish-text:last-child {
   margin-inline-end: -6px;
 }
 

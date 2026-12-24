@@ -75,6 +75,7 @@ export function summaryOf(gatewayId: string, summary: WireSummary): PageSummary 
     name: summary.title,
     kind: summary.kind,
     url: summary.url,
+    ...(summary.link === undefined ? {} : { link: summary.link }),
     state: summary.state,
     access: summary.access,
     ...(release === undefined ? {} : { releaseId: release }),

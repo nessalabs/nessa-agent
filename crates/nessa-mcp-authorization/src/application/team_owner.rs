@@ -123,18 +123,6 @@ pub enum TeamAuthorizeRefusal {
     Removed,
 }
 
-impl TeamAuthorizeRefusal {
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::DiscoveryFailed => "connector_discovery_failed",
-            Self::RegistrationUnsupported => "connector_registration_unsupported",
-            Self::StoreUnavailable => "connector_store_unavailable",
-            Self::Capacity => "connector_capacity",
-            Self::Removed => "connector_not_found",
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TeamConnectorStatus {
     Ready { generation: u64 },

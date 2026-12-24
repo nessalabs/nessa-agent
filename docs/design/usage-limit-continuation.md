@@ -210,7 +210,7 @@ allows or refuses the change before any write. The facts are the caller's
 current principal, organization, role, whether the membership is active, and
 each grant record. Cedar forbids a member, an inactive membership, and a
 caller from another organization. The permit is an active admin whose grants
-contain `credential.manage` on this gateway. The socket's grant check is not
+contain `machines.manage` on this gateway. The socket's grant check is not
 this decision.
 
 Every allow and every deny is one audit row before the command result: the

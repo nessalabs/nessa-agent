@@ -15,8 +15,8 @@ sources:
   - design/features/gateway/artifact-store.md
   - crates/nessa-conversation/src/application/service/publishing/artifact_library.rs
   - crates/nessa-conversation/src/application/service/publishing/artifact_opened.rs
-  - crates/nessa-gateway/src/product/artifact_library.rs
-  - crates/nessa-gateway/src/product/artifact_opened.rs
+  - crates/nessa-gateway-work/src/artifacts/library.rs
+  - crates/nessa-gateway-work/src/artifacts/changes.rs
   - crates/nessa-gateway/src/product/read_access.rs
   - crates/nessa-artifacts/src/infrastructure/sql
 sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"

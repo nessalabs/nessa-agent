@@ -64,8 +64,7 @@ flowchart LR
 - **The start of a name** is listed too. A guard such as `starts_with("session.")`
   would let everything through after the rename, without an error.
 - **The other protocol stays.** `protocol/manifest.json` and what is generated from it
-  belong to the transport. The script doesn't touch those files, and asks about a name
-  that both protocols have.
+  belong to the transport. The script doesn't touch those files.
 - **When the contract has only new names**, the script lists what is left of every old
   name that the contract no longer uses, by the same rules, and asks TypeScript again.
   It doesn't start rust-analyzer: an old name in Rust code no longer compiles. It fails
@@ -100,8 +99,8 @@ first and then merge. Both sides then have the new names.
   same fields as an API type keeps its field names, because to a compiler it is
   another type. In TypeScript they are listed. In Rust they are not: a struct that
   writes the same JSON by itself is found by the tests that send it.
-- **The example outside the workspace**, `crates/nessa-sdk/examples/outside`, which
-  rust-analyzer doesn't load. CI builds it.
+- **The examples outside the workspace**, `crates/nessa-sdk/examples/outside` and
+  `outside-server`, which rust-analyzer doesn't load. CI builds them.
 - **Values.** `"channel"` as the kind of a share becomes `"project"`, and
   TypeScript can't tell it from another `"channel"`. Those are listed. A code that is
   the key of a typed table is listed when it has an underscore.

@@ -107,7 +107,9 @@ export default story(
           )
 
           const fresh = await nextSignIn.refresh()
-          const renewed = await resumedClient.auth.refresh(fresh.token)
+          const renewed = await resumedClient.calls.connection.refresh({
+            identityToken: fresh.token,
+          })
           assert.equal(renewed.expiresAt, fresh.expiresAt)
 
           const goneInstance = `eval-failover-gone-${seed}`

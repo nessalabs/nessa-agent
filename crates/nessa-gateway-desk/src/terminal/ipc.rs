@@ -32,6 +32,7 @@ pub enum HelperMessage {
     OpenFailed {
         id: String,
         reason: String,
+        may_have_run: bool,
     },
     Attach {
         id: String,

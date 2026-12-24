@@ -17,8 +17,7 @@ use crate::timer::clock;
 #[cfg(test)]
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_local_storage::read_workers::{ReadWorkerError, ReadWorkers};
-use nessa_session_records::RecordStreamIdentity;
-use nessa_session_store::{NessaRecordSource, RecordStorage};
+use nessa_session_records::{OpenRecordStream, RecordStreamIdentity, RecordStreams};
 use nessa_session_view::{
     domain::ConversationId,
     read_scope::{ReadRefusal, ReceiverReadScope},
@@ -61,7 +60,7 @@ fn accept_read_work_budget(work_budget: Duration) -> Result<Duration, InvalidRea
 
 /// One physical SDK source per read; no Agent or writer lease is opened.
 pub struct NessaRecordReadSource {
-    storage: Arc<RecordStorage>,
+    storage: Arc<dyn RecordStreams>,
     origin: Id,
     runtime: Handle,
     workers: Arc<ReadWorkers>,
@@ -110,7 +109,7 @@ impl TestReadGate {
 }
 
 impl NessaRecordReadSource {
-    pub fn new(storage: Arc<RecordStorage>, origin: Id, runtime: Handle) -> Self {
+    pub fn new(storage: Arc<dyn RecordStreams>, origin: Id, runtime: Handle) -> Self {
         Self {
             storage,
             origin,
@@ -139,7 +138,7 @@ impl NessaRecordReadSource {
 
     #[cfg(any(test, feature = "test-support"))]
     pub fn held_for_host_shutdown(
-        storage: Arc<RecordStorage>,
+        storage: Arc<dyn RecordStreams>,
         origin: Id,
         runtime: Handle,
         panic_after_release: bool,
@@ -175,7 +174,7 @@ impl ReadSelection {
     }
     pub(super) fn check_opened(
         &self,
-        source: &NessaRecordSource,
+        source: &dyn OpenRecordStream,
         observed: &Scope,
     ) -> Result<(), ReadRefusal> {
         match self {
@@ -258,7 +257,7 @@ impl NessaRecordReadSource {
                     gate.wait();
                 }
                 let identity = runtime
-                    .block_on(storage.record_identity(&session, origin))
+                    .block_on(storage.identity(&session, origin))
                     .map_err(operation::storage_error)?
                     .ok_or(RecordReadError::IdentityChanged)?;
                 let observed = admitted
@@ -313,7 +312,7 @@ impl NessaRecordReadSource {
                         () = clock::sleep(self.work_budget) => {
                             // The worker stops at its next step boundary.
                             stop.store(true, Ordering::SeqCst);
-                            wake_storage.wake_discovery_waiters();
+                            wake_storage.wake_waiters();
                             let finished = work.await;
                             // The budget won, and the read's own answer is that the
                             // source is still preparing. A worker failure is not this limit.
@@ -334,13 +333,13 @@ impl NessaRecordReadSource {
 /// wakes a read blocked on a checked-out discovery entry.
 struct StopWhenDropped {
     stop: Arc<AtomicBool>,
-    storage: Arc<RecordStorage>,
+    storage: Arc<dyn RecordStreams>,
 }
 
 impl Drop for StopWhenDropped {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        self.storage.wake_discovery_waiters();
+        self.storage.wake_waiters();
     }
 }
 

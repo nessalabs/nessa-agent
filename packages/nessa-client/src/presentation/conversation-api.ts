@@ -524,11 +524,6 @@ export type ConversationApi = {
     options?: ConversationDeleteOptions,
   ) => Promise<ConversationMutationResult>
   /**
-   * Grant one paired device or peer gateway a capability set on one of the
-   * caller's conversations, or change the capabilities and constraints it
-   * holds there (`conversation.share`, `credential.manage`). `credentialId`
-   * is one `client.credentials.list()` names. The only sets are `read`,
-   * `read` and `comment`, and those plus `drive`. A set that includes
    * `drive` needs `policy`; the others take none, and the gateway refuses
    * either mistake `invalid_request`, as it does a set that is not one of
    * those three and a policy past the schema's bounds (published in

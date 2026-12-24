@@ -2,12 +2,14 @@
 id: gateway-webhook-hand-over
 title: Taking webhooks from Nessa Cloud
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: A gateway takes what waits in its inbox at Nessa Cloud, starts a turn
   or sets the webhook aside, saves how far it is, and only then confirms.
 sources:
   - crates/nessa-gateway/src/nessa_cloud/webhooks/application/service.rs
+  - crates/nessa-gateway/src/nessa_cloud/webhooks/application/round.rs
+  - crates/nessa-gateway/src/nessa_cloud/webhooks/domain/state.rs
   - crates/nessa-gateway/src/nessa_cloud/webhooks/domain/place.rs
 diagramLinks: {}
 model:
@@ -32,9 +34,6 @@ modelCheck:
 Nessa Cloud keeps webhooks for a computer that may be off, each one locked for it,
 as the [inbox contract](https://github.com/nessalabs/nessa-pages/blob/build/nessa-cloud/contract/inbox/inbox.md)
 says. This page follows how the gateway takes them.
-
-It is the plan for the new inbox. Today's gateway still takes webhooks from
-nessa-hooks over its own connection.
 
 ## One round
 

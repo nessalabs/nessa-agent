@@ -6,7 +6,7 @@ use super::{
         StartError, StartFault,
     },
     turn::NewTurn,
-    Close, CloseReport, Reviews, Turn,
+    Close, CloseReport, Queue, Reviews, Turn,
 };
 use crate::agent_execution::{
     agents::{
@@ -58,9 +58,26 @@ pub struct Agent {
 
 struct Inner {
     engine: Engine,
+    actor: Arc<Actor>,
+    start: Mutex<Option<Result<AttachmentWait, AgentError>>>,
+}
+
+/// Who acts through the handles of an agent.
+pub(super) struct Actor {
     principal: String,
     surface: String,
-    start: Mutex<Option<Result<AttachmentWait, AgentError>>>,
+}
+
+impl Actor {
+    /// A new act, under a request id of its own.
+    pub(super) fn acts(&self) -> ActionContext {
+        ActionContext::new(
+            self.principal.as_str(),
+            self.surface.as_str(),
+            Uuid::new_v4().to_string(),
+        )
+        .expect("the names were checked when the agent was opened")
+    }
 }
 
 impl fmt::Debug for Agent {
@@ -105,8 +122,7 @@ impl Agent {
         Ok(Self {
             inner: Arc::new(Inner {
                 engine,
-                principal,
-                surface,
+                actor: Arc::new(Actor { principal, surface }),
                 start: Mutex::new(None),
             }),
         })
@@ -174,8 +190,8 @@ impl Agent {
         let id = ExecutionId::new(id).map_err(|error| invalid(&error))?;
         let text = PromptText::new(text).map_err(|error| invalid(&error))?;
         let actor = ActionContext::new(
-            self.inner.principal.as_str(),
-            self.inner.surface.as_str(),
+            self.inner.actor.principal.as_str(),
+            self.inner.actor.surface.as_str(),
             id.as_str(),
         )
         .map_err(|error| invalid(&error))?;
@@ -205,7 +221,7 @@ impl Agent {
         match engine.enqueue(request, Submitter::owner(actor)).await {
             Ok(admission) => {
                 let (result, evidence) = admission.into_parts();
-                let turn = Turn::new(id, manager.id().clone(), feed, result);
+                let turn = Turn::new(id, engine, self.inner.actor.clone(), feed, result);
                 match evidence {
                     AdmissionEvidence::Acknowledged => Ok(turn),
                     AdmissionEvidence::Failed(failure) => Err(SendError::Unrecorded {
@@ -230,6 +246,11 @@ impl Agent {
                 Err(errors::send_failure(&error, refused))
             }
         }
+    }
+
+    /// The messages that wait for their turn.
+    pub fn queue(&self) -> Queue {
+        Queue::new(self.clone())
     }
 
     /// What the agent waits on a person for.
@@ -284,11 +305,6 @@ impl Agent {
 
     /// Who acts, under a request id of its own.
     pub(super) fn acts(&self) -> ActionContext {
-        ActionContext::new(
-            self.inner.principal.as_str(),
-            self.inner.surface.as_str(),
-            Uuid::new_v4().to_string(),
-        )
-        .expect("the names were checked when the agent was opened")
+        self.inner.actor.acts()
     }
 }

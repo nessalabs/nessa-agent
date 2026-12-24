@@ -130,17 +130,6 @@ pub enum ConnectorRefusal {
     IdTaken,
 }
 
-impl ConnectorRefusal {
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::NotFound => "connector_not_found",
-            Self::InUse => "connector_in_use",
-            Self::Capacity => "connector_capacity",
-            Self::IdTaken => "invalid_request",
-        }
-    }
-}
-
 impl ConnectorSet {
     pub fn empty() -> Self {
         Self {

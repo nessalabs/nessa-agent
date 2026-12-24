@@ -1,10 +1,15 @@
 import { NessaSessionUnavailableError } from "../application/managed-session.js"
 import { failedRun } from "../application/failed-run.js"
+import {
+  cloudLimitOf,
+  publishingPausedForEveryone,
+} from "../application/page-refusal-details.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import type { RpcRequester } from "../ports/session-port.js"
 import {
   PageErrorCode,
   ProductMethod,
+  type CloudLimitDetails,
   type PageArtifactResult,
   type PageChangeResult,
   type PageCheckOutParams,
@@ -27,6 +32,7 @@ import {
   type PageReleasesResult,
   type PageRemovePersonParams,
   type PageRemovePersonResult,
+  type PageReplaceLinkParams,
   type PageRestoreParams,
   type PageRestoreSaveParams,
   type PageRestoreSaveResult,
@@ -59,6 +65,7 @@ export type PagesApi = {
   publish(params: PagePublishParams): Promise<PageChangeResult>
   restore(params: PageRestoreParams): Promise<PageChangeResult>
   setAccess(params: PageSetAccessParams): Promise<PageChangeResult>
+  replaceLink(params: PageReplaceLinkParams): Promise<PageChangeResult>
   setOptions(params: PageSetOptionsParams): Promise<PageChangeResult>
   setLive(params: PageSetLiveParams): Promise<PageChangeResult>
   setServerUnlock(params: PageSetServerUnlockParams): Promise<PageChangeResult>
@@ -82,6 +89,8 @@ export class NessaPagesError extends Error {
   readonly failure: PagesFailure
 
   readonly runId: string | undefined
+  readonly limit: CloudLimitDetails | undefined
+  readonly pausedForEveryone: boolean | undefined
 
   constructor(cause: unknown) {
     const code = cause instanceof NessaRpcError ? cause.code : undefined
@@ -92,6 +101,8 @@ export class NessaPagesError extends Error {
     this.refusal = refusal
     this.runId = failedRun(cause)
     this.failure = refusal ? "refused" : failureOf(cause)
+    this.limit = cloudLimitOf(cause)
+    this.pausedForEveryone = publishingPausedForEveryone(cause)
   }
 }
 
@@ -141,6 +152,7 @@ export function createPagesApi(port: RpcRequester): PagesApi {
     publish: (params) => call(ProductMethod.PagePublish, params),
     restore: (params) => call(ProductMethod.PageRestore, params),
     setAccess: (params) => call(ProductMethod.PageSetAccess, params),
+    replaceLink: (params) => call(ProductMethod.PageReplaceLink, params),
     setOptions: (params) => call(ProductMethod.PageSetOptions, params),
     setLive: (params) => call(ProductMethod.PageSetLive, params),
     setServerUnlock: (params) => call(ProductMethod.PageSetServerUnlock, params),

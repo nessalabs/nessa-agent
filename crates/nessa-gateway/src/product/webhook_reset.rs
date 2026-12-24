@@ -1,13 +1,12 @@
 //! Owner-only checkpoint selection; the native owner holds immutable replay proof.
 use super::{
     conversation::conversation_id,
-    read_access,
     socket::{admit_grant, admit_now, failure, success},
     state::ProductRouteState,
 };
 use crate::conversation::application::{
-    load_conversation, AccessAction, OwnerAccess, PrincipalRecordScope, RecordReadLease,
-    RecordReadValue,
+    load_conversation, paired_owner_may, AccessAction, OwnerAccess, PrincipalRecordScope,
+    RecordReadLease, RecordReadValue,
 };
 use crate::conversation::domain::Conversation;
 use nessa_auth::{
@@ -116,9 +115,9 @@ async fn run(
     // Policy consumes the same canonical Auth owner whose physical fence we
     // retain. The outer route reader is not a substitute for that binding.
     for &action in if canonical {
-        &["credential.manage", "sessions.history"][..]
+        &["sessions.manage", "sessions.history"][..]
     } else {
-        &["credential.manage"][..]
+        &["sessions.manage"][..]
     } {
         let decision = nessa_auth::application::authorization::AuthorizeAction {
             access: runtime.credentials(),
@@ -139,7 +138,7 @@ async fn run(
 
     let conversation = conversation_id(&params.conversation_id).map_err(|_| "invalid_request")?;
     let credential = CredentialId::new(params.credential_id).map_err(|_| "invalid_request")?;
-    let (receivers, conversations, _) = state
+    let (receivers, conversations, grants) = state
         .reads
         .passive_read
         .as_ref()
@@ -154,7 +153,23 @@ async fn run(
             .await
             .map_err(|_| "forbidden")?
     {
-        read_access::paired_share(state, &session, &binding, &frame).await?;
+        let action = if request.is_some() {
+            AccessAction::Share
+        } else {
+            AccessAction::Shares
+        };
+        let may = paired_owner_may(
+            conversations.as_ref(),
+            grants.as_ref(),
+            policy,
+            &binding,
+            session.context().principal_id(),
+            action,
+            &conversation,
+        );
+        if !may.await {
+            return Err("forbidden");
+        }
     }
     let record = load_conversation(conversations.as_ref(), &conversation)
         .await

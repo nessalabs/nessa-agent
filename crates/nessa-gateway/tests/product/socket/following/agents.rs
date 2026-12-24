@@ -1,10 +1,11 @@
 use super::*;
 use async_trait::async_trait;
+use nessa_gateway_machines::agent_programs::AgentsListing;
 use nessa_gateway_machines::agents::{
     application::{NativeHooksAgent, NativeHooksChange},
     infrastructure::NativeHooksPreferences,
 };
-use crate::product::{agents_listing::AgentsListing, following::Agents};
+use crate::product::following::Agents;
 use nessa_catalog::application::CatalogSnapshot;
 use nessa_gateway_follows::{Followed, Limits, Place};
 use std::sync::atomic::AtomicUsize;
@@ -28,7 +29,8 @@ impl AgentsFixture {
         let hooks =
             NativeHooksPreferences::open(directory.path().join("hooks"), Arc::new(TestClock))
                 .unwrap();
-        inner.state = inner.state.clone().with_native_hooks(hooks.clone());
+        let state = inner.state.clone().with_native_hooks(hooks.clone());
+        inner.state = answering_agents(state, Arc::new(APerson));
         let fixture = Self {
             inner,
             hooks,
@@ -221,7 +223,7 @@ async fn spec_follow_022_agents_that_can_not_be_listed_now_are_asked_for_again()
 #[tokio::test]
 async fn spec_follow_022_a_gateway_without_agents_says_so_for_good() {
     let mut fixture = AgentsFixture::new().await;
-    fixture.inner.state.agents.catalog = None;
+    fixture.inner.state.agents.listing = None;
     let mut client = fixture.inner.connect();
     assert_eq!(client.follow_agents("agents").await["ok"], true);
     assert_eq!(refusal(&client.told("agents").await), "unknown_method");
@@ -256,14 +258,12 @@ fn spec_follow_020_an_id_and_a_place_have_one_size_everywhere() {
 async fn spec_follow_022_changed_agents_leave_the_chat_list_alone() {
     let fixture = AgentsFixture::new().await;
     let mut client = fixture.followed().await;
-    let list = client.ask("conversation.subscribeList", json!({})).await;
-    let list = list["payload"]["subscriptionId"].as_str().unwrap();
-    client.until(list, |_| true).await;
+    let list = client.follow_list(json!({})).await;
     for on in [true, false] {
         fixture.switch(on).await;
         client.told("agents").await;
     }
-    client.quiet(list).await;
+    client.list_rests(&list).await;
     client.close().await;
 }
 

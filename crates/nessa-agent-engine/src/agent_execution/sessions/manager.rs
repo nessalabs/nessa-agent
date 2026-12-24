@@ -1599,7 +1599,7 @@ impl SessionManager {
                 applied: Applied::Unknown,
                 owed: observed.owed || saved.is_none_or(|saved| saved.owed),
                 ran: observed.ran || saved.is_some_and(|saved| saved.ran),
-                stopped_itself: observed.stopped_itself,
+                ending: observed.ending,
             },
         })
     }
@@ -1872,12 +1872,6 @@ impl SessionManager {
         let released = release(file.clone()).await;
         drop(evidence);
         Some(released)
-    }
-    /// Whether the conversation, as observed, accepted turn `turn`: the
-    /// turns a [`LeaseWrite`] may name. `false` before it is loaded. Once
-    /// accepted, a turn stays accepted.
-    pub async fn accepts_turn(&self, turn: &ExecutionId) -> bool {
-        self.evidence.lock().await.invocation(turn).is_some()
     }
     /// Where a question about an artifact is answered from. Bound once,
     /// before the conversation takes turns; a second binding changes nothing.

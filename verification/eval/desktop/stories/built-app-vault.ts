@@ -63,7 +63,8 @@ export default story(
   },
 )
 
-const state = async (client: PersonClient) => (await client.vault.status()).state
+const state = async (client: PersonClient) =>
+  (await client.calls.account.getVaultStatus()).state
 
 const becomes = (
   client: PersonClient,

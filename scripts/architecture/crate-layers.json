@@ -152,6 +152,10 @@
     "nessa-types": {
       "layer": "domain"
     },
+    "nessa-workspace-windows": {
+      "layer": "domain",
+      "only": ["nessa-conversation-core", "nessa-types"]
+    },
     "nessa-vault-core": {
       "layer": "domain"
     },
@@ -340,6 +344,10 @@
       "beside": ["nessa-auth"],
       "whole": true
     },
+    "nessa-issues-wire": {
+      "layer": "use cases",
+      "only": ["nessa-contract-work", "nessa-issues", "nessa-product-values"]
+    },
     "nessa-mcp-authorization": {
       "layer": "use cases",
       "whole": true
@@ -450,6 +458,24 @@
         "nessa-types"
       ]
     },
+    "nessa-browser-sessions": {
+      "layer": "use cases",
+      "only": ["nessa-auth", "nessa-types"]
+    },
+    "nessa-browser-session-store": {
+      "layer": "adapters",
+      "only": [
+        "nessa-auth",
+        "nessa-browser-sessions",
+        "nessa-local-storage",
+        "nessa-sql",
+        "nessa-telemetry"
+      ]
+    },
+    "nessa-cloud-box-core": {
+      "layer": "domain",
+      "only": []
+    },
     "nessa-machine-keys": {
       "layer": "adapters",
       "only": ["nessa-sql", "nessa-telemetry"]
@@ -470,6 +496,7 @@
       "layer": "adapters",
       "only": [
         "nessa-auth",
+        "nessa-browser-sessions",
         "nessa-contract-cloud",
         "nessa-contract-desk",
         "nessa-contract-machines",
@@ -649,11 +676,6 @@
       "piece": "P"
     },
     {
-      "from": "nessa-conversation-stores",
-      "to": "nessa-session-store",
-      "piece": "V"
-    },
-    {
       "from": "nessa-gateway",
       "to": "nessa-account-key",
       "piece": "cloud"
@@ -676,11 +698,6 @@
     {
       "from": "nessa-gateway",
       "to": "nessa-attachments",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-aws-setup",
       "piece": "P"
     },
     {
@@ -725,11 +742,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-compute",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-conversation",
       "piece": "F"
     },
@@ -765,11 +777,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-gateway-desk",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-gateway-endpoint",
       "piece": "F"
     },
@@ -787,11 +794,6 @@
       "from": "nessa-gateway",
       "to": "nessa-host-core",
       "piece": "F"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-hpke",
-      "piece": "cloud"
     },
     {
       "from": "nessa-gateway",
@@ -894,6 +896,11 @@
       "to": "nessa-keychain",
       "piece": "P",
       "movedFrom": "nessa-gateway"
+    },
+    {
+      "from": "nessa-gateway",
+      "to": "nessa-issues-wire",
+      "piece": "P"
     }
   ]
 }

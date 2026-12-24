@@ -89,6 +89,24 @@ mod refusals {
         );
         let target = |request: &str| json!({"conversationId":CHAT,"requestId":request});
         assert!(ask("conversation.delete", target("delete")).await.ok);
+        let artifact = "0".repeat(32);
+        for (method, more) in [
+            ("artifact.comment", json!({"version": 1, "text": "late"})),
+            ("artifact.reply", json!({"commentId": artifact, "text": "late"})),
+            ("artifact.resolve", json!({"commentId": artifact, "resolved": true})),
+        ] {
+            let mut params = target(method);
+            params["artifactId"] = json!(artifact);
+            params
+                .as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            assert_eq!(
+                refusal(ask(method, params).await),
+                ("conversation_not_found".into(), Applied::No),
+                "{method}"
+            );
+        }
         for (method, params) in [
             ("conversation.send", message("late")),
             ("conversation.archive", target("archive")),

@@ -1,7 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { NessaConnectionClosedError } from "@nessa/client/internal"
+import {
+  CallFailed,
+  NessaConnectionClosedError,
+  type NessaClient,
+} from "@nessa/client/internal"
 import { createSessionHandle } from "../client/handle"
-import { SessionHealthError, type EstablishedDevSession } from "../client/dev-session"
+import {
+  connectDevSession,
+  SessionHealthError,
+  type EstablishedDevSession,
+} from "../client/dev-session"
 import { superviseSession } from "./supervisor"
 
 type Client = EstablishedDevSession["client"]
@@ -193,6 +201,24 @@ describe("application session supervision", () => {
     expect(owner.ready).toHaveBeenCalledOnce()
     owner.dispose()
   })
+})
+
+it("says why the opening check failed for good, not which call failed", async () => {
+  const invalid = new NessaConnectionClosedError(4005, "")
+  const close = vi.fn()
+  const getGatewayHealth = () =>
+    Promise.reject(new CallFailed("server.health", "lost", "no", { cause: invalid }))
+  const connect = vi.fn(async () => ({
+    calls: { connection: { getGatewayHealth } },
+    close,
+  }))
+  const owner = setup(() =>
+    connectDevSession({ connect: connect as unknown as typeof NessaClient.connect }),
+  )
+  await vi.waitFor(() => expect(owner.failed).toHaveBeenCalledWith(invalid.message))
+  expect(connect).toHaveBeenCalledOnce()
+  expect(close).toHaveBeenCalledOnce()
+  owner.dispose()
 })
 
 it("reports terminal failures to the owning browser lifecycle after detaching the client", async () => {

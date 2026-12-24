@@ -259,7 +259,11 @@ pub struct AgentsRuntimeStatusResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentsRecheckRuntimesParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub agent: Option<String>,
     pub request_id: String,
 }
@@ -329,6 +333,8 @@ pub enum AgentRuntimeCommandErrorCode {
     NotACatalogAgent,
     #[serde(rename = "launch_changed")]
     LaunchChanged,
+    #[serde(rename = "gateway_cannot_restart")]
+    GatewayCannotRestart,
 }
 impl AgentRuntimeCommandErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -343,6 +349,7 @@ impl AgentRuntimeCommandErrorCode {
             Self::TemporarilyUnavailable => "temporarily_unavailable",
             Self::NotACatalogAgent => "not_a_catalog_agent",
             Self::LaunchChanged => "launch_changed",
+            Self::GatewayCannotRestart => "gateway_cannot_restart",
         }
     }
 }
@@ -351,12 +358,12 @@ impl nessa_product_values::ErrorCode for AgentRuntimeCommandErrorCode {
         self.as_str()
     }
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentExecutableInvalidDetails {
     pub reason: AgentRuntimeInvalidReason,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentRuntimeRateLimitedDetails {
     pub retry_after_ms: u64,
@@ -484,6 +491,44 @@ pub struct AgentAccount {
     pub is_default: bool,
     pub revision: u64,
     pub key_set: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentAccountErrorCode {
+    #[serde(rename = "account_store_unavailable")]
+    AccountStoreUnavailable,
+    #[serde(rename = "account_not_found")]
+    AccountNotFound,
+    #[serde(rename = "account_not_active")]
+    AccountNotActive,
+    #[serde(rename = "account_limit_reached")]
+    AccountLimitReached,
+    #[serde(rename = "label_taken")]
+    LabelTaken,
+    #[serde(rename = "agent_not_installed")]
+    AgentNotInstalled,
+    #[serde(rename = "agent_unavailable")]
+    AgentUnavailable,
+    #[serde(rename = "agent_signs_in_with_its_provider")]
+    AgentSignsInWithItsProvider,
+}
+impl AgentAccountErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AccountStoreUnavailable => "account_store_unavailable",
+            Self::AccountNotFound => "account_not_found",
+            Self::AccountNotActive => "account_not_active",
+            Self::AccountLimitReached => "account_limit_reached",
+            Self::LabelTaken => "label_taken",
+            Self::AgentNotInstalled => "agent_not_installed",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::AgentSignsInWithItsProvider => "agent_signs_in_with_its_provider",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for AgentAccountErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1323,8 +1368,6 @@ pub struct BoatSaveParams {
 pub enum BoatErrorCode {
     #[serde(rename = "vault_locked")]
     VaultLocked,
-    #[serde(rename = "boat_not_configured")]
-    BoatNotConfigured,
     #[serde(rename = "invalid_request")]
     InvalidRequest,
     #[serde(rename = "boat_storage_unavailable")]
@@ -1337,10 +1380,6 @@ pub enum BoatErrorCode {
     BoatWorkerUnavailable,
     #[serde(rename = "boat_environment_blocks_credentials")]
     BoatEnvironmentBlocksCredentials,
-    #[serde(rename = "boat_provisioning_uncertain")]
-    BoatProvisioningUncertain,
-    #[serde(rename = "boat_cleanup_uncertain")]
-    BoatCleanupUncertain,
     #[serde(rename = "boat_sign_in_unavailable")]
     BoatSignInUnavailable,
 }
@@ -1348,17 +1387,19 @@ impl BoatErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::VaultLocked => "vault_locked",
-            Self::BoatNotConfigured => "boat_not_configured",
             Self::InvalidRequest => "invalid_request",
             Self::BoatStorageUnavailable => "boat_storage_unavailable",
             Self::BoatResourceMissing => "boat_resource_missing",
             Self::BoatUnreachable => "boat_unreachable",
             Self::BoatWorkerUnavailable => "boat_worker_unavailable",
             Self::BoatEnvironmentBlocksCredentials => "boat_environment_blocks_credentials",
-            Self::BoatProvisioningUncertain => "boat_provisioning_uncertain",
-            Self::BoatCleanupUncertain => "boat_cleanup_uncertain",
             Self::BoatSignInUnavailable => "boat_sign_in_unavailable",
         }
+    }
+}
+impl nessa_product_values::ErrorCode for BoatErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
     }
 }
 #[derive(Deserialize, Serialize)]
@@ -1408,10 +1449,6 @@ pub enum Agent37ErrorCode {
     Agent37Unreachable,
     #[serde(rename = "agent37_unavailable")]
     Agent37Unavailable,
-    #[serde(rename = "agent37_provisioning_uncertain")]
-    Agent37ProvisioningUncertain,
-    #[serde(rename = "agent37_cleanup_uncertain")]
-    Agent37CleanupUncertain,
 }
 impl Agent37ErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -1423,8 +1460,6 @@ impl Agent37ErrorCode {
             Self::Agent37ResourceMissing => "agent37_resource_missing",
             Self::Agent37Unreachable => "agent37_unreachable",
             Self::Agent37Unavailable => "agent37_unavailable",
-            Self::Agent37ProvisioningUncertain => "agent37_provisioning_uncertain",
-            Self::Agent37CleanupUncertain => "agent37_cleanup_uncertain",
         }
     }
 }
@@ -1746,25 +1781,34 @@ pub struct AwsSetupGatewayResult {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum CloudBoxState {
-    #[serde(rename = "provisioning")]
-    Provisioning,
+    #[serde(rename = "asking")]
+    Asking,
+    #[serde(rename = "setting_up")]
+    SettingUp,
     #[serde(rename = "running")]
     Running,
+    #[serde(rename = "stopping")]
+    Stopping,
     #[serde(rename = "sleeping")]
     Sleeping,
     #[serde(rename = "refused")]
     Refused,
-    #[serde(rename = "deleted")]
-    Deleted,
+    #[serde(rename = "removing")]
+    Removing,
+    #[serde(rename = "failed")]
+    Failed,
 }
 impl CloudBoxState {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Provisioning => "provisioning",
+            Self::Asking => "asking",
+            Self::SettingUp => "setting_up",
             Self::Running => "running",
+            Self::Stopping => "stopping",
             Self::Sleeping => "sleeping",
             Self::Refused => "refused",
-            Self::Deleted => "deleted",
+            Self::Removing => "removing",
+            Self::Failed => "failed",
         }
     }
 }
@@ -1774,11 +1818,46 @@ pub struct CloudBoxSummary {
     pub box_id: String,
     pub name: String,
     pub cloud: Cloud,
-    pub vm: String,
-    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
     pub state: CloudBoxState,
+    pub may_run: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused_for: Option<CloudBoxRefusedFor>,
+    pub extra_machines: Vec<String>,
+    pub lost_its_label: bool,
+    pub on_another_account: bool,
     pub created_at_ms: u64,
     pub updated_at_ms: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum CloudBoxRefusedFor {
+    #[serde(rename = "gone")]
+    Gone,
+    #[serde(rename = "another_machine")]
+    AnotherMachine,
+    #[serde(rename = "not_as_agreed")]
+    NotAsAgreed,
+    #[serde(rename = "lost_its_label")]
+    LostItsLabel,
+}
+impl CloudBoxRefusedFor {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Gone => "gone",
+            Self::AnotherMachine => "another_machine",
+            Self::NotAsAgreed => "not_as_agreed",
+            Self::LostItsLabel => "lost_its_label",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudMachine {
+    pub cloud: Cloud,
+    pub id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1808,6 +1887,8 @@ pub struct CloudBoxRenameParams {
 pub struct CloudBoxesListResult {
     pub complete: bool,
     pub boxes: Vec<CloudBoxSummary>,
+    pub other_machines: Vec<CloudMachine>,
+    pub unread: Vec<Cloud>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1832,6 +1913,18 @@ pub struct CloudBoxDeleteResult {
     pub box_id: String,
     pub deleted: bool,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudBoxRemoveParams {
+    pub request_id: String,
+    pub box_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudBoxRemoveResult {
+    pub request_id: String,
+    pub box_id: String,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum CloudBoxErrorCode {
     #[serde(rename = "invalid_request")]
@@ -1852,12 +1945,44 @@ pub enum CloudBoxErrorCode {
     CloudBoxInUse,
     #[serde(rename = "cloud_box_stopping")]
     CloudBoxStopping,
+    #[serde(rename = "cloud_box_still_running")]
+    CloudBoxStillRunning,
+    #[serde(rename = "cloud_box_being_removed")]
+    CloudBoxBeingRemoved,
+    #[serde(rename = "cloud_box_on_another_account")]
+    CloudBoxOnAnotherAccount,
+    #[serde(rename = "cloud_box_on_this_account")]
+    CloudBoxOnThisAccount,
+    #[serde(rename = "cloud_box_not_offered")]
+    CloudBoxNotOffered,
+    #[serde(rename = "cloud_box_not_running")]
+    CloudBoxNotRunning,
+    #[serde(rename = "cloud_box_held")]
+    CloudBoxHeld,
+    #[serde(rename = "cloud_box_sign_in_refused")]
+    CloudBoxSignInRefused,
+    #[serde(rename = "cloud_box_no_funds")]
+    CloudBoxNoFunds,
+    #[serde(rename = "cloud_box_account_not_ready")]
+    CloudBoxAccountNotReady,
+    #[serde(rename = "cloud_box_no_clear_answer")]
+    CloudBoxNoClearAnswer,
+    #[serde(rename = "cloud_box_several_machines")]
+    CloudBoxSeveralMachines,
+    #[serde(rename = "cloud_box_still_being_set_up")]
+    CloudBoxStillBeingSetUp,
     #[serde(rename = "cloud_box_admission_refused")]
     CloudBoxAdmissionRefused,
+    #[serde(rename = "cloud_box_machine_gone")]
+    CloudBoxMachineGone,
+    #[serde(rename = "cloud_box_another_machine")]
+    CloudBoxAnotherMachine,
+    #[serde(rename = "cloud_box_lost_its_label")]
+    CloudBoxLostItsLabel,
+    #[serde(rename = "cloud_box_image_missing")]
+    CloudBoxImageMissing,
     #[serde(rename = "cloud_box_bootstrap_failed")]
     CloudBoxBootstrapFailed,
-    #[serde(rename = "cloud_box_provider_failed")]
-    CloudBoxProviderFailed,
     #[serde(rename = "cloud_box_storage_unavailable")]
     CloudBoxStorageUnavailable,
 }
@@ -1873,9 +1998,25 @@ impl CloudBoxErrorCode {
             Self::CloudBoxActiveWork => "cloud_box_active_work",
             Self::CloudBoxInUse => "cloud_box_in_use",
             Self::CloudBoxStopping => "cloud_box_stopping",
+            Self::CloudBoxStillRunning => "cloud_box_still_running",
+            Self::CloudBoxBeingRemoved => "cloud_box_being_removed",
+            Self::CloudBoxOnAnotherAccount => "cloud_box_on_another_account",
+            Self::CloudBoxOnThisAccount => "cloud_box_on_this_account",
+            Self::CloudBoxNotOffered => "cloud_box_not_offered",
+            Self::CloudBoxNotRunning => "cloud_box_not_running",
+            Self::CloudBoxHeld => "cloud_box_held",
+            Self::CloudBoxSignInRefused => "cloud_box_sign_in_refused",
+            Self::CloudBoxNoFunds => "cloud_box_no_funds",
+            Self::CloudBoxAccountNotReady => "cloud_box_account_not_ready",
+            Self::CloudBoxNoClearAnswer => "cloud_box_no_clear_answer",
+            Self::CloudBoxSeveralMachines => "cloud_box_several_machines",
+            Self::CloudBoxStillBeingSetUp => "cloud_box_still_being_set_up",
             Self::CloudBoxAdmissionRefused => "cloud_box_admission_refused",
+            Self::CloudBoxMachineGone => "cloud_box_machine_gone",
+            Self::CloudBoxAnotherMachine => "cloud_box_another_machine",
+            Self::CloudBoxLostItsLabel => "cloud_box_lost_its_label",
+            Self::CloudBoxImageMissing => "cloud_box_image_missing",
             Self::CloudBoxBootstrapFailed => "cloud_box_bootstrap_failed",
-            Self::CloudBoxProviderFailed => "cloud_box_provider_failed",
             Self::CloudBoxStorageUnavailable => "cloud_box_storage_unavailable",
         }
     }
@@ -2260,6 +2401,8 @@ pub struct UsageSummaryResult {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ComputeCloud {
+    #[serde(rename = "boat")]
+    Boat,
     #[serde(rename = "modal")]
     Modal,
     #[serde(rename = "lambda")]
@@ -2268,10 +2411,16 @@ pub enum ComputeCloud {
 impl ComputeCloud {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Boat => "boat",
             Self::Modal => "modal",
             Self::Lambda => "lambda",
         }
     }
+}
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeReasonDetails {
+    pub reason: String,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ComputeErrorCode {
@@ -2398,6 +2547,28 @@ pub struct ComputeOffer {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ComputeOffers {
     pub offers: Vec<ComputeOffer>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputePrice {
+    pub cloud: ComputeCloud,
+    pub shape: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<String>,
+    pub gpus: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpus: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_gib: Option<u64>,
+    pub micros_per_hour: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputePrices {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked_on: Option<String>,
+    pub prices: Vec<ComputePrice>,
     pub complete: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]

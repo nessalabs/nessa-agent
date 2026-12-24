@@ -4,9 +4,10 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use nessa_cloud_contract::{
     AnyoneMay, CloseDraftRequest, Draft, InviteRequest, InviteRole, LivePage, Member, MemberPage,
-    MemberRoleRequest, MemberState, Mode, Page, PageKind, PageOptions, PageRole, PageStanding,
-    PageToCopy, Person, PublicFile, Release, ReleaseContent, ReleaseSummary, ReleaseSummaryPage,
-    RemoveMemberRequest, ReplacedContent, RestoreSaveRequest, Save, SavePage, SetDraftRequest,
+    MemberRoleRequest, MemberState, Mode, PageKind, PageOptions, PageReach, PageRecord as Page,
+    PageRole, PageStanding, PageToCopy, Person, PublicFile, Release, ReleaseContent,
+    ReleaseSummary, ReleaseSummaryPage, RemoveMemberRequest, ReplacedContent, RestoreSaveRequest,
+    Save, SavePage, SetDraftRequest,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
@@ -126,9 +127,13 @@ impl Stored {
             page: self.page.page.clone(),
             room: self.page.room.clone(),
             revision: self.live_revision,
-            mode: self.page.mode,
+            mode: if self.page.locked {
+                Mode::Private
+            } else {
+                Mode::Public
+            },
             together: true,
-            anyone: (self.page.mode == Mode::Public).then_some(AnyoneMay::View),
+            anyone: (self.page.reach == PageReach::Public).then_some(AnyoneMay::View),
             key: None,
             generation: 1,
             role: Some(PageRole::Owner),
@@ -186,10 +191,10 @@ impl StandInService {
         let page = world.mint("page");
         let room = world.mint("room");
         let member = world.mint("member");
-        let mode = if address.contains('-') {
-            Mode::Public
+        let reach = if address.contains('-') {
+            PageReach::Public
         } else {
-            Mode::Private
+            PageReach::Private
         };
         world.pages.insert(
             page.clone(),
@@ -199,11 +204,13 @@ impl StandInService {
                     kind,
                     address: address.to_owned(),
                     url: format!("https://{address}.nessa.page"),
-                    mode,
+                    reach,
+                    locked: reach == PageReach::Private,
                     options: PageOptions {
                         copies: false,
                         searchable: false,
                     },
+                    listing: None,
                     room,
                     standing: PageStanding::Unpublished,
                     draft: None,
@@ -468,10 +475,6 @@ impl StandInPages {
 
     pub fn open_gate(&self, calls: usize) {
         self.gate.add_permits(calls);
-    }
-
-    pub async fn someone_waits(&self) {
-        self.waiting.notified().await;
     }
 
     async fn serve<Out>(
@@ -838,7 +841,7 @@ fn to_copy<'world>(world: &'world mut World, address: &str) -> Answer<&'world St
     let stored = world
         .pages
         .values()
-        .find(|stored| stored.page.address == address && stored.page.mode == Mode::Public)
+        .find(|stored| stored.page.address == address && stored.page.reach == PageReach::Public)
         .ok_or(PagesProblem::NotFound)?;
     if stored.page.options.copies {
         Ok(stored)

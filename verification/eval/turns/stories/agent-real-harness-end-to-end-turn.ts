@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, realCli, story, waitFor } from "../../src/index.ts"
 import { replyText } from "../turns.ts"
+import { newChat, preparedMessage } from "../../src/client-steps.ts"
 
 const PROMPT = "Reply with the single word pong and nothing else."
 
@@ -16,14 +17,14 @@ export default story(
   },
   async ({ people, abort }) => {
     const client = await people.owner.app()
-    const { conversationId } = await client.conversation.create({ agent: "claude" })
+    const { conversationId } = await newChat(client, { agent: "claude" })
 
-    const prepared = client.conversation.prepare(conversationId, PROMPT)
-    await client.conversation.submit(prepared)
+    const prepared = await preparedMessage(conversationId, PROMPT)
+    await client.chat.send(prepared)
 
     const turn = await waitFor(
       async () => {
-        const view = await client.conversation.read(conversationId)
+        const view = await client.calls.sessions.get({ conversationId })
         const match = view.messages.find((each) => each.userText === PROMPT)
         if (match?.status === "failed" || match?.status === "cancelled") {
           throw new Error(

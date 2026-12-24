@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { repoRoot } from "../../src/capabilities.ts"
 import { gateway, realCli, story, waitFor } from "../../src/index.ts"
 import { replyText } from "../turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const HOOK_CMD = join(repoRoot, "crates/nessa-acp/tests/acp/contracts/hook_cmd.py")
 
@@ -56,16 +57,14 @@ export default story(
     const client = await people.owner.connect()
     try {
       const runClaudeTurn = async (prompt: string) => {
-        const { conversationId } = await client.conversation.create({
+        const { conversationId } = await newChat(client, {
           agent: "claude",
           approvalMode: "full",
         })
-        await client.conversation.submit(
-          client.conversation.prepare(conversationId, prompt),
-        )
+        await sendText(client, conversationId, prompt)
         const turn = await waitFor(
           async () => {
-            const view = await client.conversation.read(conversationId)
+            const view = await client.calls.sessions.get({ conversationId })
             const match = view.messages.find((each) => each.userText === prompt)
             if (match?.status === "failed" || match?.status === "cancelled") {
               throw new Error(
@@ -88,7 +87,10 @@ export default story(
         "a first start, with no saved choice, runs project hooks",
       )
 
-      await client.agents.setNativeHooks("claude", false, "eval-native-hooks-off")
+      await client.calls.agents.setNativeHooks(
+        { agent: "claude", enabled: false },
+        { requestId: "eval-native-hooks-off" },
+      )
       const seenWhileOn = readHookEvents(logPath).length
       await runClaudeTurn("Run echo suppressed-probe using bash and reply done.")
       assert.equal(
@@ -97,7 +99,10 @@ export default story(
         "with native hooks off the launch must suppress project PreToolUse hooks",
       )
 
-      await client.agents.setNativeHooks("claude", true, "eval-native-hooks-on")
+      await client.calls.agents.setNativeHooks(
+        { agent: "claude", enabled: true },
+        { requestId: "eval-native-hooks-on" },
+      )
 
       await runClaudeTurn("Run echo native-hooks-probe using bash and reply done.")
       const events = readHookEvents(logPath).slice(seenWhileOn)

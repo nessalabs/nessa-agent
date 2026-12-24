@@ -72,7 +72,7 @@ export function publishContract(
   })
 
   describe(`${name} keeps what publishing promises`, () => {
-    it.each(["public", "private"] as const)(
+    it.each(["public", "link", "private"] as const)(
       "[CLOUDUI-010|test|first-publish] publishing gives a %s page of the offered version",
       async (access) => {
         const { source, artifact, freeName } = make("unpublished")
@@ -96,8 +96,9 @@ export function publishContract(
         })
         expect(after.page.url.includes(freeName)).toBe(access === "public")
         expect(after.page.together.anyone).toBe(
-          access === "public" ? offer.rules.anyone : undefined,
+          access === "private" ? undefined : offer.rules.anyone,
         )
+        expect(after.page.link !== undefined).toBe(access === "link")
       },
     )
 
@@ -219,6 +220,33 @@ export function publishContract(
       expect(page).toMatchObject({ access: "public", serversCanRead: true })
       expect(page.together.anyone).toBe("view")
       expect(page.url).toContain(world.freeName)
+    })
+
+    it("[CLOUDUI-007|test|by-link] a page opens by a link of its own, which can be made anew and ends with the choice", async () => {
+      const world = make("published")
+      const { copies } = (await pageOf(world)).options
+      await change(world, { kind: "make_link_only" })
+      const page = await pageOf(world)
+      expect(page).toMatchObject({
+        access: "link",
+        serversCanRead: false,
+        options: { copies, searchable: false },
+      })
+      expect(page.together.anyone).toBe("view")
+      expect(page.link?.startsWith(page.url)).toBe(true)
+      expect(await refusalFrom(change(world, { kind: "make_link_only" }))).toEqual({
+        kind: "not_allowed",
+      })
+      await change(world, { kind: "renew_link" })
+      const renewed = await pageOf(world)
+      expect(renewed).toMatchObject({ access: "link", url: page.url })
+      expect(renewed.link).not.toBe(page.link)
+      expect(renewed.releaseId).toBe(page.releaseId)
+      await change(world, { kind: "make_private" })
+      expect((await pageOf(world)).link).toBeUndefined()
+      expect(await refusalFrom(change(world, { kind: "renew_link" }))).toEqual({
+        kind: "not_allowed",
+      })
     })
 
     it("[CLOUDUI-009|test|published-among] says which of the artifacts asked for are published", async () => {

@@ -19,7 +19,7 @@ sources:
   - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/ownership.cedar
   - crates/nessa-conversation/src/application/service/moving/group_owners.rs
   - crates/nessa-conversation-stores/src/infrastructure/store.rs
-  - crates/nessa-gateway/src/product/owner_transfer.rs
+  - crates/nessa-gateway-people/src/transfer.rs
   - verification/eval/enterprise/stories/groups-give-within.ts
   - verification/eval/enterprise/stories/groups-own-coordinator.ts
 diagramLinks: {}

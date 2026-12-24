@@ -1,3 +1,4 @@
+use nessa_auth::domain::PrincipalId;
 use nessa_conversation::domain::ChannelId;
 use serde_json::json;
 

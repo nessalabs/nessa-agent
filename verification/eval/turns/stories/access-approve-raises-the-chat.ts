@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openChat, waitForAccessMode } from "../pages/chat.ts"
 import { STEP_MS, replyText, seedConversation, waitForTurn } from "../turns.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 const ACCESS = {
   access: "auto",
@@ -63,7 +64,7 @@ export default story(
     })
 
     const asking = "request auto access for toolchain"
-    await client.conversation.submit(client.conversation.prepare(conversationId, asking))
+    await sendText(client, conversationId, asking)
     const { view: askedView, turn: askingTurn } = await waitForTurn(
       client,
       conversationId,
@@ -75,7 +76,7 @@ export default story(
     assert.equal(askingTurn.status, "completed")
 
     const rowAsk = async () => {
-      const { conversations } = await client.conversation.list({})
+      const { conversations } = await client.calls.sessions.list()
       return conversations.find((each) => each.conversationId === conversationId)?.ask
     }
     const ask = await waitFor(
@@ -100,7 +101,10 @@ export default story(
     assert.ok((await card.getByText(ask.question).count()) > 0)
     assert.ok((await card.getByText(ACCESS.reason).count()) > 0)
     assert.equal(await card.locator("[data-slot=access-request-grants]").count(), 0)
-    assert.equal((await client.conversation.read(conversationId)).approvalMode, "ask")
+    assert.equal(
+      (await client.calls.sessions.get({ conversationId })).approvalMode,
+      "ask",
+    )
 
     await codex.queueTurn({
       steps: [

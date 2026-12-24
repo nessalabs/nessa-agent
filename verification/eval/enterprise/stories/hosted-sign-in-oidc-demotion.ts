@@ -12,9 +12,15 @@ import { signInHostedSession, type HostedSession } from "../hosted-window.ts"
 let currentIdp: HostedIdentityProvider | undefined
 
 async function changesGroups(client: PersonClient, name: string): Promise<string> {
-  return client.groups
-    .list()
-    .then((listed) => client.groups.create(listed.revision, listed.groups[0]!.id, name))
+  return client.calls.organization
+    .listGroups()
+    .then((listed) =>
+      client.calls.organization.createGroup({
+        revision: listed.revision,
+        parentId: listed.groups[0]!.id,
+        name,
+      }),
+    )
     .then(
       () => "changed",
       (error: { code?: string; message?: string }) =>
@@ -71,7 +77,7 @@ export default story(
       )
 
       const demoted = await lead.signIn.refresh()
-      await lead.client.auth.refresh(demoted.token)
+      await lead.client.calls.connection.refresh({ identityToken: demoted.token })
       assert.notEqual(
         await changesGroups(lead.client, `lead ${seed} b`),
         "changed",

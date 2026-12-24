@@ -47,7 +47,7 @@ Source: [Let a remote agent use one folder on this computer](../../../docs/state
   capability). Their `operation == "exec"` test repeats the program match,
   which no other operation carries.
 - Listing grants is allowed to any caller that is not a paired session: the
-  route already requires `credential.manage`.
+  route already requires `sharing.manage`.
 
 ## Requirements
 

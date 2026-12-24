@@ -73,7 +73,7 @@ export async function invitationLifecycle(
 
   await enterAddGateway()
   assert.equal(
-    (await client.pairing.pending()).items.length,
+    (await client.calls.machines.listPairings()).items.length,
     0,
     "opening Add gateway must not create an invitation",
   )
@@ -104,7 +104,7 @@ export async function invitationLifecycle(
 
   await page.getByRole("button", { name: "Cancel invitation", exact: true }).click()
   await waitFor(
-    async () => (await client.pairing.pending()).items.length,
+    async () => (await client.calls.machines.listPairings()).items.length,
     (count) => count === 0,
     abort,
     "cancelling invitation to clear pending list",
@@ -153,7 +153,7 @@ export async function invitationLifecycle(
     .getAttribute("data-gateway-invitation")
   assert.ok(invitationHex, "invitation element carries hex id")
   const invitationId = Array.from(Buffer.from(invitationHex, "hex"))
-  const status = await ownerClient.pairing.status(invitationId)
+  const status = await ownerClient.calls.machines.getPairing({ invitationId })
   assert.equal(status.samePerson, true, "canonical samePerson=true stored on gateway")
   assert.equal(
     await page.getByRole("checkbox", { includeHidden: true }).count(),
@@ -206,6 +206,6 @@ export async function invitationLifecycle(
     "reload must not reconstruct the one-use code",
   )
 
-  await ownerClient.pairing.cancel(invitationId)
+  await ownerClient.calls.machines.cancelPairing({ invitationId })
   assert.deepEqual(opened.errors(), [], `${engine} page errors`)
 }

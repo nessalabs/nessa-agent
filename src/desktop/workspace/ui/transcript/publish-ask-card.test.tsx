@@ -101,7 +101,7 @@ describe("an agent's question before it publishes", () => {
     const answers = await shown(asked(first))
     expect(host.textContent).toContain("Publish Trip planner?")
     expect(host.textContent).toContain("trip-planner-sam.nessa.page")
-    expect(host.textContent).toContain("Anyone with the link can open it")
+    expect(host.textContent).toContain("Anyone can open it")
     expect(answers()).toEqual([])
   })
 
@@ -131,7 +131,7 @@ describe("an agent's question before it publishes", () => {
       }),
     )
     expect(host.textContent).toContain(
-      "The page is down now. Version 4 puts it back up. Anyone with the link can",
+      "The page is down now. Version 4 puts it back up. Anyone can",
     )
     expect(host.textContent).toContain("What changed: Added a packing list")
   })
@@ -163,7 +163,7 @@ describe("an agent's question before it publishes", () => {
   it("[PAGEUI-009|test|ask-card] says when the question could not be read, and reads it again", async () => {
     await shown(asked(first, { loading: "failed" }))
     expect(host.textContent).toContain("Couldn’t load this review")
-    expect(host.textContent).not.toContain("Anyone with the link")
+    expect(host.textContent).not.toContain("Anyone")
     expect(button("Try again").disabled).toBe(false)
   })
 

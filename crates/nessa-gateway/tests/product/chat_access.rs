@@ -14,6 +14,7 @@ use nessa_gateway_frame::{Handle, Refused};
 use nessa_gateway_sessions::{
     voice::application::VoiceCalls, CallDoor, ChatDoor, Opened, SessionsArea, Shut, UploadDoor,
 };
+use nessa_gateway_work::mcp_apps::{AppCalls, McpAppsArea, ServiceAppCalls};
 use nessa_product_values::shapes::ConversationMutationResult;
 use nessa_product_values::Method;
 use nessa_product_values::UnlistedCode;
@@ -87,10 +88,20 @@ fn area(state: &ProductRouteState, calls: Option<Arc<VoiceCalls>>) -> SessionsAr
 }
 
 pub(crate) fn with_sessions_area(state: &ProductRouteState) -> ProductRouteState {
+    let state = &crate::product::issue_access::tests::with_issues_area(state.clone());
     if !state.methods_not_set_up().contains(&"conversation.rename") {
         return state.clone();
     }
-    state.clone().with_areas(area(state, None).routes())
+    let app_calls = McpAppsArea {
+        calls: state
+            .conversation
+            .service
+            .clone()
+            .map(|service| Arc::new(ServiceAppCalls(service)) as Arc<dyn AppCalls>),
+    };
+    state
+        .clone()
+        .with_areas(area(state, None).routes().join(app_calls.routes()))
 }
 
 pub(crate) fn with_calls(state: &ProductRouteState, calls: Arc<VoiceCalls>) -> ProductRouteState {

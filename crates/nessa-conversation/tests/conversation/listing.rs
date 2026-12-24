@@ -2407,7 +2407,7 @@ async fn a_pass_reads_up_to_the_head_its_first_page_saw_and_the_next_pass_reads_
     };
     let first = page(None).await.unwrap();
     let ids = |rows: &[(
-        Option<crate::application::ChangeCursor>,
+        crate::application::ChangeCursor,
         crate::application::ListChange,
     )]| {
         rows.iter()

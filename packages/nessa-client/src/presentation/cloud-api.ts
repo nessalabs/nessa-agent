@@ -13,13 +13,14 @@ import {
   type CloudBoxCreateResult,
   type CloudBoxWakeResult,
   type CloudBoxDeleteResult,
+  type CloudBoxRemoveParams,
+  type CloudBoxRemoveResult,
 } from "../generated/product.js"
 import { checkedRequests } from "./checked-requests.js"
 
 /** Persistent cloud gateway VM lifecycle operations. */
 export type CloudBoxesApi = {
-  /** List all active (running or sleeping) persistent cloud gateway VMs. */
-  list(): Promise<readonly CloudBoxSummary[]>
+  list(): Promise<CloudBoxesListResult>
   /** Provision and bootstrap the persistent cloud gateway VM named by
    * `params.boxId`, a UUID the caller chooses. Asking again with the same
    * `boxId` resumes that creation instead of making a second VM, so a caller
@@ -40,6 +41,7 @@ export type CloudBoxesApi = {
   rename(boxId: string, name: string): Promise<CloudBoxSummary>
   /** Permanently destroy a persistent cloud gateway VM and its disk. */
   delete(boxId: string): Promise<CloudBoxDeleteResult>
+  remove(params: CloudBoxRemoveParams): Promise<CloudBoxRemoveResult>
 }
 
 /** Which cloud new thread VMs are made on, plus persistent cloud gateway VM
@@ -74,6 +76,7 @@ export class NessaCloudError extends Error {
 export class NessaCloudBoxError extends Error {
   /** A recognized gateway refusal, or undefined for an unclassified failure. */
   readonly refusal: CloudBoxErrorCode | undefined
+  readonly changedNothing: boolean
   constructor(cause: unknown) {
     const code = cause instanceof NessaRpcError ? cause.code : undefined
     const refusal = Object.values(CloudBoxErrorCode).find((value) => value === code)
@@ -83,6 +86,7 @@ export class NessaCloudBoxError extends Error {
     )
     this.name = "NessaCloudBoxError"
     this.refusal = refusal
+    this.changedNothing = cause instanceof NessaRpcError && cause.applied === "no"
   }
 }
 
@@ -107,8 +111,7 @@ export function createCloudApi(port: RpcRequester): CloudApi {
   }
 
   const boxes: CloudBoxesApi = {
-    list: async () =>
-      (await callBox<CloudBoxesListResult>(ProductMethod.CloudBoxesList, {})).boxes,
+    list: () => callBox(ProductMethod.CloudBoxesList, {}),
     create: (params) => callBox(ProductMethod.CloudBoxesCreate, { ...params }),
     ensure: (cloud) => callBox(ProductMethod.CloudBoxesEnsure, { cloud }),
     wake: (boxId) => callBox(ProductMethod.CloudBoxesWake, { boxId }),
@@ -122,6 +125,7 @@ export function createCloudApi(port: RpcRequester): CloudApi {
         })
       ).cloudBox,
     delete: (boxId) => callBox(ProductMethod.CloudBoxesDelete, { boxId }),
+    remove: (params) => callBox(ProductMethod.CloudBoxesRemove, { ...params }),
   }
 
   return {

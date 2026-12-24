@@ -1,0 +1,32 @@
+[package]
+name = "nessa-browser-session-store"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Keeps the browser sessions and why each one changed in one fenced SQL journal, or in memory"
+
+[package.metadata.nessa]
+adapter = true
+
+[features]
+test-support = ["dep:nessa-local-storage", "dep:tempfile"]
+
+[dependencies]
+nessa-auth = { path = "../nessa-auth" }
+nessa-browser-sessions = { path = "../nessa-browser-sessions" }
+nessa-local-storage = { path = "../nessa-local-storage", optional = true }
+nessa-sql = { path = "../nessa-sql" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = { version = "3", optional = true }
+tokio = { version = "1", features = ["sync"] }
+tracing = "0.1"
+
+[dev-dependencies]
+nessa-browser-session-store = { path = ".", features = ["test-support"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

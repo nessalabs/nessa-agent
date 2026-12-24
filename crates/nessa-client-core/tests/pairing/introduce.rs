@@ -15,7 +15,7 @@ use nessa_cloud_sealing::{
     SigningSecret,
 };
 use nessa_protocol::clock::Clock;
-use nessa_protocol::nessa_cloud::devices::PHONE_PLATFORM;
+use nessa_protocol::nessa_cloud::device_name::PHONE_PLATFORM;
 use nessa_protocol::pairing::wire::{
     decode_request, encode_introduction_refused, encode_refused, encode_status,
     NativePairingRequest, NativePairingStatus,

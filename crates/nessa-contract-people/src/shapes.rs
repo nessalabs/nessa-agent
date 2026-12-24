@@ -1027,6 +1027,11 @@ impl MembershipState {
         }
     }
 }
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationCapabilitiesRefusedDetails {
+    pub policies: Vec<String>,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ConversationCapability {
     #[serde(rename = "read")]
@@ -1817,14 +1822,10 @@ pub enum ConnectorErrorCode {
     ConnectorRegistrationUnsupported,
     #[serde(rename = "connector_discovery_failed")]
     ConnectorDiscoveryFailed,
-    #[serde(rename = "connector_busy")]
-    ConnectorBusy,
     #[serde(rename = "connector_capacity")]
     ConnectorCapacity,
     #[serde(rename = "connector_store_unavailable")]
     ConnectorStoreUnavailable,
-    #[serde(rename = "audit_unavailable")]
-    AuditUnavailable,
     #[serde(rename = "connector_forbidden")]
     ConnectorForbidden,
     #[serde(rename = "github_app_not_registered")]
@@ -1845,10 +1846,8 @@ impl ConnectorErrorCode {
             Self::ConnectorUrlInvalid => "connector_url_invalid",
             Self::ConnectorRegistrationUnsupported => "connector_registration_unsupported",
             Self::ConnectorDiscoveryFailed => "connector_discovery_failed",
-            Self::ConnectorBusy => "connector_busy",
             Self::ConnectorCapacity => "connector_capacity",
             Self::ConnectorStoreUnavailable => "connector_store_unavailable",
-            Self::AuditUnavailable => "audit_unavailable",
             Self::ConnectorForbidden => "connector_forbidden",
             Self::GithubAppNotRegistered => "github_app_not_registered",
             Self::GithubAppUnavailable => "github_app_unavailable",
@@ -2075,6 +2074,105 @@ impl DirectoryErrorCode {
     }
 }
 impl nessa_product_values::ErrorCode for DirectoryErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum VisitorStatementErrorCode {
+    #[serde(rename = "not_active_member")]
+    NotActiveMember,
+    #[serde(rename = "not_person_session")]
+    NotPersonSession,
+    #[serde(rename = "sharing_in_off")]
+    SharingInOff,
+    #[serde(rename = "target_has_no_origin")]
+    TargetHasNoOrigin,
+    #[serde(rename = "target_not_joined")]
+    TargetNotJoined,
+    #[serde(rename = "view_too_old")]
+    ViewTooOld,
+}
+impl VisitorStatementErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotActiveMember => "not_active_member",
+            Self::NotPersonSession => "not_person_session",
+            Self::SharingInOff => "sharing_in_off",
+            Self::TargetHasNoOrigin => "target_has_no_origin",
+            Self::TargetNotJoined => "target_not_joined",
+            Self::ViewTooOld => "view_too_old",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for VisitorStatementErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DeviceGrantErrorCode {
+    #[serde(rename = "capabilities_refused")]
+    CapabilitiesRefused,
+    #[serde(rename = "conversation_deleted")]
+    ConversationDeleted,
+    #[serde(rename = "conversation_not_found")]
+    ConversationNotFound,
+    #[serde(rename = "conversation_storage_unavailable")]
+    ConversationStorageUnavailable,
+    #[serde(rename = "conversations_not_configured")]
+    ConversationsNotConfigured,
+    #[serde(rename = "share_grant_changed")]
+    ShareGrantChanged,
+    #[serde(rename = "share_target_not_paired")]
+    ShareTargetNotPaired,
+}
+impl DeviceGrantErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::ShareGrantChanged => "share_grant_changed",
+            Self::ShareTargetNotPaired => "share_target_not_paired",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for DeviceGrantErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum FolderGrantErrorCode {
+    #[serde(rename = "directory_unavailable")]
+    DirectoryUnavailable,
+    #[serde(rename = "not_a_file")]
+    NotAFile,
+    #[serde(rename = "not_found")]
+    NotFound,
+    #[serde(rename = "request_conflict")]
+    RequestConflict,
+    #[serde(rename = "share_target_not_paired")]
+    ShareTargetNotPaired,
+    #[serde(rename = "unsupported")]
+    Unsupported,
+}
+impl FolderGrantErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::DirectoryUnavailable => "directory_unavailable",
+            Self::NotAFile => "not_a_file",
+            Self::NotFound => "not_found",
+            Self::RequestConflict => "request_conflict",
+            Self::ShareTargetNotPaired => "share_target_not_paired",
+            Self::Unsupported => "unsupported",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for FolderGrantErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }

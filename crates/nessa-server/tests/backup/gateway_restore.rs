@@ -574,7 +574,7 @@ async fn a_restored_catalogue_lists_for_the_new_local_owner() {
             issued_at: 1,
             expires_at: None,
             grants: vec![nessa_auth::application::dto::CredentialGrantDto {
-                action: "credential.manage".into(),
+                action: "organization.manage".into(),
                 resource: nessa_auth::application::dto::ResourceDto {
                     organization_id: "org-new".into(),
                     id: "gateway".into(),

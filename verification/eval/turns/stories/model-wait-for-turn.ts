@@ -6,6 +6,7 @@ import {
   queueModelReply,
   seedSelection,
 } from "../pages/model-selection.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -26,9 +27,7 @@ export default story(
       await source.queueTurn({
         steps: [{ do: "text", chunks: [working] }, { do: "wait-cancel" }],
       })
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, "Keep working until stopped"),
-      )
+      await sendText(client, conversationId, "Keep working until stopped")
       await waitFor(
         () => pane.getByText(working, { exact: true }).isVisible(),
         Boolean,
@@ -43,7 +42,7 @@ export default story(
       const waiting = pane.locator("[data-waiting-model]")
       await waitFor(() => waiting.isVisible(), Boolean, abort, "the waiting message")
       assert.ok((await waiting.innerText()).includes("Waiting for this turn to finish"))
-      const held = await client.conversation.read(conversationId)
+      const held = await client.calls.sessions.get({ conversationId })
       assert.equal(held.model, current.modelId)
       assert.equal(held.modelChange, undefined)
       assert.equal(held.pending.length, 0)

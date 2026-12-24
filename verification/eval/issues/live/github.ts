@@ -24,6 +24,7 @@ import {
 } from "../provider-source.ts"
 import { issueRecords } from "../records/issues.ts"
 import { acknowledgedRecords } from "../records/acknowledged.ts"
+import { openSlot } from "../../src/client-steps.ts"
 
 const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url))
 const TAP = join(repoRoot, "scripts/providers/mcp-tap.mjs")
@@ -371,7 +372,7 @@ async function main() {
     return found[0]!
   }
   const openPage = async (client: PersonClient, issueId: string) => {
-    const shown = await client.issues.slot({ issue: issueId, slot: "issue.details" })
+    const shown = await openSlot(client, { issue: issueId, slot: "issue.details" })
     if (shown.opened === undefined)
       throw new Error(`no issue.details page: ${JSON.stringify(shown)}`)
     return shown.opened.pageId
@@ -440,7 +441,7 @@ async function main() {
       await step("a comment from the slot page reaches GitHub once", async () => {
         const body = mark("comment sent from Nessa")
         const page = await openPage(client, ids[exportIssue.nodeId]!)
-        const answer = await client.issues.slotCall({
+        const answer = await client.calls.issues.callSlot({
           page,
           call: { tool: "provider_comment", body },
         })
@@ -457,7 +458,7 @@ async function main() {
           await source.sync(client)
           return openPage(client, issueId)
         })
-        const answer = await client.issues.slotCall({
+        const answer = await client.calls.issues.callSlot({
           page,
           call: {
             tool: "provider_react",
@@ -498,7 +499,7 @@ async function main() {
 
       await step("after the restart a reaction is taken back", async () => {
         const page = await openPage(client, ids[exportIssue.nodeId]!)
-        const answer = await client.issues.slotCall({
+        const answer = await client.calls.issues.callSlot({
           page,
           call: {
             tool: "provider_react",

@@ -90,14 +90,43 @@ impl SocketJournal {
         let Some(journal) = self.journal.clone() else {
             return;
         };
-        let record = SessionRecord {
+        spawn_record(
+            journal,
+            self.app_call(SessionEvent::Denied, app, method, target),
+        );
+    }
+
+    pub(super) async fn allowed_to_app(
+        &self,
+        app: &ScopedAppSession,
+        method: &str,
+        target: Option<String>,
+    ) -> Result<(), AccessError> {
+        match &self.journal {
+            Some(journal) => {
+                journal
+                    .record(self.app_call(SessionEvent::Allowed, app, method, target))
+                    .await
+            }
+            None => Ok(()),
+        }
+    }
+
+    fn app_call(
+        &self,
+        event: SessionEvent,
+        app: &ScopedAppSession,
+        method: &str,
+        target: Option<String>,
+    ) -> SessionRecord {
+        SessionRecord {
+            method: Some(method.to_owned()),
             app: Some(AppRecordFacts {
                 acts_for: app.binding().person().clone(),
                 target,
             }),
-            ..SessionRecord::denied(self.kind, &self.session, app.app_identity(), method)
-        };
-        spawn_record(journal, record);
+            ..SessionRecord::of(event, self.kind, &self.session, app.app_identity())
+        }
     }
 
     pub(super) fn bridging(&self, gateway: DeviceKey) {

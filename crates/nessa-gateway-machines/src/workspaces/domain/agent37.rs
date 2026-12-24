@@ -44,7 +44,7 @@ impl Agent37Connection {
             || ssh_private.is_empty()
             || ssh_private.len() > 16 * 1024
             || !public_ok
-            || !TemplateRelease::pinned(&template)
+            || !pinned(&template)
         {
             return Err(Failure::InvalidInput);
         }
@@ -59,67 +59,13 @@ impl Agent37Connection {
     }
 }
 
-/// What an Agent37 VM reported it runs: its template, the template's
-/// revision and its image digest. An admitted VM's names the pinned release
-/// it was made from and a digest, held to on every wake; a refused VM's is
-/// whatever it reported, which may name no digest.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TemplateRelease {
-    template: String,
-    revision: Option<u64>,
-    digest: Option<String>,
-}
-impl TemplateRelease {
-    /// Whether `template` names one release (`name@revision` or a system
-    /// template's `name@tag`).
-    pub fn pinned(template: &str) -> bool {
-        template.len() <= 128
-            && template.matches('@').count() == 1
-            && template
-                .split_once('@')
-                .is_some_and(|(name, pin)| !name.is_empty() && !pin.is_empty())
-            && template
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"-_.@".contains(&b))
-    }
-    /// # Errors
-    /// [`Failure::InvalidInput`] for a template name outside Agent37's
-    /// alphabet or a digest that is not one `sha256:` digest: what a caller
-    /// read it from decides what that means (a corrupt record, a bad
-    /// answer).
-    pub fn new(
-        template: String,
-        revision: Option<u64>,
-        digest: Option<String>,
-    ) -> Result<Self, Failure> {
-        let digest_ok = digest.as_deref().is_none_or(|digest| {
-            digest
-                .strip_prefix("sha256:")
-                .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
-        });
-        let named = !template.is_empty()
-            && template.len() <= 128
-            && template
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"-_.@".contains(&b));
-        if !named || !digest_ok {
-            return Err(Failure::InvalidInput);
-        }
-        Ok(Self {
-            template,
-            revision,
-            digest,
-        })
-    }
-    pub fn template(&self) -> &str {
-        &self.template
-    }
-    pub fn revision(&self) -> Option<u64> {
-        self.revision
-    }
-    /// The image digest it reported, if it reported one. An admitted VM's
-    /// always has one.
-    pub fn digest(&self) -> Option<&str> {
-        self.digest.as_deref()
-    }
+fn pinned(template: &str) -> bool {
+    template.len() <= 128
+        && template.matches('@').count() == 1
+        && template
+            .split_once('@')
+            .is_some_and(|(name, pin)| !name.is_empty() && !pin.is_empty())
+        && template
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.@".contains(&b))
 }

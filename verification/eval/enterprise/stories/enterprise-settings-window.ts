@@ -22,7 +22,7 @@ export default story(
   },
   async ({ people, abort }) => {
     const client = await people.owner.client()
-    const status = await client.enterprise.status()
+    const status = await client.calls.organization.getEnterprise()
     assert.equal(status.ofOne, true, "a fresh gateway is alone in its enterprise of one")
 
     const window = await people.owner.window("chromium")

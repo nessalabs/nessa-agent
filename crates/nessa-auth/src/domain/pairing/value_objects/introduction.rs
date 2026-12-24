@@ -50,13 +50,12 @@ impl AccountIntroduction {
     pub fn platform(&self) -> &str {
         &self.platform
     }
-    /// The phone's Nessa Cloud key: the one its phone token names, or the
+    /// The phone's Nessa Cloud key: the
     /// signing key the account's device list names for it.
     pub fn phone_key(&self) -> &[u8; 32] {
         &self.phone_key
     }
-    /// SHA-256 of the phone token the introduction was signed over, or of the
-    /// statement a listed phone signed.
+    /// SHA-256 of the statement the phone signed.
     pub fn digest(&self) -> &[u8; 32] {
         &self.digest
     }

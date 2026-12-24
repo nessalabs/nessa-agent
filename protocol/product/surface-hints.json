@@ -1039,6 +1039,10 @@
     "readOnly": false,
     "destructive": true
   },
+  "cloud.boxes.remove": {
+    "readOnly": false,
+    "destructive": true
+  },
   "conversation.webhook.cursor": {
     "readOnly": false,
     "destructive": false
@@ -1267,13 +1271,13 @@
     "readOnly": false,
     "destructive": false
   },
+  "nessaCloudHooks.setSigningSecret": {
+    "readOnly": false,
+    "destructive": false
+  },
   "nessaCloudHooks.revoke": {
     "readOnly": false,
     "destructive": true
-  },
-  "nessaCloudHooks.quota": {
-    "readOnly": true,
-    "destructive": false
   },
   "nessaCloudHooks.deadLetters": {
     "readOnly": true,
@@ -1386,6 +1390,10 @@
   "compute.disconnect": {
     "readOnly": false,
     "destructive": true
+  },
+  "compute.prices": {
+    "readOnly": true,
+    "destructive": false
   },
   "compute.offers": {
     "readOnly": true,

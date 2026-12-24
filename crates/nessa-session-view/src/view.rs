@@ -600,6 +600,7 @@ pub enum ConversationPublishKind {
 #[serde(rename_all = "camelCase")]
 pub enum ConversationPublishAccess {
     Public,
+    Link,
     Private,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

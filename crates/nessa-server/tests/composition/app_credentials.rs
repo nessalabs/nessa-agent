@@ -93,7 +93,7 @@ async fn registry() -> Registry {
             issued_at: SystemClock.unix_seconds() - 1,
             expires_at: None,
             grants: vec![CredentialGrantDto {
-                action: "credential.manage".into(),
+                action: "plugins.manage".into(),
                 resource: ResourceDto {
                     organization_id: "org".into(),
                     id: "gateway".into(),
@@ -266,7 +266,7 @@ async fn spec_plugin_021_an_app_acts_for_the_window_once_the_gateway_has_one() {
             vec![
                 "machines.read".into(),
                 "agents.read".into(),
-                "credential.manage".into(),
+                "plugins.manage".into(),
             ],
             SystemClock.unix_seconds(),
             None,

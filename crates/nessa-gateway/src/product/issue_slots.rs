@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use nessa_contract_work::shapes::IssueErrorCode as Code;
 
-const INLINE_BYTES: usize = super::BUDGET;
+const INLINE_BYTES: usize = nessa_issues_wire::BUDGET;
 
 pub(super) fn close_page(
     state: &super::ProductRouteState,
@@ -87,7 +87,7 @@ impl Call<'_> {
     pub(super) async fn slot(&self) -> Answer {
         let params: nessa_contract_work::shapes::IssueSlotParams = self.params()?;
         let slot = slot_name(params.slot);
-        let issue = self.allowed_issue(&params.issue).await?;
+        let issue = self.asking.allowed_issue(&params.issue).await?;
         let source_version = self.source_version(&issue.project).await?;
         let none = nessa_contract_work::shapes::IssueSlotResult {
             issue_version: issue.version,
@@ -101,7 +101,12 @@ impl Call<'_> {
         };
         let slots = held.get();
         let link = match slots
-            .link(&self.owner, &issue.project, &issue.id, source_version)
+            .link(
+                &self.asking.owner,
+                &issue.project,
+                &issue.id,
+                source_version,
+            )
             .await
         {
             Ok(Some(link)) => link,
@@ -131,7 +136,7 @@ impl Call<'_> {
         }
         let page_id = Uuid::new_v4().to_string();
         let opened = OpenedPage {
-            owner: self.owner.clone(),
+            owner: self.asking.owner.clone(),
             project: issue.project.clone(),
             issue: issue.id.clone(),
             slot,
@@ -175,9 +180,9 @@ impl Call<'_> {
         let call = Asked::from_wire(params.call)?;
         let opened = self
             .pages(|pages| pages.get(&params.page).cloned())?
-            .filter(|opened| opened.owner == self.owner)
+            .filter(|opened| opened.owner == self.asking.owner)
             .ok_or(Refused::Code(Code::IssueSlotClosed))?;
-        let issue = match self.allowed_issue(opened.issue.as_str()).await {
+        let issue = match self.asking.allowed_issue(opened.issue.as_str()).await {
             Ok(issue) => issue,
             Err(refusal) => return Err(self.end_page(&params.page, refusal)),
         };
@@ -190,7 +195,7 @@ impl Call<'_> {
         let slots = held.get();
         let link = match slots
             .link(
-                &self.owner,
+                &self.asking.owner,
                 &issue.project,
                 &issue.id,
                 opened.source_version,
@@ -221,7 +226,7 @@ impl Call<'_> {
                 .unwrap_or(false)
         };
         let writer = SlotWriter {
-            principal: self.session.context().principal_id().clone(),
+            principal: self.asking.session.context().principal_id().clone(),
             slot,
             shown: &shown,
         };
@@ -277,6 +282,7 @@ impl Call<'_> {
 
     fn pages<T>(&self, step: impl FnOnce(&mut SlotPages) -> T) -> Result<T, Refused> {
         let pages = self
+            .asking
             .state
             .slot_pages
             .as_ref()
@@ -286,19 +292,19 @@ impl Call<'_> {
     }
 
     fn slots(&self) -> Option<Slots<'_>> {
-        let slots = McpSlots::for_session(self.state, self.session, &self.frame.id)
+        let slots = McpSlots::for_session(self.asking.state, self.asking.session, &self.frame.id)
             .map(|slots| Slots::Mcp(Box::new(slots)));
         #[cfg(test)]
-        let slots = slots.or_else(|| self.state.provider_slots.clone().map(Slots::Given));
+        let slots = slots.or_else(|| self.asking.state.provider_slots.clone().map(Slots::Given));
         slots
     }
 
     async fn source_version(&self, project: &ProjectId) -> Result<u64, Refused> {
-        let Some(sources) = self.service.sources() else {
+        let Some(sources) = self.asking.service.sources() else {
             return Ok(0);
         };
         let view = sources
-            .view(self.owner.clone(), project.clone())
+            .view(self.asking.owner.clone(), project.clone())
             .await
             .map_err(|_| Refused::Unavailable)?;
         Ok(view.row.as_ref().map_or(0, |row| row.version))
@@ -320,6 +326,7 @@ impl Call<'_> {
         step: impl FnOnce(&mut Transfers) -> Result<T, TransferError>,
     ) -> Result<T, Refused> {
         let transfers = self
+            .asking
             .state
             .accounts
             .app_transfers

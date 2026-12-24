@@ -1,7 +1,3 @@
-// The installed-app methods at the socket: refused without the manifest's
-// `credential.manage`, shape-checked before anything is kept,
-// `apps_not_configured` without a store, and a reviewed package installed,
-// read back byte for byte, listed and removed through the real SQLite store.
 use super::*;
 use nessa_installed_apps::application::{
     AppsAudit, AppsRecord, AuditUnavailable, InstalledApps, AppStore,
@@ -72,7 +68,7 @@ async fn owner(grants: &[&str], role: MembershipRole) -> (ProductRouteState, Aut
 }
 
 #[test]
-fn every_apps_method_but_the_transfer_read_is_admitted_as_credential_manage() {
+fn every_apps_method_but_the_transfer_read_is_admitted_as_plugins_manage() {
     for method in [
         "apps.starter",
         "apps.review",
@@ -86,7 +82,7 @@ fn every_apps_method_but_the_transfer_read_is_admitted_as_credential_manage() {
     ] {
         assert_eq!(
             crate::product::method_list::action_for_method(method),
-            Some("credential.manage"),
+            Some("plugins.manage"),
             "{method}"
         );
     }
@@ -99,7 +95,7 @@ fn every_apps_method_but_the_transfer_read_is_admitted_as_credential_manage() {
 #[tokio::test]
 async fn apps_set_mounted_validates_request_id_and_round_trips_mount_state() {
     let (state, session, _kept, _folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     assert_eq!(
         code_of(
             dispatch(
@@ -209,7 +205,7 @@ async fn without_a_store_every_method_says_it_is_not_configured() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &["credential.manage"],
+        &nessa_types::permissions::MANAGE,
     );
     let session = authenticate(&state).await;
     assert_eq!(
@@ -219,9 +215,9 @@ async fn without_a_store_every_method_says_it_is_not_configured() {
 }
 
 #[tokio::test]
-async fn a_caller_without_credential_manage_installs_nothing() {
+async fn a_caller_without_plugins_manage_installs_nothing() {
     let (state, session, kept, _folder) =
-        owner(&nessa_types::permissions::work_and(&[]), MembershipRole::Member).await;
+        owner(&owner_without("plugins.manage"), MembershipRole::Admin).await;
     let starter = with(
         "1",
         "apps.starter",
@@ -244,7 +240,7 @@ async fn a_caller_without_credential_manage_installs_nothing() {
 #[tokio::test]
 async fn a_dynamic_starter_names_its_server_and_what_it_asks_for() {
     let (state, session, _kept, _folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     let made = payload(
         dispatch(
             &state,
@@ -302,7 +298,7 @@ async fn a_dynamic_starter_names_its_server_and_what_it_asks_for() {
 #[tokio::test]
 async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() {
     let (state, session, kept, _folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     let made = payload(
         dispatch(
             &state,
@@ -413,7 +409,7 @@ async fn spec_plugcmd_001_commands_are_listed_once_setup_has_finished() {
     use nessa_types::app_identity::ExtensionAppId;
 
     let (state, session, _kept, folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     let mut package = payload(
         dispatch(
             &state,
@@ -483,7 +479,7 @@ async fn spec_plugin_013_an_unfinished_setup_is_listed_at_its_recorded_step() {
     use nessa_types::app_identity::ExtensionAppId;
 
     let (state, session, _kept, folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     let made = payload(
         dispatch(
             &state,
@@ -658,7 +654,7 @@ async fn read_back(
 async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
     use base64::{engine::general_purpose::STANDARD, Engine};
     let (state, session, _kept, _folder) =
-        owner(&nessa_types::permissions::person_and(&["credential.manage"]), MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::owner(), MembershipRole::Admin).await;
     let page = format!("<!doctype html><title>Big</title>{}", "x".repeat(300 * 1024));
     let page_transfer = sent(&state, &session, page.as_bytes()).await;
     let another_connection = connected(state.clone());
@@ -793,7 +789,7 @@ async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
 #[tokio::test]
 async fn shapes_are_checked_before_anything_is_kept() {
     let (state, session, kept, _folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     for (id, method, params) in [
         ("1", "apps.starter", json!({ "appId": "nessa", "packageVersion": "1" })),
         ("2", "apps.starter", json!({ "appId": "notes" })),
@@ -816,11 +812,11 @@ async fn shapes_are_checked_before_anything_is_kept() {
 }
 
 #[test]
-fn spec_plugin_006_approving_and_blocking_are_admitted_as_organization_policy() {
+fn spec_plugin_006_approving_and_blocking_are_admitted_as_plugins_manage() {
     for method in ["apps.approveVersion", "apps.blockSource"] {
         assert_eq!(
             crate::product::method_list::action_for_method(method),
-            Some("org.policy.set"),
+            Some("plugins.manage"),
             "{method}"
         );
     }
@@ -829,7 +825,7 @@ fn spec_plugin_006_approving_and_blocking_are_admitted_as_organization_policy() 
 #[tokio::test]
 async fn spec_plugin_006_a_member_neither_approves_nor_blocks() {
     let (state, session, kept, _folder) =
-        owner(&nessa_types::permissions::work_and(&[]), MembershipRole::Member).await;
+        owner(&owner_without("plugins.manage"), MembershipRole::Admin).await;
     for (id, method, params) in [
         (
             "1",
@@ -854,7 +850,7 @@ async fn spec_plugin_006_a_member_neither_approves_nor_blocks() {
 #[tokio::test]
 async fn spec_plugin_006_an_approval_or_block_that_names_nothing_valid_is_refused() {
     let (state, session, kept, _folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&nessa_types::permissions::MANAGE, MembershipRole::Admin).await;
     for (id, method, params) in [
         (
             "1",
@@ -1010,7 +1006,7 @@ mod credentials {
         *authority.snapshot.lock().unwrap() = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &["credential.manage"],
+            &nessa_types::permissions::MANAGE,
         );
         let state = connected(state.with_apps(Arc::new(apps)));
         let session = authenticate(&state).await;
@@ -1077,11 +1073,11 @@ mod credentials {
     }
 
     #[test]
-    fn the_credential_methods_are_admitted_as_credential_manage() {
+    fn the_credential_methods_are_admitted_as_plugins_manage() {
         for method in ["apps.issueCredential", "apps.revokeCredentials"] {
             assert_eq!(
                 crate::product::method_list::action_for_method(method),
-                Some("credential.manage"),
+                Some("plugins.manage"),
                 "{method}"
             );
         }
@@ -1734,6 +1730,61 @@ mod credentials {
     }
 
     #[tokio::test]
+    async fn spec_appright_004_a_call_that_names_no_choice_turns_nothing_wide_on() {
+        let fixture = fixture().await;
+        let made = payload(
+            fixture
+                .call(
+                    "apps.starter",
+                    json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                )
+                .await,
+        );
+        let engine = base64::engine::general_purpose::STANDARD;
+        let first = json!(["chats.read", "chats.read.everywhere"]);
+        let next = json!(["chats.read", "chats.read.everywhere", "issues.read.everywhere"]);
+        for (method, version, asks, off) in [
+            ("apps.install", "1.0.0", first, json!(["chats.read.everywhere"])),
+            (
+                "apps.update",
+                "1.1.0",
+                next,
+                json!(["chats.read.everywhere", "issues.read.everywhere"]),
+            ),
+        ] {
+            let mut manifest: Value = serde_json::from_slice(
+                &engine
+                    .decode(made["package"]["manifest"].as_str().unwrap())
+                    .unwrap(),
+            )
+            .unwrap();
+            manifest["packageVersion"] = json!(version);
+            manifest["requestedCapabilities"] = asks;
+            let mut package = made["package"].clone();
+            package["manifest"] = json!(engine.encode(serde_json::to_vec(&manifest).unwrap()));
+            let review = payload(
+                fixture
+                    .call("apps.review", json!({ "package": package }))
+                    .await,
+            );
+            payload(
+                fixture
+                    .call(
+                        method,
+                        json!({ "requestId": version, "package": package, "reviewedDigest": review["digest"] }),
+                    )
+                    .await,
+            );
+            let held = payload(
+                fixture
+                    .call("apps.permissions", json!({ "appId": "notes" }))
+                    .await,
+            );
+            assert_eq!(held["turnedOff"], off, "{method}");
+        }
+    }
+
+    #[tokio::test]
     async fn spec_plugin_005_local_update_asks_again() {
         let fixture = fixture().await;
         let first = fixture
@@ -1827,10 +1878,10 @@ mod credentials {
     }
 
     #[test]
-    fn spec_plugin_005_an_update_is_admitted_as_credential_manage() {
+    fn spec_plugin_005_an_update_is_admitted_as_plugins_manage() {
         assert_eq!(
             crate::product::method_list::action_for_method("apps.update"),
-            Some("credential.manage")
+            Some("plugins.manage")
         );
     }
 }
@@ -1842,20 +1893,7 @@ mod catalogue {
     use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 
     async fn admin() -> (ProductRouteState, AuthenticatedSession, Arc<Kept>, tempfile::TempDir) {
-        owner(&nessa_types::permissions::person_and(&["credential.manage"]), MembershipRole::Admin).await
-    }
-
-    #[tokio::test]
-    async fn spec_appref_001_a_persons_session_may_not_ask() {
-        let (state, session, _, _folder) = admin().await;
-        let asked = json!({
-            "kind": "chat",
-            "conversationId": "10000000-0000-4000-8000-000000000001",
-        });
-        assert_eq!(
-            code_of(call(&state, &session, "reference.open", asked).await),
-            "forbidden"
-        );
+        owner(&nessa_types::permissions::owner(), MembershipRole::Admin).await
     }
 
     async fn call(
@@ -1925,20 +1963,20 @@ mod catalogue {
     }
 
     #[test]
-    fn spec_plugin_018_the_catalogue_and_its_read_are_admitted_as_credential_manage() {
+    fn spec_plugin_018_the_catalogue_and_its_read_are_admitted_as_plugins_manage() {
         for method in ["apps.catalogue", "apps.catalogueRead"] {
             assert_eq!(
                 crate::product::method_list::action_for_method(method),
-                Some("credential.manage"),
+                Some("plugins.manage"),
                 "{method}"
             );
         }
     }
 
     #[tokio::test]
-    async fn spec_plugin_018_a_session_without_credential_manage_reads_no_catalogue() {
+    async fn spec_plugin_018_a_session_without_plugins_manage_reads_no_catalogue() {
         let (state, session, _kept, _folder) =
-            owner(&nessa_types::permissions::work_and(&[]), MembershipRole::Member).await;
+            owner(&owner_without("plugins.manage"), MembershipRole::Admin).await;
         for (method, params) in [
             ("apps.catalogue", json!({})),
             (
@@ -2238,7 +2276,7 @@ mod catalogue {
             assert!(approved < nessa_app_package::MAX_APPROVED_VERSIONS, "never refused");
             let version = format!("{approved:0>128}");
             let (package, digest) = shaped(&state, &session, &app, &version, |manifest| {
-                manifest["requestedCapabilities"] = json!(nessa_types::app_rights::AppRight::ALL.map(|right| right.as_str()));
+                manifest["requestedCapabilities"] = json!(nessa_types::app_rights::AppRight::ALL.map(|right| right.as_str()).to_vec());
                 manifest["desktop"] = json!(["notifications", "tray"]);
             })
             .await;
@@ -2302,6 +2340,10 @@ mod catalogue {
 
 mod admission {
     use super::*;
+    use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
+    use nessa_contract_desk::shapes::{ReferenceOpenParams, ReferenceOpenResult};
+    use nessa_product_values::shapes::EmptyResult;
+
     use nessa_installed_apps::application::{
         AppCredentialAuthority, AppStore, AppsCaller, CredentialRefusal, IssuedAppCredential,
         SetupChoice,
@@ -2524,6 +2566,10 @@ mod admission {
     }
 
     async fn with_an_app_that(may: AppRight) -> Gateway {
+        with_an_app_given(may, &[]).await
+    }
+
+    async fn with_an_app_given(may: AppRight, also: &[AppRight]) -> Gateway {
         let folder = tempfile::tempdir().unwrap();
         for private in ["private", "auth"] {
             nessa_local_storage::create_directory(&folder.path().join(private)).unwrap();
@@ -2559,7 +2605,7 @@ mod admission {
                 issued_at: 99,
                 expires_at: None,
                 grants: vec![CredentialGrantDto {
-                    action: "credential.manage".into(),
+                    action: "plugins.manage".into(),
                     resource: ResourceDto {
                         organization_id: "organization".into(),
                         id: "gateway".into(),
@@ -2584,7 +2630,7 @@ mod admission {
                     request_id: "c1".into(),
                     credential_id: CredentialId::new("app-notes").unwrap(),
                     app,
-                    rights: AppRights::new(may, &[]),
+                    rights: AppRights::new(may, also),
                     expires_at: 1_000_000,
                 },
                 &Now,
@@ -2616,7 +2662,11 @@ mod admission {
         let mut manifest: Value =
             serde_json::from_slice(&engine.decode(&made.package.manifest_base64).unwrap()).unwrap();
         manifest["source"] = json!("apps.example.com");
-        manifest["requestedCapabilities"] = json!([may.as_str()]);
+        let asked: Vec<_> = std::iter::once(&may)
+            .chain(also)
+            .map(|right| right.as_str())
+            .collect();
+        manifest["requestedCapabilities"] = json!(asked);
         let package = InlinePackage {
             manifest_base64: engine.encode(serde_json::to_vec(&manifest).unwrap()),
             assets: made.package.assets,
@@ -2632,7 +2682,10 @@ mod admission {
             "i1".into(),
             &package,
             &digest,
-            SetupChoice::default(),
+            SetupChoice {
+                turned_off: Some(vec![]),
+                sidebar: false,
+            },
         )
         .await
         .unwrap();
@@ -3025,39 +3078,31 @@ mod admission {
     }
 
     const OWN_CHAT: &str = "10000000-0000-4000-8000-000000000001";
-    const NOT_ITS_CHAT: &str = "10000000-0000-4000-8000-000000000002";
     const NO_CHAT: &str = "10000000-0000-4000-8000-000000000003";
 
-    async fn with_two_chats(gateway: &Gateway) -> ProductRouteState {
-        use crate::conversation::application::{ConversationCaller, RequestedConversation};
-        use nessa_session_view::domain::ConversationId;
+    struct SeesItsOwn;
 
-        let state = with_a_board(gateway, gateway.started_unchecked()).await.state;
-        let chats = state.conversation.service.clone().unwrap();
-        for (chat, principal) in [(OWN_CHAT, None), (NOT_ITS_CHAT, Some("owner"))] {
-            let evidence = CredentialEvidence::new(gateway.secret.clone().into_bytes()).unwrap();
-            let Some(Ok(app)) = crate::product::app_session::authenticate(&state, &evidence).await
-            else {
-                panic!("the app signs in");
-            };
-            let own = app.app_identity().context().principal_id().clone();
-            chats
-                .create(
-                    ConversationId::new(chat).unwrap(),
-                    ConversationCaller {
-                        organization_id: OrganizationId::new("organization").unwrap(),
-                        principal_id: principal
-                            .map_or(own, |person| PrincipalId::new(person).unwrap()),
-                        surface_id: "test".into(),
-                        action_id: chat.into(),
-                        person: None,
-                    },
-                    RequestedConversation::default(),
-                )
-                .await
-                .unwrap();
+    #[async_trait::async_trait]
+    impl Handle<nessa_contract_desk::methods::ReferenceOpen> for SeesItsOwn {
+        async fn handle(
+            &self,
+            caller: &Caller,
+            params: ReferenceOpenParams,
+        ) -> Result<ReferenceOpenResult, Refused<nessa_contract_desk::methods::ReferenceOpenError>> {
+            assert!(matches!(caller.admitted_as(), AdmittedAs::App { .. }));
+            if params.conversation_id != OWN_CHAT {
+                return Err(Refused::Because(nessa_contract_desk::methods::ReferenceOpenError::NotFound));
+            }
+            Ok(ReferenceOpenResult {
+                kind: params.kind,
+                conversation_id: params.conversation_id,
+            })
         }
-        state
+    }
+
+    async fn that_opens_references(gateway: &Gateway) -> ProductRouteState {
+        let state = with_a_board(gateway, gateway.started_unchecked()).await.state;
+        state.with_areas(Routes::new().on::<nessa_contract_desk::methods::ReferenceOpen, _>(&Arc::new(SeesItsOwn)))
     }
 
     #[tokio::test]
@@ -3065,7 +3110,7 @@ mod admission {
         let mut reached = 0;
         for right in [AppRight::WorkspaceChange, AppRight::IssuesChange] {
             let gateway = with_an_app_that(right).await;
-            let (mut peer, ready) = gateway.sign_in_to(with_two_chats(&gateway).await).await;
+            let (mut peer, ready) = gateway.sign_in_to(that_opens_references(&gateway).await).await;
             let granted = ready["payload"]["methods"].as_array().unwrap();
             for method in ProductMethod::ALL {
                 let name = method.as_str();
@@ -3080,16 +3125,16 @@ mod admission {
                 let params = json!({ "kind": "chat", "conversationId": NO_CHAT });
                 let refused = asked_of(&mut peer, "open", "reference.open", params).await;
                 assert_eq!(refused["error"]["code"], "not_found", "{refused}");
-                assert_eq!(refused["error"]["applied"], "unknown", "{refused}");
+                assert_eq!(refused["error"]["applied"], "no", "{refused}");
             }
         }
         assert!(reached >= 2, "{reached} reads were routed");
     }
 
     #[tokio::test]
-    async fn spec_appref_001_an_app_has_only_its_own_chats_opened() {
+    async fn spec_appref_001_an_admitted_app_is_answered_by_the_area_as_an_app() {
         let gateway = with_an_app_that(AppRight::WorkspaceChange).await;
-        let state = with_two_chats(&gateway).await;
+        let state = that_opens_references(&gateway).await;
         let (mut peer, ready) = gateway.sign_in_to(state).await;
         assert_eq!(
             ready["payload"]["methods"],
@@ -3099,9 +3144,7 @@ mod admission {
         let own = asked_of(&mut peer, "own", "reference.open", chat(OWN_CHAT)).await;
         assert_eq!(own["payload"], chat(OWN_CHAT), "{own}");
         for (id, params, code) in [
-            ("persons", chat(NOT_ITS_CHAT), "not_found"),
             ("none", chat(NO_CHAT), "not_found"),
-            ("shape", chat("x"), "invalid_request"),
             (
                 "kind",
                 json!({ "kind": "file", "conversationId": OWN_CHAT }),
@@ -3190,8 +3233,18 @@ mod admission {
         }
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn spec_appright_015_an_app_sees_computers_and_only_one_that_may_forgets_one() {
+        use nessa_gateway_machines::{
+            workspaces::{
+                application::Workspaces,
+                infrastructure::{BoatProvider, FileCloudBoxAudit, LocalBoxSettings},
+            },
+            devices::application::{Devices, MachineProbe},
+            CloudAccountsArea, ThisComputerArea,
+        };
+        use workspace_sdk::testing::MemoryRetiredKeys;
         use crate::remote_gateways::{
             application::{
                 AuditUnavailable, RemoteAudit, RemoteCaller, RemoteGateways, RemotePorts,
@@ -3223,6 +3276,13 @@ mod admission {
             }
         }
 
+        struct Unread;
+        impl MachineProbe for Unread {
+            fn read(&self) -> Option<nessa_protocol::lease::MachineReport> {
+                None
+            }
+        }
+
         let reads = [
             "server.health",
             "server.reach",
@@ -3239,6 +3299,7 @@ mod admission {
             "cloud.boxes.sleep",
             "cloud.boxes.rename",
             "cloud.boxes.delete",
+            "cloud.boxes.remove",
         ];
         for (may, changing) in [
             (AppRight::DevicesReadEverywhere, false),
@@ -3268,9 +3329,26 @@ mod admission {
                     },
                 )
                 .unwrap();
+            let place = tempfile::tempdir().unwrap();
+            let clouds = CloudAccountsArea {
+                workspaces: Workspaces::new(
+                    Arc::new(LocalBoxSettings),
+                    Arc::new(BoatProvider {
+                        api_base: "https://boat.invalid".into(),
+                        image: None,
+                        retired: Arc::new(MemoryRetiredKeys::default()),
+                    }),
+                    Arc::new(FileCloudBoxAudit::new(place.path().into())),
+                ),
+            };
+            let computer = ThisComputerArea {
+                devices: Arc::new(Devices::new(Arc::new(Unread))),
+            };
             let state = gateway
                 .started_unchecked()
-                .with_remote_gateways(Arc::new(remotes));
+                .with_remote_gateways(Arc::new(remotes))
+                .with_areas(clouds.routes())
+                .with_areas(computer.routes());
             let (mut peer, ready) = gateway.sign_in_to(state).await;
             let mut offered = reads.to_vec();
             if changing {
@@ -3282,7 +3360,12 @@ mod admission {
             methods.sort();
             assert_eq!(methods, offered);
 
-            for method in ["server.health", "server.reach", "server.activity"] {
+            for method in [
+                "server.health",
+                "server.reach",
+                "server.activity",
+                "devices.list",
+            ] {
                 let read = asked_of(&mut peer, method, method, json!({})).await;
                 assert_eq!(read["ok"], true, "{read}");
             }
@@ -3299,7 +3382,11 @@ mod admission {
             assert_eq!(key["error"]["code"], "forbidden", "{key}");
 
             for method in &changes[1..] {
-                let answer = asked_of(&mut peer, method, method, json!({})).await;
+                let params = match method {
+                    &"cloud.choose" => json!({ "cloud": "agent37" }),
+                    _ => json!({}),
+                };
+                let answer = asked_of(&mut peer, method, method, params).await;
                 let code = if changing {
                     "cloud_not_configured"
                 } else {
@@ -3331,23 +3418,25 @@ mod admission {
     #[cfg(unix)]
     #[tokio::test]
     async fn spec_appright_015_a_box_change_is_kept_under_the_apps_name() {
+        use nessa_cloud_box_core::Life;
         use nessa_gateway_machines::workspaces::{
             application::{
-                BoxFuture, BoxGateway, BoxHomes, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore,
-                CloudBoxes,
+                BoxFuture, BoxHomes, BoxSetup, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore,
+                CloudBoxes, GatewayProbe, SetUp,
             },
             domain::{
-                Admitted, Cloud, CloudBoxError, CloudBoxId, CloudBoxName, CloudBoxRecord,
-                CloudConnection,
+                AccountName, Cloud, CloudBoxError, CloudBoxId, CloudBoxName, CloudBoxRecord,
+                CloudBoxUrl, MadeFrom, Power,
             },
             infrastructure::FileCloudBoxStore,
         };
+        use workspace_sdk::ports::IConnection;
 
         #[derive(Default)]
         struct Kept(Mutex<Vec<CloudBoxAuditEvent>>);
         impl CloudBoxAudit for Kept {
-            fn record(&self, event: CloudBoxAuditEvent) -> Result<(), CloudBoxError> {
-                self.0.lock().unwrap().push(event);
+            fn record(&self, event: &CloudBoxAuditEvent) -> Result<(), CloudBoxError> {
+                self.0.lock().unwrap().push(event.clone());
                 Ok(())
             }
         }
@@ -3359,24 +3448,33 @@ mod admission {
                 Box::pin(async { Ok(true) })
             }
         }
-        impl BoxGateway for Kept {
-            fn drain<'a>(
-                &'a self,
-                _: Cloud,
-                _: &'a CloudConnection,
-                _: &'a str,
-                _: &'a Admitted,
-            ) -> BoxFuture<'a, Result<bool, CloudBoxError>> {
-                Box::pin(async { Ok(true) })
+        impl GatewayProbe for Kept {
+            fn opens<'a>(&'a self, _: &'a CloudBoxUrl) -> BoxFuture<'a, bool> {
+                Box::pin(async { false })
             }
-            fn reopen<'a>(
-                &'a self,
-                _: Cloud,
-                _: &'a CloudConnection,
-                _: &'a str,
-                _: &'a Admitted,
-            ) -> BoxFuture<'a, Result<(), CloudBoxError>> {
-                Box::pin(async { Ok(()) })
+        }
+        #[async_trait::async_trait]
+        impl BoxSetup for Kept {
+            async fn check(&self) -> Result<(), CloudBoxError> {
+                Ok(())
+            }
+            async fn install(&self, _: &dyn IConnection) -> Result<(), CloudBoxError> {
+                Err(CloudBoxError::NotActive)
+            }
+            async fn enroll(&self, _: &dyn IConnection) -> Result<SetUp, CloudBoxError> {
+                Err(CloudBoxError::NotActive)
+            }
+            async fn start(&self, _: &dyn IConnection) -> Result<CloudBoxUrl, CloudBoxError> {
+                Err(CloudBoxError::NotActive)
+            }
+            async fn drain(&self, _: &dyn IConnection) -> Result<bool, CloudBoxError> {
+                Ok(true)
+            }
+            async fn reopen(&self, _: &dyn IConnection) -> Result<(), CloudBoxError> {
+                Ok(())
+            }
+            fn port(&self) -> Option<u16> {
+                None
             }
         }
 
@@ -3385,20 +3483,27 @@ mod admission {
         let folder = tempfile::tempdir().unwrap();
         let store = Arc::new(FileCloudBoxStore::new(folder.path().join("cloud-boxes")));
         store
-            .append(
-                &held,
-                CloudBoxRecord::Provisioning {
-                    box_id: held.clone(),
-                    name: CloudBoxName::new("Cloud box").unwrap(),
-                    cloud: Cloud::Boat,
-                    created_at_ms: 1,
+            .save(&CloudBoxRecord {
+                box_id: held,
+                name: CloudBoxName::new("Cloud box").unwrap(),
+                cloud: Cloud::Boat,
+                account: AccountName::parse("login:saurav").unwrap(),
+                made_from: MadeFrom {
+                    template: "small".into(),
+                    environment: "nessa".into(),
                 },
-            )
+                life: Life::begun(),
+                url: None,
+                power: Power::MayRun,
+                created_at_ms: 1,
+                updated_at_ms: 1,
+            })
             .unwrap();
         let kept = Arc::new(Kept::default());
         let boxes = Arc::new(CloudBoxes::new(
             Vec::new(),
             store,
+            kept.clone(),
             kept.clone(),
             kept.clone(),
         ));
@@ -3419,14 +3524,258 @@ mod admission {
         assert_eq!(gone["error"]["code"], "cloud_box_in_use", "{gone}");
         let records = kept.0.lock().unwrap();
         assert_eq!(records.len(), 1);
-        assert_eq!(records[0].action, "delete_refused");
+        assert_eq!(records[0].action, "remove_refused");
         assert!(records[0].initiator.starts_with("app:"), "{records:?}");
+    }
+
+    const OPEN_TERMINAL: &str = "t_cccccccccccccccccccccccccccccccc";
+
+    #[derive(Default)]
+    struct OneTerminal {
+        told: std::sync::atomic::AtomicUsize,
+    }
+
+    impl OneTerminal {
+        fn tell<E>(&self, caller: &Caller, terminal: &str, unknown: E) -> Result<EmptyResult, Refused<E>> {
+            assert!(matches!(
+                caller.admitted_as(),
+                AdmittedAs::App { person, .. } if person.as_str() == "owner"
+            ));
+            if terminal != OPEN_TERMINAL {
+                return Err(Refused::Because(unknown));
+            }
+            self.told.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(EmptyResult {})
+        }
+    }
+
+    macro_rules! told_of_the_terminal {
+        ($($method:ident $params:ident $error:ident)*) => {$(
+            #[async_trait::async_trait]
+            impl Handle<nessa_contract_desk::methods::$method> for OneTerminal {
+                async fn handle(
+                    &self,
+                    caller: &Caller,
+                    params: nessa_contract_desk::shapes::$params,
+                ) -> Result<EmptyResult, Refused<nessa_contract_desk::methods::$error>> {
+                    let unknown = nessa_contract_desk::methods::$error::TerminalNotFound;
+                    self.tell(caller, &params.terminal_id, unknown)
+                }
+            }
+        )*};
+    }
+
+    told_of_the_terminal! {
+        TerminalInput TerminalInputParams TerminalInputError
+        TerminalRename TerminalRenameParams TerminalRenameError
+        TerminalClose TerminalCloseParams TerminalCloseError
+    }
+
+    #[tokio::test]
+    async fn spec_appright_017_a_terminal_change_is_journaled_first_or_not_made() {
+        use nessa_contract_desk::methods::{TerminalClose, TerminalInput, TerminalRename};
+
+        let gateway = with_an_app_that(AppRight::TerminalsChangeEverywhere).await;
+        let terminal = Arc::new(OneTerminal::default());
+        let routes = Routes::new()
+            .on::<TerminalInput, _>(&terminal)
+            .on::<TerminalRename, _>(&terminal)
+            .on::<TerminalClose, _>(&terminal);
+        let state = gateway.started_unchecked().with_areas(routes);
+        let (mut peer, ready) = gateway.sign_in_to(state).await;
+        let mut methods: Vec<String> =
+            serde_json::from_value(ready["payload"]["methods"].clone()).unwrap();
+        methods.sort();
+        assert_eq!(
+            methods,
+            ["terminal.close", "terminal.input", "terminal.rename"]
+        );
+        let changes = |id: &str| {
+            [
+                ("terminal.input", json!({ "terminalId": id, "data": "c2VjcmV0" })),
+                ("terminal.rename", json!({ "terminalId": id, "title": "x" })),
+                ("terminal.close", json!({ "terminalId": id })),
+            ]
+        };
+        let unknown = format!("t_{}", "a".repeat(32));
+        let [typed, ..] = changes(&unknown);
+        assert_eq!(
+            code_asked(&mut peer, "type", typed.0, typed.1).await,
+            "terminal_not_found"
+        );
+        let records = gateway.journal.settled(3).await;
+        let kept = &records[1];
+        assert_eq!(kept.event, SessionEvent::Allowed);
+        assert_eq!(kept.method.as_deref(), Some("terminal.input"));
+        let app = kept.app.as_ref().unwrap();
+        assert_eq!(app.acts_for.as_str(), "owner");
+        assert_eq!(app.target.as_deref(), Some(unknown.as_str()));
+        assert!(!format!("{records:?}").contains("c2VjcmV0"));
+        assert_eq!(denials(&records), ["terminal.input"]);
+
+        let told = || terminal.told.load(std::sync::atomic::Ordering::SeqCst);
+        for (method, params) in changes(OPEN_TERMINAL) {
+            assert_eq!(code_asked(&mut peer, method, method, params).await, "answered");
+        }
+        assert_eq!(told(), 3);
+        gateway
+            .journal
+            .broken
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        for (method, params) in changes(OPEN_TERMINAL) {
+            assert_eq!(
+                code_asked(&mut peer, method, method, params).await,
+                "audit_unavailable"
+            );
+        }
+        assert_eq!(told(), 3);
+    }
+
+    async fn with_voice_and_chats(
+        gateway: &Gateway,
+    ) -> (
+        ProductRouteState,
+        Arc<super::voice_tests::Memory>,
+        Arc<super::voice_tests::Kept>,
+        String,
+    ) {
+        use nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy;
+
+        let (calls, memory, kept) = super::voice_tests::voice();
+        let state = gateway.started_unchecked();
+        let evidence = CredentialEvidence::new(gateway.secret.clone().into_bytes()).unwrap();
+        let Some(Ok(app)) = crate::product::app_session::authenticate(&state, &evidence).await
+        else {
+            panic!("the app signs in");
+        };
+        let context = app.app_identity().context();
+        let own = context.principal_id().as_str().to_owned();
+        let made_for =
+            owned_conversation(MADE_FOR_CHAT, "owner").in_project_made_for(Some(context.principal_id().clone()));
+        let state = state.with_passive_read(
+            Arc::new(UnpairedBinding),
+            repository_of(vec![
+                owned_conversation(OWN_CHAT, &own),
+                made_for,
+                owned_conversation(PERSONS_CHAT, "owner"),
+                deleted_conversation(DELETED_CHAT, &own),
+            ]),
+            Arc::new(GrantedConversation(OWN_CHAT.into())),
+            Arc::new(
+                CedarConversationAccessPolicy::new()
+                    .unwrap()
+                    .with_apps(Arc::new(ReachesNow(gateway.registry.clone()))),
+            ),
+        );
+        let state = crate::product::chat_access::tests::with_calls(&state, calls);
+        (state, memory, kept, own)
+    }
+
+    #[tokio::test]
+    async fn spec_appright_018_an_app_calls_about_a_chat_it_may_use_and_no_other() {
+        let gateway =
+            with_an_app_given(AppRight::VoiceChangeEverywhere, &[AppRight::ChatsChange]).await;
+        let (state, memory, kept, own) = with_voice_and_chats(&gateway).await;
+        let (mut peer, _) = gateway.sign_in_to(state).await;
+        let about = |chat: &str| json!({ "conversationId": chat });
+        assert_eq!(
+            code_asked(&mut peer, "none", "voice.startCall", about(OWN_CHAT)).await,
+            "voice_key_missing"
+        );
+        *memory.0.lock().unwrap() = Some(b"sk-never-answered".to_vec());
+        let status = asked_of(&mut peer, "status", "voice.status", json!({})).await;
+        assert_eq!(status["payload"]["keySaved"], true, "{status}");
+        let call = asked_of(&mut peer, "call", "voice.startCall", about(OWN_CHAT)).await;
+        assert_eq!(call["payload"]["clientSecret"], "ek_route", "{call}");
+        assert!(!format!("{status}{call}").contains("sk-never-answered"));
+        assert_eq!(
+            code_asked(&mut peer, "made", "voice.startCall", about(MADE_FOR_CHAT)).await,
+            "answered"
+        );
+        let callers: Vec<_> = kept
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|record| record.caller.principal_id.clone())
+            .collect();
+        assert!(!callers.is_empty());
+        assert!(callers.iter().all(|caller| *caller == own), "{callers:?}");
+
+        let missing = "0a8f1f39-6f0e-4b3c-9d0e-2f6c1f0f7cff";
+        for (id, params, code) in [
+            (
+                "null-place",
+                json!({ "place": null, "conversationId": OWN_CHAT }),
+                "forbidden",
+            ),
+            ("deleted", about(DELETED_CHAT), "conversation_not_found"),
+            ("persons", about(PERSONS_CHAT), "conversation_not_found"),
+            ("missing", about(missing), "conversation_not_found"),
+            ("place", json!({ "place": "decisions" }), "forbidden"),
+        ] {
+            assert_eq!(
+                code_asked(&mut peer, id, "voice.startCall", params).await,
+                code
+            );
+        }
+        assert_eq!(kept.0.lock().unwrap().len(), callers.len());
+        let journaled = gateway.journal.settled(7).await;
+        assert_eq!(denials(&journaled), ["voice.startCall"; 6]);
+        assert!(journaled.iter().any(|record| record
+            .app
+            .as_ref()
+            .is_some_and(|app| app.target.as_deref() == Some(PERSONS_CHAT))));
+    }
+
+    #[tokio::test]
+    async fn spec_appright_018_without_a_right_to_change_chats_no_call_is_about_one() {
+        for also in [&[][..], &[AppRight::ChatsReadEverywhere]] {
+            let gateway = with_an_app_given(AppRight::VoiceChangeEverywhere, also).await;
+            let (state, memory, kept, _) = with_voice_and_chats(&gateway).await;
+            *memory.0.lock().unwrap() = Some(b"sk-never-answered".to_vec());
+            let (mut peer, ready) = gateway.sign_in_to(state).await;
+            let offered = ready["payload"]["methods"].to_string();
+            assert!(offered.contains("voice.status"), "{offered}");
+            assert!(!offered.contains("voice.startCall"), "{offered}");
+            for chat in [OWN_CHAT, MADE_FOR_CHAT] {
+                let about = json!({ "conversationId": chat });
+                assert_eq!(
+                    code_asked(&mut peer, chat, "voice.startCall", about).await,
+                    "forbidden"
+                );
+            }
+            assert!(kept.0.lock().unwrap().is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_appright_018_a_right_to_every_chat_calls_about_the_persons() {
+        let gateway = with_an_app_given(
+            AppRight::VoiceChangeEverywhere,
+            &[AppRight::ChatsChangeEverywhere],
+        )
+        .await;
+        let (state, memory, _, _) = with_voice_and_chats(&gateway).await;
+        *memory.0.lock().unwrap() = Some(b"sk-never-answered".to_vec());
+        let (mut peer, _) = gateway.sign_in_to(state).await;
+        for (chat, answer) in [
+            (PERSONS_CHAT, "answered"),
+            (OWN_CHAT, "answered"),
+            (DELETED_CHAT, "conversation_not_found"),
+        ] {
+            let about = json!({ "conversationId": chat });
+            assert_eq!(
+                code_asked(&mut peer, chat, "voice.startCall", about).await,
+                answer
+            );
+        }
     }
 
     #[tokio::test]
     async fn spec_appref_001_an_app_without_the_window_has_nothing_opened() {
         let gateway = with_an_app_that(AppRight::ChatsChange).await;
-        let state = with_two_chats(&gateway).await;
+        let state = that_opens_references(&gateway).await;
         let (mut peer, _) = gateway.sign_in_to(state).await;
         let refused = asked_of(
             &mut peer,
@@ -3441,6 +3790,20 @@ mod admission {
     }
 
     const PERSONS_CHAT: &str = "0a8f1f39-6f0e-4b3c-9d0e-2f6c1f0f7c11";
+    const MADE_FOR_CHAT: &str = "0a8f1f39-6f0e-4b3c-9d0e-2f6c1f0f7c13";
+    const DELETED_CHAT: &str = "0a8f1f39-6f0e-4b3c-9d0e-2f6c1f0f7c12";
+
+    fn deleted_conversation(id: &str, owner: &str) -> crate::conversation::domain::Conversation {
+        let deletion = crate::conversation::domain::ConversationDeletion::new(
+            OrganizationId::new("organization").unwrap(),
+            PrincipalId::new(owner).unwrap(),
+            "panel".into(),
+            "delete".into(),
+            2,
+        )
+        .unwrap();
+        owned_conversation(id, owner).deleted(deletion).unwrap()
+    }
 
     async fn code_asked(peer: &mut TestPeer, id: &str, method: &str, params: Value) -> String {
         asked_of(peer, id, method, params).await["error"]["code"]
@@ -3515,10 +3878,8 @@ mod admission {
             Arc::new(Now),
         )
         .unwrap();
-        let state = gateway
-            .started_unchecked()
-            .with_native_hooks(hooks)
-            .with_caller_kinds(gateway.registry.clone());
+        let state = gateway.started_unchecked().with_native_hooks(hooks);
+        let state = answering_agents(state, gateway.registry.clone());
         (state, folder.join("audit").join("native-hooks"))
     }
 
@@ -3693,10 +4054,12 @@ mod admission {
         let gateway = with_an_app_that(AppRight::Everything).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        let waiting = board.state.methods_not_set_up();
         let open: Vec<_> = ProductMethod::ALL
             .iter()
             .filter(|method| method.right().is_some())
             .map(|method| method.as_str())
+            .filter(|method| !waiting.contains(method))
             .collect();
         assert_eq!(ready["payload"]["methods"], json!(open), "{ready}");
         assert_eq!(

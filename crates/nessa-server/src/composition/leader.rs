@@ -54,8 +54,8 @@ pub(crate) struct SqlStoreSpec {
 pub(crate) const BROWSER_SESSIONS: SqlStoreSpec = SqlStoreSpec {
     name: "browsersessions",
     file: "browser-sessions.sqlite3",
-    schema: nessa_gateway::browser_session::adapters::SCHEMA,
-    opening: |path, error| RunError::opening_browser_sessions(path, error.into()),
+    schema: nessa_browser_session_store::SCHEMA,
+    opening: |path, error| super::browser_sessions::not_opened(path, error.into()),
 };
 
 pub(crate) const SANDBOXES: SqlStoreSpec = SqlStoreSpec {
@@ -124,6 +124,13 @@ pub(crate) const PAGE_BUILDERS: SqlStoreSpec = SqlStoreSpec {
     opening: |path, error| opening_sql(crate::core::Dataset::PageBuilders, path, error),
 };
 
+pub(crate) const MACHINE_KEYS: SqlStoreSpec = SqlStoreSpec {
+    name: "machinekeys",
+    file: "machine-keys.sqlite3",
+    schema: nessa_machine_keys::SCHEMA,
+    opening: |path, error| opening_sql(crate::core::Dataset::MachineKeys, path, error),
+};
+
 pub(crate) const ENTERPRISE: SqlStoreSpec = SqlStoreSpec {
     name: "enterprise",
     file: "enterprise-authority.sqlite3",
@@ -157,7 +164,7 @@ pub(crate) const ENTERPRISE_LINK: SqlStoreSpec = SqlStoreSpec {
     },
 };
 
-const SQL_STORES: [SqlStoreSpec; 12] = [
+const SQL_STORES: [SqlStoreSpec; 13] = [
     BROWSER_SESSIONS,
     SANDBOXES,
     TEAM_PROFILES,
@@ -167,6 +174,7 @@ const SQL_STORES: [SqlStoreSpec; 12] = [
     CLOUD_COPIES,
     LIVE_DOCS,
     PAGE_BUILDERS,
+    MACHINE_KEYS,
     ENTERPRISE,
     ENTERPRISE_OF_ONE,
     ENTERPRISE_LINK,
@@ -399,9 +407,9 @@ async fn stand_by_for(
 
 fn start_older_stores_again(namespace: &Path, auth: Option<&Path>) -> Result<(), RunError> {
     if let Some(auth) = auth {
-        if nessa_gateway::browser_session::adapters::retire_older_journal(auth).map_err(
-            |error| RunError::Authentication(format!("browser session journal: {error}")),
-        )? {
+        if nessa_browser_session_store::retire_older_journal(auth).map_err(|error| {
+            RunError::Authentication(format!("browser session journal: {error}"))
+        })? {
             tracing::warn!("browser sessions were from an older build; browsers sign in once");
         }
     }

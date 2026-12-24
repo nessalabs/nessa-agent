@@ -3,6 +3,7 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { repoRoot } from "../../src/capabilities.ts"
 import { gateway, nessaClient, realCli, story, waitFor } from "../../src/index.ts"
+import { newChat, preparedMessage } from "../../src/client-steps.ts"
 
 const SERVER = "mcptest"
 const TERMINAL = new Set(["completed", "failed", "cancelled"])
@@ -52,18 +53,18 @@ export default story(
     const { permissionTargets } = await nessaClient()
     const client = await people.owner.connect()
     try {
-      const { conversationId } = await client.conversation.create({ agent: "claude" })
-      const prepared = client.conversation.prepare(conversationId, PROMPT)
-      await client.conversation.submit(prepared)
+      const { conversationId } = await newChat(client, { agent: "claude" })
+      const prepared = await preparedMessage(conversationId, PROMPT)
+      await client.chat.send(prepared)
 
       const answered = new Set<string>()
       const finalView = await waitFor(
         async () => {
-          const view = await client.conversation.read(conversationId)
+          const view = await client.calls.sessions.get({ conversationId })
           for (const entry of view.permissions) {
             if (answered.has(entry.review)) continue
-            const detail = await client.conversation
-              .permissionReview(conversationId, entry.review)
+            const detail = await client.chat
+              .readReview({ conversationId, review: entry.review })
               .catch(() => null)
             if (!detail) continue
             const allow = detail.options.find((each) => each.effect === "allow")
@@ -80,7 +81,7 @@ export default story(
                 },
               ],
             })
-            if (target) await client.conversation.answer(target, allow.id)
+            if (target) await client.chat.answerReview(target, allow.id)
           }
           const turn = view.messages.at(-1)
           return turn && TERMINAL.has(turn.status) ? view : null

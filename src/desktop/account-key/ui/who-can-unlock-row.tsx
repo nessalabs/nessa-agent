@@ -32,6 +32,10 @@ export function WhoCanUnlockRow({ account }: { account: string }) {
   const endListing = useCallback(() => setListing(false), [])
   const code = useSwitching()
   const view = whoCanUnlock(heard, change)
+  const listed =
+    heard.value !== undefined &&
+    heard.refusal?.kind !== "locked" &&
+    heard.refusal?.kind !== "signed_out"
   return (
     <>
       {view.kind === "unread" ? (
@@ -75,11 +79,11 @@ export function WhoCanUnlockRow({ account }: { account: string }) {
           onAgain={view.again === "change" ? retry : readAgain}
         />
       ) : null}
-      {view.kind === "choice" ? (
+      {listed ? (
         <ItemRow
           data-setting="account-key-computers"
-          label="Your computers"
-          detail="The ones that can open your things."
+          label="Devices on your account"
+          detail="What’s signed in, or can open your synced artifacts."
           control={<RowAction onClick={() => setListing(true)}>See all…</RowAction>}
         />
       ) : null}

@@ -804,14 +804,6 @@ impl ConversationService {
         }
     }
 
-    /// The open continuation for `conversation`, when the preference is on.
-    pub async fn usage_limit_schedule(
-        &self,
-        conversation: &ConversationId,
-    ) -> Result<Option<ScheduledMessage>, ConversationError> {
-        Ok(self.usage_limit_snapshot(conversation).await?.open)
-    }
-
     /// The preference and the open continuation from one store read.
     /// Unbound storage is off and has no row.
     pub async fn usage_limit_snapshot(

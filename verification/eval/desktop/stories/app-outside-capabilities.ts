@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { story, waitFor } from "../../src/index.ts"
 import { AGENT, appWorld, installedApp, journaled } from "../apps.ts"
 import { refusal } from "../conversations.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -16,11 +17,14 @@ export default story(
     const { app, principal } = await installedApp(world, owner, "bounded")
     try {
       const own = randomUUID()
-      await app.conversation.create({ conversationId: own, agent: AGENT })
+      await newChat(app, { conversationId: own, agent: AGENT })
       const attempts: [string, () => Promise<unknown>][] = [
-        ["apps.installed", () => app.apps.installed()],
-        ["conversation.rename", () => app.conversation.rename(own, "renamed")],
-        ["conversation.delete", () => app.conversation.delete(own)],
+        ["apps.installed", () => app.calls.plugins.list().then(({ apps }) => apps)],
+        [
+          "conversation.rename",
+          () => app.calls.sessions.rename({ conversationId: own, title: "renamed" }),
+        ],
+        ["conversation.delete", () => app.calls.sessions.delete({ conversationId: own })],
       ]
       for (const [method, attempt] of attempts)
         assert.equal(

@@ -29,7 +29,7 @@ the gateway does with it (#348, part b).
   `trusted-apps.json`, and its later messages go unasked. Settings › Privacy &
   Permissions › Access lists them (`apps.trusted`) and revokes one
   (`apps.untrust`, written before it answers); a revoked app's next message is
-  reviewed again. Both need `credential.manage`, as trust is gateway-wide.
+  reviewed again. Both need `plugins.manage`, as trust is gateway-wide.
   Each revoke is recorded in `conversations/audit/settings` as the caller's,
   before it changes anything and once it has; a revoke that cannot be
   recorded is refused, or answers a failure once applied.
@@ -428,7 +428,7 @@ wire contract is [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls
   again, since a denial could not take it back.
 - **One rule at the wire.** Every schema bound of both methods — a
   message's text, empty or past its bytes, and each part of a context — is
-  `invalid_request` at the wire (`product/mcp_apps.rs`, reading the
+  `invalid_request` at the wire (`nessa-gateway-work/src/mcp_apps`, reading the
   generated `MIN_MCP_MESSAGE_CHARACTERS`, `MAX_MCP_MESSAGE_BYTES` and
   `MAX_MCP_CONTEXT_BYTES`), with nothing recorded. `mcp_request_too_large` is
   the service's answer, on record: past `max_input_bytes`, past
@@ -852,7 +852,7 @@ gives up first gets the uncertain outcome a lost answer always is, as
 | K5 | `{}`, or a part given as `undefined` | sent with neither part: a clear (C7); an empty text is sent as given | 2b |
 | K6 | a server name outside 1 to `maxMcpNameBytes` UTF-8 bytes | `TypeError` before any request | 2b |
 | K7 | a message answer without `executionId`, an empty one, one past `maxExecutionIdBytes`, one with a lone surrogate, or with an unknown field | `NessaMcpAppError{code: undefined, uncertain: true}` | 2b |
-| K8 | a context answer acknowledging another `requestId`, or `applied: false`, which the gateway does not answer a context it took (`product/mcp_apps.rs` builds its one success `applied: true`) | `NessaMcpAppError{code: undefined, uncertain: true}`; other methods' `applied` is unchanged | 2b |
+| K8 | a context answer acknowledging another `requestId`, or `applied: false`, which the gateway does not answer a context it took (`nessa-gateway-work/src/mcp_apps` builds its one success `applied: true`) | `NessaMcpAppError{code: undefined, uncertain: true}`; other methods' `applied` is unchanged | 2b |
 | K9 | `turn_running` | `NessaMcpAppError{code: turn_running, uncertain: false}`; each other code as the gateway's `applied` says | 2b |
 | K10 | a view's `messages[].app` / `pending[].app` malformed, or a pending entry's author differs from its message's | view refused | 2a |
 

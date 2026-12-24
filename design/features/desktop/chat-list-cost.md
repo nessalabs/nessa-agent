@@ -9,7 +9,7 @@ conversation's transcript without repeatedly re-fetching the entire
 Sources, each quoted where a rule below rests on it:
 
 - [Load, browse, and resynchronize the workspace](../../../docs/state/services/desktop/workspace/load-browse-and-resynchronize-the-workspace.md):
-  live list subscription without redundant one-shot list reloads on chat switch.
+  followed list without redundant one-shot list reloads on chat switch.
 - Tracking issue `#1974` (`#2045`, replacing `verification/desktop/scripts/chat-list-cost.mjs`).
 
 ## Observations and assumptions

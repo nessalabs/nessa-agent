@@ -75,8 +75,37 @@ export class SignedInDevices {
     return this.newest
   }
 
+  get newestDevice(): Device {
+    const signedIn = this.signIns.get(this.newest)
+    if (signedIn === undefined) throw new Error("no device is signed in")
+    return signedIn.device
+  }
+
   get names(): readonly string[] {
     return [...this.signIns.values()].map(({ device }) => device.name)
+  }
+
+  signsInElsewhere(name: string, kind: DeviceKind): void {
+    const id = randomBytes(16).toString("hex")
+    const now = this.now()
+    const half = () => randomBytes(32).toString("base64url")
+    const device: Device = {
+      device: `device_${id}`,
+      signIn: `sign_in_${id}`,
+      kind,
+      name,
+      revision: 1,
+      reach: null,
+      signing: half(),
+      sealing: half(),
+      signedInAtMs: now,
+      seenAtMs: now,
+    }
+    this.signIns.set(id, { token: id, device })
+  }
+
+  removesAll(): void {
+    this.signIns.clear()
   }
 
   signedInWith(origin: string, request: IncomingMessage): SignedIn | undefined {
@@ -126,8 +155,12 @@ export class SignedInDevices {
     else if (asked.pathname === `${DEVICES}/me`)
       void this.describes(signedIn, request, response)
     else if (asked.pathname.endsWith("/end")) {
-      this.signIns.delete(signedIn.token)
-      says(response, 200, { signIn: signedIn.device.signIn, left: [] })
+      const signIn = asked.pathname.split("/").at(-2)
+      const ended = [...this.signIns.values()].find(
+        ({ device }) => device.signIn === signIn,
+      )
+      if (ended !== undefined) this.signIns.delete(ended.token)
+      says(response, 200, { signIn, left: [] })
     } else return false
     return true
   }

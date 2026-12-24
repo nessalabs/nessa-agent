@@ -21,7 +21,8 @@ sources:
   - crates/nessa-conversation-stores/src/infrastructure/agent_profiles/mod.rs
   - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/profiles.cedar
   - crates/nessa-mcp-authorization/src/application/team_connectors.rs
-  - crates/nessa-gateway/src/product/team_profiles.rs
+  - crates/nessa-gateway-people/src/team/profiles.rs
+  - crates/nessa-gateway-people/src/team/connectors.rs
   - crates/nessa-server/src/composition/profiles.rs
 diagramLinks: {}
 model:

@@ -9,19 +9,20 @@ import { ago } from "../../model/when"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
 import { everyRow } from "../application/every-row"
 import type { PublishSource } from "../application/ports"
-import type { PageAccess, PageRelease } from "../model/page"
+import type { PageRelease } from "../model/page"
 import { accessFixed, openChange, pageAsPressed } from "../model/share"
 import { AccessRow, SettingRow } from "./access-rows"
 import { SharingNote, isBusy } from "./change-note"
 import { PageBuilders, PageClash } from "./builders"
 import { DeletePage } from "./delete-page"
-import { LinkRow } from "./link-row"
 import { AppRules, type LiveProps } from "./live-page"
-import { GoPrivate, GoPublic } from "./mode-ask"
+import { AccessAsk, type Asked } from "./mode-ask"
+import { PageLinkRow } from "./page-link"
 import { AppPeople, PeopleList } from "./page-people"
 import { PageVisits } from "./page-visits"
 import { Pick as Choose } from "./pick"
 import { ReadShown } from "./read-shown"
+import { pageStopped } from "./refusal-words"
 import { dropRefusal, useSharing } from "./use-sharing"
 import "../../library/ui/library.css"
 import "./publish.css"
@@ -56,7 +57,7 @@ function Settings({
   const sharing = useSharing(source, { pageId })
   const [tab, setTab] = useState<Tab>("general")
   const email = useState("")
-  const [asked, setAsked] = useState<PageAccess | null>(null)
+  const [asked, setAsked] = useState<Asked | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [merging, setMerging] = useState(false)
   const settled = useCallback(() => setMerging(false), [])
@@ -72,7 +73,7 @@ function Settings({
   const gone = read.kind === "failed" && refusalOf(read.error).kind === "gone"
   const tabs = (Object.keys(tabNames) as Tab[]).filter(
     (each) =>
-      (each !== "visits" || page?.access !== "private") &&
+      (each !== "visits" || page === undefined || page.access === "public") &&
       (each !== "builders" || page?.kind === "app"),
   )
   const shownTab = tabs.includes(tab) ? tab : "general"
@@ -83,9 +84,9 @@ function Settings({
     people,
     clash: value?.clash ?? null,
     onMerge: merge,
-    onAccess: (access) => {
+    onAsk: (next) => {
       dropRefusal(sharing)
-      setAsked(access)
+      setAsked(next)
     },
   }
   return (
@@ -163,11 +164,9 @@ function Settings({
               onSettled={settled}
             />
           ) : null}
-          {asked === "public" ? (
-            <GoPublic sharing={sharing} page={live.page} onDone={answered} />
-          ) : null}
-          {asked === "private" ? (
-            <GoPrivate
+          {asked !== null ? (
+            <AccessAsk
+              asked={asked}
               sharing={sharing}
               page={live.page}
               people={people}
@@ -193,7 +192,7 @@ function Settings({
 }
 
 const offlineWords = {
-  stopped: "Nessa stopped this page, so nobody can open it.",
+  stopped: pageStopped,
   down: "This page is taken down, so nobody can open it.",
   unpublished: "This page has no version online yet, so nobody can open it.",
 } as const
@@ -209,7 +208,7 @@ function General({ onDelete, ...live }: LiveProps & { onDelete: () => void }) {
   const { serversCanRead } = pageAsPressed(page, openChange(sharing.change))
   return (
     <>
-      <LinkRow url={page.url} mayOpen={page.state === "live"} />
+      <PageLinkRow {...live} mayOpen={page.state === "live"} />
       {page.state === "live" ? null : (
         <p className="publish-note">{offlineWords[page.state]}</p>
       )}
@@ -222,7 +221,7 @@ function General({ onDelete, ...live }: LiveProps & { onDelete: () => void }) {
             access={page.access}
             fixed={accessFixed(page)}
             disabled={busy}
-            onAccess={live.onAccess}
+            onAccess={live.onAsk}
           />
         )}
         {page.access === "private" ? (

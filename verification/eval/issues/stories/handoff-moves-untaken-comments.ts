@@ -4,6 +4,7 @@ import { story, waitFor } from "../../src/index.ts"
 import { asOwner } from "../client.ts"
 import { ISSUE_UPDATE_BYTES, sendAndSettle, waitForBrief } from "../turns.ts"
 import { LEAD_AGENT, WITH_PROJECTS, agentWorld } from "../world.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -22,7 +23,7 @@ export default story(
         [oldLead, "old lead"],
         [nextLead, "new lead"],
       ] as const) {
-        await client.conversation.create({ conversationId: id, agent: LEAD_AGENT })
+        await newChat(client, { conversationId: id, agent: LEAD_AGENT })
         const settled = await sendAndSettle(
           client,
           id,
@@ -33,11 +34,13 @@ export default story(
         seen.set(id, new Set(settled.view.messages.map((each) => each.executionId)))
       }
 
-      const created = await client.issues.create({
-        projectId: "default",
-        title: "Comments racing hand-off",
-        leadThreadId: oldLead,
-      })
+      const created = (
+        await client.calls.issues.create({
+          projectId: "default",
+          title: "Comments racing hand-off",
+          leadThreadId: oldLead,
+        })
+      ).issue
       const briefView = await waitForBrief(client, oldLead, created, abort)
       seen.set(oldLead, new Set(briefView.messages.map((each) => each.executionId)))
 
@@ -48,7 +51,7 @@ export default story(
           : `${marker} from the person`,
       )
       const notesOf = async (id: string) =>
-        (await client.conversation.read(id)).notes ?? []
+        (await client.calls.sessions.get({ conversationId: id })).notes ?? []
       const markerOf = (text: string) =>
         markers.find((marker) => text.includes(`${marker} `))
 
@@ -61,20 +64,24 @@ export default story(
       })
       const holdingPrompt = "Hold turn during hand-off race"
       const [handed, , ...commented] = await Promise.allSettled([
-        client.issues.handOff({
-          issue: created.issueId,
-          version: created.version,
-          threadId: nextLead,
-        }),
-        client.conversation.submit(client.conversation.prepare(oldLead, holdingPrompt)),
-        ...bodies.map((body) => client.issues.comment({ issue: created.issueId, body })),
+        client.calls.issues
+          .setLead({
+            issue: created.issueId,
+            version: created.version,
+            threadId: nextLead,
+          })
+          .then(({ issue }) => issue),
+        sendText(client, oldLead, holdingPrompt),
+        ...bodies.map((body) =>
+          client.calls.issues.addComment({ issue: created.issueId, body }),
+        ),
       ])
       assert.equal(handed.status, "fulfilled", "hand-off in race was refused")
       for (const result of commented)
         assert.equal(result.status, "fulfilled", "comment in race was refused")
 
       await waitFor(
-        () => client.conversation.read(oldLead),
+        () => client.calls.sessions.get({ conversationId: oldLead }),
         (view) =>
           view.messages.some(
             (each) =>

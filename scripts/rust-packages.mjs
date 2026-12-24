@@ -70,6 +70,10 @@ export const NOT_SHARED = Object.freeze({
     "local-auth.yml",
     "Answers differ on each system, so its own step runs before the shared ones.",
   ),
+  "nessa-browser-session-store": elsewhere(
+    "store-contract.yml",
+    "Its store tests need a Postgres service.",
+  ),
   "nessa-machine-keys": elsewhere(
     "store-contract.yml",
     "Its store tests need a Postgres service.",

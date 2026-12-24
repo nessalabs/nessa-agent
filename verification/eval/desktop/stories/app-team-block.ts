@@ -4,6 +4,7 @@ import { story } from "../../src/index.ts"
 import { activity, appWorld, audited, connectApp, FULL, installPackage } from "../apps.ts"
 import { refusal } from "../conversations.ts"
 import { APPS_AUDIT, type AuditRecord } from "../records/audit.ts"
+import { approveVersion, openedPackage } from "../../src/client-steps.ts"
 
 const SOURCE = "apps.example.com"
 
@@ -25,29 +26,35 @@ export default story(
     assert.equal(listed?.source, SOURCE, "the registry lists the app's source")
     assert.equal(listed?.packageVersion, "1.0.0")
     assert.ok(listed?.digest, "the registry lists the app's digest")
-    const reviewed = await owner.apps.read("blocked-notes")
+    const reviewed = await openedPackage(
+      owner,
+      owner.calls.plugins.getPackage({ appId: "blocked-notes" }),
+    )
     assert.ok(
-      await owner.apps.approveVersion(
-        "blocked-notes",
-        listed.digest,
-        { approved: true, package: reviewed.package },
-        randomUUID(),
-      ),
+      await approveVersion(owner, "blocked-notes", listed.digest, reviewed.package),
       "the team approves the installed version",
     )
     assert.deepEqual([...review.requestedCapabilities].sort(), [...FULL].sort())
-    const issued = await owner.apps.issueCredential("blocked-notes", randomUUID())
+    const issued = await owner.calls.plugins.issueCredential(
+      { appId: "blocked-notes" },
+      { requestId: randomUUID() },
+    )
     const app = await connectApp(world, issued.credential)
     try {
       const block = randomUUID()
       assert.deepEqual(
-        await owner.apps.blockSource("example.com", true, block),
+        (
+          await owner.calls.plugins.setSourceBlocked(
+            { source: "example.com", blocked: true },
+            { requestId: block },
+          )
+        ).ended,
         ["blocked-notes"],
         "blocking the domain ends the app whose source lies under it",
       )
       assert.equal(await activity(owner, "blocked-notes"), undefined)
       assert.notEqual(
-        await refusal(app.conversation.list({})),
+        await refusal(app.calls.sessions.list()),
         "allowed",
         "the app's open session ends",
       )
@@ -89,7 +96,12 @@ export default story(
         "a blocked app can't be installed again",
       )
       assert.deepEqual(
-        await owner.apps.blockSource("example.com", false, randomUUID()),
+        (
+          await owner.calls.plugins.setSourceBlocked(
+            { source: "example.com", blocked: false },
+            { requestId: randomUUID() },
+          )
+        ).ended,
         [],
         "lifting the block ends nothing",
       )
@@ -99,15 +111,23 @@ export default story(
         source: SOURCE,
       }))
       assert.deepEqual(
-        await owner.apps.blockSource("example.com", true, block),
+        (
+          await owner.calls.plugins.setSourceBlocked(
+            { source: "example.com", blocked: true },
+            { requestId: block },
+          )
+        ).ended,
         ["blocked-notes"],
         "the finished block asked again answers what it ended",
       )
-      const again = await owner.apps.issueCredential("blocked-notes", randomUUID())
+      const again = await owner.calls.plugins.issueCredential(
+        { appId: "blocked-notes" },
+        { requestId: randomUUID() },
+      )
       const back = await connectApp(world, again.credential)
       try {
         assert.equal(
-          await refusal(back.conversation.list({})),
+          await refusal(back.calls.sessions.list()),
           "allowed",
           "a block asked again after it was lifted does not end the app",
         )

@@ -212,7 +212,7 @@ impl AgentAccounts {
             return Err(AccountCommandError::NotActive);
         }
         if row.revision() != expected_revision {
-            return Err(AccountCommandError::RevisionMoved);
+            return Err(AccountCommandError::RevisionMoved(row.revision()));
         }
         let found = self
             .keys
@@ -248,13 +248,14 @@ impl AgentAccounts {
                     account = id.as_str(),
                     "an account key change was not recorded and the key it replaced could not be put back"
                 );
+                return Err(AccountCommandError::Unavailable);
             }
         }
         match recorded? {
             KeySet::Committed(account) => Ok(account),
             KeySet::NotFound => Err(AccountCommandError::NotFound),
             KeySet::NotActive => Err(AccountCommandError::NotActive),
-            KeySet::RevisionMoved => Err(AccountCommandError::RevisionMoved),
+            KeySet::RevisionMoved(now) => Err(AccountCommandError::RevisionMoved(now)),
             KeySet::NotApiKey => Err(AccountCommandError::KindNotOffered),
         }
     }

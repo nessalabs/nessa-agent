@@ -27,7 +27,7 @@ export const STORE_OWNERS = [
     pattern: /\b(?:retire_older_journal|reset_older_stores)\(/,
     owners: [
       "crates/nessa-server/src/composition/leader.rs",
-      "crates/nessa-gateway/src/browser_session/adapters/store.rs",
+      "crates/nessa-browser-session-store/src/store.rs",
       "crates/nessa-conversation-stores/src/infrastructure/store_reset.rs",
     ],
   },

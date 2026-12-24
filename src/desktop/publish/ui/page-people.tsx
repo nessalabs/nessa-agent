@@ -9,7 +9,7 @@ import type { PublishSource } from "../application/ports"
 import type { AnyoneRole, ContentCopy, PublishedPage } from "../model/page"
 import type { PagePerson } from "../model/people"
 import { openChange, pageAsPressed, peopleAsPressed } from "../model/share"
-import { SettingRow } from "./access-rows"
+import { accessNames, SettingRow } from "./access-rows"
 import { SharingNote, isBusy } from "./change-note"
 import { PersonRow, roleNames } from "./person-row"
 import { Pick } from "./pick"
@@ -103,11 +103,11 @@ function ReadPeople({
       <ul className="publish-rows">
         {page.kind === "app" && anyone ? (
           <li>
-            <SettingRow name="Anyone with the link">
+            <SettingRow name={accessNames[page.access]}>
               <Pick<AnyoneRole>
                 value={anyone}
                 names={roleNames}
-                label="What anyone with the link can do"
+                label={`What ${accessNames[page.access].toLowerCase()} can do`}
                 disabled={busy}
                 onPick={(next) =>
                   sharing.send({

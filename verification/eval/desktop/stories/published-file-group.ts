@@ -36,7 +36,7 @@ export default story(
         "file group chat ready",
         abort,
       )
-      const before = await client.conversation.read(chatId)
+      const before = await client.calls.sessions.get({ conversationId: chatId })
       const seen = new Set(before.messages.map((message) => message.executionId))
       await agent.queueTurn({
         steps: [
@@ -59,7 +59,7 @@ export default story(
       await page.getByRole("textbox", { name: "Message" }).first().fill("publish files")
       await page.getByRole("button", { name: "Send", exact: true }).first().click()
       await waitFor(
-        () => client.conversation.read(chatId),
+        () => client.calls.sessions.get({ conversationId: chatId }),
         (view) =>
           view.messages.some(
             (message) => !seen.has(message.executionId) && message.status === "completed",

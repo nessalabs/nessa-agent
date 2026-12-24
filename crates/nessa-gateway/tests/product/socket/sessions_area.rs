@@ -3,10 +3,11 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
 use nessa_product_values::{Method, SharedRefusal};
-use nessa_contract_people::shapes::{ShareErrorCode, ShareReceivedParams, ShareReceivedResult};
+use nessa_contract_people::shapes::{ShareReceivedParams, ShareReceivedResult};
 use nessa_contract_sessions::shapes::{ConversationCommandReceipt, ConversationCommandStage, ConversationMessageParams, ConversationMessageReceipt, ConversationMessageState, ConversationStopParams};
 use nessa_contract_people::methods::ShareReceived;
 use nessa_contract_sessions::methods::{ConversationMessage, ConversationStop};
+use nessa_contract_people::methods::ShareReceivedError;
 use serde_json::{json, Value};
 
 pub(super) const STOP: &str = "conversation.stop";
@@ -94,7 +95,7 @@ impl Handle<ShareReceived> for SessionsArea {
         &self,
         caller: &Caller,
         _: ShareReceivedParams,
-    ) -> Result<ShareReceivedResult, Refused<ShareErrorCode>> {
+    ) -> Result<ShareReceivedResult, Refused<ShareReceivedError>> {
         self.reach(
             caller,
             ShareReceivedResult {

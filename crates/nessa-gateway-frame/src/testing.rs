@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
@@ -15,13 +16,16 @@ use nessa_auth::domain::{
     AudienceId, Credential, CredentialId, Initiator, IssuanceCause, Membership, MembershipId,
     MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
 };
+use nessa_product_values::{ErrorCode, Method};
 use serde_json::Value;
 use tokio::sync::Semaphore;
 
-use crate::caller::{AdmittedAs, Caller};
+use crate::caller::{AdmittedAs, Caller, Connected};
 use crate::connection::{ConnectionGone, ConnectionId, ConnectionIds, Event, Opened, Tell};
 use crate::end::End;
+use crate::handle::{Handle, Refused};
 use crate::ports::{Allowed, Ends, Gate, NotAdmitted, Refusal, Wire};
+use crate::standing::AskAgain;
 
 const NOW: u64 = 100;
 const GATEWAY: &str = "gateway";
@@ -44,11 +48,77 @@ pub fn person(principal: &str, organization: &str) -> AuthenticatedSession {
 }
 
 pub fn admitted(session: AuthenticatedSession, admitted_as: AdmittedAs) -> Caller {
-    Caller::new(session, admitted_as, "frame".to_owned())
+    Caller::new(connected(session), admitted_as, "frame".to_owned())
 }
 
 pub fn owner(session: AuthenticatedSession) -> Caller {
-    Caller::new(session, AdmittedAs::Owner, "frame".to_owned())
+    admitted(session, AdmittedAs::Owner)
+}
+
+pub fn owner_on(connection: &StandInConnection, session: AuthenticatedSession) -> Caller {
+    let connected = Connected {
+        connection: connection.id,
+        ..connected(session)
+    };
+    Caller::new(connected, AdmittedAs::Owner, "frame".to_owned())
+}
+
+pub fn connected(session: AuthenticatedSession) -> Connected {
+    Connected {
+        session,
+        connection: ConnectionIds::default().next(),
+        client: Some("stand-in".into()),
+        asks: Arc::new(StandInStanding::default()),
+    }
+}
+
+#[derive(Default)]
+pub struct StandInStanding {
+    asked: Mutex<Vec<&'static str>>,
+    lost: AtomicBool,
+}
+
+impl StandInStanding {
+    pub fn is_lost(&self) {
+        self.lost.store(true, Ordering::SeqCst);
+    }
+
+    pub fn asked(&self) -> Vec<&'static str> {
+        read(&self.asked)
+    }
+}
+
+#[async_trait]
+impl AskAgain for StandInStanding {
+    async fn may_call(&self, _: &AuthenticatedSession, method: &'static str) -> bool {
+        keep(&self.asked, &method);
+        !self.lost.load(Ordering::SeqCst)
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Happened {
+    Nothing,
+    Unknown,
+}
+
+pub type Said = (Happened, &'static str, Option<Value>);
+
+pub async fn ask<M: Method>(
+    area: &impl Handle<M>,
+    caller: &Caller,
+    params: Value,
+) -> Result<Value, Said> {
+    let params = serde_json::from_value::<M::Params>(params).expect("the params are the method's");
+    let answer = area.handle(caller, params).await;
+    answer
+        .map(|answer| serde_json::to_value(answer).unwrap())
+        .map_err(|refused| match refused {
+            Refused::Because(code) => (Happened::Nothing, code.code(), code.details()),
+            Refused::Unknown(code) => (Happened::Unknown, code.code(), code.details()),
+            Refused::Shared(code) => (Happened::Nothing, code.code(), code.details()),
+            Refused::UnknownShared(code) => (Happened::Unknown, code.code(), code.details()),
+        })
 }
 
 fn snapshot(principal: &str, organization: &str, role: MembershipRole) -> AccessSnapshot {

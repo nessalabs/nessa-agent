@@ -8,6 +8,7 @@ import {
   roleOf,
   standingBy,
 } from "../pair-leader.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const HOLD_MS = 15_000
 
@@ -22,10 +23,8 @@ export default story(
     const zombie = await leader(world, abort)
     const client = await people.owner.client({ replica: zombie.slot })
     await agents.codex.queueTurn(holdTurn(HOLD_MS))
-    const { conversationId } = await client.conversation.create({ agent: "codex" })
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, "outlive the pause"),
-    )
+    const { conversationId } = await newChat(client, { agent: "codex" })
+    await sendText(client, conversationId, "outlive the pause")
     await waitFor(
       () => lastMessage(client, conversationId),
       (message) => message?.status === "running",
@@ -42,7 +41,7 @@ export default story(
     const next = await leader(world, abort, zombie)
     const successor = await people.owner.client({ replica: next.slot })
     const settled = await waitFor(
-      async () => (await successor.conversation.read(conversationId)).messages,
+      async () => (await successor.calls.sessions.get({ conversationId })).messages,
       (messages) =>
         messages.at(-1)?.status === "completed" && messages.at(-1)?.retried === true,
       abort,
@@ -60,13 +59,11 @@ export default story(
       "the old leader said it lost the lease before it exited",
     )
     assert.deepEqual(
-      (await successor.conversation.read(conversationId)).messages,
+      (await successor.calls.sessions.get({ conversationId })).messages,
       settled,
       "the woken old leader wrote nothing into the records",
     )
-    await successor.conversation.submit(
-      successor.conversation.prepare(conversationId, "still served"),
-    )
+    await sendText(successor, conversationId, "still served")
     const served = await waitFor(
       () => lastMessage(successor, conversationId),
       (message) => message?.userText === "still served" && message.status === "completed",

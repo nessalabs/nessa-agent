@@ -235,12 +235,6 @@ export function mcpAppReference(app: unknown): McpAppReference | string {
   return { executionId, toolId, instanceId }
 }
 
-/** Why a value is not an app reference the gateway would take, or undefined when it is. */
-export function mcpAppReferenceProblem(app: unknown): string | undefined {
-  const read = mcpAppReference(app)
-  return typeof read === "string" ? read : undefined
-}
-
 /**
  * The answer to `mcp.callTool`: the server's `CallToolResult`, encoded as one
  * JSON object within the schema's byte bound (its two-character minimum is the

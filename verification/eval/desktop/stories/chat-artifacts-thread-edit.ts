@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, story } from "../../src/index.ts"
 import { artifactsNamed, openChat, runTurn } from "../artifacts.ts"
 import { editArtifact, publish, replyToComment, writeFile } from "../steps/artifacts.ts"
+import { everyVersion } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -32,13 +33,15 @@ export default story(
     )
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
-    const written = await owner.artifacts.comment({
-      conversationId: chat,
-      requestId: randomUUID(),
-      artifactId: plan.artifactId,
-      version: 1,
-      text: "Say more.",
-    })
+    const written = await owner.calls.artifacts.addComment(
+      {
+        conversationId: chat,
+        artifactId: plan.artifactId,
+        version: 1,
+        text: "Say more.",
+      },
+      { requestId: randomUUID() },
+    )
     const thread = written.comment.commentId
     const said = await runTurn(
       owner,
@@ -67,7 +70,7 @@ export default story(
     const versions = await artifactsNamed(owner, chat, "plan.md")
     assert.equal(versions.length, 1, "the chat lists one artifact")
     assert.equal(versions[0]?.version, 2, "the refused edit recorded nothing")
-    const { versions: every } = await owner.artifacts.versions({
+    const { versions: every } = await everyVersion(owner, {
       conversationId: chat,
       artifactId: plan.artifactId,
     })

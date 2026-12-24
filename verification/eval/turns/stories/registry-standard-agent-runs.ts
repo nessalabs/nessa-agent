@@ -7,6 +7,7 @@ import {
   standInProgram,
 } from "../catalog-agents.ts"
 import { replyText, seedConversation } from "../turns.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 function coded(code: string) {
   return (error: unknown) =>
@@ -35,7 +36,9 @@ export default story(
 
     const offered = await waitFor(
       async () =>
-        (await client.agents.describe()).agents.find((agent) => agent.name === QUOKKA),
+        (await client.calls.agents.listDetails()).agents.find(
+          (agent) => agent.name === QUOKKA,
+        ),
       (agent) => agent !== undefined,
       abort,
       "the catalog's quokka to be described",
@@ -50,55 +53,61 @@ export default story(
     const launchDigest = offered?.launch?.launchDigest ?? ""
     assert.equal(offered?.enabled, false, "a catalog agent nobody enabled is not enabled")
     assert.ok(
-      (await client.agents.list()).agents.every((agent) => agent.agent !== QUOKKA),
+      (await client.calls.agents.list()).agents.every((agent) => agent.agent !== QUOKKA),
       "a catalog agent nobody enabled is listed for chats",
     )
     await assert.rejects(
-      client.conversation.create({ agent: QUOKKA }),
+      newChat(client, { agent: QUOKKA }),
       "a chat opened on a catalog agent nobody enabled",
     )
 
     await assert.rejects(
-      client.agents.setEnabled(
-        QUOKKA,
-        { enabled: true, launchDigest: "0".repeat(64) },
-        "enable-unseen",
+      client.calls.agents.setEnabled(
+        { agent: QUOKKA, enabled: true, launchDigest: "0".repeat(64) },
+        { requestId: "enable-unseen" },
       ),
       coded("launch_changed"),
       "an enable for a launch the catalog does not list",
     )
-    const enabled = await client.agents.setEnabled(
-      QUOKKA,
-      { enabled: true, launchDigest },
-      "enable-quokka",
+    const enabled = await client.calls.agents.setEnabled(
+      { agent: QUOKKA, enabled: true, launchDigest },
+      { requestId: "enable-quokka" },
     )
     assert.equal(enabled.enabled, true)
-    const again = await client.agents.setEnabled(
-      QUOKKA,
-      { enabled: true, launchDigest },
-      "enable-quokka",
+    const again = await client.calls.agents.setEnabled(
+      { agent: QUOKKA, enabled: true, launchDigest },
+      { requestId: "enable-quokka" },
     )
     assert.equal(again.enabled, true, "a retry is answered as the first attempt was")
     assert.equal(again.snapshotId, enabled.snapshotId, "a retry names the first snapshot")
     await assert.rejects(
-      client.agents.setEnabled(QUOKKA, { enabled: false }, "enable-quokka"),
+      client.calls.agents.setEnabled(
+        { agent: QUOKKA, enabled: false },
+        { requestId: "enable-quokka" },
+      ),
       coded("request_reused"),
       "a request id reused for the opposite choice",
     )
     await assert.rejects(
-      client.agents.setExecutablePath(QUOKKA, "/bin/sh", "pin-quokka"),
+      client.calls.agents.setExecutablePath(
+        { agent: QUOKKA, path: "/bin/sh" },
+        { requestId: "pin-quokka" },
+      ),
       coded("invalid_request"),
       "a pin for a catalog agent, whose entry names its program",
     )
     await assert.rejects(
-      client.agents.setEnabled("codex", { enabled: true, launchDigest }, "enable-codex"),
+      client.calls.agents.setEnabled(
+        { agent: "codex", enabled: true, launchDigest },
+        { requestId: "enable-codex" },
+      ),
       coded("not_a_catalog_agent"),
       "a compiled agent enabled from the catalog",
     )
 
     const listed = await waitFor(
       async () =>
-        (await client.agents.list()).agents.find((agent) => agent.agent === QUOKKA),
+        (await client.calls.agents.list()).agents.find((agent) => agent.agent === QUOKKA),
       (agent) => agent !== undefined,
       abort,
       "the enabled quokka to be listed for chats",
@@ -109,7 +118,7 @@ export default story(
       ["ask"],
       "a catalog agent asks before every tool",
     )
-    const described = (await client.agents.describe()).agents.find(
+    const described = (await client.calls.agents.listDetails()).agents.find(
       (agent) => agent.name === QUOKKA,
     )
     assert.equal(described?.enabled, true)

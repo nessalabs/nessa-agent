@@ -4,6 +4,7 @@ import { waitFor, type PersonClient } from "../../src/index.ts"
 import { STEP_MS } from "../turns.ts"
 import { createNewProject } from "../../desktop/pages/new-project.ts"
 import { chat } from "./chat.ts"
+import { everyProject } from "../../src/client-steps.ts"
 
 export const NEW_SESSION_KEY = process.platform === "darwin" ? "Meta+n" : "Control+n"
 
@@ -21,7 +22,7 @@ export async function makeChannel(
 ): Promise<ListedChannel> {
   const coordinator = options.coordinator ?? true
   await createNewProject(page, { name: options.name }, STEP_MS)
-  const { channels } = await client.channels.list()
+  const { channels } = await everyProject(client)
   const made = channels.find((channel) => channel.name === options.name)
   assert.ok(made !== undefined, `the gateway did not list channel ${options.name}`)
   assert.equal(made.coordinatorOn, true, "every new project starts with its coordinator")
@@ -70,7 +71,7 @@ export async function switchCoordinator(
   }
   const updated = await waitFor(
     async () => {
-      const { channels } = await client.channels.list()
+      const { channels } = await everyProject(client)
       const listed = channels.find((each) => each.channelId === channel.channelId)
       return listed?.coordinatorOn === on ? listed : undefined
     },
@@ -121,7 +122,7 @@ export async function sendFromHome(
   abort: AbortSignal,
 ): Promise<string> {
   const beforeIds = new Set(
-    (await client.conversation.list({})).conversations.map((each) => each.conversationId),
+    (await client.calls.sessions.list()).conversations.map((each) => each.conversationId),
   )
   const selectedBefore = page.locator('[data-session-row][aria-selected="true"]').first()
   const previousSelected =

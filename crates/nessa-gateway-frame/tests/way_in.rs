@@ -1,14 +1,16 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_gateway_frame::testing::{person, KeptEnds, Question, StandInGate, StandInWire, Told};
+use nessa_gateway_frame::testing::{
+    connected, person, KeptEnds, Question, StandInGate, StandInStanding, StandInWire, Told,
+};
 use nessa_gateway_frame::{
-    Admitted, AdmittedAs, Caller, End, Ends, Handle, How, LaneSizes, Lanes, NotAdmitted, Refusal,
-    Refused, Routes, WayIn, Wire,
+    Admitted, AdmittedAs, Caller, Connected, ConnectionId, ConnectionIds, End, Ends, Handle, How,
+    LaneSizes, Lanes, NotAdmitted, Refusal, Refused, Routes, WayIn, Wire,
 };
 use nessa_gateway_frame_core::Happened;
 use nessa_product_values::{
@@ -74,7 +76,7 @@ macro_rules! method {
             const NAME: &'static str = $wire;
             const CHANGES: bool = $changes;
             const LANE: ProductLane = ProductLane::$lane;
-            const GRANT: Option<&'static str> = Some("group.manage");
+            const GRANT: Option<&'static str> = Some("organization.manage");
             const ANSWERED_WITHIN: TimeLimit = $limit;
             type Params = Asked;
             type Answer = Seen;
@@ -116,6 +118,7 @@ method!(
 );
 
 struct Area {
+    came_by: Mutex<Option<(ConnectionId, Option<String>)>>,
     entered: AtomicUsize,
     finish: Semaphore,
 }
@@ -133,6 +136,8 @@ where
 {
     async fn handle(&self, caller: &Caller, asked: Asked) -> Result<Seen, Refused<NoSuchGroup>> {
         self.entered.fetch_add(1, Ordering::SeqCst);
+        *self.came_by.lock().unwrap() =
+            Some((caller.connection(), caller.client().map(str::to_owned)));
         match asked.does {
             Does::Answers => {}
             Does::RefusesUnchanged => return Err(Refused::Because(NoSuchGroup)),
@@ -172,6 +177,7 @@ const PLACES: usize = 2;
 fn world() -> World {
     let area = Arc::new(Area {
         entered: AtomicUsize::new(0),
+        came_by: Mutex::default(),
         finish: Semaphore::new(0),
     });
     let routes = Routes::new()
@@ -213,7 +219,7 @@ impl World {
                 method,
                 "frame-1".to_owned(),
                 params,
-                self.session.clone(),
+                connected(self.session.clone()),
                 Arc::new(self.ends.clone()),
             )
             .expect("an area answers the method");
@@ -668,7 +674,7 @@ async fn work_that_ends_just_after_the_deadline_leaves_the_record_as_the_answer(
             "test.change",
             "frame-1".into(),
             waiting(),
-            world.session.clone(),
+            connected(world.session.clone()),
             ends,
         )
         .unwrap();
@@ -731,7 +737,7 @@ async fn a_wire_that_breaks_still_leaves_one_record() {
                 "test.change",
                 "frame-1".into(),
                 params,
-                world.session.clone(),
+                connected(world.session.clone()),
                 Arc::new(world.ends.clone()),
             )
             .unwrap();
@@ -758,6 +764,33 @@ impl Ends for CountsCarried {
 }
 
 #[tokio::test]
+async fn a_handler_knows_the_connection_and_the_client_a_request_came_by() {
+    let world = world();
+    let ids = ConnectionIds::default();
+    ids.next();
+    let connection = ids.next();
+    for client in [Some("nessa-browser"), None] {
+        let connected = Connected {
+            session: world.session.clone(),
+            connection,
+            client: client.map(Into::into),
+            asks: Arc::new(StandInStanding::default()),
+        };
+        let ends = Arc::new(world.ends.clone());
+        let request = world
+            .way_in
+            .request("test.read", "frame-1".into(), json!({}), connected, ends)
+            .unwrap();
+        let admitted = world.way_in.admit(&world.lanes, request).unwrap();
+        world.way_in.answer(admitted, &world.gate).await;
+        assert_eq!(
+            world.area.came_by.lock().unwrap().take(),
+            Some((connection, client.map(str::to_owned)))
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_handler_runs_inside_what_the_record_carries() {
     let world = world();
     let carried = Arc::new(CountsCarried::default());
@@ -767,7 +800,7 @@ async fn a_handler_runs_inside_what_the_record_carries() {
             "test.change",
             "frame-1".into(),
             json!({}),
-            world.session.clone(),
+            connected(world.session.clone()),
             carried.clone(),
         )
         .unwrap();

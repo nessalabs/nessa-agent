@@ -17,7 +17,8 @@ export const streamOwners = [
       "src/desktop/workspace/adapters/in-memory/in-memory-source.ts",
     ],
     patterns: [
-      /\bsubscriptions\s*\.\s*(?:view|list|events)\s*\(/,
+      /\bsubscriptions\s*\.\s*(?:view|events)\s*\(/,
+      /\bconversationList\s*\.\s*follow\s*\(/,
       /\bconversation\s*\.\s*(?:read|readEarlier)\s*\(/,
       /\bPick<\s*ConversationApi\s*,[^>]*["'`](?:read|readEarlier)["'`]/,
       /(?<!Pick)<\s*ConversationApi\b(?!\s*\[)|(?:[:=&|,]|\b(?:extends|as|satisfies))\s*ConversationApi\b(?!\s*\[)/,
@@ -25,7 +26,7 @@ export const streamOwners = [
       /\b(?:ThreadSubscription|NessaThreadSubscriptionError|openThreadSubscription|createConversationReadTools)\b/,
       /(?:\b(?:client|nessa|gateway|connected\(\))|\))\s*\.\s*subscribe\s*\(\s*(?:conversationId|threadId|sessionId|chatId)\b/,
       /\b(?:client|nessa)\s*\.\s*subscribe\s*\(/,
-      /["'`]conversation\.(?:readEarlier|subscribe|subscribeList|subscribeEvents|observe)["'`]/,
+      /["'`]conversation\.(?:readEarlier|subscribe|followList|subscribeEvents|observe)["'`]/,
       /\bmethod\s*:\s*["'`]conversation\.read["'`]/,
       /["'`]artifact\.changed["'`]/,
       ...groupedCalls(["conversation.read", "conversation.readEarlier"]),
@@ -212,16 +213,16 @@ export const streamOwners = [
     patterns: [/["'`]pairing\.waiting["'`]/, /\bpairingWaiting\s*\(/],
   },
   {
-    stream: "Nessa Cloud encrypted webhooks",
+    stream: "Nessa Cloud webhooks",
     owners: {
       "src/desktop/": "src/desktop/settings/adapters/nessa-cloud-webhooks-gateway.ts",
       "src/": null,
     },
     fakes: [],
     patterns: [
-      /\bnessaCloudHooks\s*\.\s*(?:list|create|revoke|quota|deadLetters|dismissDeadLetter)\s*\(/,
+      /\bnessaCloudHooks\s*\.\s*(?:list|create|setSigningSecret|revoke|deadLetters|dismissDeadLetter)\s*\(/,
       /\bNessaCloudHooksApi\b/,
-      /["'`]nessaCloudHooks\.(?:list|create|revoke|quota|deadLetters|dismissDeadLetter)["'`]/,
+      /["'`]nessaCloudHooks\.(?:list|create|setSigningSecret|revoke|deadLetters|dismissDeadLetter)["'`]/,
     ],
   },
   {

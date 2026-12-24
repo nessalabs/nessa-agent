@@ -72,7 +72,9 @@ export default story(
       abort,
       "the agent's edit to show as version 2",
     )
-    const sent = (await owner.conversation.read(chat)).messages.at(-1)
+    const sent = (await owner.calls.sessions.get({ conversationId: chat })).messages.at(
+      -1,
+    )
     assert.ok(sent?.userText?.includes("make it clearer"))
     const prompt = (await agent.frames()).find(
       (frame) =>

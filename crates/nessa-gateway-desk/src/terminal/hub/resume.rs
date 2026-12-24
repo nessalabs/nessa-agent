@@ -111,7 +111,6 @@ impl TerminalHub {
                     saved_at_ms: now,
                     resumed: false,
                 };
-                let program = stage.argv.first().cloned().unwrap_or_default();
                 match self.apply_with(
                     terminal,
                     super::super::record::RecordEvent::SaveReport,
@@ -119,14 +118,11 @@ impl TerminalHub {
                     None,
                 ) {
                     Ok(outcome) if outcome.wrote_file => tracing::info!(
-                        target: "nessa::terminal",
                         terminal = %terminal,
-                        program = %program,
                         "terminal program will be kept across restarts"
                     ),
                     Ok(_) => {}
                     Err(error) => tracing::warn!(
-                        target: "nessa::terminal",
                         terminal = %terminal,
                         ?error,
                         "resume record not kept"
@@ -176,7 +172,6 @@ impl TerminalHub {
             self.lock().unresolved_resume_clears.insert(id.to_owned());
             if let Err(error) = cleared {
                 tracing::warn!(
-                    target: "nessa::terminal",
                     terminal = %id,
                     ?error,
                     "program resume clear is still pending"
@@ -231,10 +226,9 @@ impl TerminalHub {
         let _hold = self.hold_outside_restoration(resume);
         let was = resume.settings();
         tracing::info!(
-            target: "nessa::terminal",
             enabled = requested.enabled,
             rules = requested.rules.len(),
-            "terminal resume settings changed"
+            "terminal resume settings change asked for"
         );
         let phase = resume.phase();
         let bit_changes = requested.enabled != was.enabled;
@@ -687,19 +681,27 @@ impl TerminalHub {
                 id: id.to_owned(),
             };
             let outcome = match self.open(request, shell) {
-                Err(TerminalError::Unavailable) => RestoreOpen::Unavailable,
+                Err(TerminalError::Unavailable | TerminalError::Unknown) => {
+                    RestoreOpen::Unavailable
+                }
+                Err(TerminalError::StartUnsure(reason)) => {
+                    tracing::warn!(
+                        terminal = %id,
+                        reason,
+                        "kept terminal program may have started"
+                    );
+                    RestoreOpen::Unavailable
+                }
                 Ok(entry) => {
                     tracing::info!(
-                        target: "nessa::terminal",
                         terminal = %entry.id,
                         principal = %marked.principal,
-                        program = %marked.record.argv.first().map(String::as_str).unwrap_or(""),
                         "terminal program resumed after restart"
                     );
                     RestoreOpen::Started
                 }
                 Err(error) => {
-                    tracing::warn!(target: "nessa::terminal", terminal = %id, ?error, "kept terminal program did not start");
+                    tracing::warn!(terminal = %id, ?error, "kept terminal program did not start");
                     RestoreOpen::Failed
                 }
             };
@@ -777,7 +779,6 @@ impl TerminalHub {
             Ok(planned) => planned,
             Err(skip) => {
                 tracing::info!(
-                    target: "nessa::terminal",
                     terminal = %saved.id,
                     reason = ?skip,
                     "kept terminal program not resumed"
@@ -803,7 +804,7 @@ impl TerminalHub {
             Ok(outcome) if outcome.launch => {}
             Ok(_) => return None,
             Err(error) => {
-                tracing::warn!(target: "nessa::terminal", terminal = %saved.id, ?error, "kept terminal not marked; not resumed");
+                tracing::warn!(terminal = %saved.id, ?error, "kept terminal not marked; not resumed");
                 let _ = self.apply_with(
                     &saved.id,
                     super::super::record::RecordEvent::Reconnect { bring_back: false },

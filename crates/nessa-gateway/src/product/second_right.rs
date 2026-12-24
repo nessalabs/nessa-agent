@@ -1,11 +1,11 @@
-use super::socket::admit_grant;
+use super::socket::{admit_grant, is_guest};
 use super::state::ProductRouteState;
 use crate::conversation::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
     RequestShape,
 };
 use crate::product::method_list::ProductMethod;
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::application::session::{AuthenticatedSession, VISITOR_CREDENTIAL_PREFIX};
 use nessa_auth::domain::{AppNamespace, Owner, OwnerRef};
 use nessa_contract_people::shapes::OwnerPeopleParams;
 use serde_json::Value;
@@ -57,8 +57,21 @@ pub(super) async fn admit(
             | ProductMethod::GuestDial
             | ProductMethod::GuestHangUp,
         ) => admit_grant(state, session, "owner.surface").await,
+        Some(
+            ProductMethod::ShareGrant
+            | ProductMethod::ShareRevoke
+            | ProductMethod::ShareList
+            | ProductMethod::ShareReceived
+            | ProductMethod::ShareChats
+            | ProductMethod::ShareCandidates,
+        ) if !shown_to_by_a_share(session) => admit_grant(state, session, "owner.surface").await,
         _ => Ok(()),
     }
+}
+
+fn shown_to_by_a_share(session: &AuthenticatedSession) -> bool {
+    let credential = session.context().credential_id().as_str();
+    is_guest(session) || credential.starts_with(VISITOR_CREDENTIAL_PREFIX)
 }
 
 fn may_list(

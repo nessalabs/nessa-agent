@@ -53,7 +53,7 @@ and the database.
 | How much may be kept | Nessa cloud. The gateway only passes on the refusal |
 | Keys, and signing | The account key, `crates/nessa-account-key` |
 | Who signed in to Nessa Cloud here | The sign-in kept in the vault |
-| Who may turn copies on or read them | Cedar, `copies.read`, `copies.manage` and `nessa_account.its_person_only` |
+| Who may turn copies on or read them | Cedar, `copies.read`, `copies.change` and `nessa_account.its_person_only` |
 
 ## Decisions
 

@@ -10,6 +10,7 @@ use crate::conversation::application::{
     load_conversation, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, RequestShape,
 };
+use crate::conversation::domain::Conversation;
 
 impl ChatAccess {
     pub async fn may_read(
@@ -18,6 +19,10 @@ impl ChatAccess {
         chat: &ConversationId,
     ) -> Result<(), &'static str> {
         as_owner(caller)?;
+        self.reads(caller, chat).await
+    }
+
+    async fn reads(&self, caller: &Caller, chat: &ConversationId) -> Result<(), &'static str> {
         admit_conversation(self.state(), caller.session(), chat)
             .await
             .map(|_| ())
@@ -37,7 +42,11 @@ impl ChatAccess {
         chat: &ConversationId,
     ) -> Result<(), &'static str> {
         let (state, session) = (self.state(), caller.session());
-        self.may_read(caller, chat).await?;
+        let is_app = matches!(caller.admitted_as(), AdmittedAs::App { .. });
+        if !is_app {
+            as_owner(caller)?;
+        }
+        self.reads(caller, chat).await?;
         admit_command_target(state, session, chat, AccessAction::Act).await?;
         let Some((_, conversations, _)) = state.reads.passive_read.as_ref() else {
             return Err(ConversationErrorCode::ConversationsNotConfigured.as_str());
@@ -46,6 +55,7 @@ impl ChatAccess {
             .await
             .map_err(|_| "temporarily_unavailable")?;
         match kept {
+            found if is_app => admit_app(state, session, found.as_ref()),
             Some(_) => Ok(()),
             None => admit_start(state, session).await,
         }
@@ -59,6 +69,35 @@ pub(super) fn as_owner(caller: &Caller) -> Result<(), &'static str> {
         | AdmittedAs::Share { .. }
         | AdmittedAs::Visitor { .. }
         | AdmittedAs::App { .. } => Err("forbidden"),
+    }
+}
+
+fn admit_app(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    found: Option<&Conversation>,
+) -> Result<(), &'static str> {
+    let policy = state
+        .reads
+        .conversation_access
+        .as_deref()
+        .ok_or("temporarily_unavailable")?;
+    let conversation = found.ok_or("conversation_not_found")?;
+    let context = session.context();
+    let ask = AccessAsk::person(
+        AccessAction::Act,
+        conversation,
+        context.organization_id(),
+        context.principal_id(),
+    );
+    answer_of(policy.evaluate(&ask))
+}
+
+fn answer_of(decision: AccessDecision) -> Result<(), &'static str> {
+    match decision {
+        AccessDecision::Allow { .. } => Ok(()),
+        AccessDecision::Deny(AccessDenial::Unavailable) => Err("temporarily_unavailable"),
+        AccessDecision::Deny(_) => Err("conversation_not_found"),
     }
 }
 
@@ -112,9 +151,5 @@ async fn admit_start(
         request: RequestShape::default(),
         target: None,
     };
-    match policy.evaluate(&ask) {
-        AccessDecision::Allow { .. } => Ok(()),
-        AccessDecision::Deny(AccessDenial::Unavailable) => Err("temporarily_unavailable"),
-        AccessDecision::Deny(_) => Err("conversation_not_found"),
-    }
+    answer_of(policy.evaluate(&ask))
 }

@@ -39,7 +39,7 @@ export default story(
       }
 
       try {
-        const before = await admin.usage.summary(range)
+        const before = await admin.calls.account.getUsageSummary(range)
         assert.ok(
           Number.isSafeInteger(before.unattributedMicros),
           "usage.summary by organization carries integer unattributedMicros",
@@ -58,7 +58,7 @@ export default story(
 
         const expected = (before.unattributedMicros ?? 0) + 123_455_000
         const after = await waitFor(
-          () => admin.usage.summary(range),
+          () => admin.calls.account.getUsageSummary(range),
           (found) => (found.unattributedMicros ?? 0) >= expected,
           AbortSignal.any([abort, AbortSignal.timeout(RECONCILE_TIMEOUT_MS)]),
           "reconciliation job to record provider unattributed cost",
@@ -75,10 +75,10 @@ export default story(
           "unattributed cost is not added to ledger cost total",
         )
 
-        const settled = await admin.usage.summary(range)
+        const settled = await admin.calls.account.getUsageSummary(range)
         assert.equal(settled.unattributedMicros, after.unattributedMicros)
 
-        const byTeam = await admin.usage.summary({ ...range, by: "team" })
+        const byTeam = await admin.calls.account.getUsageSummary({ ...range, by: "team" })
         assert.equal(
           byTeam.unattributedMicros,
           settled.unattributedMicros,
@@ -86,7 +86,7 @@ export default story(
         )
 
         writeAccounts([])
-        const removed = await admin.usage.summary(range)
+        const removed = await admin.calls.account.getUsageSummary(range)
         assert.equal(
           removed.reconciledThrough,
           null,

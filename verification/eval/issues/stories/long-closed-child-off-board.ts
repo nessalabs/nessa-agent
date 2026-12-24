@@ -23,25 +23,24 @@ export default story(
   },
   async ({ people }) => {
     const closed = await asApp(people, async (client) => {
-      const parent = await client.issues.create({
-        projectId: "default",
-        title: "Old parent",
-      })
-      await client.issues.create({
+      const parent = (
+        await client.calls.issues.create({ projectId: "default", title: "Old parent" })
+      ).issue
+      await client.calls.issues.create({
         projectId: "default",
         title: "Still open",
         parent: parent.issueId,
       })
-      const child = await client.issues.create({
-        projectId: "default",
-        title: "Closed long ago",
-        parent: parent.issueId,
-      })
-      return client.issues.setStatus({
-        issue: child.issueId,
-        version: child.version,
-        action: "close",
-      })
+      const child = (
+        await client.calls.issues.create({
+          projectId: "default",
+          title: "Closed long ago",
+          parent: parent.issueId,
+        })
+      ).issue
+      return client.calls.issues
+        .setStatus({ issue: child.issueId, version: child.version, action: "close" })
+        .then(({ issue }) => issue)
     })
     const window = await ownerWindow(people)
     const page = window.page

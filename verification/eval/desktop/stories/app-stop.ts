@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { story, waitFor } from "../../src/index.ts"
 import { activity, AGENT, appWorld, installedApp, startLongTurn } from "../apps.ts"
 import { settled } from "../conversations.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -16,7 +17,7 @@ export default story(
     const { app } = await installedApp(world, owner, "stoppable")
     try {
       const own = randomUUID()
-      await app.conversation.create({ conversationId: own, agent: AGENT })
+      await newChat(app, { conversationId: own, agent: AGENT })
       await startLongTurn(world, app, own, "keep working", abort)
       const running = await waitFor(
         () => activity(owner, "stoppable"),
@@ -26,7 +27,12 @@ export default story(
       )
       assert.equal(running?.conversations, 1)
       assert.equal(
-        await owner.apps.stop("stoppable", randomUUID()),
+        (
+          await owner.calls.plugins.stopSessions(
+            { appId: "stoppable" },
+            { requestId: randomUUID() },
+          )
+        ).stopped,
         1,
         "Stop stops the app's one run",
       )
@@ -38,7 +44,7 @@ export default story(
         "the stopped run to leave the count",
       )
       assert.equal(after?.conversations, 1, "Stop leaves the chat")
-      await app.conversation.submit(app.conversation.prepare(own, "after the stop"))
+      await sendText(app, own, "after the stop")
       assert.equal(
         await settled(app, own, "after the stop", abort),
         "completed",

@@ -1,4 +1,4 @@
-use super::issues::{board_access, project_allowed, requested_owner, BoardAccess};
+use super::issue_access::{board_access, project_allowed, requested_owner, BoardAccess};
 use super::socket::{admit_action, admit_now, current_identity, failure, success, Standing};
 use super::state::ProductRouteState;
 use crate::providers::{Probe, ProbeError};

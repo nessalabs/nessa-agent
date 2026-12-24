@@ -14,6 +14,7 @@ import {
   toolResult,
   waitForHelperTurn,
 } from "../steps/decision-helper.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const LONG = "The refund ledger keeps one row for each payout. ".repeat(420)
 
@@ -45,7 +46,7 @@ export default story(
       coordinator: true,
     })
     assert.ok(coordinatorId, "the project has a project chat")
-    await client.conversation.create({
+    await newChat(client, {
       conversationId: coordinatorId,
       requestId: randomUUID(),
       agent: "codex",
@@ -56,7 +57,7 @@ export default story(
       await codex.queueTurn({
         steps: [{ do: "text", chunks: [LONG] }, { do: "end" }],
       })
-      await client.conversation.submit(client.conversation.prepare(chat, "explain it"))
+      await sendText(client, chat, "explain it")
       await waitForTurn(client, chat, new Set(), "explain it", abort, "a long reply")
     }
 
@@ -68,9 +69,7 @@ export default story(
       ]),
     )
     await codex.queueTurn(askOwnerTurn(ASK))
-    await client.conversation.submit(
-      client.conversation.prepare(asking, "ask which lock"),
-    )
+    await sendText(client, asking, "ask which lock")
     const { frames } = await waitForHelperTurn(claude, SCREEN_PROMPT, abort)
 
     const calls = toolCalls(frames)

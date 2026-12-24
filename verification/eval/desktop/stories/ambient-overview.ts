@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const SESSIONS = 79
 const PARALLEL = 8
@@ -56,13 +57,11 @@ export default story(
       const batch = ids.slice(start, start + PARALLEL)
       await Promise.all(
         batch.map(async (conversationId, offset) => {
-          await client.conversation.create({ conversationId, agent: agent.kind })
-          await client.conversation.submit(
-            client.conversation.prepare(conversationId, `overview row ${start + offset}`),
-          )
+          await newChat(client, { conversationId, agent: agent.kind })
+          await sendText(client, conversationId, `overview row ${start + offset}`)
           await waitFor(
             async () => {
-              const view = await client.conversation.read(conversationId)
+              const view = await client.calls.sessions.get({ conversationId })
               return view.messages.some((message) => message.status === "completed")
             },
             (done) => done,

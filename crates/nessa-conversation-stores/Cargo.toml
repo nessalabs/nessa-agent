@@ -14,6 +14,7 @@ test-support = [
     "dep:nessa-attachments",
     "dep:nessa-docs",
     "dep:nessa-projection",
+    "dep:nessa-session-store",
     "dep:zeroize",
     "nessa-artifacts/test-support",
     "nessa-attachments/test-support",
@@ -37,6 +38,7 @@ nessa-sql = { path = "../nessa-sql" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-types = { path = "../nessa-types" }
+nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 nessa-artifacts = { path = "../nessa-artifacts", optional = true }
 nessa-attachments = { path = "../nessa-attachments", optional = true }
 nessa-docs = { path = "../nessa-docs", optional = true }
@@ -47,7 +49,7 @@ nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-o
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-session-records = { path = "../nessa-session-records" }
-nessa-session-store = { path = "../nessa-session-store" }
+nessa-session-store = { path = "../nessa-session-store", optional = true }
 nessa-sync = { workspace = true }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-telemetry = { path = "../nessa-telemetry" }

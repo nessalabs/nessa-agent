@@ -9,6 +9,7 @@ import { answerSetup } from "../pages/apps.ts"
 import { chatRow } from "../pages/rows.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 import { auditRecords } from "../records/audit.ts"
+import { approveVersion, starterOf } from "../../src/client-steps.ts"
 
 const APP = "update-notes"
 const NAME = "Update notes"
@@ -38,7 +39,7 @@ async function publishPage(
     `ready for ${words}`,
     abort,
   )
-  const before = await client.conversation.read(chatId)
+  const before = await client.calls.sessions.get({ conversationId: chatId })
   const seen = new Set(before.messages.map((message) => message.executionId))
   await agent.queueTurn({
     steps: [
@@ -60,7 +61,7 @@ async function publishPage(
   await page.getByRole("textbox", { name: "Message" }).first().fill("publish the page")
   await page.getByRole("button", { name: "Send" }).first().click()
   await waitFor(
-    () => client.conversation.read(chatId),
+    () => client.calls.sessions.get({ conversationId: chatId }),
     (view) =>
       view.messages.some(
         (message) => !seen.has(message.executionId) && message.status === "completed",
@@ -141,7 +142,7 @@ export default story(
 
     const first = pageOf("first")
     const third = pageOf("third")
-    const asked = (await owner.apps.pageStarter(APP, "1.0.0", base64(first))).review
+    const asked = (await starterOf(owner, APP, "1.0.0", base64(first))).review
     assert.deepEqual(asked.requestedCapabilities, [], "a page asks for no permission")
 
     const firstChat = await publishPage(page, client, agent, "first", abort)
@@ -206,25 +207,21 @@ export default story(
     )
     assert.ok(await audited(world, APP, "app_update", "updated"))
     assert.equal(
-      await refusal(owner.apps.issueCredential(APP, randomUUID())),
+      await refusal(
+        owner.calls.plugins.issueCredential({ appId: APP }, { requestId: randomUUID() }),
+      ),
       "app_requests_nothing",
       "an updated page is handed no credential",
     )
 
-    const { package: made, review: local } = await owner.apps.pageStarter(
+    const { package: made, review: local } = await starterOf(
+      owner,
       APP,
       "1.0.0",
       base64(third),
     )
     assert.equal(
-      await refusal(
-        owner.apps.approveVersion(
-          APP,
-          local.digest,
-          { approved: true, package: made },
-          randomUUID(),
-        ),
-      ),
+      await refusal(approveVersion(owner, APP, local.digest, made)),
       "app_source_missing",
       "the team can't vouch for a local app's version",
     )

@@ -19,6 +19,7 @@ export type PageCalls = Pick<
   | "publishPage"
   | "restorePageRelease"
   | "setPageAccess"
+  | "replacePageLink"
   | "setPageOptions"
   | "unpublishPage"
   | "deletePage"
@@ -51,13 +52,16 @@ export function gatewayOf(change: PageChange): string {
 function firstOf({ artifact, version, to, rules }: FirstPublish) {
   const { options, together, anyone } = rules
   const { artifactId } = artifact
-  return {
-    artifactId,
-    version,
-    first:
-      to.access === "public"
-        ? { access: to.access, name: to.name, options, together, anyone }
-        : { access: to.access, options: { ...options, searchable: false }, together },
+  const unlisted = { ...options, searchable: false }
+  switch (to.access) {
+    case "public":
+      return { artifactId, version, first: { ...to, options, together, anyone } }
+    case "link": {
+      const locked = { ...unlisted, copies: false }
+      return { artifactId, version, first: { ...to, options: locked, together, anyone } }
+    }
+    case "private":
+      return { artifactId, version, first: { ...to, options: unlisted, together } }
   }
 }
 
@@ -146,12 +150,18 @@ export async function pageCall(
           { requestId },
         )
     }
-    case "make_private":
+    case "make_link_only":
+    case "make_private": {
+      const access = change.kind === "make_private" ? "private" : "link"
       return (cloud, requestId) =>
         cloud.setPageAccess(
-          { pageId, expectedChange: change.over, access: "private" },
+          { pageId, expectedChange: change.over, access },
           { requestId },
         )
+    }
+    case "renew_link":
+      return (cloud, requestId) =>
+        cloud.replacePageLink({ pageId, expectedChange: change.over }, { requestId })
     case "set_options": {
       const { options, over: expectedChange } = change
       return (cloud, requestId) =>
