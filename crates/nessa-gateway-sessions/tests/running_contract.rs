@@ -9,9 +9,9 @@ use nessa_conversation::application::{
 };
 use nessa_conversation_stores::conversation_test_support::{mode_fixture, ProviderFactory};
 use nessa_gateway_sessions::contract_tests::{
-    running_contract, Chosen, RunningHarness, AGENT, FIRST_MODEL,
+    running_contract, Chosen, RunningHarness, FIRST_MODEL,
 };
-use nessa_gateway_sessions::stand_ins::{KeptRunning, RunningChat};
+use nessa_gateway_sessions::stand_ins::{offered_agent, KeptRunning, RunningChat};
 use nessa_gateway_sessions::{HowItRuns, ServiceRunning, WaitingTurns};
 use nessa_session_view::domain::{ConversationId, ConversationModelId};
 use tokio::sync::oneshot;
@@ -143,7 +143,8 @@ impl RunningHarness for Fake {
     async fn chat(&self, owner: &ConversationCaller) -> ConversationId {
         let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
         let model = ConversationModelId::new(FIRST_MODEL).unwrap();
-        self.0.put(id.clone(), RunningChat::of(owner, AGENT, model));
+        self.0
+            .put(id.clone(), RunningChat::of(owner, offered_agent(), model));
         id
     }
 

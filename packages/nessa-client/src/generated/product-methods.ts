@@ -1285,8 +1285,28 @@ export interface ProductMethods {
     params: Omit<AttachmentBeginParams, "requestId">
     result: AttachmentBeginResult
     requestId: true
+    errors:
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "image_input_unsupported"
+      | "attachment_capacity"
+      | "attachment_storage_unavailable"
+      | "audit_unavailable"
   }
-  "attachment.write": { params: AttachmentWriteParams; result: AttachmentWriteResult }
+  "attachment.write": {
+    params: AttachmentWriteParams
+    result: AttachmentWriteResult
+    errors:
+      | "conversations_not_configured"
+      | "upload_ticket_invalid"
+      | "upload_failed"
+      | "image_input_unsupported"
+      | "unsupported_image"
+      | "image_too_large"
+      | "attachment_storage_unavailable"
+      | "audit_unavailable"
+  }
   "agentAccount.list": {
     params: Record<string, never>
     result: AgentAccountListResult
@@ -2072,6 +2092,20 @@ export interface ProductMethods {
     params: Omit<ChannelCreateParams, "requestId">
     result: ChannelCreateResult
     requestId: true
+    errors:
+      | "conversations_not_configured"
+      | "owner_required"
+      | "channel_storage_unavailable"
+      | "channel_folder_not_found"
+      | "channel_folder_not_a_directory"
+      | "channel_folder_refused"
+      | "channel_resource_not_found"
+      | "channel_limit_reached"
+      | "channel_request_conflict"
+      | "channel_issues_source_not_found"
+      | "channel_issues_source_not_connected"
+      | "channel_issues_source_unauthorized"
+      | "channel_issues_source_unreachable"
   }
   "owner.transfer": {
     params: Omit<OwnerTransferParams, "requestId">
@@ -2091,36 +2125,72 @@ export interface ProductMethods {
     errors: never
   }
   "owner.people": { params: OwnerPeopleParams; result: OwnerPeopleResult; errors: never }
-  "channel.list": { params: ChannelListParams; result: ChannelListResult }
+  "channel.list": {
+    params: ChannelListParams
+    result: ChannelListResult
+    errors:
+      "conversations_not_configured" | "owner_required" | "channel_storage_unavailable"
+  }
   "channel.setCoordinator": {
     params: Omit<ChannelSetCoordinatorParams, "requestId">
     result: ChannelSetCoordinatorResult
     requestId: true
+    errors:
+      "conversations_not_configured" | "owner_required" | "channel_storage_unavailable"
   }
   "channel.setDefaults": {
     params: Omit<ChannelSetDefaultsParams, "requestId">
     result: ChannelSetDefaultsResult
     requestId: true
+    errors:
+      "conversations_not_configured" | "owner_required" | "channel_storage_unavailable"
   }
   "channel.setHome": {
     params: Omit<ChannelSetHomeParams, "requestId">
     result: ChannelSetHomeResult
     requestId: true
+    errors:
+      | "conversations_not_configured"
+      | "owner_required"
+      | "channel_storage_unavailable"
+      | "place_changed"
+      | "box_not_found"
   }
   "channel.folderPack": {
     params: Omit<ChannelFolderPackParams, "requestId">
     result: ChannelFolderPackResult
     requestId: true
+    errors:
+      | "conversations_not_configured"
+      | "owner_required"
+      | "channel_storage_unavailable"
+      | "channel_folder_too_large"
   }
   "channel.folderRead": {
     params: ChannelFolderReadParams
     result: ChannelFolderReadResult
+    errors:
+      | "conversations_not_configured"
+      | "owner_required"
+      | "channel_storage_unavailable"
+      | "channel_copy_gone"
   }
-  "channel.icon": { params: ChannelIconParams; result: ChannelIconResult }
+  "channel.icon": {
+    params: ChannelIconParams
+    result: ChannelIconResult
+    errors:
+      "conversations_not_configured" | "owner_required" | "channel_storage_unavailable"
+  }
   "channel.folderSeed": {
     params: Omit<ChannelFolderSeedParams, "requestId">
     result: ChannelFolderSeedResult
     requestId: true
+    errors:
+      | "conversations_not_configured"
+      | "owner_required"
+      | "channel_storage_unavailable"
+      | "channel_folder_too_large"
+      | "channel_copy_mismatch"
   }
   "replyStyle.read": { params: ReplyStyleReadParams; result: ReplyStyles }
   "replyStyle.set": { params: ReplyStyleSetParams; result: ReplyStyles }
@@ -2693,10 +2763,49 @@ export interface ProductMethods {
       | "issue_too_many_links"
       | "issue_mirror_field"
   }
-  "changes.read": { params: ChangesReadParams; result: ChangesReadResult }
-  "changes.file": { params: ChangesFileParams; result: ChangesFileResult }
-  "changes.guide.read": { params: ChangesGuideReadParams; result: ChangesGuideReadResult }
-  "changes.guide.set": { params: ChangesGuideSetParams; result: ChangesGuideSetResult }
+  "changes.read": {
+    params: ChangesReadParams
+    result: ChangesReadResult
+    errors:
+      | "conversation_not_found"
+      | "changes_unavailable"
+      | "changes_git_unavailable"
+      | "changes_git_failed"
+  }
+  "changes.file": {
+    params: ChangesFileParams
+    result: ChangesFileResult
+    errors:
+      | "conversation_not_found"
+      | "changes_unavailable"
+      | "changes_git_unavailable"
+      | "changes_git_failed"
+  }
+  "changes.guide.read": {
+    params: ChangesGuideReadParams
+    result: ChangesGuideReadResult
+    errors:
+      | "conversation_not_found"
+      | "changes_unavailable"
+      | "changes_git_unavailable"
+      | "changes_git_failed"
+  }
+  "changes.guide.set": {
+    params: ChangesGuideSetParams
+    result: ChangesGuideSetResult
+    errors:
+      | "conversation_not_found"
+      | "changes_unavailable"
+      | "changes_git_unavailable"
+      | "changes_git_failed"
+      | "guide_stale"
+      | "guide_unknown_path"
+      | "guide_incomplete"
+      | "guide_parts_out_of_range"
+      | "guide_bad_range"
+      | "guide_bad_sequence"
+      | "guide_too_large"
+  }
   "issue.readSource": { params: IssueReadSourceParams; result: IssueSourceResult }
   "issue.setSource": { params: IssueSetSourceParams; result: IssueSourceResult }
   "issue.sync": { params: IssueSyncParams; result: IssueSyncResult }

@@ -797,11 +797,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-images",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-installed-apps",
       "piece": "P"
     },

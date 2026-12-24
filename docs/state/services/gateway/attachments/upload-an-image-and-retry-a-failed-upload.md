@@ -13,7 +13,8 @@ sources:
   - "src/conversation/adapters/gateway/effects.ts"
   - "packages/nessa-client/src/presentation/attachment-api.ts"
   - "packages/nessa-client/src/transport/attachment-upload.ts"
-  - "crates/nessa-gateway/src/product/attachment.rs"
+  - "crates/nessa-gateway-sessions/src/attachments/handlers.rs"
+  - "crates/nessa-gateway-sessions/src/attachments/answers.rs"
   - "crates/nessa-gateway/src/attachments/http.rs"
   - "crates/nessa-attachments/src/domain/aggregates/ticket_book.rs"
   - "src/panel/application/upload-image.test.ts"
@@ -24,7 +25,7 @@ sources:
   - "packages/nessa-client/src/transport/attachment-upload.test.ts"
   - "crates/nessa-attachments/tests/application.rs"
   - "crates/nessa-gateway/tests/attachments/http.rs"
-  - "crates/nessa-gateway/tests/attachments/wire.rs"
+  - "crates/nessa-gateway-sessions/src/attachments/answers_tests.rs"
   - "crates/nessa-gateway/tests/attachments/gateway.rs"
 diagramLinks: {}
 model:

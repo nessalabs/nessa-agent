@@ -491,3 +491,11 @@ fn artifact_ids_preserve_one_minted_lifetime_without_name_or_content_attributes(
     assert_eq!(ArtifactId::parse(&"a".repeat(65)), Err(InvalidArtifactId));
     assert_eq!(ArtifactId::parse(&"g".repeat(64)), Err(InvalidArtifactId));
 }
+
+#[test]
+fn a_ticket_secret_never_formats_itself() {
+    use crate::application::TicketSecret;
+    let secret = TicketSecret::from_bytes([0xab; 32]);
+    assert_eq!(format!("{secret:?}"), "TicketSecret(..)");
+    assert_eq!(TicketSecret::parse(&secret.expose()), Some(secret));
+}

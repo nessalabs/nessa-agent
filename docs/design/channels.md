@@ -35,7 +35,7 @@ request can select is therefore always a place its owner already made.
 ```mermaid
 sequenceDiagram
     participant Desktop
-    participant Gateway as Gateway (product/channel.rs)
+    participant Gateway as Gateway (sessions area, projects)
     participant Service as ConversationService
     participant Cedar
     participant Folders as LocalChannelFolders
@@ -238,7 +238,7 @@ conversations go:
 sequenceDiagram
     participant Person
     participant Dialog as Channel settings
-    participant Gateway as Gateway (product/channel.rs)
+    participant Gateway as Gateway (sessions area, projects)
     participant Service as ConversationService
     participant Store as LocalChannelStore
     Person->>Dialog: Main agent runs on: Boat

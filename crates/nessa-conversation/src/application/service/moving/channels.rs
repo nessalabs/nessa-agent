@@ -406,13 +406,13 @@ fn channel_id_for(owner: &Owner, request_id: &str) -> ChannelId {
     ChannelId::from_random(bytes)
 }
 
-fn request_kept_for(caller: &ConversationCaller, request_id: String) -> String {
+fn request_kept_for(caller: &ConversationCaller, request_id: &str) -> String {
     if !is_app_principal(&caller.principal_id) {
-        return request_id;
+        return request_id.to_owned();
     }
     let mut digest = Sha256::new();
     digest.update(b"nessa.channel.request.app\0");
-    for part in [caller.principal_id.as_str(), &request_id] {
+    for part in [caller.principal_id.as_str(), request_id] {
         digest.update((part.len() as u64).to_be_bytes());
         digest.update(part.as_bytes());
     }
@@ -423,8 +423,22 @@ impl ConversationService {
     /// The id `channel.create` gives the channel `caller` asks for under
     /// `request_id`, before it is made: a project's issue source is kept
     /// under it first (nessa-agent#1540).
-    pub fn channel_id(owner: &Owner, request_id: &str) -> ChannelId {
-        channel_id_for(owner, request_id)
+    pub fn channel_id(caller: &ConversationCaller, owner: &Owner, request_id: &str) -> ChannelId {
+        channel_id_for(owner, &request_kept_for(caller, request_id))
+    }
+
+    pub async fn made_channel(
+        &self,
+        caller: &ConversationCaller,
+        owner: &Owner,
+        request_id: &str,
+    ) -> Result<bool, ChannelError> {
+        let kept = request_kept_for(caller, request_id);
+        Ok(self.channel_by_request(owner, &kept).await?.is_some())
+    }
+
+    pub fn offers_agent(&self, agent: nessa_types::agents::AgentId) -> bool {
+        self.inner.agents.offers(agent)
     }
 
     /// The channel made in `owner`'s catalogue under `request_id`, if any.
@@ -576,7 +590,7 @@ impl ConversationService {
     ) -> Result<Channel, ChannelError> {
         let _admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
         caller.actor().map_err(|_| ChannelError::InvalidInput)?;
-        let request_id = request_kept_for(&caller, request_id);
+        let request_id = request_kept_for(&caller, &request_id);
         self.admit_channel(
             &caller,
             AccessAction::ChannelCreate,
