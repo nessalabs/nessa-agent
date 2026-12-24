@@ -490,6 +490,44 @@ async fn acp_message_id_is_retained_for_each_streamed_fragment() {
 }
 
 #[tokio::test]
+async fn an_agent_that_opens_a_half_megabyte_picture_finishes_its_turn() {
+    let _process_slot = process_test_slot().await;
+    let (root, mut config, model) = test_acp_configuration("tool-image", 16);
+    config.max_frame_bytes = AcpConfig::MAX_FRAME_BYTES;
+    config.max_incoming_frame_bytes = AcpConfig::INCOMING_FRAME_BYTES;
+    let binding = AcpBinding::<Claude>::new(
+        config,
+        &model,
+        TokenLimits::new(900, 100).unwrap(),
+        Arc::new(RecordingAudit::default()),
+    )
+    .unwrap();
+    let mut opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    let active = start(&opened, "picture").await;
+    loop {
+        if let ExecutionUpdate::Message(said) = next(&mut opened).await {
+            assert_eq!(said.as_str(), "I looked at the picture.");
+            break;
+        }
+    }
+    timeout(Duration::from_secs(10), active)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    opened
+        .session
+        .shutdown(SessionCloseRequest::Explicit(close_action()))
+        .await
+        .into_result()
+        .unwrap();
+    assert_gone(&root, "pid");
+}
+
+#[tokio::test]
 async fn an_agent_frame_over_the_inbound_ceiling_fails_although_the_host_writes_larger_ones() {
     let _process_slot = process_test_slot().await;
     // What this host writes and what it will accept are two separate ceilings.
