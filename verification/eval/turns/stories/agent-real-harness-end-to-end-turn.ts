@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, realCli, story, waitFor } from "../../src/index.ts"
+import { withScriptedModel } from "../real-claude.ts"
 import { replyText } from "../turns.ts"
 import { newChat, preparedMessage } from "../../src/client-steps.ts"
 
@@ -15,33 +16,44 @@ export default story(
       agents: { claude: realCli.claude() },
     },
   },
-  async ({ people, abort }) => {
-    const client = await people.owner.app()
-    const { conversationId } = await newChat(client, { agent: "claude" })
+  async ({ world, people, abort }) =>
+    withScriptedModel(
+      world,
+      () => ({ text: "pong" }),
+      async (model) => {
+        const client = await people.owner.app()
+        const { conversationId } = await newChat(client, { agent: "claude" })
 
-    const prepared = await preparedMessage(conversationId, PROMPT)
-    await client.chat.send(prepared)
+        const prepared = await preparedMessage(conversationId, PROMPT)
+        await client.chat.send(prepared)
 
-    const turn = await waitFor(
-      async () => {
-        const view = await client.sessions.get({ conversationId })
-        const match = view.messages.find((each) => each.userText === PROMPT)
-        if (match?.status === "failed" || match?.status === "cancelled") {
-          throw new Error(
-            `real harness turn ${match.status}: ${match.error ?? "unknown error"}`,
-          )
-        }
-        return match
+        const turn = await waitFor(
+          async () => {
+            const view = await client.sessions.get({ conversationId })
+            const match = view.messages.find((each) => each.userText === PROMPT)
+            if (match?.status === "failed" || match?.status === "cancelled") {
+              throw new Error(
+                `real harness turn ${match.status}: ${match.error ?? "unknown error"}`,
+              )
+            }
+            return match
+          },
+          (match) => match?.status === "completed",
+          abort,
+          "real harness turn to complete",
+        )
+        assert.ok(turn)
+        assert.equal(turn.status, "completed")
+        assert.ok(
+          replyText(turn).toLowerCase().includes("pong"),
+          `real harness reply must include pong, got: ${replyText(turn)}`,
+        )
+        assert.ok(
+          model
+            .seen()
+            .some((request) => request.status === 200 && request.text.includes(PROMPT)),
+          "the reply came from the scripted model",
+        )
       },
-      (match) => match?.status === "completed",
-      abort,
-      "real harness turn to complete",
-    )
-    assert.ok(turn)
-    assert.equal(turn.status, "completed")
-    assert.ok(
-      replyText(turn).toLowerCase().includes("pong"),
-      `real harness reply must include pong, got: ${replyText(turn)}`,
-    )
-  },
+    ),
 )

@@ -60,7 +60,6 @@ export type CapabilityEnv = {
   hasDisplay(): boolean
   postgresUrl(): string | undefined
   isRoot(): boolean
-  realCliEnabled(): boolean
   tool(name: CapabilityTool): Lookup
 }
 
@@ -190,7 +189,6 @@ export function systemCapabilityEnv(): CapabilityEnv {
     hasDisplay: () => Boolean(process.env.DISPLAY),
     postgresUrl: () => postgresUrl(process.env),
     isRoot: () => process.getuid?.() === 0,
-    realCliEnabled: () => process.env.NESSA_EVAL_REAL_CLI === "1",
     tool: (name) => {
       if (name === "fake-kms") {
         const path = fakeKmsExecutable(process.env, repoRoot)
@@ -530,13 +528,11 @@ function sandboxRootWorld(env: CapabilityEnv): string | undefined {
 function realCliAgents(env: CapabilityEnv): string | undefined {
   const local = localWorld(env)
   if (local !== undefined) return local
-  if (!env.realCliEnabled())
-    return "agent.realCli runs nightly only (set NESSA_EVAL_REAL_CLI=1)"
   for (const relative of Object.values(REAL_CLI_BINARIES)) {
     if (relative === undefined) continue
     const path = join(env.repoRoot, relative)
     if (!env.exists(path))
-      return `pinned agent CLI missing at ${path} (install harnesses under crates/nessa-sdk/harnesses/)`
+      return `pinned agent CLI missing at ${path} (run pnpm eval:prepare)`
   }
   return undefined
 }
@@ -702,7 +698,7 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   },
   "agent.realCli": {
     phase: "E4",
-    means: "the real pinned CLIs (nightly)",
+    means: "the real pinned CLIs, whose models a story scripts",
     absence: realCliAgents,
   },
   "provider.fake": {

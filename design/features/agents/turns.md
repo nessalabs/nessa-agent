@@ -59,8 +59,9 @@ still works. The sources:
   smoke-connect check never restarted.
 - Checked against mock-agents playing each agent's wire (ACP for Claude,
   Codex, OpenCode and Kiro; the native Codex app-server and Claude stream-json
-  under the real adapters). The real CLIs are checked nightly where
-  `agent.realCli` is present.
+  under the real adapters). The pinned Claude CLI also runs wherever
+  `pnpm eval:prepare` installed it (`agent.realCli`), against a scripted model,
+  so no check signs in or spends a plan.
 - Durations that a person would wait (idle parking, retry backoff) are set
   short in the world's configuration until the sim clock can warp the gateway;
   the outcome a person sees does not depend on the length.

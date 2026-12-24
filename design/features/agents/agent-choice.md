@@ -106,5 +106,5 @@ when the agent cannot work (not signed in, out of usage). The sources:
 ## Plan
 
 - [ ] `stories` Stories for AGENTSEL-001 to AGENTSEL-011 on the mock agents.
-- [ ] `live` The real-CLI lane under `agent.realCli`: hook behaviour, the real harness end to end (`e2e-agent`), golden capture and the MCP live check credit AGENT-003 and AGENT-008; the pinned agents' token helper test credits TTOKEN-006 and TTOKEN-010 ([turn tokens](../gateway/turn-tokens.md)).
+- [ ] `live` The real-CLI lane under `agent.realCli`, whose model a story scripts on this computer (`verification/eval/turns/real-claude.ts`): hook behaviour, the real harness end to end (`e2e-agent`), golden capture and the MCP live check credit AGENT-003 and AGENT-008; the pinned agents' token helper test credits TTOKEN-006 and TTOKEN-010 ([turn tokens](../gateway/turn-tokens.md)).
 - [ ] `delete` The old steps agentsDescribe, model, handoff, unsigned, failedControl, signIn, usageLimit, mockAgents and style and the checks provider-sign-in, usage-limit, runtime-copy, style-writer, smoke-install-agent, smoke-native-downloads, e2e-agent, live-check, pinned-agents, golden capture and hook behaviour, with their receipts.
