@@ -13,13 +13,18 @@ use nessa_gateway_sessions::voice::infrastructure::{
     DurableVoiceAudit, RealtimeEndpoint, RealtimeHttps,
 };
 
+pub(super) struct Voice {
+    pub(super) calls: Arc<VoiceCalls>,
+    pub(super) origin: Option<String>,
+}
+
 /// The voice calls kept under `namespace`, or `None` — logged — when the
 /// provider file cannot be used or no HTTP client can be built. Without them
 /// the voice methods answer `voice_not_configured`.
 pub(super) fn compose(
     namespace: &Path,
     vault: Arc<nessa_vault::application::Vault>,
-) -> Option<Arc<VoiceCalls>> {
+) -> Option<Voice> {
     let endpoint = match std::env::var_os("NESSA_VOICE_REALTIME") {
         None => RealtimeEndpoint::openai(),
         Some(path) => match std::fs::read(&path).map(|bytes| RealtimeEndpoint::parse(&bytes)) {
@@ -38,6 +43,7 @@ pub(super) fn compose(
         },
     };
     nessa_https_archives::infrastructure::https_archives::install_tls_backend();
+    let origin = endpoint.call_origin();
     let Some(provider) = RealtimeHttps::new(endpoint, reqwest::Client::builder()) else {
         tracing::error!("voice is off this run: no HTTPS client could be built");
         return None;
@@ -46,12 +52,13 @@ pub(super) fn compose(
         vault,
         nessa_vault::domain::EntryName::new("voice-openai-key").expect("static vault entry"),
     );
-    Some(Arc::new(VoiceCalls::new(
+    let calls = Arc::new(VoiceCalls::new(
         Arc::new(key),
         Arc::new(provider),
         Arc::new(DurableVoiceAudit::new(
             conversation_root(namespace).join("audit").join("voice"),
             Arc::new(SystemClock),
         )),
-    )))
+    ));
+    Some(Voice { calls, origin })
 }

@@ -12,7 +12,7 @@ export type SpawnRequest = {
   readonly cwd?: string
   readonly tag: string
   readonly holdStdin?: boolean
-  readonly stdin?: string
+  readonly stdin?: string | Uint8Array
   readonly onStdoutLine?: (line: string) => void
   readonly onStdout?: (chunk: Buffer) => void
   readonly onStderr?: (chunk: Buffer) => void

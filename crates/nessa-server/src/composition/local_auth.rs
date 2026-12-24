@@ -187,7 +187,7 @@ pub(super) struct LocalProduct {
     pub(super) sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     pub(super) deployment_secrets: Option<super::stores::secrets::DeploymentSecrets>,
     pub(super) github_app: Option<super::github_app::TeamGithubApp>,
-    pub(super) voice: Option<Arc<nessa_gateway_sessions::voice::application::VoiceCalls>>,
+    pub(super) voice: Option<super::voice::Voice>,
     pub(super) github_live: Option<Arc<crate::github_relay::application::LiveEvents>>,
 }
 
@@ -1584,7 +1584,8 @@ pub(super) async fn product_state(
     ) {
         product = product.with_areas(people);
     }
-    let sessions = super::sessions_area::sessions(&product, voice.clone());
+    let sessions =
+        super::sessions_area::sessions(&product, voice.as_ref().map(|voice| voice.calls.clone()));
     product = product.with_areas(sessions);
     #[cfg(unix)]
     let run_restart = Some(super::machines_area::run_restart(restart.clone()));

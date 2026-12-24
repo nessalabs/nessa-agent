@@ -178,6 +178,7 @@ export function writeAgentConfig(
   path: string,
   workspace: string,
   agents: readonly AgentLaunch[],
+  mcpServers: readonly unknown[] = [],
 ) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   const existing: unknown = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {}
@@ -189,7 +190,7 @@ export function writeAgentConfig(
       agents: {
         workspace,
         selected: agents[0].kind,
-        mcpServers: [],
+        mcpServers,
         runtimes: Object.fromEntries(
           agents.map((agent) => [
             agent.kind,

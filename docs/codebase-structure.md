@@ -146,6 +146,11 @@ in [docs/design/eval-suite.md](design/eval-suite.md), and how to run it is in
 needs a browser check is
 [browser verification for UI](../CODING_STANDARDS.md#browser-verification-for-ui).
 
+`verification/eval/outside/` is every service outside Nessa as one local
+program: rented machines, GitHub, voice, prices and mock agents. `pnpm local` in
+nessa-pages starts it
+([feature](../design/features/tooling/outside-world.md)).
+
 The Tauri command layer is an **adapter**, not a home for logic. A
 `#[tauri::command]` function should read like: deserialise, call one use case,
 serialise. If it contains a decision, that decision belongs in a use case or a
