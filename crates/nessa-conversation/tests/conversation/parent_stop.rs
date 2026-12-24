@@ -964,7 +964,7 @@ async fn queued_child_report_is_retained_across_stop_restart_and_only_person_wor
         Initiation::agent(automated_author)
     );
     {
-        let _admission = service.inner.thread_admission.clone().lock_owned().await;
+        let _admission = service.thread_admission(&parent).await;
         assert!(
             service
                 .reports_paused(&parent, &caller("read"), &history.invocations)
@@ -1552,7 +1552,7 @@ async fn a_real_sdk_resume_releases_report_pause_only_after_an_explicit_person_s
     let (service, storage, metadata) = fixture(&root, provider.clone());
     bind(&service, &storage, &root, true).await;
     // Prevent automatic gateway resume from winning the deliberate SDK call.
-    let admission = service.inner.thread_admission.lock().await;
+    let admission = service.thread_admission(&parent).await;
     let live = service.resolve(&parent, &caller("reopen")).await.unwrap();
     let owed = live
         .agent
@@ -3585,7 +3585,7 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
         );
     }
     if phase == ReportPhase::Owed {
-        assert_report_poll_retains(&service, &observed, &reports, &retained).await;
+        assert_report_poll_retains(&service, &parent, &observed, &reports, &retained).await;
     }
     assert_eq!(
         retained.pending().await.unwrap().len(),
@@ -3636,7 +3636,7 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
         });
         service.bind_thread_reports(reports.clone());
         assert_eq!(service.resume_thread_reports().await.unwrap(), 1);
-        assert_report_poll_retains(&service, &observed, &reports, &retained).await;
+        assert_report_poll_retains(&service, &parent, &observed, &reports, &retained).await;
         assert!(
             provider.executions.lock().unwrap().is_empty(),
             "restart does not dispatch the stopped report"
@@ -3697,6 +3697,7 @@ async fn correlated_report_after_dequeue(phase: ReportPhase) {
 
 async fn assert_report_poll_retains(
     service: &ConversationService,
+    parent: &ConversationId,
     observed: &PausedMutationObservation,
     reports: &PausedPendingReports,
     retained: &LocalThreadReports,
@@ -3714,7 +3715,7 @@ async fn assert_report_poll_retains(
     }).await.unwrap();
     continue_poll.send(()).unwrap();
     // Delivery owns admission through its decision; join the next owner.
-    let admission = service.inner.thread_admission.lock().await;
+    let admission = service.thread_admission(parent).await;
     assert_eq!(
         retained.pending().await.unwrap().len(),
         1,
@@ -3998,7 +3999,7 @@ async fn restored_report_successor(active: bool, person_command: Option<ReportPe
     service.bind_thread_reports(reports.clone());
     // The ordinary SDK owns both admissions. Hold gateway admission to make
     // the valid person-before-auto-resume order deterministic after reopening.
-    let admission = service.inner.thread_admission.lock().await;
+    let admission = service.thread_admission(&parent).await;
     let live = service.resolve(&parent, &caller("reopen")).await.unwrap();
     let (release_parent, gate) = oneshot::channel();
     *provider.execution_gate.lock().unwrap() = Some(gate);
@@ -4289,6 +4290,170 @@ impl commands::CreationStorage for PausedMutationObservation {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_chat_waiting_for_its_machine_holds_up_no_other_chats_send_or_stop() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let environment = Arc::new(PausedOwnedOpening {
+        inner: crate::infrastructure::in_process_environment(),
+        pause: AtomicBool::new(false),
+        entered: Notify::new(),
+        release: Notify::new(),
+    });
+    let provider = Arc::new(ProviderFactory::default());
+    provider.turn_cancel.store(true, Ordering::SeqCst);
+    let (service, storage, metadata) = fixture_in(
+        &root,
+        provider.clone(),
+        (environment.clone() as Arc<dyn Environment>).into(),
+    );
+    bind(&service, &storage, &root, true).await;
+    let ready = id();
+    opened(&service, &provider, &ready).await;
+    let held = hold_turn(&service, &provider, &ready, "ready-turn").await;
+
+    let waking = id();
+    environment.pause.store(true, Ordering::SeqCst);
+    let creating = tokio::spawn({
+        let (service, waking) = (service.clone(), waking.clone());
+        async move {
+            service
+                .create(
+                    waking,
+                    caller("create-waking"),
+                    RequestedConversation::default(),
+                )
+                .await
+        }
+    });
+    tokio::time::timeout(TURN_HOLD_HANG, environment.entered.notified())
+        .await
+        .unwrap();
+    let send = |chat: &ConversationId, name: &'static str| {
+        let (service, storage, chat) = (service.clone(), storage.clone(), chat.clone());
+        tokio::spawn(async move {
+            service
+                .submit_command(
+                    storage,
+                    chat,
+                    caller(name),
+                    Initiation::owner(),
+                    false,
+                    name.into(),
+                    message(name),
+                    SubmissionMode::Queue,
+                )
+                .await
+        })
+    };
+    let waiting = send(&waking, "waking-send");
+    tokio::time::timeout(TURN_HOLD_HANG, async {
+        while !storage_attempted(&storage, "waking-send").await {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+
+    let prompt = tokio::time::timeout(Duration::from_secs(5), async {
+        send(&ready, "ready-send").await.unwrap().map(drop).unwrap();
+        service
+            .stop_command(
+                storage.clone(),
+                ready.clone(),
+                caller("ready-stop"),
+                "ready-turn".into(),
+            )
+            .await
+            .unwrap()
+    })
+    .await;
+    let still_waiting = !waiting.is_finished();
+    environment.release.notify_one();
+    tokio::time::timeout(TURN_HOLD_HANG, creating)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    tokio::time::timeout(TURN_HOLD_HANG, waiting)
+        .await
+        .unwrap()
+        .unwrap()
+        .map(drop)
+        .unwrap();
+    assert!(still_waiting);
+    assert_eq!(
+        prompt
+            .expect("another chat's machine held up this chat's send and Stop")
+            .outcome(),
+        Some(MutationOutcome::Cancelled)
+    );
+    drop(held);
+    retire(service, storage, metadata).await;
+}
+
+#[tokio::test]
+async fn every_thread_of_a_family_shares_one_admission_and_no_other_chat_does() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let coordinator = bind(&service, &storage, &root, true).await;
+    let parent = id();
+    opened(&service, &provider, &parent).await;
+    let p = hold_turn(&service, &provider, &parent, "parent").await;
+    let thread = child(&service, &parent, "parent", "create-child").await;
+    let c = hold_turn(&service, &provider, &thread, "child").await;
+    let nested = child(&service, &thread, "child", "create-nested").await;
+    let unrelated = id();
+    let family = [&parent, &thread, &nested];
+    let waits = |chat: &ConversationId| {
+        let (service, chat) = (service.clone(), chat.clone());
+        async move {
+            let mut admission = Box::pin(service.thread_admission(&chat));
+            futures_util::poll!(&mut admission).is_pending()
+        }
+    };
+    for held in family {
+        let admission = service.thread_admission(held).await;
+        for other in family {
+            assert!(waits(other).await, "{other} ran beside {held}");
+        }
+        assert!(!waits(&unrelated).await);
+        drop(admission);
+    }
+    drop(c);
+    let lifetime = coordinator
+        .active_lifetime_for_session(&conversation_session(&thread))
+        .unwrap();
+    coordinator
+        .end_lifetime(CloseCommand {
+            lifetime,
+            cause: LifetimeCause::HostClose,
+            initiator: Initiator::Host(HostActor::new("person", "panel", "close").unwrap()),
+            external_attachment: false,
+            timeout: Some(Duration::from_secs(5)),
+        })
+        .await
+        .unwrap();
+    let admission = service.thread_admission(&parent).await;
+    assert!(waits(&thread).await, "a closed thread left its family");
+    assert!(waits(&nested).await, "a closed thread left its family");
+    drop((admission, p));
+    retire(service, storage, metadata).await;
+}
+
+async fn storage_attempted(storage: &Arc<RecordStorage>, request: &str) -> bool {
+    commands::CreationStorage::mutations(storage.as_ref(), "person".into())
+        .await
+        .unwrap()
+        .iter()
+        .any(|receipt| {
+            receipt.binding().actor().request_id() == request
+                && receipt.stage() == commands::MutationStage::Attempted
+        })
+}
+
 #[path = "parent_stop/confirmed_recovery.rs"]
 mod confirmed_recovery;
 
@@ -4345,7 +4510,10 @@ fn owned_stop_export_and_submission_share_one_admission_order() {
             drop(other_live);
 
             let initial_reader = service.inner.admission.clone().read_owned().await;
-            let initial_thread = service.inner.thread_admission.clone().lock_owned().await;
+            let initial_threads = (
+                service.thread_admission(&parent).await,
+                service.thread_admission(&other).await,
+            );
             let mut submission = Box::pin(service.submit_command(
                 storage.clone(),
                 other.clone(),
@@ -4393,7 +4561,7 @@ fn owned_stop_export_and_submission_share_one_admission_order() {
             }
             let mut export = Box::pin(service.hold_for_export());
             assert!(futures_util::poll!(&mut export).is_pending());
-            drop(initial_thread);
+            drop(initial_threads);
             drop(initial_reader);
             let stalled = tokio::time::timeout(bound, async {
                 drop(export.as_mut().await.unwrap());
@@ -4486,7 +4654,14 @@ fn owned_stop_export_and_submission_share_one_admission_order() {
                 provider.cancel_turns.lock().unwrap().as_slice(),
                 ["order-parent"]
             );
-            assert!(service.inner.thread_admission.try_lock().is_ok());
+            for chat in [&parent, &other] {
+                assert!(service
+                    .inner
+                    .records
+                    .thread_families()
+                    .try_lock(chat)
+                    .is_some());
+            }
             assert!(service.inner.admission.try_write().is_ok());
             drop(held);
             tokio::time::timeout_at(completion_deadline, retire(service, storage, metadata))

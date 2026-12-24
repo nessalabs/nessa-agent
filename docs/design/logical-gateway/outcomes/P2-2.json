@@ -457,8 +457,10 @@
   },
   {
     "id": "A13",
-    "item": "`thread_admission`",
-    "sites": ["crates/nessa-conversation/src/application/service.rs"],
+    "item": "`thread_admission`, one per family of owned threads",
+    "sites": [
+      "crates/nessa-conversation/src/application/service/creating/owned_threads.rs"
+    ],
     "parts": [
       {
         "outcome": "leader"

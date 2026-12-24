@@ -1949,7 +1949,7 @@ impl ConversationService {
         }
         // Match person/report admission order before taking the selection lock.
         // The same permit retains all guards through the detached enqueue.
-        let threads = self.inner.thread_admission.clone().lock_owned().await;
+        let threads = self.thread_admission(&id).await;
         let admission = self.inner.admission.clone().read_owned().await;
         if self.inner.retirement.get().is_some() {
             return DeliveredStep::Held;

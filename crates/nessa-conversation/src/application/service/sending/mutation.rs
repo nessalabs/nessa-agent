@@ -196,7 +196,7 @@ impl ConversationService {
             matches!(mode, SubmissionMode::Steer).then(|| (id.clone(), execution_id.clone()));
         let service = self.clone();
         let submitted = nessa_telemetry::spawn(async move {
-            let _threads = service.inner.thread_admission.clone().lock_owned().await;
+            let _threads = service.thread_admission(&id).await;
             service
                 .submit_command_origin(
                     storage,

@@ -942,7 +942,7 @@ impl ConversationService {
             if self.inner.retirement.get().is_some() {
                 return;
             }
-            let admission = Arc::new(self.inner.thread_admission.clone().lock_owned().await);
+            let admission = Arc::new(self.thread_admission(&report.parent).await);
             let mut history = self.settled_history(&report.parent, &report.caller).await;
             // Old reports were saved as Person. A matching public person
             // command is still the person's work, not report acknowledgement.
