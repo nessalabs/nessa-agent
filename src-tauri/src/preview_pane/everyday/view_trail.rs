@@ -1,7 +1,9 @@
 use nessa_browser_contracts::everyday::ViewHistory;
 use wry::WebView;
 
-pub(super) const LISTS: bool = cfg!(target_os = "macos");
+use super::store::Travel;
+
+pub(in crate::preview_pane) const LISTS: bool = cfg!(target_os = "macos");
 
 #[cfg(target_os = "macos")]
 type Item = objc2::rc::Retained<objc2_web_kit::WKBackForwardListItem>;
@@ -70,6 +72,16 @@ pub(super) fn go(view: &WebView, seen: &Seen, id: u64) {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub(super) fn step(view: &WebView, travel: Travel) {
+    use wry::WebViewExtMacOS;
+    let web = view.webview();
+    let _ = match travel {
+        Travel::Back => unsafe { web.goBack() },
+        Travel::Forward => unsafe { web.goForward() },
+    };
+}
+
 #[cfg(not(target_os = "macos"))]
 pub(super) fn look(_: &WebView, _: &mut Seen) -> ViewHistory {
     ViewHistory::default()
@@ -77,3 +89,6 @@ pub(super) fn look(_: &WebView, _: &mut Seen) -> ViewHistory {
 
 #[cfg(not(target_os = "macos"))]
 pub(super) fn go(_: &WebView, _: &Seen, _: u64) {}
+
+#[cfg(not(target_os = "macos"))]
+pub(super) fn step(_: &WebView, _: Travel) {}

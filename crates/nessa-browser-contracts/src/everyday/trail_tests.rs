@@ -26,6 +26,21 @@ struct Trip {
     place: TrailPlace,
     url: PageUrl,
     to: usize,
+    pages: Vec<PageUrl>,
+}
+
+fn one_of_each(pages: &[PageUrl], at: usize) -> (Vec<PageUrl>, usize) {
+    let mut kept: Vec<PageUrl> = Vec::new();
+    let mut to = 0;
+    for (each, page) in pages.iter().enumerate() {
+        if kept.last() != Some(page) {
+            kept.push(page.clone());
+        }
+        if each == at {
+            to = kept.len() - 1;
+        }
+    }
+    (kept, to)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -74,6 +89,13 @@ impl Tab {
         self.view.at = self.view.entries.len() - 1;
     }
 
+    fn heading(&self) -> (&[PageUrl], usize) {
+        match &self.trip {
+            Some(trip) => (&trip.pages, trip.to),
+            None => (&self.pages, self.at),
+        }
+    }
+
     fn act(&self, act: Act) -> Option<Self> {
         let mut next = self.clone();
         match act {
@@ -83,7 +105,8 @@ impl Tab {
             }
             Act::Link(name) => {
                 let again = self.failed.as_ref() == Some(&page(NAMES[name]));
-                if self.trip.is_some() || self.pages.len() > 4 || again {
+                let same = self.pages[self.at] == page(NAMES[name]);
+                if self.trip.is_some() || self.pages.len() > 4 || again || same {
                     return None;
                 }
                 next.push(page(NAMES[name]), page(NAMES[name]));
@@ -99,18 +122,25 @@ impl Tab {
                 next.pages[self.at] = page(NAMES[name]);
             }
             Act::Step(way, steps) => {
-                let from = self.trip.as_ref().map_or(self.at, |trip| trip.to);
+                let (pages, from) = self.heading();
                 next.trail.settle(&next.view);
                 next.failed = None;
                 let to = match way {
                     SwipeWay::Back => from.checked_sub(steps),
-                    SwipeWay::Forward => Some(from + steps).filter(|to| *to < self.pages.len()),
+                    SwipeWay::Forward => Some(from + steps).filter(|to| *to < pages.len()),
                 };
                 let went = next.trail.step(&next.view, way, steps);
                 assert_eq!(went.is_some(), to.is_some(), "{self:?} {act:?}");
                 let (page, to) = went.zip(to)?;
-                assert_eq!(page.url, self.pages[to], "{self:?} {act:?}");
-                if page.place == TrailPlace::View(self.view.entries[self.view.at].id) {
+                assert_eq!(page.url, pages[to], "{self:?} {act:?}");
+                let here = page.place == TrailPlace::View(self.view.entries[self.view.at].id);
+                let (pages, to) = if page.place == TrailPlace::Kept || (here && to != self.at) {
+                    one_of_each(pages, to)
+                } else {
+                    (pages.to_vec(), to)
+                };
+                if here {
+                    next.pages = pages;
                     next.at = to;
                     next.trip = None;
                     next.view.loading = false;
@@ -121,12 +151,18 @@ impl Tab {
                     place: page.place,
                     url: page.url,
                     to,
+                    pages,
                 });
             }
             Act::Arrive | Act::Redirect(_) => {
                 let trip = next.trip.take()?;
                 next.view.loading = false;
                 next.at = trip.to;
+                next.pages = trip.pages;
+                assert!(
+                    trip.place != TrailPlace::Kept || trip.url != self.pages[self.at],
+                    "{self:?}"
+                );
                 let url = match act {
                     Act::Redirect(name) => page(NAMES[name]),
                     _ => trip.url.clone(),
@@ -162,7 +198,8 @@ impl Tab {
                 next.trail.settle(&next.view);
                 next.failed = None;
                 let kept = next.trail.whole(&next.view).expect("a page is shown");
-                assert_eq!(kept, (self.pages.clone(), self.at), "{self:?}");
+                assert_eq!(kept, one_of_each(&self.pages, self.at), "{self:?}");
+                (next.pages, next.at) = kept;
                 next.reopen();
             }
         }
@@ -172,7 +209,7 @@ impl Tab {
     fn check(&self) {
         let mut trail = self.trail.clone();
         trail.settle(&self.view);
-        let from = self.trip.as_ref().map_or(self.at, |trip| trip.to);
+        let (pages, from) = self.heading();
         let urls = |way| -> Vec<PageUrl> {
             trail
                 .pages(&self.view, way)
@@ -180,13 +217,13 @@ impl Tab {
                 .map(|page| page.url)
                 .collect()
         };
-        let mut back = self.pages[..from].to_vec();
+        let mut back = pages[..from].to_vec();
         back.reverse();
         assert_eq!(urls(SwipeWay::Back), back, "{self:?}");
-        assert_eq!(urls(SwipeWay::Forward), self.pages[from + 1..], "{self:?}");
+        assert_eq!(urls(SwipeWay::Forward), pages[from + 1..], "{self:?}");
         assert_eq!(
             trail.whole(&self.view),
-            Some((self.pages.clone(), self.at)),
+            Some(one_of_each(&self.pages, self.at)),
             "{self:?}"
         );
     }
@@ -272,4 +309,78 @@ fn spec_pageswipe_007_a_blocked_page_is_not_kept() {
     tab.view.entries[1].url = None;
     let whole = tab.trail.whole(&tab.view).expect("whole");
     assert_eq!(whole, (vec![page("a"), page("b")], 1));
+}
+
+fn urls(tab: &Tab, way: SwipeWay) -> Vec<PageUrl> {
+    tab.trail
+        .pages(&tab.view, way)
+        .into_iter()
+        .map(|page| page.url)
+        .collect()
+}
+
+#[test]
+fn spec_pageswipe_007_a_page_that_came_just_before_the_next_step_keeps_its_place() {
+    let mut tab = Tab::opened(&["a", "b", "c"], 2);
+    tab.trail.settle(&tab.view);
+    tab.view.loading = true;
+    assert!(tab.trail.step(&tab.view, SwipeWay::Back, 1).is_some());
+    assert!(tab.trail.step(&tab.view, SwipeWay::Back, 1).is_some());
+    tab.push(page("b"), page("b"));
+    tab.trail.settle(&tab.view);
+    tab.push(page("a"), page("a"));
+    tab.view.loading = false;
+    tab.trail.settle(&tab.view);
+    assert_eq!(urls(&tab, SwipeWay::Back), []);
+    assert_eq!(urls(&tab, SwipeWay::Forward), [page("b"), page("c")]);
+}
+
+#[test]
+fn spec_pageswipe_007_a_kept_page_that_is_now_blocked_keeps_its_place() {
+    let mut tab = Tab::opened(&["a", "b", "c"], 2);
+    tab.trail.settle(&tab.view);
+    assert!(tab.trail.step(&tab.view, SwipeWay::Back, 1).is_some());
+    tab.push(page("b"), page("b"));
+    let blocked = tab.view.entries.last_mut().expect("blocked");
+    (blocked.url, blocked.asked) = (None, None);
+    tab.trail.settle(&tab.view);
+    assert_eq!(urls(&tab, SwipeWay::Back), [page("a")]);
+    assert_eq!(urls(&tab, SwipeWay::Forward), [page("c")]);
+}
+
+#[test]
+fn spec_pageswipe_007_only_a_view_with_no_kept_step_takes_its_own_step() {
+    let tab = Tab::opened(&["a", "b"], 1);
+    let tab = tab.act(Act::Look).and_then(|tab| tab.act(Act::Link(2)));
+    let tab = tab.expect("c after b");
+    assert!(tab.trail.is_views());
+    let going = tab.act(Act::Step(SwipeWay::Back, 1)).expect("back to b");
+    assert!(!going.trail.is_views());
+    let kept = tab.act(Act::Step(SwipeWay::Back, 2)).expect("back to a");
+    let kept = kept.act(Act::Arrive).and_then(|tab| tab.act(Act::Look));
+    assert!(!kept.expect("on a").trail.is_views());
+}
+
+#[test]
+fn spec_pageswipe_007_only_a_new_page_is_a_visit() {
+    let mut tab = Tab::opened(&["a", "b"], 1);
+    let mut visited = |act: Option<Act>| {
+        if let Some(act) = act {
+            tab = tab.act(act).expect("allowed");
+        }
+        tab.trail.settle(&tab.view);
+        tab.trail.visited(&tab.view)
+    };
+    assert!(!visited(None), "a restart is no visit");
+    assert!(visited(Some(Act::Link(2))));
+    assert!(!visited(None), "the same page again is no visit");
+    visited(Some(Act::Step(SwipeWay::Back, 1)));
+    assert!(!visited(Some(Act::Arrive)), "going back is no visit");
+    visited(Some(Act::Step(SwipeWay::Back, 1)));
+    assert!(!visited(Some(Act::Arrive)), "nor to a kept page");
+    assert!(visited(Some(Act::Replace(2))), "a new address is one");
+    let mut new = Tab::opened(&["a"], 0);
+    new.trail = Trail::open(&History::default().stack(), Some(&page("a")));
+    new.trail.settle(&new.view);
+    assert!(new.trail.visited(&new.view), "a new tab's page is one");
 }

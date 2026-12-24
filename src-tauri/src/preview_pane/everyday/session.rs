@@ -116,12 +116,14 @@ impl BrowserChild {
             } else {
                 ""
             };
-            let Some(whole) = self.trail.borrow().whole(&view) else {
+            let mut trail = self.trail.borrow_mut();
+            let visit = trail.visited(&view).then_some(at);
+            let Some(whole) = trail.whole(&view) else {
                 return;
             };
             self.everyday
                 .borrow_mut()
-                .arrived(self.tab, self.private, whole, title, at)
+                .arrived(self.tab, self.private, whole, title, visit)
         } else {
             self.everyday
                 .borrow_mut()
@@ -148,6 +150,10 @@ impl BrowserChild {
         let view = crate::preview_pane::history(&self.view, &Action::Read);
         let kept = self.travel_flags();
         (view.0 || kept.0, view.1 || kept.1)
+    }
+
+    pub(in crate::preview_pane) fn page_came(&self) {
+        self.look();
     }
 
     pub(in crate::preview_pane) fn forget_trail(&self) {
@@ -377,8 +383,13 @@ impl BrowserChild {
         if url.is_some_and(|url| url != there.url.as_str()) {
             return None;
         }
+        let views = url.is_none() && trail.is_views();
         let page = trail.step(&view, way_of(travel), steps)?;
         Some(match page.place {
+            TrailPlace::View(_) if views => {
+                view_trail::step(&self.view, travel);
+                None
+            }
             TrailPlace::View(id) => {
                 view_trail::go(&self.view, &self.seen.borrow(), id);
                 None

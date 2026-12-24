@@ -9,6 +9,8 @@
 //! the tab kept from before the view stands on each side of it. Loading a kept
 //! page puts a new entry at the end of the view's history, so the entries there
 //! until then are dead: their pages move to the kept side they now stand on.
+//! There, neighbours with one address are one page, since loading an address
+//! over itself goes nowhere.
 //! Pages are never matched by address.
 
 use std::collections::BTreeSet;
@@ -82,11 +84,20 @@ enum Going {
     Kept(Sides, PageUrl),
 }
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+struct Visits {
+    newest: u64,
+    noted: Option<(u64, PageUrl)>,
+    revisiting: bool,
+    revisited: Option<u64>,
+}
+
 /// One view's place in its tab's pages, and the page it is on its way to.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Trail {
     sides: Sides,
     going: Option<Going>,
+    visits: Visits,
 }
 
 impl Trail {
@@ -96,7 +107,8 @@ impl Trail {
         let Some(at) = kept.index().map(|index| index as usize) else {
             return Self::default();
         };
-        let (before, after) = if entries.get(at) == page {
+        let revisiting = entries.get(at) == page;
+        let (before, after) = if revisiting {
             (&entries[..at], &entries[at + 1..])
         } else {
             (&entries[..=at], &entries[..0])
@@ -109,6 +121,10 @@ impl Trail {
         Self {
             going: page.map(|page| Going::Kept(sides.clone(), page.clone())),
             sides,
+            visits: Visits {
+                revisiting,
+                ..Visits::default()
+            },
         }
     }
 
@@ -119,14 +135,25 @@ impl Trail {
         };
         match self.going.take() {
             Some(Going::Kept(sides, url)) => {
-                let new = view
-                    .entries
-                    .iter()
-                    .find(|entry| !sides.dead.contains(&entry.id));
-                match new {
-                    Some(new) if new.asked.as_ref() == Some(&url) => self.sides = sides,
-                    None if view.loading => self.going = Some(Going::Kept(sides, url)),
-                    _ => {}
+                let came = view.entries.iter().find(|entry| {
+                    !sides.dead.contains(&entry.id)
+                        && entry.asked.as_ref().is_none_or(|asked| *asked == url)
+                });
+                if let Some(came) = came {
+                    if std::mem::take(&mut self.visits.revisiting) {
+                        self.visits.revisited = Some(came.id);
+                    }
+                    self.sides = Sides {
+                        dead: view
+                            .entries
+                            .iter()
+                            .map(|entry| entry.id)
+                            .take_while(|id| *id != came.id)
+                            .collect(),
+                        ..sides
+                    };
+                } else if view.loading {
+                    self.going = Some(Going::Kept(sides, url));
                 }
             }
             Some(Going::View(id)) if id != shown.id && view.loading => {
@@ -137,6 +164,10 @@ impl Trail {
         if self.sides.dead.contains(&shown.id) {
             let mut before = std::mem::take(&mut self.sides.before);
             before.extend(self.live(view).filter_map(|(_, entry)| entry.url.clone()));
+            before.dedup();
+            if before.last() == shown.url.as_ref() {
+                before.pop();
+            }
             self.sides = Sides {
                 before,
                 after: Vec::new(),
@@ -173,19 +204,30 @@ impl Trail {
             SwipeWay::Back => kept,
             SwipeWay::Forward => from + kept,
         };
+        let (mut before, mut after) = (pages[..to].to_vec(), pages[to + 1..].to_vec());
+        before.push(page.url.clone());
+        before.dedup();
+        before.pop();
+        after.insert(0, page.url.clone());
+        after.dedup();
+        after.remove(0);
         let mut sides = Sides {
-            before: pages[..to].to_vec(),
-            after: pages[to + 1..].to_vec(),
+            before,
+            after,
             dead: view.entries.iter().map(|entry| entry.id).collect(),
         };
         let shown = view.entries.get(view.at);
-        match shown.filter(|shown| self.going.is_none() && shown.url.as_ref() == Some(&page.url)) {
+        match shown.filter(|shown| shown.url.as_ref() == Some(&page.url)) {
             Some(shown) => {
                 sides.dead.remove(&shown.id);
                 self.sides = sides;
+                self.going = None;
                 page.place = TrailPlace::View(shown.id);
             }
-            None => self.going = Some(Going::Kept(sides, page.url.clone())),
+            None => {
+                self.visits.revisiting = true;
+                self.going = Some(Going::Kept(sides, page.url.clone()));
+            }
         }
         Some(page)
     }
@@ -201,7 +243,38 @@ impl Trail {
                 .count()
         };
         let at = (self.sides.before.len() + behind(view.at)).checked_sub(1)?;
-        Some((self.standing(view), at))
+        let pages = self.standing(view);
+        let same = |to: usize| {
+            pages[..=to]
+                .windows(2)
+                .filter(|two| two[0] == two[1])
+                .count()
+        };
+        let at = at - same(at);
+        let mut pages = pages;
+        pages.dedup();
+        Some((pages, at))
+    }
+
+    /// Whether every entry of the view is a live one and no page is on its way.
+    /// The view's own step back or forward can only then go nowhere else.
+    pub fn is_views(&self) -> bool {
+        self.going.is_none() && self.sides.dead.is_empty()
+    }
+
+    /// Whether the page shown is a new visit since the last call. A page gone
+    /// back to is not one, and neither is one a restart restored.
+    pub fn visited(&mut self, view: &ViewHistory) -> bool {
+        let shown = view.entries.get(view.at);
+        let Some((id, url)) = shown.and_then(|shown| Some((shown.id, shown.url.clone()?))) else {
+            return false;
+        };
+        let was = self.visits.noted.replace((id, url.clone()));
+        if id > self.visits.newest {
+            self.visits.newest = id;
+            return self.visits.revisited != Some(id);
+        }
+        was.is_some_and(|(noted, address)| noted == id && address != url)
     }
 
     /// Forget every page but the one shown.

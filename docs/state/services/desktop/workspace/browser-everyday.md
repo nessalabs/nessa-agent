@@ -83,10 +83,15 @@ written from the two together, and is what the next view starts from. Loading a
 kept page puts a new entry in the native list, so the entries there until then
 no longer count, and their pages move to the kept side they now stand on. No
 page is matched by its address. Back, Forward and a swipe go to the first row.
-A step counts from the page on its way, and from the page still there once that
+In a view that never loaded a kept page, one step is the view's own, which
+passes over pages a script added by itself. A step counts from the page on its way, and from the page still there once that
 one failed. A row's request names the URL it expects there, so a tab that has
 moved since refuses it. On Linux and Windows the native list is not read: Back
 and Forward ask the native view first and the saved stack after.
+
+The trail also says whether the page shown is a new visit: a page gone back to
+or restored is not. The stack keeps the newest 50 pages, or older ones when the
+page shown is among them.
 
 A tab's stack is not the profile's history. The history is one journal in
 the preview pane (`everyday/journal.rs`): each page the profile opened, with

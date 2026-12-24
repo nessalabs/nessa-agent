@@ -69,6 +69,7 @@ enum Request {
         url: String,
         title: String,
     },
+    PageCame(String),
     #[cfg_attr(not(unix), allow(dead_code))]
     Agent {
         line: String,
@@ -284,6 +285,9 @@ impl BrowserLoop {
                     if let Some(child) = self.children.child_mut(&key) {
                         child.note_visit(&url, &title);
                     }
+                }
+                Request::PageCame(key) => {
+                    self.children.with_view(&key, BrowserChild::page_came);
                 }
                 Request::Agent { line, reply, app } => self.agent_request(line, reply, app),
                 Request::AgentScript { ticket, raw } => {
@@ -1215,6 +1219,16 @@ fn with_rules<'a>(builder: WebViewBuilder<'a>, rules: &PageRules<'_>) -> WebView
     let window_started = rules.window.clone();
     let stores_finished = Rc::clone(rules.stores);
     let window_finished = rules.window.clone();
+    let builder = if everyday::LISTS {
+        let (commands, key) = (rules.commands.clone(), rules.key.to_owned());
+        builder.with_on_page_load_handler(move |event, _| {
+            if matches!(event, wry::PageLoadEvent::Started) {
+                commands.enqueue(Request::PageCame(key.clone()));
+            }
+        })
+    } else {
+        builder
+    };
     let commands = rules.commands.clone();
     let key = rules.key.to_owned();
     let private = rules.private;

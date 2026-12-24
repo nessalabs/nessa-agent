@@ -476,34 +476,33 @@ impl EverydayStores {
         &mut self,
         tab: Option<TabId>,
         private: bool,
-        (mut pages, shown): (Vec<PageUrl>, usize),
+        (mut pages, mut shown): (Vec<PageUrl>, usize),
         title: &str,
-        at: u64,
+        visit: Option<u64>,
     ) -> bool {
         let Some(page) = pages.get(shown).cloned() else {
             return false;
         };
         let title = clean_title(title);
-        let Some(tab) = tab else {
-            self.journal_mut(private).visit(page.as_str(), &title, at);
-            return true;
-        };
-        pages.truncate(MAX_HISTORY_ENTRIES.max(shown + 1));
-        let was = self.kept(Some(tab), private);
-        let now = History::restore(pages, Some(shown), was.omitted());
-        let next = now.stack();
-        let moved = next.index() != was.index();
-        let other = next.entries() != was.entries();
-        *self.tab_mut(tab, private) = now;
-        let went =
-            other && was.index().and_then(|at| was.entries().get(at as usize)) != Some(&page);
-        let changed = if went {
-            self.journal_mut(private).visit(page.as_str(), &title, at);
+        let journal = self.journal_mut(private);
+        let changed = if let Some(at) = visit {
+            journal.visit(page.as_str(), &title, at);
             true
         } else {
-            self.journal_mut(private).retitle(page.as_str(), &title)
+            journal.retitle(page.as_str(), &title)
         };
-        if !private && (changed || moved || other) {
+        let moved = tab.is_some_and(|tab| {
+            let was = self.kept(Some(tab), private);
+            let left_out = shown.min(pages.len().saturating_sub(MAX_HISTORY_ENTRIES));
+            pages.drain(..left_out);
+            pages.truncate(MAX_HISTORY_ENTRIES);
+            shown -= left_out;
+            let now = History::restore(pages, Some(shown), was.omitted().max(left_out));
+            let moved = now.stack() != was;
+            *self.tab_mut(tab, private) = now;
+            moved
+        });
+        if !private && (changed || moved) {
             self.save();
         }
         changed
