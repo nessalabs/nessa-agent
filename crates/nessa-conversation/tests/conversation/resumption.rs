@@ -15,6 +15,10 @@ use nessa_sdk::application::agent_execution::providers::{
     CleanupReport, ExecutionReport, ObservationFailure, ObservationFailureCause,
     ProviderExecutionReply, ProviderSessionState,
 };
+use nessa_sdk::application::agent_execution::sessions::{
+    CommittedSession, SessionLoad, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit,
+    SessionStorage, SessionStorageLease, StorageFuture,
+};
 use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex as StdMutex;
@@ -105,13 +109,20 @@ impl Durable {
         })
     }
     fn start_with(&self, backoff: FailureBackoff) -> ConversationService {
+        self.start_on(self.storage.clone(), backoff)
+    }
+    fn start_on(
+        &self,
+        storage: Arc<dyn SessionStorage>,
+        backoff: FailureBackoff,
+    ) -> ConversationService {
         let summaries = Arc::new(MemorySummaries::default());
         let service = ConversationService::new(
             ConversationDependencies {
                 input_files: None,
                 access_policy: access_policy(),
                 agents: only(Arc::new(Provider::new(self.provider.clone()))),
-                storage: self.storage.clone(),
+                storage,
                 metadata: self.repository.clone(),
                 mode_audit: Arc::new(crate::conversation_test_support::AcceptingModeAudit),
                 creation_audit: Arc::new(AcceptingCreationAudit),
@@ -1043,4 +1054,102 @@ async fn a_close_ends_the_turns_a_restart_cut_off() {
         after.messages
     );
     third.shutdown().await.unwrap();
+}
+
+struct DiesAfterTheResult {
+    died: Arc<AtomicBool>,
+    inner: Arc<dyn SessionStorage>,
+}
+impl SessionStorage for DiesAfterTheResult {
+    fn read_committed(&self, id: SessionId) -> StorageFuture<'_, Option<CommittedSession>> {
+        self.inner.read_committed(id)
+    }
+    fn open(&self, id: SessionId) -> StorageFuture<'_, Box<dyn SessionStorageLease>> {
+        Box::pin(async move {
+            Ok(Box::new(DyingLease {
+                died: self.died.clone(),
+                store: self.inner.clone(),
+                inner: self.inner.open(id.clone()).await?,
+                id,
+            }) as Box<dyn SessionStorageLease>)
+        })
+    }
+}
+struct DyingLease {
+    died: Arc<AtomicBool>,
+    store: Arc<dyn SessionStorage>,
+    inner: Box<dyn SessionStorageLease>,
+    id: SessionId,
+}
+impl SessionStorageLease for DyingLease {
+    fn load(&self) -> StorageFuture<'_, SessionLoad> {
+        self.inner.load()
+    }
+    fn save_changes(
+        &self,
+        binding: SessionSaveGeneration,
+        units: Vec<SessionSaveUnit>,
+    ) -> StorageFuture<'_, SessionSaveReceipt> {
+        Box::pin(async move {
+            if self.died.load(Ordering::SeqCst) {
+                return Err(StorageError::Io("the process died".into()));
+            }
+            let saved = self.inner.save_changes(binding, units).await;
+            let committed = self.store.read_committed(self.id.clone()).await?;
+            let ended = committed.as_ref().and_then(CommittedSession::snapshot);
+            let ended = ended.is_some_and(|saved| {
+                saved
+                    .invocations
+                    .first()
+                    .is_some_and(|turn| turn.result.is_some())
+            });
+            self.died.fetch_or(ended, Ordering::SeqCst);
+            saved
+        })
+    }
+    fn erase(&self) -> StorageFuture<'_, ()> {
+        self.inner.erase()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_turn_a_shutdown_cut_goes_on_though_the_process_died_before_its_ending_was_saved() {
+    let durable = Durable::new();
+    let died = Arc::new(AtomicBool::new(false));
+    let first = durable.start_on(
+        Arc::new(DiesAfterTheResult {
+            died: died.clone(),
+            inner: durable.storage.clone(),
+        }),
+        FailureBackoff::default(),
+    );
+    let (id, release) = running_turn(&first, &durable).await;
+    let stopping = {
+        let first = first.clone();
+        tokio::spawn(async move { first.shutdown().await })
+    };
+    detaching(&first, &id).await;
+    release.send(()).unwrap();
+    let _ = tokio::time::timeout(BOUND, stopping).await.unwrap();
+    assert!(died.load(Ordering::SeqCst));
+    drop(first);
+    durable.marks.clear(&id).await.unwrap();
+    durable.marks.mark(&id).await.unwrap();
+
+    let second = durable.start();
+    assert_eq!(second.resume_unfinished().await.unwrap(), 1);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let view = second.read(id.clone(), caller("read")).await.unwrap();
+    let shown: Vec<_> = view
+        .messages
+        .iter()
+        .map(|message| (message.status, message.retry_owed))
+        .collect();
+    let marked = durable.marks.holds(&id);
+    second.shutdown().await.unwrap();
+    assert_eq!(
+        durable.texts().len(),
+        2,
+        "the agent is not asked to go on; the chat shows {shown:?}; still marked: {marked}"
+    );
 }

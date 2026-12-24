@@ -490,6 +490,21 @@ pub(super) fn invocation_history(
     Ok(history)
 }
 
+impl InvocationRecord {
+    /// How this turn ended, as far as what was saved of it says so
+    /// ([`InvocationHistory::known_outcome`]).
+    pub(crate) fn known_outcome(&self) -> Option<ExecutionOutcome> {
+        let told = self.result.is_some()
+            || self.provider_report.is_some()
+            || self
+                .events
+                .iter()
+                .any(|event| matches!(event.update(), ExecutionUpdate::Finished(_)));
+        told.then(|| invocation_history(self).ok()?.known_outcome())
+            .flatten()
+    }
+}
+
 /// A prepared decline keeps its original edge before and after application.
 pub(super) fn validate_decline(
     invocation: &InvocationRecord,

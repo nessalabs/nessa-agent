@@ -442,6 +442,14 @@ impl ConversationService {
             tracing::warn!(conversation_id = %id, %error, "retained recovery history could not be saved");
             return false;
         }
+        match live.agent.settle_ended_turns().await {
+            Ok(0) => {}
+            Ok(_) => self.turns_ended(id),
+            Err(error) => {
+                tracing::warn!(conversation_id = %id, %error, "a turn an earlier process ended could not be settled");
+                return false;
+            }
+        }
         let Ok(actor) = ActionContext::new("gateway", "resume_owed", Uuid::new_v4().to_string())
         else {
             return false;
