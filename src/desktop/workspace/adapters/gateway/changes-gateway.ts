@@ -36,15 +36,15 @@ export function changesGateway(
   }
   return {
     async read(sessionId) {
-      const { sessions, conversationId } = await reach(sessionId)
+      const { sessions, sessionId: conversationId } = await reach(sessionId)
       return refused(() => readListing(sessions, conversationId))
     },
     async file(sessionId, version, file, side) {
-      const { sessions, conversationId } = await reach(sessionId)
+      const { sessions, sessionId: conversationId } = await reach(sessionId)
       return refused(() => readSide(sessions, conversationId, version, file, side))
     },
     async guide(sessionId) {
-      const { sessions, conversationId } = await reach(sessionId)
+      const { sessions, sessionId: conversationId } = await reach(sessionId)
       return refused(async () =>
         guideFrom(await sessions.getChangeGuide({ sessionId: conversationId })),
       )

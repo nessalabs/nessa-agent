@@ -75,10 +75,8 @@ const conversationFailure: Record<SessionErrorCode, SharingFailure> = {
   [SessionErrorCode.RequestReused]: "other",
   [SessionErrorCode.TurnRunning]: "other",
   [SessionErrorCode.SelectionChanged]: "other",
-  [SessionErrorCode.NotSupported]: "other",
   [SessionErrorCode.SessionClosed]: "other",
   [SessionErrorCode.SessionSetupChanged]: "other",
-  [SessionErrorCode.RequestReused]: "other",
   [SessionErrorCode.SubmissionUnresolved]: "other",
   [SessionErrorCode.StalePermission]: "other",
   [SessionErrorCode.AgentStartupDeadline]: "other",
@@ -89,7 +87,6 @@ const conversationFailure: Record<SessionErrorCode, SharingFailure> = {
   [SessionErrorCode.AttachmentNotFound]: "other",
   [SessionErrorCode.AttachmentUnavailable]: "other",
   [SessionErrorCode.AttachmentLimitReached]: "other",
-  [SessionErrorCode.Unavailable]: "other",
   [SessionErrorCode.AttachmentCleanupUnavailable]: "other",
   [SessionErrorCode.UploadTicketInvalid]: "other",
   [SessionErrorCode.UploadFailed]: "other",
@@ -110,7 +107,6 @@ const conversationFailure: Record<SessionErrorCode, SharingFailure> = {
   [SessionErrorCode.McpUnauthorized]: "other",
   [SessionErrorCode.McpUnreachable]: "other",
   [SessionErrorCode.McpInsufficientScope]: "other",
-  [SessionErrorCode.RequestReused]: "other",
   [SessionErrorCode.NoteLimitReached]: "other",
   // A Drive turn's grant moved. Sharing does not send or steer, so these
   // are not a share or an unshare.
@@ -123,9 +119,7 @@ const conversationFailure: Record<SessionErrorCode, SharingFailure> = {
   [SessionErrorCode.ProfileNotUsable]: "other",
   [SessionErrorCode.ModelAccountMissing]: "other",
   [SessionErrorCode.OwnerRequired]: "other",
-  [SessionErrorCode.NotSupported]: "other",
   [SessionErrorCode.ArtifactNotFound]: "other",
-  [SessionErrorCode.RevisionMoved]: "other",
   [SessionErrorCode.ReplaceRequired]: "other",
   [SessionErrorCode.EditNotFound]: "other",
   [SessionErrorCode.EditAmbiguous]: "other",
@@ -138,7 +132,6 @@ const conversationFailure: Record<SessionErrorCode, SharingFailure> = {
   [SessionErrorCode.AskNotSettled]: "other",
   [SessionErrorCode.ExplainWindowExpired]: "other",
   [SessionErrorCode.RuleNotFound]: "other",
-  [SessionErrorCode.RevisionMoved]: "other",
   [SessionErrorCode.RuleBasisMoved]: "other",
   [SessionErrorCode.RuleLimitReached]: "other",
   [SessionErrorCode.RuleQuestionNotAllowed]: "other",
@@ -271,7 +264,7 @@ export function sharingGateway(options: {
           for (;;) {
             const page = await sharing.listGrants({
               sessionId: sessionId,
-              limit: sharePage.pageSize,
+              limit: sharePage.limit,
               ...(cursor === undefined ? {} : { after: cursor }),
             })
             // This page was sliced with the cursor of another revision, so

@@ -2,22 +2,22 @@ use nessa_contract_people::methods::{
     OrganizationAttestGatewayError, OrganizationAttestGuestError, ShareOffersCreateError,
     ShareOffersListError, ShareOffersRevokeError,
 };
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{refused, Refused};
 use nessa_product_values::SharedRefusal;
 
 use super::statements::OrgRefusal;
 
 macro_rules! from_registry {
-    ($($error:ident $unavailable:ident {
+    ($($error:ident $may:ident {
         $($refusal:ident => $code:ident,)*
     } never { $($never:ident)* })*) => {$(
         impl From<OrgRefusal> for Refused<$error> {
             fn from(refusal: OrgRefusal) -> Self {
                 match refusal {
                     OrgRefusal::Invalid => Self::Shared(SharedRefusal::InvalidRequest),
-                    $(OrgRefusal::$refusal => Self::Because($error::$code),)*
+                    $(OrgRefusal::$refusal => refused!(Because $error, $code),)*
                     OrgRefusal::Unavailable $(| OrgRefusal::$never)* => {
-                        Self::$unavailable($error::OrgUnavailable)
+                        refused!($may $error, Unavailable)
                     }
                 }
             }

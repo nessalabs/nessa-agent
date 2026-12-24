@@ -90,7 +90,7 @@ function HeldImage({
   const retry = useRetryHeldFile(sessionId, image)
   if (shown?.state === "shown")
     return (
-      <Preview src={shown.url} name={name} mimeType={image.mimeType} size={image.size} />
+      <Preview src={shown.url} name={name} mimeType={image.mediaType} size={image.size} />
     )
   if (shown?.state === "failed")
     return (

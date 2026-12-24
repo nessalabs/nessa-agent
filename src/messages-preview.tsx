@@ -42,7 +42,7 @@ function said(id: string, user: string, reply?: string): Turn[] {
   const prompt: Turn = {
     id: `${id}:user`,
     from: "user",
-    executionId: id,
+    turnId: id,
     receipt: "delivered",
     content: [{ type: "text", text: user }],
   }
@@ -52,7 +52,7 @@ function said(id: string, user: string, reply?: string): Turn[] {
     {
       id: `${id}:agent`,
       from: "assistant",
-      executionId: id,
+      turnId: id,
       status: "completed",
       text: reply,
       parts: [{ offset: 0, kind: "text", text: reply, toolId: "", noticeId: "" }],

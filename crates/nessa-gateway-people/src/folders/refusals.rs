@@ -8,21 +8,19 @@ use nessa_product_values::SharedRefusal;
 use super::invalid;
 
 pub(super) trait FromFolders: Sized {
-    const UNAVAILABLE: Self;
-
     fn unusable(folder: WalkRefusal) -> Option<Self>;
 
-    fn conflict() -> Option<Self>;
-
     fn asked(error: FolderGrantError) -> Refused<Self> {
-        let said = |code: Option<Self>| Refused::Because(code.unwrap_or(Self::UNAVAILABLE));
         match error {
             FolderGrantError::Invalid => invalid(),
             FolderGrantError::NotAllowed => Refused::Shared(SharedRefusal::NotAllowed),
-            FolderGrantError::NotRecorded => Refused::Because(Self::UNAVAILABLE),
-            FolderGrantError::Unusable(folder) => said(Self::unusable(folder)),
-            FolderGrantError::Conflict => said(Self::conflict()),
-            FolderGrantError::Unavailable => Refused::Unknown(Self::UNAVAILABLE),
+            FolderGrantError::NotRecorded => Refused::Shared(SharedRefusal::Unavailable),
+            FolderGrantError::Unusable(folder) => Self::unusable(folder).map_or(
+                Refused::Shared(SharedRefusal::Unavailable),
+                Refused::Because,
+            ),
+            FolderGrantError::Conflict => Refused::Shared(SharedRefusal::RequestReused),
+            FolderGrantError::Unavailable => Refused::UnknownShared(SharedRefusal::Unavailable),
         }
     }
 }
@@ -32,8 +30,6 @@ pub(super) trait NamesADevice: FromFolders {
 }
 
 impl FromFolders for FolderGrantsSetError {
-    const UNAVAILABLE: Self = Self::Unavailable;
-
     fn unusable(folder: WalkRefusal) -> Option<Self> {
         match folder {
             WalkRefusal::Missing => Some(Self::PathNotFound),
@@ -45,10 +41,6 @@ impl FromFolders for FolderGrantsSetError {
             | WalkRefusal::Io => None,
         }
     }
-
-    fn conflict() -> Option<Self> {
-        Some(Self::RequestReused)
-    }
 }
 
 impl NamesADevice for FolderGrantsSetError {
@@ -56,14 +48,8 @@ impl NamesADevice for FolderGrantsSetError {
 }
 
 impl FromFolders for FolderGrantsRevokeError {
-    const UNAVAILABLE: Self = Self::Unavailable;
-
     fn unusable(_: WalkRefusal) -> Option<Self> {
         None
-    }
-
-    fn conflict() -> Option<Self> {
-        Some(Self::RequestReused)
     }
 }
 
@@ -72,13 +58,7 @@ impl NamesADevice for FolderGrantsRevokeError {
 }
 
 impl FromFolders for FolderGrantsListError {
-    const UNAVAILABLE: Self = Self::Unavailable;
-
     fn unusable(_: WalkRefusal) -> Option<Self> {
-        None
-    }
-
-    fn conflict() -> Option<Self> {
         None
     }
 }

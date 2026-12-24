@@ -10,21 +10,21 @@ import { clientChat } from "./client-chat.js"
 import { prepareSubmission, type SubmissionInput } from "./prepared-submission.js"
 import { reviewSelection } from "./review-selection.js"
 
-const conversationId = "00000000-0000-4000-8000-000000000001"
+const sessionId = "00000000-0000-4000-8000-000000000001"
 const other = "00000000-0000-4000-8000-000000000002"
 const key = "0123456789abcdef0123456789abcdef"
 
 const message = (over: Partial<SubmissionInput> = {}) =>
   prepareSubmission({
-    conversationId,
-    executionId: "turn",
+    sessionId: sessionId,
+    turnId: "turn",
     requestId: "one",
     mode: "queued",
     text: "Hello",
     ...over,
   })
 
-const review: SessionPermission = {
+const reviewId: SessionPermission = {
   reviewId: key,
   turnId: "turn",
   permissionId: "permission",
@@ -36,7 +36,7 @@ const review: SessionPermission = {
   ask: "tool",
   options: [{ id: "allow", label: "Allow once", effect: "allow", remembers: false }],
 }
-const question: SessionQuestion = {
+const questionSetId: SessionQuestion = {
   questionSetId: key,
   turnId: "turn",
   questionId: "ask",
@@ -108,15 +108,15 @@ describe("sending a prepared message", () => {
       files: [{ path: "/tmp/a" }],
       uploads: [upload],
       spoken: true,
-      expectedAskId: "a".repeat(32),
+      ifAskId: "a".repeat(32),
       returnsAsk: true,
       voiceGrantId: "grant",
-      expectedSelection: { agent: "claude", model: "opus" },
+      ifSelection: { agent: "claude", model: "opus" },
       artifact,
     })
     await expect(chat.send(prepared)).resolves.toEqual({
       ...taken,
-      sessionId,
+      sessionId: sessionId,
       requestId: "one",
       target: prepared.target,
     })
@@ -124,18 +124,18 @@ describe("sending a prepared message", () => {
       {
         method: "sessions.send",
         params: {
-          conversationId,
-          executionId: "turn",
+          sessionId,
+          turnId: "turn",
           requestId: "one",
           text: "Hello",
           attachments: [image],
           files: [{ path: "/tmp/a" }],
           uploads: [upload],
           spoken: true,
-          expectedAskId: "a".repeat(32),
+          ifAskId: "a".repeat(32),
           returnsAsk: true,
           voiceGrantId: "grant",
-          expectedSelection: { agent: "claude", model: "opus" },
+          ifSelection: { agent: "claude", model: "opus" },
           artifact,
         },
       },
@@ -156,8 +156,8 @@ describe("sending a prepared message", () => {
       {
         method: "sessions.steer",
         params: {
-          conversationId,
-          executionId: "turn",
+          sessionId,
+          turnId: "turn",
           requestId: "one",
           text: "Hello",
           attachments: [],
@@ -188,7 +188,7 @@ describe("sending a prepared message", () => {
     const again = { requestId: "one", signal }
     await chat.send(message(), { signal })
     await chat.addNote(
-      { sessionId: conversationId, text: "Later", delivery: "record_only" },
+      { sessionId, text: "Later", delivery: "record_only" },
       again,
     )
     expect(request.mock.calls.map((call) => call[2])).toEqual([
@@ -235,10 +235,10 @@ describe("sending a prepared message", () => {
     expect(await applied(chat.send(message({ mode })))).toBe("unknown")
     expect(
       await applied(
-        chat.send(message({ mode, requestId: "three", executionId: "another" })),
+        chat.send(message({ mode, requestId: "three", turnId: "another" })),
       ),
     ).toBe("no")
-    expect(await applied(chat.send(message({ mode, conversationId: other })))).toBe("no")
+    expect(await applied(chat.send(message({ mode, sessionId: other })))).toBe("no")
     expect(await applied(chat.send(message({ mode, requestId: "two" })))).toBe("unknown")
   })
 
@@ -271,8 +271,8 @@ describe("choices and notes sent again under their own request", () => {
   })
 
   it.each([
-    ["sessions.setModel", "setModel", { conversationId, model: "opus" }],
-    ["sessions.setAgent", "setAgent", { conversationId, agent: "codex", model: "gpt" }],
+    ["sessions.setModel", "setModel", { sessionId, model: "opus" }],
+    ["sessions.setAgent", "setAgent", { sessionId, agent: "codex", model: "gpt" }],
   ] as const)(
     "[CALL-011|test|gateway-settles-the-choice] %s stays unknown until the gateway settles the choice",
     async (method, action, params) => {
@@ -322,20 +322,20 @@ describe("reading what a review or a question shows", () => {
       "questions.read": ranges(question),
     })
     await expect(
-      chat.readReview({ sessionId: conversationId, reviewId: key }),
+      chat.readReview({ sessionId, reviewId: key }),
     ).resolves.toEqual(review)
     const pieces = asked.length
     expect(pieces).toBeGreaterThan(1)
     expect(asked[0]).toEqual({
       method: "reviews.read",
-      params: { conversationId, review: key, offset: 0, maxBytes: 32_768 },
+      params: { sessionId, reviewId: key, offset: 0, maxBytes: 32_768 },
     })
     await expect(
-      chat.readQuestion({ sessionId: conversationId, questionSetId: key }),
+      chat.readQuestion({ sessionId, questionSetId: key }),
     ).resolves.toEqual(question)
     expect(asked[pieces]).toEqual({
       method: "questions.read",
-      params: { conversationId, question: key, offset: 0, maxBytes: 32_768 },
+      params: { sessionId, questionSetId: key, offset: 0, maxBytes: 32_768 },
     })
   })
 
@@ -366,8 +366,8 @@ describe("reading what a review or a question shows", () => {
         "questions.read": ranges(asQuestion),
       })
       for (const read of [
-        chat.readReview({ sessionId: conversationId, reviewId: key }),
-        chat.readQuestion({ sessionId: conversationId, questionSetId: key }),
+        chat.readReview({ sessionId, reviewId: key }),
+        chat.readQuestion({ sessionId, questionSetId: key }),
       ])
         expect(await failure(read)).toMatchObject({
           name: "CallFailed",
@@ -383,7 +383,7 @@ describe("reading what a review or a question shows", () => {
       "reviews.read": (range) => ranges(range.offset === 0 ? review : changed)(range),
     })
     expect(
-      await failure(chat.readReview({ sessionId: conversationId, reviewId: key })),
+      await failure(chat.readReview({ sessionId, reviewId: key })),
     ).toMatchObject({ reason: "unreadable" })
     expect(asked).toHaveLength(2)
   })
@@ -399,7 +399,7 @@ describe("reading what a review or a question shows", () => {
         "reviews.read": serve(review),
         "questions.read": serve(question),
       })
-      const what = { sessionId, review: key, question: key }
+      const what = { sessionId, reviewId: key, questionSetId: key }
       expect(await failure(chat[read](what, { signal: leaving.signal }))).toMatchObject({
         reason: "cancelled",
       })
@@ -415,17 +415,17 @@ describe("reading what a review or a question shows", () => {
       "questions.read": ranges(question),
     })
     expect(
-      await failure(chat.readReview({ sessionId: conversationId, reviewId: key })),
+      await failure(chat.readReview({ sessionId, reviewId: key })),
     ).toMatchObject({ name: "Refusal", code: "stale_permission" })
     const signal = AbortSignal.abort()
     const left = asked.length
     expect(
       await failure(
-        chat.readQuestion({ sessionId: conversationId, questionSetId: key }, { signal }),
+        chat.readQuestion({ sessionId, questionSetId: key }, { signal }),
       ),
     ).toMatchObject({ name: "CallFailed", reason: "cancelled" })
     expect(
-      await failure(chat.readReview({ sessionId: conversationId, reviewId: "review" })),
+      await failure(chat.readReview({ sessionId, reviewId: "review" })),
     ).toBeInstanceOf(TypeError)
     expect(
       await failure(chat.readQuestion({ sessionId: "chat", questionSetId: key })),
@@ -435,8 +435,8 @@ describe("reading what a review or a question shows", () => {
 })
 
 describe("answering what was captured from a view", () => {
-  const [permission] = permissionTargets({ conversationId, permissions: [review] })
-  const [ask] = questionTargets({ conversationId, questions: [question] })
+  const [permission] = permissionTargets({ sessionId, permissions: [review] })
+  const [ask] = questionTargets({ sessionId, questions: [question] })
   const done = ({ requestId }: { requestId: string }) => ({ requestId, applied: true })
   const answers: Answers = {
     "reviews.answer": done,
@@ -454,14 +454,14 @@ describe("answering what was captured from a view", () => {
     await answering
     await chat.answerQuestion(ask, null)
     const reviewed = {
-      sessionId,
-      review: key,
+      sessionId: sessionId,
+      reviewId: key,
       turnId: "turn",
       permissionId: "permission",
     }
     const questioned = {
-      sessionId,
-      question: key,
+      sessionId: sessionId,
+      questionSetId: key,
       turnId: "turn",
       questionId: "ask",
     }

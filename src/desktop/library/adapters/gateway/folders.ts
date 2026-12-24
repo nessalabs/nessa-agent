@@ -97,7 +97,7 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
     switch (change.kind) {
       case "create": {
         const library = await apiAt(change.gatewayId)
-        const place = placeOf(change)
+        const place = placeOf({ projectId: change.channelId })
         await library.createFolder({ name: change.name, place }, { requestId })
         return
       }
@@ -147,28 +147,31 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
     make: (requestId, { gatewayId, name, ...home }) =>
       answered(async (): Promise<LibraryRow> => {
         const library = await apiAt(gatewayId)
-        const place = placeOf(home)
+        const place = placeOf({ folderId: home.folderId, projectId: home.channelId })
         const made = await library.createBlank({ name, place }, { requestId })
         const { version: first, change } = await ports.newest({
           gatewayId,
           artifactId: made.artifactId,
         })
-        const { artifactId, title, version, digest, mimeType, size, recordedAt } = first
+        const { artifactId, title, version, digest, mediaType: mimeType, size, recordedAt } = first
         return {
           gatewayId,
           artifactId,
           name: made.name,
           ...(title === undefined ? {} : { title }),
-          mimeType,
+          mediaType: mimeType,
           kind: "document",
           size,
           version,
           digest,
-          recordedAt,
+          recordedAtMs: recordedAt,
           publisher: "person",
           reach: "own",
-          change,
-          ...made.place,
+          revision: change,
+          ...(made.place.folderId === undefined ? {} : { folderId: made.place.folderId }),
+          ...(made.place.projectId === undefined
+            ? {}
+            : { channelId: made.place.projectId }),
         }
       }).finally(tellAll),
     follow: (changed) => {

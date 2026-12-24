@@ -55,7 +55,7 @@ const quokka = {
   composerDefaultModel: "quokka-one",
 } satisfies AgentDescription
 
-const described = { ...compiled, agents: [...compiled.agents, quokka] }
+const described = { ...compiled, items: [...compiled.items, quokka] }
 
 const withQuokka: ModelCatalog = {
   ...fixtureCatalog,

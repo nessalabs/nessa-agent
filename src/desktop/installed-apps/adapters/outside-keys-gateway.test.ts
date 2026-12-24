@@ -12,9 +12,9 @@ const credential = {
   principalId: "outside-app:req:Board",
   organizationId: "org",
   audienceId: "gw",
-  issuedAt: 1,
-  expiresAt: null,
-  revokedAt: null,
+  issuedAtSeconds: 1,
+  expiresAtSeconds: null,
+  revokedAtSeconds: null,
   grants: [],
 }
 
@@ -65,7 +65,7 @@ it("issues an integration key on this gateway with the scope's grants", async ()
         role: "member",
         state: "active",
       },
-      expiresAt: null,
+      expiresAtSeconds: null,
       grants: [
         ...[...readPermissions, ...workPermissions].map((action) => ({
           action,

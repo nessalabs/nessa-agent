@@ -104,7 +104,7 @@ function stagingFailure(error: unknown): AttachmentStagingError {
  * something this window cannot use (`rejected`).
  */
 function storedImageRefusal(stored: StoredAttachment): AttachmentStagingError {
-  if (!(IMAGE_ATTACHMENT_TYPES as readonly string[]).includes(stored.mimeType))
+  if (!(IMAGE_ATTACHMENT_TYPES as readonly string[]).includes(stored.mediaType))
     return new AttachmentStagingError("unsupported-image")
   if (stored.size > MAX_IMAGE_ATTACHMENT_BYTES)
     return new AttachmentStagingError("too-large")
@@ -133,7 +133,7 @@ async function stageStored(
 ): Promise<StoredAttachment> {
   try {
     if (signal.aborted) throw new AttachmentStagingError("interrupted")
-    const { digest, mimeType, size } = file
+    const { digest, mediaType: mimeType, size } = file
     const beginning = await client().sessions.beginAttachmentUpload(
       { sessionId: conversationId, digest, mediaType: mimeType, size },
       { signal },
@@ -143,7 +143,7 @@ async function stageStored(
       return storedAttachment({ digest: held, mediaType: heldAs, size: heldSize })
     for (let attempt = 0; ; attempt++) {
       try {
-        return await client().files.upload({ ticket, mimeType, bytes }, { signal })
+        return await client().files.upload({ ticket, mediaType: mimeType, bytes }, { signal })
       } catch (error) {
         const delay = BUSY_RETRY_DELAYS_MS[attempt]
         const busy = refusalCode(error) === "busy"
@@ -191,5 +191,5 @@ export async function stageFile(
 ): Promise<UploadedFileAttachment> {
   const { name, ...described } = file
   const stored = await stageStored(client, conversationId, described, bytes, options)
-  return { digest: stored.digest, mediaType: stored.mimeType, size: stored.size, name }
+  return { digest: stored.digest, mediaType: stored.mediaType, size: stored.size, name }
 }

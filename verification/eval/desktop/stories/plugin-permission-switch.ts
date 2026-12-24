@@ -53,7 +53,7 @@ export default story(
         .locator(`[data-plugin="app:${WEEK_HELPER}"] [data-slot="plugin-tile"]`)
         .click()
       const row = page.locator(
-        '[data-tone="critical"] [data-app-permission="chats.change.everywhere"]',
+        '[data-tone="critical"] [data-app-permission="sessions.change.everywhere"]',
       )
       const control = row.getByRole("switch", { name: "Use all your chats" })
       await control.waitFor()
@@ -72,7 +72,7 @@ export default story(
       )
       assert.deepEqual(
         (await owner.plugins.getPermissions({ pluginId: WEEK_HELPER })).turnedOff,
-        from ? ["chats.change.everywhere"] : [],
+        from ? ["sessions.change.everywhere"] : [],
       )
       await closeSettings(page, abort)
     }

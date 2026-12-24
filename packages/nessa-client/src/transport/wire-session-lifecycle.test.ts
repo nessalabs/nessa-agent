@@ -39,7 +39,7 @@ it("a throwing event subscriber does not suppress another subscriber's update", 
       stateVersion: 0,
     }),
   ).not.toThrow()
-  expect(received).toHaveBeenCalledWith({ conversationId: "chat" })
+  expect(received).toHaveBeenCalledWith({ sessionId: "chat" })
   session.close()
 })
 

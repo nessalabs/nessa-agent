@@ -5,25 +5,25 @@ use nessa_contract_people::methods::{
     GithubAppGetError, GithubAppRegisterError,
 };
 use nessa_conversation::application::TeamRegistryError;
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{reason, Reason, Refused};
 use nessa_product_values::SharedRefusal;
 
 pub(super) trait FromTeam: Sized {
-    const UNAVAILABLE: Self;
+    const UNAVAILABLE: Reason<Self>;
 
-    fn told(error: TeamRegistryError) -> Option<Self>;
+    fn told(error: TeamRegistryError) -> Option<Reason<Self>>;
 
     fn refused(error: TeamRegistryError) -> Refused<Self> {
         let shared = match error {
             TeamRegistryError::Invalid => SharedRefusal::InvalidRequest,
             TeamRegistryError::Reused => SharedRefusal::RequestReused,
             TeamRegistryError::Stale(revision) => SharedRefusal::RevisionMoved {
-                revision: revision.get(),
+                revision: Some(revision.get()),
             },
-            TeamRegistryError::Unavailable => return Refused::Because(Self::UNAVAILABLE),
+            TeamRegistryError::Unavailable => return Refused::nothing_done(Self::UNAVAILABLE),
             error => {
-                let told = Self::told(error).map(Refused::Because);
-                return told.unwrap_or(Refused::Unknown(Self::UNAVAILABLE));
+                let told = Self::told(error).map(Refused::nothing_done);
+                return told.unwrap_or(Refused::maybe_done(Self::UNAVAILABLE));
             }
         };
         Refused::Shared(shared)
@@ -33,11 +33,11 @@ pub(super) trait FromTeam: Sized {
 macro_rules! from_team {
     ($($error:ident / $unavailable:ident { $($from:ident => $code:ident,)* } never { $($never:ident)* })*) => {$(
         impl FromTeam for $error {
-            const UNAVAILABLE: Self = Self::$unavailable;
+            const UNAVAILABLE: Reason<Self> = reason!(Self, $unavailable);
 
-            fn told(error: TeamRegistryError) -> Option<Self> {
+            fn told(error: TeamRegistryError) -> Option<Reason<Self>> {
                 match error {
-                    $(TeamRegistryError::$from => Some(Self::$code),)*
+                    $(TeamRegistryError::$from => Some(reason!(Self, $code)),)*
                     $(TeamRegistryError::$never)|*
                     | TeamRegistryError::Invalid
                     | TeamRegistryError::Reused

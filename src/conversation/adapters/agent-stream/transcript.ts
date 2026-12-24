@@ -73,9 +73,9 @@ export function agentTranscript(
     if (
       turn.from === "assistant" &&
       turn.status !== "injected" &&
-      turn.executionId !== undefined
+      turn.turnId !== undefined
     ) {
-      answers.add(turn.executionId)
+      answers.add(turn.turnId)
     }
   }
   const steeringByTarget = new Map<string, (UserTurn & { steeringOffset: number })[]>()
@@ -97,10 +97,10 @@ export function agentTranscript(
     Map<string, ConversationView["tools"][number]>
   >()
   for (const tool of tools) {
-    let byToolId = toolsByExecution.get(tool.executionId)
+    let byToolId = toolsByExecution.get(tool.turnId)
     if (!byToolId) {
       byToolId = new Map()
-      toolsByExecution.set(tool.executionId, byToolId)
+      toolsByExecution.set(tool.turnId, byToolId)
     }
     if (!byToolId.has(tool.toolId)) byToolId.set(tool.toolId, tool)
   }
@@ -117,9 +117,9 @@ export function agentTranscript(
     }
     if (turn.status === "injected") continue
     const inputs =
-      turn.executionId !== undefined ? (steeringByTarget.get(turn.executionId) ?? []) : []
+      turn.turnId !== undefined ? (steeringByTarget.get(turn.turnId) ?? []) : []
     const turnTools =
-      turn.executionId !== undefined ? toolsByExecution.get(turn.executionId) : undefined
+      turn.turnId !== undefined ? toolsByExecution.get(turn.turnId) : undefined
     let inputIndex = 0
     let buffered = ""
     let bufferKind: "text" | "thought" = "text"
@@ -127,7 +127,7 @@ export function agentTranscript(
     let bufferMessageId: string | undefined
     const execution = {
       sourceTurnId: turn.id,
-      executionId: turn.executionId ?? null,
+      executionId: turn.turnId ?? null,
       executionStatus: turn.status ?? null,
       activityRunning:
         turn.status === undefined || ["queued", "running"].includes(turn.status),
@@ -200,7 +200,7 @@ export function agentTranscript(
         continue
       }
       flush()
-      const callId = JSON.stringify([tool.executionId, tool.toolId])
+      const callId = JSON.stringify([tool.turnId, tool.toolId])
       let input: JsonValue = tool.input || null
       if (tool.input) {
         try {

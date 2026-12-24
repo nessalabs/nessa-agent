@@ -25,7 +25,7 @@ it.each([
 
 it("fills one terminal input with the most it takes", () => {
   const input = toBase64(new Uint8Array(terminalInputLimit))
-  expect(input.length).toBe(shapes.TerminalInputParams.properties.data.maxLength)
+  expect(input.length).toBe(shapes.TerminalsWriteParams.properties.data.maxLength)
 })
 
 it.each([

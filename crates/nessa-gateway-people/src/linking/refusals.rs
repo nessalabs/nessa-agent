@@ -19,13 +19,15 @@ pub(super) fn not_linked(refusal: NotLinked) -> Refused<OrganizationLinkError> {
         NotLinked::Refused(LinkRefusal::Malformed) => {
             return Refused::Shared(SharedRefusal::InvalidRequest)
         }
-        NotLinked::OutcomeUnknown => return Refused::Unknown(OrganizationLinkError::Unavailable),
-        NotLinked::HeldLinkUnreadable => OrganizationLinkError::Unavailable,
+        NotLinked::OutcomeUnknown => return Refused::UnknownShared(SharedRefusal::Unavailable),
+        NotLinked::HeldLinkUnreadable => return Refused::Shared(SharedRefusal::Unavailable),
         NotLinked::Refused(LinkRefusal::OtherOrganization) => {
             OrganizationLinkError::OrganizationMismatch
         }
         NotLinked::Refused(LinkRefusal::OtherPerson) => OrganizationLinkError::PersonMismatch,
-        NotLinked::Refused(LinkRefusal::Changed) => OrganizationLinkError::RevisionMoved,
+        NotLinked::Refused(LinkRefusal::Changed) => {
+            return Refused::Shared(SharedRefusal::RevisionMoved { revision: None })
+        }
         NotLinked::Refused(LinkRefusal::Statement(refusal)) => statement(refusal),
     })
 }
@@ -35,7 +37,7 @@ pub(super) fn may_not_hold(refusal: LinkRefusal) -> Refused<OrganizationProveGat
         LinkRefusal::OtherOrganization => OrganizationProveGatewayError::OrganizationMismatch,
         LinkRefusal::OtherPerson => OrganizationProveGatewayError::PersonMismatch,
         LinkRefusal::Malformed | LinkRefusal::Changed | LinkRefusal::Statement(_) => {
-            OrganizationProveGatewayError::Unavailable
+            return Refused::Shared(SharedRefusal::Unavailable)
         }
     })
 }
@@ -46,10 +48,10 @@ macro_rules! from_visits {
             fn from(refusal: VisitRefusal) -> Self {
                 match refusal {
                     VisitRefusal::NotTheLinker => Self::Shared(SharedRefusal::NotAllowed),
-                    VisitRefusal::NotLinked => Self::Because($error::OrgNotLinked),
+                    VisitRefusal::NotLinked => Self::Because($error::OrganizationNotLinked),
                     VisitRefusal::Unavailable
                     | VisitRefusal::Capacity
-                    | VisitRefusal::Statement(_) => Self::Because($error::GuestUnavailable),
+                    | VisitRefusal::Statement(_) => Self::Shared(SharedRefusal::Unavailable),
                 }
             }
         }
@@ -63,7 +65,7 @@ pub(super) fn not_dialed(refusal: VisitRefusal) -> Refused<GuestsDialError> {
         VisitRefusal::NotTheLinker => return Refused::Shared(SharedRefusal::NotAllowed),
         VisitRefusal::NotLinked => GuestsDialError::OrganizationNotLinked,
         VisitRefusal::Capacity => GuestsDialError::GuestLimitReached,
-        VisitRefusal::Unavailable => GuestsDialError::Unavailable,
+        VisitRefusal::Unavailable => return Refused::Shared(SharedRefusal::Unavailable),
         VisitRefusal::Statement(refusal) => {
             statement_code!(GuestsDialError, refusal, StatementExpired)
         }

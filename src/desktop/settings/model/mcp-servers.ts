@@ -788,7 +788,7 @@ function writeSentence(failure: Failure, state: McpServersState): string {
     case "auditUnavailable":
       return auditSentence(failure, "change")
     case "not_allowed":
-      return sentences.forbidden
+      return sentences.not_allowed
     case "invalid": {
       // Away from the form, the server is named: it may be one stored by hand.
       const { text } = problemAt(failure)

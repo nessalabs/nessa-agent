@@ -15,8 +15,8 @@ export interface KeyGrant {
 export interface ListedCredential {
   readonly id: string
   readonly principalId: string
-  readonly revokedAt: number | null
-  readonly issuedAt: number
+  readonly revokedAtSeconds: number | null
+  readonly issuedAtSeconds: number
   readonly grants: readonly { readonly action: string }[]
 }
 
@@ -91,7 +91,7 @@ export function outsideKeysOf(
   return credentials
     .filter(
       (credential) =>
-        credential.revokedAt === null && isOutsidePrincipal(credential.principalId),
+        credential.revokedAtSeconds === null && isOutsidePrincipal(credential.principalId),
     )
     .map((credential): OutsideKey => {
       const rest = credential.principalId.slice(OUTSIDE_PRINCIPAL.length)
@@ -109,7 +109,7 @@ export function outsideKeysOf(
         credentialId: credential.id,
         name: at < 0 ? "" : rest.slice(at + 1),
         scope,
-        issuedAt: credential.issuedAt,
+        issuedAt: credential.issuedAtSeconds,
       }
     })
     .sort(

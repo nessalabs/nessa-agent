@@ -30,7 +30,7 @@ import {
   ordinaryWaitMs,
   type AgentsListResult,
   type SessionQuestionEntry,
-  type SessionSummary,
+  type SessionSummary as SessionRow,
   type SessionEarlier,
   type SessionPoint,
   type SessionView,
@@ -263,7 +263,7 @@ export interface GuestChat {
   /** The project it leads, when a project's share names it as the lead. */
   readonly channelId?: string
   /** Its summary, when a shared project's chat list named it. */
-  readonly row?: SessionSummary
+  readonly row?: SessionRow
   /** The name of the personal gateway it is on, while that gateway is away. */
   readonly away?: string
 }
@@ -336,7 +336,7 @@ interface FollowedView {
 }
 
 interface ListedRows {
-  readonly conversations: readonly SessionSummary[]
+  readonly conversations: readonly SessionRow[]
   readonly complete: boolean
 }
 
@@ -403,7 +403,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   // fact `takenOut` reads (R8).
   const removedIds = new Set<string>()
   const takenOut = (sessionId: string) => removedIds.has(sessionId)
-  const rows = new Map<string, SessionSummary>()
+  const rows = new Map<string, SessionRow>()
   // This window's clock less the gateway's, as the newest list frame paired them.
   let gatewayOffsetMs = 0
   // The channels the gateway last listed, the default one first. Kept when a
@@ -488,7 +488,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     }
     followQuestions(one)
   }
-  const rowQuestionDetails = (sessionId: string, row: SessionSummary) =>
+  const rowQuestionDetails = (sessionId: string, row: SessionRow) =>
     askedQuestions(sessionId, "row", row.questions ?? [])
   // The keys of what a conversation's window had read whole when it let the
   // conversation go: an answer to one of them answers what the person saw.
@@ -869,7 +869,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   // The one the window holds off screen (`keepFollowing`): never the one let go.
   let kept: string | null = null
   /** The chats shared with the person (`guests`), each with the row it is published from. */
-  const guestChats = new Map<string, GuestChat & { readonly row: SessionSummary }>()
+  const guestChats = new Map<string, GuestChat & { readonly row: SessionRow }>()
   /**
    * A guest chat refused: how often in a row, and the open again it waits
    * for. Its own clock, doubling to a minute, since only a newer read of
@@ -1675,7 +1675,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     if (detail.state !== "loaded") throw new WorkspaceSourceError("not-supported")
     const permission = detail.shown
     const [target] = permissionTargets({
-      conversationId: sessionId,
+      sessionId: sessionId,
       permissions: [permission],
     })
     if (!target) throw new WorkspaceSourceError("not-waiting")
@@ -1808,15 +1808,15 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       ) => {
         try {
           return prepareSubmission({
-            conversationId: sessionId,
+            sessionId: sessionId,
             // The message's id is its turn's: a message the gateway already
             // took is answered from that turn, never taken twice.
-            executionId: messageId,
-            expectedAskId,
+            turnId: messageId,
+            ifAskId: expectedAskId,
             ...(returnsAsk ? { returnsAsk: true as const } : {}),
             ...(followUpOf === undefined ? {} : { followUpOf }),
             ...(voiceGrantId === undefined ? {} : { voiceGrantId }),
-            expectedSelection: { agent, model: modelId },
+            ifSelection: { agent, model: modelId },
             // Each send is a command of its own. A command the gateway refused
             // keeps that answer, and one whose answer was lost reads as
             // unresolved for good, so sending again under it could never send.
@@ -1907,7 +1907,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         submitted: PreparedSubmission,
       ) => {
         await dispatch(live, async (connected) => {
-          held(submitted.conversationId)
+          held(submitted.sessionId)
           try {
             dispatched = true
             return await connected.chat.send(submitted, {
@@ -1922,8 +1922,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           }
         })
         // Taken out while it was on its way: sent, but not followed (R8).
-        if (!takenOut(submitted.conversationId)) follow(submitted.conversationId, "held")
-        publish(submitted.conversationId)
+        if (!takenOut(submitted.sessionId)) follow(submitted.sessionId, "held")
+        publish(submitted.sessionId)
       }
       const send = async () => {
         if (prepared) {
@@ -2081,7 +2081,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         const target =
           listed && detail?.state === "loaded"
             ? questionTargets({
-                conversationId: sessionId,
+                sessionId: sessionId,
                 questions: [detail.shown],
               }).find(
                 (asked) =>
@@ -2117,7 +2117,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         const view = reads.get(sessionId)?.view
         const queued = view
           ? executionTargets({
-              conversationId: view.sessionId,
+              sessionId: view.sessionId,
               messages: view.messages.filter((turn) => turn.status === "queued"),
               pending: view.pending,
             })
@@ -2126,8 +2126,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           await dispatch(live, (connected) => {
             held(sessionId)
             return connected.sessions.stopTurn({
-              sessionId: target.conversationId,
-              turnId: target.executionId,
+              sessionId: target.sessionId,
+              turnId: target.turnId,
             })
           })
         const stopped = await dispatch(live, async (connected) => {
@@ -2569,7 +2569,7 @@ async function upload<T>(
   /** Aborted when the call this upload is part of ends. */
   ended: AbortSignal,
   stage: (
-    described: { digest: string; mimeType: string; size: number },
+    described: { digest: string; mediaType: string; size: number },
     bytes: Blob,
     staging: { signal: AbortSignal; wait: (ms: number) => Promise<void> },
   ) => Promise<T>,
@@ -2585,7 +2585,7 @@ async function upload<T>(
   }
   try {
     return await stage(
-      { digest: await read.digest(bytes), mimeType: draft.mimeType, size: bytes.size },
+      { digest: await read.digest(bytes), mediaType: draft.mimeType, size: bytes.size },
       bytes,
       {
         signal: ended,
@@ -2949,6 +2949,6 @@ function reasonFor(code: SessionErrorCode, uncertain: boolean): WorkspaceFailure
   }
 }
 
-function sameRow(held: SessionSummary, next: SessionSummary): boolean {
+function sameRow(held: SessionRow, next: SessionRow): boolean {
   return JSON.stringify(held) === JSON.stringify(next)
 }

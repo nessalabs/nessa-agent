@@ -31,9 +31,7 @@ const refusals: Record<VoiceRefusal, string> = {
   [VoiceRefusalCode.Unauthorized]: "This window isn’t allowed to use voice.",
   [VoiceRefusalCode.InvalidRequest]: "The gateway didn’t understand the request.",
   [VoiceRefusalCode.TemporarilyUnavailable]: "The gateway is busy. Try again.",
-  [VoiceRefusalCode.ConversationsNotConfigured]:
-    "This gateway doesn’t keep chats to talk to.",
-  [VoiceRefusalCode.ConversationNotFound]: "This chat isn’t there anymore.",
+  [VoiceRefusalCode.SessionNotFound]: "This chat isn’t there anymore.",
   [VoiceRefusalCode.DecisionNotWaiting]: "This decision isn’t waiting anymore.",
   [VoiceRefusalCode.VoiceGrantUnknown]: "This call can’t read anymore.",
 }

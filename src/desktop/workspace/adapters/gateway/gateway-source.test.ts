@@ -315,7 +315,7 @@ describe("the index and the list subscription", () => {
       return { ...it, leftOut }
     }
     const nothingRuns = {
-      live: { part: 0, of: 1, serverNowMs: GATEWAY_NOW_MS, conversations: [] },
+      live: { part: 0, of: 1, serverNowMs: GATEWAY_NOW_MS, sessions: [] },
     }
 
     it("takes a chat forked here out of nothing before all of it is told", async () => {
@@ -357,8 +357,8 @@ describe("the index and the list subscription", () => {
     it("keeps the shared chats when a later follow can't read them", async () => {
       const { gateway, source, leftOut, advance } = await listed()
       const shared = { ...row(conversationS), origin: "Elsewhere" }
-      const told = (complete: boolean, ...conversations: (typeof shared)[]) => ({
-        shared: { part: 0, of: 1, complete, conversations },
+      const told = (complete: boolean, ...sessions: (typeof shared)[]) => ({
+        shared: { part: 0, of: 1, complete, sessions },
       })
       gateway.tellList({ place: "2", change: told(true, shared) })
       await flush()
@@ -907,7 +907,7 @@ describe("conversations", () => {
     const { gateway, source, updates, follow } = started()
     follow()
     const turn = (executionId: string, userText: string, said: string) => ({
-      turnId,
+      turnId: executionId,
       turn: 0,
       userText,
       attachments: [],
@@ -1092,7 +1092,7 @@ describe("conversations", () => {
     if (!answerCall) throw new Error("expected the gateway to answer the question")
     expect(questionTargetConversation(answerCall.args[0])).toBe("a")
     expect(answerCall.args[0]).toMatchObject({
-      executionId: "turn",
+      turnId: "turn",
       questionId: "q1",
       message: "Where should this land?",
       questions: [{ key: "where", options: [{ value: "here", label: "Here" }] }],
@@ -1256,7 +1256,7 @@ describe("conversations", () => {
     await source.stop("a", "person")
     const withdrawn = gateway.calls.filter((call) => call.method === "withdraw")
     expect(
-      withdrawn.map((call) => (call.args[0] as { executionId: string }).executionId),
+      withdrawn.map((call) => (call.args[0] as { turnId: string }).turnId),
     ).toEqual(["turn"])
     gateway.publish("a")
     await flush()
@@ -1281,7 +1281,7 @@ describe("conversations", () => {
           call.method,
           call.method === "stop"
             ? call.args[1]
-            : (call.args[0] as { executionId: string }).executionId,
+            : (call.args[0] as { turnId: string }).turnId,
         ]),
     ).toEqual([
       ["withdraw", "next"],
@@ -1356,7 +1356,7 @@ describe("conversations", () => {
 
     expect(answerQuestion).toHaveBeenCalledWith(
       expect.objectContaining({
-        executionId: "turn",
+        turnId: "turn",
         questionId: "q1",
         questions: [
           expect.objectContaining({
@@ -1731,7 +1731,7 @@ describe("conversations", () => {
     Object.assign(gateway.client.chat, { addNote })
     await expect(source.comment("shared", "a note")).rejects.toThrow()
     expect(addNote).toHaveBeenCalledWith(
-      { conversationId: "shared", text: "a note", delivery: "record_only" },
+      { sessionId: "shared", text: "a note", delivery: "record_only" },
       { requestId: expect.any(String), signal: expect.any(AbortSignal) },
     )
     await source.comment("shared", "a note")
@@ -2421,6 +2421,12 @@ describe("a connection that could not be made says why (#419)", () => {
     tool: "Bash",
   })
 
+  const noticed = ({
+    sessionId: conversationId,
+    turnId: executionId,
+    ...review
+  }: ReturnType<typeof waitingReview>) => ({ ...review, conversationId, executionId })
+
   it("a connection that is not up clears waiting-review notices", async () => {
     const waiting: (readonly { conversationId: string }[])[] = []
     const gateway = fakeGateway()
@@ -2472,7 +2478,7 @@ describe("a connection that could not be made says why (#419)", () => {
     // own set, which the client hands over, says what still waits.
     gateway.setState({ status: "connected" })
     await settle()
-    expect(waiting).toEqual([[pending], []])
+    expect(waiting).toEqual([[noticed(pending)], []])
   })
 
   it("a snapshot applied after the clear replaces the retained reviews", async () => {
@@ -2496,7 +2502,7 @@ describe("a connection that could not be made says why (#419)", () => {
     })
     gateway.publishEvent("reviews.waitingChanged", { reviews: [newer] })
     gateway.setState({ status: "connected" })
-    expect(waiting).toEqual([[pending], [], [newer]])
+    expect(waiting).toEqual([[noticed(pending)], [], [noticed(newer)]])
   })
 
   it("a later client's first set reaches the window, though it came before the listener", async () => {
@@ -2545,10 +2551,10 @@ describe("a connection that could not be made says why (#419)", () => {
       status: "closed",
       error: new NessaConnectionClosedError(1006, ""),
     })
-    expect(waiting).toEqual([[pending], []])
+    expect(waiting).toEqual([[noticed(pending)], []])
     await source.index()
     await settle()
-    expect(waiting).toEqual([[pending], [], [newer]])
+    expect(waiting).toEqual([[noticed(pending)], [], [noticed(newer)]])
     expect(attempts).toBe(2)
   })
 
@@ -2756,7 +2762,7 @@ describe("CATALOG-020: the models the gateway lists, followed", () => {
     ...fixtureListing,
     snapshotId,
     ...(epoch === undefined ? {} : { gatewayEpoch: epoch }),
-    agents: fixtureListing.items.map((entry) =>
+    items: fixtureListing.items.map((entry) =>
       entry.agent === "claude"
         ? {
             ...entry,
@@ -3023,7 +3029,7 @@ describe("writes", () => {
     expect(gateway.calls).toEqual([
       {
         method: "create",
-        args: [{ conversationId: conversationS, agent: "codex", model: "gpt-5" }],
+        args: [{ sessionId: conversationS, agent: "codex", model: "gpt-5" }],
       },
       {
         method: "send",
@@ -3033,9 +3039,9 @@ describe("writes", () => {
           [],
           [],
           {
-            executionId: "m",
+            turnId: "m",
             requestId: expect.any(String),
-            expectedSelection: { agent: "codex", model: "gpt-5" },
+            ifSelection: { agent: "codex", model: "gpt-5" },
           },
         ],
       },
@@ -3061,8 +3067,8 @@ describe("writes", () => {
     }
     const sent = gateway.calls.filter((call) => call.method === "send")
     expect(sent.map(({ args }) => args[4])).toMatchObject([
-      { executionId: "now", expectedAskId, mode: "steering" },
-      { executionId: "later", expectedAskId },
+      { turnId: "now", ifAskId: expectedAskId, mode: "steering" },
+      { turnId: "later", ifAskId: expectedAskId },
     ])
     expect(sent[1].args[4]).not.toHaveProperty("mode")
   })
@@ -3087,9 +3093,9 @@ describe("writes", () => {
     const sent = gateway.calls.filter((call) => call.method === "send")
     expect(sent.map((call) => call.args[4])).toEqual([
       {
-        executionId: "later",
+        turnId: "later",
         requestId: expect.any(String),
-        expectedSelection: { agent: "claude", model: model.modelId },
+        ifSelection: { agent: "claude", model: model.modelId },
       },
     ])
   })
@@ -3115,15 +3121,15 @@ describe("writes", () => {
     const sent = gateway.calls.filter((call) => call.method === "send")
     expect(sent.map((call) => call.args[4])).toEqual([
       {
-        executionId: conversationA,
+        turnId: conversationA,
         requestId: expect.any(String),
-        expectedSelection: { agent: "claude", model: model.modelId },
+        ifSelection: { agent: "claude", model: model.modelId },
         mode: "steering",
       },
       {
-        executionId: conversationB,
+        turnId: conversationB,
         requestId: expect.any(String),
-        expectedSelection: { agent: "claude", model: model.modelId },
+        ifSelection: { agent: "claude", model: model.modelId },
       },
     ])
   })
@@ -3154,17 +3160,17 @@ describe("writes", () => {
     ])
     expect(gateway.calls[1].args).toEqual([
       conversationS,
-      { digest, mimeType: "image/png", size: 3 },
+      { digest, mediaType: "image/png", size: 3 },
     ])
     expect(gateway.calls.find((call) => call.method === "send")?.args).toEqual([
       conversationS,
       "",
-      [{ digest, mimeType: "image/png", size: 3 }],
+      [{ digest, mediaType: "image/png", size: 3 }],
       [],
       {
-        executionId: "m",
+        turnId: "m",
         requestId: expect.any(String),
-        expectedSelection: { agent: "codex", model: "gpt-5" },
+        ifSelection: { agent: "codex", model: "gpt-5" },
       },
     ])
   })
@@ -3214,21 +3220,21 @@ describe("writes", () => {
     ])
     expect(gateway.calls[3].args).toEqual([
       conversationS,
-      { digest: digest(pdf), mimeType: "application/pdf", size: pdf.length },
+      { digest: digest(pdf), mediaType: "application/pdf", size: pdf.length },
     ])
     expect(gateway.calls.find((call) => call.method === "send")?.args).toEqual([
       conversationS,
       "Read these",
-      [{ digest: digest(png), mimeType: "image/png", size: 3 }],
+      [{ digest: digest(png), mediaType: "image/png", size: 3 }],
       [],
       {
-        executionId: "m",
+        turnId: "m",
         requestId: expect.any(String),
-        expectedSelection: { agent: "codex", model: "gpt-5" },
+        ifSelection: { agent: "codex", model: "gpt-5" },
         uploads: [
           {
             digest: digest(pdf),
-            mimeType: "application/pdf",
+            mediaType: "application/pdf",
             size: pdf.length,
             name: "plan.pdf",
           },
@@ -3321,7 +3327,7 @@ describe("writes", () => {
       start: { channelId, title: "Hello" },
     })
     expect(gateway.calls.find((call) => call.method === "create")?.args).toEqual([
-      { conversationId: conversationS, agent: "codex", model: "gpt-5", channelId },
+      { sessionId: conversationS, agent: "codex", model: "gpt-5", projectId: channelId },
     ])
   })
 
@@ -3420,9 +3426,9 @@ describe("writes", () => {
     expect(gateway.count("create")).toBe(0)
     const sends = gateway.calls.filter((call) => call.method === "send")
     const ids = sends.map(
-      (call) => call.args[4] as { executionId: string; requestId: string },
+      (call) => call.args[4] as { turnId: string; requestId: string },
     )
-    expect(ids.map((sent) => sent.executionId)).toEqual(["m", "m"])
+    expect(ids.map((sent) => sent.turnId)).toEqual(["m", "m"])
     // A command whose answer was lost reads as unresolved for good, and one
     // refused keeps its refusal: under the same request it could never send.
     expect(ids[0]!.requestId).not.toBe(ids[1]!.requestId)
@@ -3447,9 +3453,9 @@ describe("writes", () => {
     )
     expect(gateway.calls.find((call) => call.method === "answer")?.args).toEqual([
       {
-        review: reviewEntry(asked).reviewId,
-        conversationId: conversationA,
-        executionId: "turn",
+        reviewId: reviewEntry(asked).reviewId,
+        sessionId: conversationA,
+        turnId: "turn",
         permissionId: "p1",
       },
       "opt-a",
@@ -3511,9 +3517,9 @@ describe("writes", () => {
     )
     expect(gateway.calls.find((call) => call.method === "answer")?.args).toEqual([
       {
-        review: reviewEntry(asked).reviewId,
-        conversationId: conversationA,
-        executionId: "turn",
+        reviewId: reviewEntry(asked).reviewId,
+        sessionId: conversationA,
+        turnId: "turn",
         permissionId: "p1",
       },
       "opt-a",
@@ -3758,7 +3764,7 @@ describe("writes", () => {
     await source.transcript("a")
     await flush()
     // After a restart the agent asks again under the same ids: another question.
-    const again = { ...first, question: "d".repeat(32), message: "Where now?" }
+    const again = { ...first, questionSetId: "d".repeat(32), message: "Where now?" }
     let release = () => {}
     const reading = new Promise<void>((resolve) => (release = resolve))
     gateway.once("questionReview", (normal) => reading.then(normal))
@@ -3772,15 +3778,15 @@ describe("writes", () => {
     ).rejects.toMatchObject({ reason: "not-waiting" })
     // The second, not read yet, offers no answer either.
     await expect(
-      source.answerQuestion("a", "turn", "q1", choices, "person", again.question),
+      source.answerQuestion("a", "turn", "q1", choices, "person", again.questionSetId),
     ).rejects.toMatchObject({ reason: "not-waiting" })
     expect(gateway.count("answerQuestion")).toBe(0)
     release()
     await flush()
-    await source.answerQuestion("a", "turn", "q1", choices, "person", again.question)
+    await source.answerQuestion("a", "turn", "q1", choices, "person", again.questionSetId)
     expect(
       gateway.calls.find((call) => call.method === "answerQuestion")?.args[0],
-    ).toMatchObject({ question: again.question, message: "Where now?" })
+    ).toMatchObject({ questionSetId: again.questionSetId, message: "Where now?" })
   })
 
   it("D21: an approval in a conversation let go past the limit follows it again before answering", async () => {
@@ -3915,7 +3921,7 @@ describe("writes", () => {
     expect(forked).not.toBe(conversationA)
     expect(gateway.calls).toContainEqual({
       method: "fork",
-      args: [conversationA, { conversationId: forked }],
+      args: [conversationA, { sessionId: forked }],
     })
     expect(updates).toEqual([
       {
@@ -4139,7 +4145,7 @@ describe("writes", () => {
       })
       const [call] = gateway.calls.filter((call) => call.method === "send")
       expect(call.args[4]).toMatchObject({
-        expectedSelection: { agent: "codex", model: "gpt-5" },
+        ifSelection: { agent: "codex", model: "gpt-5" },
         ...(busy ? { mode: "steering" } : {}),
       })
       expect(gateway.count("send")).toBe(1)
@@ -4217,8 +4223,8 @@ describe("writes", () => {
         for (const { args } of submissions()) {
           expect(args[1]).toBe("Keep this selection")
           expect(args[4]).toMatchObject({
-            executionId: message.messageId,
-            expectedSelection: { agent: "claude", model: target.modelId },
+            turnId: message.messageId,
+            ifSelection: { agent: "claude", model: target.modelId },
           })
         }
         source.dispose()
@@ -4228,7 +4234,7 @@ describe("writes", () => {
 
   it("W8: a first message and a resend on another model, before any frame, record nothing the gateway did not say", async () => {
     const { gateway, source } = started()
-    const start = { projectId: "gateway-conversations", title: "Hi" }
+    const start = { channelId: "gateway-conversations", title: "Hi" }
     // The first message's subscription is still on its way when the resend goes.
     const held = deferred<void>()
     gateway.once("followView", (normal) => held.promise.then(normal))
@@ -4298,7 +4304,7 @@ describe("writes", () => {
       }),
     ).resolves.toBeUndefined()
     expect(gateway.calls.find((call) => call.method === "send")?.args[4]).toMatchObject({
-      expectedSelection: { model: other.modelId },
+      ifSelection: { model: other.modelId },
     })
   })
 
@@ -4618,7 +4624,7 @@ describe("writes", () => {
 
   it("R8, W6b: a session archived before any list named it is remembered as taken out", async () => {
     const { gateway, source } = started()
-    const start = { projectId: "gateway-conversations", title: "Hi" }
+    const start = { channelId: "gateway-conversations", title: "Hi" }
     await source.send({
       sessionId: conversationS,
       messageId: "m1",
@@ -4960,8 +4966,8 @@ describe("through the window's store, unchanged", () => {
     await store.dispatch(loadWorkspace())
     await flush()
     gateway.once("send", async (normal) => {
-      const { executionId } = gateway.calls[gateway.calls.length - 1].args[4] as {
-        executionId: string
+      const { turnId: executionId } = gateway.calls[gateway.calls.length - 1].args[4] as {
+        turnId: string
       }
       gateway.rows.set(
         conversationA,
@@ -5210,7 +5216,7 @@ describe("an app's review is shown after its turn ended (#436)", () => {
     permissionId: "app-1",
     title: "An app asks to run app_delete_row on mcptest",
     toolName: "app_delete_row",
-    origin: { kind: "app", server: "mcptest", tool: "app_delete_row" },
+    origin: { kind: "mcpApp", server: "mcptest", tool: "app_delete_row" },
     options: [
       { id: "allow", label: "Allow", effect: "allow", remembers: false },
       { id: "deny", label: "Deny", effect: "deny", remembers: false },
@@ -5299,9 +5305,9 @@ describe("an app's review is shown after its turn ended (#436)", () => {
     )
     expect(gateway.calls.find((call) => call.method === "answer")?.args).toEqual([
       {
-        review: reviewEntry(appReview).reviewId,
-        conversationId: conversationA,
-        executionId: "turn",
+        reviewId: reviewEntry(appReview).reviewId,
+        sessionId: conversationA,
+        turnId: "turn",
         permissionId: "app-1",
       },
       "allow",
@@ -5366,7 +5372,7 @@ it("PS16: captures immutable workspace intent before creation can await", async 
     text: "original",
     model: { ...model },
     initiator: "person" as const,
-    start: { projectId: "gateway-conversations", title: "original" },
+    start: { channelId: "gateway-conversations", title: "original" },
   }
   const sending = source.send(message)
   await flush()
@@ -5386,9 +5392,9 @@ it("PS16: captures immutable workspace intent before creation can await", async 
     [],
     [],
     {
-      executionId: "original-turn",
+      turnId: "original-turn",
       requestId: expect.any(String),
-      expectedSelection: { agent: "claude", model: model.modelId },
+      ifSelection: { agent: "claude", model: model.modelId },
     },
   ])
   expect(gateway.live(conversationS)).toBe(1)
@@ -5403,7 +5409,7 @@ it("PS16: a message with images keeps its words, its images and its conversation
     id: "i",
     kind: "image" as const,
     name: "shot.png",
-    mediaType: "image/png",
+    mimeType: "image/png",
     size: 1,
     url: "data:image/png;base64,AQ==",
   }
@@ -5414,7 +5420,7 @@ it("PS16: a message with images keeps its words, its images and its conversation
     images: [image],
     model: { ...model },
     initiator: "person" as const,
-    start: { projectId: "gateway-conversations", title: "original" },
+    start: { channelId: "gateway-conversations", title: "original" },
   }
   const sending = source.send(message)
   await flush()
@@ -5432,17 +5438,17 @@ it("PS16: a message with images keeps its words, its images and its conversation
     .digest("hex")}`
   expect(gateway.calls.find((call) => call.method === "attachmentBegin")?.args).toEqual([
     conversationS,
-    { digest, mimeType: "image/png", size: 1 },
+    { digest, mediaType: "image/png", size: 1 },
   ])
   expect(gateway.calls.find((call) => call.method === "send")?.args).toEqual([
     conversationS,
     "original",
-    [{ digest, mimeType: "image/png", size: 1 }],
+    [{ digest, mediaType: "image/png", size: 1 }],
     [],
     {
-      executionId: "original-turn",
+      turnId: "original-turn",
       requestId: expect.any(String),
-      expectedSelection: { agent: "claude", model: model.modelId },
+      ifSelection: { agent: "claude", model: model.modelId },
     },
   ])
   expect(gateway.live(conversationB)).toBe(0)
@@ -6271,7 +6277,7 @@ describe("the subscription after a model receipt", () => {
         ).toEqual(["followView", "switchAgent", "followView", "send"])
         expect(submit()[1].args[1]).toBe(text)
         expect(submit()[1].args[4]).toMatchObject({
-          executionId: message.messageId,
+          turnId: message.messageId,
           ...expected(b),
         })
         source.dispose()

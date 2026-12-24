@@ -26,7 +26,7 @@ export default story(
     })
     assert.deepEqual([...review.requestedCapabilities].sort(), [
       "artifacts.change",
-      "chats.change",
+      "sessions.change",
       "issues.change",
     ])
     await owner.plugins.install(

@@ -68,7 +68,7 @@ function semesterNotes() {
     packageVersion: "1.0.0",
     entrypoint: "index.html",
     icon: null,
-    requestedCapabilities: ["chats.change", "workspace.change"],
+    requestedCapabilities: ["sessions.change", "window.change"],
     views: [{ id: "home", title: "Semester", places: ["sidebar", "pane"] }],
     assets: [
       {
@@ -245,7 +245,7 @@ export default story(
     await home.waitFor()
 
     await owner.plugins.setPermission(
-      { pluginId: APP, permission: "workspace.change", on: false },
+      { pluginId: APP, permission: "window.change", on: false },
       { requestId: randomUUID() },
     )
     await waitFor(

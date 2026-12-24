@@ -22,6 +22,6 @@ export function shownNote(note: SessionView["notes"][number]): Note {
     },
     deliveryState: note.deliveryState,
     ...(note.retiredReason === undefined ? {} : { retiredReason: note.retiredReason }),
-    ...(note.afterTurnId === undefined ? {} : { afterExecutionId: note.afterTurnId }),
+    ...(note.afterTurnId === undefined ? {} : { afterTurnId: note.afterTurnId }),
   }
 }

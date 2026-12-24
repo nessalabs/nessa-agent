@@ -15,11 +15,11 @@ import {
 
 const conversationId = "00000000-0000-4000-8000-000000000001"
 const target = permissionTargets({
-  conversationId,
+  sessionId: conversationId,
   permissions: [
     {
-      review: "a".repeat(32),
-      executionId: "turn",
+      reviewId: "a".repeat(32),
+      turnId: "turn",
       permissionId: "review",
       options: [{ id: "allow" }],
     },
@@ -29,11 +29,11 @@ const target = permissionTargets({
 it("AR5: answer callbacks retain their SDK arguments when later calls arrive", async () => {
   const gateway = fakeGateway()
   const other = permissionTargets({
-    conversationId,
+    sessionId: conversationId,
     permissions: [
       {
-        review: "b".repeat(32),
-        executionId: "other-turn",
+        reviewId: "b".repeat(32),
+        turnId: "other-turn",
         permissionId: "other-review",
         options: [{ id: "deny" }],
       },

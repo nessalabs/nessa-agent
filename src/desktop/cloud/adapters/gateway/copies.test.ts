@@ -57,12 +57,12 @@ function scriptedGateway(count = 3) {
     const from = Number(cursor ?? 0)
     const next = from + 50
     return {
-      rows: rows.slice(from, next),
+      items: rows.slice(from, next),
       ...(next < rows.length ? { next: String(next) } : {}),
     }
   }
   const answers: Record<string, (params: Record<string, unknown>) => unknown> = {
-    "copies.status": status,
+    "copies.getStatus": status,
     "copies.set": (params) => once(params, () => (on = params["on"] === true)),
     "copies.setArtifact": (params) =>
       once(params, () => {
@@ -70,28 +70,28 @@ function scriptedGateway(count = 3) {
         if (params["copy"] === true) kept.delete(artifactId)
         else kept.add(artifactId)
       }),
-    "copies.computers": ({ cursor }) => {
+    "copies.listComputers": ({ after }) => {
       const all = Array.from({ length: 60 }, (_, index) => ({
         computerId: `device_${id(index + 1)}`,
         name: `Computer ${index}`,
         copies: index,
       }))
-      const { rows: computers, ...rest } = pageOf(all, cursor)
-      return { computers, ...rest }
+      const { items, ...rest } = pageOf(all, after)
+      return { items, ...rest }
     },
-    "copies.list": ({ cursor }) => {
+    "copies.list": ({ after }) => {
       const all = Array.from({ length: count }, (_, index) => ({
         artifactId: id(index),
         name: `note-${index}.md`,
-        mimeType: "text/markdown",
+        mediaType: "text/markdown",
         kind: "document",
         size: text.length,
         version: 2,
-        recordedAt: 3,
-        copiedAt: 4,
+        recordedAtMs: 3,
+        copiedAtMs: 4,
       }))
-      const { rows: copies, ...rest } = pageOf(all, cursor)
-      return { copies, unreadable: 0, ...rest }
+      const { items, ...rest } = pageOf(all, after)
+      return { items, unreadable: 0, ...rest }
     },
     "copies.find": ({ artifactIds }) => ({
       copies: (artifactIds as string[])
@@ -334,7 +334,7 @@ describe("the gateway's copies", () => {
       after: () => () => {},
     })
     expect(await refusalFrom(copies.standing())).toEqual(
-      kind === "unavailable" ? { kind, runId: "R1" } : { kind },
+      code === "unavailable" ? { kind, runId: "R1" } : { kind },
     )
   })
 

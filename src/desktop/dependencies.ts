@@ -692,7 +692,7 @@ export function createDesktopDependencies(
     : async (_holder, file) => {
         const text = sampleArtifacts?.bytes(file.digest)
         if (text === undefined) throw new HeldFileReadError("not-held")
-        return new Blob([text], { type: file.mimeType })
+        return new Blob([text], { type: file.mediaType })
       }
   const artifacts = source
     ? artifactsGateway(

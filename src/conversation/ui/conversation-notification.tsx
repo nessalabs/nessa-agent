@@ -48,9 +48,9 @@ export function ConversationNotification({
     )
   const targets = conversation.serverConversationId
     ? executionTargets({
-        conversationId: conversation.serverConversationId,
+        sessionId: conversation.serverConversationId,
         messages: conversation.turns.flatMap((turn) =>
-          turn.executionId ? [{ executionId: turn.executionId }] : [],
+          turn.turnId ? [{ turnId: turn.turnId }] : [],
         ),
         pending: [],
       })
@@ -111,7 +111,7 @@ export function ConversationNotification({
               if (notice.retry?.kind === "submission") {
                 const target = targets.find(
                   (target) =>
-                    target.executionId ===
+                    target.turnId ===
                     (notice.retry?.kind === "submission"
                       ? notice.retry.executionId
                       : undefined),

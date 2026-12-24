@@ -26,8 +26,8 @@ use nessa_product_values::{NoParams, SharedRefusal};
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use nessa_session_view::domain::ConversationId;
 use nessa_workspace_windows::{
-    PublishedWindow, WindowAction, WindowAnswer, WindowCannot, WindowCommand, WindowPublished,
-    WorkspaceWindow,
+    PublishedWindow, WindowAction, WindowAnswer as Answered, WindowCannot, WindowCommand,
+    WindowPublished, WorkspaceWindow,
 };
 use tokio::sync::mpsc;
 
@@ -72,7 +72,7 @@ pub struct WindowChanged {
 
 pub trait WindowPlace: Send + Sync {
     fn publish(&self, id: &str, revision: u64, window: Option<WorkspaceWindow>) -> WindowPublished;
-    fn answer(&self, window_id: &str, command: u64, answer: WindowAnswer) -> bool;
+    fn answer(&self, window_id: &str, command: u64, answer: Answered) -> bool;
 }
 
 pub struct OpenedPlace {

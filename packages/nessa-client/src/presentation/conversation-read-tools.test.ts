@@ -11,7 +11,7 @@ import {
 import type { ClientGroups } from "./client-groups.js"
 import { conversationIdPattern } from "../protocol/conversation-validate.js"
 
-const conversationId = "00000000-0000-4000-8000-000000000001"
+const sessionId = "00000000-0000-4000-8000-000000000001"
 const listed: SessionsListResult = {
   items: [],
   complete: false,
@@ -73,7 +73,7 @@ it("dispatches both reads once and preserves results including incomplete eviden
     [{}],
   ])
   expect(await adapter.call("nessa_conversation_read", { sessionId })).toBe(view)
-  expect(read.mock.calls).toEqual([[{ conversationId }]])
+  expect(read.mock.calls).toEqual([[{ sessionId }]])
   expect(await adapter.call("nessa_conversation_read", { sessionId })).toBe(view)
   expect(read).toHaveBeenCalledTimes(2)
 })
@@ -107,17 +107,17 @@ describe("rejects malformed arguments before API effects", () => {
     ["nessa_conversations_list", { archived: null }],
     ["nessa_conversations_list", { archived: "true" }],
     ["nessa_conversations_list", { archived: 1 }],
-    ["nessa_conversations_list", { conversationId }],
+    ["nessa_conversations_list", { sessionId }],
     ["nessa_conversation_read", {}],
-    ["nessa_conversation_read", { conversationId: 12 }],
-    ["nessa_conversation_read", { conversationId: null }],
-    ["nessa_conversation_read", { conversationId: { toString: () => conversationId } }],
-    ["nessa_conversation_read", { conversationId: "not-a-uuid" }],
+    ["nessa_conversation_read", { sessionId: 12 }],
+    ["nessa_conversation_read", { sessionId: null }],
+    ["nessa_conversation_read", { sessionId: { toString: () => sessionId } }],
+    ["nessa_conversation_read", { sessionId: "not-a-uuid" }],
     [
       "nessa_conversation_read",
-      { conversationId: "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA" },
+      { sessionId: "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA" },
     ],
-    ["nessa_conversation_read", { conversationId, archived: false }],
+    ["nessa_conversation_read", { sessionId, archived: false }],
   ])("rejects fields for %s", async (name, args) => {
     const { adapter, list, read } = setup()
     await expect(adapter.call(name, args)).rejects.toBeInstanceOf(TypeError)
@@ -202,7 +202,7 @@ it.each(failures)(
   },
 )
 const view: SessionView = {
-  sessionId: conversationId,
+  sessionId: sessionId,
   artifacts: [],
   artifactsTotal: 0,
   notes: [],

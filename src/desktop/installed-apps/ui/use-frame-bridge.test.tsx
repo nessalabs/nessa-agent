@@ -16,7 +16,7 @@ import { useFrameBridge } from "./use-frame-bridge"
 const page = { appId: "notes", view: "main" }
 const picked = {
   id: "side-chat",
-  reference: { kind: "chat" as const, conversationId: "c1" },
+  reference: { kind: "session" as const, sessionId: "c1" },
 }
 const notes = (commands: InstalledPlugin["commands"]): InstalledPlugin => ({
   pluginId: "notes",
@@ -26,7 +26,7 @@ const notes = (commands: InstalledPlugin["commands"]): InstalledPlugin => ({
   commands,
 })
 const declares = [
-  { id: "side-chat", title: "Side chat", on: ["chat" as const], view: "main" },
+  { id: "side-chat", title: "Side chat", on: ["session" as const], view: "main" },
 ]
 
 let host: HTMLDivElement

@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest"
 
 import { wordsAlone } from "./words-alone"
 
-const typed = { executionId: "turn-1", userText: "hello", attachments: [], files: [] }
+const typed = { turnId: "turn-1", userText: "hello", attachments: [], files: [] }
 
 describe("which words can be sent again as they are", () => {
   it("[TURN-019|test|only-a-persons-own-words] says yes only to words a person typed with nothing beside them", () => {
     expect(wordsAlone(typed)).toBe(true)
     expect(wordsAlone({ ...typed, userText: "  " })).toBe(false)
-    expect(wordsAlone({ ...typed, app: { server: "s", tool: "t" } })).toBe(false)
+    expect(wordsAlone({ ...typed, mcpApp: { server: "s", tool: "t" } })).toBe(false)
     expect(wordsAlone({ ...typed, agent: { name: "Codex" } })).toBe(false)
     expect(wordsAlone({ ...typed, plugin: "notes" })).toBe(false)
     expect(wordsAlone({ ...typed, attachments: [{}] })).toBe(false)
@@ -20,7 +20,7 @@ describe("which words can be sent again as they are", () => {
     const reminder =
       "[Unshown files] Your turn wrote or named `plan.md` but did not show them."
     expect(wordsAlone({ ...typed, userText: reminder })).toBe(true)
-    expect(wordsAlone({ ...typed, executionId: "nudge-1", userText: reminder })).toBe(
+    expect(wordsAlone({ ...typed, turnId: "nudge-1", userText: reminder })).toBe(
       false,
     )
   })

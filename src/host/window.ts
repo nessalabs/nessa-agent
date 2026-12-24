@@ -1645,14 +1645,14 @@ export async function chooseAppFolder(): Promise<HostAppPackage | null> {
 }
 
 export async function acceptAppSetup(
-  review: { readonly appId: string; readonly digest: string },
+  review: { readonly pluginId: string; readonly digest: string },
   pkg: HostAppPackage,
   accepted: readonly string[],
 ): Promise<void> {
   if (!inTauri) throw new Error("Apps install only in the desktop app")
   const { invoke } = await import("@tauri-apps/api/core")
   await invoke("installed_app_accept", {
-    appId: review.appId,
+    appId: review.pluginId,
     package: pkg,
     digest: review.digest,
     accepted,

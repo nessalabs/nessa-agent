@@ -122,7 +122,7 @@ impl SharingArea {
 
     fn shares<E: FromShares>(&self) -> Result<&dyn WorkShares, Refused<E>> {
         let shares = self.shares.as_deref();
-        shares.ok_or(Refused::Because(E::UNAVAILABLE))
+        shares.ok_or(Refused::nothing_done(E::UNAVAILABLE))
     }
 }
 

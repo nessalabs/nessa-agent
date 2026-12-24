@@ -10,7 +10,7 @@ function source(answers: Answers) {
 }
 
 const refuses = (code: string) => ({
-  "conversation.decisions": () => {
+  "sessions.listDecisions": () => {
     throw refusing(code)
   },
 })
@@ -66,7 +66,7 @@ describe("decisionsGateway", () => {
     expect(asked).toEqual([
       {
         method: "decisions.setAutoPick",
-        params: { conversationId: chat, askId, paused: true },
+        params: { sessionId: chat, askId, paused: true },
       },
     ])
   })

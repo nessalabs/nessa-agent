@@ -24,12 +24,14 @@ const artifact = (index: number, gatewayId = "local") => ({
 
 interface Kept {
   name: string
-  place: { folderId?: string; channelId?: string }
-  channelId?: string
+  place: { folderId?: string; projectId?: string }
+  projectId?: string
   reach?: "group"
   change: number
 }
 type Params = Record<string, unknown>
+
+const wired = ({ change, ...kept }: Kept) => ({ ...kept, revision: change })
 
 function scriptedGateway(count = 1) {
   const { ports, setWeather: standInWeather, passTime } = standInWorld()
@@ -61,33 +63,33 @@ function scriptedGateway(count = 1) {
   const artifactOf = (params: Params) =>
     keptIn(artifacts, params["artifactId"], "artifact_not_found")
   const rename = (kept: Kept, params: Params) => {
-    if (kept.name !== params["ifName"]) throw new NessaRpcError("stale_change", "No.")
+    if (kept.name !== params["ifName"]) throw new NessaRpcError("revision_moved", "No.")
     kept.name = String(params["name"])
     kept.change += 1
   }
   const folderAnswer = (params: Params, folderId: unknown) => {
     const { name, place, change } = folderOf({ folderId })
-    return { requestId: params["requestId"], folder: { folderId, name, place, change } }
+    return { requestId: params["requestId"], folder: { folderId, name, place, revision: change } }
   }
   const placement = (params: Params, artifactId: unknown) => ({
     requestId: params["requestId"],
     artifactId,
-    ...artifacts.get(String(artifactId)),
+    ...wired(artifacts.get(String(artifactId))!),
   })
   const answers: Record<string, (params: Params) => unknown> = {
-    "folder.list": ({ cursor }) => {
-      const from = Number(cursor ?? 0)
+    "folders.list": ({ after }) => {
+      const from = Number(after ?? 0)
       const all = [...folders].map(([folderId, kept]) => ({
         folderId,
         reach: "own",
-        ...kept,
+        ...wired(kept),
       }))
       return {
-        folders: all.slice(from, from + 50),
+        items: all.slice(from, from + 50),
         ...(from + 50 < all.length ? { next: String(from + 50) } : {}),
       }
     },
-    "folder.create": (params) => {
+    "folders.create": (params) => {
       const folderId = id(500 + folders.size)
       folders.set(folderId, {
         name: String(params["name"]),
@@ -96,16 +98,16 @@ function scriptedGateway(count = 1) {
       })
       return folderAnswer(params, folderId)
     },
-    "folder.rename": (params) => {
+    "folders.rename": (params) => {
       rename(folderOf(params), params)
       return folderAnswer(params, params["folderId"])
     },
-    "folder.delete": (params) => {
+    "folders.delete": (params) => {
       folderOf(params)
       folders.delete(String(params["folderId"]))
       return { requestId: params["requestId"], applied: true }
     },
-    "artifact.create": (params) => {
+    "artifacts.createBlank": (params) => {
       const artifactId = id(1000 + artifacts.size)
       artifacts.set(artifactId, {
         name: String(params["name"]),
@@ -114,11 +116,11 @@ function scriptedGateway(count = 1) {
       })
       return placement(params, artifactId)
     },
-    "artifact.rename": (params) => {
+    "artifacts.rename": (params) => {
       rename(artifactOf(params), params)
       return placement(params, params["artifactId"])
     },
-    "artifact.move": (params) => {
+    "artifacts.move": (params) => {
       const kept = artifactOf(params)
       kept.place = params["place"] as Kept["place"]
       kept.change += 1
@@ -135,7 +137,7 @@ function scriptedGateway(count = 1) {
       mediaType: "text/markdown",
       size: 1,
       author: { kind: "person", person: "you" },
-      recordedAtMs: 7,
+      recordedAt: 7,
     } as const
     return { version, change, edits: [], editable: false }
   }
@@ -250,15 +252,15 @@ describe("the gateway's folders", () => {
     const gateway = scriptedGateway(120)
     gateway.folders.set(id(1), {
       name: "Outer",
-      place: { channelId: project },
-      channelId: project,
+      place: { projectId: project },
+      projectId: project,
       reach: "group",
       change: 1,
     })
     gateway.folders.set(id(2), {
       name: "In",
       place: { folderId: id(1) },
-      channelId: project,
+      projectId: project,
       change: 1,
     })
     const all = await foldersOf(gateway).folders()
@@ -295,7 +297,7 @@ describe("the gateway's folders", () => {
             name,
             place: {},
             reach: "own" as const,
-            change: 1,
+            revision: 1,
           }
           await new Promise<void>((resolve) =>
             held[gatewayId === "box" ? "box" : "local"].push(resolve),
@@ -378,7 +380,7 @@ describe("the gateway's folders", () => {
     expect(await part.move("two", { ...what, to: null, channelId: project })).toBe(6)
     await part.move("three", { ...what, to: null })
     const places = gateway.asked.map(({ params }) => params["place"])
-    expect(places).toEqual([{ folderId: id(1) }, { channelId: project }, {}])
+    expect(places).toEqual([{ folderId: id(1) }, { projectId: project }, {}])
     const away = { ...what, to: ref(1, "box") }
     expect(await refusalFrom(part.move("four", away))).toEqual({ kind: "not_allowed" })
   })
@@ -396,7 +398,7 @@ describe("the gateway's folders", () => {
       kind: "document",
       version: 1,
       folderId: id(1),
-      change: 1,
+      revision: 1,
     })
     expect(gateway.artifacts.size).toBe(2)
   })

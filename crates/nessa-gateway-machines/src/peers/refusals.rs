@@ -2,7 +2,7 @@ use nessa_contract_machines::methods::{
     PeerGatewaysAddError, PeerGatewaysListError, PeerGatewaysRemoveError,
     PeerGatewaysSetCopiedError, PeerGatewaysSetRelayError,
 };
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{refused, Refused};
 use nessa_peer_gateways::infrastructure::PeerError;
 use nessa_product_values::SharedRefusal;
 
@@ -15,14 +15,14 @@ macro_rules! from_peer_error {
     } never { $($never:ident)* })*) => {$(
         impl From<NotPaired> for Refused<$error> {
             fn from(_: NotPaired) -> Self {
-                Self::Because($error::PeerNotConfigured)
+                Refused::Shared(SharedRefusal::NotSupported)
             }
         }
 
         impl From<ByPeer> for Refused<$error> {
             fn from(ByPeer(error): ByPeer) -> Self {
                 match error {
-                    $(PeerError::$failure => Self::$how($error::$code),)*
+                    $(PeerError::$failure => refused!($how $error, $code),)*
                     $(PeerError::$never => Self::UnknownShared(SharedRefusal::Unavailable),)*
                 }
             }

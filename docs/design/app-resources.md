@@ -27,7 +27,7 @@ conversations, and only as policy allows:
   them with `agents.read`, and changes them only with
   `agents.change.everywhere`, never their accounts or keys.
 - **Approval modes.** An app's conversation starts in `auto`. It may
-  ask for `full` only with `chats.change.everywhere`, because an app cannot
+  ask for `full` only with `sessions.change.everywhere`, because an app cannot
   answer a review (`app_call.shape`).
 - **Projects and environments.** These are the owner's. An app names a project
   other than its own only with a right that reaches everywhere
@@ -37,7 +37,7 @@ conversations, and only as policy allows:
 - **Files and uploads on this computer.** An app may not link them to a
   message (`app_call.shape`).
 - **Agent leads.** An app may open an issue with an agent lead only in its
-  own project, and only with `issues.change` and `chats.change` left on (`app_call.shape`,
+  own project, and only with `issues.change` and `sessions.change` left on (`app_call.shape`,
   `startLead`). The issue names the app and the person it acts for. The
   lead is a chat in the app's project like any other the app starts there:
   the person owns it, and it goes with the project at uninstall.

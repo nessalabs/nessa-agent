@@ -10,20 +10,21 @@ use nessa_contract_work::shapes::{
 use nessa_conversation::mcp_servers::application::{
     EditProblem, InspectFailure, McpServerSettingsError, ServerProblem,
 };
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{Reason, Refused};
 use nessa_product_codecs::mcp_apps::remote_details;
 use nessa_product_values::ErrorCode;
+use nessa_product_values::SharedRefusal;
 use serde_json::Value;
 
 pub(super) trait FromSettings: ErrorCode + Sized {
-    fn of(error: McpServerSettingsError) -> Self;
+    fn of(error: McpServerSettingsError) -> Reason<Self>;
 }
 
 pub(super) fn refused<E: FromSettings>(error: McpServerSettingsError) -> Refused<E> {
     if may_have_happened(&error) {
-        Refused::Unknown(E::of(error))
+        Refused::maybe_done(E::of(error))
     } else {
-        Refused::Because(E::of(error))
+        Refused::nothing_done(E::of(error))
     }
 }
 
@@ -74,17 +75,18 @@ fn unrecorded<E: FromSettings>(
 macro_rules! from_settings {
     ($($error:ident { $($pattern:pat => $because:expr,)* } never { $never:pat })*) => {$(
         impl FromSettings for $error {
-            fn of(error: McpServerSettingsError) -> Self {
+            fn of(error: McpServerSettingsError) -> Reason<Self> {
                 use McpServerSettingsError as Why;
                 let happened = may_have_happened(&error);
-                match error {
-                    Why::ConfigInvalid => Self::McpServersConfigInvalid,
+                Reason::Own(match error {
+                    Why::Busy => return Reason::Shared(SharedRefusal::Busy),
+                    Why::ConfigInvalid => Self::McpConfigInvalid,
                     Why::StorageUnavailable { applied } => {
-                        Self::McpServersStorageUnavailable(unstored(applied))
+                        Self::McpConfigUnavailable(unstored(applied))
                     }
                     $($pattern => $because,)*
-                    $never => Self::McpServersStorageUnavailable(unstored(happened)),
-                }
+                    $never => Self::McpConfigUnavailable(unstored(happened)),
+                })
             }
         }
     )*};
@@ -95,7 +97,7 @@ from_settings! {
         Why::ConfigTooLarge => Self::McpConfigTooLarge(None),
     } never {
         Why::Invalid(_) | Why::ReservedName | Why::NotFound | Why::RevisionConflict { .. }
-        | Why::Busy | Why::Stopping | Why::AuditUnavailable { .. } | Why::Inspect(_)
+        | Why::Stopping | Why::AuditUnavailable { .. } | Why::Inspect(_)
         | Why::AuthorizationHeld
     }
     McpServersSaveError {
@@ -103,7 +105,6 @@ from_settings! {
         Why::ReservedName => Self::McpServerReservedName,
         Why::NotFound => Self::McpServerNotFound,
         Why::RevisionConflict { revision } => Self::McpConfigMoved(moved(revision)),
-        Why::Busy => Self::Busy,
         Why::ConfigTooLarge => Self::McpConfigTooLarge(None),
         Why::Stopping => Self::McpServerStopping,
         Why::AuditUnavailable { applied, cause } => {
@@ -117,7 +118,6 @@ from_settings! {
         Why::ReservedName => Self::McpServerReservedName,
         Why::NotFound => Self::McpServerNotFound,
         Why::RevisionConflict { revision } => Self::McpConfigMoved(moved(revision)),
-        Why::Busy => Self::Busy,
         Why::ConfigTooLarge => Self::McpConfigTooLarge(None),
         Why::Stopping => Self::McpServerStopping,
         Why::AuditUnavailable { applied, cause } => {
@@ -130,7 +130,6 @@ from_settings! {
     McpServersCheckError {
         Why::ReservedName => Self::McpServerReservedName,
         Why::NotFound => Self::McpServerNotFound,
-        Why::Busy => Self::Busy,
         Why::ConfigTooLarge => Self::McpConfigTooLarge(None),
         Why::Stopping => Self::McpServerStopping,
         Why::AuditUnavailable { applied, cause } => {
@@ -142,14 +141,14 @@ from_settings! {
         Why::ConfigTooLarge => Self::McpConfigTooLarge(None),
     } never {
         Why::Invalid(_) | Why::ReservedName | Why::NotFound | Why::RevisionConflict { .. }
-        | Why::Busy | Why::Stopping | Why::AuditUnavailable { .. } | Why::Inspect(_)
+        | Why::Stopping | Why::AuditUnavailable { .. } | Why::Inspect(_)
         | Why::AuthorizationHeld
     }
     McpServersRevokeError {
         Why::ConfigTooLarge => Self::McpConfigTooLarge(None),
     } never {
         Why::Invalid(_) | Why::ReservedName | Why::NotFound | Why::RevisionConflict { .. }
-        | Why::Busy | Why::Stopping | Why::AuditUnavailable { .. } | Why::Inspect(_)
+        | Why::Stopping | Why::AuditUnavailable { .. } | Why::Inspect(_)
         | Why::AuthorizationHeld
     }
 }

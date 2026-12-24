@@ -22,8 +22,6 @@ use nessa_enterprise::link::application::LinkedOrganization;
 use nessa_gateway_frame::{Caller, Refused, Routes};
 use nessa_product_values::SharedRefusal;
 
-use refusals::OfEnterprise;
-
 pub struct EnterpriseArea {
     pub linked: Option<Arc<LinkedOrganization>>,
     pub access: Arc<dyn AccessReader>,
@@ -56,9 +54,9 @@ impl EnterpriseArea {
             .on::<EnterpriseListTeams, _>(&area)
     }
 
-    fn linked<E: OfEnterprise>(&self) -> Result<&LinkedOrganization, Refused<E>> {
+    fn linked<E>(&self) -> Result<&LinkedOrganization, Refused<E>> {
         let linked = self.linked.as_deref();
-        linked.ok_or(Refused::Because(E::NOT_CONFIGURED))
+        linked.ok_or(Refused::Shared(SharedRefusal::NotSupported))
     }
 
     async fn is_admin_here<E>(&self, caller: &Caller) -> Result<bool, Refused<E>> {
@@ -74,9 +72,9 @@ impl EnterpriseArea {
     }
 }
 
-fn view_of<E: OfEnterprise>(linked: &LinkedOrganization) -> Result<EnterpriseView, Refused<E>> {
+fn view_of<E>(linked: &LinkedOrganization) -> Result<EnterpriseView, Refused<E>> {
     let view = linked.link.cache().held();
-    view.ok_or(Refused::Because(E::UNAVAILABLE))
+    view.ok_or(Refused::Shared(SharedRefusal::Unavailable))
 }
 
 fn well_formed<T, E>(value: Option<T>) -> Result<T, Refused<E>> {

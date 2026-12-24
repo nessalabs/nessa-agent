@@ -62,7 +62,7 @@ const publishesNothing: ReadonlySet<CloudRefusalKind> = new Set([
 ])
 const chatStartsWithinMs = 10_000
 
-const from = (cursor: string | undefined) => (cursor === undefined ? {} : { cursor })
+const from = (after: string | undefined) => (after === undefined ? {} : { after })
 
 export function gatewayPublish({
   clientOf,
@@ -244,8 +244,12 @@ export function gatewayPublish({
 
 function brought(cloud: PageCalls, requestId: string, asked: BringFrom) {
   if (asked.kind === "copy") {
-    const { url, place } = asked
-    return cloud.copyPage({ url, place }, { requestId })
+    const { folderId, channelId } = asked.place
+    const place = {
+      ...(folderId === undefined ? {} : { folderId }),
+      ...(channelId === undefined ? {} : { projectId: channelId }),
+    }
+    return cloud.copyPage({ url: asked.url, place }, { requestId })
   }
   const { rawId: pageId } = parseQualifiedId(asked.pageId)
   return cloud.createPageArtifact({ pageId, access: asked.access }, { requestId })

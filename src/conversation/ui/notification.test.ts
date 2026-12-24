@@ -108,7 +108,7 @@ describe("conversation notification", () => {
         from: "user",
         content: [],
         receipt: "unknown",
-        executionId: "execution",
+        turnId: "execution",
         actionId: "original",
       },
     ]
@@ -360,7 +360,7 @@ describe("conversation notification", () => {
         from: "user",
         content: [],
         receipt: "unknown",
-        executionId: "execution",
+        turnId: "execution",
       },
     ]
     unknownDelivery.readError = "configuration-changed"

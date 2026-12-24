@@ -11,15 +11,15 @@ export function channel({ place }: Project): void {
 }
 
 export function channelPage(
-  page: { channels: Project[]; complete: boolean; cursor?: string },
+  page: { items: Project[]; complete: boolean; next?: string },
   after: string | undefined,
 ): void {
   if (
-    page.complete === (page.cursor !== undefined) ||
-    (page.cursor !== undefined && page.cursor === after)
+    page.complete === (page.next !== undefined) ||
+    (page.next !== undefined && page.next === after)
   )
     throw new Error("Invalid channel list response")
-  page.channels.forEach(channel)
+  page.items.forEach(channel)
 }
 
 export function folderPiece({ data }: { data: string }): void {

@@ -62,7 +62,7 @@ test("[APPRIGHT-001|unit|right-declared-once] a right published for one method r
     for (const text of [ts, rust]) {
       assert.match(text, /"issues\.change"/)
       assert.doesNotMatch(text, /"issues\.change\.everywhere"/)
-      assert.match(text, /"chats\.change\.everywhere"/)
+      assert.match(text, /"sessions\.change\.everywhere"/)
     }
     assert.match(ts, /"issues\.change": \["issues\.read", "issues\.change"\]/)
     assert.match(rust, /Self::IssuesChange => &\[Self::IssuesRead, Self::IssuesChange\]/)

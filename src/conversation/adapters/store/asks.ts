@@ -37,7 +37,7 @@ export const followOwnerAsks =
             row.ask
               ? [
                   {
-                    serverConversationId: row.conversationId,
+                    serverConversationId: row.sessionId,
                     title: row.title,
                     ask: row.ask,
                   },

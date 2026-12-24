@@ -3,7 +3,7 @@ use nessa_contract_machines::methods::{
     BoatConnectError, BoatDisconnectError, BoatGetStatusError, BoatSignInError,
     BoxesGetProviderError, BoxesSetProviderError,
 };
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{refused, Refused};
 use nessa_product_values::SharedRefusal;
 
 use crate::workspaces::domain::Failure;
@@ -15,7 +15,7 @@ macro_rules! from_failure {
         impl From<Failure> for Refused<$error> {
             fn from(failure: Failure) -> Self {
                 match failure {
-                    $(Failure::$failure => Self::$how($error::$code),)*
+                    $(Failure::$failure => refused!($how $error, $code),)*
                     $(Failure::$never => Self::UnknownShared(SharedRefusal::Unavailable),)*
                     Failure::InvalidInput => Self::Shared(SharedRefusal::InvalidRequest),
                 }

@@ -404,7 +404,7 @@ describe("Settings › Connections › Agents", () => {
 describe("AGENT-042: enabling a catalog agent from Settings", () => {
   const digest = (mark: string) => mark.repeat(64)
   const quokka = (enabled: boolean, mark = "a"): AgentDescription => ({
-    ...(compiled.agents[0] as AgentDescription),
+    ...(compiled.items[0] as AgentDescription),
     name: "quokka",
     displayName: "Quokka",
     kind: "standard-acp",

@@ -803,13 +803,13 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     means: "memory, file descriptors, CPU, latency, frame time",
     absence: notShipped,
   },
-  "artifact.versions": {
+  "artifacts.listVersions": {
     phase: "artifacts-A",
     means:
       "artifact ids, versions, receipts, edit_artifact, replacement and artifacts.addVersion",
     absence: localWorld,
   },
-  "artifact.comments": {
+  "artifacts.listComments": {
     phase: "artifacts-B",
     means: "comment threads on artifacts, their store and its tombstones",
     absence: localWorld,
@@ -824,13 +824,13 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     means: "the desktop artifact view, drafts, merge and comments",
     absence: () => undefined,
   },
-  "artifact.library": {
+  "artifacts.list": {
     phase: "library-3a",
     means:
       "the Library listing of every chat's artifacts, artifacts.list and artifacts.markOpened",
     absence: localWorld,
   },
-  "enterprise.status": {
+  "enterprise.get": {
     phase: "enterprise-E2",
     means:
       "a gateway with native enrollment holds an enterprise of one and answers enterprise.get from its view (a gateway without it has no organization key yet and answers not_supported)",

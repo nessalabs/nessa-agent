@@ -74,7 +74,7 @@ impl FoldersArea {
 
     fn grants<E: FromFolders>(&self) -> Result<&dyn FolderGrants, Refused<E>> {
         let grants = self.grants.as_deref();
-        grants.ok_or(Refused::Because(E::UNAVAILABLE))
+        grants.ok_or(Refused::Shared(SharedRefusal::Unavailable))
     }
 
     async fn ask<'a, E>(
@@ -104,7 +104,7 @@ impl FoldersArea {
         };
         let credential = CredentialId::new(credential).map_err(|_| invalid())?;
         let binding = devices.resolve(&credential).await;
-        let binding = binding.map_err(|_| Refused::Because(E::UNAVAILABLE))?;
+        let binding = binding.map_err(|_| Refused::Shared(SharedRefusal::Unavailable))?;
         let binding = binding.ok_or(not_paired)?;
         let target = DirectoryTarget {
             owned: &binding.owner_id == caller.principal()
@@ -178,7 +178,7 @@ impl Handle<FolderGrantsList> for FoldersArea {
         let rows = rows.collect::<Result<_, _>>();
         let rows = rows.map_err(FolderGrantsListError::asked)?;
         let page = page(rows, after, MAX_LISTED_DIRECTORY_GRANTS, LISTED_ROOM_BYTES);
-        let (grants, next) = page.ok_or(Refused::Shared(SharedRefusal::TooLarge))?;
+        let (items, next) = page.ok_or(Refused::Shared(SharedRefusal::TooLarge))?;
         Ok(FolderGrantsListResult { items, next })
     }
 }

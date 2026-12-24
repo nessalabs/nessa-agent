@@ -335,7 +335,7 @@ export function useFreshShareCandidates(): Shown<Candidates> {
 /** The shares on one piece of work, read again on `reread`. */
 export function useWorkShares(
   gateway: SharesGateway | undefined,
-  kind: "channel" | "conversation" | "issue",
+  kind: "project" | "session" | "issue",
   id: string,
 ): readonly [Shown<SharesRead>, () => void] {
   const load = useCallback(

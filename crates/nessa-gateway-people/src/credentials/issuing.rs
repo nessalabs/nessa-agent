@@ -114,12 +114,12 @@ fn delivered<E: FromCredentials>(
         metadata, evidence, ..
     } = issued
     else {
-        return Err(Refused::Unknown(E::UNAVAILABLE));
+        return Err(Refused::maybe_done(E::UNAVAILABLE));
     };
     let secret = String::from_utf8(evidence.expose_bytes().to_vec());
     Ok(IssuedCredentialResult {
         credential: credential_metadata(metadata),
-        secret: secret.map_err(|_| Refused::Unknown(E::UNAVAILABLE))?,
+        secret: secret.map_err(|_| Refused::maybe_done(E::UNAVAILABLE))?,
     })
 }
 

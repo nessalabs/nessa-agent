@@ -45,8 +45,8 @@ Sources:
   (`sessions.getTranscript`) gives the first chat's turns, as for any fork.
 - A side chat made before this rule is an ordinary fork and still shows what it
   copied.
-- It asks for `chats.change.everywhere`, since forking changes what chats there are, and for
-  `workspace.change`, which opening a chat needs. Both are the person's to turn off, and the
+- It asks for `sessions.change.everywhere`, since forking changes what chats there are, and for
+  `window.change`, which opening a chat needs. Both are the person's to turn off, and the
   page says which one is missing.
 
 ## Requirements

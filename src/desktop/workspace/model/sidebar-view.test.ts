@@ -14,8 +14,8 @@ const chats = [
   null,
   { kind: "issue", id: "a" },
   { kind: "issue", id: "b" },
-  { kind: "channel", id: "a" },
-  { kind: "channel", id: "a", gatewayId: "guest:k.1" },
+  { kind: "project", id: "a" },
+  { kind: "project", id: "a", gatewayId: "guest:k.1" },
 ] as const
 const apps = ["student-workspace", "notes"] as const
 const published = { where: "published" } as const

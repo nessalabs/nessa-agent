@@ -398,15 +398,15 @@ function previewTeamsGateway(managed: boolean): TeamsGateway {
     list: async () => ({
       revision,
       teams: [
-        { id: "org", parentId: null, name: "Acme Corp", memberCount: orgPeople.length },
+        { groupId: "org", parentId: null, name: "Acme Corp", memberCount: orgPeople.length },
         {
-          id: "eng",
+          groupId: "eng",
           parentId: "org",
           name: "Engineering",
           memberCount: engMemberIds.size,
         },
         {
-          id: "design",
+          groupId: "design",
           parentId: "org",
           name: "Design",
           memberCount: designMemberIds.size,
@@ -571,7 +571,7 @@ const cloudBoxesFixture: GatewayRegistryPort = {
   deleteCloudBox: pending,
   cloudBoxes: {
     list: async () => ({
-      boxes: [
+      items: [
         boxOf("Studio", "running", { extraMachines: ["vm-second"] }),
         boxOf("Notes", "asking"),
         boxOf("Archive", "refused", { refusedFor: "lost_its_label", lostItsLabel: true }),

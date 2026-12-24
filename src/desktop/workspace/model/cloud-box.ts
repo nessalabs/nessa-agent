@@ -36,7 +36,7 @@ export interface CloudMachine {
 }
 
 export interface CloudBoxListing {
-  readonly boxes: readonly CloudBox[]
+  readonly items: readonly CloudBox[]
   readonly otherMachines: readonly CloudMachine[]
   readonly unread: readonly CloudKind[]
 }

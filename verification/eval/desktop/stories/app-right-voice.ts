@@ -46,18 +46,18 @@ export default story(
       await owner.sessions.create({ sessionId: id, agent: AGENT })
 
       const { app: seer } = await installedApp(world, owner, "seer", [
-        "voice.callTool.everywhere",
+        "voice.read.everywhere",
       ])
       const { app: chatless } = await installedApp(world, owner, "chatless", [
         "voice.change.everywhere",
       ])
       const { app: talker } = await installedApp(world, owner, "talker", [
         "voice.change.everywhere",
-        "chats.change",
+        "sessions.change",
       ])
       const { app: caller } = await installedApp(world, owner, "caller", [
         "voice.change.everywhere",
-        "chats.change.everywhere",
+        "sessions.change.everywhere",
       ])
       try {
         assert.equal((await seer.voice.getStatus()).keySaved, true)

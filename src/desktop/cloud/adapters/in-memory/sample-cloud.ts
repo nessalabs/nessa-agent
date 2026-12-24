@@ -315,7 +315,7 @@ const owner: PagePerson = {
   role: "owner",
   state: "joined",
   here: true,
-  change: 1,
+  revision: 1,
 }
 
 const person = (
@@ -328,7 +328,7 @@ const person = (
   role,
   state: "joined",
   here: true,
-  change: 1,
+  revision: 1,
   ...more,
 })
 
@@ -463,7 +463,7 @@ function tripPage(scene: Scene, now: number): HeldPage {
     artifact: here(tripArtifacts.trip),
     version: 4,
     by: you,
-    at: now - 5 * minute,
+    atMs: now - 5 * minute,
     url: `https://draft-trip-planner${ending}`,
     over: scene.draftIsOld ? "trip-planner-2" : "trip-planner-3",
   }
@@ -522,9 +522,9 @@ function tripPage(scene: Scene, now: number): HeldPage {
     contents: scene.unused
       ? []
       : [
-          { copyId: "copy-3", at: now - hour },
-          { copyId: "copy-2", at: now - day, by: "Maya" },
-          { copyId: "copy-1", at: now - 3 * day },
+          { copyId: "copy-3", atMs: now - hour },
+          { copyId: "copy-2", atMs: now - day, by: "Maya" },
+          { copyId: "copy-1", atMs: now - 3 * day },
         ],
     visits: visits(
       now,

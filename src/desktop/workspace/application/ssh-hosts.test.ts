@@ -5,7 +5,7 @@ import type { SshGatewayInput } from "./gateway-registry"
 import { createSshHosts, type SshHostsPorts } from "./ssh-hosts"
 
 const lab: SshRegistration = {
-  id: "reg-1",
+  remoteGatewayId: "reg-1",
   sshAlias: "lab",
   gatewayId: "gw-lab",
   buildVersion: "0.2.1",

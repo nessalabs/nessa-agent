@@ -1,3 +1,4 @@
+use nessa_product_values::SharedRefusal;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -103,7 +104,7 @@ impl Desk {
             .area
             .github
             .as_ref()
-            .ok_or(Refused::Because(E::NOT_CONFIGURED))?;
+            .ok_or(Refused::Shared(SharedRefusal::NotSupported))?;
         let unlock = match &self.area.vault {
             None => Unlock(None),
             Some(vault) => Unlock(Some(

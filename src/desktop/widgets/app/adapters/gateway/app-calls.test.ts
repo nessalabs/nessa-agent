@@ -373,7 +373,7 @@ describe("the servers' app plugins", () => {
       sessionId: conversationId,
       server: "mcptest",
       app: {
-        executionId: "execution-1",
+        turnId: "execution-1",
         toolId: "call-1",
         instanceId: crypto.randomUUID(),
       },

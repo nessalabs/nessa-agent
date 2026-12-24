@@ -75,7 +75,7 @@ function fakeWorkspaceSource(
     send: vi.fn(async (msg) => {
       sent.push({
         sessionId: msg.sessionId,
-        channelId: msg.start?.projectId,
+        channelId: msg.start?.channelId,
         text: msg.text,
       })
     }),

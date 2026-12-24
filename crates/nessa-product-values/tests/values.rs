@@ -27,19 +27,19 @@ fn spec_contract_004_todays_spelling() {
     assert_eq!(spelled(SharedRefusal::NotSignedIn), "not_signed_in");
     assert_eq!(spelled(SharedRefusal::TooLarge), "too_large");
     assert_eq!(spelled(SharedRefusal::Busy), "busy");
-    assert_eq!(spelled(SharedRefusal::Unavailable), "busy");
+    assert_eq!(spelled(SharedRefusal::Unavailable), "unavailable");
     assert_eq!(spelled(SharedRefusal::NotSupported), "not_supported");
     assert_eq!(
-        spelled(SharedRefusal::RevisionMoved { revision: 7 }),
+        spelled(SharedRefusal::RevisionMoved { revision: Some(7) }),
         "revision_moved"
     );
     assert_eq!(spelled(SharedRefusal::RequestReused), "request_reused");
-    assert_eq!(SharedRefusal::CODES.len(), 8);
+    assert_eq!(SharedRefusal::CODES.len(), 9);
 }
 
 #[test]
 fn spec_contract_017_a_moved_revision_says_the_new_one() {
-    let moved = SharedRefusal::RevisionMoved { revision: 7 };
+    let moved = SharedRefusal::RevisionMoved { revision: Some(7) };
     assert_eq!(moved.details(), Some(json!({ "revision": 7 })));
     assert_eq!(SharedRefusal::Busy.details(), None);
 }

@@ -15,8 +15,8 @@ export default story(
   async ({ world, people }) => {
     const owner = await people.owner.app()
     const chat = () => ({ sessionId: randomUUID(), agent: AGENT })
-    const { app: reader } = await installedApp(world, owner, "reader", ["chats.read"])
-    const { app: writer } = await installedApp(world, owner, "writer", ["chats.change"])
+    const { app: reader } = await installedApp(world, owner, "reader", ["sessions.read"])
+    const { app: writer } = await installedApp(world, owner, "writer", ["sessions.change"])
     try {
       await reader.sessions.list()
       assert.equal(await refusal(newChat(reader, chat())), "not_allowed")

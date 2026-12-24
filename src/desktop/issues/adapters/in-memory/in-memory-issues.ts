@@ -202,7 +202,7 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
     parent.issue = { ...parent.issue, changeSeq: seq }
   }
 
-  function stamp(stored: Stored, entry?: Omit<IssueEntry, "entryId" | "at">) {
+  function stamp(stored: Stored, entry?: Omit<IssueEntry, "entryId" | "atMs">) {
     seq += 1
     stored.issue = { ...stored.issue, changeSeq: seq, updatedAtMs: now() }
     if (entry)
@@ -358,7 +358,7 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
         author: stored.issue.createdBy,
         kind: "event",
         event: { change: "opened" },
-      } as Omit<IssueEntry, "entryId" | "at">)
+      } as Omit<IssueEntry, "entryId" | "atMs">)
       return full(stored)
     },
 
@@ -373,19 +373,19 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
         stored,
         question !== undefined
           ? ({
-              author: { kind: "thread", id: threadId },
+              author: { kind: "session", id: threadId },
               kind: "comment",
               body: question.body,
               intent: "question",
               decision: { sessionId: threadId, decisionId: question.decisionId },
-            } as Omit<IssueEntry, "entryId" | "at">)
+            } as Omit<IssueEntry, "entryId" | "atMs">)
           : comment === undefined
             ? undefined
             : ({
-                author: { kind: "thread", id: threadId },
+                author: { kind: "session", id: threadId },
                 kind: "comment",
                 body: comment,
-              } as Omit<IssueEntry, "entryId" | "at">),
+              } as Omit<IssueEntry, "entryId" | "atMs">),
       )
       return full(stored)
     },
@@ -497,8 +497,8 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
         const issues = all.slice(0, 256).map(card)
         const last = issues.at(-1)
         return all.length <= 256 || !last
-          ? { issues, complete: true }
-          : { issues, complete: false, cursor: { number: last.number } }
+          ? { items: issues, complete: true }
+          : { items: issues, complete: false, next: { number: last.number } }
       })
     },
 
@@ -515,7 +515,7 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
       })
     },
 
-    readText({ issue, entryId }) {
+    readText({ issueId: issue, entryId }) {
       return answer(() => {
         const stored = find(issue)
         const entry =
@@ -538,12 +538,12 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
             params.description === undefined
               ? ""
               : text(params.description, issueBounds.textBytes),
-          ...(params.parent ? { parentId: params.parent } : {}),
-          ...(params.leadThreadId || params.startLead
+          ...(params.parentIssueId ? { parentId: params.parentIssueId } : {}),
+          ...(params.leadSessionId || params.startLead
             ? {
                 status: "working",
                 lead: {
-                  sessionId: params.leadThreadId ?? startedThread(params.startLead),
+                  sessionId: params.leadSessionId ?? startedThread(params.startLead),
                   startedAtMs: now(),
                 },
               }
@@ -552,7 +552,7 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
       })
     },
 
-    setStatus({ issue, version, action }) {
+    setStatus({ issueId: issue, ifRevision: version, action }) {
       calls.push(`setStatus:${action}`)
       return answer(() =>
         write(issue, version, (stored) => {
@@ -583,12 +583,12 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
             author: { kind: "person", id: "owner" },
             kind: "event",
             event: { change: "statusChanged", from, to },
-          } as Omit<IssueEntry, "entryId" | "at">)
+          } as Omit<IssueEntry, "entryId" | "atMs">)
         }),
       )
     },
 
-    handOff({ issue, version, threadId: named, startLead }) {
+    handOff({ issueId: issue, ifRevision: version, sessionId: named, startLead }) {
       const threadId = startLead ? startedThread(startLead) : (named ?? null)
       calls.push(`handOff:${startLead ? "new" : (threadId ?? "back")}`)
       return answer(() =>
@@ -611,12 +611,12 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
               change: threadId ? "handedTo" : "leadRemoved",
               sessionId: threadId ?? undefined,
             },
-          } as Omit<IssueEntry, "entryId" | "at">)
+          } as Omit<IssueEntry, "entryId" | "atMs">)
         }),
       )
     },
 
-    comment({ issue, body }) {
+    comment({ issueId: issue, body }) {
       calls.push("comment")
       return answer(() => {
         const stored = find(issue)
@@ -625,14 +625,14 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
           author: { kind: "person", id: "owner" },
           kind: "comment",
           body: text(body, issueBounds.textBytes),
-        } as Omit<IssueEntry, "entryId" | "at">)
+        } as Omit<IssueEntry, "entryId" | "atMs">)
         const entry = stored.entries.at(-1)
         if (!entry) throw new Error("the comment was not kept")
-        return { entryId: entry.entryId, issueId: stored.issue.issueId, at: entry.atMs }
+        return { entryId: entry.entryId, issueId: stored.issue.issueId, atMs: entry.atMs }
       })
     },
 
-    setSource({ project: projectId, source, sourceVersion }) {
+    setSource({ project: projectId, source, ifSourceRevision: sourceVersion }) {
       calls.push(`setSource:${source.kind}`)
       return answer(() => {
         const held = sourceOf(projectId)
@@ -661,7 +661,7 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
     repositories() {
       calls.push("repositories")
       return answer(() => ({
-        repositories: [...repositories],
+        items: [...repositories],
         complete: true,
         installUrl: "https://github.com/apps/nessa/installations/new",
       }))

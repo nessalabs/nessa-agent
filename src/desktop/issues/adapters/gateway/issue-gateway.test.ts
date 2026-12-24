@@ -78,7 +78,7 @@ describe("the issue port on a gateway client", () => {
     expect(asked).toEqual([
       {
         method: "issues.listChildren",
-        params: { issue: issue.issueId, cursor: { number: 3 } },
+        params: { parentIssueId: issue.issueId, after: { number: 3 } },
       },
       {
         method: "issues.create",
@@ -123,8 +123,8 @@ describe("the issue port on a gateway client", () => {
       "local",
     )
     expect(await port.slot!(issue.issueId)).toEqual({
-      issueVersion: 3,
-      sourceVersion: 2,
+      issueRevision: 3,
+      sourceRevision: 2,
       opened: { pageId, page },
     })
     held = bytes.map((byte) => byte ^ 1)
@@ -148,10 +148,10 @@ describe("the issue port on a gateway client", () => {
     )
     const why = (asked: Promise<unknown>) => asked.catch((error: unknown) => error)
     const moved = await why(
-      port.setStatus({ issue: issue.issueId, version: 1, action: "close" }),
+      port.setStatus({ issueId: issue.issueId, ifRevision: 1, action: "close" }),
     )
     expect(issueRefusal(moved)).toBe("revision_moved")
-    const said = await why(port.comment({ issue: issue.issueId, body: "Done" }))
+    const said = await why(port.comment({ issueId: issue.issueId, body: "Done" }))
     expect(issueRefusal(said)).toBe("issue_closed")
     const read = await why(port.readGithub(issue.issueId, "cached"))
     expect(refusalCode(read)).toBe("issue_source_not_connected")

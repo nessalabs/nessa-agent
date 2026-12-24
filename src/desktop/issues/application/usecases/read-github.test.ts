@@ -93,7 +93,7 @@ describe("reading an issue's GitHub work", () => {
     expect(h.asks).toHaveLength(2)
     h.asks[1]?.resolve(answer(6))
     await h.settle()
-    expect(h.sheet().read?.readAt).toBe(6)
+    expect(h.sheet().read?.readAtMs).toBe(6)
     expect(h.asks).toHaveLength(2)
   })
 
@@ -128,6 +128,6 @@ describe("reading an issue's GitHub work", () => {
     h.asks[1]?.resolve(answer(9))
     h.asks[0]?.resolve(answer(3))
     await h.settle()
-    expect(h.sheet().read?.readAt).toBe(9)
+    expect(h.sheet().read?.readAtMs).toBe(9)
   })
 })

@@ -12,7 +12,7 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const owner = await people.owner.app()
-    const { app: none } = await installedApp(world, owner, "none", ["chats.change"])
+    const { app: none } = await installedApp(world, owner, "none", ["sessions.change"])
     const { app: reader } = await installedApp(world, owner, "reader", [
       "terminals.read.everywhere",
     ])

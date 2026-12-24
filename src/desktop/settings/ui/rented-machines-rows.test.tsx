@@ -100,7 +100,7 @@ const running = (...names: string[]): ComputeGroups => ({
     group,
     machines: 2,
     ready: true,
-    endsAt: NOW / 1000 + 3600,
+    endsAtSeconds: NOW / 1000 + 3600,
   })),
   complete: true,
 })
@@ -285,7 +285,7 @@ it("[COMPUTE-023|test|machines-at-boat-are-listed-and-stopped] shows Boat's mach
   const boat = { cloud: "boat", connected: true, endsMachinesItself: true } as const
   const base = accounts(false, false)
   const gateway = fake({
-    accounts: async () => ok({ ...base, accounts: [boat, ...base.items] }),
+    accounts: async () => ok({ ...base, items: [boat, ...base.items] }),
     groups: vi.fn(async () => ok(running("xp-1"))),
   })
   await render(gateway)

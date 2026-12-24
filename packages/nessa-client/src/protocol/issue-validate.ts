@@ -58,7 +58,7 @@ function common(item: Record<string, unknown>, what: string): void {
   )
   if (item.lead !== undefined)
     text(record(item.lead, `${what} lead`).sessionId, `${what} lead`)
-  whole(item.version, `${what} version`)
+  whole(item.revision, `${what} revision`)
   whole(item.changeSeq, `${what} changeSeq`)
 }
 
@@ -100,12 +100,12 @@ export function issueList(value: unknown, request: IssuesListParams): IssuesList
   if (typeof item.more !== "boolean") invalid("list more")
   return {
     ...(board ? { providerBoard: board } : {}),
-    items: list(item.issues, "list issues").map(issueCard),
+    items: list(item.items, "list issues").map(issueCard),
     head: issueCursor(item.head, "list head"),
     more: item.more,
-    ...(item.before === undefined
+    ...(item.next === undefined
       ? {}
-      : { next: issueCursor(item.before, "list before") }),
+      : { next: issueCursor(item.next, "list next") }),
     ...(item.restarted === true ? { restarted: true as const } : {}),
   }
 }
@@ -131,12 +131,12 @@ export function checkIssueSource(value: unknown): void {
     whole(source.repositoryId, "source repository id")
   const sync = record(item.sync, "source sync")
   if (typeof sync.state !== "string" || !syncStates.has(sync.state)) invalid("sync state")
-  whole(sync.sourceVersion, "sync source version")
+  whole(sync.sourceRevision, "sync source revision")
   if (
     source.kind === "provider" &&
     (source.state !== "armed" ||
       sync.state !== "off" ||
-      sync.sourceVersion === 0 ||
+      sync.sourceRevision === 0 ||
       !fitsProductShape(source, "IssueSourceView") ||
       source.repository !== undefined ||
       source.repositoryId !== undefined)

@@ -135,6 +135,13 @@ pub(crate) struct AppCall {
     pub(crate) usage: Option<AppCallUsage>,
 }
 
+impl AppCall {
+    /// The method `app_use.limits` counts an app's conversations for.
+    pub(crate) const CREATES: &str = "sessions.create";
+    /// The method that may start a run in a conversation the app has.
+    pub(crate) const SENDS: &str = "sessions.send";
+}
+
 /// An app's conversations as one call finds them: facts for policy's
 /// limits, not a verdict.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -9,6 +9,7 @@ use nessa_conversation::domain::ChannelId;
 use nessa_conversation::library_wire::place_told;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::Method;
+use nessa_product_values::SharedRefusal;
 
 use super::{malformed, FoldersArea, Unread};
 
@@ -51,7 +52,7 @@ impl Handle<FoldersList> for FoldersArea {
         let page = library
             .folders(reader, project, after, FOLDER_PAGE)
             .await
-            .map_err(|Unread| Refused::Because(FoldersListError::Unavailable))?;
+            .map_err(|Unread| Refused::Shared(SharedRefusal::Unavailable))?;
         Ok(FoldersListResult {
             items: page.folders.into_iter().map(shown).collect(),
             next: page.next.map(|next| next.to_string()),

@@ -93,7 +93,7 @@ function withPlan(transcripts: ReadonlyMap<string, Transcript>): Map<string, Tra
     ),
     plan: {
       version: `${PLANNED}/1`,
-      executionId: PLANNED,
+      turnId: PLANNED,
       running: true,
       steps: [
         { text: "Read the failing test", status: "done" },

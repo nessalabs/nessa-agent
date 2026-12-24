@@ -180,7 +180,7 @@ describe("TeamPage", () => {
   }
 
   it("leaves every rule to the gateway: any team can be sent anywhere, and deleted", async () => {
-    const every = [...tree.byId.values()].map((each) => each.id)
+    const every = [...tree.byId.values()].map((each) => each.groupId)
     const names = every.map((id) => tree.byId.get(id)?.name)
     for (const id of every) {
       for (const into of every) {

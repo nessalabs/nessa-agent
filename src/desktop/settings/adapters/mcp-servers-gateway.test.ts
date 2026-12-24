@@ -225,7 +225,7 @@ describe("mcpServersGateway", () => {
       }),
     ).resolves.toEqual({ ok: true, value: { live: false } })
     expect(asked[0]?.params).toEqual({
-      revision: "r1",
+      ifRevision: "r1",
       previousName: "a",
       server: {
         kind: "stdio",
@@ -253,7 +253,7 @@ describe("mcpServersGateway", () => {
       ok: true,
       value: { live: false },
     })
-    expect(asked[0]?.params).toEqual({ revision: "r1", name: "a" })
+    expect(asked[0]?.params).toEqual({ ifRevision: "r1", name: "a" })
   })
 
   it("reads an inspection's CSP lists that are not empty, and the permissions asked for", async () => {

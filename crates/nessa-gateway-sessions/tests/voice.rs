@@ -367,7 +367,7 @@ async fn spec_sessarea_017_shut() {
         ),
         (
             Shut::Because("not_supported"),
-            because(VoiceStartCallError::NotSupported),
+            shared(SharedRefusal::NotSupported),
         ),
         (
             Shut::Because("a_code_nobody_listed"),
@@ -781,19 +781,19 @@ async fn spec_sessarea_021_storage_gone() {
     *setup.secret.refuses.lock().unwrap() = Some(SecretUnavailable::Unavailable);
     assert_eq!(
         status(&setup).await,
-        Err(Refused::Because(VoiceGetStatusError::Unavailable))
+        Err(Refused::Shared(SharedRefusal::Unavailable))
     );
     assert_eq!(
         save(&setup, "sk-2").await,
-        Err(Refused::Unknown(VoiceSetKeyError::Unavailable))
+        Err(Refused::UnknownShared(SharedRefusal::Unavailable))
     );
     assert_eq!(
         forget(&setup).await,
-        Err(Refused::Unknown(VoiceDeleteKeyError::Unavailable))
+        Err(Refused::UnknownShared(SharedRefusal::Unavailable))
     );
     assert_eq!(
         about(&setup, CHAT).await,
-        Err(Refused::Because(VoiceStartCallError::Unavailable))
+        Err(Refused::Shared(SharedRefusal::Unavailable))
     );
 }
 
@@ -837,31 +837,31 @@ async fn spec_sessarea_012_no_voice() {
     setup.area.calls = None;
     assert_eq!(
         status(&setup).await,
-        Err(Refused::Because(VoiceGetStatusError::NotSupported))
+        Err(Refused::Shared(SharedRefusal::NotSupported))
     );
     assert_eq!(
         save(&setup, "sk-2").await,
-        Err(Refused::Because(VoiceSetKeyError::NotSupported))
+        Err(Refused::Shared(SharedRefusal::NotSupported))
     );
     assert_eq!(
         forget(&setup).await,
-        Err(Refused::Because(VoiceDeleteKeyError::NotSupported))
+        Err(Refused::Shared(SharedRefusal::NotSupported))
     );
     assert_eq!(
         about(&setup, CHAT).await,
-        Err(Refused::Because(VoiceStartCallError::NotSupported))
+        Err(Refused::Shared(SharedRefusal::NotSupported))
     );
     assert_eq!(
         read_file(&setup, NO_GRANT, &ask_id('a')).await,
-        Err(Refused::Because(VoiceCallToolError::NotSupported))
+        Err(Refused::Shared(SharedRefusal::NotSupported))
     );
     assert_eq!(
         renew(&setup, "person", NO_GRANT).await,
-        Err(Refused::Because(VoiceRenewCallError::NotSupported))
+        Err(Refused::Shared(SharedRefusal::NotSupported))
     );
     assert_eq!(
         end(&setup, "person", NO_GRANT).await,
-        Err(Refused::Because(VoiceEndCallError::NotSupported))
+        Err(Refused::Shared(SharedRefusal::NotSupported))
     );
 }
 
@@ -873,7 +873,7 @@ async fn spec_sessarea_012_voice_without_chats() {
     setup.area.pause = Arc::new(NoConversations);
     assert_eq!(
         over_decisions(&setup).await,
-        Err(Refused::Because(VoiceStartCallError::NotSupported))
+        Err(Refused::Shared(SharedRefusal::NotSupported))
     );
     assert_eq!(
         read_file(&setup, &grant_id, &ask_id('a')).await,

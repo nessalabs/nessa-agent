@@ -890,7 +890,7 @@ export interface PublishedOutputs {
 
 export type WorkspaceHeldFiles = (
   holder: string,
-  file: { readonly digest: string; readonly mimeType: string; readonly size: number },
+  file: { readonly digest: string; readonly mediaType: string; readonly size: number },
   signal: AbortSignal,
 ) => Promise<Blob>
 

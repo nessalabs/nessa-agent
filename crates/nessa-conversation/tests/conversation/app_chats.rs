@@ -266,8 +266,8 @@ impl Chats {
 #[tokio::test]
 async fn spec_appchats_002_an_app_that_reads_others_lists_and_reads_its_persons_chats() {
     for allowed in [
-        PluginRight::ChatsReadEverywhere,
-        PluginRight::ChatsChangeEverywhere,
+        PluginRight::SessionsReadEverywhere,
+        PluginRight::SessionsChangeEverywhere,
     ] {
         let chats = Chats::with(allowed);
         let id = chats.persons_said(ConversationApprovalMode::Auto).await;
@@ -278,7 +278,7 @@ async fn spec_appchats_002_an_app_that_reads_others_lists_and_reads_its_persons_
 
 #[tokio::test]
 async fn spec_appchats_002_an_app_without_either_permission_reaches_only_its_own() {
-    let chats = Chats::with(PluginRight::ChatsRead);
+    let chats = Chats::with(PluginRight::SessionsRead);
     let persons = chats.persons(ConversationApprovalMode::Auto).await;
     let own = chats
         .started(APP, None, ConversationApprovalMode::Auto)
@@ -295,7 +295,7 @@ async fn spec_appchats_002_an_app_without_either_permission_reaches_only_its_own
 
 #[tokio::test]
 async fn spec_appright_003_an_app_forks_its_own_chats_with_the_right_to_change_them() {
-    let chats = Chats::with(PluginRight::ChatsChange);
+    let chats = Chats::with(PluginRight::SessionsChange);
     let own = chats
         .started(APP, None, ConversationApprovalMode::Auto)
         .await
@@ -310,7 +310,10 @@ async fn spec_appright_003_an_app_forks_its_own_chats_with_the_right_to_change_t
 #[tokio::test]
 async fn spec_plugin_016_an_app_lists_the_chats_in_its_own_project_and_no_other() {
     let auto = ConversationApprovalMode::Auto;
-    for allowed in [PluginRight::ChatsRead, PluginRight::ChatsChangeEverywhere] {
+    for allowed in [
+        PluginRight::SessionsRead,
+        PluginRight::SessionsChangeEverywhere,
+    ] {
         let chats = Chats::with(allowed);
         let project = chats.project_of(APP).await;
         let other = chats.project_of("app:person:other").await;
@@ -327,7 +330,7 @@ async fn spec_plugin_016_an_app_lists_the_chats_in_its_own_project_and_no_other(
         for channel in [Some(&other), None] {
             let id = chats.started("person", channel, auto).await.unwrap();
             chats.says("person", &id, &id.to_string()).await.unwrap();
-            if allowed == PluginRight::ChatsChangeEverywhere {
+            if allowed == PluginRight::SessionsChangeEverywhere {
                 own.push(id.to_string());
             }
         }
@@ -340,7 +343,7 @@ async fn spec_plugin_016_an_app_lists_the_chats_in_its_own_project_and_no_other(
 
 #[tokio::test]
 async fn spec_appchats_002_another_persons_chat_is_not_there_for_an_app() {
-    let chats = Chats::with(PluginRight::ChatsChangeEverywhere);
+    let chats = Chats::with(PluginRight::SessionsChangeEverywhere);
     let others = chats
         .started("someone", None, ConversationApprovalMode::Auto)
         .await
@@ -357,8 +360,8 @@ async fn spec_appchats_002_another_persons_chat_is_not_there_for_an_app() {
 #[tokio::test]
 async fn spec_appchats_002_a_deleted_chat_is_refused_to_an_app() {
     for allowed in [
-        PluginRight::ChatsReadEverywhere,
-        PluginRight::ChatsChangeEverywhere,
+        PluginRight::SessionsReadEverywhere,
+        PluginRight::SessionsChangeEverywhere,
     ] {
         let chats = Chats::with(allowed);
         let id = chats.persons_said(ConversationApprovalMode::Auto).await;
@@ -380,7 +383,7 @@ async fn spec_appchats_003_an_app_with_all_chats_sends_to_and_stops_a_persons_ch
         ConversationApprovalMode::Ask,
         ConversationApprovalMode::Full,
     ] {
-        let chats = Chats::with(PluginRight::ChatsChangeEverywhere);
+        let chats = Chats::with(PluginRight::SessionsChangeEverywhere);
         let id = chats.persons(mode).await;
         chats.sends(&id, "say").await.unwrap();
         assert!(chats.stops(&id, "say").await, "{mode:?}");
@@ -390,7 +393,7 @@ async fn spec_appchats_003_an_app_with_all_chats_sends_to_and_stops_a_persons_ch
 
 #[tokio::test]
 async fn spec_appchats_003_an_app_with_all_chats_starts_the_persons_own_chats() {
-    let chats = Chats::with(PluginRight::ChatsChangeEverywhere);
+    let chats = Chats::with(PluginRight::SessionsChangeEverywhere);
     let project = chats.fixture.channel("project", None).await;
     for channel in [Some(&project), None] {
         for mode in [
@@ -414,7 +417,7 @@ async fn spec_appchats_003_an_app_with_all_chats_starts_the_persons_own_chats() 
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_appchats_003_a_fork_an_app_makes_keeps_the_sources_access_and_owner() {
-    let chats = Chats::with(PluginRight::ChatsChangeEverywhere);
+    let chats = Chats::with(PluginRight::SessionsChangeEverywhere);
     let source = chats.persons(ConversationApprovalMode::Full).await;
     chats.sends(&source, "say").await.unwrap();
     assert!(chats.stops(&source, "say").await);
@@ -434,7 +437,7 @@ async fn spec_appchats_003_a_fork_an_app_makes_keeps_the_sources_access_and_owne
 
 #[tokio::test]
 async fn spec_appchats_003_an_app_that_only_reads_others_changes_no_chat() {
-    let chats = Chats::with(PluginRight::ChatsReadEverywhere);
+    let chats = Chats::with(PluginRight::SessionsReadEverywhere);
     let project = chats.fixture.channel("project", None).await;
     let id = chats.persons_said(ConversationApprovalMode::Auto).await;
     assert!(matches!(
@@ -454,7 +457,7 @@ async fn spec_appchats_003_an_app_that_only_reads_others_changes_no_chat() {
 
 #[tokio::test]
 async fn spec_appchats_003_an_app_with_all_chats_cannot_delete_a_persons_chat() {
-    let chats = Chats::with(PluginRight::ChatsChangeEverywhere);
+    let chats = Chats::with(PluginRight::SessionsChangeEverywhere);
     let id = chats.persons(ConversationApprovalMode::Ask).await;
     let service = &chats.fixture.service;
     assert!(service
@@ -466,7 +469,7 @@ async fn spec_appchats_003_an_app_with_all_chats_cannot_delete_a_persons_chat() 
 
 #[tokio::test]
 async fn spec_appchats_004_access_ends_as_soon_as_the_credential_does() {
-    let chats = Chats::with(PluginRight::ChatsChangeEverywhere);
+    let chats = Chats::with(PluginRight::SessionsChangeEverywhere);
     let id = chats.persons(ConversationApprovalMode::Auto).await;
     let started = chats
         .started(APP, None, ConversationApprovalMode::Auto)
@@ -474,7 +477,7 @@ async fn spec_appchats_004_access_ends_as_soon_as_the_credential_does() {
         .unwrap();
     assert!(chats.reads(&id).await);
     for credential in [
-        Credential::Live(AppRights::new(PluginRight::ChatsRead, &[])),
+        Credential::Live(AppRights::new(PluginRight::SessionsRead, &[])),
         Credential::Gone,
     ] {
         chats.now(credential);
@@ -488,7 +491,7 @@ async fn spec_appchats_004_access_ends_as_soon_as_the_credential_does() {
 
 #[tokio::test]
 async fn spec_appchats_004_an_unreadable_credential_refuses_rather_than_admits() {
-    let chats = Chats::with(PluginRight::ChatsChangeEverywhere);
+    let chats = Chats::with(PluginRight::SessionsChangeEverywhere);
     let id = chats.persons(ConversationApprovalMode::Auto).await;
     chats.now(Credential::Unreadable);
     assert!(!chats.reads(&id).await);
@@ -501,7 +504,7 @@ async fn spec_appchats_004_an_unreadable_credential_refuses_rather_than_admits()
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_appchats_005_an_apps_message_is_kept_as_the_apps_and_never_the_persons() {
-    let chats = Chats::with(PluginRight::ChatsChangeEverywhere);
+    let chats = Chats::with(PluginRight::SessionsChangeEverywhere);
     let id = chats.persons(ConversationApprovalMode::Auto).await;
     chats.sends(&id, "say").await.unwrap();
     let view = chats
@@ -530,7 +533,7 @@ async fn spec_appchats_005_an_apps_message_is_kept_as_the_apps_and_never_the_per
 
 #[tokio::test]
 async fn spec_appchats_003_chats_an_app_starts_for_its_person_count_toward_its_limit() {
-    let chats = Chats::with(PluginRight::ChatsChangeEverywhere);
+    let chats = Chats::with(PluginRight::SessionsChangeEverywhere);
     chats
         .fixture
         .service
@@ -566,7 +569,7 @@ fn spec_appchats_003_an_apps_message_never_settles_a_question_asked_of_the_perso
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_appchats_005_a_stop_an_app_asks_for_names_the_app() {
-    let chats = Chats::with(PluginRight::ChatsChangeEverywhere);
+    let chats = Chats::with(PluginRight::SessionsChangeEverywhere);
     let id = chats.persons_said(ConversationApprovalMode::Auto).await;
     assert!(chats.stops(&id, "mine").await);
     let service = &chats.fixture.service;
@@ -595,7 +598,7 @@ fn spec_appchats_002_a_chat_kept_for_a_peer_is_not_there_for_an_app() {
         ConversationAccessPolicyEvaluator,
     };
     let credentials = Arc::new(Credentials(Mutex::new(Credential::Live(AppRights::new(
-        PluginRight::ChatsChangeEverywhere,
+        PluginRight::SessionsChangeEverywhere,
         &[],
     )))));
     let policy = policy(&credentials);
@@ -644,7 +647,7 @@ fn spec_appchats_002_a_chat_kept_for_a_peer_is_not_there_for_an_app() {
 
 #[tokio::test]
 async fn spec_appchats_004_a_full_access_chat_is_not_driven_once_all_chats_is_off() {
-    let chats = Chats::with(PluginRight::ChatsChangeEverywhere);
+    let chats = Chats::with(PluginRight::SessionsChangeEverywhere);
     let app = PrincipalId::new(APP).unwrap();
     let project = app_project(&chats.fixture, &app).await;
     let full = chats
@@ -656,7 +659,7 @@ async fn spec_appchats_004_a_full_access_chat_is_not_driven_once_all_chats_is_of
         .await
         .unwrap();
     chats.now(Credential::Live(AppRights::new(
-        PluginRight::ChatsChange,
+        PluginRight::SessionsChange,
         &[],
     )));
     assert!(matches!(
@@ -677,7 +680,7 @@ async fn spec_appchats_003_a_question_asked_in_an_apps_turn_is_the_persons_to_an
     use nessa_agent_domain::agent_execution::questions::{
         AgentQuestion, AnswerOption, AnswerShape, Question,
     };
-    let chats = Chats::with(PluginRight::ChatsChangeEverywhere);
+    let chats = Chats::with(PluginRight::SessionsChangeEverywhere);
     let id = chats.persons(ConversationApprovalMode::Auto).await;
     let factory = &chats.fixture.source.factory;
     *factory.ask_questions.lock().unwrap() = vec![AgentQuestion::new(
@@ -735,7 +738,7 @@ async fn spec_appchats_004_a_stop_ends_what_an_app_started_after_all_chats_is_of
         most: std::time::Duration::ZERO,
         attempts: 8,
     };
-    let chats = Chats::with(PluginRight::ChatsChangeEverywhere);
+    let chats = Chats::with(PluginRight::SessionsChangeEverywhere);
     let bind = |chats: &Chats| {
         let service = &chats.fixture.service;
         service.bind_unfinished_turns(chats.fixture.metadata.clone(), backoff);
@@ -756,7 +759,7 @@ async fn spec_appchats_004_a_stop_ends_what_an_app_started_after_all_chats_is_of
     .await
     .expect("the failed turn is owed a retry");
     chats.now(Credential::Live(AppRights::new(
-        PluginRight::ChatsReadEverywhere,
+        PluginRight::SessionsReadEverywhere,
         &[],
     )));
     let chats = chats.restarted().await;
@@ -792,7 +795,7 @@ async fn reached(mut done: impl FnMut() -> bool) {
 
 impl Chats {
     fn with_steering() -> Self {
-        let chats = Self::with(PluginRight::ChatsChangeEverywhere);
+        let chats = Self::with(PluginRight::SessionsChangeEverywhere);
         let factory = &chats.fixture.source.factory;
         for on in [&factory.inject_steers, &factory.native_steering] {
             on.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -1053,9 +1056,9 @@ fn spec_appchats_002_the_decision_helpers_chat_is_not_there_for_an_app() {
     let namespace = nessa_auth::domain::AppNamespace::DEFAULT;
     let grantee = nessa_auth::domain::OwnerRef::Person(PrincipalId::new("kai").unwrap());
     for (right, action) in [
-        (PluginRight::ChatsChangeEverywhere, AccessAction::Locate),
-        (PluginRight::ChatsChangeEverywhere, AccessAction::Act),
-        (PluginRight::ChatsChangeEverywhere, AccessAction::Read),
+        (PluginRight::SessionsChangeEverywhere, AccessAction::Locate),
+        (PluginRight::SessionsChangeEverywhere, AccessAction::Act),
+        (PluginRight::SessionsChangeEverywhere, AccessAction::Read),
         (
             PluginRight::SharingChangeEverywhere,
             AccessAction::ShareGrant,
@@ -1112,7 +1115,7 @@ fn spec_appchats_002_the_decision_helpers_chat_is_not_there_for_an_app() {
 
 #[tokio::test]
 async fn spec_appchats_003_work_in_a_persons_own_chat_is_not_counted_as_the_apps() {
-    let chats = Chats::with(PluginRight::ChatsChangeEverywhere);
+    let chats = Chats::with(PluginRight::SessionsChangeEverywhere);
     let service = &chats.fixture.service;
     service.bind_principal_admission(Arc::new(AppKeeps(10)));
     let persons = chats.persons(ConversationApprovalMode::Auto).await;
@@ -1158,7 +1161,7 @@ async fn spec_appchats_003_an_agent_in_an_apps_own_chat_keeps_its_tools() {
     for in_its_project in [false, true] {
         let chats = Chats::with_steering();
         chats.now(Credential::Live(AppRights::new(
-            PluginRight::ChatsChange,
+            PluginRight::SessionsChange,
             &[],
         )));
         let project = chats.project_of(APP).await;
@@ -1186,14 +1189,14 @@ async fn spec_appchats_003_an_agent_in_an_apps_own_chat_keeps_its_tools() {
         if in_its_project {
             for (left, admitted) in [
                 (
-                    PluginRight::ChatsChange,
+                    PluginRight::SessionsChange,
                     &["create_thread", "send_message", "stop_thread", "subscribe"][..],
                 ),
                 (
                     PluginRight::Everything,
                     &["create_thread", "send_message", "stop_thread", "subscribe"][..],
                 ),
-                (PluginRight::ChatsRead, &["subscribe"][..]),
+                (PluginRight::SessionsRead, &["subscribe"][..]),
                 (PluginRight::RecordsChange, &[][..]),
             ] {
                 chats.now(Credential::Live(AppRights::new(left, &[])));
@@ -1270,7 +1273,7 @@ async fn spec_appright_016_an_app_shares_its_own_work_or_its_persons_as_its_righ
     use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
     use nessa_auth::domain::OwnerRef;
 
-    let chats = Chats::with(PluginRight::ChatsChange);
+    let chats = Chats::with(PluginRight::SessionsChange);
     let auto = ConversationApprovalMode::Auto;
     let shares = Arc::new(Shares::default());
     let service = &chats.fixture.service;
@@ -1365,7 +1368,7 @@ async fn spec_appright_016_an_app_shares_its_own_work_or_its_persons_as_its_righ
 async fn spec_appright_017_an_app_opens_a_terminal_only_where_its_persons_work_is() {
     use crate::application::TerminalOrigin;
 
-    let chats = Chats::with(PluginRight::ChatsChange);
+    let chats = Chats::with(PluginRight::SessionsChange);
     let auto = ConversationApprovalMode::Auto;
     let service = &chats.fixture.service;
     let mine = chats.fixture.channel("project", None).await;
@@ -1436,7 +1439,7 @@ async fn spec_appright_014_an_app_sees_and_arranges_its_persons_window_only_with
     };
 
     const WINDOW: &str = "7d9f2a4e-1b3c-4d5e-8f60-718293a4b5c6";
-    let chats = Chats::with(PluginRight::WorkspaceChange);
+    let chats = Chats::with(PluginRight::WindowChange);
     let service = &chats.fixture.service;
     let changes = Arc::new(WindowChanges::default());
     service.bind_window_control_audit(changes.clone());
@@ -1472,8 +1475,8 @@ async fn spec_appright_014_an_app_sees_and_arranges_its_persons_window_only_with
         )
     };
     let everywhere = [
-        PluginRight::WorkspaceReadEverywhere,
-        PluginRight::WorkspaceChangeEverywhere,
+        PluginRight::WindowReadEverywhere,
+        PluginRight::WindowChangeEverywhere,
         PluginRight::Everything,
     ];
     for held in PluginRight::ALL {
@@ -1481,7 +1484,7 @@ async fn spec_appright_014_an_app_sees_and_arranges_its_persons_window_only_with
         let seen = service.open_windows(&app, &person).await;
         assert_eq!(seen.is_ok(), everywhere.contains(&held), "{held:?}");
         assert!(service.open_windows(&app, &other).await.is_err());
-        if held.includes(PluginRight::WorkspaceChangeEverywhere) {
+        if held.includes(PluginRight::WindowChangeEverywhere) {
             let (done, ()) = tokio::join!(fold(&person), async {
                 let command = commands.recv().await.unwrap();
                 slot.answer(WINDOW, command.id, WindowAnswer::Unchanged { revision: 1 });

@@ -135,7 +135,7 @@ function changedFile(
           status: "stored",
           image: {
             digest: change.image.digest,
-            mimeType: change.image.mimeType,
+            mediaType: change.image.mediaType,
             size: change.image.size,
           },
         },

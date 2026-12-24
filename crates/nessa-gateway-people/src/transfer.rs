@@ -74,7 +74,7 @@ impl Handle<OwnersSet> for TransferArea {
         caller: &Caller,
         params: OwnersSetParams,
     ) -> Result<OwnersSetResult, Refused<OwnersSetError>> {
-        let not_here = Refused::Because(OwnersSetError::NotSupported);
+        let not_here = Refused::Shared(SharedRefusal::NotSupported);
         let transfers = self.transfers.as_deref().ok_or(not_here)?;
         let work = well_formed(work(params.project_id, params.session_id))?;
         let to = well_formed(OwnerRef::parse(&params.to.kind, &params.to.id))?;
@@ -125,12 +125,12 @@ fn refused(error: ChannelError) -> Refused<OwnersSetError> {
     Refused::Because(match error {
         ChannelError::InvalidInput => return Refused::Shared(SharedRefusal::InvalidRequest),
         ChannelError::Forbidden => return Refused::Shared(SharedRefusal::NotAllowed),
-        ChannelError::NotConfigured => Code::NotSupported,
-        ChannelError::RequestConflict => Code::RequestReused,
+        ChannelError::NotConfigured => return Refused::Shared(SharedRefusal::NotSupported),
+        ChannelError::RequestConflict => return Refused::Shared(SharedRefusal::RequestReused),
         ChannelError::HoldsIssues => Code::ProjectHoldsIssues,
         ChannelError::OwnerRequired => Code::OwnerRequired,
         ChannelError::ProfileNotUsable => Code::ProfileNotUsable,
-        ChannelError::Storage => return Refused::Unknown(Code::Unavailable),
+        ChannelError::Storage => return Refused::UnknownShared(SharedRefusal::Unavailable),
         ChannelError::Unavailable
         | ChannelError::Folder(_)
         | ChannelError::ResourceNotFound

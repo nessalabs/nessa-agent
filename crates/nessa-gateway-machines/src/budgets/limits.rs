@@ -85,7 +85,9 @@ impl Handle<BudgetsDelete> for BudgetsArea {
         match removed.map_err(unsaved)? {
             LimitApplied::Applied { revision } => Ok(BudgetChangeResult { revision }),
             LimitApplied::Stale { revision } => {
-                Err(Refused::Shared(SharedRefusal::RevisionMoved { revision }))
+                Err(Refused::Shared(SharedRefusal::RevisionMoved {
+                    revision: Some(revision),
+                }))
             }
             LimitApplied::Reused => Err(Refused::Shared(SharedRefusal::RequestReused)),
             LimitApplied::Full => Err(Refused::UnknownShared(SharedRefusal::Unavailable)),
@@ -98,9 +100,9 @@ fn set(
 ) -> Result<BudgetChangeResult, Refused<BudgetsSetError>> {
     match outcome.map_err(unsaved)? {
         LimitApplied::Applied { revision } => Ok(BudgetChangeResult { revision }),
-        LimitApplied::Stale { revision } => {
-            Err(Refused::Shared(SharedRefusal::RevisionMoved { revision }))
-        }
+        LimitApplied::Stale { revision } => Err(Refused::Shared(SharedRefusal::RevisionMoved {
+            revision: Some(revision),
+        })),
         LimitApplied::Full => Err(Refused::Because(BudgetsSetError::BudgetLimitReached)),
         LimitApplied::Reused => Err(Refused::Shared(SharedRefusal::RequestReused)),
     }

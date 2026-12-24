@@ -4,7 +4,7 @@
   "packageVersion": "0.1.0",
   "entrypoint": "index.html",
   "icon": null,
-  "requestedCapabilities": ["chats.change.everywhere", "workspace.change"],
+  "requestedCapabilities": ["sessions.change.everywhere", "window.change"],
   "views": [
     { "id": "aside", "title": "Side chat", "places": ["pane"], "opens": "beside" }
   ],

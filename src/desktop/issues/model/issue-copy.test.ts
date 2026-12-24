@@ -23,7 +23,7 @@ import {
 interface Card {
   issueId: string
   changeSeq: number
-  version: number
+  revision: number
   status: string
 }
 
@@ -35,7 +35,7 @@ const card = (
 ) => ({
   issueId,
   changeSeq,
-  version,
+  revision: version,
   status,
 })
 

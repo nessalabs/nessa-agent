@@ -32,9 +32,9 @@ export interface GithubLinkedIssue {
 
 export interface GithubRead {
   readonly issueId: string
-  readonly readAt: number
+  readonly readAtMs: number
   readonly fresh: boolean
-  readonly retryAt?: number
+  readonly retryAtMs?: number
   readonly pullRequests: readonly GithubPull[]
   readonly issues: readonly GithubLinkedIssue[]
   readonly truncated: boolean
@@ -98,7 +98,7 @@ const sameTarget = (a: GithubSheetTarget | null, b: GithubSheetTarget) =>
   a !== null && a.project === b.project && a.issueId === b.issueId
 
 function shown(read: GithubRead): GithubSheetPhase {
-  return read.fresh && read.retryAt === undefined ? "fresh" : "stale"
+  return read.fresh && read.retryAtMs === undefined ? "fresh" : "stale"
 }
 
 export function stepGithubSheet(
@@ -123,7 +123,7 @@ export function stepGithubSheet(
     case "answered": {
       if (sheet.target === null || event.seq !== sheet.seq || !sheet.inflight)
         return sheet
-      if (sheet.read !== null && event.read.readAt < sheet.read.readAt)
+      if (sheet.read !== null && event.read.readAtMs < sheet.read.readAtMs)
         return { ...sheet, inflight: false, phase: shown(sheet.read) }
       return {
         ...sheet,
@@ -173,7 +173,7 @@ export function githubPollDelay(
   now: number,
 ): number {
   const read = sheet.read
-  if (read?.retryAt !== undefined && read.retryAt > now) return read.retryAt - now
+  if (read?.retryAtMs !== undefined && read.retryAtMs > now) return read.retryAtMs - now
   if (sheet.refusal === "issue_source_rate_limited") return pollAfterLimitMs
   return read?.pullRequests.some((pull) => pull.checking) ? pollWhileRunningMs : pollMs
 }

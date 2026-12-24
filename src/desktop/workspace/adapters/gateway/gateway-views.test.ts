@@ -106,7 +106,7 @@ function reviewedTranscript(
   receivedAtMs = GATEWAY_NOW_MS,
 ) {
   const entries = change.permissions.map((permission, index) => ({
-    review: reviewKey(index),
+    reviewId: reviewKey(index),
     origin: permission.origin.kind,
     toolName: permission.toolName,
   }))
@@ -118,7 +118,7 @@ function reviewedTranscript(
     change.permissions.map((permission, index) => ({
       state: "loaded" as const,
       entry: entries[index]!,
-      shown: { ...permission, review: entries[index]!.review },
+      shown: { ...permission, reviewId: entries[index]!.reviewId },
     })),
   )
 }
@@ -1016,7 +1016,7 @@ describe("a conversation view as a transcript", () => {
 
   it("ends a turn's reply with the files it published, and puts the rest after the last turn", () => {
     const file = (name: string, executionId?: string) => ({
-      ...(executionId === undefined ? {} : { turnId }),
+      ...(executionId === undefined ? {} : { turnId: executionId }),
       artifactId: Buffer.from(name).toString("hex").padEnd(32, "0").slice(0, 32),
       version: 1,
       source: { kind: "lease" as const, lease: "lease-1" },
@@ -1077,7 +1077,7 @@ describe("a conversation view as a transcript", () => {
       version: 1,
       name: "chart.png",
       digest: `sha256:${"a".repeat(64)}`,
-      mimeType: "image/png",
+      mediaType: "image/png",
       size: 3,
     })
     // No other message ever has the loose files' ids.
@@ -1170,7 +1170,7 @@ describe("a conversation view as a transcript", () => {
       author: { kind: "grant", surface: "phone" },
       deliveryState: "retired",
       retiredReason: "expired",
-      afterExecutionId: "e2",
+      afterTurnId: "e2",
     })
     expect(shown?.parts).toEqual([])
     // A note is no turn's text: nothing reads it as what was said.
@@ -1256,7 +1256,7 @@ describe("a conversation view as a transcript", () => {
     )
     expect(transcript.messages[0]).toMatchObject({
       role: "user",
-      agent: { conversationId: "source-chat", executionId: "source-turn" },
+      agent: { sessionId: "source-chat", turnId: "source-turn" },
     })
     expect(transcript.messages[3]).toMatchObject({
       role: "user",
@@ -1320,7 +1320,7 @@ describe("a conversation view as a transcript", () => {
 
   it("puts a note left between two inputs waiting right after the first, as the gateway lists them", () => {
     const queued = (executionId: string, text: string) => ({
-      turnId,
+      turnId: executionId,
       text,
       attachments: [],
       files: [],
@@ -1356,7 +1356,7 @@ describe("a conversation view as a transcript", () => {
 
   it("draws an input waiting that the view lists apart from its turns after every turn, its note right after it, as the panel does", () => {
     const queued = (executionId: string, text: string) => ({
-      turnId,
+      turnId: executionId,
       text,
       attachments: [],
       files: [],
@@ -1483,7 +1483,7 @@ describe("a conversation view as a transcript", () => {
   })
 
   it("lists a review it has not read yet as loading, and offers no answer on it until it is read", () => {
-    const entry = { review: reviewKey(0), origin: "harness" as const, toolName: "Write" }
+    const entry = { reviewId: reviewKey(0), origin: "harness" as const, toolName: "Write" }
     const listed = view("c", {
       messages: [turn({ status: "running" })],
       permissions: [entry],
@@ -1507,7 +1507,7 @@ describe("a conversation view as a transcript", () => {
 
   it("projects every review the view lists, in its order, each loading on its own", () => {
     const entries = [0, 1, 2].map((index) => ({
-      review: reviewKey(index),
+      reviewId: reviewKey(index),
       origin: "harness" as const,
       toolName: `Tool${index}`,
     }))
@@ -1813,12 +1813,12 @@ describe("who asks for an approval (#436)", () => {
 
   it("O2: a review an app asked for is the app's, naming its server and the tool", () => {
     expect(
-      asked({ kind: "app", server: "mcptest", tool: "app_delete_row" })?.origin,
+      asked({ kind: "mcpApp", server: "mcptest", tool: "app_delete_row" })?.origin,
     ).toEqual({ kind: "app", server: "mcptest", tool: "app_delete_row" })
   })
 
   it("D19 (#390): carries what the review asks as the gateway says it", () => {
-    const app = { kind: "app", server: "mcptest", tool: "show_rows" } as const
+    const app = { kind: "mcpApp", server: "mcptest", tool: "show_rows" } as const
     expect(asked(app, "message")?.ask).toBe("message")
     expect(asked(app, "tool")?.ask).toBe("tool")
     expect(asked({ kind: "harness" }, "tool")?.ask).toBe("tool")
@@ -2331,11 +2331,11 @@ it("recovery follows the latest mapped input across pending and dispatched turns
   expect(recovery(transcriptFrom(source, 2, at, GATEWAY_NOW_MS))).toBe(true)
   source.pending.push(pending)
   expect(recovery(transcriptFrom(source, 3, at, GATEWAY_NOW_MS))).toBe(false)
-  source.messages.push(turn({ turnId: pending.executionId, status: "running" }))
+  source.messages.push(turn({ turnId: pending.turnId, status: "running" }))
   expect(recovery(transcriptFrom(source, 4, at, GATEWAY_NOW_MS))).toBe(false)
   source.pending = []
   source.messages[1] = turn({
-    turnId: pending.executionId,
+    turnId: pending.turnId,
     status: "completed",
     parts: [textPart("Ready", 0)],
   })
@@ -2490,7 +2490,7 @@ describe("questions and a withheld interaction", () => {
     const [entry] = listed.questions
     const waiting = {
       key: questionKey(question),
-      turnId: "",
+      executionId: "",
       questionId: "",
       message: "Where should this land?",
       questions: [],

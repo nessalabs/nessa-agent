@@ -35,7 +35,7 @@ const REMOVE_BACKOFF: Duration = Duration::from_millis(250);
 impl TeamArea {
     fn sign_ins<E: FromTeam>(&self) -> Result<&dyn ConnectorSignIns, Refused<E>> {
         let sign_ins = self.sign_ins.as_deref();
-        sign_ins.ok_or(Refused::Because(E::UNAVAILABLE))
+        sign_ins.ok_or(Refused::nothing_done(E::UNAVAILABLE))
     }
 
     async fn status(&self, caller: &Caller, connector: &TeamConnector) -> TeamConnectorStatus {
@@ -136,10 +136,10 @@ impl Handle<ConnectorsList> for TeamArea {
         let asking = self.asking(caller).await?;
         let listed = registry.connectors(asking.who(), owner.as_ref()).await;
         let (revision, listed) = listed.map_err(ConnectorsListError::refused)?;
-        let mut connectors = Vec::with_capacity(listed.len());
+        let mut items = Vec::with_capacity(listed.len());
         for listed in listed {
             let status = self.status(caller, &listed.connector).await;
-            connectors.push(connector(listed, status));
+            items.push(connector(listed, status));
         }
         Ok(ConnectorsListResult {
             revision: revision.get(),
@@ -225,7 +225,9 @@ impl Handle<ConnectorsAuthorize> for TeamArea {
                 }
                 TeamAuthorizeRefusal::Capacity => Code::ConnectorLimitReached,
                 TeamAuthorizeRefusal::Removed => Code::ConnectorNotFound,
-                TeamAuthorizeRefusal::StoreUnavailable => Code::Unavailable,
+                TeamAuthorizeRefusal::StoreUnavailable => {
+                    return Refused::UnknownShared(SharedRefusal::Unavailable)
+                }
             })
         })?;
         Ok(authorized(answer))
@@ -252,7 +254,7 @@ impl Handle<ConnectorsRevoke> for TeamArea {
         let request = by_request(&by, &params.request_id);
         let revoked = sign_ins.revoke_once(caller.organization(), &id, &by, &request);
         let revoked = revoked.await;
-        let revoked = revoked.map_err(|_| Refused::Unknown(Code::Unavailable))?;
+        let revoked = revoked.map_err(|_| Refused::UnknownShared(SharedRefusal::Unavailable))?;
         Ok(ConnectorChangeResult {
             request_id: params.request_id,
             applied: revoked == TeamRevoke::Removed,

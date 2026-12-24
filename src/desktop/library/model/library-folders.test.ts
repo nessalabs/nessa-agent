@@ -21,13 +21,13 @@ const wire = (more: Partial<LibraryWireRow> = {}): LibraryWireRow => ({
   conversationId: "c",
   artifactId: "x",
   name: "x.md",
-  mimeType: "text/markdown",
+  mediaType: "text/markdown",
   kind: "document",
   size: 1,
   version: 1,
   digest: "d",
-  recordedAt: 1,
-  change: 1,
+  recordedAtMs: 1,
+  revision: 1,
   publisher: "agent",
   reach: "own",
   ...more,
@@ -200,11 +200,11 @@ const takeStep =
           asked,
           gatewayId: "a",
           page: {
-            rows: [wire(spot === null ? { change } : { folderId: spot, change })],
+            rows: [wire(spot === null ? { revision: change } : { folderId: spot, revision: change })],
             whole: true,
           },
         })
-        const drawn = rowsDrawn(feed).some((each) => each.change === change)
+        const drawn = rowsDrawn(feed).some((each) => each.revision === change)
         return {
           ...world,
           listings: without(world.listings, step.at),
@@ -264,7 +264,7 @@ describe("moving artifacts between folders", () => {
 
   it("[FOLDER-003|test|an-older-answer-is-ignored] fails when a late answer is shown over a newer listing", () => {
     const lastStands: typeof folderIdOf = (row, moved) =>
-      folderIdOf({ ...row, change: 0 }, moved)
+      folderIdOf({ ...row, revision: 0 }, moved)
     expect(check({ ...asBuilt, shown: lastStands }).violation?.invariant).toBe(
       latestPlace,
     )

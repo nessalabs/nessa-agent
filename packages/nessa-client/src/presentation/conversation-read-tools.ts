@@ -23,7 +23,7 @@ const tools = Object.freeze([
     inputSchema: Object.freeze({
       type: "object",
       properties: Object.freeze({
-        conversationId: Object.freeze({
+        sessionId: Object.freeze({
           type: "string",
           pattern: conversationIdPattern.source,
         }),

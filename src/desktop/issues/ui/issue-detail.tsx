@@ -97,7 +97,7 @@ function authorOf(
     }
   if (entry.author.kind === "tracker")
     return { name: "GitHub", thread: undefined, seed: "tracker:github" }
-  if (entry.author.kind === "app")
+  if (entry.author.kind === "plugin")
     return {
       name: appActorName(entry.author, nameOf),
       thread: undefined,
@@ -188,7 +188,7 @@ export function IssueDetail({
       ? (nameOf?.(card.createdBy.id) ?? "you")
       : card.createdBy.kind === "tracker"
         ? "GitHub"
-        : card.createdBy.kind === "app"
+        : card.createdBy.kind === "plugin"
           ? appActorName(card.createdBy, nameOf)
           : authorOf(project, { author: card.createdBy } as IssueEntry, threadOf, nameOf)
               .name
@@ -414,7 +414,7 @@ function Owner({
     const gateway = issues.gateway(project)
     if (!gateway) return
     try {
-      await gateway.handOff({ issue: card.issueId, version: card.revision, ...to })
+      await gateway.handOff({ issueId: card.issueId, ifRevision: card.revision, ...to })
     } catch (error) {
       setProblem(refusalText(issueRefusal(error)))
     }
@@ -784,7 +784,7 @@ function TimelineEntry({
   const readWhole = async (entryId: string) => {
     const gateway = issues.gateway(project)
     if (!gateway) throw new Error("issues are not connected")
-    return (await gateway.readText({ issue: issueId, entryId, field: "body" })).text
+    return (await gateway.readText({ issueId, entryId, field: "body" })).text
   }
   if (entry.kind === "event" && entry.event) {
     const event = entry.event as {
@@ -966,7 +966,7 @@ function useComment(
     setSending(true)
     setProblem(null)
     try {
-      await gateway.comment({ issue: issueId, body: written.text })
+      await gateway.comment({ issueId: issueId, body: written.text })
       setText((now) => (now === text ? "" : now))
       issues.refresh(project)
     } catch (error) {

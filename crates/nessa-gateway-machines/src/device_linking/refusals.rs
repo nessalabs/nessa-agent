@@ -9,7 +9,7 @@ use nessa_contract_machines::methods::{
 };
 use nessa_device_pairing::application::{LinkingError, OwnerError};
 use nessa_device_pairing::infrastructure::{PairingRuntimeError, RegistrationError};
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{refused, Refused};
 use nessa_product_values::SharedRefusal;
 
 use crate::refusing::already_changed;
@@ -22,7 +22,7 @@ macro_rules! not_paired {
     ($($error:ident)*) => {$(
         impl From<NotPaired> for Refused<$error> {
             fn from(_: NotPaired) -> Self {
-                Self::Because($error::PairingNotConfigured)
+                Refused::Shared(SharedRefusal::NotSupported)
             }
         }
     )*};
@@ -48,7 +48,7 @@ macro_rules! from_pairing_error {
         impl From<ByPairing> for Refused<$error> {
             fn from(ByPairing(error): ByPairing) -> Self {
                 let named = |why| match why {
-                    $(Why::$why => Self::Because($error::$code),)*
+                    $(Why::$why => refused!(Because $error, $code),)*
                     $(Why::$never => Self::UnknownShared(SharedRefusal::Unavailable),)*
                 };
                 match refused(error) {
@@ -222,7 +222,7 @@ macro_rules! from_linking_error {
         impl From<ByLinking> for Refused<$error> {
             fn from(ByLinking(error): ByLinking) -> Self {
                 match error {
-                    $(LinkingError::$failure => Self::$how($error::$code),)*
+                    $(LinkingError::$failure => refused!($how $error, $code),)*
                     $(LinkingError::$never => Self::UnknownShared(SharedRefusal::Unavailable),)*
                 }
             }

@@ -19,7 +19,7 @@ const flush = async () => {
 const refusal = (code: string) =>
   new Refusal("sessions.followList", code, "no", { message: code, listed: true })
 const row = (conversationId: string, updatedAtMs = 1) => ({
-  sessionId,
+  sessionId: conversationId,
   title: conversationId,
   preview: "",
   createdAtMs: 0,

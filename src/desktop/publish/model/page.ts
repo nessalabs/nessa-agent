@@ -36,7 +36,7 @@ export interface PageDraft {
   readonly artifact?: ArtifactRef
   readonly version?: number
   readonly by: string
-  readonly at: number
+  readonly atMs: number
   readonly url: string
   readonly hasLive: boolean
 }
@@ -128,7 +128,7 @@ export interface PageReleases {
 
 export interface ContentCopy {
   readonly copyId: string
-  readonly at: number
+  readonly atMs: number
   readonly by?: string
 }
 

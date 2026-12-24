@@ -14,7 +14,7 @@ const MAX_TEXT_BYTES = 4096
 type Selection = "default" | "plain" | "off" | "custom"
 export const replyStyleRoles: { role: ReplyStyleRole; label: string }[] = [
   { role: "coordinator", label: "Coordinator" },
-  { role: "thread", label: "Threads" },
+  { role: "session", label: "Threads" },
 ]
 
 function savedChoice(

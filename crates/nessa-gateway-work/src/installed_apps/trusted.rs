@@ -65,7 +65,7 @@ impl Handle<PluginsListTrusted> for TrustedAppsArea {
         _: &Caller,
         _: NoParams,
     ) -> Result<PluginsListTrustedResult, Refused<PluginsListTrustedError>> {
-        let servers = self.trusted()?.trusted();
+        let items = self.trusted()?.trusted();
         Ok(PluginsListTrustedResult { items })
     }
 }

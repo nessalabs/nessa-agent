@@ -273,7 +273,7 @@ describe("GatewaysTab", () => {
   ) {
     const cloudBoxes: CloudBoxesPort = {
       list: vi.fn(async () => ({
-        boxes: [],
+        items: [],
         otherMachines: [],
         unread: [],
         ...listing,
@@ -312,7 +312,7 @@ describe("GatewaysTab", () => {
   }
 
   it("deletes a machine only after the person says so", async () => {
-    const port = await show({ boxes: [studio] })
+    const port = await show({ items: [studio] })
     await press("delete")
     expect(port.delete).not.toHaveBeenCalled()
     expect(document.querySelector("[data-row-question]")?.textContent).toContain(
@@ -328,7 +328,7 @@ describe("GatewaysTab", () => {
   it("shows that a box is being worked on until the cloud answered", async () => {
     let answer = () => {}
     await show(
-      { boxes: [studio] },
+      { items: [studio] },
       { tryAgain: () => new Promise<void>((resolve) => (answer = resolve)) },
     )
     const working = () =>
@@ -342,7 +342,7 @@ describe("GatewaysTab", () => {
 
   it("keeps focus on a row's only button while it works, and asks once", async () => {
     const takeOffTheList = vi.fn(() => new Promise<void>(() => {}))
-    await show({ boxes: [{ ...studio, onAnotherAccount: true }] }, { takeOffTheList })
+    await show({ items: [{ ...studio, onAnotherAccount: true }] }, { takeOffTheList })
     await settle()
     const button = host.querySelector<HTMLElement>('[data-row-action="takeOff"]')
     await act(async () => button?.focus())
@@ -354,7 +354,7 @@ describe("GatewaysTab", () => {
   })
 
   it("shows a box this window has no connection to, and tries it again", async () => {
-    const port = await show({ boxes: [studio] })
+    const port = await show({ items: [studio] })
     const row = host.querySelector(`[data-cloud-box="${studio.boxId}"]`)
     expect(row?.textContent).toContain("may hold your work")
     expect(row?.textContent).toContain("cost money")
@@ -365,7 +365,7 @@ describe("GatewaysTab", () => {
 
   it("keeps what a machine costs beside a failure", async () => {
     await show(
-      { boxes: [studio] },
+      { items: [studio] },
       { delete: vi.fn(async () => Promise.reject(new Error("lost"))) },
     )
     await press("delete")
@@ -378,7 +378,7 @@ describe("GatewaysTab", () => {
 
   it("says on the row what the cloud refused", async () => {
     await show(
-      { boxes: [studio] },
+      { items: [studio] },
       {
         delete: vi.fn(async () => {
           throw Object.assign(new Error("refused"), { refusal: "box_in_use" })
@@ -394,7 +394,7 @@ describe("GatewaysTab", () => {
 
   it("says of a lost answer that something may have changed", async () => {
     await show(
-      { boxes: [studio] },
+      { items: [studio] },
       {
         delete: vi.fn(async () => {
           throw new Error("socket closed")
@@ -438,7 +438,7 @@ describe("GatewaysTab", () => {
   })
 
   it("takes a box of an account that isn't connected off the list", async () => {
-    const port = await show({ boxes: [{ ...studio, onAnotherAccount: true }] })
+    const port = await show({ items: [{ ...studio, onAnotherAccount: true }] })
     await press("takeOff")
     expect(port.takeOffTheList).toHaveBeenCalledWith(studio.boxId)
     expect(port.delete).not.toHaveBeenCalled()
@@ -446,7 +446,7 @@ describe("GatewaysTab", () => {
 
   it("shows a connected box once, with what its cloud says of it", async () => {
     await show(
-      { boxes: [{ ...studio, state: "running", extraMachines: ["vm-9"] }] },
+      { items: [{ ...studio, state: "running", extraMachines: ["vm-9"] }] },
       {},
       [
         localGateway,

@@ -52,12 +52,12 @@ export default story(
       await openVault(owner)
       const cloud = "lambda" as const
       await owner.machines.connectComputeAccount({ cloud, key: KEY })
-      const { app: none } = await installedApp(world, owner, "none", ["chats.change"])
+      const { app: none } = await installedApp(world, owner, "none", ["sessions.change"])
       const { app: reader } = await installedApp(world, owner, "reader", [
         "compute.read.everywhere",
       ])
       const { app: renter, principal } = await installedApp(world, owner, "renter", [
-        "chats.change",
+        "sessions.change",
         "compute.change.everywhere",
       ])
       try {

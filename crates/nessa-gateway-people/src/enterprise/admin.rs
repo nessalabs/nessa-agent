@@ -46,10 +46,16 @@ impl EnterpriseArea {
             AdminRelayAnswer::SessionInvalid => Err(Refused::Because(E::SIGN_IN_REQUIRED)),
             AdminRelayAnswer::Conflict => {
                 let now = linked.moved_from(expected).await;
-                let revision = now.ok_or(Refused::Because(E::UNAVAILABLE))?.get();
-                Err(Refused::Shared(SharedRefusal::RevisionMoved { revision }))
+                let revision = now
+                    .ok_or(Refused::Shared(SharedRefusal::Unavailable))?
+                    .get();
+                Err(Refused::Shared(SharedRefusal::RevisionMoved {
+                    revision: Some(revision),
+                }))
             }
-            AdminRelayAnswer::Unavailable => Err(Refused::Unknown(E::UNAVAILABLE)),
+            AdminRelayAnswer::Unavailable => {
+                Err(Refused::UnknownShared(SharedRefusal::Unavailable))
+            }
             done @ (AdminRelayAnswer::Committed(_) | AdminRelayAnswer::Invited { .. }) => Ok(done),
         }
     }
@@ -63,7 +69,7 @@ impl EnterpriseArea {
             AdminRelayAnswer::Committed(revision) => Ok(EnterpriseRevisionResult {
                 revision: revision.get(),
             }),
-            _ => Err(Refused::Unknown(E::UNAVAILABLE)),
+            _ => Err(Refused::UnknownShared(SharedRefusal::Unavailable)),
         }
     }
 }
@@ -101,7 +107,7 @@ impl Handle<EnterpriseCreateInvite> for EnterpriseArea {
                     expires_at_ms,
                 }),
         };
-        let lost = Refused::Unknown(EnterpriseCreateInviteError::Unavailable);
+        let lost = Refused::UnknownShared(SharedRefusal::Unavailable);
         let AdminRelayAnswer::Invited {
             revision,
             invite,

@@ -203,7 +203,7 @@ describe("earlier turns", () => {
   it("keeps each held turn's plan on its own message, from a page or the frame before", () => {
     const plan = (executionId: string) => ({
       version: `${executionId}/1`,
-      turnId,
+      turnId: executionId,
       steps: [{ text: `plan of ${executionId}`, status: "done" as const }],
       running: false,
     })
@@ -320,7 +320,7 @@ describe("earlier turns", () => {
     })
     const next = view(conversationId, { earlier: true, messages: [from(4, "EFGHIJ")] })
     const asked = nextRead(withEarlier(previous, noTurns), [1])
-    expect(asked?.end).toEqual({ executionId: "b", at: { part: 0, byte: 2 } })
+    expect(asked?.end).toEqual({ turnId: "b", at: { part: 0, byte: 2 } })
     const held = absorbed(noTurns, previous, next)
     expect(said(withEarlier(next, held).messages)).toEqual([["b", "", ["CDEFGHIJ"]]])
     const read = withPage(held, page([turn("b", 1, ["AB"])], false), next, asked?.end)
@@ -491,7 +491,7 @@ describe("earlier turns", () => {
     const before = withEarlier(shown, noTurns)
     expect(before.unread.heads).toEqual([0])
     const read = nextRead(before, [0])
-    expect(read).toEqual({ place: 0, before: { executionId: "a" } })
+    expect(read).toEqual({ place: 0, before: { turnId: "a" } })
     const held = withPage(
       noTurns,
       { ...page([], false), handoffs: [fork] },

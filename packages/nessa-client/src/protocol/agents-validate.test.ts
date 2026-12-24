@@ -6,7 +6,7 @@ import { checkedShape } from "./product-shape.js"
 describe("the agent catalog", () => {
   it("names its agents and hooks switches, and no other place to run", () => {
     const catalog = {
-      agents: [
+      items: [
         {
           agent: "claude",
           launchSource: "default",
@@ -53,7 +53,7 @@ describe("the agent catalog", () => {
 
 describe("runtime status notes", () => {
   const answer = (notes: unknown) => ({
-    agents: [
+    items: [
       {
         agent: "claude",
         state: "ready",

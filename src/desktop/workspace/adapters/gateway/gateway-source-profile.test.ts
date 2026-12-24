@@ -53,7 +53,7 @@ const first = {
   text: "Hello",
   model: { provider: "anthropic", modelId: "claude-opus-5" },
   initiator: "person" as const,
-  start: { projectId: team, title: "Hello" },
+  start: { channelId: team, title: "Hello" },
 }
 
 describe("team chat profiles", () => {
@@ -104,7 +104,7 @@ describe("team chat profiles", () => {
       expect(gateway.count("send")).toBe(1)
       expect(gateway.calls.find((call) => call.method === "send")?.args[4]).toMatchObject(
         {
-          expectedSelection: { agent: "codex", model: "gpt-5" },
+          ifSelection: { agent: "codex", model: "gpt-5" },
         },
       )
       source.dispose()
@@ -211,7 +211,7 @@ describe("team chat profiles", () => {
       gateway.calls
         .filter((call) => call.method === "profilesFor")
         .map((call) => call.args),
-    ).toEqual([[{ channelId: team }], [{ conversationId: chat }]])
+    ).toEqual([[{ projectId: team }], [{ sessionId: chat }]])
     source.dispose()
   })
 })

@@ -12,8 +12,8 @@ const row = (at: number) => ({
   updatedAtMs: at,
   archived: false,
 })
-const live = { part: 0, of: 1, serverNowMs: 5, conversations: [] as object[] }
-const shared = { part: 0, of: 1, complete: true, conversations: [] as object[] }
+const live = { part: 0, of: 1, serverNowMs: 5, sessions: [] as object[] }
+const shared = { part: 0, of: 1, complete: true, sessions: [] as object[] }
 
 describe("following the list of chats", () => {
   it("[FOLLOW-032|test|read-in-the-client] asks for active or archived chats and gives each change", async () => {
@@ -24,7 +24,7 @@ describe("following the list of chats", () => {
       { method: "sessions.followList", params: { followId: "f1", archived: false } },
     ])
     const changes = [
-      { live: { ...live, conversations: [{ sessionId: id(1), running: true }] } },
+      { live: { ...live, sessions: [{ sessionId: id(1), running: true }] } },
       { shared },
       { rows: [row(1), row(2)] },
       { removed: id(1) },
@@ -52,9 +52,9 @@ describe("following the list of chats", () => {
       { rows: [row(1), row(1)] },
       { rows: [{ ...row(1), sessionId: "elsewhere" }] },
       { live: { ...live, part: 1 } },
-      { live: { ...live, conversations: [one, one] } },
-      { live: { ...live, conversations: [{ ...one, runningSinceMs: 1 }] } },
-      { shared: { ...shared, conversations: [{ ...row(1), archived: true }] } },
+      { live: { ...live, sessions: [one, one] } },
+      { live: { ...live, sessions: [{ ...one, runningSinceMs: 1 }] } },
+      { shared: { ...shared, sessions: [{ ...row(1), archived: true }] } },
     ]) {
       const { connection, follower } = followed()
       const next = clientFollows(follower).sessions.followList().next()
@@ -75,15 +75,15 @@ it("[ARTSTORE-028|test|read-as-it-stands] follows one artifact as it stands, and
   expect(connection.sends).toMatchObject([
     { method: "artifacts.follow", params: { followId: "f1", artifactId } },
   ])
-  tell({ version: 2, change: 4 })
+  tell({ version: 2, revision: 4 })
   expect((await first).value).toEqual({
     start: true,
     more: false,
-    changes: [{ version: 2, change: 4 }],
+    changes: [{ version: 2, revision: 4 }],
   })
   const second = follow.next()
   tell({ version: 2 })
-  await expect(second).rejects.toThrow("change")
+  await expect(second).rejects.toThrow("revision")
 })
 
 const offered = {
@@ -94,7 +94,7 @@ const offered = {
   nativeHooks: { claude: "off", codex: "off" },
   launchSources: [],
   runtimes: [],
-  agents: [
+  items: [
     {
       agent: "claude",
       launchSource: "default",
@@ -168,7 +168,7 @@ function card(issueId: string, changeSeq: number): IssueCard {
 const source = {
   projectId: "default",
   source: { kind: "nessa", state: "armed" },
-  sync: { state: "off", sourceVersion: 1 },
+  sync: { state: "off", sourceRevision: 1 },
 }
 
 describe("following issues", () => {

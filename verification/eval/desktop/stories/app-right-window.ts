@@ -19,14 +19,14 @@ export default story(
     const owner = await people.owner.app()
     const { page } = await people.owner.window("chromium")
     const { app: opener } = await installedApp(world, owner, "opener", [
-      "workspace.change",
+      "window.change",
     ])
     const { app: reader } = await installedApp(world, owner, "reader", [
-      "window.get.everywhere",
+      "window.read.everywhere",
     ])
     const { app: arranger, principal } = await installedApp(world, owner, "arranger", [
-      "chats.change",
-      "workspace.change.everywhere",
+      "sessions.change",
+      "window.change.everywhere",
     ])
     try {
       assert.equal(await refusal(opener.window.get()), "not_allowed")

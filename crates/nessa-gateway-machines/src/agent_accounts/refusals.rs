@@ -3,27 +3,19 @@ use nessa_contract_machines::methods::{
     AgentAccountsListError, AgentAccountsRenameError, AgentAccountsSetDefaultError,
     AgentAccountsSetKeyError,
 };
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{refused, Refused};
 use nessa_product_values::SharedRefusal;
 
 use crate::agents::application::AccountCommandError;
-
-pub(super) trait OfAccounts {
-    const NONE_KEPT: Self;
-}
 
 macro_rules! from_accounts {
     ($($error:ident {
         $($found:ident => $how:ident $code:ident,)*
     } never { $($never:ident)* })*) => {$(
-        impl OfAccounts for $error {
-            const NONE_KEPT: Self = $error::AccountStoreUnavailable;
-        }
-
         impl From<AccountCommandError> for Refused<$error> {
             fn from(error: AccountCommandError) -> Self {
                 match error {
-                    $(AccountCommandError::$found => Self::$how($error::$code),)*
+                    $(AccountCommandError::$found => refused!($how $error, $code),)*
                     $(AccountCommandError::$never)|* => {
                         Self::UnknownShared(SharedRefusal::Unavailable)
                     }
@@ -35,7 +27,7 @@ macro_rules! from_accounts {
                     }
                     AccountCommandError::Forbidden => Self::Shared(SharedRefusal::NotAllowed),
                     AccountCommandError::RevisionMoved(revision) => {
-                        Self::Shared(SharedRefusal::RevisionMoved { revision })
+                        Self::Shared(SharedRefusal::RevisionMoved { revision: Some(revision) })
                     }
                     AccountCommandError::ProviderUnanswered => {
                         Self::Shared(SharedRefusal::Unavailable)

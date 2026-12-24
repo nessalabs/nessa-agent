@@ -30,7 +30,7 @@ export interface ShareSubject {
 
 /** The work a share is on. */
 export interface SharedWork {
-  readonly kind: "channel" | "conversation" | "issue"
+  readonly kind: "project" | "session" | "issue"
   readonly id: string
 }
 
@@ -240,7 +240,7 @@ export function offeredAccess(
     const reaches =
       sameWork(share.work, work) ||
       (project !== undefined &&
-        share.work.kind === "channel" &&
+        share.work.kind === "project" &&
         share.work.id === project)
     if (!reaches) continue
     if (best === undefined || rank(share.access) > rank(best)) best = share.access
@@ -280,8 +280,8 @@ export function reachingShare(read: SharesRead, work: SharedWork): Share | undef
     if (!inForce(share)) continue
     const reaches =
       sameWork(share.work, work) ||
-      (work.kind === "conversation" &&
-        share.work.kind === "channel" &&
+      (work.kind === "session" &&
+        share.work.kind === "project" &&
         share.lead === work.id)
     if (!reaches) continue
     if (best === undefined || rank(share.access) > rank(best.access)) best = share
@@ -307,7 +307,7 @@ export interface GuestChatEntry<Row extends SharedChatRow = SharedChatRow> {
  * came.
  */
 export interface SharedChatRow {
-  readonly conversationId: string
+  readonly sessionId: string
   readonly title?: string | null
 }
 
@@ -332,8 +332,8 @@ export function projectChatsAnswered<Row extends SharedChatRow>(
 ): ProjectChatsRead<Row> {
   if (held !== undefined && answer.seq <= held.seq) return held
   if (answer.complete || held === undefined) return answer
-  const rows = new Map(held.rows.map((row) => [row.conversationId, row]))
-  for (const row of answer.rows) rows.set(row.conversationId, row)
+  const rows = new Map(held.rows.map((row) => [row.sessionId, row]))
+  for (const row of answer.rows) rows.set(row.sessionId, row)
   return { seq: answer.seq, rows: [...rows.values()], complete: false }
 }
 
@@ -405,7 +405,7 @@ export function projectChatsSettled<Row extends SharedChatRow>(
 
 /** The projects shared with the person now, by the newest `shares.listReceived` read. */
 export function sharedProjects(read: SharesRead): readonly Share[] {
-  return receivedWork(read).filter((share) => share.work.kind === "channel")
+  return receivedWork(read).filter((share) => share.work.kind === "project")
 }
 
 /**
@@ -424,11 +424,11 @@ export function guestChats<Row extends SharedChatRow>(
   const next = new Map<string, GuestChatEntry<Row>>()
   for (const share of sharedProjects(read)) {
     for (const row of projects.get(share.work.id)?.read?.rows ?? []) {
-      const work: SharedWork = { kind: "conversation", id: row.conversationId }
+      const work: SharedWork = { kind: "session", id: row.sessionId }
       const access = offeredAccess(read, work, share.work.id)
       if (access === undefined) continue
-      next.set(row.conversationId, {
-        conversationId: row.conversationId,
+      next.set(row.sessionId, {
+        conversationId: row.sessionId,
         access,
         ...(share.owner === undefined ? {} : { owner: share.owner }),
         row,
@@ -439,9 +439,9 @@ export function guestChats<Row extends SharedChatRow>(
   for (const share of read.shares) {
     if (!inForce(share)) continue
     const conversationId =
-      share.work.kind === "conversation"
+      share.work.kind === "session"
         ? share.work.id
-        : share.work.kind === "channel"
+        : share.work.kind === "project"
           ? share.lead
           : undefined
     if (conversationId === undefined) continue
@@ -484,7 +484,7 @@ export function listedChats(
   lead: string | undefined,
   sessionOf: (conversationId: string) => string = (id) => id,
 ): readonly SessionSummary[] {
-  const ids = new Set(listed?.rows.map((row) => row.conversationId) ?? [])
+  const ids = new Set(listed?.rows.map((row) => row.sessionId) ?? [])
   if (lead !== undefined) ids.add(lead)
   return [...ids].flatMap((conversationId) => {
     const id = sessionOf(conversationId)

@@ -33,7 +33,7 @@ impl Handle<ComputeOffersList> for RentedMachinesArea {
         params: ComputeCloudParams,
     ) -> Result<Offers, Refused<ComputeOffersListError>> {
         let offers = self.desk.offers(cloud_of(params.cloud)).await?;
-        let (offers, complete) = fitting(offers.into_iter().map(wire_offer));
+        let (items, complete) = fitting(offers.into_iter().map(wire_offer));
         Ok(Offers { items, complete })
     }
 }
@@ -48,7 +48,7 @@ impl Handle<ComputePricesList> for RentedMachinesArea {
         let list = self.desk.prices().await;
         let checked_on = list.as_ref().map(|list| list.checked_on().to_owned());
         let prices = list.as_ref().map(|list| list.prices()).unwrap_or_default();
-        let (prices, complete) = fitting(prices.iter().cloned().map(wire_price));
+        let (items, complete) = fitting(prices.iter().cloned().map(wire_price));
         Ok(Prices {
             checked_on,
             items,
@@ -65,7 +65,7 @@ impl Handle<ComputeGroupsList> for RentedMachinesArea {
         params: ComputeCloudParams,
     ) -> Result<Groups, Refused<ComputeGroupsListError>> {
         let groups = self.desk.groups(cloud_of(params.cloud)).await?;
-        let (groups, complete) = fitting(groups.iter().map(wire_summary));
+        let (items, complete) = fitting(groups.iter().map(wire_summary));
         Ok(Groups { items, complete })
     }
 }
@@ -137,7 +137,7 @@ impl Handle<ComputeGroupsListAddresses> for RentedMachinesArea {
             machine: machine.into(),
             address: address.map(|address| address.to_string()),
         });
-        let (addresses, complete) = fitting(addresses);
+        let (items, complete) = fitting(addresses);
         Ok(Addresses { items, complete })
     }
 }

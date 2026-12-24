@@ -64,24 +64,20 @@ pub(crate) fn refused<E: Told>(failed: ChatFailed) -> Refused<E> {
 }
 
 fn shared(code: Code) -> SharedRefusal {
-    match code {
-        Code::InvalidRequest => SharedRefusal::InvalidRequest,
-        Code::Busy => SharedRefusal::Unavailable,
-        code => {
-            tracing::warn!(
-                code = code.as_str(),
-                "a method that opens a chat was refused with a code its method does not list"
-            );
-            SharedRefusal::Unavailable
-        }
-    }
+    SharedRefusal::from_code(code.as_str()).unwrap_or_else(|| {
+        tracing::warn!(
+            code = code.as_str(),
+            "a method that opens a chat was refused with a code its method does not list"
+        );
+        SharedRefusal::Unavailable
+    })
 }
 
 macro_rules! told {
     ($($error:ident { $($name:ident)* } $(=> [$kept:ident: $detailed:ident])?)*) => {$(
         impl $crate::chat_refusals::Told for $error {
             fn told(failed: &$crate::chat_refusals::ChatFailed) -> Option<Self> {
-                use nessa_product_values::shapes::ConversationErrorCode as Code;
+                use nessa_product_values::shapes::SessionErrorCode as Code;
                 match failed.code {
                     $(Code::$name => Some(Self::$name),)*
                     $(Code::$detailed => Some(Self::$detailed(failed.$kept.clone())),)?
@@ -96,10 +92,9 @@ macro_rules! told_of_an_opened_chat {
     ($($error:ident { $($name:ident)* } $(=> [$kept:ident: $detailed:ident])?)*) => {
         $crate::chat_refusals::told! {$(
             $error {
-                ConversationNotFound ConversationDeleted ConversationStorageUnavailable
-                ConversationStateUnreadable ConversationConfigurationChanged
-                ConversationCapacity ConversationClosed AuditUnavailable
-                ApprovalModeUncertain ApprovalRequestConflict AgentUnsupported AgentNotConfigured
+                SessionNotFound SessionDeleted SessionUnreadable SessionSetupChanged
+                SessionLimitReached SessionClosed AuditUnavailable
+                ApprovalModeUncertain AgentUnsupported AgentNotConfigured
                 AgentUnavailable AgentOperationFailed ModelUnavailable ModelNotOfferedByProvider
                 ApprovalModeUnavailable SandboxUnavailable
                 DeferredSourceUnavailable DeferredSourceChanged

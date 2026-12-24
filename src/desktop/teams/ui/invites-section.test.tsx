@@ -114,8 +114,8 @@ describe("inviting from the organization's team page", () => {
 
   it("[IDP-012|test|the-window-offers-inviting-only-where-people-are-managed] shows inviting on the organization's page and on no team inside it", () => {
     const tree = teamTree([
-      { id: "org", parentId: null, name: "Org", memberCount: 1 },
-      { id: "in", parentId: "org", name: "Inside", memberCount: 0 },
+      { groupId: "org", parentId: null, name: "Org", memberCount: 1 },
+      { groupId: "in", parentId: "org", name: "Inside", memberCount: 0 },
     ])
     if (!tree) throw new Error("no tree")
     const page = (teamId: string) =>

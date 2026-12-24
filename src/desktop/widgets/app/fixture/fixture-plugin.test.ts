@@ -12,7 +12,7 @@ import { fixtureServer } from "./fixture-widgets"
 const address: AppAddress = {
   sessionId: "sample",
   server: fixtureServer,
-  app: { executionId: "e", toolId: "t", instanceId: "mount" },
+  app: { turnId: "e", toolId: "t", instanceId: "mount" },
 }
 const text = (value: string) => ({ type: "text", text: value })
 

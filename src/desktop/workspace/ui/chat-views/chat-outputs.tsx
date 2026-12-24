@@ -53,7 +53,7 @@ export function ChatOutputs({
       keyed.map(({ file, key }) => ({
         id: key,
         path: file.name,
-        mimeType: file.mimeType,
+        mimeType: file.mediaType,
         size: file.size,
         version: file.digest,
       })),

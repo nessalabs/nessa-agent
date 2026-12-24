@@ -168,7 +168,7 @@ export function IssueSourceSetting({ channelId }: { channelId: string }) {
             : repository
               ? { kind: "github", repository }
               : { kind: "nessa" },
-        sourceVersion: seen.version,
+        ifSourceRevision: seen.version,
       })
       .then((answer) => setAwaiting(answer.sync.sourceRevision))
       .catch((error: unknown) => {

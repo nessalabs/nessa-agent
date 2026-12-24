@@ -8,8 +8,8 @@ const zero = {
   costMicros: 0,
   requests: 0,
   turns: 0,
-  chatsActive: 0,
-  chatsCreated: 0,
+  sessionsActive: 0,
+  sessionsCreated: 0,
   issuesCreated: 0,
   issuesClosed: 0,
 }
@@ -95,10 +95,10 @@ describe("usage gateway", () => {
       }),
     ).toBe(9)
     expect(asked()).toEqual([
-      { requestId: "id-1", revision: 7, scope, period: "day", limitMicros: 5_000_000 },
+      { requestId: "id-1", ifRevision: 7, scope, period: "day", limitMicros: 5_000_000 },
       {
         requestId: "id-2",
-        revision: 8,
+        ifRevision: 8,
         scope: { kind: "organization" },
         period: "month",
       },

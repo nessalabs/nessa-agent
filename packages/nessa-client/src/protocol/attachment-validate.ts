@@ -62,7 +62,7 @@ export type StoredAttachment = {
   /** `sha256:` and 64 lowercase hexadecimal digits, over the stored bytes. */
   digest: string
   /** Lowercase media type without parameters. */
-  mimeType: string
+  mediaType: string
   /** Stored length in bytes. */
   size: number
 }
@@ -108,7 +108,7 @@ export function imageAttachmentProblem(item: unknown): string | undefined {
  * A stored PDF is a valid upload and no image.
  */
 export function asImageAttachment(stored: StoredAttachment): ImageAttachment | undefined {
-  const image = { digest: stored.digest, mediaType: stored.mimeType, size: stored.size }
+  const image = { digest: stored.digest, mediaType: stored.mediaType, size: stored.size }
   return imageAttachmentProblem(image) === undefined
     ? (image as ImageAttachment)
     : undefined
@@ -209,8 +209,8 @@ export function linkedFiles(value: unknown, where: string): LinkedFile[] {
 export function storedAttachment(value: unknown): StoredAttachment {
   const problem = storedAttachmentProblem(value)
   if (problem) throw new Error(`Invalid stored attachment: ${problem}`)
-  const { digest, mimeType, size } = value as StoredAttachment
-  return { digest, mimeType, size }
+  const { digest, mediaType, size } = value as StoredAttachment
+  return { digest, mediaType, size }
 }
 
 /** What `attachments.beginUpload` answered, with each state carrying only what it means. */

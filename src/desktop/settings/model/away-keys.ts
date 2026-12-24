@@ -5,8 +5,8 @@ export interface AwayKeyStanding {
 
 export type AwayKeyRefusal =
   | "away_key_not_taken"
-  | "away_key_storage_unavailable"
-  | "away_key_audit_unavailable"
+  | "unavailable"
+  | "audit_unavailable"
   | "vault_locked"
   | "invalid_request"
   | "not_allowed"
@@ -20,8 +20,8 @@ export type AwayKeysTold =
 
 const words: Record<AwayKeyRefusal, string> = {
   away_key_not_taken: "This agent can’t sign in with a key.",
-  away_key_storage_unavailable: "Couldn’t read or change the saved key. Try again.",
-  away_key_audit_unavailable:
+  unavailable: "Couldn’t read or change the saved key. Try again.",
+  audit_unavailable:
     "Couldn’t keep a record of this. Check whether the key changed, then try again.",
   vault_locked: "Nessa is locked. Unlock it, then try again.",
   invalid_request: "That doesn’t look like a whole API key. Copy it again.",

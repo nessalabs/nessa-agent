@@ -29,7 +29,9 @@ impl Handle<EnterpriseGetInvite> for EnterpriseArea {
         let inspected = inspected.map_err(|error| {
             Refused::Because(match error {
                 InspectInviteError::InvalidToken => EnterpriseGetInviteError::InviteTokenInvalid,
-                InspectInviteError::Unavailable => EnterpriseGetInviteError::Unavailable,
+                InspectInviteError::Unavailable => {
+                    return Refused::Shared(SharedRefusal::Unavailable)
+                }
             })
         })?;
         Ok(EnterpriseGetInviteResult {
@@ -65,7 +67,7 @@ impl Handle<EnterpriseJoin> for EnterpriseArea {
             JoinOutcome::Refused(refusal) => {
                 Err(Refused::Because(EnterpriseJoinError::because(refusal)))
             }
-            JoinOutcome::Unavailable => Err(Refused::Unknown(EnterpriseJoinError::Unavailable)),
+            JoinOutcome::Unavailable => Err(Refused::UnknownShared(SharedRefusal::Unavailable)),
         }
     }
 }
@@ -84,9 +86,7 @@ impl Handle<EnterpriseRenewLink> for EnterpriseArea {
             RepinOutcome::InviteTokenInvalid => Err(Refused::Because(
                 EnterpriseRenewLinkError::InviteTokenInvalid,
             )),
-            RepinOutcome::Unavailable => {
-                Err(Refused::Unknown(EnterpriseRenewLinkError::Unavailable))
-            }
+            RepinOutcome::Unavailable => Err(Refused::UnknownShared(SharedRefusal::Unavailable)),
         }
     }
 }
@@ -109,7 +109,7 @@ impl Handle<EnterpriseLeave> for EnterpriseArea {
             }),
             Asked::Left(left) => Err(not_left(left)),
             Asked::NotMember => Err(Refused::Shared(SharedRefusal::NotAllowed)),
-            Asked::NotRecorded => Err(Refused::Unknown(EnterpriseLeaveError::Unavailable)),
+            Asked::NotRecorded => Err(Refused::UnknownShared(SharedRefusal::Unavailable)),
         }
     }
 }
@@ -127,6 +127,6 @@ pub(super) fn not_left(left: Left) -> Refused<EnterpriseLeaveError> {
         | Left::NotPublished(_)
         | Left::Busy
         | Left::Unreachable
-        | Left::RegistryUnavailable => Refused::Unknown(EnterpriseLeaveError::Unavailable),
+        | Left::RegistryUnavailable => Refused::UnknownShared(SharedRefusal::Unavailable),
     }
 }

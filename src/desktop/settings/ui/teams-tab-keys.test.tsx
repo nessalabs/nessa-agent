@@ -42,8 +42,8 @@ function teamsWith(
     list: async () => ({
       revision: 1,
       teams: [
-        { id: "org", parentId: null, name: "Nessa Labs", memberCount: 2 },
-        { id: "design", parentId: "org", name: "Design", memberCount: 1 },
+        { groupId: "org", parentId: null, name: "Nessa Labs", memberCount: 2 },
+        { groupId: "design", parentId: "org", name: "Design", memberCount: 1 },
       ],
     }),
     people: async () => [],

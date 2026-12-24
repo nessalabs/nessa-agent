@@ -77,7 +77,9 @@ it("[GROUPS-009|test|upload-ends-once] sends the bytes with their ticket and ans
   const { files: client, clock } = files({ upload: { put } })
   await expect(client.upload(image)).resolves.toEqual(stored)
   expect(put).toHaveBeenCalledExactlyOnceWith({
-    ...image,
+    ticket,
+    mimeType: "image/heic",
+    bytes,
     signal: expect.any(AbortSignal),
   })
   expect(clock.waiting).toBe(0)
@@ -166,7 +168,7 @@ it("[GROUPS-009|test|refused-before-sending] sends nothing that could not be wha
   const held = named(content(1))
   for (const wrong of [
     client.upload({ ...image, ticket: "not-a-ticket" }),
-    client.upload({ ...image, mimeType: "image/png; q=1" }),
+    client.upload({ ...image, mediaType: "image/png; q=1" }),
     client.upload({ ...image, bytes: new Blob([]) }),
     client.upload({ ...image, bytes: sized(bounds.maxUploadBytes + 1) }),
     client.read({ ...held, sessionId: "x" }),
@@ -268,7 +270,7 @@ it("[GROUPS-009|test|app-page-as-described] gives up on a page when its ticket h
 it("asks for the contract's largest range", () => {
   const contract = new URL("../../../../protocol/product/v1.json", import.meta.url)
   const schema = JSON.parse(readFileSync(contract, "utf8"))
-  expect(schema.$defs.ArtifactReadParams.properties.maxBytes.maximum).toBe(
+  expect(schema.$defs.ArtifactsReadParams.properties.maxBytes.maximum).toBe(
     HELD_FILE_RANGE_BYTES,
   )
 })
@@ -293,7 +295,7 @@ it.each([1, HELD_FILE_RANGE_BYTES, 2 * HELD_FILE_RANGE_BYTES + 1000])(
 
 it("[GROUPS-009|test|held-file-as-named] names the file and nothing else the caller's object holds", async () => {
   const value = content(3)
-  const { conversationId: _, ...file } = named(value)
+  const { sessionId: _, ...file } = named(value)
   const readRange = holding(value)
   const shown = { ...file, artifactId, title: "Plan" }
   await files({ readRange }).files.read(shown)

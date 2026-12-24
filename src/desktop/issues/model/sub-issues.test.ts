@@ -6,7 +6,7 @@ const card = (issueId: string, number: number, status: string) => ({
   issueId,
   number,
   changeSeq: number,
-  version: 1,
+  revision: 1,
   status,
   parentId: "p",
   childCount: 0,

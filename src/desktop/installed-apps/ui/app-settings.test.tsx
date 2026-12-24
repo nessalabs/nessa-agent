@@ -105,7 +105,7 @@ function checked(
       entrypoint: "index.html",
       assetCount: 1,
       digest: "a".repeat(64),
-      requestedCapabilities: server ? ["chats.read", "chats.change"] : [],
+      requestedCapabilities: server ? ["sessions.read", "sessions.change"] : [],
       desktop: [],
       views: server ? [] : [wholeAppView],
       trust: "local",
@@ -131,13 +131,13 @@ function keeping() {
       void pkg
       expect(digest).toBe("a".repeat(64))
       const app = {
-        appId: "notes",
+        pluginId: "notes",
         packageVersion: "1.0.0",
         digest: DIGEST,
         views: [wholeAppView],
         commands: [],
       }
-      installed.set(app.appId, app)
+      installed.set(app.pluginId, app)
       return app
     }),
     update: vi.fn(
@@ -148,7 +148,7 @@ function keeping() {
       ): Promise<AppUpdate> => {
         const review = { ...checked("notes", "1.1.0").review, ...updating.review }
         const app = {
-          appId: "notes",
+          pluginId: "notes",
           packageVersion: "1.1.0",
           digest: review.digest,
           views: [wholeAppView],
@@ -156,7 +156,7 @@ function keeping() {
         }
         if (approval === undefined && !updating.onCheck)
           return { kind: "asked", review, turnedOff: updating.turnedOff, added: [] }
-        installed.set(app.appId, app)
+        installed.set(app.pluginId, app)
         return { kind: "updated", app, review }
       },
     ),
@@ -185,11 +185,11 @@ function keeping() {
     setPermission: vi.fn(async () => [] as PluginRight[]),
     issueCredential: vi.fn(async (appId: string, requestId: string) => ({
       requestId,
-      appId,
+      pluginId: appId,
       credentialId: `credential-${appId}`,
       credential: `secret-for-${appId}`,
-      capabilities: ["chats.read", "chats.change"] as PluginRight[],
-      expiresAt: 1,
+      capabilities: ["sessions.read", "sessions.change"] as PluginRight[],
+      expiresAtSeconds: 1,
     })),
     revokeCredentials: vi.fn(async () => 1),
     stop: vi.fn(async (appId: string) => {
@@ -309,7 +309,7 @@ it("installs the reviewed digest on Yes, then opens, stops and uninstalls it", a
   await addNotes(gateway)
   expect(gateway.install).toHaveBeenCalledTimes(1)
   expect(host.acceptAppSetup).toHaveBeenCalledWith(
-    expect.objectContaining({ appId: "notes", digest: "a".repeat(64) }),
+    expect.objectContaining({ pluginId: "notes", digest: "a".repeat(64) }),
     checked("notes", "1.0.0").package,
     expect.anything(),
   )
@@ -539,7 +539,7 @@ it("installs a published page through the same steps as Add, and nothing on Canc
   await expect(accepted).resolves.toBe(true)
   expect(gateway.install).toHaveBeenCalledTimes(1)
   expect(host.acceptAppSetup).toHaveBeenLastCalledWith(
-    expect.objectContaining({ appId: "benchmarks" }),
+    expect.objectContaining({ pluginId: "benchmarks" }),
     expect.anything(),
     expect.anything(),
   )
@@ -706,7 +706,7 @@ it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: o
     ...asking,
     review: {
       ...asking.review,
-      requestedCapabilities: ["chats.read", "chats.read.everywhere"],
+      requestedCapabilities: ["sessions.read", "sessions.read.everywhere"],
       desktop: ["notifications", "tray"],
       views: [{ ...wholeAppView, places: ["sidebar", "pane"] }],
     },
@@ -719,9 +719,9 @@ it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: o
     "Local app · not checked by Nessa",
   )
   expect(
-    document.querySelector('[data-setup-critical="chats.read.everywhere"]'),
+    document.querySelector('[data-setup-critical="sessions.read.everywhere"]'),
   ).not.toBeNull()
-  for (const name of ["chats.read", "tray"]) {
+  for (const name of ["sessions.read", "tray"]) {
     const toggle = document.querySelector<HTMLButtonElement>(
       `[data-setup-ask="${name}"] [role="switch"]`,
     )
@@ -730,7 +730,7 @@ it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: o
   setUpAnswer = true
   await answerSheets()
   expect(host.acceptAppSetup).toHaveBeenCalledWith(
-    expect.objectContaining({ appId: "notes" }),
+    expect.objectContaining({ pluginId: "notes" }),
     expect.anything(),
     ["notifications"],
   )
@@ -738,7 +738,7 @@ it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: o
     expect.anything(),
     expect.any(String),
     "req",
-    { turnedOff: ["chats.read", "chats.read.everywhere"], mountedSidebar: true },
+    { turnedOff: ["sessions.read", "sessions.read.everywhere"], mountedSidebar: true },
   )
   expect(gateway.setPermission).not.toHaveBeenCalled()
   expect(gateway.setMounted).not.toHaveBeenCalled()
@@ -805,11 +805,11 @@ it("[PLUGIN-005|test|local-update-asks-again] shows the setup sheet again for a 
     commands: [],
   })
   updating.review = {
-    requestedCapabilities: ["chats.read", "chats.change"],
+    requestedCapabilities: ["sessions.read", "sessions.change"],
     desktop: ["notifications", "tray"],
     digest: "b".repeat(64),
   }
-  updating.turnedOff = ["chats.change"]
+  updating.turnedOff = ["sessions.change"]
   host.installedAppGrants.mockResolvedValue({
     requested: ["notifications"],
     granted: [],
@@ -828,8 +828,8 @@ it("[PLUGIN-005|test|local-update-asks-again] shows the setup sheet again for a 
     document
       .querySelector(`[data-setup-ask="${name}"] [role="switch"]`)
       ?.getAttribute("aria-checked")
-  expect(switched("chats.read")).toBe("true")
-  expect(switched("chats.change")).toBe("false")
+  expect(switched("sessions.read")).toBe("true")
+  expect(switched("sessions.change")).toBe("false")
   expect(switched("notifications")).toBe("false")
   expect(switched("tray")).toBe("true")
   expect(document.querySelector("[data-setup-place]")).toBeNull()
@@ -848,10 +848,10 @@ it("[PLUGIN-005|test|local-update-asks-again] shows the setup sheet again for a 
   await expect(accepted).resolves.toBe(true)
   expect(gateway.update).toHaveBeenLastCalledWith(expect.anything(), "u", {
     reviewedDigest: "b".repeat(64),
-    turnedOff: ["chats.change"],
+    turnedOff: ["sessions.change"],
   })
   expect(host.acceptAppSetup).toHaveBeenCalledWith(
-    expect.objectContaining({ appId: "notes", digest: "b".repeat(64) }),
+    expect.objectContaining({ pluginId: "notes", digest: "b".repeat(64) }),
     expect.anything(),
     ["tray"],
   )
@@ -882,7 +882,7 @@ it("installs a version on its check alone with no sheet, keeping this computer's
   expect(sheetsShown).toEqual([])
   expect(gateway.update).toHaveBeenCalledTimes(1)
   expect(host.acceptAppSetup).toHaveBeenCalledWith(
-    expect.objectContaining({ appId: "notes", digest: "c".repeat(64) }),
+    expect.objectContaining({ pluginId: "notes", digest: "c".repeat(64) }),
     expect.anything(),
     ["notifications"],
   )
@@ -1150,7 +1150,7 @@ it.each([true, false])(
   async (leaves) => {
     const gateway = keeping()
     gateway.installed_.set("notes", notes())
-    const requested = ["chats.read"] as PluginRight[]
+    const requested = ["sessions.read"] as PluginRight[]
     gateway.permissions.mockResolvedValue({ requested, turnedOff: [] } as never)
     let refuse: (cause: Error) => void = () => undefined
     gateway.setPermission.mockImplementationOnce(
@@ -1161,7 +1161,7 @@ it.each([true, false])(
       <AppPermissions appId="notes" digest={DIGEST} name="Notes" heading={() => null} />,
     )
     await settle()
-    await press('[data-app-permission="chats.read"] [role="switch"]')
+    await press('[data-app-permission="sessions.read"] [role="switch"]')
     expect(gateway.setPermission).toHaveBeenCalledTimes(1)
     if (leaves) leave()
     refuse(new NessaRpcError("not_allowed", "no"))
@@ -1241,9 +1241,9 @@ it.each([true, false])(
   async (replaced) => {
     const gateway = keeping()
     gateway.installed_.set("notes", notes())
-    const requested = ["chats.read"] as PluginRight[]
+    const requested = ["sessions.read"] as PluginRight[]
     gateway.permissions.mockResolvedValue({ requested, turnedOff: [] } as never)
-    gateway.setPermission.mockResolvedValueOnce(["chats.read"] as PluginRight[])
+    gateway.setPermission.mockResolvedValueOnce(["sessions.read"] as PluginRight[])
     let refuse: (cause: Error) => void = () => undefined
     gateway.read.mockImplementationOnce(
       () => new Promise<CheckedAppPackage>((_, reject) => (refuse = reject)),
@@ -1253,7 +1253,7 @@ it.each([true, false])(
       <AppPermissions appId="notes" digest={DIGEST} name="Notes" heading={() => null} />,
     )
     await settle()
-    await press('[data-app-permission="chats.read"] [role="switch"]')
+    await press('[data-app-permission="sessions.read"] [role="switch"]')
     await settle()
     expect(gateway.read).toHaveBeenCalledTimes(1)
     leave()

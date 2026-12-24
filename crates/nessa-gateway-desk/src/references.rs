@@ -41,7 +41,7 @@ impl Handle<WindowShow> for ReferencesArea {
         if !matches!(caller.admitted_as(), AdmittedAs::App { .. }) {
             return Err(Refused::Shared(SharedRefusal::NotAllowed));
         }
-        let chat = ConversationId::new(&conversation_id)
+        let chat = ConversationId::new(&session_id)
             .map_err(|_| Refused::Shared(SharedRefusal::InvalidRequest))?;
         self.0
             .may_see(caller, &chat)

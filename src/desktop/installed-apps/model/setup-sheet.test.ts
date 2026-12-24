@@ -35,7 +35,7 @@ const opens: readonly SheetEvent[] = [
     seq: 1,
     appId: "notes",
     digest: "d",
-    capabilities: ["chats.read"],
+    capabilities: ["sessions.read"],
     desktop: ["notifications", "localCode"],
     place: "sidebar",
     trust: "local",
@@ -45,7 +45,7 @@ const opens: readonly SheetEvent[] = [
     seq: 2,
     appId: "notes",
     digest: "d",
-    capabilities: ["issues.change", "chats.read.everywhere"],
+    capabilities: ["issues.change", "sessions.read.everywhere"],
     desktop: [],
     place: undefined,
     trust: "blocked",
@@ -55,7 +55,7 @@ const opens: readonly SheetEvent[] = [
     seq: 3,
     appId: "notes",
     digest: "d",
-    capabilities: ["chats.change", "camera"],
+    capabilities: ["sessions.change", "camera"],
     desktop: ["localCode"],
     place: undefined,
     trust: "local",
@@ -67,9 +67,9 @@ const updates: readonly SheetEvent[] = [
     seq: 4,
     appId: "notes",
     digest: "e",
-    capabilities: ["chats.read", "chats.change"],
+    capabilities: ["sessions.read", "sessions.change"],
     desktop: ["notifications"],
-    off: ["chats.change", "notifications", "tray"],
+    off: ["sessions.change", "notifications", "tray"],
     trust: "local",
   },
   {
@@ -77,7 +77,7 @@ const updates: readonly SheetEvent[] = [
     seq: 5,
     appId: "notes",
     digest: "e",
-    capabilities: ["chats.read"],
+    capabilities: ["sessions.read"],
     desktop: [],
     off: [],
     trust: "blocked",
@@ -88,12 +88,12 @@ const events: readonly SheetEvent[] = [
   ...updates,
   ...(
     [
-      "chats.read",
+      "sessions.read",
       "notifications",
       "localCode",
       "issues.change",
-      "chats.read.everywhere",
-      "chats.change",
+      "sessions.read.everywhere",
+      "sessions.change",
     ] as const
   ).flatMap((name) => [
     { type: "turn" as const, name, on: false },
@@ -101,10 +101,10 @@ const events: readonly SheetEvent[] = [
   ]),
   {
     type: "turnGroup",
-    names: ["chats.read", "chats.change", "notifications"],
+    names: ["sessions.read", "sessions.change", "notifications"],
     on: false,
   },
-  { type: "turnGroup", names: ["chats.read", "chats.change", "notifications"], on: true },
+  { type: "turnGroup", names: ["sessions.read", "sessions.change", "notifications"], on: true },
   { type: "turnPlace", on: false },
   { type: "turnPlace", on: true },
   { type: "setUp" },
@@ -208,10 +208,10 @@ describe("setup sheet", () => {
 
   it("[PLUGIN-004|unit|small-app-flat-list] lists five or fewer normal asks one line each", () => {
     const few = sheetLayout([
-      "chats.read",
-      "chats.change",
+      "sessions.read",
+      "sessions.change",
       "artifacts.change",
-      "workspace.change",
+      "window.change",
       "issues.change",
     ])
     expect(few.normal).toEqual({
@@ -222,28 +222,28 @@ describe("setup sheet", () => {
 
   it("[PLUGIN-004|unit|critical-cards-always-open] keeps every critical ask its own card", () => {
     const layout = sheetLayout([
-      "chats.read",
+      "sessions.read",
       "issues.change.everywhere",
-      "chats.read.everywhere",
+      "sessions.read.everywhere",
       "localCode",
     ])
     expect(layout.critical.map((line) => line.name)).toEqual([
       "issues.change.everywhere",
-      "chats.read.everywhere",
+      "sessions.read.everywhere",
       "localCode",
     ])
     expect(
       layout.normal.kind === "flat" && layout.normal.lines.map((line) => line.name),
-    ).toEqual(["chats.read"])
+    ).toEqual(["sessions.read"])
   })
 
   it("[PLUGIN-004|unit|big-app-grouped] folds normal asks past five and never folds critical ones", () => {
     const many = sheetLayout([
-      "chats.read",
-      "chats.change",
+      "sessions.read",
+      "sessions.change",
       "issues.change",
       "artifacts.change",
-      "workspace.change",
+      "window.change",
       "notifications",
       "issues.read.everywhere",
     ])
@@ -264,13 +264,13 @@ describe("setup sheet", () => {
 
   it("[PLUGIN-007|unit|place-accepted] answers the pin and splits each answer by its owner", () => {
     let state = sheetReducer(closedSheet, opens[0])
-    state = sheetReducer(state, { type: "turn", name: "chats.read", on: false })
+    state = sheetReducer(state, { type: "turn", name: "sessions.read", on: false })
     state = sheetReducer(state, { type: "turn", name: "notifications", on: false })
     expect(setupAnswer(state)).toEqual({
       seq: 1,
       appId: "notes",
       computer: ["localCode"],
-      turnedOff: ["chats.read"],
+      turnedOff: ["sessions.read"],
       pin: true,
     })
     state = sheetReducer(state, { type: "turnPlace", on: false })
@@ -280,7 +280,7 @@ describe("setup sheet", () => {
 
   it("[PLUGIN-004|unit|unknown-ask-refused] names an ask it does not know and will not set the app up", () => {
     const state = sheetReducer(closedSheet, opens[2])
-    expect(state.kind === "open" && state.asks).toEqual(["chats.change", "localCode"])
+    expect(state.kind === "open" && state.asks).toEqual(["sessions.change", "localCode"])
     expect(state.kind === "open" && state.unknown).toEqual(["camera"])
     expect(setupAnswer(state)).toBeUndefined()
     expect(sheetReducer(state, { type: "setUp" })).toBe(state)
@@ -302,25 +302,25 @@ describe("an update that asks again", () => {
     expect(state).toMatchObject({
       kind: "open",
       purpose: "update",
-      asks: ["chats.read", "chats.change", "notifications"],
-      off: ["chats.change", "notifications"],
+      asks: ["sessions.read", "sessions.change", "notifications"],
+      off: ["sessions.change", "notifications"],
       place: undefined,
     })
     expect(setupAnswer(state)).toEqual({
       seq: 4,
       appId: "notes",
       computer: [],
-      turnedOff: ["chats.change"],
+      turnedOff: ["sessions.change"],
       pin: false,
     })
     expect(
       offBeforeUpdate(
         {
-          turnedOff: ["chats.change"],
+          turnedOff: ["sessions.change"],
         },
         { requested: ["notifications", "tray", "localCode"], granted: ["tray"] },
       ),
-    ).toEqual(["chats.change", "notifications", "localCode"])
+    ).toEqual(["sessions.change", "notifications", "localCode"])
   })
 
   it("[PLUGIN-005|unit|blocked-cannot-set-up] never answers a blocked version's update", () => {
@@ -333,16 +333,16 @@ describe("an update that asks again", () => {
 describe("full chat access", () => {
   it("[APPCHATS-001|unit|critical-cards] is a critical card of its own that says what it gives", () => {
     const { critical } = sheetLayout([
-      "chats.read",
-      "chats.read.everywhere",
-      "chats.change.everywhere",
+      "sessions.read",
+      "sessions.read.everywhere",
+      "sessions.change.everywhere",
     ])
     expect(critical.map((line) => line.name)).toEqual([
-      "chats.read.everywhere",
-      "chats.change.everywhere",
+      "sessions.read.everywhere",
+      "sessions.change.everywhere",
     ])
     expect(critical[1]?.facts.detail).toMatch(/message .* full access to this computer/)
-    expect(namedAsk("chats.change.everywhere").caution).toBe(critical[1]?.facts.detail)
+    expect(namedAsk("sessions.change.everywhere").caution).toBe(critical[1]?.facts.detail)
   })
 
   it("[APPCHATS-001|unit|off-until-allowed] opens off, set up or added by an update, and stays on once allowed", () => {
@@ -351,18 +351,18 @@ describe("full chat access", () => {
       seq: 1,
       appId: "notes",
       digest: "d",
-      capabilities: ["chats.read", "chats.read.everywhere", "chats.change.everywhere"],
+      capabilities: ["sessions.read", "sessions.read.everywhere", "sessions.change.everywhere"],
       desktop: [],
       place: undefined,
       trust: "local",
     })
     expect(setupAnswer(opened)?.turnedOff).toEqual([
-      "chats.read.everywhere",
-      "chats.change.everywhere",
+      "sessions.read.everywhere",
+      "sessions.change.everywhere",
     ])
     const allowed = sheetReducer(opened, {
       type: "turn",
-      name: "chats.change.everywhere",
+      name: "sessions.change.everywhere",
       on: true,
     })
     expect(setupAnswer(allowed)?.turnedOff).toEqual([])
@@ -374,13 +374,13 @@ describe("full chat access", () => {
           seq: 1,
           appId: "notes",
           digest: "e",
-          capabilities: ["chats.read", "chats.change.everywhere", "chats.change"],
+          capabilities: ["sessions.read", "sessions.change.everywhere", "sessions.change"],
           desktop: [],
           off: offBeforeUpdate({ turnedOff }, { requested: [], granted: [] }),
           trust: "local",
         }),
       )?.turnedOff
-    expect(update(["chats.change.everywhere"])).toEqual(["chats.change.everywhere"])
+    expect(update(["sessions.change.everywhere"])).toEqual(["sessions.change.everywhere"])
     expect(update([])).toEqual([])
   })
 })
@@ -412,7 +412,7 @@ describe("rights by group", () => {
   })
 
   it("[APPRIGHT-013|unit|one-card-off-at-first] shows everything as one card that names what stays closed", () => {
-    const { critical } = sheetLayout(["chats.change", "everything"])
+    const { critical } = sheetLayout(["sessions.change", "everything"])
     expect(critical.map((line) => line.name)).toEqual(["everything"])
     for (const said of [
       "any program on this computer",
@@ -426,15 +426,15 @@ describe("rights by group", () => {
       seq: 1,
       appId: "notes",
       digest: "e",
-      capabilities: ["chats.change", "everything"],
+      capabilities: ["sessions.change", "everything"],
       desktop: [],
       off: ["everything"],
       trust: "local",
     })
     const allowed = sheetReducer(opened, { type: "turn", name: "everything", on: true })
     expect(setupAnswer(allowed)?.turnedOff).toEqual([])
-    const less = sheetReducer(allowed, { type: "turn", name: "chats.change", on: false })
-    expect(setupAnswer(less)?.turnedOff).toEqual(["chats.change", "everything"])
+    const less = sheetReducer(allowed, { type: "turn", name: "sessions.change", on: false })
+    expect(setupAnswer(less)?.turnedOff).toEqual(["sessions.change", "everything"])
   })
 
   it("[APPRIGHT-004|unit|everywhere-critical] makes every right that reaches everywhere critical and off at first, and no other", () => {
@@ -455,33 +455,33 @@ describe("rights by group", () => {
       seq: 1,
       appId: "notes",
       digest: "e",
-      capabilities: ["chats.read", "chats.change", "chats.change.everywhere"],
+      capabilities: ["sessions.read", "sessions.change", "sessions.change.everywhere"],
       desktop: [],
       off: [],
       trust: "local",
     })
-    const unread = sheetReducer(opened, { type: "turn", name: "chats.read", on: false })
+    const unread = sheetReducer(opened, { type: "turn", name: "sessions.read", on: false })
     expect(setupAnswer(unread)?.turnedOff).toEqual([
-      "chats.read",
-      "chats.change",
-      "chats.change.everywhere",
+      "sessions.read",
+      "sessions.change",
+      "sessions.change.everywhere",
     ])
     const changing = sheetReducer(unread, {
       type: "turn",
-      name: "chats.change",
+      name: "sessions.change",
       on: true,
     })
-    expect(setupAnswer(changing)?.turnedOff).toEqual(["chats.change.everywhere"])
+    expect(setupAnswer(changing)?.turnedOff).toEqual(["sessions.change.everywhere"])
   })
 
   it("[APPRIGHT-004|unit|switches-agree] draws a group whose rights disagree as their own rows, and leaves them so", () => {
     const capabilities: GatewayAsk[] = [
-      "chats.read",
-      "chats.change",
+      "sessions.read",
+      "sessions.change",
       "issues.change",
       "artifacts.change",
       "records.change",
-      "workspace.change",
+      "window.change",
     ]
     const rows = (state: SheetState) => {
       if (state.kind !== "open") return []
@@ -497,12 +497,12 @@ describe("rights by group", () => {
       digest: "e",
       capabilities,
       desktop: [],
-      off: ["chats.change"],
+      off: ["sessions.change"],
       trust: "local",
     })
-    const apart = ["chats.read", "chats.change", project, "workspace.change"]
+    const apart = ["sessions.read", "sessions.change", project, "window.change"]
     expect(rows(opened)).toEqual(apart)
-    const agreed = sheetReducer(opened, { type: "turn", name: "chats.change", on: true })
+    const agreed = sheetReducer(opened, { type: "turn", name: "sessions.change", on: true })
     expect(rows(agreed)).toEqual(apart)
     const off = sheetReducer(agreed, {
       type: "turnGroup",
@@ -513,7 +513,7 @@ describe("rights by group", () => {
   })
 
   it("[APPRIGHT-004|unit|said-once] says a group's widest right and not what it includes", () => {
-    const lines = (["chats.read", "chats.change"] as const).map((name) => ({
+    const lines = (["sessions.read", "sessions.change"] as const).map((name) => ({
       name,
       facts: askFacts(name),
     }))

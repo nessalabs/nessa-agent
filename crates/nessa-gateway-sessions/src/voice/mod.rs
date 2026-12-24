@@ -7,6 +7,7 @@ mod key;
 mod ports;
 mod reads;
 
+use nessa_product_values::SharedRefusal;
 use std::sync::Arc;
 
 use nessa_contract_sessions::methods::{
@@ -39,10 +40,10 @@ impl VoiceArea {
             .on::<VoiceEndCall, _>(&area)
     }
 
-    fn calls<E>(&self, not_configured: E) -> Result<&VoiceCalls, Refused<E>> {
+    fn calls<E>(&self) -> Result<&VoiceCalls, Refused<E>> {
         self.calls
             .as_deref()
-            .ok_or(Refused::Because(not_configured))
+            .ok_or(Refused::Shared(SharedRefusal::NotSupported))
     }
 }
 

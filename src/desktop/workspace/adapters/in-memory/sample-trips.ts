@@ -87,7 +87,7 @@ function file(
     version,
     name,
     digest: sampleArtifactDigest(artifactId, version),
-    mimeType,
+    mediaType: mimeType,
     size: new TextEncoder().encode(body).byteLength,
   }
 }

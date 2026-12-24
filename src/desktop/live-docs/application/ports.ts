@@ -45,11 +45,11 @@ export interface LiveDocHost {
 export interface DocName {
   readonly name: string
   readonly title?: string
-  readonly mimeType: string
+  readonly mediaType: string
   readonly size: number
   readonly version: number
   readonly digest: string
-  readonly recordedAt: number
+  readonly recordedAtMs: number
   readonly openedAt: number
   readonly publisher: "person" | "agent"
   readonly conversationId?: string

@@ -42,9 +42,7 @@ fn said(beside: Beside) -> Value {
 }
 
 pub(crate) fn shared(code: &str) -> Option<SharedRefusal> {
-    [SharedRefusal::InvalidRequest, SharedRefusal::Unavailable]
-        .into_iter()
-        .find(|shared| shared.code() == code)
+    SharedRefusal::from_code(code)
 }
 
 fn reason<E: ReadBack>(not_run: &NotRun) -> Result<E, SharedRefusal> {

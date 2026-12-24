@@ -71,7 +71,7 @@ it("sends a package in parts and installs the transfer that holds it", async () 
   })
   expect(
     await gateway.install(pkg, digest, "r1", {
-      turnedOff: ["workspace.change"],
+      turnedOff: ["window.change"],
       mountedSidebar: true,
     }),
   ).toEqual(app)
@@ -86,7 +86,7 @@ it("sends a package in parts and installs the transfer that holds it", async () 
       requestId: "r1",
       transfer: held,
       reviewedDigest: digest,
-      turnedOff: ["workspace.change"],
+      turnedOff: ["window.change"],
       mountedSidebar: true,
     },
   })
@@ -98,14 +98,14 @@ it("asks for approval first and names it with the update that has it", async () 
     "plugins.update": ({ requestId }) => ({
       requestId,
       review,
-      ...(approved ? { plugin: app } : { turnedOff: [], added: ["workspace.change"] }),
+      ...(approved ? { plugin: app } : { turnedOff: [], added: ["window.change"] }),
     }),
   })
   expect(await gateway.update(pkg, "r1")).toEqual({
     kind: "asked",
     review,
     turnedOff: [],
-    added: ["workspace.change"],
+    added: ["window.change"],
   })
   expect(last()?.params).toEqual({ requestId: "r1", transfer: held })
   approved = true
@@ -147,7 +147,7 @@ it("sends a page for its starter as bytes", async () => {
   })
   expect(received()).toBe("<h1>Hi</h1>")
   expect(last()?.params).toEqual({
-    appId: "notes",
+    pluginId: "notes",
     packageVersion: "1.0.0",
     pageTransfer: held,
   })
@@ -164,7 +164,7 @@ it("names the app, the press and the choice in each change", async () => {
     "plugins.setPinned": ({ requestId }) => ({ requestId, plugin: mounted }),
     "plugins.setPermission": ({ requestId }) => ({
       requestId,
-      turnedOff: ["workspace.change"],
+      turnedOff: ["window.change"],
     }),
     "plugins.revokeCredentials": ({ requestId, pluginId: appId }) => ({
       requestId,
@@ -177,16 +177,16 @@ it("names the app, the press and the choice in each change", async () => {
       stopped: 3,
     }),
   })
-  const asked = { requestId: "r1", appId: "notes" }
+  const asked = { requestId: "r1", pluginId: "notes" }
   expect(await gateway.installed()).toEqual([app])
   await gateway.uninstall("notes", "r1")
   expect(last()).toEqual({ method: "plugins.uninstall", params: asked })
   expect(await gateway.setMounted("notes", true, "r1")).toEqual(mounted)
   expect(last()?.params).toEqual({ ...asked, sidebar: true })
-  expect(await gateway.setPermission("notes", "workspace.change", false, "r1")).toEqual([
-    "workspace.change",
+  expect(await gateway.setPermission("notes", "window.change", false, "r1")).toEqual([
+    "window.change",
   ])
-  expect(last()?.params).toEqual({ ...asked, permission: "workspace.change", on: false })
+  expect(last()?.params).toEqual({ ...asked, permission: "window.change", on: false })
   expect(await gateway.revokeCredentials("notes", "r1")).toBe(2)
   expect(await gateway.stop("notes", "r1")).toBe(3)
   expect(last()).toEqual({ method: "plugins.stopSessions", params: asked })
@@ -226,7 +226,7 @@ it("leaves a change nobody answered in doubt", async () => {
       throw losing()
     },
   })
-    .gateway.setPermission("notes", "workspace.change", false, "r1")
+    .gateway.setPermission("notes", "window.change", false, "r1")
     .catch((error: unknown) => error)
   expect(permissionUntouched(lost)).toBe(false)
   expect(permissionRefusalWords(lost)).toBe(

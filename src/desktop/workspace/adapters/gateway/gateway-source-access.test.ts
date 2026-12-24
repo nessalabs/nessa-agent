@@ -52,7 +52,7 @@ describe("access", () => {
     })
     const create = gateway.calls.find((call) => call.method === "create")
     expect(create?.args[0]).toMatchObject({
-      conversationId: conversationS,
+      sessionId: conversationS,
       approvalMode: "full",
     })
   })

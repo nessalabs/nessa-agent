@@ -70,7 +70,7 @@ impl Handle<ArtifactsGet> for ContentsArea {
         caller: &Caller,
         params: ArtifactsGetParams,
     ) -> Result<ArtifactsGetResult, Refused<ArtifactsGetError>> {
-        let (versions, change) = self
+        let (versions, revision) = self
             .listed::<ArtifactsGet>(
                 caller,
                 params.session_id.as_deref(),
@@ -92,14 +92,14 @@ impl Handle<ArtifactsListVersions> for ContentsArea {
         caller: &Caller,
         params: ArtifactsListVersionsParams,
     ) -> Result<ArtifactsListVersionsResult, Refused<ArtifactsListVersionsError>> {
-        let (versions, change) = self
+        let (versions, revision) = self
             .listed::<ArtifactsListVersions>(
                 caller,
                 params.session_id.as_deref(),
                 (&params.artifact_id, params.after.unwrap_or(0)),
             )
             .await?;
-        let (versions, complete) = fit(versions, usize::MAX, LISTED_ROOM_BYTES);
+        let (items, complete) = fit(versions, usize::MAX, LISTED_ROOM_BYTES);
         Ok(ArtifactsListVersionsResult {
             artifact_id: params.artifact_id,
             items,

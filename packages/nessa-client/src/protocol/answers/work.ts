@@ -23,7 +23,7 @@ export function installedApp(app: InstalledPlugin): void {
 
 export function mountedApp(
   { plugin: app }: PluginsSetPinnedResult,
-  sent: Pick<PluginsSetPinnedParams, "appId" | "sidebar">,
+  sent: Pick<PluginsSetPinnedParams, "pluginId" | "sidebar">,
 ): void {
   if (app.pluginId !== sent.pluginId || (app.mountedSidebar ?? false) !== sent.sidebar)
     throw new Error("Invalid app mount response")
@@ -47,12 +47,12 @@ export function updatedApp(
 
 export function appPackage(
   answer: PluginPackageResult,
-  sent: { readonly appId: string; readonly digest?: string },
+  sent: { readonly pluginId: string; readonly digest?: string },
 ): void {
   if ((answer.package === undefined) === (answer.transfer === undefined))
     throw new Error("Invalid app package response")
   if (
-    answer.review.pluginId !== sent.appId ||
+    answer.review.pluginId !== sent.pluginId ||
     (sent.digest !== undefined && answer.review.digest !== sent.digest)
   )
     throw new Error("Invalid app package response: another app")

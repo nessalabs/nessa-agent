@@ -36,7 +36,7 @@ impl AgentProgramsArea {
         request_id: String,
     ) -> Result<bool, Refused<Error>> {
         let sources = self.parts.shown.launch_sources.clone();
-        let sources = sources.ok_or(Refused::Because(Error::NotSupported))?;
+        let sources = sources.ok_or(Refused::Shared(SharedRefusal::NotSupported))?;
         let by = self.initiator(caller);
         let command = serde_json::json!(["launch_sources", by.principal_id, request_id]);
         let command = command.to_string();

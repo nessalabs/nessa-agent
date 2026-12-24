@@ -16,7 +16,7 @@ export interface SourceSync {
     | "complete"
     | "paging"
     | "not_connected"
-    | "not_signed_in"
+    | "unauthorized"
     | "not_found"
     | "unreachable"
     | "rate_limited"
@@ -36,19 +36,19 @@ export function sourceSeen(answer: {
   source: { kind: "nessa" | "github" | "provider"; repository?: string }
   sync: {
     state: SourceSync["state"]
-    sourceVersion: number
+    sourceRevision: number
     lastOutcome?: SourceSync["lastOutcome"]
-    lastSyncedAt?: number
+    lastSyncedAtMs?: number
   }
 }): SourceSeen {
-  const { state, lastOutcome, lastSyncedAt } = answer.sync
+  const { state, lastOutcome, lastSyncedAtMs: lastSyncedAt } = answer.sync
   return {
     kind: answer.source.kind,
     ...(answer.availableProvider ? { availableProvider: answer.availableProvider } : {}),
     ...(answer.source.kind === "github" && answer.source.repository
       ? { repository: answer.source.repository }
       : {}),
-    version: answer.sync.sourceVersion,
+    version: answer.sync.sourceRevision,
     ...(answer.boardRevision === undefined
       ? {}
       : { boardRevision: answer.boardRevision }),

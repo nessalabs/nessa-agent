@@ -84,7 +84,7 @@ export default story(
       appId: "closed-notes",
       title: "Closed notes",
       html,
-      rights: ["chats.change", "records.change"],
+      rights: ["sessions.change", "records.change"],
     })
     pluginIsOpen = true
     let presses = 0

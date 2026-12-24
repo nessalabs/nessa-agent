@@ -649,7 +649,7 @@ mod tests {
         assert!(matches!(
             ready(store.issue_app(
                 &other,
-                request("app-from-helper", "notes", PluginRight::ChatsRead),
+                request("app-from-helper", "notes", PluginRight::SessionsRead),
                 &clock,
                 &policy,
             )),
@@ -657,7 +657,7 @@ mod tests {
         ));
         let IssueCredentialOutcome::Issued { evidence, .. } = ready(store.issue_app(
             &panel,
-            request("app-from-panel", "notes", PluginRight::ChatsRead),
+            request("app-from-panel", "notes", PluginRight::SessionsRead),
             &clock,
             &policy,
         ))
@@ -702,7 +702,7 @@ mod tests {
         .unwrap();
         let IssueCredentialOutcome::Issued { evidence, .. } = ready(store.issue_app(
             &owner,
-            request("app-from-owner", "notes", PluginRight::ChatsRead),
+            request("app-from-owner", "notes", PluginRight::SessionsRead),
             &clock,
             &policy,
         ))
@@ -911,7 +911,7 @@ mod tests {
         .unwrap();
         let IssueCredentialOutcome::Issued { evidence, .. } = ready(store.issue_app(
             &owner,
-            request("app-old", "notes", PluginRight::ChatsRead),
+            request("app-old", "notes", PluginRight::SessionsRead),
             &clock,
             &policy,
         ))
@@ -924,7 +924,7 @@ mod tests {
         let StoredProof::App(AppProof::AppBearer { scope, .. }) = &mut stored.verifier else {
             panic!("the app's credential is the newest");
         };
-        assert_eq!(scope.operations, ["chats.read"]);
+        assert_eq!(scope.operations, ["sessions.read"]);
         scope.operations = vec!["list".into(), "send".into()];
         let receipt = kept.issue_receipts.last_mut().unwrap();
         assert_eq!(receipt.credential_id, stored.metadata.id);
@@ -977,7 +977,7 @@ mod tests {
                     AppCallFacts {
                         method: "sessions.list",
                         right: AppMethodRight {
-                            group: Group::Chats,
+                            group: Group::Sessions,
                             access: Access::Read,
                             reach: Reach::Own,
                         },
@@ -1008,10 +1008,10 @@ mod tests {
             .execute(&bootstrap.evidence, &audience),
         )
         .unwrap();
-        let mut approval = request("app-call", "notes", PluginRight::ChatsRead);
+        let mut approval = request("app-call", "notes", PluginRight::SessionsRead);
         approval.rights = AppRights::new(
-            PluginRight::ChatsRead,
-            &[PluginRight::WorkspaceChange, PluginRight::IssuesChange],
+            PluginRight::SessionsRead,
+            &[PluginRight::WindowChange, PluginRight::IssuesChange],
         );
         let IssueCredentialOutcome::Issued { evidence, .. } =
             ready(store.issue_app(&owner, approval, &clock, &policy)).unwrap()
@@ -1048,10 +1048,10 @@ mod tests {
             ))
         };
         for (method, group, access) in [
-            ("sessions.list", Group::Chats, Access::Read),
+            ("sessions.list", Group::Sessions, Access::Read),
             ("issues.list", Group::Issues, Access::Read),
             ("issues.create", Group::Issues, Access::Change),
-            ("window.show", Group::Workspace, Access::Change),
+            ("window.show", Group::Window, Access::Change),
         ] {
             assert!(
                 call(method, group, access, Reach::Own, &[]).is_ok(),
@@ -1066,7 +1066,7 @@ mod tests {
             );
         }
         for (method, group, access) in [
-            ("sessions.send", Group::Chats, Access::Change),
+            ("sessions.send", Group::Sessions, Access::Change),
             ("artifacts.create", Group::Artifacts, Access::Change),
             ("records.get", Group::Records, Access::Read),
         ] {
@@ -1164,7 +1164,7 @@ mod tests {
             })
             .unwrap();
         assert!(matches!(
-            call("sessions.list", Group::Chats, Access::Read, Reach::Own, &[]),
+            call("sessions.list", Group::Sessions, Access::Read, Reach::Own, &[]),
             Err(AccessError::CredentialRevoked)
         ));
         // A revoked credential is not asked about at all.
@@ -1213,7 +1213,7 @@ mod tests {
 
         let mut apps = Vec::new();
         for (id, name, op) in [
-            ("app-a", "calendar", PluginRight::ChatsRead),
+            ("app-a", "calendar", PluginRight::SessionsRead),
             ("app-b", "notes", PluginRight::RecordsRead),
         ] {
             let IssueCredentialOutcome::Issued { evidence, .. } =
@@ -1250,7 +1250,7 @@ mod tests {
         };
         for (session, expected) in apps
             .iter()
-            .zip([PluginRight::ChatsRead, PluginRight::RecordsRead])
+            .zip([PluginRight::SessionsRead, PluginRight::RecordsRead])
         {
             assert_eq!(
                 ready(current.execute(session))
@@ -1517,14 +1517,14 @@ mod tests {
         };
         let person = owner.context().principal_id().clone();
         let organization = owner.context().organization_id().clone();
-        let app = issue("app-a", PluginRight::ChatsChangeEverywhere);
+        let app = issue("app-a", PluginRight::SessionsChangeEverywhere);
         let reach = |principal: &PrincipalId, at| store.reach(&organization, principal, at);
         let held = reach(&app, 120).unwrap().unwrap();
         assert_eq!(held.app.as_str(), "notes");
         assert_eq!(held.acts_for, person);
         assert_eq!(
             held.rights.iter().collect::<Vec<_>>(),
-            [PluginRight::ChatsChangeEverywhere]
+            [PluginRight::SessionsChangeEverywhere]
         );
         assert_eq!(reach(&person, 120).unwrap(), None);
         assert_eq!(

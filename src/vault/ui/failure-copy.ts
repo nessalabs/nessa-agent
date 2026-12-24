@@ -17,8 +17,6 @@ export const vaultFailureCopy: Record<VaultFailure, string> = {
   vault_already_configured: "A vault already exists. Unlock it to continue.",
   vault_limit_reached: "Secure storage is full.",
   audit_unavailable: "Nessa couldn’t record the change. Try again.",
-  unavailable:
-    "Nessa couldn’t import existing protected data. Unlock the old OS credential store once, then try again. Your existing data is preserved.",
   vault_unchanged:
     "The password was not changed. Your vault is locked; unlock with the old password.",
   vault_unchanged_unrecorded:

@@ -31,7 +31,7 @@ function deferred<T>() {
 const UNTIL_MS = 300_000
 const REFRESH_MS = guestRefreshDelay({ untilMs: UNTIL_MS, serverNowMs: 0 })
 const offers = (...keys: string[]) => ({
-  offers: keys.map((gatewayKey, index) => ({
+  items: keys.map((gatewayKey, index) => ({
     offerId: `o${index}`,
     gatewayKey,
     from: "p",

@@ -288,7 +288,7 @@ describe("student-workspace PluginPackage manifest and static page", () => {
     expect(manifest.server).toBeUndefined()
     expect(manifest.requestedCapabilities).toEqual([
       "artifacts.change",
-      "chats.change",
+      "sessions.change",
       "issues.change",
     ])
     expect(manifest.assets).toHaveLength(1)

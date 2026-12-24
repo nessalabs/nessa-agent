@@ -41,7 +41,7 @@ describe("deleting an artifact", () => {
     await outputs.delete(inChat)
     expect(asked.at(-1)).toEqual({
       method: "artifacts.unlinkSession",
-      params: { requestId: "r2", artifactId, conversationId: chat },
+      params: { requestId: "r2", artifactId, sessionId: chat },
     })
   })
 

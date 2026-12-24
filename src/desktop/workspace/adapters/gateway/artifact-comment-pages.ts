@@ -7,15 +7,15 @@ export interface PagedThread<Reply> {
 }
 
 export interface ThreadsPage<Thread> {
-  readonly comments: readonly Thread[]
+  readonly items: readonly Thread[]
   readonly next?: string
-  readonly change: number
+  readonly revision: number
 }
 
 export interface RepliesPage<Reply> {
-  readonly replies: readonly Reply[]
-  readonly earlier?: string
-  readonly change: number
+  readonly items: readonly Reply[]
+  readonly next?: string
+  readonly revision: number
 }
 
 export interface CommentPageReaders<Thread, Reply> {
@@ -41,13 +41,13 @@ async function listingAtOneChange<Reply, Thread extends PagedThread<Reply>>(
   { readonly comments: readonly Thread[]; readonly change: number } | undefined
 > {
   const first = await read.threads(undefined)
-  const change = first.change
-  const threads: Thread[] = [...first.comments]
+  const change = first.revision
+  const threads: Thread[] = [...first.items]
   let next = first.next
   while (next !== undefined) {
     const page = await read.threads(next)
-    if (page.change !== change) return undefined
-    threads.push(...page.comments)
+    if (page.revision !== change) return undefined
+    threads.push(...page.items)
     next = page.next
   }
   const whole: Thread[] = []
@@ -56,9 +56,9 @@ async function listingAtOneChange<Reply, Thread extends PagedThread<Reply>>(
     let before = thread.earlier
     while (before !== undefined) {
       const page = await read.replies(thread.commentId, before)
-      if (page.change !== change) return undefined
-      replies = [...page.replies, ...replies]
-      before = page.earlier
+      if (page.revision !== change) return undefined
+      replies = [...page.items, ...replies]
+      before = page.next
     }
     whole.push({ ...thread, replies })
   }

@@ -9,7 +9,7 @@ export interface RentingAccount {
 export interface RunningGroup {
   readonly machines: number
   readonly ready: boolean
-  readonly endsAt: number
+  readonly endsAtSeconds: number
 }
 
 export interface Provider {
@@ -158,7 +158,7 @@ export function groupWords(cloud: Provider, group: RunningGroup, nowMs: number):
     cloud.name,
     plural(group.machines, "machine"),
     ...(group.ready ? [] : ["not ready"]),
-    timeLeft(group.endsAt, nowMs),
+    timeLeft(group.endsAtSeconds, nowMs),
   ].join(" · ")
 }
 
@@ -177,5 +177,5 @@ export function stillStopping(
   stopped: Stopped | undefined,
   nowMs: number,
 ): boolean {
-  return stopped?.endsAt === group.endsAt && nowMs - stopped.atMs < STOP_SHOWS_MS
+  return stopped?.endsAt === group.endsAtSeconds && nowMs - stopped.atMs < STOP_SHOWS_MS
 }

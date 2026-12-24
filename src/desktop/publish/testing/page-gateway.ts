@@ -1,6 +1,7 @@
 import { clashIn } from "./clash-in"
 import {
   NessaRpcError,
+  type ArtifactPlace,
   type NessaCloudStatus,
   type NessaCloudUsage,
   type Page,
@@ -176,7 +177,7 @@ export function pageGateway(
             release: coded("release_", page.draft.releaseId),
             url: page.draft.url,
             by: page.draft.by,
-            atMs: page.draft.at,
+            atMs: page.draft.atMs,
             hasLive: page.draft.hasLive,
             ...(page.draft.artifact && page.draft.version !== undefined
               ? {
@@ -192,7 +193,7 @@ export function pageGateway(
     readonly personId: string
     readonly role: PersonRole | "owner"
   }) => ({ ...person, personId: coded("member_", person.personId) }) as PagePerson
-  const cursor = ({ cursor: at }: Asked) => (at === undefined ? undefined : String(at))
+  const cursor = ({ after: at }: Asked) => (at === undefined ? undefined : String(at))
   const newest = (page: PublishedPage) => page.ready?.version ?? page.liveVersion ?? 1
   const change = async (params: Asked, made: PageChange) => {
     await source.change(String(params.requestId), made)
@@ -238,7 +239,7 @@ export function pageGateway(
     return { requestId: params.requestId, page: whole(standing.page) }
   }
   const invited = async (params: Asked, isTheirs: (person: PagePerson) => boolean) => {
-    const { people } = await source.people(own(params.pageId))
+    const { items: people } = await source.people(own(params.pageId))
     const person = people.map(personOf).find(isTheirs)
     return { requestId: params.requestId, person }
   }
@@ -268,7 +269,7 @@ export function pageGateway(
                   }
                 : {}),
               ...(page.state === "live" && publishedAt !== undefined
-                ? { at: publishedAt }
+                ? { atMs: publishedAt }
                 : {}),
             },
           }),
@@ -310,59 +311,59 @@ export function pageGateway(
   })
   const methods: Readonly<Record<string, (params: Asked) => Promise<unknown>>> = {
     "cloud.getUsage": async () => answers.usage,
-    "page.list": async (params) => {
+    "pages.list": async (params) => {
       const { pages, next } = await source.pages(LOCAL_GATEWAY_ID, cursor(params))
-      return { pages: pages.map(summary), ...(next ? { next } : {}) }
+      return { items: pages.map(summary), ...(next ? { next } : {}) }
     },
-    "page.find": async ({ artifactId }) => {
+    "pages.findByArtifact": async ({ artifactId }) => {
       const found = await source.standing(refOf(artifactId))
       return { artifactId, ...(found.kind === "page" ? { page: whole(found.page) } : {}) }
     },
-    "page.read": async (params) => ({
+    "pages.get": async (params) => ({
       page: whole(await source.page(own(params.pageId))),
     }),
-    "page.standing": standing,
-    "page.releases": async (params) => {
+    "pages.getStanding": standing,
+    "pages.listReleases": async (params) => {
       const pageId = own(params.pageId)
       const page = await source.page(pageId)
       const { releases, next } = await source.releases(pageId, cursor(params))
       return {
-        releases: releases.map((each) => ({
+        items: releases.map((each) => ({
           release: coded("release_", each.releaseId),
           ...(each.version === undefined ? {} : { artifactVersion: each.version }),
           ...(each.what === undefined ? {} : { note: each.what }),
           by: each.by,
-          at: each.at,
-          lastLiveAt: each.live ? now : each.at,
+          atMs: each.at,
+          lastLiveAtMs: each.live ? now : each.at,
           live: each.live && page.state === "live",
         })),
         ...(next ? { next } : {}),
       }
     },
-    "page.visits": async (params) => ({
-      days: (await source.visits(own(params.pageId), 30))
+    "pages.listVisits": async (params) => ({
+      items: (await source.visits(own(params.pageId), 30))
         .filter((each) => each.opens > 0)
         .map(({ day, opens }) => ({ day, visits: opens })),
     }),
-    "page.saves": async (params) => {
+    "pages.listSaves": async (params) => {
       const { copies, next } = await source.contentCopies(
         own(params.pageId),
         cursor(params),
       )
       return {
-        saves: copies.map(({ copyId, ...copy }) => ({
+        items: copies.map(({ copyId, ...copy }) => ({
           saveId: coded("save_", copyId),
           ...copy,
         })),
         ...(next ? { next } : {}),
       }
     },
-    "page.people": async (params) => {
-      const { people, next } = await source.people(own(params.pageId), cursor(params))
-      return { people: people.map(personOf), ...(next ? { next } : {}) }
+    "pages.listPeople": async (params) => {
+      const { items: people, next } = await source.people(own(params.pageId), cursor(params))
+      return { items: people.map(personOf), ...(next ? { next } : {}) }
     },
-    "page.publish": publish,
-    "page.restore": (params) =>
+    "pages.publish": publish,
+    "pages.restoreRelease": (params) =>
       change(params, {
         kind: "make_live",
         releaseId: own(params.release),
@@ -403,7 +404,7 @@ export function pageGateway(
       }),
     "pages.unpublish": (params) =>
       change(params, { kind: "take_down", ...onPage(params) }),
-    "page.delete": async (params) => {
+    "pages.delete": async (params) => {
       await source.change(String(params.requestId), { kind: "delete", ...onPage(params) })
       return { requestId: params.requestId, pageId: params.pageId }
     },
@@ -413,7 +414,7 @@ export function pageGateway(
         copyId: own(params.saveId),
         ...onTogether(params),
       }),
-    "page.invite": async (params) => {
+    "pages.invite": async (params) => {
       const email = String(params.email)
       const role = params.role as PersonRole
       const invite = { kind: "invite", pageId: own(params.pageId), email, role } as const
@@ -448,8 +449,12 @@ export function pageGateway(
         pageId: own(params.pageId),
         releaseId: own(params.release),
       }),
-    "page.copy": async (params) => {
-      const place: CopyPlace = params.place ?? {}
+    "pages.copy": async (params) => {
+      const { folderId, projectId }: ArtifactPlace = params.place ?? {}
+      const place: CopyPlace = {
+        ...(folderId === undefined ? {} : { folderId }),
+        ...(projectId === undefined ? {} : { channelId: projectId }),
+      }
       const asked = { kind: "copy", url: String(params.url), place } as const
       const { artifact, version } = await source.bring(String(params.requestId), asked)
       return broughtAnswer(params, artifact, version)
@@ -464,15 +469,15 @@ export function pageGateway(
       ...(answers.chat === "deleted" ? {} : { conversationId: chatId }),
       artifactId: artifact.artifactId,
       name,
-      mimeType: kind === "app" ? "text/html" : "text/markdown",
+      mediaType: kind === "app" ? "text/html" : "text/markdown",
       kind: kind === "app" ? "page" : "document",
       size: 1,
       version: isPage ? newest(found.page) : found.offer.version,
       digest: `sha256:${"0".repeat(64)}`,
-      recordedAt: (isPage ? found.page.ready?.at : undefined) ?? now,
+      recordedAtMs: (isPage ? found.page.ready?.at : undefined) ?? now,
       publisher: "agent",
       reach: "own",
-      change: 1,
+      revision: 1,
     }
   }
   const request = async (method: string, params: unknown) => {

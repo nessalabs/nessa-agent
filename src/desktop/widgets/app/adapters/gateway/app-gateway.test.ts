@@ -8,7 +8,7 @@ const app = {
   toolId: "call-1",
   instanceId: "6f1d2c3b-4a5e-4f60-8172-839405a6b7c8",
 }
-const mount = { sessionId, app, server: "weather" }
+const mount = { sessionId: conversationId, mountId: app, server: "weather" }
 const applied = ({ requestId }: { requestId: string }) => ({ requestId, applied: true })
 
 it("asks on the connection of the moment, and shows the chat only for what a person reviews", async () => {
@@ -49,8 +49,8 @@ it("asks on the connection of the moment, and shows the chat only for what a per
     "mcpApps.release",
   ])
   expect(client.asked.at(-1)?.params).toEqual({
-    conversationId,
-    app,
+    sessionId: conversationId,
+    mountId: app,
     requestId: "release-1",
   })
   expect(readAppResource).toHaveBeenCalledExactlyOnceWith(page, { signal })

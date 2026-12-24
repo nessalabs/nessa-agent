@@ -265,8 +265,8 @@ describe("the account key through the gateway", () => {
     }
     expect(maybe.sort()).toEqual([
       "audit_unavailable",
-      "unavailable",
       "cloud_unreachable",
+      "unavailable",
     ])
     world.refusal = refusal("invalid_request")
     for (const change of [
@@ -318,7 +318,7 @@ describe("the account key through the gateway", () => {
     const told = vi.fn()
     source.follow(told)
     await source.standing()
-    const request = { approvalId: "a", confirmed: false, expiresAt: 9 }
+    const request = { approvalId: "a", confirmed: false, expiresAtMs: 9 }
     world.status = async () => ({ state: "waiting", serverAccess: false, request })
     await source.standing()
     world.status = async () => ({
@@ -433,7 +433,7 @@ describe("the account key through the gateway", () => {
   })
 
   it("[ACCOUNTKEY-009|test|failing-reads] keeps looking for the number after one failure, and less often while failing", async () => {
-    const request = { approvalId: "a", confirmed: false, expiresAt: 9 }
+    const request = { approvalId: "a", confirmed: false, expiresAtMs: 9 }
     const { world, source, pass } = gateway({
       state: "waiting",
       serverAccess: false,

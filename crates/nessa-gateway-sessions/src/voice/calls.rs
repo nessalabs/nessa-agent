@@ -43,17 +43,15 @@ fn shut_out(shut: Shut) -> NotStarted {
     shut.among([
         VoiceStartCallError::SessionNotFound,
         VoiceStartCallError::SessionDeleted,
-        VoiceStartCallError::NotSupported,
     ])
 }
 
 fn no_decisions(unread: DecisionsUnread) -> NotStarted {
-    let known = match unread {
-        DecisionsUnread::NotConfigured => VoiceStartCallError::NotSupported,
-        DecisionsUnread::NotFound => VoiceStartCallError::SessionNotFound,
-        DecisionsUnread::NotWaiting | DecisionsUnread::Unavailable => return UNAVAILABLE,
-    };
-    Refused::Because(known)
+    match unread {
+        DecisionsUnread::NotConfigured => Refused::Shared(SharedRefusal::NotSupported),
+        DecisionsUnread::NotFound => Refused::Because(VoiceStartCallError::SessionNotFound),
+        DecisionsUnread::NotWaiting | DecisionsUnread::Unavailable => UNAVAILABLE,
+    }
 }
 
 fn not_started(error: VoiceError) -> NotStarted {
@@ -61,7 +59,7 @@ fn not_started(error: VoiceError) -> NotStarted {
         VoiceError::VaultLocked => Refused::Because(VoiceStartCallError::VaultLocked),
         VoiceError::KeyMissing => Refused::Because(VoiceStartCallError::VoiceKeyMissing),
         VoiceError::KeyRejected => Refused::Because(VoiceStartCallError::VoiceKeyRejected),
-        VoiceError::StorageUnavailable => Refused::Because(VoiceStartCallError::Unavailable),
+        VoiceError::StorageUnavailable => Refused::Shared(SharedRefusal::Unavailable),
         VoiceError::AuditUnavailable => Refused::Unknown(VoiceStartCallError::AuditUnavailable),
         VoiceError::Unreachable | VoiceError::GrantUnknown => {
             Refused::Unknown(VoiceStartCallError::VoiceUnreachable)
@@ -98,7 +96,7 @@ impl Handle<VoiceStartCall> for VoiceArea {
         caller: &Caller,
         params: VoiceStartCallParams,
     ) -> Result<VoiceCall, NotStarted> {
-        let calls = self.calls(VoiceStartCallError::NotSupported)?;
+        let calls = self.calls()?;
         match (params.session_id, params.place) {
             (Some(id), None) => {
                 let chat = ConversationId::new(&id)
@@ -129,10 +127,12 @@ impl Handle<VoiceRenewCall> for VoiceArea {
         caller: &Caller,
         params: VoiceCallLeaseParams,
     ) -> Result<VoiceRenewCallResult, Refused<VoiceRenewCallError>> {
-        let calls = self.calls(VoiceRenewCallError::NotSupported)?;
+        let calls = self.calls()?;
         let renewed = calls.renew_decisions_call(&who(caller), &grant_id(params)?);
         renewed
-            .map(|expires_at| VoiceRenewCallResult { expires_at_ms })
+            .map(|expires_at| VoiceRenewCallResult {
+                expires_at_ms: expires_at,
+            })
             .map_err(|_| Refused::Because(VoiceRenewCallError::VoiceGrantUnknown))
     }
 }
@@ -144,7 +144,7 @@ impl Handle<VoiceEndCall> for VoiceArea {
         caller: &Caller,
         params: VoiceCallLeaseParams,
     ) -> Result<EmptyResult, Refused<VoiceEndCallError>> {
-        let calls = self.calls(VoiceEndCallError::NotSupported)?;
+        let calls = self.calls()?;
         let ended = calls
             .end_decisions_call(&who(caller), &grant_id(params)?)
             .map_err(|_| Refused::Because(VoiceEndCallError::VoiceGrantUnknown))?;

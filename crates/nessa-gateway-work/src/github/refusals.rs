@@ -9,7 +9,6 @@ use nessa_github_access::GithubReadError;
 use nessa_product_values::{ErrorCode, SharedRefusal};
 
 pub(super) trait Everywhere: ErrorCode {
-    const NOT_CONFIGURED: Self;
     const VAULT_LOCKED: Self;
 }
 
@@ -25,7 +24,6 @@ pub(super) trait FromGithub: Everywhere {
 macro_rules! everywhere {
     ($($error:ident)*) => {$(
         impl Everywhere for $error {
-            const NOT_CONFIGURED: Self = Self::GithubNotConfigured;
             const VAULT_LOCKED: Self = Self::VaultLocked;
         }
     )*};

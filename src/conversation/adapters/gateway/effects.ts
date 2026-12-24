@@ -95,7 +95,7 @@ export function conversationView(
         ? []
         : [
             {
-              question: entry.questionSetId,
+              questionSetId: entry.questionSetId,
               message: entry.message,
               failed: detail?.state === "failed",
             },
@@ -111,7 +111,7 @@ export function conversationView(
         ? []
         : [
             {
-              review: entry.reviewId,
+              reviewId: entry.reviewId,
               toolName: entry.toolName,
               failed: detail?.state === "failed",
             },
@@ -137,14 +137,14 @@ export function conversationView(
     artifacts: value.artifacts.map((artifact) => ({
       name: artifact.name,
       digest: artifact.digest,
-      mimeType: artifact.mediaType,
+      mediaType: artifact.mediaType,
       size: artifact.size,
-      ...(artifact.turnId === undefined ? {} : { executionId: artifact.turnId }),
+      ...(artifact.turnId === undefined ? {} : { turnId: artifact.turnId }),
     })),
     notes: value.notes.map(shownNote),
     unreadable: value.unreadable.map((part) => ({
       id: part.id,
-      ...(part.afterTurnId === undefined ? {} : { afterExecutionId: part.afterTurnId }),
+      ...(part.afterTurnId === undefined ? {} : { afterTurnId: part.afterTurnId }),
     })),
     unreadableTruncated: value.unreadableTruncated,
     capabilities: {
@@ -235,16 +235,15 @@ const failures: Partial<Record<SessionErrorCode, CommandFailure>> = {
   // Answer only `grants.set` and `.unshare`, which the panel never
   // sends; one that met a command would be a request this panel had no
   // business making.
-  device_not_paired: "invalid-request",
-  revision_moved: "invalid-request",
   share_comment_only: "share-comment-only",
   // Cedar denied the capabilities a share would write. Nothing was written.
   // The panel does not send that share; one that met another command is a
   // request it had no business making.
   capabilities_refused: "invalid-request",
+  share_target_not_paired: "invalid-request",
+  artifact_limit_reached: "invalid-request",
   // Answer only `sessions.addNote`, which the panel does not send yet;
   // either meeting another command is a request it had no business making.
-  request_reused: "invalid-request",
   note_limit_reached: "invalid-request",
   // Answers only a Drive grant's send or steer, which the panel, as the
   // owner, never makes.
@@ -262,15 +261,12 @@ const failures: Partial<Record<SessionErrorCode, CommandFailure>> = {
   profile_not_usable: "invalid-request",
   model_account_missing: "invalid-request",
   owner_required: "invalid-request",
-  not_supported: "invalid-request",
   artifact_not_found: "invalid-request",
-  revision_moved: "invalid-request",
   replace_required: "invalid-request",
   edit_not_found: "invalid-request",
   edit_ambiguous: "invalid-request",
   not_a_document: "invalid-request",
   version_limit_reached: "invalid-request",
-  quota: "invalid-request",
   output_limit_reached: "invalid-request",
   comment_target_gone: "invalid-request",
   rate_limited: "invalid-request",
@@ -360,31 +356,26 @@ const readFailures: Record<SessionErrorCode, ReadFailure> = {
   session_not_found: "unavailable",
   // A creation's refusal; no read is ever answered with it.
   project_not_found: "unavailable",
-  unavailable: "unavailable",
   image_input_unsupported: "unavailable",
   invalid_request: "unavailable",
   stale_permission: "unavailable",
   request_reused: "unavailable",
   submission_unresolved: "unavailable",
   busy: "unavailable",
-  not_supported: "unavailable",
   // A share is never a read; a read that met it would be no answer it knows.
-  device_not_paired: "unavailable",
+  share_target_not_paired: "unavailable",
   revision_moved: "unavailable",
   share_comment_only: "unavailable",
   capabilities_refused: "unavailable",
   // A note's refusals; no read is ever answered with them.
-  request_reused: "unavailable",
   note_limit_reached: "unavailable",
-  not_supported: "unavailable",
   artifact_not_found: "unavailable",
-  revision_moved: "unavailable",
   replace_required: "unavailable",
   edit_not_found: "unavailable",
   edit_ambiguous: "unavailable",
   not_a_document: "unavailable",
   version_limit_reached: "unavailable",
-  quota: "unavailable",
+  artifact_limit_reached: "unavailable",
   output_limit_reached: "unavailable",
   comment_target_gone: "unavailable",
   rate_limited: "unavailable",
@@ -401,13 +392,11 @@ const readFailures: Record<SessionErrorCode, ReadFailure> = {
   model_change_not_applied: "unavailable",
   model_change_uncertain: "unavailable",
   agent_sign_in_required: "unavailable",
-  request_reused: "unavailable",
   turn_running: "unavailable",
   selection_changed: "unavailable",
   ask_not_settled: "unavailable",
   explain_window_expired: "unavailable",
   rule_not_found: "unavailable",
-  revision_moved: "unavailable",
   rule_basis_moved: "unavailable",
   rule_limit_reached: "unavailable",
   rule_question_not_allowed: "unavailable",
@@ -503,7 +492,7 @@ export function gatewayEffects(
    * browser and a setup nobody finished both are. */
   chosenAgent: () => Promise<string | undefined> = async () => undefined,
 ): ConversationEffects {
-  const creations = new Map<string, Promise<{ conversationId: string }>>()
+  const creations = new Map<string, Promise<{ sessionId: string }>>()
   // Existing follow owners publish the preference after its RPC has committed.
   const preferenceFollows = new Set<() => Promise<void>>()
   const connected = () => {
@@ -588,7 +577,7 @@ export function gatewayEffects(
         .then(() => sessions().list({ archived }))
         .then(({ items: conversations, complete }) => ({
           conversations: conversations.map((row) => ({
-            conversationId: row.sessionId,
+            sessionId: row.sessionId,
             title: row.title,
             preview: row.preview,
             updatedAtMs: row.updatedAtMs,
@@ -762,7 +751,7 @@ export function gatewayEffects(
       try {
         await sessions().removeTurn({
           sessionId: executionTargetConversation(target),
-          turnId: target.executionId,
+          turnId: target.turnId,
         })
       } catch (error) {
         throw controlFailure(error)
@@ -809,7 +798,7 @@ export function gatewayEffects(
       try {
         await sessions().stopTurn({
           sessionId: executionTargetConversation(target),
-          turnId: target.executionId,
+          turnId: target.turnId,
         })
       } catch (error) {
         throw controlFailure(error)

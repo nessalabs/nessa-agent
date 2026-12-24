@@ -7,6 +7,7 @@ import {
   type ClientGroups,
   type TerminalOutput,
   type TerminalSummary,
+  type TerminalListed,
 } from "@nessa/client/internal"
 import type {
   TerminalFit,
@@ -43,7 +44,7 @@ export interface TerminalClient {
   ): () => void
   on(
     event: "terminals.listChanged",
-    handler: (listed: { terminals: TerminalSummary[] }) => void,
+    handler: (listed: TerminalListed) => void,
   ): () => void
   onConnectionStateChange(handler: (state: { status: string }) => void): () => void
 }
@@ -90,9 +91,9 @@ export function terminalEntry(summary: TerminalSummary): TerminalEntry {
 }
 
 /** The gateway's words for a shell's channel: none for its default one. */
-function shellChannel(channelId: string | undefined): { channelId?: string } {
+function shellChannel(channelId: string | undefined): { projectId?: string } {
   const id = channelId === undefined ? undefined : gatewayChannelId(channelId)
-  return id === undefined ? {} : { channelId: id }
+  return id === undefined ? {} : { projectId: id }
 }
 
 interface LiveView {

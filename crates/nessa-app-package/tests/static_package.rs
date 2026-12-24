@@ -200,11 +200,11 @@ fn parses_version_icon_and_unique_capability_declarations_before_assets() {
     ]);
     input["icon"] = json!("icon.svg");
     input["requestedCapabilities"] = json!([
-        "chats.read",
-        "chats.change",
+        "sessions.read",
+        "sessions.change",
         "issues.read",
         "records.change",
-        "workspace.change"
+        "window.change"
     ]);
     let parsed = parse_manifest(encoded(&input)).unwrap();
     assert_eq!(parsed.package_version(), "1.0.0");
@@ -219,10 +219,10 @@ fn parses_version_icon_and_unique_capability_declarations_before_assets() {
     );
 
     for invalid in [
-        json!(["chats.read", "chats.read"]),
+        json!(["sessions.read", "sessions.read"]),
         json!(["list"]),
         json!(["admin"]),
-        json!(["chats.read", "chats.change", "chats.read"]),
+        json!(["sessions.read", "sessions.change", "sessions.read"]),
     ] {
         input["requestedCapabilities"] = invalid;
         assert_eq!(
@@ -308,7 +308,7 @@ fn with_server(entry: &str, runtime: &str) -> (Vec<u8>, BTreeMap<String, Vec<u8>
             .collect(),
     );
     input["server"] = json!({"entry": entry, "runtime": runtime});
-    input["requestedCapabilities"] = json!(["chats.read"]);
+    input["requestedCapabilities"] = json!(["sessions.read"]);
     (encoded(&input), assets)
 }
 
@@ -393,7 +393,7 @@ fn a_dynamic_starter_holds_its_server_and_asks_for_what_it_uses() {
             .iter()
             .copied()
             .collect::<Vec<_>>(),
-        [PluginRight::ChatsChange,]
+        [PluginRight::SessionsChange,]
     );
     // Naming a server asks to run it on each computer it is installed on.
     assert!(starter
@@ -641,7 +641,7 @@ fn spec_plugcmd_001_an_app_that_runs_a_program_has_no_commands() {
         declaration("main.mjs", b"run"),
     ]);
     input["server"] = json!({"entry": "main.mjs", "runtime": "node"});
-    input["requestedCapabilities"] = json!(["chats.read"]);
+    input["requestedCapabilities"] = json!(["sessions.read"]);
     parse_manifest(encoded(&input)).unwrap();
     input["commands"] = json!([{"id": "a", "title": "A", "on": ["chat"], "view": "main"}]);
     assert_eq!(

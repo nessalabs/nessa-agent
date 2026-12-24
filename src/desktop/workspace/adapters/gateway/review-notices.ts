@@ -39,7 +39,7 @@ export function waitingAsk(
 ): WaitingReview {
   const named = title?.trim()
   return {
-    conversationId,
+    conversationId: conversationId,
     executionId: ask.askId,
     permissionId: ASK_NOTICE,
     tool: "ask_owner",
@@ -129,8 +129,8 @@ export function waitingReviews(payload: unknown): readonly WaitingReview[] | nul
     if (!conversationId || !executionId || !permissionId || !tool) return null
     const title = text(review, "title")?.trim()
     parsed.push({
-      conversationId,
-      executionId,
+      conversationId: conversationId,
+      executionId: executionId,
       permissionId,
       tool,
       ...(title ? { conversationTitle: title } : {}),

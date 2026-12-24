@@ -83,7 +83,7 @@ impl SharingArea {
         let _still_current = match &self.admission {
             Some(admission) => {
                 let held = admission.hold(caller.credential()).await;
-                Some(held.map_err(|_| Refused::Because(E::UNAVAILABLE))?)
+                Some(held.map_err(|_| Refused::nothing_done(E::UNAVAILABLE))?)
             }
             None => None,
         };
@@ -126,7 +126,7 @@ impl SharingArea {
         let changed = shares.change(caller, request, ask, self.now(), eligible);
         let changed = changed.await;
         if changed.is_err() && !judged.load(Ordering::Relaxed) {
-            return Err(Refused::Because(E::UNAVAILABLE));
+            return Err(Refused::nothing_done(E::UNAVAILABLE));
         }
         let receipt = match changed.map_err(E::asked)? {
             ShareAnswer::Done(receipt) => receipt,
@@ -185,5 +185,5 @@ async fn is_linked(shares: &dyn WorkShares, organization: &str) -> Result<bool, 
 }
 
 fn unread<E: FromShares>(_: NotShared) -> Refused<E> {
-    Refused::Because(E::UNAVAILABLE)
+    Refused::nothing_done(E::UNAVAILABLE)
 }

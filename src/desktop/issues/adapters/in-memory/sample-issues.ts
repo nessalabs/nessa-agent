@@ -163,7 +163,7 @@ const family = {
 } as const
 
 const lead = (threadId: string) => ({
-  lead: { threadId, startedAt: 1_700_000_000_000 },
+  lead: { sessionId: threadId, startedAtMs: 1_700_000_000_000 },
 })
 
 export function seedFamily(

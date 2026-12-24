@@ -46,7 +46,7 @@ const session: ConnectionReady = {
   grants: [],
   methods: [],
 }
-const credential = (id: string, over: { revokedAt?: number } = {}) => ({
+const credential = (id: string, over: { revokedAtSeconds?: number } = {}) => ({
   id,
   principalId: "person",
   organizationId: "personal",
@@ -55,9 +55,9 @@ const credential = (id: string, over: { revokedAt?: number } = {}) => ({
     action,
     resource: { organizationId: "personal", id: "gateway" },
   })),
-  issuedAt: 1,
-  expiresAt: null,
-  revokedAt: null,
+  issuedAtSeconds: 1,
+  expiresAtSeconds: null,
+  revokedAtSeconds: null,
   ...over,
 })
 
@@ -106,7 +106,7 @@ describe("devicesGateway list", () => {
         after === undefined
           ? { items: [credential("own"), credential("phone")], next: "phone" }
           : {
-              items: [credential("revoked", { revokedAt: 2 }), credential("tablet")],
+              items: [credential("revoked", { revokedAtSeconds: 2 }), credential("tablet")],
               outdated: ["tablet"],
             },
     })

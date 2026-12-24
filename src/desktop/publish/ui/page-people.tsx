@@ -123,7 +123,7 @@ function ReadPeople({
           </li>
         ) : null}
         {peopleAsPressed(people, pressed).map((person) => {
-          const over = { pageId, personId: person.personId, overPerson: person.change }
+          const over = { pageId, personId: person.personId, overPerson: person.revision }
           return (
             <PersonRow
               key={person.personId}
@@ -209,7 +209,7 @@ function EarlierCopies({
             </p>
           ) : null}
           <ul className="publish-rows">
-            {copies.map(({ copyId, at, by }) => (
+            {copies.map(({ copyId, atMs: at, by }) => (
               <li key={copyId} className="publish-row">
                 <span className="publish-row-text">
                   <span className="publish-row-name">{dayAndTime(at, now)}</span>

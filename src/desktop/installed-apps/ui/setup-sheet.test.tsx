@@ -21,7 +21,7 @@ it("spec_plugin_004 shows every critical permission in a card of its own", () =>
     seq: 1,
     appId: "notes",
     digest: "d".repeat(64),
-    capabilities: ["chats.read", "chats.read.everywhere", "issues.read.everywhere"],
+    capabilities: ["sessions.read", "sessions.read.everywhere", "issues.read.everywhere"],
     desktop: ["localCode"],
     place: undefined,
     trust: "local",

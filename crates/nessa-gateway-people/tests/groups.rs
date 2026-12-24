@@ -431,7 +431,7 @@ where
     );
     fails(GroupAdminError::RevisionConflict { revision: 9 });
     let moved = Some(Refused::Shared(SharedRefusal::RevisionMoved {
-        revision: 9,
+        revision: Some(9),
     }));
     assert_eq!(world.refuses::<M>(params.clone()).await, moved);
     fails(GroupAdminError::Unavailable);
@@ -504,12 +504,12 @@ async fn a_read_that_fails_says_the_store_is_unavailable() {
     *world.registry.fails.lock().unwrap() = Some(GroupAdminError::Unavailable);
     assert_eq!(
         world.refuses::<GroupsList>(json!({})).await,
-        Some(Refused::Because(GroupsListError::Unavailable))
+        Some(Refused::Shared(SharedRefusal::Unavailable))
     );
     assert_eq!(
         world
             .refuses::<GroupsListMembers>(json!({ "groupId": "design" }))
             .await,
-        Some(Refused::Because(GroupsListMembersError::Unavailable))
+        Some(Refused::Shared(SharedRefusal::Unavailable))
     );
 }

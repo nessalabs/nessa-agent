@@ -9,19 +9,19 @@ declare const permissionTarget: unique symbol
  * It is process-local: JSON/spread copies must be reminted from a fresh view.
  */
 export type PermissionTarget = {
-  readonly conversationId: string
+  readonly sessionId: string
   /** The key the view listed the review under; the answer names it. */
-  readonly review: string
-  readonly executionId: string
+  readonly reviewId: string
+  readonly turnId: string
   readonly permissionId: string
   readonly [permissionTarget]: true
 }
 
 type PermissionView = {
-  readonly conversationId: SessionView["sessionId"]
+  readonly sessionId: SessionView["sessionId"]
   readonly permissions: readonly {
-    readonly review: string
-    readonly executionId: string
+    readonly reviewId: string
+    readonly turnId: string
     readonly permissionId: string
     readonly options: readonly { readonly id: string }[]
   }[]
@@ -41,9 +41,9 @@ export function permissionTargets(view: PermissionView): readonly PermissionTarg
   return Object.freeze(
     view.permissions.map((permission) => {
       const target = Object.freeze({
-        conversationId: view.conversationId,
-        review: permission.review,
-        executionId: permission.executionId,
+        sessionId: view.sessionId,
+        reviewId: permission.reviewId,
+        turnId: permission.turnId,
         permissionId: permission.permissionId,
       }) as PermissionTarget
       offered.set(target, new Set(permission.options.map((option) => option.id)))
@@ -54,7 +54,7 @@ export function permissionTargets(view: PermissionView): readonly PermissionTarg
 
 /** Read an issued target's conversation before routing local control state. */
 export function permissionTargetConversation(target: PermissionTarget): string {
-  return permissionFields(target).conversationId
+  return permissionFields(target).sessionId
 }
 
 /** @internal Serialize only a factory-issued target and its published choice. */
@@ -63,6 +63,11 @@ export function permissionFields(target: PermissionTarget, optionId?: string) {
   if (!options) throw new TypeError("Use a permission target captured from a view")
   if (optionId !== undefined && !options.has(optionId))
     throw new TypeError("Select a choice offered by the captured review")
-  const { conversationId, review, executionId, permissionId } = target
-  return { sessionId, review, turnId, permissionId }
+  const { sessionId: conversationId, reviewId: review, turnId: executionId, permissionId } = target
+  return {
+    sessionId: conversationId,
+    reviewId: review,
+    turnId: executionId,
+    permissionId,
+  }
 }

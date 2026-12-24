@@ -1025,7 +1025,7 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
     );
     let made =
         |deleted| conversation("org", "owner", deleted).in_project_made_for(Some(app.clone()));
-    let needs = std::cell::Cell::new(PluginRight::ChatsChange);
+    let needs = std::cell::Cell::new(PluginRight::SessionsChange);
     let ask = |action,
                chat: &Conversation,
                organization: &OrganizationId,
@@ -1053,7 +1053,7 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
                     current: "auto",
                     elsewhere: false,
                 }),
-                app_holds: Some(&[PluginRight::ChatsChange]),
+                app_holds: Some(&[PluginRight::SessionsChange]),
                 app_needs: Some(needs.get()),
                 ..RequestShape::default()
             },
@@ -1063,7 +1063,7 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
     let auto = "auto";
     for off in PluginRight::ALL
         .into_iter()
-        .filter(|right| !PluginRight::ChatsChange.includes(*right))
+        .filter(|right| !PluginRight::SessionsChange.includes(*right))
     {
         needs.set(off);
         assert!(!allowed(&ask(
@@ -1075,7 +1075,7 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
             auto
         )));
     }
-    needs.set(PluginRight::ChatsRead);
+    needs.set(PluginRight::SessionsRead);
     assert!(allowed(&ask(
         AccessAction::AgentTools,
         &made(false),
@@ -1084,7 +1084,7 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
         true,
         auto
     )));
-    needs.set(PluginRight::ChatsChange);
+    needs.set(PluginRight::SessionsChange);
     for (action, rule, only_when_asked) in [
         (AccessAction::AgentTools, "app.agent_tools", true),
         (AccessAction::StartThread, "app.start_thread", true),
@@ -1145,7 +1145,7 @@ fn spec_plugrec_006_a_turn_reaches_records_only_in_its_apps_live_chat_while_they
     );
     let made =
         |deleted| conversation("org", "owner", deleted).in_project_made_for(Some(app.clone()));
-    let on_now = [PluginRight::ChatsRead, PluginRight::RecordsChange];
+    let on_now = [PluginRight::SessionsRead, PluginRight::RecordsChange];
     for (action, id) in [
         (AccessAction::AppRecordsRead, "agent.app_records_read"),
         (AccessAction::AppRecordsChange, "agent.app_records_change"),
@@ -1258,7 +1258,7 @@ fn spec_appright_019_a_turn_uses_machines_only_in_its_apps_live_chat_while_it_ma
     let rents = [PluginRight::ComputeChangeEverywhere];
     let other = [
         PluginRight::RecordsChange,
-        PluginRight::ChatsChangeEverywhere,
+        PluginRight::SessionsChangeEverywhere,
     ];
     for action in [AccessAction::AppMachinesRead, AccessAction::AppMachinesUse] {
         let ask = |chat: &Conversation, principal: &PrincipalId, app_holds| {

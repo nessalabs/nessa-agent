@@ -99,12 +99,12 @@ describe("WebhooksTab", () => {
     let hooks: NessaCloudHookSummary[] = []
     let deadLetters = [
       {
-        id: "dl_8",
+        deadLetterId: "dl_8",
         hookId: "hook_existing",
         hookLabel: "Old hook",
         provider: NessaCloudHookProvider.Github,
         count: 1,
-        at: 1_750_000_000,
+        atSeconds: 1_750_000_000,
         reason: NessaCloudDeadLetterReason.InvalidSignature,
       },
     ]
@@ -116,7 +116,7 @@ describe("WebhooksTab", () => {
           hooks.length > 0
             ? NessaCloudHooksStreamState.Live
             : NessaCloudHooksStreamState.Idle,
-        hooks,
+        items: hooks,
       })),
       create: vi.fn(async (params) => {
         const summary: NessaCloudHookSummary = {
@@ -142,16 +142,16 @@ describe("WebhooksTab", () => {
         return {
           state: "connected" as const,
           streamState: NessaCloudHooksStreamState.Idle,
-          hooks,
+          items: hooks,
         }
       }),
       deadLetters: vi.fn(async () => ({ items: deadLetters })),
       dismissDeadLetter: vi.fn(async (id) => {
         if (id === "dl_8") {
-          deadLetters = deadLetters.map((item) => ({ ...item, id: "dl_9" }))
+          deadLetters = deadLetters.map((item) => ({ ...item, deadLetterId: "dl_9" }))
           throw new Error("no such line")
         }
-        deadLetters = deadLetters.filter((item) => item.id !== id)
+        deadLetters = deadLetters.filter((item) => item.deadLetterId !== id)
         return { items: deadLetters }
       }),
     }
@@ -332,10 +332,10 @@ describe("WebhooksTab", () => {
 
   it("keeps the keyboard on the page once a line is gone, and reads an unread list again when asked", async () => {
     const line = {
-      id: "dl_1",
+      deadLetterId: "dl_1",
       hookId: "hook_gone",
       count: 1,
-      at: 1_750_000_000,
+      atSeconds: 1_750_000_000,
       reason: NessaCloudDeadLetterReason.InvalidSignature,
     }
     const list = vi
@@ -499,7 +499,7 @@ describe("WebhooksTab", () => {
       list: vi.fn(async () => ({
         state: "connected" as const,
         streamState: NessaCloudHooksStreamState.Idle,
-        hooks,
+        items: hooks,
       })),
       create: vi.fn(
         () =>
@@ -656,7 +656,7 @@ describe("WebhooksTab", () => {
     const listed = () => ({
       state: "connected" as const,
       streamState: NessaCloudHooksStreamState.Live,
-      hooks: hook ? [hook] : [],
+      items: hook ? [hook] : [],
     })
     const given: string[] = []
     const webhooksGateway: NessaCloudWebhooksGateway = {

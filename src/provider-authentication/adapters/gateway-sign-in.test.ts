@@ -11,8 +11,8 @@ const resolved: SignInCommand = {
 const claudeAccount = "acct_aaaaaaaaaa"
 
 function accounts(kind: "default" | "folder", answer: () => SignInCommand) {
-  const account = (agent: string, of: "default" | "folder", id: string) => ({
-    id,
+  const account = (agent: string, of: "default" | "folder", accountId: string) => ({
+    accountId,
     agent,
     label: "Default",
     kind: of,
@@ -57,7 +57,7 @@ describe("HOSTRT-010 terminal sign-in through the gateway", () => {
     const signIn = gatewaySignIn(() => calls, opened)
     expect(await signIn.available("claude")).toBe(true)
     await signIn.signIn("claude")
-    const asked = { agent: "claude", id: claudeAccount }
+    const asked = { agent: "claude", accountId: claudeAccount }
     expect(commands()).toEqual([asked, asked])
     expect(opened.opened).toEqual([["claude", resolved]])
   })

@@ -6,8 +6,8 @@
   "icon": null,
   "requestedCapabilities": [
     "records.change",
-    "chats.change",
-    "workspace.change",
+    "sessions.change",
+    "window.change",
     "compute.change.everywhere"
   ],
   "views": [

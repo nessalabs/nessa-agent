@@ -31,7 +31,7 @@ import {
   type SessionQuestionEntry,
   type QuestionDetail,
   type ReviewDetail,
-  type SessionSummary,
+  type SessionSummary as SessionRow,
   type SessionTool,
   type SessionView,
   type Project as WireChannel,
@@ -222,7 +222,7 @@ export function startingOn(channel: Channel, startsOn: ModelRef | undefined): Ch
 export function channelFrom(wire: WireChannel, catalog?: AgentsListResult): Channel {
   const coordinator = {
     ...(wire.coordinatorSessionId
-      ? { coordinatorSessionId: wire.coordinatorSessionId }
+      ? { coordinatorConversationId: wire.coordinatorSessionId }
       : {}),
     coordinatorOn: wire.coordinatorOn,
   }
@@ -295,7 +295,7 @@ export interface SummaryContext {
 
 /** A list row as the session's summary, without the revision the adapter mints for it. */
 export function summaryFrom(
-  row: SessionSummary,
+  row: SessionRow,
   context: SummaryContext,
 ): Omit<SessionSummary, "revision"> {
   return {
@@ -528,7 +528,7 @@ const approvalOrigins: {
   ) => ApprovalOrigin
 } = {
   harness: () => ({ kind: "agent" }),
-  app: (origin) => ({
+  mcpApp: (origin) => ({
     kind: "app",
     server: origin.server ?? "",
     tool: origin.tool ?? "",
@@ -645,7 +645,7 @@ function publishedPart(artifact: SessionView["artifacts"][number]): FilePart {
     name: artifact.name,
     ...(artifact.title === undefined ? {} : { title: artifact.title }),
     digest: artifact.digest,
-    mimeType: artifact.mediaType,
+    mediaType: artifact.mediaType,
     size: artifact.size,
   }
 }
@@ -839,7 +839,7 @@ export function transcriptFrom(
           id: part.id,
           ...(part.afterTurnId === undefined
             ? {}
-            : { afterExecutionId: part.afterTurnId }),
+            : { afterTurnId: part.afterTurnId }),
         },
       })
     }
@@ -965,7 +965,7 @@ export function transcriptFrom(
       terminal || usageLimit
         ? {
             ...(terminal ? { terminal } : {}),
-            turnId: turn.turnId,
+            executionId: turn.turnId,
             ...(turn.requiredWorkFailed === true
               ? { requiredWorkFailed: true as const }
               : {}),
@@ -1077,7 +1077,7 @@ export function transcriptFrom(
                 loading: detail?.state === "failed" ? "failed" : "reading",
                 reason: "",
                 origin:
-                  entry.origin === "app"
+                  entry.origin === "mcpApp"
                     ? { kind: "app", server: "", tool: entry.toolName }
                     : { kind: "agent" },
                 options: [],

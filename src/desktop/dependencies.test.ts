@@ -24,7 +24,7 @@ import { fakeSource } from "./workspace/testing"
 
 /** What a fake client holds for Settings' servers: nothing these tests ask of it. */
 const undescribed = {
-  "agents.describe": () => {
+  "agents.listDetails": () => {
     throw losing()
   },
 }
@@ -167,11 +167,11 @@ describe("the window's widget plugins", () => {
     await workspace.transcript(conversation)
     const plugin = widgets.plugin(appPluginId("mcptest"))
     if (plugin?.kind !== "app") throw new Error("no app plugin")
-    const app = { executionId: "run", toolId: "call-1", instanceId: "mount" }
+    const app = { turnId: "run", toolId: "call-1", instanceId: "mount" }
     await plugin.ports.server.release({ sessionId: conversation, server: "mcptest", app })
     expect(drawn.released).toEqual([
       [
-        { conversationId: conversation, app },
+        { sessionId: conversation, mountId: app },
         {
           requestId: expect.stringMatching(
             /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
@@ -193,7 +193,7 @@ describe("the window's widget plugins", () => {
     const stop = workspace.subscribe(() => {})
     const plugin = widgets.plugin(appPluginId("mcptest"))
     if (plugin?.kind !== "app") throw new Error("no app plugin")
-    const app = { executionId: "run", toolId: "call-1", instanceId: "mount" }
+    const app = { turnId: "run", toolId: "call-1", instanceId: "mount" }
     // Let go (a frame too large to send): only the app's call follows it again.
     drawn.letGo()
     expect(drawn.subscribes()).toBe(1)
@@ -224,7 +224,7 @@ describe("the window's widget plugins", () => {
     const address = {
       sessionId: conversation,
       server: "mcptest",
-      app: { executionId: "run", toolId: "call-1", instanceId: "mount" },
+      app: { turnId: "run", toolId: "call-1", instanceId: "mount" },
     }
     drawn.letGo()
     // A context waits on nobody: while the gateway has not answered it, as
@@ -238,8 +238,8 @@ describe("the window's widget plugins", () => {
     expect(drawn.contexts).toEqual([
       [
         {
-          conversationId: conversation,
-          app: address.app,
+          sessionId: conversation,
+          mountId: address.app,
           server: "mcptest",
           text: "Showing April",
         },
@@ -270,7 +270,7 @@ describe("the window's widget plugins", () => {
     const address = {
       sessionId: sampleAppSession,
       server: fixtureServer,
-      app: { executionId: "e", toolId: "t", instanceId: "mount" },
+      app: { turnId: "e", toolId: "t", instanceId: "mount" },
     }
     expect(
       await port.sendMessage(address, [{ type: "text", text: "Plot May next to April" }]),
@@ -524,16 +524,16 @@ describe("the window's workspace", () => {
         ["sessions.listDecisions", "decisions.setAutoPick"].includes(method),
       )
     expect(decisionCalls(remoteCalls)).toEqual([
-      { method: "sessions.listDecisions", params: { conversationId: conversation } },
+      { method: "sessions.listDecisions", params: { sessionId: conversation } },
       {
         method: "decisions.setAutoPick",
-        params: { conversationId: conversation, askId, paused: true },
+        params: { sessionId: conversation, askId, paused: true },
       },
     ])
     expect(decisionCalls(localCalls)).toEqual([])
     await decisions.decisions(conversation)
     const own = [
-      { method: "sessions.listDecisions", params: { conversationId: conversation } },
+      { method: "sessions.listDecisions", params: { sessionId: conversation } },
     ]
     expect(decisionCalls(localCalls)).toEqual(own)
     await gatewayRegistry.remove("cloud-1")
@@ -568,17 +568,17 @@ describe("the window's workspace", () => {
       credential: "test",
     })
     const remoteConversation = qualifyEntityId("cloud-1", conversation)
-    const file = { digest: `sha256:${"a".repeat(64)}`, mimeType: "image/png", size: 6 }
+    const file = { digest: `sha256:${"a".repeat(64)}`, mediaType: "image/png", size: 6 }
     const signal = new AbortController().signal
     await expect(heldFiles(remoteConversation, file, signal)).resolves.toBe(remoteBytes)
     expect(remoteFetch).toHaveBeenCalledExactlyOnceWith(
-      { conversationId: conversation, ...file },
+      { sessionId: conversation, ...file },
       { signal },
     )
     expect(localFetch).not.toHaveBeenCalled()
     await expect(heldFiles(conversation, file, signal)).resolves.toBe(localBytes)
     expect(localFetch).toHaveBeenCalledExactlyOnceWith(
-      { conversationId: conversation, ...file },
+      { sessionId: conversation, ...file },
       { signal },
     )
 
@@ -667,12 +667,12 @@ describe("the window's workspace", () => {
     const answer = {
       gatewayEpoch: "1".repeat(32),
       snapshotId: 2,
-      agents: [{ ...described.agents[0], displayName: "Described here" }],
+      items: [{ ...described.items[0], displayName: "Described here" }],
     }
     learnAgents({
       gatewayEpoch: "1".repeat(32),
       snapshotId: 1,
-      agents: [],
+      items: [],
     } as unknown as AgentsListDetailsResult)
     const { workspace } = createDesktopDependencies({
       gateway: () =>

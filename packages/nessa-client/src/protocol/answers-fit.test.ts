@@ -37,15 +37,15 @@ it("[IDP-006|test|membership-says-whether-people-are-managed-here] reads a membe
     role: "admin",
     invitedAtSeconds: 100,
   }
-  const page = { invites: [invite], next: kept.inviteId }
+  const page = { items: [invite], next: kept.inviteId }
   expect(fittingAnswer("invites.create", kept)).toEqual(kept)
   expect(fittingAnswer("invites.list", page)).toEqual(page)
 })
 
 it("[FOLLOW-025|test|sub-tasks-in-the-client] refuses a page of sub-tasks without a way on", () => {
-  const read = (answer: { issues: []; complete: boolean; cursor?: { number: number } }) =>
+  const read = (answer: { items: []; complete: boolean; next?: { number: number } }) =>
     checkedAnswer("issues.listChildren", answer, { issue: "1" })
-  const page = { issues: [] as [], complete: false, cursor: { number: 2 } }
+  const page = { items: [] as [], complete: false, next: { number: 2 } }
   expect(read(page)).toEqual(page)
-  expect(() => read({ issues: [], complete: false })).toThrow()
+  expect(() => read({ items: [], complete: false })).toThrow()
 })

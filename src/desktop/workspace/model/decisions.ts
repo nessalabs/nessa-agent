@@ -10,7 +10,7 @@ import type { OwnerAsk } from "./workspace-index"
 import { isScreeningAsk, screeningLabel } from "./waiting-decisions"
 import { clockTime, dayLabel } from "../../model/day-label"
 
-export type DecisionWriter = "chat" | "pill" | "voice" | "auto_pick" | "helper"
+export type DecisionWriter = "session" | "pill" | "voice" | "auto_pick" | "helper"
 
 export type DecisionOutcome =
   | { readonly state: "waiting" }

@@ -63,11 +63,11 @@ export interface ClientChat {
   setAgent: RememberedCall<"sessions.setAgent">
   addNote: RememberedCall<"sessions.addNote">
   readReview(
-    review: Pick<ReviewsReadParams, "sessionId" | "review">,
+    review: Pick<ReviewsReadParams, "sessionId" | "reviewId">,
     options?: ChatReadOptions,
   ): Promise<SessionPermission>
   readQuestion(
-    question: Pick<QuestionsReadParams, "sessionId" | "question">,
+    question: Pick<QuestionsReadParams, "sessionId" | "questionSetId">,
     options?: ChatReadOptions,
   ): Promise<SessionQuestion>
   answerReview(target: PermissionTarget, optionId: string): Promise<SessionMutationResult>
@@ -115,13 +115,13 @@ export function clientChat(
   const doubts = new RequestsInDoubt()
   const remembered = <M extends RememberedMethod>(
     method: M,
-    params: ParamsOf<ProductMethods, M> & { readonly conversationId: string },
+    params: ParamsOf<ProductMethods, M> & { readonly sessionId: string },
     options: CallOptions & SameRequest,
     messageId?: string,
   ): Promise<ResultOf<ProductMethods, M>> =>
     doubts.ask(
       {
-        conversationId: params.conversationId,
+        conversationId: params.sessionId,
         requestId: options.requestId,
         ...(messageId === undefined ? {} : { messageId }),
       },
@@ -143,7 +143,7 @@ export function clientChat(
           signal: options.signal,
           ...(options.waitsOnWorkspace === true ? {} : { timeoutMs: ordinaryMs }),
         },
-        message.executionId,
+        message.turnId,
       )
       return submissionReceipt(message, receipt)
     },
@@ -154,7 +154,7 @@ export function clientChat(
     addNote: async (params, { requestId, signal }) =>
       remembered("sessions.addNote", params, { requestId, signal }),
     async readReview(
-      { sessionId: id, reviewId: key }: Pick<ReviewsReadParams, "sessionId" | "review">,
+      { sessionId: id, reviewId: key }: Pick<ReviewsReadParams, "sessionId" | "reviewId">,
       { signal }: ChatReadOptions = {},
     ) {
       const method = "reviews.read"
@@ -175,7 +175,7 @@ export function clientChat(
       {
         sessionId: id,
         questionSetId: key,
-      }: Pick<QuestionsReadParams, "sessionId" | "question">,
+      }: Pick<QuestionsReadParams, "sessionId" | "questionSetId">,
       { signal }: ChatReadOptions = {},
     ) {
       const method = "questions.read"

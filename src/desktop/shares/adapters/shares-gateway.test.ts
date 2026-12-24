@@ -9,7 +9,7 @@ import { shareChanged, shareRefusalText } from "../model/share-refusal"
 import { lostAccess, sharesGateway, type LinkedOrganization } from "./shares-gateway"
 
 const view = (over: Partial<ShareView> = {}): ShareView => ({
-  resource: { kind: "conversation", id: "c1" },
+  resource: { kind: "session", id: "c1" },
   subject: { kind: "person", id: "kai" },
   access: "comment",
   revision: 3,
@@ -19,7 +19,7 @@ const view = (over: Partial<ShareView> = {}): ShareView => ({
   sharedAtMs: 1,
   ...over,
 })
-const work = { kind: "conversation", id: "c1" } as const
+const work = { kind: "session", id: "c1" } as const
 const kai = { kind: "person", id: "kai" } as const
 
 function sharing(
@@ -82,8 +82,8 @@ describe("sharing over the gateway client", () => {
     expect(all.more).toBeUndefined()
     expect(asked.map(({ params }) => params)).toEqual([
       {},
-      { cursor: next("i1") },
-      { cursor: next("i2") },
+      { after: next("i1") },
+      { after: next("i2") },
     ])
     page = 0
     const first = await gateway.received(2)
@@ -118,7 +118,7 @@ describe("sharing over the gateway client", () => {
           subject: kai,
           access: "use",
           endsAtMs: 9,
-          expectedRevision: 3,
+          ifRevision: 3,
         },
       },
       {
@@ -127,7 +127,7 @@ describe("sharing over the gateway client", () => {
           requestId: "request-3",
           resource: work,
           subject: kai,
-          expectedRevision: 4,
+          ifRevision: 4,
         },
       },
     ])

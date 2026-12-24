@@ -243,11 +243,11 @@ async fn a_refused_rename_says_why_and_whether_it_may_have_happened() {
         ),
         (
             PersonAdminError::RevisionConflict { revision: 9 },
-            Refused::Shared(SharedRefusal::RevisionMoved { revision: 9 }),
+            Refused::Shared(SharedRefusal::RevisionMoved { revision: Some(9) }),
         ),
         (
             PersonAdminError::Unavailable,
-            Refused::Unknown(PeopleRenameError::Unavailable),
+            Refused::UnknownShared(SharedRefusal::Unavailable),
         ),
     ] {
         let names = Arc::new(Names {
@@ -455,7 +455,7 @@ async fn an_invite_whose_answer_is_lost_may_have_been_sent() {
     let params = json!({ "email": "ben@example.com", "role": "member" });
     assert_eq!(
         ask::<InvitesCreate>(&of(&pool), params).await.err(),
-        Some(Refused::Unknown(InvitesCreateError::Unavailable))
+        Some(Refused::UnknownShared(SharedRefusal::Unavailable))
     );
     assert_eq!(pool.asked.lock().unwrap().len(), 1);
 }

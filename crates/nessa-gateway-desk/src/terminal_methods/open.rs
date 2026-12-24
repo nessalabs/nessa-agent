@@ -22,7 +22,7 @@ impl Handle<TerminalsOpen> for TerminalsArea {
         caller: &Caller,
         params: TerminalsOpenParams,
     ) -> Result<TerminalsOpenResult, NotOpened> {
-        let unavailable = Refused::Because(TerminalsOpenError::Unavailable);
+        let unavailable = Refused::Shared(SharedRefusal::Unavailable);
         let link = self.link_of(caller).ok_or(unavailable)?;
         let size = size(params.cols, params.rows)?;
         let (starts_in, kind) = asked_for(&params)?;
@@ -96,7 +96,7 @@ fn no_place(why: NoPlace) -> NotOpened {
         NoPlace::Unreadable => return unreadable(),
         NoPlace::ChannelNotFound => TerminalsOpenError::ProjectNotFound,
         NoPlace::ConversationNotFound => TerminalsOpenError::SessionNotFound,
-        NoPlace::Unavailable => TerminalsOpenError::Unavailable,
+        NoPlace::Unavailable => return Refused::Shared(SharedRefusal::Unavailable),
     })
 }
 

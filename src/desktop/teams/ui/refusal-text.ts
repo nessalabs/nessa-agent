@@ -29,7 +29,6 @@ const texts: Readonly<Record<GroupErrorCode | PersonErrorCode, string>> = {
   unavailable: retry,
   person_not_found: "That person isn't in this organization any more.",
   person_limit_reached: "This organization can't take more renames.",
-  unavailable: retry,
   membership_managed_by_provider: "People are managed at your identity provider.",
   invite_not_found: "That invite isn't waiting any more.",
   person_standing_conflict: "That person changed just now. Try again.",

@@ -286,16 +286,16 @@ it("does not tell a refused retry its message is back in the draft, because it i
   await store.dispatch(sendDraft({ content: textContent("hello") }))
   const turn = store.getState().conversation.conversations[0]!.turns[0]!
   expect(turn).toMatchObject({ receipt: "unknown" })
-  if (turn.from !== "user" || !turn.executionId) throw new Error("no submission identity")
+  if (turn.from !== "user" || !turn.turnId) throw new Error("no submission identity")
   await store.dispatch(
     controlConversation({
       id: "c0",
       control: {
         kind: "retry",
         target: executionTargets({
-          conversationId:
+          sessionId:
             store.getState().conversation.conversations[0]!.serverConversationId!,
-          messages: [{ executionId: turn.executionId }],
+          messages: [{ turnId: turn.turnId }],
           pending: [],
         })[0]!,
       },
@@ -314,11 +314,11 @@ it("does not tell a refused retry its message is back in the draft, because it i
 
 function reviewTarget(conversationId: string) {
   return permissionTargets({
-    conversationId,
+    sessionId: conversationId,
     permissions: [
       {
-        review: "0".repeat(32),
-        executionId: "execution",
+        reviewId: "0".repeat(32),
+        turnId: "execution",
         permissionId: "permission",
         options: [{ id: "deny" }],
       },

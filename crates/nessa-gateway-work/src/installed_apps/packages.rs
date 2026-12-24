@@ -40,7 +40,7 @@ pub(super) trait TakesPackage: FromTransfer {
 macro_rules! takes_package {
     ($($error:ident)*) => {$(
         impl TakesPackage for $error {
-            const PACKAGE_INVALID: Self = Self::AppPackageInvalid;
+            const PACKAGE_INVALID: Self = Self::PluginPackageInvalid;
         }
     )*};
 }

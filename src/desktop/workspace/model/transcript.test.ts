@@ -193,7 +193,7 @@ describe("messages the person sent", () => {
       version: 1,
       name,
       digest: `sha256:${"a".repeat(64)}`,
-      mimeType: "text/plain",
+      mediaType: "text/plain",
       size: 1,
     })
     const parts: Part[] = [

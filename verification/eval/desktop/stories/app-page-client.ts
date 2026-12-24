@@ -57,7 +57,7 @@ export default story(
       appId: "client-notes",
       title: "Client notes",
       html,
-      rights: ["chats.change", "workspace.change", "records.change"],
+      rights: ["sessions.change", "window.change", "records.change"],
     })
     const reads = (id: string, wanted: RegExp, what: string) =>
       waitFor(

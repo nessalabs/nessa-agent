@@ -32,7 +32,7 @@ const ready = (files: ChangedFile[], offset: number, next?: number) => ({
     baseRef: "main",
     baseCommit: "c".repeat(40),
   },
-  files,
+  items: files,
   offset,
   ...(next === undefined ? {} : { next }),
   totals: { files: 3, additions: 3, deletions: 3 },
@@ -67,8 +67,8 @@ it("reads every page of a listing into one, by the conversation's own id and gat
   const answer = await source.read(qualifyEntityId("box", conversationId))
   expect(gateways).toEqual(["box"])
   expect(reads()).toEqual([
-    { conversationId },
-    { conversationId, page: { version, offset: 2 } },
+    { sessionId: conversationId },
+    { sessionId: conversationId, page: { version, offset: 2 } },
   ])
   expect(answer).toMatchObject({ state: "ready", version, root: "/repo" })
   expect(answer.state === "ready" && answer.files.map((file) => file.path)).toEqual([
@@ -110,7 +110,7 @@ it("reads a side range by range and joins the bytes before decoding them", async
   expect(answer).toEqual({ state: "ready", text })
   expect(files().map((each) => each.offset)).toEqual([0, rangeBytes, 2 * rangeBytes])
   expect(files()[0]).toMatchObject({
-    conversationId,
+    sessionId: conversationId,
     version,
     path: "a",
     side: "new",

@@ -254,11 +254,11 @@ impl Handle<AgentsSetExecutablePath> for AgentProgramsArea {
         let runtimes = self.parts.shown.runtimes.0.clone();
         let Some(sources) = self.parts.shown.launch_sources.clone() else {
             let managed = runtimes.status(agent).state == RuntimeState::Managed;
-            return Err(Refused::Because(if managed {
-                AgentsSetExecutablePathError::AgentRuntimeManaged
+            return Err(if managed {
+                Refused::Because(AgentsSetExecutablePathError::AgentRuntimeManaged)
             } else {
-                AgentsSetExecutablePathError::NotSupported
-            }));
+                Refused::Shared(SharedRefusal::NotSupported)
+            });
         };
         let cleared = LaunchSourceSetting::Pin(None);
         let change = self.launch_change(caller, agent, params.request_id, cleared, params.path);
@@ -300,8 +300,7 @@ impl Handle<AgentsSetEnabled> for AgentProgramsArea {
             return Err(invalid());
         }
         let enablements = self.parts.enablements.clone();
-        let enablements =
-            enablements.ok_or(Refused::Because(AgentsSetEnabledError::NotSupported))?;
+        let enablements = enablements.ok_or(Refused::Shared(SharedRefusal::NotSupported))?;
         let command = EnablementCommand {
             agent,
             enabled: params.enabled,
@@ -329,7 +328,7 @@ impl Handle<AgentsSetNativeHooks> for AgentProgramsArea {
     ) -> Result<AgentsSetNativeHooksResult, Refused<AgentsSetNativeHooksError>> {
         within(&params.request_id, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES)?;
         let hooks = self.parts.shown.native_hooks.as_ref();
-        let hooks = hooks.ok_or(Refused::Because(AgentsSetNativeHooksError::NotSupported))?;
+        let hooks = hooks.ok_or(Refused::Shared(SharedRefusal::NotSupported))?;
         let agent = NativeHooksAgent::named(params.agent.as_str()).ok_or(invalid())?;
         let by = self.initiator(caller);
         let change = NativeHooksChange {
@@ -359,7 +358,7 @@ impl Handle<AgentsSetLaunchSource> for AgentProgramsArea {
     ) -> Result<AgentsSetLaunchSourceResult, Refused<AgentsSetLaunchSourceError>> {
         within(&params.request_id, MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES)?;
         let sources = self.parts.shown.launch_sources.clone();
-        let sources = sources.ok_or(Refused::Because(AgentsSetLaunchSourceError::NotSupported))?;
+        let sources = sources.ok_or(Refused::Shared(SharedRefusal::NotSupported))?;
         let agent = known(&params.agent)?;
         let source = match params.source {
             AgentLaunchSource::Default => LaunchSourceChoice::Default,

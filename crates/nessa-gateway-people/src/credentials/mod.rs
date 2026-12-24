@@ -74,7 +74,7 @@ impl CredentialsArea {
 
     fn admin<E: FromCredentials>(&self) -> Result<&dyn CredentialAdmin, Refused<E>> {
         let admin = self.admin.as_deref();
-        admin.ok_or(Refused::Because(E::UNAVAILABLE))
+        admin.ok_or(Refused::nothing_done(E::UNAVAILABLE))
     }
 }
 

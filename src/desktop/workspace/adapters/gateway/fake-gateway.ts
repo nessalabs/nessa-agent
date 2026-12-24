@@ -251,11 +251,11 @@ export function note(
  * What a review or question shows, its key optional: a fake view lists it
  * under the key it makes for it (`reviewKey`, `questionKey`).
  */
-export type Unkeyed<T extends { review: string } | { question: string }> = Omit<
+export type Unkeyed<T extends { reviewId: string } | { questionSetId: string }> = Omit<
   T,
-  "review" | "question"
+  "reviewId" | "questionSetId"
 > &
-  Partial<Pick<T, keyof T & ("review" | "question")>>
+  Partial<Pick<T, keyof T & ("reviewId" | "questionSetId")>>
 
 /** The gateway's time each fake view is stamped with, unless changed. */
 export const GATEWAY_NOW_MS = 1_700_000_000_000
@@ -457,7 +457,7 @@ export interface FakeGateway {
     readonly params: ProjectsCreateParams
     readonly channel: WireChannel
   }[]
-  sharedConversationIds: string[] | null
+  sharedSessionIds: string[] | null
   sharedCanBeRead: boolean
   firstListParts: number | null
   firstListRest: Promise<void> | null
@@ -579,7 +579,7 @@ export function fakeGateway(
   } as AgentsListResult
   const listed = (): SessionsListFollowed[] => {
     const all = [...rows.values()]
-    const shared = new Set(fake.sharedConversationIds)
+    const shared = new Set(fake.sharedSessionIds)
     return [
       {
         live: {
@@ -809,19 +809,19 @@ export function fakeGateway(
         return asked(
           "send",
           [
-            prepared.conversationId,
+            prepared.sessionId,
             prepared.text,
             prepared.attachments,
             prepared.files,
             {
-              turnId: prepared.executionId,
+              turnId: prepared.turnId,
               requestId: prepared.requestId,
-              ...(prepared.expectedAskId ? { ifAskId: prepared.expectedAskId } : {}),
+              ...(prepared.ifAskId ? { ifAskId: prepared.ifAskId } : {}),
               ...(prepared.returnsAsk ? { returnsAsk: true as const } : {}),
               ...(prepared.followUpOf === undefined
                 ? {}
                 : { followUpOf: prepared.followUpOf }),
-              ifSelection: prepared.expectedSelection,
+              ifSelection: prepared.ifSelection,
               // Named only when the message carries other files.
               ...(prepared.uploads.length ? { uploads: prepared.uploads } : {}),
               ...(prepared.mode === "steering" ? { mode: "steering" } : {}),
@@ -830,9 +830,9 @@ export function fakeGateway(
             ...(options.waitsOnWorkspace ? [options] : []),
           ],
           () => ({
-            conversationId: prepared.conversationId,
+            conversationId: prepared.sessionId,
             target: prepared.target,
-            executionId: prepared.executionId,
+            executionId: prepared.turnId,
             disposition: "queued",
             requestId: prepared.requestId,
           }),
@@ -854,7 +854,7 @@ export function fakeGateway(
             ?.permissions.some((entry) => entry.reviewId === key)
           if (review === undefined || !listed)
             throw new NessaRpcError("stale_permission", "No such review is waiting")
-          return { ...review, review: key }
+          return { ...review, reviewId: key }
         }) as never,
       readQuestion: ({ sessionId: conversationId, questionSetId: key }, options) =>
         asked("questionReview", [conversationId, key, options], () => {
@@ -870,9 +870,9 @@ export function fakeGateway(
         calls.push({ method: "answerQuestion", args })
         const normal = (): AnswerQuestionResult => {
           const [target] = args
-          const current = views.get(target.conversationId)
+          const current = views.get(target.sessionId)
           if (current)
-            views.set(target.conversationId, {
+            views.set(target.sessionId, {
               ...current,
               questions: current.questions.filter(
                 (question) => question.questionSetId !== target.questionSetId,
@@ -953,9 +953,9 @@ export function fakeGateway(
           const page = every.slice(from, from + (fake.channelsPerPage ?? every.length))
           const complete = from + page.length >= every.length
           return {
-            channels: page,
+            items: page,
             complete,
-            ...(complete ? {} : { cursor: page.at(-1)?.projectId }),
+            ...(complete ? {} : { next: page.at(-1)?.projectId }),
           }
         }),
     },
@@ -971,9 +971,9 @@ export function fakeGateway(
       listAgentProfiles: (target = {}) =>
         asked("profilesFor", [target], () => ({
           revision: 1,
-          profiles: [...profiles],
+          items: [...profiles],
           ...(target.sessionId !== undefined && profileBindings.has(target.sessionId)
-            ? { conversationProfileId: profileBindings.get(target.sessionId) }
+            ? { sessionProfileId: profileBindings.get(target.sessionId) }
             : {}),
         })),
     },
@@ -981,7 +981,7 @@ export function fakeGateway(
       followView: clientFollows({
         follow: ({ params }, options) =>
           following(
-            viewLink(String((params as { conversationId?: unknown }).conversationId)),
+            viewLink(String((params as { sessionId?: unknown }).sessionId)),
             followTiming,
             options,
           ) as never,
@@ -1001,7 +1001,7 @@ export function fakeGateway(
             ticket: `ticket:${file.digest}`,
             expiresAtMs: Number.MAX_SAFE_INTEGER,
             digest: null,
-            mimeType: null,
+            mediaType: null,
             size: null,
           }
         }) as never,
@@ -1016,7 +1016,7 @@ export function fakeGateway(
                 ...(options?.approvalMode ? { approvalMode: options.approvalMode } : {}),
               }),
             )
-          return { conversationId }
+          return { sessionId: conversationId }
         }),
       stopTurn: (target) => {
         if (active.get(target.sessionId) === target.turnId)
@@ -1038,8 +1038,8 @@ export function fakeGateway(
       },
       getActiveTurn: ({ sessionId: conversationId }) =>
         asked("peek", [conversationId], () => ({
-          conversationId,
-          executionId: active.get(conversationId) ?? null,
+          sessionId: conversationId,
+          turnId: active.get(conversationId) ?? null,
         })),
       getEarlier: ({
         sessionId: id,
@@ -1052,11 +1052,11 @@ export function fakeGateway(
         const after = fromTurn ?? from
         return asked("readEarlier", [id, before, after], () => {
           const turns = [...(earlier.get(id) ?? []), ...(views.get(id)?.messages ?? [])]
-          const at = (point: { executionId: string } | number) =>
+          const at = (point: { turnId: string } | number) =>
             turns.findIndex((turn) =>
               typeof point === "number"
                 ? turn.turn === point
-                : turn.turnId === point.executionId,
+                : turn.turnId === point.turnId,
             )
           if (before === undefined) throw new NessaRpcError("invalid_request", "No point")
           const end = at(before)
@@ -1065,7 +1065,7 @@ export function fakeGateway(
             throw new NessaRpcError("invalid_request", "No such point")
           const start = Math.max(from, end - 2)
           return {
-            conversationId: id,
+            sessionId: id,
             messages: turns.slice(start, end),
             tools: [],
             handoffs: [],
@@ -1099,7 +1099,7 @@ export function fakeGateway(
           const row = rows.get(sourceId)
           if (row && !rows.has(conversationId))
             rows.set(conversationId, { ...row, sessionId: conversationId })
-          return { conversationId }
+          return { sessionId: conversationId }
         }) as never,
       setApprovalMode: ({ sessionId: conversationId, mode }) =>
         asked("setApprovalMode", [conversationId, mode], () => {
@@ -1164,7 +1164,7 @@ export function fakeGateway(
       upload: ({ ticket, ...file }) =>
         answer("attachmentUpload", [ticket, file], () => ({
           digest: ticket.slice("ticket:".length),
-          mimeType: file.mimeType,
+          mediaType: file.mediaType,
           size: file.bytes.size,
         })) as never,
     },
@@ -1325,7 +1325,7 @@ function fakeTerminals(
       listed()
       return Promise.resolve({ terminal })
     },
-    listTerminals: () => Promise.resolve({ terminals: [...terminals] }),
+    listTerminals: () => Promise.resolve({ items: [...terminals] }),
     attachTerminal: ({ terminalId, viewId, cols, rows }) => {
       const screen = screens.get(terminalId)
       if (!screen)
@@ -1395,7 +1395,7 @@ const doing = ({
   plan,
   questions,
 }: SessionSummary) => ({
-  sessionId,
+  sessionId: conversationId,
   running,
   ...(runningSinceMs === undefined ? {} : { runningSinceMs }),
   ...(plan === undefined ? {} : { plan }),

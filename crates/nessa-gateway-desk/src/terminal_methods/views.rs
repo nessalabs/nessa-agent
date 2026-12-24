@@ -31,7 +31,7 @@ impl TerminalsArea {
     ) -> Result<EmptyResult, Refused<E>> {
         self.on_its_link(caller, work)
             .await
-            .ok_or(Refused::Because(E::UNAVAILABLE))?
+            .ok_or(Refused::Shared(SharedRefusal::Unavailable))?
             .map_err(E::refused)?;
         Ok(EmptyResult {})
     }
@@ -48,7 +48,7 @@ impl Handle<TerminalsList> for TerminalsArea {
             .on_its_link(caller, TerminalLink::list)
             .await
             .and_then(Result::ok)
-            .ok_or(Refused::Because(TerminalsListError::Unavailable))?;
+            .ok_or(Refused::Shared(SharedRefusal::Unavailable))?;
         Ok(TerminalsListResult {
             items: terminals.iter().map(summary).collect(),
         })
@@ -151,7 +151,7 @@ impl Handle<TerminalsGetText> for TerminalsArea {
         caller: &Caller,
         params: TerminalsGetTextParams,
     ) -> Result<TerminalsGetTextResult, Refused<TerminalsGetTextError>> {
-        let unavailable = Refused::Because(TerminalsGetTextError::Unavailable);
+        let unavailable = Refused::Shared(SharedRefusal::Unavailable);
         let link = self.link_of(caller).ok_or(unavailable)?;
         let owner = link.owner().clone();
         let count = usize::try_from(params.count).unwrap_or(MAX_READ_LINES);

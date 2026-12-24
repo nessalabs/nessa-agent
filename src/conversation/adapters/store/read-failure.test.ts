@@ -37,7 +37,7 @@ const refusal = (code: string, message: string) =>
   new Refusal("sessions.followView", code, "no", { message, listed: true })
 
 const view = (conversationId: string): ConversationView => ({
-  conversationId,
+  sessionId: conversationId,
   artifacts: [],
   notes: [],
   approvalMode: "ask",
@@ -221,7 +221,7 @@ it.each([false, true])(
       expect(send).toHaveBeenCalledTimes(1)
       expect(send.mock.calls[0]![0].mode).toBe(steering ? "steering" : "queued")
       expect(send.mock.calls[0]![0]).toMatchObject({
-        conversationId: "00000000-0000-4000-8000-000000000001",
+        sessionId: "00000000-0000-4000-8000-000000000001",
         text: "Keep this draft",
         files: [{ path: "/tmp/notes.txt" }],
       })

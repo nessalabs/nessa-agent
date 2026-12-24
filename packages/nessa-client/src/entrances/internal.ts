@@ -7,7 +7,7 @@ export {
   type AppRelayApi,
   type ClientFollows,
   type IssueSlotRead,
-  type IssuesFollowed,
+  type IssuesToFollow,
   type SessionEventsOptions,
   type SessionViewOptions,
 } from "../presentation/index.js"

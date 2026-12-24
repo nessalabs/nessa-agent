@@ -14,7 +14,7 @@ import {
 } from "./team-tree"
 
 const team = (id: string, parentId: string | null, memberCount = 1): Team => ({
-  id,
+  groupId: id,
   parentId,
   name: id[0]!.toUpperCase() + id.slice(1),
   memberCount,
@@ -37,7 +37,7 @@ function tree(list: readonly Team[] = groups): TeamTree {
   return built
 }
 
-const ids = (rows: readonly { team: Team }[]) => rows.map((row) => row.team.id)
+const ids = (rows: readonly { team: Team }[]) => rows.map((row) => row.team.groupId)
 
 describe("team tree", () => {
   it("has no tree without a root", () => {
@@ -46,7 +46,7 @@ describe("team tree", () => {
 
   it("reads paths root first and subtrees in list order", () => {
     const t = tree()
-    expect(pathOf(t, "mobile").map((each) => each.id)).toEqual([
+    expect(pathOf(t, "mobile").map((each) => each.groupId)).toEqual([
       "labs",
       "design",
       "product",
@@ -68,9 +68,9 @@ describe("team tree", () => {
       "gateway",
       "support",
     ])
-    const product = rows.find((row) => row.team.id === "product")
+    const product = rows.find((row) => row.team.groupId === "product")
     expect(product).toMatchObject({ depth: 2, inside: 1, open: false })
-    expect(rows.find((row) => row.team.id === "support")).toMatchObject({
+    expect(rows.find((row) => row.team.groupId === "support")).toMatchObject({
       inside: 0,
       open: false,
     })
@@ -79,12 +79,12 @@ describe("team tree", () => {
   it("never draws a leaf as open, even when asked", () => {
     const t = tree()
     const rows = visibleRows(t, new Set(["labs", "support"]))
-    expect(rows.find((row) => row.team.id === "support")?.open).toBe(false)
+    expect(rows.find((row) => row.team.groupId === "support")?.open).toBe(false)
   })
 
   it("finds teams by name with the names above them", () => {
     const found = findTeams(tree(), "  MOB ")
-    expect(found.map((each) => [each.team.id, each.above])).toEqual([
+    expect(found.map((each) => [each.team.groupId, each.above])).toEqual([
       ["mobile", ["Labs", "Design", "Product"]],
     ])
     expect(findTeams(tree(), " ")).toEqual([])
@@ -93,7 +93,7 @@ describe("team tree", () => {
   it("lists every team in tree order, whatever its depth", () => {
     const rows = everyTeam(tree())
     expect(ids(rows)).toEqual(subtreeOf(tree(), "labs"))
-    expect(rows.find((each) => each.team.id === "mobile")?.depth).toBe(3)
+    expect(rows.find((each) => each.team.groupId === "mobile")?.depth).toBe(3)
   })
 
   it("shows five people and counts the rest", () => {
@@ -107,6 +107,6 @@ describe("team tree", () => {
 describe("insideOf", () => {
   it("counts every team below, at any depth", () => {
     const at = tree()
-    expect(insideOf(at, at.root.id)).toBe(subtreeOf(at, at.root.id).length - 1)
+    expect(insideOf(at, at.root.groupId)).toBe(subtreeOf(at, at.root.groupId).length - 1)
   })
 })

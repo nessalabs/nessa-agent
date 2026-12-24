@@ -5,7 +5,7 @@ use nessa_auth::application::org_publication::{
     OrganizationRegistry, RuleChangeError, RuleChangeRequest,
 };
 use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{DirectoryListing, OrganizationRule};
+use nessa_auth::domain::{DirectoryListing, OrganizationRule as Rule};
 use nessa_contract_people::methods::{
     OrganizationGetPolicy, OrganizationGetPolicyError, OrganizationSetPolicy,
     OrganizationSetPolicyError,
@@ -39,7 +39,7 @@ impl OrgPolicyArea {
             .on::<OrganizationSetPolicy, _>(&area)
     }
 
-    fn rule_unless_chosen(&self) -> OrganizationRule {
+    fn rule_unless_chosen(&self) -> Rule {
         let linked = self.linked.as_ref();
         let view = linked.and_then(|linked| linked.link.cache().held());
         rule_of(view.map_or(OrgPolicy::OPEN, |view| view.policy()))
@@ -54,7 +54,7 @@ impl Handle<OrganizationGetPolicy> for OrgPolicyArea {
         _: NoParams,
     ) -> Result<OrganizationGetPolicyResult, Refused<OrganizationGetPolicyError>> {
         let held = self.registry.snapshot(caller.organization()).await;
-        let held = held.map_err(|_| Refused::Because(OrganizationGetPolicyError::Unavailable))?;
+        let held = held.map_err(|_| Refused::Shared(SharedRefusal::Unavailable))?;
         let rule = held.rule.unwrap_or_else(|| self.rule_unless_chosen());
         Ok(OrganizationGetPolicyResult {
             revision: held.revision,
@@ -84,21 +84,21 @@ impl Handle<OrganizationSetPolicy> for OrgPolicyArea {
         }
         let revision = set.map_err(|error| match error {
             RuleChangeError::RevisionConflict { revision } => {
-                Refused::Shared(SharedRefusal::RevisionMoved { revision })
+                Refused::Shared(SharedRefusal::RevisionMoved {
+                    revision: Some(revision),
+                })
             }
             RuleChangeError::NotMember => Refused::Shared(SharedRefusal::NotAllowed),
             RuleChangeError::Capacity => {
                 Refused::Because(OrganizationSetPolicyError::OrganizationPolicyLimitReached)
             }
-            RuleChangeError::Unavailable => {
-                Refused::Unknown(OrganizationSetPolicyError::Unavailable)
-            }
+            RuleChangeError::Unavailable => Refused::UnknownShared(SharedRefusal::Unavailable),
         })?;
         Ok(OrganizationSetPolicyResult { revision })
     }
 }
 
-fn wire_rule(rule: OrganizationRule) -> OrganizationRule {
+fn wire_rule(rule: Rule) -> OrganizationRule {
     OrganizationRule {
         directory: match rule.directory {
             DirectoryListing::Listed => OrganizationDirectoryListing::Listed,
@@ -109,8 +109,8 @@ fn wire_rule(rule: OrganizationRule) -> OrganizationRule {
     }
 }
 
-pub(crate) fn stored_rule(rule: &OrganizationRule) -> OrganizationRule {
-    OrganizationRule {
+pub(crate) fn stored_rule(rule: &OrganizationRule) -> Rule {
+    Rule {
         directory: match rule.directory {
             OrganizationDirectoryListing::Listed => DirectoryListing::Listed,
             OrganizationDirectoryListing::Hidden => DirectoryListing::Hidden,

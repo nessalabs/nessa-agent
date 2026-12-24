@@ -98,7 +98,7 @@ it("uses the configured ordinary deadline when an admitted command never answers
       type: "res",
       id: requestId(sent[0]!),
       ok: true,
-      payload: { conversationId: JSON.parse(sent[0]!).params.conversationId },
+      payload: { sessionId: JSON.parse(sent[0]!).params.sessionId },
     }),
   )
   await vi.advanceTimersByTimeAsync(0)

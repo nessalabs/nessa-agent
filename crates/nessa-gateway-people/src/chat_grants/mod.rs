@@ -140,7 +140,7 @@ impl ChatGrantsArea {
         action: AccessAction,
         chat: &ConversationId,
     ) -> Result<&Arc<ChatGrants>, Refused<E>> {
-        let not_here = Refused::Because(E::NOT_CONFIGURED);
+        let not_here = Refused::Shared(SharedRefusal::NotSupported);
         let grants = self.grants.as_ref().ok_or(not_here)?;
         let Some(device) = binding(grants.devices.as_ref(), caller).await? else {
             return Ok(grants);

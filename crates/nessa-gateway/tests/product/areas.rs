@@ -47,10 +47,10 @@ impl Handle<GroupsList> for Area {
         self.may_go_on.acquire().await.unwrap().forget();
         match self.does {
             Does::Panics => panic!("a handler that breaks"),
-            Does::IsOut => Err(Refused::Because(GroupsListError::Unavailable)),
+            Does::IsOut => Err(Refused::Shared(SharedRefusal::Unavailable)),
             Does::TellsWhyItIsOut => {
                 Run::here().raise_failed(Failure::new("store", "read", "disk"), None);
-                Err(Refused::Because(GroupsListError::Unavailable))
+                Err(Refused::Shared(SharedRefusal::Unavailable))
             }
             Does::Refuses => Err(Refused::Shared(SharedRefusal::RevisionMoved {
                 revision: 9,
@@ -79,7 +79,7 @@ impl Handle<GroupsDelete> for Area {
         _: &Caller,
         _: GroupsDeleteParams,
     ) -> Result<GroupChangeResult, Refused<GroupsDeleteError>> {
-        Err(Refused::Unknown(GroupsDeleteError::Unavailable))
+        Err(Refused::UnknownShared(SharedRefusal::Unavailable))
     }
 }
 

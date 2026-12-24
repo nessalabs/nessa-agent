@@ -139,7 +139,7 @@ export async function pageCall(
       const { releaseId: release, over: expectedChange, fromDraft } = change
       const back = {
         pageId,
-        ifRevision,
+        ifRevision: expectedChange,
         release,
         ...(fromDraft ? { fromDraft } : {}),
       }

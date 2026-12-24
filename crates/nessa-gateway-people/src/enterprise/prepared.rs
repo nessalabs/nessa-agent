@@ -14,6 +14,7 @@ use nessa_enterprise::domain::{
 };
 use nessa_enterprise::link::publication::policy_of;
 use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::SharedRefusal;
 
 use super::{well_formed, EnterpriseArea};
 use crate::org_policy::stored_rule;
@@ -27,8 +28,7 @@ impl Handle<EnterprisePrepareChange> for EnterpriseArea {
     ) -> Result<EnterprisePrepareChangeResult, Refused<EnterprisePrepareChangeError>> {
         let change = well_formed(change_of(&params.method, params.params))?;
         let prepared = self.linked()?.prepare_admin(&change);
-        let prepared =
-            prepared.ok_or(Refused::Because(EnterprisePrepareChangeError::Unavailable))?;
+        let prepared = prepared.ok_or(Refused::Shared(SharedRefusal::Unavailable))?;
         Ok(EnterprisePrepareChangeResult {
             revision: prepared.expected_revision.get(),
             nonce: prepared.nonce,

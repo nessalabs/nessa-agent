@@ -471,7 +471,7 @@ describe("a transcript", () => {
               text: "[Thread report] Thread t1 finished the turn you sent it (execution x1): completed.\n\nIts reply:\nDone.",
             },
           ],
-          agent: { conversationId: "t1", executionId: "x1" },
+          agent: { sessionId: "t1", turnId: "x1" },
           terminal: {
             status: "failed",
             costLimit: { scope: "organization", period: "day" },

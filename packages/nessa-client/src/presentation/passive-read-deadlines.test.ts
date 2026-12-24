@@ -119,7 +119,7 @@ describe("passive read response deadlines", () => {
     socket.reply(0, { scope, head: "1" })
     const bytes = socket.reply(1, {
       request: recordRequest,
-      records: [
+      items: [
         {
           position: "1",
           id: "record",
@@ -158,10 +158,10 @@ describe("passive read response deadlines", () => {
     await vi.advanceTimersByTimeAsync(35_000)
     expect(failures).not.toHaveBeenCalled()
     socket.reply(0, { scope: catalogueScope, head: "1" })
-    socket.reply(1, { request: manifest, entries: [descriptor], hasMore: false })
+    socket.reply(1, { request: manifest, items: [descriptor], hasMore: false })
     socket.reply(2, { pass, descriptor, entry: descriptor, payload: "AQID" })
     await expect(head).resolves.toEqual({ scope: catalogueScope, head: "1" })
-    await expect(entries).resolves.toMatchObject({ entries: [descriptor] })
+    await expect(entries).resolves.toMatchObject({ items: [descriptor] })
     expect((await resolved).payload).toBe("AQID")
     expect(socket.close).not.toHaveBeenCalled()
   })

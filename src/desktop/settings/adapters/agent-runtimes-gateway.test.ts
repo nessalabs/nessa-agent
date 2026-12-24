@@ -63,7 +63,7 @@ describe("AGENT-042: agents.setEnabled through the Agents tab", () => {
     })
     await gateway.setEnabled("quokka", undefined, "r2")
     expect(asked.map(({ params }) => params)).toEqual([
-      { agent: "quokka", enabled: true, launchDigest: "a".repeat(64), requestId: "r1" },
+      { agent: "quokka", enabled: true, ifLaunchDigest: "a".repeat(64), requestId: "r1" },
       { agent: "quokka", enabled: false, requestId: "r2" },
     ])
   })

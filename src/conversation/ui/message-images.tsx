@@ -87,10 +87,10 @@ export function MessageImages({
         {
           // The same image may be sent twice in one message; position disambiguates.
           key: `${part.digest}:${index}`,
-          label: imageReferenceLabel(part.mimeType, part.size),
-          title: imageReferenceLabel(part.mimeType, part.size),
+          label: imageReferenceLabel(part.mediaType, part.size),
+          title: imageReferenceLabel(part.mediaType, part.size),
           src: undefined,
-          held: { digest: part.digest, mimeType: part.mimeType, size: part.size },
+          held: { digest: part.digest, mediaType: part.mediaType, size: part.size },
         },
       ]
     if (part.type === "uploaded-file-reference")
@@ -171,7 +171,7 @@ function HeldImageTile({
                 onOpen({
                   kind: "held",
                   name: label,
-                  fileName: `image.${STORED_IMAGE_EXTENSION[image.mimeType]}`,
+                  fileName: `image.${STORED_IMAGE_EXTENSION[image.mediaType]}`,
                   image,
                 })
             : undefined

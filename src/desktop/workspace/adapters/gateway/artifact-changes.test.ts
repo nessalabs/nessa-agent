@@ -23,7 +23,7 @@ function gateway() {
   let answer: (link: Link) => void = (link) => stands(link, 1)
   const connect = (): ArtifactFollowClient => ({
     artifacts: {
-      follow: (followed, { conversationId: through, ...options } = {}) => {
+      follow: (followed, { sessionId: through, ...options } = {}) => {
         const link: Link = new FakeFollowGateway()
         link.whenOpened = () => queueMicrotask(() => answer(link))
         opened.push({ artifactId: followed, conversationId: through, link })

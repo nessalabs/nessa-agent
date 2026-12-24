@@ -67,8 +67,8 @@ describe("an app's message", () => {
       ]),
     ).toEqual(taken)
     expect(apps.sendMcpAppMessage).toHaveBeenCalledExactlyOnceWith({
-      conversationId,
-      app,
+      sessionId: conversationId,
+      mountId: app,
       server: "weather",
       text: "Plot May\n\nnext to April",
     })
@@ -211,8 +211,8 @@ describe("an app's context", () => {
       ),
     ).toEqual(taken)
     expect(apps.setMcpAppModelContext).toHaveBeenCalledExactlyOnceWith({
-      conversationId,
-      app,
+      sessionId: conversationId,
+      mountId: app,
       server: "weather",
       text: "Showing April\n\nweek 2",
       structuredContentJson: '{"month":4}',
@@ -225,7 +225,7 @@ describe("an app's context", () => {
     for (const context of [{}, { content: [] }, { content: [text(""), text("")] }])
       expect(await conversation.updateModelContext(address, context, live)).toEqual(taken)
     expect(apps.setMcpAppModelContext.mock.calls.map((call) => call[0])).toEqual(
-      Array.from({ length: 3 }, () => ({ conversationId, app, server: "weather" })),
+      Array.from({ length: 3 }, () => ({ sessionId: conversationId, mountId: app, server: "weather" })),
     )
   })
 

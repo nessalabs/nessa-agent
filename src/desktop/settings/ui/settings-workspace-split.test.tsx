@@ -100,8 +100,8 @@ function makeTeamsGateway(orgName: string): TeamsGateway {
     list: vi.fn(async () => ({
       revision: 1,
       teams: [
-        { id: "org", parentId: null, name: orgName, memberCount: 2 },
-        { id: "eng", parentId: "org", name: "Engineering", memberCount: 1 },
+        { groupId: "org", parentId: null, name: orgName, memberCount: 2 },
+        { groupId: "eng", parentId: "org", name: "Engineering", memberCount: 1 },
       ],
     })),
     people: vi.fn(async () => [

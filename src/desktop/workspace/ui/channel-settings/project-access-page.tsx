@@ -86,7 +86,7 @@ export function ProjectAccessPage({ channelId }: { channelId: string }) {
           : {
               shared: (
                 <SharedWithSection
-                  work={{ kind: "channel", id: shareId }}
+                  work={{ kind: "project", id: shareId }}
                   workName={channel.name}
                 />
               ),

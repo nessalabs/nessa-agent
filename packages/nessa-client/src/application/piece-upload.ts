@@ -61,5 +61,5 @@ function stored({
   mediaType: mimeType,
   size,
 }: AttachmentsWriteUploadResult): unknown {
-  return { digest, mediaType, size }
+  return { digest, mediaType: mimeType, size }
 }

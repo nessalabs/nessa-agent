@@ -15,11 +15,11 @@ describe("a project's source, as its follow tells it", () => {
     const renamed = sourceArrived(one, { feed: 1, seen: github(2, "a/new") })
     const failed = sourceArrived(renamed, {
       feed: 1,
-      seen: github(2, "a/new", { state: "idle", lastOutcome: "not_signed_in" }),
+      seen: github(2, "a/new", { state: "idle", lastOutcome: "unauthorized" }),
     })
     expect(currentSource(failed)).toMatchObject({
       repository: "a/new",
-      sync: { lastOutcome: "not_signed_in" },
+      sync: { lastOutcome: "unauthorized" },
     })
   })
 
@@ -45,7 +45,7 @@ describe("a project's source, as its follow tells it", () => {
     const told = (boardRevision: number) =>
       sourceSeen({
         source: { kind: "provider" },
-        sync: { state: "idle", sourceVersion: 3 },
+        sync: { state: "idle", sourceRevision: 3 },
         boardRevision,
       })
     const held = sourceArrived(on(1), { feed: 1, seen: told(1) })

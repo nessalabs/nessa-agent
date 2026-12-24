@@ -16,12 +16,12 @@ export default story(
   async ({ world, people, abort }) => {
     const owner = await people.owner.app()
     await openVault(owner)
-    const { app: none } = await installedApp(world, owner, "none", ["chats.read"])
+    const { app: none } = await installedApp(world, owner, "none", ["sessions.read"])
     const { app: reader } = await installedApp(world, owner, "reader", [
-      "devices.read.everywhere",
+      "machines.read.everywhere",
     ])
     const { app: changer } = await installedApp(world, owner, "changer", [
-      "devices.change.everywhere",
+      "machines.change.everywhere",
     ])
     const computer = randomUUID()
     try {

@@ -25,12 +25,10 @@ impl Handle<VoiceGetStatus> for VoiceArea {
         _: &Caller,
         _: NoParams,
     ) -> Result<nessa_contract_sessions::shapes::VoiceStatus, Refused<VoiceGetStatusError>> {
-        let calls = self.calls(VoiceGetStatusError::NotSupported)?;
-        calls.status().map(answer).map_err(|error| {
-            Refused::Because(match error {
-                VoiceError::VaultLocked => VoiceGetStatusError::VaultLocked,
-                _ => VoiceGetStatusError::Unavailable,
-            })
+        let calls = self.calls()?;
+        calls.status().map(answer).map_err(|error| match error {
+            VoiceError::VaultLocked => Refused::Because(VoiceGetStatusError::VaultLocked),
+            _ => Refused::Shared(SharedRefusal::Unavailable),
         })
     }
 }
@@ -42,14 +40,14 @@ impl Handle<VoiceSetKey> for VoiceArea {
         caller: &Caller,
         params: nessa_contract_sessions::shapes::VoiceSetKeyParams,
     ) -> Result<nessa_contract_sessions::shapes::VoiceStatus, Refused<VoiceSetKeyError>> {
-        let calls = self.calls(VoiceSetKeyError::NotSupported)?;
+        let calls = self.calls()?;
         let key = VoiceKey::parse(params.key.as_bytes())
             .ok_or(Refused::Shared(SharedRefusal::InvalidRequest))?;
         let saved = calls.save_key(who(caller), key).await;
         saved.map(answer).map_err(|error| match error {
             VoiceError::VaultLocked => Refused::Because(VoiceSetKeyError::VaultLocked),
             VoiceError::AuditUnavailable => Refused::Unknown(VoiceSetKeyError::AuditUnavailable),
-            _ => Refused::Unknown(VoiceSetKeyError::Unavailable),
+            _ => Refused::UnknownShared(SharedRefusal::Unavailable),
         })
     }
 }
@@ -61,12 +59,12 @@ impl Handle<VoiceDeleteKey> for VoiceArea {
         caller: &Caller,
         _: NoParams,
     ) -> Result<nessa_contract_sessions::shapes::VoiceStatus, Refused<VoiceDeleteKeyError>> {
-        let calls = self.calls(VoiceDeleteKeyError::NotSupported)?;
+        let calls = self.calls()?;
         let forgotten = calls.forget_key(who(caller)).await;
         forgotten.map(answer).map_err(|error| match error {
             VoiceError::VaultLocked => Refused::Because(VoiceDeleteKeyError::VaultLocked),
             VoiceError::AuditUnavailable => Refused::Unknown(VoiceDeleteKeyError::AuditUnavailable),
-            _ => Refused::Unknown(VoiceDeleteKeyError::Unavailable),
+            _ => Refused::UnknownShared(SharedRefusal::Unavailable),
         })
     }
 }

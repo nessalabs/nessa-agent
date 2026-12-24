@@ -78,10 +78,10 @@ export function channelGateway(options: {
   }
   const changed = (
     what: string,
-    ask: (projects: ChannelCalls["projects"]) => Promise<{ readonly channel: Project }>,
+    ask: (projects: ChannelCalls["projects"]) => Promise<{ readonly project: Project }>,
   ) =>
     answered(what, async ({ projects }) =>
-      channelFrom((await ask(projects)).channel, await catalog()),
+      channelFrom((await ask(projects)).project, await catalog()),
     )
 
   return {

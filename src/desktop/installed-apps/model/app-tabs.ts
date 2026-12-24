@@ -1,28 +1,28 @@
 export const tabMethod = "window.openTab"
 
-export const tabKinds = ["page", "chat"] as const
+export const tabKinds = ["page", "session"] as const
 
 export type TabKind = (typeof tabKinds)[number]
 
 export type TabAsk =
   | { readonly kind: "page"; readonly url: string }
-  | { readonly kind: "chat"; readonly conversationId: string }
+  | { readonly kind: "session"; readonly sessionId: string }
 
 export function tabAskOf(params: unknown): TabAsk | undefined {
   if (!params || typeof params !== "object") return undefined
-  const { kind, url, conversationId, ...others } = params as Record<string, unknown>
+  const { kind, url, sessionId, ...others } = params as Record<string, unknown>
   if (Object.keys(others).length > 0) return undefined
-  if (kind === "page" && conversationId === undefined && typeof url === "string") {
+  if (kind === "page" && sessionId === undefined && typeof url === "string") {
     const page = webPage(url)
     return page === undefined ? undefined : { kind, url: page }
   }
   if (
-    kind === "chat" &&
+    kind === "session" &&
     url === undefined &&
-    typeof conversationId === "string" &&
-    conversationId.length > 0
+    typeof sessionId === "string" &&
+    sessionId.length > 0
   )
-    return { kind, conversationId }
+    return { kind, sessionId }
   return undefined
 }
 

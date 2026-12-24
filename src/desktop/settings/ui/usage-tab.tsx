@@ -56,7 +56,7 @@ function Usage({ usage, teams }: { usage: UsageGateway; teams: TeamsGateway }) {
     () => (list.kind === "read" ? teamTree(list.value.teams) : undefined),
     [list],
   )
-  const rootId = tree?.root.id
+  const rootId = tree?.root.groupId
   const [everyone] = useTeamRead(
     useMemo(() => (rootId ? () => teams.people(rootId) : undefined), [teams, rootId]),
     rootId ?? "",
@@ -112,7 +112,7 @@ function Usage({ usage, teams }: { usage: UsageGateway; teams: TeamsGateway }) {
 
   const team = teamId === undefined ? undefined : tree?.byId.get(teamId)
   const scope: LimitScope =
-    team && team.id !== rootId ? { kind: "team", id: team.id } : { kind: "organization" }
+    team && team.groupId !== rootId ? { kind: "team", id: team.groupId } : { kind: "organization" }
   return (
     <>
       <UsageView
@@ -120,7 +120,7 @@ function Usage({ usage, teams }: { usage: UsageGateway; teams: TeamsGateway }) {
         onWindow={setWindowId}
         grouping={grouping}
         onGrouping={setGrouping}
-        team={team ? { id: team.id, name: team.name } : undefined}
+        team={team ? { id: team.groupId, name: team.name } : undefined}
         onOpenTeam={setTeamId}
         scope={scope}
         today={today}

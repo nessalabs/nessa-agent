@@ -32,7 +32,7 @@ impl Handle<PhonesGetEndpoint> for DeviceLinkingArea {
         caller: &Caller,
         _: PhonesGetEndpointParams,
     ) -> Result<PhoneDiscovery, Refused<PhonesGetEndpointError>> {
-        let unavailable = Refused::Because(PhonesGetEndpointError::Unavailable);
+        let unavailable = Refused::Shared(SharedRefusal::Unavailable);
         let Some((endpoint, pin)) = self.pairing()?.native_endpoint() else {
             return Err(unavailable);
         };
@@ -49,7 +49,7 @@ impl Handle<PhonesAuthorize> for DeviceLinkingArea {
     ) -> Result<PhoneAuthorizationStatus, Refused<PhonesAuthorizeError>> {
         let pairing = self.pairing()?;
         let source = source(caller.session().context(), &self.gateway)
-            .map_err(|_| Refused::Because(PhonesAuthorizeError::Unavailable))?;
+            .map_err(|_| Refused::Shared(SharedRefusal::Unavailable))?;
         let request = owner_phone::request(params.original).map_err(unreadable)?;
         let signature = owner_phone::octets::<64>(&params.signature).map_err(unreadable)?;
         if request.source() != &source {
@@ -59,7 +59,7 @@ impl Handle<PhonesAuthorize> for DeviceLinkingArea {
             .authorize_phone(caller.session(), request, signature)
             .await
             .map_err(may_have_authorized)?;
-        told(authorized).map_err(|_| Refused::Unknown(PhonesAuthorizeError::Unavailable))
+        told(authorized).map_err(|_| Refused::UnknownShared(SharedRefusal::Unavailable))
     }
 }
 
@@ -71,7 +71,7 @@ impl Handle<PhonesGetAuthorization> for DeviceLinkingArea {
         params: PhonesGetAuthorizationParams,
     ) -> Result<PhoneAuthorizationStatus, Refused<PhonesGetAuthorizationError>> {
         let pairing = self.pairing()?;
-        let unavailable = |_| Refused::Because(PhonesGetAuthorizationError::Unavailable);
+        let unavailable = |_| Refused::Shared(SharedRefusal::Unavailable);
         let source = source(caller.session().context(), &self.gateway).map_err(unavailable)?;
         let request = owner_phone::octets::<16>(&params.of_request_id).map_err(unreadable)?;
         let request = OwnerPhoneRequestId::new(request)

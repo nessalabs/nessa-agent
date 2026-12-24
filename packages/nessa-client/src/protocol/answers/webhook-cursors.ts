@@ -26,8 +26,8 @@ export function webhookCursor(
 
 export function webhookReset(
   answer: SessionsResetWebhookCursorResult,
-  sent: { readonly conversationId: string; readonly requestId: string },
+  sent: { readonly sessionId: string; readonly requestId: string },
 ): void {
-  if (answer.receiptId === sent.requestId || answer.scope.stream !== sent.conversationId)
+  if (answer.receiptId === sent.requestId || answer.scope.stream !== sent.sessionId)
     throw new TypeError("Invalid observed-incarnation reset receipt")
 }

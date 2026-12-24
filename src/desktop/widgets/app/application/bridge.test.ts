@@ -70,7 +70,7 @@ const mountId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12,
 const addressOf = (instanceId: string): AppAddress => ({
   sessionId: "session-a",
   server: "weather",
-  app: { executionId: "fixture-execution", toolId: "fixture-call", instanceId },
+  app: { turnId: "fixture-execution", toolId: "fixture-call", instanceId },
 })
 
 interface Harness {

@@ -104,7 +104,7 @@ export interface ChannelOwner {
 }
 
 export interface ChannelPlace {
-  readonly version: number
+  readonly revision: number
   readonly homeBox: string | null
   /** Each box's twin, by the twin's index id on that box's gateway (unqualified). */
   readonly twins: readonly { readonly box: string; readonly channel: string }[]

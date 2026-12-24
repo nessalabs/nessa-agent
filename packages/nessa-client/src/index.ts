@@ -148,7 +148,6 @@ export { RecordReadErrorCode } from "./generated/product.js"
 export {
   PluginRecordErrorCode,
   type PluginRecord,
-  type PluginRecordConflict,
   type PluginRecordCursor,
   type RecordsDeleteParams,
   type RecordsDeleteResult,

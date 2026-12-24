@@ -80,25 +80,29 @@ describe("what only a gateway can answer", () => {
     const url = "https://trip-sam.nessa.page"
     const bring = (place: CopyPlace) =>
       refusedBy(source.bring("press-1", { kind: "copy", url, place }))
-    for (const place of [{ folderId: "team" }, { projectId: "trips" }, {}]) {
+    for (const [place, sent] of [
+      [{ folderId: "team" }, { folderId: "team" }],
+      [{ channelId: "trips" }, { projectId: "trips" }],
+      [{}, {}],
+    ] as const) {
       await bring(place)
       expect(gateway.sent.at(-1)).toMatchObject({
         method: "pages.copy",
-        params: { place },
+        params: { place: sent },
       })
     }
     for (const code of [PageErrorCode.FolderNotFound, PageErrorCode.ProjectNotFound]) {
-      gateway.set({ refuse: { "page.copy": code } })
+      gateway.set({ refuse: { "pages.copy": code } })
       expect(await bring({ folderId: "team" })).toEqual({ kind: "place_gone" })
     }
-    gateway.set({ refuse: { "page.copy": PageErrorCode.PageNotFound } })
+    gateway.set({ refuse: { "pages.copy": PageErrorCode.PageNotFound } })
     expect(await bring({})).toEqual({ kind: "gone" })
   })
 
   it("[CLOUDUI-012|test|refusals-told-apart] every refusal of the gateway has its own meaning, and none reads as a lost answer", async () => {
     for (const code of Object.values(PageErrorCode)) {
       const { source, pageId } = gatewayWorld("publish-live", {
-        refuse: { "page.read": code },
+        refuse: { "pages.get": code },
       })
       const refusal = await refusedBy(source.page(pageId))
       expect(refusal, code).toBeDefined()
@@ -110,7 +114,7 @@ describe("what only a gateway can answer", () => {
 
   it("[CLOUDUI-012|test|refusals-told-apart] a page published in another window meanwhile reads as a change, not as something forbidden", async () => {
     const { source, pageId } = gatewayWorld("publish-live", {
-      refuse: { "page.read": PageErrorCode.AlreadyPublished },
+      refuse: { "pages.get": PageErrorCode.AlreadyPublished },
     })
     expect(await refusedBy(source.page(pageId))).toEqual({ kind: "changed_since" })
   })
@@ -123,11 +127,11 @@ describe("what only a gateway can answer", () => {
     expect(await stoppedWith({})).toBeUndefined()
     expect(
       await stoppedWith({
-        refuse: { "page.find": PageErrorCode.CloudNotConnected },
+        refuse: { "pages.findByArtifact": PageErrorCode.CloudNotConnected },
       }),
     ).toEqual({ kind: "signed_out" })
     expect(
-      await stoppedWith({ refuse: { "page.find": PageErrorCode.UsernameNeeded } }),
+      await stoppedWith({ refuse: { "pages.findByArtifact": PageErrorCode.UsernameNeeded } }),
     ).toEqual({ kind: "username_needed" })
     expect(await stoppedWith({ usage: { ...usedLittle, publishing: "paused" } })).toEqual(
       {
@@ -471,7 +475,7 @@ describe("what only a gateway can answer", () => {
 
   it("[CLOUDUI-012|test|not-yet] a page still opens where the gateway cannot compare versions yet", async () => {
     const { source, pageId } = gatewayWorld("publish-live", {
-      refuse: { "page.standing": PageErrorCode.NotSupported },
+      refuse: { "pages.getStanding": PageErrorCode.NotSupported },
     })
     expect(await clashIn(source, pageId)).toBeNull()
     expect((await source.page(pageId)).name).toBeTruthy()
@@ -480,9 +484,9 @@ describe("what only a gateway can answer", () => {
   it("[CLOUDUI-012|test|people-not-yet] a page opens before the gateway can say who is on it", async () => {
     const { source, pageId } = gatewayWorld("publish-live", {
       refuse: {
-        "page.people": PageErrorCode.NotSupported,
-        "page.standing": PageErrorCode.NotSupported,
-        "page.saves": PageErrorCode.NotSupported,
+        "pages.listPeople": PageErrorCode.NotSupported,
+        "pages.getStanding": PageErrorCode.NotSupported,
+        "pages.listSaves": PageErrorCode.NotSupported,
       },
     })
     for (const subject of [{ pageId }, { artifact: trip }]) {
@@ -511,7 +515,7 @@ describe("what only a gateway can answer", () => {
   it("[CLOUDUI-012|test|one-gateway-signed-out] a gateway without Nessa Cloud leaves the others' published pages known", async () => {
     const { gateway } = gatewayWorld()
     const away = gatewayWorld("publish-live", {
-      refuse: { "page.list": PageErrorCode.CloudNotConnected },
+      refuse: { "pages.list": PageErrorCode.CloudNotConnected },
     })
     const source = gatewayPublish({
       clientOf: async (gatewayId) =>

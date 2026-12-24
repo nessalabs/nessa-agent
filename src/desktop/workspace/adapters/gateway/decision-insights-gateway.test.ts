@@ -329,9 +329,9 @@ describe("decisionInsightsGateway", () => {
     ])
 
     const waiting = [
-      { sessionId: "session-1", item: "ask-1", projectId: DEFAULT_CHANNEL_ID },
-      { sessionId: "session-2", item: "ask-2", projectId: DEFAULT_CHANNEL_ID },
-      { sessionId: "session-3", item: "ask-3", projectId: "payments" },
+      { sessionId: "session-1", item: "ask-1", channelId: DEFAULT_CHANNEL_ID },
+      { sessionId: "session-2", item: "ask-2", channelId: DEFAULT_CHANNEL_ID },
+      { sessionId: "session-3", item: "ask-3", channelId: "payments" },
     ]
     expect(questionsWaitingIn(waiting, all.projects[0]!.projectId)).toBe(2)
     expect(questionsWaitingIn(waiting, all.projects[1]!.projectId)).toBe(1)
@@ -412,12 +412,12 @@ describe("decisionInsightsGateway", () => {
       {
         sessionId: "gw:org-acme:session-1",
         item: "ask-1",
-        projectId: `gw:org-acme:${DEFAULT_CHANNEL_ID}`,
+        channelId: `gw:org-acme:${DEFAULT_CHANNEL_ID}`,
       },
       {
         sessionId: "gw:org-acme:session-2",
         item: "ask-2",
-        projectId: "gw:org-acme:payments",
+        channelId: "gw:org-acme:payments",
       },
     ]
     expect(questionsWaitingIn(waiting, all.projects[0]!.projectId)).toBe(1)
@@ -950,13 +950,13 @@ describe("decisionInsightsGateway", () => {
   it("wires live rules, changeRule, setHelper, extended overview, and projects.ruleChanged push lifecycle", async () => {
     const listRules = vi.fn().mockResolvedValue({
       projectId: "payments",
-      rules: [
+      items: [
         {
-          id: "rul_order",
+          ruleId: "rul_order",
           projectId: "payments",
           text: "Keep money event order.",
           state: "confirmed",
-          rev: 2,
+          revision: 2,
           source: {
             kind: "decision_ask",
             label: "From your reason",
@@ -965,11 +965,11 @@ describe("decisionInsightsGateway", () => {
           updatedAtMs: 5_000,
         },
         {
-          id: "rul_retired",
+          ruleId: "rul_retired",
           projectId: "payments",
           text: "Old rule.",
           state: "retired",
-          rev: 3,
+          revision: 3,
           source: { kind: "manual", label: "Project rule" },
           updatedAtMs: 4_000,
         },
@@ -988,7 +988,7 @@ describe("decisionInsightsGateway", () => {
       .mockResolvedValueOnce({
         helper: {
           defaults: { askWhy: true, ruleQuestions: false },
-          rev: 2,
+          revision: 2,
         },
       })
       .mockRejectedValueOnce(new NessaRpcError(SessionErrorCode.RevisionMoved, "stale"))
@@ -1135,7 +1135,7 @@ describe("decisionInsightsGateway", () => {
       proposalId: "prp_1",
       text: "Updated",
       ruleId: "rul_order",
-      baseRev: 2,
+      ifRevision: 2,
     })
     expect(notified).toHaveBeenCalledTimes(2)
 
@@ -1174,7 +1174,7 @@ describe("decisionInsightsGateway", () => {
     expect(setDecisionHelper).toHaveBeenNthCalledWith(1, {
       projectId: "payments",
       change: { kind: "set", key: "ruleQuestions", value: false },
-      baseRev: 4,
+      ifRevision: 4,
     })
     await expect(
       gateway.setHelper("gw:org-acme:payments", { kind: "inherit" }, 4),
@@ -1271,10 +1271,10 @@ describe("decisionInsightsGateway", () => {
     const listRules = vi
       .fn()
       .mockResolvedValueOnce({
-        rules: [
+        items: [
           {
-            id: "rul_1",
-            rev: 1,
+            ruleId: "rul_1",
+            revision: 1,
             text: "First rule.",
             state: "confirmed",
             source: { kind: "manual", label: "Project rule" },
@@ -1283,10 +1283,10 @@ describe("decisionInsightsGateway", () => {
         truncated: true,
       })
       .mockResolvedValueOnce({
-        rules: [
+        items: [
           {
-            id: "rul_1",
-            rev: 1,
+            ruleId: "rul_1",
+            revision: 1,
             text: "First rule.",
             state: "confirmed",
             source: { kind: "manual", label: "Project rule" },
@@ -1351,7 +1351,7 @@ describe("decisionInsightsGateway", () => {
           agent: "claude",
           model: "claude-sonnet-4",
         },
-        rev: 2,
+        revision: 2,
       },
     })
     const getDecisionOverview = vi.fn().mockResolvedValue(
@@ -1409,7 +1409,7 @@ describe("decisionInsightsGateway", () => {
       ),
     ).resolves.toEqual({ answer: "shown", askId: "e".repeat(32) })
     expect(showDecisionAnyway).toHaveBeenCalledWith({
-      conversationId: "00000000-0000-4000-8000-000000000021",
+      sessionId: "00000000-0000-4000-8000-000000000021",
       askId: "d".repeat(32),
     })
 
@@ -1442,7 +1442,7 @@ describe("decisionInsightsGateway", () => {
     })
     expect(setDecisionHelper).toHaveBeenCalledWith({
       change: { kind: "setModel", agent: "claude", model: "claude-sonnet-4" },
-      baseRev: 1,
+      ifRevision: 1,
     })
 
     await expect(
@@ -1450,7 +1450,7 @@ describe("decisionInsightsGateway", () => {
     ).resolves.toMatchObject({ status: "done" })
     expect(setDecisionHelper).toHaveBeenLastCalledWith({
       change: { kind: "clearModel" },
-      baseRev: 2,
+      ifRevision: 2,
     })
     unsub()
   })
@@ -1460,12 +1460,12 @@ describe("decisionInsightsGateway", () => {
     const kept = {
       defaults: flags,
       own: { ...flags, easyChoices: "helper" as const, easyAfterSeconds: 600 },
-      rev: 4,
+      revision: 4,
     }
     const getDecisionHelper = vi.fn().mockResolvedValue(kept)
     const setDecisionHelper = vi
       .fn()
-      .mockResolvedValue({ helper: { defaults: flags, rev: 5 } })
+      .mockResolvedValue({ helper: { defaults: flags, revision: 5 } })
     const client = makeClient({ getDecisionHelper, setDecisionHelper })
     const reached: string[] = []
     const insights = decisionInsightsGateway({
@@ -1505,7 +1505,7 @@ describe("decisionInsightsGateway", () => {
     })
     expect(setDecisionHelper).toHaveBeenCalledWith({
       change: { kind: "setEasyChoices", easyChoices: "wait", easyAfterSeconds: 300 },
-      baseRev: 4,
+      ifRevision: 4,
     })
     expect(changed).toHaveBeenCalled()
 
@@ -1741,7 +1741,7 @@ describe("decisionInsightsGateway", () => {
       "org-a": vi.fn().mockResolvedValue({ deleted: true }),
       "org-b": vi.fn().mockResolvedValue({ deleted: true }),
     }
-    const note = { id: "note_1", text: "Prefers small steps.", source: "3 decisions" }
+    const note = { noteId: "note_1", text: "Prefers small steps.", source: "3 decisions" }
     const gateway = decisionInsightsGateway({
       connected: async (gatewayId) =>
         makeClient({

@@ -125,7 +125,7 @@ describe("the reaches over the window's clients", () => {
     expect(await ports.chats(lent, "p")).toEqual({ rows: [], complete: true })
     expect(asked).toEqual([
       { method: "shares.listReceived", params: {} },
-      { method: "shares.listSessions", params: { channelId: "p" } },
+      { method: "shares.listSessions", params: { projectId: "p" } },
     ])
   })
 })

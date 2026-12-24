@@ -229,7 +229,7 @@ export function sharesGateway({
     },
     async change({ work, subject, access, endsAtMs, expectedRevision }) {
       const { sharing } = await connected()
-      const revision = expectedRevision === undefined ? {} : { expectedRevision }
+      const revision = expectedRevision === undefined ? {} : { ifRevision: expectedRevision }
       const asked =
         access === null
           ? sharing.revokeShare({ resource: work, subject, ...revision })

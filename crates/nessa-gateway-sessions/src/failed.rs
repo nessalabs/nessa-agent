@@ -33,8 +33,5 @@ pub(crate) fn told<E: ReadBack>(
 }
 
 fn shared(code: &str) -> SharedRefusal {
-    [SharedRefusal::InvalidRequest, SharedRefusal::NotAllowed]
-        .into_iter()
-        .find(|shared| shared.code() == code)
-        .unwrap_or(SharedRefusal::Unavailable)
+    SharedRefusal::from_code(code).unwrap_or(SharedRefusal::Unavailable)
 }

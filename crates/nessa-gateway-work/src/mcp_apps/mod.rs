@@ -225,7 +225,7 @@ impl Handle<McpAppsSendMessage> for McpAppsArea {
             server: params.server,
             text: params.text,
         };
-        let execution_id = calls
+        let turn_id = calls
             .send_message(chat, by, message)
             .await
             .map_err(refused)?;

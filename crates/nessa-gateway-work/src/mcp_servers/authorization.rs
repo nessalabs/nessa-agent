@@ -55,9 +55,9 @@ macro_rules! no_remote {
                     NoRemote::Malformed => Self::Shared(SharedRefusal::InvalidRequest),
                     NoRemote::Unread(error) => refused(error),
                     NoRemote::Moved(revision) => {
-                        Self::Because($error::McpServersRevisionConflict(moved(revision)))
+                        Self::Because($error::McpConfigMoved(moved(revision)))
                     }
-                    NoRemote::Unknown => Self::Because($error::McpServersNotFound),
+                    NoRemote::Unknown => Self::Because($error::McpServerNotFound),
                 }
             }
         }
@@ -97,7 +97,9 @@ fn began(
                 ..status("ready")
             })
         }
-        AuthorizeAnswer::StoreUnavailable => return Err(Refused::Because(Because::Unavailable)),
+        AuthorizeAnswer::StoreUnavailable => {
+            return Err(Refused::Shared(SharedRefusal::Unavailable))
+        }
         AuthorizeAnswer::AuthorizationIncomplete => Because::McpServerAuthorizationIncomplete,
         AuthorizeAnswer::RegistrationUnsupported => Because::McpServerRegistrationUnsupported,
         AuthorizeAnswer::DiscoveryFailed => Because::McpServerDiscoveryFailed,
@@ -107,7 +109,7 @@ fn began(
                 code: None,
             })
         }
-        AuthorizeAnswer::Busy => Because::Busy,
+        AuthorizeAnswer::Busy => return Err(Refused::UnknownShared(SharedRefusal::Busy)),
     };
     Err(Refused::Unknown(because))
 }
@@ -119,9 +121,11 @@ impl Handle<McpServersAuthorize> for McpServersArea {
         _: &Caller,
         params: McpServersAuthorizeParams,
     ) -> Result<McpServersAuthorizeResult, Refused<McpServersAuthorizeError>> {
-        let none = McpServersAuthorizeError::NotSupported;
-        let servers = self.servers(none.clone())?;
-        let sign_ins = self.sign_ins.as_ref().ok_or(Refused::Because(none))?;
+        let servers = self.servers()?;
+        let sign_ins = self
+            .sign_ins
+            .as_ref()
+            .ok_or(Refused::Shared(SharedRefusal::NotSupported))?;
         let Remote { id, name, url } =
             remote(servers, &params.if_revision, &params.mcp_server_id).await?;
         began(sign_ins.begin(id, &name, &url).await)
@@ -135,9 +139,11 @@ impl Handle<McpServersRevoke> for McpServersArea {
         _: &Caller,
         params: McpServersRevokeParams,
     ) -> Result<McpServersRevokeResult, Refused<McpServersRevokeError>> {
-        let none = McpServersRevokeError::NotSupported;
-        let servers = self.servers(none.clone())?;
-        let sign_ins = self.sign_ins.as_ref().ok_or(Refused::Because(none))?;
+        let servers = self.servers()?;
+        let sign_ins = self
+            .sign_ins
+            .as_ref()
+            .ok_or(Refused::Shared(SharedRefusal::NotSupported))?;
         let Remote { id, .. } = remote(servers, &params.if_revision, &params.mcp_server_id).await?;
         let ended = sign_ins.end(id).await;
         Ok(McpServersRevokeResult {

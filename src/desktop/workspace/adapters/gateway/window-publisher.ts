@@ -197,14 +197,14 @@ function wireItem(item: ShownItem): WorkspacePaneItem {
   switch (item.kind) {
     case "conversation":
       return conversationId.test(item.sessionId)
-        ? { kind: "conversation", sessionId: item.sessionId }
+        ? { kind: "session", sessionId: item.sessionId }
         : { kind: "draft" }
     case "draft":
       return { kind: "draft" }
     case "terminal":
       return { kind: "terminal" }
     case "app":
-      return { kind: "app", plugin: { pluginId: item.app.appId, view: item.app.view } }
+      return { kind: "plugin", plugin: { pluginId: item.app.appId, view: item.app.view } }
     case "widget":
       return {
         kind: "widget",

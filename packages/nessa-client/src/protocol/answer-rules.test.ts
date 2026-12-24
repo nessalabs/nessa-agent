@@ -26,7 +26,7 @@ const credential = {
   organizationId: "org",
   audienceId: "aud",
   issuedAtSeconds: 5,
-  expiresAt: 6,
+  expiresAtSeconds: 6,
   revokedAtSeconds: null,
   grants: [{ action: "read", resource: { organizationId: "org", id: "r" } }],
 }
@@ -69,7 +69,7 @@ const hook = {
   provider: "custom",
   sessionId: chat,
   url: "https://hooks.example/h",
-  createdAt: 1,
+  createdAtMs: 1,
   deliveredCount: 0,
   needsSigningSecret: false,
 }
@@ -110,17 +110,17 @@ const channel = {
 const plain = { mode: "plain" }
 const styles = { nessa: {}, effective: { coordinator: plain, thread: plain } }
 const app = {
-  appId: "app",
+  pluginId: "app",
   packageVersion: "1",
   digest,
   views: [],
   commands: [],
-  conversations: 1,
+  sessions: 1,
   running: 0,
 }
 const halfCounted = { ...app, running: undefined }
 const review = {
-  appId: "app",
+  pluginId: "app",
   packageVersion: "1",
   entrypoint: "index.html",
   assetCount: 1,
@@ -166,7 +166,7 @@ const session = {
   membershipId: "m",
   credentialId: "c",
   audienceId: "gateway",
-  expiresAt: null,
+  expiresAtSeconds: null,
   complete: true,
   grants: credential.grants,
   methods: ["gateway.getHealth"],
@@ -213,7 +213,7 @@ const projectRule = {
   projectId: "default",
   text: "t",
   state: "confirmed",
-  rev: 1,
+  revision: 1,
   source: { kind: "manual", label: "l" },
   updatedAtMs: 1,
 }
@@ -254,9 +254,9 @@ const signInUrl = "https://sign.example"
 const cases: readonly Case[] = [
   [
     "plugins.revokeCredentials",
-    { appId: "app", requestId: "r" },
-    { appId: "app", requestId: "r", revoked: 1 },
-    { "is another app": { appId: "other" } },
+    { pluginId: "app", requestId: "r" },
+    { pluginId: "app", requestId: "r", revoked: 1 },
+    { "is another app": { pluginId: "other" } },
   ],
   [
     "artifacts.read",
@@ -284,7 +284,7 @@ const cases: readonly Case[] = [
   [
     "issues.listChildren",
     { issue: "iss_1" },
-    { issues: [], complete: true },
+    { items: [], complete: true },
     { "ends early with no way on": { complete: false } },
   ],
   [
@@ -293,7 +293,7 @@ const cases: readonly Case[] = [
     {
       projectId: "default",
       source: { kind: "github", repository: "a/b", repositoryId: 1, state: "armed" },
-      sync: { state: "idle", sourceVersion: 1 },
+      sync: { state: "idle", sourceRevision: 1 },
     },
     {
       "is a provider still arming": { source: { kind: "provider", state: "pending" } },
@@ -335,10 +335,10 @@ const cases: readonly Case[] = [
   [
     "agents.listDetails",
     {},
-    { agents: [agent], snapshotId: 1, gatewayEpoch: epoch },
+    { items: [agent], snapshotId: 1, gatewayEpoch: epoch },
     {
-      "describes one twice": { agents: [agent, agent] },
-      "launches nothing it can name": { agents: [{ ...agent, kind: "standard-acp" }] },
+      "describes one twice": { items: [agent, agent] },
+      "launches nothing it can name": { items: [{ ...agent, kind: "standard-acp" }] },
     },
   ],
   [
@@ -362,8 +362,8 @@ const cases: readonly Case[] = [
   [
     "projects.listRules",
     {},
-    { projectId: "default", rules: [projectRule], proposals: [], truncated: false },
-    { "lists one twice": { rules: [projectRule, projectRule] } },
+    { projectId: "default", items: [projectRule], proposals: [], truncated: false },
+    { "lists one twice": { items: [projectRule, projectRule] } },
   ],
   [
     "decisions.showAnyway",
@@ -374,10 +374,10 @@ const cases: readonly Case[] = [
   [
     "decisions.listSettled",
     {},
-    { rows: [logged] },
+    { items: [logged] },
     {
-      "is about another question": { rows: [{ ...logged, askId: "b".repeat(32) }] },
-      "recommends what it does not offer": { rows: [{ ...logged, ask: outOfReach }] },
+      "is about another question": { items: [{ ...logged, askId: "b".repeat(32) }] },
+      "recommends what it does not offer": { items: [{ ...logged, ask: outOfReach }] },
     },
   ],
   [
@@ -408,7 +408,7 @@ const cases: readonly Case[] = [
           askWhy: true,
           ruleQuestions: true,
         },
-        rev: 1,
+        revision: 1,
       },
       notes: [helperNote],
       truncated: false,
@@ -419,10 +419,10 @@ const cases: readonly Case[] = [
   [
     "mcpServers.list",
     {},
-    { complete: true, revision: "1", servers: [server] },
+    { complete: true, revision: "1", items: [server] },
     {
-      "runs nothing": { servers: [without({ ...server, command: undefined })] },
-      "runs here and elsewhere": { servers: [{ ...server, id: "i", url: "https://u" }] },
+      "runs nothing": { items: [without({ ...server, command: undefined })] },
+      "runs here and elsewhere": { items: [{ ...server, id: "i", url: "https://u" }] },
     },
   ],
   [
@@ -510,19 +510,19 @@ const cases: readonly Case[] = [
     { requestId: "r" },
     { credential, secret: "s" },
     {
-      "ends before it starts": { credential: { ...credential, expiresAt: 5 } },
+      "ends before it starts": { credential: { ...credential, expiresAtSeconds: 5 } },
       "grants another organization": { credential: strangersGrant },
     },
   ],
   [
     "credentials.list",
     { after: "a" },
-    { credentials: [credential], outdated: ["b"], next: "b" },
+    { items: [credential], outdated: ["b"], next: "b" },
     {
       "names an outdated credential it does not list": { outdated: ["c"] },
-      "goes back": { credentials: [{ ...credential, id: "A" }], next: "A" },
+      "goes back": { items: [{ ...credential, id: "A" }], next: "A" },
       "continues from another place": { next: "c" },
-      "grants another organization": { credentials: [strangersGrant] },
+      "grants another organization": { items: [strangersGrant] },
     },
   ],
   [
@@ -568,15 +568,15 @@ const cases: readonly Case[] = [
     "boxes.list",
     {},
     {
-      boxes: [box, { ...box, state: "asking", machine: undefined, url: undefined }],
+      items: [box, { ...box, state: "asking", machine: undefined, url: undefined }],
       complete: true,
       otherMachines: [{ cloud: "boat", id: "vm-2" }],
       unread: [],
     },
     {
-      "names none": { boxes: [{ ...box, name: "" }] },
-      "refuses without a reason": { boxes: [{ ...box, state: "refused" }] },
-      "gives a reason for nothing": { boxes: [{ ...box, refusedFor: "gone" }] },
+      "names none": { items: [{ ...box, name: "" }] },
+      "refuses without a reason": { items: [{ ...box, state: "refused" }] },
+      "gives a reason for nothing": { items: [{ ...box, refusedFor: "gone" }] },
     },
   ],
   [
@@ -635,11 +635,11 @@ const cases: readonly Case[] = [
   [
     "webhooks.list",
     {},
-    { state: "connected", streamState: "live", hooks: [hook] },
+    { state: "connected", streamState: "live", items: [hook] },
     {
       "lists hooks while locked": { state: "locked", streamState: "idle" },
-      "streams while disconnected": { state: "disconnected", hooks: [] },
-      "gives an address no sender can use": { hooks: [{ ...hook, url: "file:///h" }] },
+      "streams while disconnected": { state: "disconnected", items: [] },
+      "gives an address no sender can use": { items: [{ ...hook, url: "file:///h" }] },
     },
   ],
   [
@@ -673,7 +673,7 @@ const cases: readonly Case[] = [
   [
     "projects.create",
     { requestId: "r" },
-    { channel },
+    { project },
     {
       "lists twins out of order": {
         channel: { ...channel, place: { ...place, twins: [twin(other), twin(chat)] } },
@@ -686,11 +686,11 @@ const cases: readonly Case[] = [
   [
     "projects.list",
     { after: "ch_aaaaaaaaaa" },
-    { channels: [channel], complete: false, cursor: "ch_bbbbbbbbbb" },
+    { items: [channel], complete: false, next: "ch_bbbbbbbbbb" },
     {
       "is whole and goes on": { complete: true },
-      "is cut without a cursor": { cursor: undefined },
-      "stands still": { cursor: "ch_aaaaaaaaaa" },
+      "is cut without a cursor": { next: undefined },
+      "stands still": { next: "ch_aaaaaaaaaa" },
     },
   ],
   [
@@ -720,7 +720,7 @@ const cases: readonly Case[] = [
       "is plain with words": { nessa: { thread: { mode: "plain", text: "t" } } },
     },
   ],
-  ["plugins.list", {}, { apps: [app] }, { "is half counted": { apps: [halfCounted] } }],
+  ["plugins.list", {}, { items: [app] }, { "is half counted": { items: [halfCounted] } }],
   [
     "plugins.install",
     { requestId: "r" },
@@ -742,34 +742,34 @@ const cases: readonly Case[] = [
   ],
   [
     "plugins.setPinned",
-    { requestId: "r", appId: "app", sidebar: true },
+    { requestId: "r", pluginId: "app", sidebar: true },
     { requestId: "r", app: { ...app, mountedSidebar: true } },
     {
-      "mounted another app": { app: { ...app, appId: "b", mountedSidebar: true } },
+      "mounted another app": { app: { ...app, pluginId: "b", mountedSidebar: true } },
       "did not mount": { app },
     },
   ],
   [
     "plugins.getPackage",
-    { appId: "app" },
+    { pluginId: "app" },
     { transfer, review },
     {
       "holds nothing": { transfer: undefined },
       "is held twice": { package: { manifest: "AAAA", assets: [] } },
-      "is another app": { review: { ...review, appId: "b" } },
+      "is another app": { review: { ...review, pluginId: "b" } },
     },
   ],
   [
     "plugins.getCatalogPackage",
-    { appId: "app", digest },
+    { pluginId: "app", digest },
     { transfer, review },
     { "is another version": { review: { ...review, digest: "b".repeat(64) } } },
   ],
   [
     "plugins.stopSessions",
-    { requestId: "r", appId: "app" },
-    { requestId: "r", appId: "app", stopped: 1 },
-    { "stopped another app": { appId: "b" } },
+    { requestId: "r", pluginId: "app" },
+    { requestId: "r", pluginId: "app", stopped: 1 },
+    { "stopped another app": { pluginId: "b" } },
   ],
   [
     "plugins.writeTransfer",
@@ -811,7 +811,7 @@ const cases: readonly Case[] = [
   [
     "issues.openSlot",
     {},
-    { issueRevision: 1, sourceVersion: 1, pageId: chat, page },
+    { issueRevision: 1, sourceRevision: 1, pageId: chat, page },
     {
       "opened nothing": { page: undefined },
       "opened twice": { transfer },
@@ -836,7 +836,7 @@ const cases: readonly Case[] = [
   [
     "terminals.getResumeSettings",
     {},
-    { settings: { enabled: true, rules: [] }, saved: [], more: false },
+    { settings: { enabled: true, items: [] }, saved: [], more: false },
     { "leaves some out of a short page": { more: true } },
   ],
   ["previews.open", {}, { ticket: chat }, { "is no ticket": { ticket: "t" } }],
@@ -913,30 +913,30 @@ const cases: readonly Case[] = [
 ]
 
 const alike: Partial<Record<keyof ProductMethods, readonly (keyof ProductMethods)[]>> = {
-  "auth.session": ["connection.refresh"],
-  "boat.status": ["boat.connect", "boat.signIn", "boat.cancelSignIn", "boat.disconnect"],
-  "agent37.status": ["agent37.connect", "agent37.disconnect"],
-  "cloud.boxes.create": ["boxes.ensure"],
-  "cloud.boxes.sleep": ["boxes.rename"],
+  "connection.get": ["connection.refresh"],
+  "boat.getStatus": ["boat.connect", "boat.signIn", "boat.cancelSignIn", "boat.disconnect"],
+  "agent37.getStatus": ["agent37.connect", "agent37.disconnect"],
+  "boxes.create": ["boxes.ensure"],
+  "boxes.sleep": ["boxes.rename"],
   "cloud.getStatus": ["cloud.signIn", "cloud.cancelSignIn", "cloud.disconnect"],
   "webhooks.list": ["webhooks.setSigningSecret", "webhooks.revoke"],
-  "pairing.status": ["pairings.deny", "pairings.cancel"],
-  "channel.create": [
+  "pairings.get": ["pairings.deny", "pairings.cancel"],
+  "projects.create": [
     "projects.setCoordinator",
     "projects.setDefaults",
     "projects.setHome",
   ],
   "replyStyles.get": ["replyStyles.set"],
-  "apps.read": ["plugins.createStarter"],
-  "github.status": [
+  "plugins.getPackage": ["plugins.createStarter"],
+  "github.getStatus": [
     "github.connect",
     "github.cancelConnect",
     "github.disconnect",
     "github.setLiveEvents",
   ],
   "terminals.getResumeSettings": ["terminals.setResumeSettings", "terminals.deleteSaved"],
-  "conversation.create": ["sessions.fork"],
-  "conversation.send": ["sessions.steer"],
+  "sessions.create": ["sessions.fork"],
+  "sessions.send": ["sessions.steer"],
   "reviews.read": ["questions.read"],
   "sessions.getTranscript": ["sessions.searchTranscript"],
 }

@@ -276,9 +276,9 @@ impl AdmitAppUsage<'_> {
         )
         .with_app_call(AppCall {
             method: if usage.creates {
-                "sessions.create"
+                AppCall::CREATES
             } else {
-                "sessions.send"
+                AppCall::SENDS
             }
             .to_owned(),
             rights: binding.rights().iter().collect(),

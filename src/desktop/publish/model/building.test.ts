@@ -135,7 +135,7 @@ function pageOf({ change, newest, draft }: Cloud): PublishedPage {
           draft: {
             releaseId: `${draft.has}`,
             by: "Sam",
-            at: 1,
+            atMs: 1,
             url: "https://draft.nessa.page",
             hasLive: draft.over === change,
           },
@@ -342,7 +342,7 @@ describe("whether the page still waits for a lost press", () => {
     releaseId: "draft-1",
     version: 2,
     by: "Sam",
-    at: 1,
+    atMs: 1,
     url: "https://draft.nessa.page",
     hasLive: true,
   }
@@ -451,7 +451,7 @@ describe("whether the page still waits for a lost press", () => {
       role: "build",
       state: "invited",
       here: false,
-      change: 2,
+      revision: 2,
     } as const
     const invite = {
       kind: "invite",

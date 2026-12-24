@@ -35,8 +35,6 @@ use crate::refusing::already_changed;
 mod refusals;
 mod told;
 
-use refusals::OfAccounts;
-
 pub struct AgentAccountsArea {
     pub accounts: Option<Arc<AgentAccounts>>,
     pub access: Arc<dyn AccessReader>,
@@ -56,14 +54,11 @@ impl AgentAccountsArea {
             .on::<AgentAccountsGetSignInCommand, _>(&area)
     }
 
-    async fn asked_by<E: OfAccounts>(
-        &self,
-        caller: &Caller,
-    ) -> Result<(Registry, AccountCaller), Refused<E>> {
+    async fn asked_by<E>(&self, caller: &Caller) -> Result<(Registry, AccountCaller), Refused<E>> {
         let accounts = self
             .accounts
             .clone()
-            .ok_or(Refused::Because(E::NONE_KEPT))?;
+            .ok_or(Refused::Shared(SharedRefusal::Unavailable))?;
         let read = ReadCurrentSession {
             access: self.access.as_ref(),
             clock: self.clock.as_ref(),
@@ -137,7 +132,7 @@ impl Handle<AgentAccountsList> for AgentAccountsArea {
         let listed = registry
             .asking(move |accounts| accounts.list(&caller))
             .await?;
-        let accounts = listed.iter().map(told::account).collect();
+        let items = listed.iter().map(told::account).collect();
         Ok(AgentAccountsListResult { items })
     }
 }

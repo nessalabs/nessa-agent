@@ -16,7 +16,7 @@ const options: NessaClientConnectOptions = {
   surface: { kind: "cli", instance: "test" },
   client: { id: "test", version: "1", platform: "node" },
 }
-const elsewhere = "ws://127.0.0.1:9/session"
+const elsewhere = "ws://127.0.0.1:9/connection"
 const instance = "0b8f1c52-6d0e-4b7c-9a44-3a1f3c1d2e4f"
 
 let home: string
@@ -75,7 +75,7 @@ describe("the entrance for any host", () => {
     expect(opened).not.toHaveBeenCalled()
     const auth = { credential: "given" }
     await expect(anyHost.connect({ ...options, auth })).rejects.toThrow("opened")
-    expect(opened).toHaveBeenLastCalledWith("ws://127.0.0.1:7421/session")
+    expect(opened).toHaveBeenLastCalledWith("ws://127.0.0.1:7421/connection")
   })
 })
 

@@ -2651,7 +2651,7 @@
     "sessions.resetWebhookCursor": {
       "changes": true,
       "repeat": "once",
-      "requestIdOf": "the frozen capture that conversation.webhook.cursor answered with",
+      "requestIdOf": "the frozen capture that sessions.getWebhookCursor answered with",
       "errors": ["session_not_found"]
     },
     "sessions.resetSandbox": {

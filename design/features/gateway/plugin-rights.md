@@ -16,8 +16,8 @@ Sources:
 
 ## The one primitive
 
-A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
-`chats.change.everywhere`. One right names no part: `everything` is all of them.
+A **right** is a group, an access and a reach: `sessions.read`, `sessions.change`,
+`sessions.change.everywhere`. One right names no part: `everything` is all of them.
 
 | Part | Values | Means |
 | --- | --- | --- |
@@ -42,18 +42,18 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 - One Cedar permit, `app_call.right`, compares what the method needs and whose
   work the call names with the rights held. One forbid, `app_call.shape`, holds
   what a request may never carry, or only with more: full access needs
-  `chats.change.everywhere`, an issue lead needs `chats.change` and the
+  `sessions.change.everywhere`, an issue lead needs `sessions.change` and the
   plugin's own project. Whose chat it is stays the conversation policy's.
-- Creating, sending and stopping are one right, `chats.change`. A plugin that
+- Creating, sending and stopping are one right, `sessions.change`. A plugin that
   asked for one of them before the upgrade can do all three after it, start its
   chats in its own project, put an issue's agent lead there, and read what it
   works in: its own chats, and those the person started in its project
   (PLUGIN-016). It reaches no other chat. The agent in a chat of the
   plugin's project uses a thread tool on the same terms: starting, messaging, stopping and closing need
-  `chats.change`, following needs `chats.read` or more.
-- A right is on only while every right it includes is on. Turning `chats.read`
-  off turns `chats.change` and both `everywhere` rights off with it, and turning
-  `chats.change` on turns `chats.read` on. Rejected: a switch that says off for
+  `sessions.change`, following needs `sessions.read` or more.
+- A right is on only while every right it includes is on. Turning `sessions.read`
+  off turns `sessions.change` and both `everywhere` rights off with it, and turning
+  `sessions.change` on turns `sessions.read` on. Rejected: a switch that says off for
   reading while changing still reads. Which right includes which is generated
   (`PluginRight::included`, `appRightsIncluded`). The policy table holds the Cedar
   permit to it, and `setup-sheet.test.ts` the window's table, since a model does
@@ -91,8 +91,8 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   a critical card and starts off. A method says so in its right,
   `usage.read.everywhere`, and the gateway asks policy for no less. A group may
   hold both kinds: opening the plugin's own chat, or a tab beside its page
-  ([Tabs a plugin opens](../desktop/app-tabs.md)), is `workspace.change`, folding
-  the person's sidebar is `workspace.change.everywhere`.
+  ([Tabs a plugin opens](../desktop/app-tabs.md)), is `window.change`, folding
+  the person's sidebar is `window.change.everywhere`.
   Rejected: an own reach that is refused on every call, which would be a switch
   that does nothing.
 - `usage` is such a group. The ledger counts by organization, team and person,
@@ -176,7 +176,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   it can then copy. Its instructions reach agents as the person's own. The card says all
   three. A plugin cannot connect a tracker while making one, since that uses the
   person's connected accounts, and making one at full access also needs
-  `chats.change.everywhere`, as a chat does.
+  `sessions.change.everywhere`, as a chat does.
 - What a plugin makes or copies is kept in the settings audit under its own name,
   before and after, since the project itself names only the person. Its request
   ids are its own, so one never answers for the person's or another plugin's.
@@ -211,10 +211,10 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   was off but already given by a wider one that was on (`read` under
   `allChats`) took nothing away, so it does not turn the wider right off now.
   `tabs` was also what let a plugin start chats in its project, so `tabs` off
-  turns `chats.change` off, unless `allChats` was on.
+  turns `sessions.change` off, unless `allChats` was on.
 - What only two old permissions gave together is asked for again, not assumed.
   `allIssues` without `issues` reached nothing and is dropped. `issues` with
-  `tabs` could start an agent on an issue, which now needs `chats.change`: the
+  `tabs` could start an agent on an issue, which now needs `sessions.change`: the
   upgrade does not add it, so the plugin's next version that asks for it opens
   the setup sheet. A plugin with a server that asked only for `github` must
   still ask for something: it asks for `records.read`, off. Each rewrite is in
@@ -252,7 +252,7 @@ authorizes by, so it is never handed to that one.
   Required scenarios: right-declared-once, unknown-right-refused, no-right-refused
 - **APPRIGHT-002**: A plugin calls a method exactly when it holds the method's group at the same or greater access and reach. `change` includes `read`, and `everywhere` includes its own. No other right helps. A plugin is a member of no team, the whole organization's included: what a team owns is not the plugin's.
   Required scenarios: plugin-in-no-team, read-changes-nothing, change-reads, everywhere-includes-own, own-is-not-everywhere, other-group-refused
-- **APPRIGHT-003**: A plugin forks, stops, sends and steers in its own chats with `chats.change`, and in no other chat of the person's.
+- **APPRIGHT-003**: A plugin forks, stops, sends and steers in its own chats with `sessions.change`, and in no other chat of the person's.
   Required scenarios: own-chat-forked, persons-chat-refused
 - **APPRIGHT-004**: The setup sheet, and the plugin's page in Settings, name each right in plain words. One that reaches everywhere is its own critical card and starts off, on setup and when an update asks for it the first time. The gateway holds the same when an install or an approved update names no choice at all: what reaches everywhere stays off, and what was already off or on stays as it was. A list that is sent is the whole choice, an empty one included. A switch that is off gives nothing: turning a right off turns off every right that includes it, and turning one on turns on every right it includes, of those the plugin asks for. A group whose rights disagree is drawn as one row each, so no switch reads off while part of what it stands for is on. The audit of a change names the others that moved.
   Required scenarios: critical-cards, everywhere-critical, off-until-allowed, switches-agree, unnamed-stays-off
@@ -266,7 +266,7 @@ authorizes by, so it is never handed to that one.
   Required scenarios: own-artifacts-read, persons-artifacts-read, library-lists-what-it-reads, chat-rights-read-no-artifact, page-works-with-artifacts
 - **APPRIGHT-009**: With `artifacts.change`, at the same two reaches, a plugin uploads and records a new version, deletes an artifact, and comments, replies and resolves. A deletion takes the artifact out of every chat, and reaches one only through the chat it was made in: not one that was linked into a chat the plugin reaches, nor one that has no such chat. A version, a deletion and a comment are recorded as the person's with the plugin named, and a version and a comment are shown so. Resolving keeps no author, a person's or a plugin's. A right turned off while a change waits its turn stops that change. A retry is answered once, two plugins never meet in one retry, and a plugin's comments never use up its person's.
   Required scenarios: own-artifacts-changed, persons-artifacts-changed, named-with-its-person, retry-is-per-plugin, separate-comment-limit, turned-off-while-waiting, page-works-with-artifacts
-- **APPRIGHT-010**: A plugin saves a new artifact in its own project with `artifacts.change`, and in another of the person's projects only with `artifacts.change.everywhere` and `chats.change.everywhere` together.
+- **APPRIGHT-010**: A plugin saves a new artifact in its own project with `artifacts.change`, and in another of the person's projects only with `artifacts.change.everywhere` and `sessions.change.everywhere` together.
   Required scenarios: save-elsewhere-needs-both
 - **APPRIGHT-011**: A plugin with `agents.read` sees the agents, their models and whether each can run, and changes none of them. With `agents.change.everywhere` it changes them for all of Nessa, and the record of each stored change names the plugin, not the person. A change policy or the agent's own rules refuse is journaled with the agent it named, a program that was tried and found invalid among them. Looking for the programs again stores nothing and has no record. No right opens an agent's accounts or keys.
   Required scenarios: read-changes-nothing, change-named-in-audit, change-is-critical, accounts-stay-closed
@@ -274,15 +274,15 @@ authorizes by, so it is never handed to that one.
   Required scenarios: own-is-not-everywhere, read-changes-nothing, made-for-the-person, team-stays-closed, refusal-journaled, recorded-as-the-plugin, reach-ends-with-the-credential
 - **APPRIGHT-013**: `everything` admits a plugin to each method that has a right, at every reach, and to no other. It is one critical card, off at first, that names what stays closed. Turning any other right off turns it off, and turning it on turns on all the plugin asks for.
   Required scenarios: every-group-and-no-more, one-card-off-at-first
-- **APPRIGHT-014**: A plugin with `window.get.everywhere` reads what each of its person's open windows shows, and changes nothing there. One with `workspace.change.everywhere` also arranges a window and closes a pane, recorded in the window-control audit as the plugin acting for the person. Any other right gives neither, and no plugin reaches another person's window. When the windows do not fit one message, the newest that fit are listed and the answer says it is not complete.
+- **APPRIGHT-014**: A plugin with `window.read.everywhere` reads what each of its person's open windows shows, and changes nothing there. One with `window.change.everywhere` also arranges a window and closes a pane, recorded in the window-control audit as the plugin acting for the person. Any other right gives neither, and no plugin reaches another person's window. When the windows do not fit one message, the newest that fit are listed and the answer says it is not complete.
   Required scenarios: window-read-back, only-its-persons-window, plugin-arranges-window, list-cut-short
-- **APPRIGHT-015**: A plugin with `devices.read.everywhere` reads this computer, the person's other computers and cloud boxes, and how much is running, and changes none of them. One with `devices.change.everywhere` also wakes, stops, renames and deletes a cloud box, chooses the cloud, and forgets a computer, each recorded under the plugin's own principal, and a refused one is journaled with the computer or box it named. No method that takes or answers a credential has a right.
+- **APPRIGHT-015**: A plugin with `machines.read.everywhere` reads this computer, the person's other computers and cloud boxes, and how much is running, and changes none of them. One with `machines.change.everywhere` also wakes, stops, renames and deletes a cloud box, chooses the cloud, and forgets a computer, each recorded under the plugin's own principal, and a refused one is journaled with the computer or box it named. No method that takes or answers a credential has a right.
   Required scenarios: devices-read-changes-nothing, computer-forgotten-by-plugin, no-credential-method-open
 - **APPRIGHT-016**: With `sharing.read` a plugin sees who its own project and the chats made for it are shared with, and with `sharing.change` it also shares them, changes a share and takes it away. The everywhere reaches do the same for every chat and project its person owns, and read what others share with that person and whom they could share with. No right reaches another person's or a team's work, shares work with its own owner, with a plugin or outside the organization, or shares an issue. The decision helper's chats are not there for it. Each share names the plugin as who made it, and a refused one is journaled with the work it named. A deleted chat takes no new share.
   Required scenarios: every-right-on-every-owner, plugin-shares-persons-chat
 - **APPRIGHT-017**: A plugin with `terminals.read.everywhere` lists its person's terminals and reads the lines of each as text, the newest or from a line on, and the terminal keeps its size. One with `terminals.change.everywhere` also opens a shell in a project of its person's or runs a command where one of that person's chats works, types into a terminal, renames it and closes it. No right reaches another person's terminals, chats or projects, a deleted chat, or a chat of the decision helper's. Each such change is journaled under the plugin's principal and its person before it is made, without what was typed, and one that cannot be journaled is not made. One that is then refused is journaled as refused; one the terminal did not confirm is left to the terminal's own record, which names the plugin. A terminal it opened is journaled again by its id, and if only that second entry cannot be kept, the terminal stays open. A permission taken away while a change is being journaled holds from the next call, except for opening one. More lines than fit one message are cut to those that do.
   Required scenarios: plugin-runs-command, read-types-nothing, only-its-persons-place, read-cut-short, long-output-read, unrecorded-change-not-made, record-names-plugin
-- **APPRIGHT-018**: A plugin with `voice.callTool.everywhere` reads whether a voice key is saved, never the key. One with `voice.change.everywhere` also starts a call about a chat that its chats right lets it change, and about no other: not one missing, deleted, or anyone else's. It starts no call over the Decisions queue. The call is recorded under the plugin's principal before the key is used, and a refused one is journaled with the chat it named.
+- **APPRIGHT-018**: A plugin with `voice.read.everywhere` reads whether a voice key is saved, never the key. One with `voice.change.everywhere` also starts a call about a chat that its chats right lets it change, and about no other: not one missing, deleted, or anyone else's. It starts no call over the Decisions queue. The call is recorded under the plugin's principal before the key is used, and a refused one is journaled with the chat it named.
   Required scenarios: plugin-starts-call, call-needs-the-chat, no-decisions-call
 - **APPRIGHT-019**: A plugin with `compute.read.everywhere` sees which accounts are connected, what they offer, the price list, and what runs, and rents nothing. One with `compute.change.everywhere` also rents a group with a time limit, works on it and gives it back, each recorded with the plugin's principal, and a refused change is journaled with the provider and group it named. No right connects or lets go an account. An agent in a chat made for the plugin may read a machine with the reading right and use one with the changing right; a chat of no plugin, or of one whose right was turned off, may do neither.
   Required scenarios: plugin-rents-and-its-agent-works-there, refused-change-names-machines, no-key-method-open, only-that-plugins-chats

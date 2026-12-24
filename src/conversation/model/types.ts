@@ -307,7 +307,7 @@ export type UserTurn = {
   plugin?: string
   content: MessageContent
   receipt: Receipt
-  executionId?: string
+  turnId?: string
   steeringTarget?: string
   steeringOffset?: number
   actionId?: string
@@ -353,7 +353,7 @@ export type AssistantTurn = {
   /** A provider usage limit on this failed turn. */
   usageLimit?: UsageLimitNotice
   parts: AgentPart[]
-  executionId?: string
+  turnId?: string
   id: string
   from: "assistant"
   text: string
@@ -422,7 +422,7 @@ type ConversationState = {
      * Records the last view could not read, each one line in the transcript.
      * Absent when that view listed none.
      */
-    unreadable?: { id: string; afterExecutionId?: string }[]
+    unreadable?: { id: string; afterTurnId?: string }[]
     /**
      * More records could not be read than `unreadable` lists. The transcript
      * ends with one line for that.
@@ -449,12 +449,12 @@ type ConversationState = {
      * Reviews the view lists whose content has not been read yet: no answer
      * is offered on one until it has. `failed` while a read is being retried.
      */
-    reviewsWaiting: { review: string; toolName: string; failed: boolean }[]
+    reviewsWaiting: { reviewId: string; toolName: string; failed: boolean }[]
     /** Waiting reviews, each read whole from its live owner. */
     permissions: {
       /** The key the view lists it under; an answer names it. */
-      review: string
-      executionId: string
+      reviewId: string
+      turnId: string
       permissionId: string
       toolId: string
       title: string
@@ -481,15 +481,15 @@ type ConversationState = {
      * answer is offered to one until it has. `failed` while a read is being
      * retried.
      */
-    questionsWaiting: { question: string; message: string; failed: boolean }[]
+    questionsWaiting: { questionSetId: string; message: string; failed: boolean }[]
     /**
      * Questions the agent is waiting on, each read whole from its live
      * owner. Nothing is authorised by answering.
      */
     questions: {
       /** The key the view lists it under; an answer names it. */
-      question: string
-      executionId: string
+      questionSetId: string
+      turnId: string
       questionId: string
       message: string
       questions: {
@@ -503,7 +503,7 @@ type ConversationState = {
       }[]
     }[]
     tools: {
-      executionId: string
+      turnId: string
       toolId: string
       title: string
       /** What the call does, as the provider categorised it; empty until it says. */
@@ -513,7 +513,7 @@ type ConversationState = {
       details: string
     }[]
     pending: {
-      executionId: string
+      turnId: string
       text: string
       agent?: AgentSource
       plugin?: string

@@ -119,7 +119,7 @@ function readyOf(
   if (!here) return undefined
   const version = standing?.newest ?? here.version
   const isNewer = liveVersion === undefined ? !standing?.published : version > liveVersion
-  return isNewer ? { version, at: here.recordedAt } : undefined
+  return isNewer ? { version, at: here.recordedAtMs } : undefined
 }
 
 export function pageAt(
@@ -229,9 +229,9 @@ export function clashOf(
     theirs: {
       personId: live.personId ?? live.release,
       by: live.by ?? SOMEONE,
-      at: live.atMs ?? lastLive?.lastLiveAtMs ?? here.recordedAt,
+      at: live.atMs ?? lastLive?.lastLiveAtMs ?? here.recordedAtMs,
     },
-    yours: { personId: you ?? "you", at: here.recordedAt },
+    yours: { personId: you ?? "you", at: here.recordedAtMs },
     merge: mergeOf(standing, isMerging),
   }
 }

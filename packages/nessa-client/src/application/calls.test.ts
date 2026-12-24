@@ -15,7 +15,7 @@ import { Calls } from "./calls.js"
 
 type Sample = {
   "group.read": { params: { groupId: string }; result: { name: string } }
-  "group.rename": {
+  "groups.rename": {
     params: { groupId: string; name: string }
     requestId: true
     result: { revision: number }
@@ -28,7 +28,7 @@ type Shared = "not_allowed" | "busy"
 
 const rules: MethodTable = {
   "group.read": { changes: false, repeat: "safe", requestId: false },
-  "group.rename": {
+  "groups.rename": {
     changes: true,
     repeat: "remembered",
     requestId: true,

@@ -183,10 +183,10 @@ it("puts a usage-limit reset on the panel clock", () => {
 })
 
 it("joins concurrent creation and forwards exact stable submission IDs", async () => {
-  const gate = deferred<{ conversationId: string }>()
+  const gate = deferred<{ sessionId: string }>()
   const create = vi.fn(() => gate.promise)
   const submit = vi.fn((_sent: object) => ({
-    executionId: "execution",
+    turnId: "execution",
     disposition: "queued" as const,
   }))
   const effects = effectsAnswering({
@@ -200,13 +200,13 @@ it("joins concurrent creation and forwards exact stable submission IDs", async (
   expect(first).toBe(second)
   await settle()
   expect(create).toHaveBeenCalledOnce()
-  gate.resolve({ conversationId: "00000000-0000-4000-8000-000000000001" })
+  gate.resolve({ sessionId: "00000000-0000-4000-8000-000000000001" })
   await Promise.all([first, second])
   await effects.submit(
     prepareSubmission({
       mode: "queued",
-      conversationId: "00000000-0000-4000-8000-000000000001",
-      executionId: "execution",
+      sessionId: "00000000-0000-4000-8000-000000000001",
+      turnId: "execution",
       requestId: "action",
       text: "exact",
       attachments: [],
@@ -215,8 +215,8 @@ it("joins concurrent creation and forwards exact stable submission IDs", async (
   )
   expect(submit).toHaveBeenCalledWith(
     expect.objectContaining({
-      conversationId: "00000000-0000-4000-8000-000000000001",
-      executionId: "execution",
+      sessionId: "00000000-0000-4000-8000-000000000001",
+      turnId: "execution",
       requestId: "action",
       text: "exact",
     }),
@@ -224,8 +224,8 @@ it("joins concurrent creation and forwards exact stable submission IDs", async (
 })
 
 it("creates a draft with its exact selected agent, model and approval mode", async () => {
-  const create = vi.fn(async ({ conversationId }: { conversationId: string }) => ({
-    conversationId,
+  const create = vi.fn(async ({ sessionId }: { sessionId: string }) => ({
+    sessionId,
   }))
   const chosenAgent = vi.fn(async () => "claude")
   const effects = gatewayEffects(
@@ -242,7 +242,7 @@ it("creates a draft with its exact selected agent, model and approval mode", asy
   expect(chosenAgent).not.toHaveBeenCalled()
   expect(create).toHaveBeenCalledExactlyOnceWith({
     requestId: expect.any(String),
-    conversationId: "00000000-0000-4000-8000-000000000001",
+    sessionId: "00000000-0000-4000-8000-000000000001",
     agent: "codex",
     model: "astra",
     approvalMode: "auto",
@@ -250,8 +250,8 @@ it("creates a draft with its exact selected agent, model and approval mode", asy
 })
 
 it("creates a draft here, naming no other place to run", async () => {
-  const create = vi.fn(async ({ conversationId }: { conversationId: string }) => ({
-    conversationId,
+  const create = vi.fn(async ({ sessionId }: { sessionId: string }) => ({
+    sessionId,
   }))
   const effects = gatewayEffects(
     () => clientAnswering({ "sessions.create": create }),
@@ -266,7 +266,7 @@ it("creates a draft here, naming no other place to run", async () => {
   })
   expect(create).toHaveBeenCalledExactlyOnceWith({
     requestId: expect.any(String),
-    conversationId: "00000000-0000-4000-8000-000000000001",
+    sessionId: "00000000-0000-4000-8000-000000000001",
     agent: "claude",
     model: "sonnet",
     approvalMode: "ask",
@@ -531,7 +531,7 @@ it("P1: tells the follower each view, and one the gateway ends for now follows o
   await settle()
   await gateway.tell(0, gatewayView())
   const view = expect.objectContaining({
-    conversationId: "00000000-0000-4000-8000-000000000001",
+    sessionId: "00000000-0000-4000-8000-000000000001",
   })
   expect(said).toEqual([{ view }])
   const { link } = gateway.follows[0]!
@@ -566,7 +566,7 @@ it("lists a 100 KB Write review as loading, reads what it shows from its live ow
   })
   const key = "0123456789abcdef0123456789abcdef"
   const review = {
-    review: key,
+    reviewId: key,
     turnId: "e1",
     permissionId: "p1",
     toolId: "t1",
@@ -592,18 +592,18 @@ it("lists a 100 KB Write review as loading, reads what it shows from its live ow
   const conversationId = "00000000-0000-4000-8000-000000000001"
   const stop = effects.follow(conversationId, follower)
   await settle()
-  const entry = { review: key, origin: "harness" as const, toolName: "Write" }
+  const entry = { reviewId: key, origin: "harness" as const, toolName: "Write" }
   await gateway.tell(0, { ...gatewayView(), permissions: [entry] })
   const shown = (index: number) => (said[index] as { view: ConversationViewOf }).view
   expect(said).toHaveLength(1)
   expect(shown(0).permissions).toEqual([])
   expect(shown(0).reviewsWaiting).toEqual([
-    { review: key, toolName: "Write", failed: false },
+    { reviewId: key, toolName: "Write", failed: false },
   ])
   release()
   await vi.waitFor(() => expect(said).toHaveLength(2))
   expect(permissionReview.mock.calls[0]).toEqual([
-    { conversationId, review: key, offset: 0, maxBytes: 32_768 },
+    { sessionId: conversationId, reviewId: key, offset: 0, maxBytes: 32_768 },
   ])
   const pieces = permissionReview.mock.calls.length
   expect(pieces).toBeGreaterThan(1)
@@ -620,7 +620,7 @@ it("lists a question as loading, reads all it asks from its live owner, and only
   const gateway = followedGateway()
   const key = "0123456789abcdef0123456789abcdef"
   const asked = {
-    question: key,
+    questionSetId: key,
     turnId: "e1",
     questionId: "q1",
     message: "Which environment?",
@@ -651,17 +651,17 @@ it("lists a question as loading, reads all it asks from its live owner, and only
   const conversationId = "00000000-0000-4000-8000-000000000001"
   const stop = effects.follow(conversationId, follower)
   await settle()
-  const entry = { question: key, message: "Which environment?" }
+  const entry = { questionSetId: key, message: "Which environment?" }
   await gateway.tell(0, { ...gatewayView(), questions: [entry] })
   const shown = (index: number) => (said[index] as { view: ConversationViewOf }).view
   expect(shown(0).questions).toEqual([])
   expect(shown(0).questionsWaiting).toEqual([
-    { question: key, message: "Which environment?", failed: false },
+    { questionSetId: key, message: "Which environment?", failed: false },
   ])
   release()
   await settle()
   expect(questionReview.mock.calls).toEqual([
-    [{ conversationId, question: key, offset: 0, maxBytes: 32_768 }],
+    [{ sessionId: conversationId, questionSetId: key, offset: 0, maxBytes: 32_768 }],
   ])
   expect(shown(1).questionsWaiting).toEqual([])
   expect(shown(1).questions).toEqual([asked])
@@ -688,7 +688,7 @@ it("puts a review's deadline on the panel's clock as the view arrives, so skew b
     await settle()
     const key = "0123456789abcdef0123456789abcdef"
     const permissionReview = ranges({
-      review: key,
+      reviewId: key,
       turnId: "e1",
       permissionId: "p1",
       toolId: "t1",
@@ -745,7 +745,7 @@ it("P3: says why it could not follow, and tries again after a wait", async () =>
   await gateway.tell(1, gatewayView())
   expect(said.at(-1)).toEqual({
     view: expect.objectContaining({
-      conversationId: "00000000-0000-4000-8000-000000000001",
+      sessionId: "00000000-0000-4000-8000-000000000001",
     }),
   })
   gateway.follows[1]!.link.end({
@@ -802,8 +802,8 @@ it("asks the host again after a failed answer instead of keeping the failure", a
   // Every conversation is created through this, so a remembered rejection is
   // not one lost answer — it is a panel that can no longer start, send, close
   // or answer a permission until it is restarted.
-  const create = vi.fn(async ({ conversationId }: { conversationId: string }) => ({
-    conversationId,
+  const create = vi.fn(async ({ sessionId }: { sessionId: string }) => ({
+    sessionId,
   }))
   let asked = 0
   const chosenAgent = async () => {
@@ -825,7 +825,7 @@ it("asks the host again after a failed answer instead of keeping the failure", a
   expect(asked).toBe(2)
   expect(create).toHaveBeenCalledWith({
     requestId: expect.any(String),
-    conversationId: "00000000-0000-4000-8000-000000000001",
+    sessionId: "00000000-0000-4000-8000-000000000001",
     agent: "codex",
   })
 })
@@ -834,8 +834,8 @@ it("sends the creation over the session of the moment, not the one checked first
   // Asking the host is a round trip, and a session retired inside it must not
   // be the one this create goes out on.
   const retired = vi.fn()
-  const live = vi.fn(async ({ conversationId }: { conversationId: string }) => ({
-    conversationId,
+  const live = vi.fn(async ({ sessionId }: { sessionId: string }) => ({
+    sessionId,
   }))
   let current = retired
   const effects = gatewayEffects(
@@ -964,7 +964,7 @@ const owed = async ({ requestId }: { requestId: string }) => ({
   size: null,
 })
 const keeping =
-  (kept: { digest: string; mimeType: string; size: number }) =>
+  (kept: { digest: string; mediaType: string; size: number }) =>
   async ({ requestId }: { requestId: string }) => ({
     requestId,
     state: "stored" as const,
@@ -1059,8 +1059,8 @@ it("forwards a message's images and files with its text, for send and steer alik
   const linked = { path: "/Users/ada/report.pdf" }
   const submission = prepareSubmission({
     mode: "queued",
-    conversationId: "00000000-0000-4000-8000-000000000001",
-    executionId: "execution",
+    sessionId: "00000000-0000-4000-8000-000000000001",
+    turnId: "execution",
     requestId: "action",
     text: "",
     attachments: [stored],
@@ -1104,8 +1104,8 @@ it.each([
     })
     const submission = prepareSubmission({
       mode: "queued",
-      conversationId: "00000000-0000-4000-8000-000000000001",
-      executionId: "execution",
+      sessionId: "00000000-0000-4000-8000-000000000001",
+      turnId: "execution",
       requestId: "action",
       text: "look",
       attachments: [stored],
@@ -1124,8 +1124,8 @@ it.each([
 const aMessage = () =>
   prepareSubmission({
     mode: "queued",
-    conversationId: "00000000-0000-4000-8000-000000000001",
-    executionId: "execution",
+    sessionId: "00000000-0000-4000-8000-000000000001",
+    turnId: "execution",
     requestId: "action",
     text: "look",
     attachments: [],
@@ -1167,8 +1167,8 @@ it.each([
     effects.submit(
       prepareSubmission({
         mode: "queued",
-        conversationId: "00000000-0000-4000-8000-000000000001",
-        executionId: "execution",
+        sessionId: "00000000-0000-4000-8000-000000000001",
+        turnId: "execution",
         requestId: "action",
         text: "look",
         attachments: [],
@@ -1189,7 +1189,7 @@ it("sends a message whose answer was lost again under the IDs it had, and takes 
   const send = vi.fn((_sent: object) => {
     tries += 1
     if (tries === 1) throw losing()
-    return { executionId: "execution", disposition: "queued" as const }
+    return { turnId: "execution", disposition: "queued" as const }
   })
   const effects = effectsAnswering({ "sessions.send": send })
   await effects.submit(aMessage())
@@ -1240,9 +1240,9 @@ it("sends each control as its own call, with exactly what it was given", async (
   })
   const effects = effectsOf(() => ({ ...calls, chat }) as unknown as ChatConnection)
   const [turn] = executionTargets({
-    conversationId,
+    sessionId: conversationId,
     messages: [],
-    pending: [{ executionId: "execution" }],
+    pending: [{ turnId: "execution" }],
   })
   await effects.stop(turn!)
   await effects.remove(turn!)
@@ -1251,16 +1251,16 @@ it("sends each control as its own call, with exactly what it was given", async (
   await effects.close(conversationId)
   await effects.reorder(conversationId, ["second", "first"])
   await expect(effects.setApprovalMode(conversationId, "auto")).resolves.toBe("auto")
-  const sent = { sessionId, requestId: expect.any(String) }
+  const sent = { sessionId: conversationId, requestId: expect.any(String) }
   const review = {
     ...sent,
     turnId: "execution",
     permissionId: "permission",
-    review: "0".repeat(32),
+    reviewId: "0".repeat(32),
   }
   expect(asked).toEqual([
-    { method: "turns.stop", params: { ...sent, executionId: "execution" } },
-    { method: "turns.remove", params: { ...sent, executionId: "execution" } },
+    { method: "turns.stop", params: { ...sent, turnId: "execution" } },
+    { method: "turns.remove", params: { ...sent, turnId: "execution" } },
     { method: "reviews.answer", params: { ...review, optionId: "option" } },
     {
       method: "reviews.cancel",
@@ -1269,7 +1269,7 @@ it("sends each control as its own call, with exactly what it was given", async (
     { method: "sessions.close", params: sent },
     {
       method: "sessions.reorderTurns",
-      params: { ...sent, executionIds: ["second", "first"] },
+      params: { ...sent, turnIds: ["second", "first"] },
     },
     { method: "sessions.setApprovalMode", params: { ...sent, mode: "auto" } },
   ])
@@ -1357,9 +1357,9 @@ it.each([
       "sessions.unarchive": refuse,
     })
     const turn = executionTargets({
-      conversationId: "00000000-0000-4000-8000-000000000001",
+      sessionId: "00000000-0000-4000-8000-000000000001",
       messages: [],
-      pending: [{ executionId: "execution" }],
+      pending: [{ turnId: "execution" }],
     })[0]!
     const controls = [
       () => effects.close("00000000-0000-4000-8000-000000000001"),
@@ -1477,8 +1477,8 @@ it("gives every code the gateway refuses before a message's work a word of its o
       .submit(
         prepareSubmission({
           mode: "queued",
-          conversationId: "00000000-0000-4000-8000-000000000001",
-          executionId: "execution",
+          sessionId: "00000000-0000-4000-8000-000000000001",
+          turnId: "execution",
           requestId: "action",
           text: "look",
           attachments: [],
@@ -1539,7 +1539,7 @@ it("uploads nothing when the conversation already holds the bytes, and answers w
     ),
   ).toEqual(stored)
   expect(begin).toHaveBeenCalledExactlyOnceWith({
-    conversationId: "00000000-0000-4000-8000-000000000001",
+    sessionId: "00000000-0000-4000-8000-000000000001",
     requestId: expect.any(String),
     ...file,
   })
@@ -1556,7 +1556,7 @@ it("uploads the original bytes under the ticket and answers with what was stored
     live(),
   )
   expect(upload).toHaveBeenCalledExactlyOnceWith(
-    { ticket, mimeType: "image/heic", bytes },
+    { ticket, mediaType: "image/heic", bytes },
     { signal: expect.any(AbortSignal) },
   )
   // The gateway's reference, not a restatement of what was uploaded.
@@ -1565,10 +1565,10 @@ it("uploads the original bytes under the ticket and answers with what was stored
 })
 
 it.each([
-  ["a file that is not an image", { mimeType: "application/pdf" }, "unsupported-image"],
+  ["a file that is not an image", { mediaType: "application/pdf" }, "unsupported-image"],
   [
     "an image the gateway left in an encoding no message names",
-    { mimeType: "image/heic" },
+    { mediaType: "image/heic" },
     "unsupported-image",
   ],
   // Two different facts, and the tile offers a retry for neither — but it says
@@ -1841,7 +1841,7 @@ it("hands the caller's signal to the upload, and stops offering a busy ticket on
     .stageAttachment("00000000-0000-4000-8000-000000000001", file, bytes, stopping.signal)
     .catch((cause: unknown) => cause)
   expect(upload).toHaveBeenCalledExactlyOnceWith(
-    { ticket, mimeType: file.mimeType, bytes },
+    { ticket, mediaType: file.mediaType, bytes },
     { signal: stopping.signal },
   )
   expect(error).toBeInstanceOf(AttachmentStagingError)
@@ -1849,9 +1849,9 @@ it("hands the caller's signal to the upload, and stops offering a busy ticket on
 
 it("lists the gateway's conversations as the panel's summaries", async () => {
   const list = vi.fn(async ({ archived }: { archived?: boolean }) => ({
-    conversations: [
+    items: [
       {
-        conversationId: "00000000-0000-4000-8000-000000000001",
+        sessionId: "00000000-0000-4000-8000-000000000001",
         title: "Flights to Lisbon",
         preview: "Done.",
         createdAtMs: 1,
@@ -2012,7 +2012,7 @@ it("tells the follower the files its agent published, by what they are held as a
     {
       view: expect.objectContaining({
         artifacts: [
-          { executionId: "run", name: "chart.png", ...held },
+          { turnId: "run", name: "chart.png", ...held },
           { name: "loose.png", ...held },
         ],
       }),
@@ -2067,7 +2067,7 @@ it("tells the follower each note as its row shows it, and nothing it does not", 
             text: left.text,
             author,
             deliveryState: "assigned",
-            afterExecutionId: "run-1",
+            afterTurnId: "run-1",
           },
           {
             id: "n3",
@@ -2075,7 +2075,7 @@ it("tells the follower each note as its row shows it, and nothing it does not", 
             author,
             deliveryState: "retired",
             retiredReason: "permission_lost",
-            afterExecutionId: "run-2",
+            afterTurnId: "run-2",
           },
         ],
       }),
@@ -2094,7 +2094,7 @@ it("reads a held file back through the client's verified fetch", async () => {
     await effects.readHeldFile("00000000-0000-4000-8000-000000000001", file, signal),
   ).toBe(bytes)
   expect(read).toHaveBeenCalledExactlyOnceWith(
-    { conversationId: "00000000-0000-4000-8000-000000000001", ...file },
+    { sessionId: "00000000-0000-4000-8000-000000000001", ...file },
     { signal },
   )
   // No gateway to ask: not now, and said in the panel's words.
@@ -2109,11 +2109,11 @@ it("reads a held file back through the client's verified fetch", async () => {
 
 function reviewTarget() {
   return permissionTargets({
-    conversationId: "00000000-0000-4000-8000-000000000001",
+    sessionId: "00000000-0000-4000-8000-000000000001",
     permissions: [
       {
-        review: "0".repeat(32),
-        executionId: "execution",
+        reviewId: "0".repeat(32),
+        turnId: "execution",
         permissionId: "permission",
         options: [{ id: "option" }],
       },
@@ -2123,7 +2123,7 @@ function reviewTarget() {
 
 function askTarget() {
   return questionTargets({
-    conversationId: "00000000-0000-4000-8000-000000000001",
+    sessionId: "00000000-0000-4000-8000-000000000001",
     questions: [
       {
         questionSetId: "0".repeat(32),
@@ -2156,7 +2156,7 @@ it("passes the captured question target and answers through the gateway adapter"
     requestId: expect.any(String),
     sessionId: "00000000-0000-4000-8000-000000000001",
     turnId: "turn",
-    question: "0".repeat(32),
+    questionSetId: "0".repeat(32),
     questionId: "ask",
   }
   expect(answerQuestion.mock.calls).toEqual([

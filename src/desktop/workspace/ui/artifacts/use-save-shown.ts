@@ -13,7 +13,7 @@ export interface SavingFile {
   readonly save: (() => void) | undefined
 }
 
-const nothing = { digest: "", mimeType: "", size: 0 }
+const nothing = { digest: "", mediaType: "", size: 0 }
 
 export function useSaveShown(
   holder: string,
@@ -27,7 +27,7 @@ export function useSaveShown(
   const raise = useRaiseFailure()
   const artifactId = file?.artifactId
   const name = file?.name
-  const mimeType = file?.mimeType
+  const mimeType = file?.mediaType
   const saveUnsaved = useCallback(() => {
     if (!keep || name === undefined || unsaved === undefined || going.current) return
     going.current = true

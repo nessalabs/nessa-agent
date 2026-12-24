@@ -39,8 +39,8 @@ async function spoken() {
     await effects.submit(
       prepareSubmission({
         mode: "queued",
-        conversationId: id,
-        executionId: `${id}:1`,
+        sessionId: id,
+        turnId: `${id}:1`,
         requestId: `${id}:a`,
         text: "hello",
         attachments: [],
@@ -72,7 +72,7 @@ function gate() {
 }
 
 const listed = (store: Store) =>
-  store.getState().conversationHistory.rows?.map((row) => row.conversationId)
+  store.getState().conversationHistory.rows?.map((row) => row.sessionId)
 const history = (store: Store) => store.getState().conversationHistory
 const undoOf = (store: Store) => history(store).undoable?.serverConversationId
 const tabsOn = (store: Store, id: string) =>
@@ -805,8 +805,8 @@ describe("any answer", () => {
     await effects.submit(
       prepareSubmission({
         mode: "queued",
-        conversationId: kept,
-        executionId: `${kept}:2`,
+        sessionId: kept,
+        turnId: `${kept}:2`,
         requestId: `${kept}:b`,
         text: "back again",
         attachments: [],

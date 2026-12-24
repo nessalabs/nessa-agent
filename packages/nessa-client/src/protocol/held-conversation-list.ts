@@ -79,5 +79,5 @@ function held<Part extends { readonly part: number; readonly of: number }>() {
   }
 }
 
-const byId = <T extends { readonly conversationId: string }>(all: readonly T[]) =>
-  new Map(all.map((one) => [one.conversationId, one]))
+const byId = <T extends { readonly sessionId: string }>(all: readonly T[]) =>
+  new Map(all.map((one) => [one.sessionId, one]))

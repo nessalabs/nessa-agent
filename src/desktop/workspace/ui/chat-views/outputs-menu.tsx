@@ -82,7 +82,7 @@ export function useOutputsMenu({
       case "openWindow":
         void bytesOf(file)
           .then((bytes) =>
-            openOutputWindow({ name: file.name, mimeType: file.mimeType, bytes }),
+            openOutputWindow({ name: file.name, mimeType: file.mediaType, bytes }),
           )
           .then(
             () => resolve(keyOf(action, file)),

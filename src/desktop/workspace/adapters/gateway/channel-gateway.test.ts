@@ -197,7 +197,7 @@ describe("the flow's bounds", () => {
     const off = await source.setCoordinator?.(made.projectId, false, "req-off")
     expect(asked[0]?.params).toEqual({
       requestId: "req-off",
-      channelId: made.projectId,
+      projectId: made.projectId,
       on: false,
     })
     expect(off?.coordinatorOn).toBe(false)
@@ -230,7 +230,7 @@ describe("the flow's bounds", () => {
     const off = await source.setCoordinator?.(gatewayChannel.id, false, "r")
     expect(asked[0]?.params).toEqual({
       requestId: "r",
-      channelId: "default",
+      projectId: "default",
       on: false,
     })
     // Read back as the index's Conversations, with its coordinator kept.
@@ -240,7 +240,7 @@ describe("the flow's bounds", () => {
       folder: "/work",
       coordinatorConversationId: main,
       coordinatorOn: false,
-      place: { version: 0, homeBox: null, twins: [] },
+      place: { revision: 0, homeBox: null, twins: [] },
     })
   })
 
@@ -265,17 +265,17 @@ describe("the flow's bounds", () => {
     ).toEqual({ received: 4, seeded: true })
     expect(await source.readIcon?.(made.projectId)).toBe(`data:image/png;base64,${data}`)
     expect(asked.map(({ params }) => params)).toEqual([
-      { requestId: "p", channelId: made.projectId },
-      { channelId: made.projectId, digest, offset: 0 },
+      { requestId: "p", projectId: made.projectId },
+      { projectId: made.projectId, digest, offset: 0 },
       {
         requestId: "s",
-        channelId: made.projectId,
+        projectId: made.projectId,
         digest,
         size: 4,
         offset: 0,
         data,
       },
-      { channelId: made.projectId },
+      { projectId: made.projectId },
     ])
   })
 
@@ -298,7 +298,7 @@ describe("the flow's bounds", () => {
     )
     expect(asked.at(-1)?.params).toEqual({
       requestId: "t",
-      channelId: made.projectId,
+      projectId: made.projectId,
       to: owner,
     })
   })

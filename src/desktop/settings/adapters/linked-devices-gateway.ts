@@ -96,9 +96,8 @@ const pairingFailure: Record<PairingRefusal, FailureKind> = {
   [PairingRefusalCode.PairingLinkingOff]: "linkingOff",
   [PairingRefusalCode.PairingTunnelIncomplete]: "tunnelIncomplete",
   [PairingRefusalCode.Forbidden]: "refused",
-  [PairingRefusalCode.Unauthorized]: "not_signed_in",
+  [PairingRefusalCode.Unauthorized]: "notSignedIn",
   [PairingRefusalCode.InvalidRequest]: "invalid",
-  [PairingRefusalCode.TemporarilyUnavailable]: "temporarilyUnavailable",
 }
 
 const failures = {

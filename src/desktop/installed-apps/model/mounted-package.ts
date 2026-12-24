@@ -6,7 +6,7 @@ export interface MountedPackageInput {
     readonly assets: readonly { readonly path: string; readonly bytes: string }[]
   }
   readonly review: {
-    readonly appId: string
+    readonly pluginId: string
     readonly digest: string
     readonly server?: unknown
   }
@@ -434,7 +434,7 @@ export async function prepareMountedPackage(
   }
 
   const manifest = parsePackageManifest(manifestBytes)
-  if (!manifest || manifest.appId !== checked.review.appId) {
+  if (!manifest || manifest.appId !== checked.review.pluginId) {
     return { kind: "refused", reason: "invalid_manifest" }
   }
 

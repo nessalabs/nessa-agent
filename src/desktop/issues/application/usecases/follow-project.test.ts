@@ -339,7 +339,7 @@ describe("following a project's issues", () => {
     const source = {
       projectId: "default",
       source: { kind: "nessa" as const, state: "armed" as const },
-      sync: { state: "off" as const, sourceVersion: 1 },
+      sync: { state: "off" as const, sourceRevision: 1 },
     }
     let next: (() => void) | undefined
     gateway.follow = async function* (_project, { onState }) {
@@ -387,7 +387,7 @@ describe("following a project's issues", () => {
     const source = {
       projectId: "default",
       source: { kind: "nessa" as const, state: "armed" as const },
-      sync: { state: "off" as const, sourceVersion: 1 },
+      sync: { state: "off" as const, sourceRevision: 1 },
     }
     gateway.follow = async function* (_project, { onState }) {
       for (const told of [{ source }, { sourceUnreadable: true as const }, { source }]) {

@@ -65,8 +65,8 @@ impl SavedArea {
 
 told_of_an_opened_chat! {
     ArtifactsCreateError {
-        AgentStartupDeadline AgentSignInRequired ProjectNotFound OwnerRequired NotSupported
-        PluginLimitReached Revoked RequestReused SubmissionUnresolved RequestReused
+        AgentStartupDeadline AgentSignInRequired ProjectNotFound OwnerRequired
+        PluginLimitReached Revoked SubmissionUnresolved
         ReplaceRequired VersionLimitReached ArtifactLimitReached OutputLimitReached
     } => [exit: AgentExited]
 }

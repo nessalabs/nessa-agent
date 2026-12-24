@@ -59,8 +59,7 @@ export type PairingRefusalCode =
 export const VoiceRefusalCode = {
   ...VoiceErrorCode,
   ...AnyMethodRefusalCode,
-  ConversationsNotConfigured: "not_supported",
-  ConversationNotFound: "session_not_found",
+  SessionNotFound: "session_not_found",
 } as const
 export type VoiceRefusalCode = (typeof VoiceRefusalCode)[keyof typeof VoiceRefusalCode]
 

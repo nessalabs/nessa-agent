@@ -107,7 +107,7 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
   it("[APPREF-001|test|gateway-admits-before-the-window-shows] asks on the app's session before the window shows a reference", async () => {
     const { sessions, clients } = world()
     const { bridge, posted } = frame(sessions, "a")
-    const reference = { kind: "chat", conversationId: "c1" }
+    const reference = { kind: "session", sessionId: "c1" }
     const shows: number[] = []
     const show = (id: number, code?: string) =>
       bridge.open(id, reference, () => {
@@ -147,7 +147,7 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
       noTabs,
     )
     bridge.opened((message) => posted.push(message))
-    bridge.open(1, { kind: "chat", conversationId: "c1" }, show)
+    bridge.open(1, { kind: "session", sessionId: "c1" }, show)
     await settle()
     expect(posted).toMatchObject([{ id: 1, error: { message: "not_found" } }])
     expect(show).not.toHaveBeenCalled()
@@ -588,7 +588,7 @@ describe("a command the person picked", () => {
   const page = { appId: "student-workspace", view: "main" }
   const picked = (conversationId: string) => ({
     id: "side-chat",
-    reference: { kind: "chat" as const, conversationId },
+    reference: { kind: "session" as const, sessionId: conversationId },
   })
   const told = (conversationId: string) => ({
     jsonrpc: "2.0",
@@ -681,12 +681,12 @@ describe("the app's own context", () => {
   const askedPage = { kind: "page", url: "https://example.com/" }
 
   it("[APPTAB-002|unit|opens-only-on-yes] opens the tab the gateway allowed, once, and forgets it when the page goes", async () => {
-    const { bridge, told } = pressedPage(async () => ({ opens: ["page", "chat"] }))
+    const { bridge, told } = pressedPage(async () => ({ opens: ["page", "session"] }))
     bridge.pressed()
     bridge.heard({ id: 1, method: "window.openTab", params: askedPage })
     expect(told).toEqual([])
     await settle()
-    expect(told).toEqual([{ tab: askedPage, opens: ["page", "chat"] }])
+    expect(told).toEqual([{ tab: askedPage, opens: ["page", "session"] }])
     bridge.end()
     expect(told.at(-1)).toBe("ended")
   })

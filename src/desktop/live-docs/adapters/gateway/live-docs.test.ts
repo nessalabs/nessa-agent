@@ -196,7 +196,7 @@ describe("what is kept of documents", () => {
       {
         gatewayId: "home",
         artifactId: "trip",
-        about: { ...about, openedAt: 50 },
+        about: { ...about, openedAtMs: 50 },
       },
     ])
     expect(await newApp(room, computer, clock(), []).docs.kept()).toEqual([])

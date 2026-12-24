@@ -34,9 +34,9 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
   const listed = {
     complete: false,
     serverNowMs: 0,
-    conversations: [
+    items: [
       {
-        sessionId: sampleView.conversationId,
+        sessionId: sampleView.sessionId,
         title: "Synthetic gateway fixture",
         preview: "Synthetic text only",
         createdAtMs: 1,
@@ -54,7 +54,7 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
         event: "connection.challenged",
         seq: 1,
         stateVersion: 0,
-        payload: { minVersion: 1, maxVersion: 1, nonce, expiresAt: 2_000_000_000 },
+        payload: { minVersion: 1, maxVersion: 1, nonce, expiresAtSeconds: 2_000_000_000 },
       }),
     )
     socket.on("message", (raw) => {
@@ -81,7 +81,7 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
             organizationId: "org",
             membershipId: "member",
             credentialId: "fixture-credential",
-            expiresAt: 2_000_000_000,
+            expiresAtSeconds: 2_000_000_000,
             grants: [],
             complete: true,
             methods: ["sessions.list", "sessions.get"],
@@ -128,13 +128,13 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
   await expect(tools.call("nessa_conversations_list", {})).resolves.toEqual(listed)
   await expect(
     tools.call("nessa_conversation_read", {
-      sessionId: sampleView.conversationId,
+      sessionId: sampleView.sessionId,
     }),
   ).resolves.toEqual(view)
   revoked = true
   await expect(
     tools.call("nessa_conversation_read", {
-      sessionId: sampleView.conversationId,
+      sessionId: sampleView.sessionId,
     }),
   ).rejects.toBeInstanceOf(Refusal)
   await expect(tools.call("nessa_conversations_list", {})).rejects.toMatchObject({
@@ -160,11 +160,11 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
     { method: "sessions.list", params: {} },
     {
       method: "sessions.get",
-      params: { conversationId: sampleView.conversationId },
+      params: { sessionId: sampleView.sessionId },
     },
     {
       method: "sessions.get",
-      params: { conversationId: sampleView.conversationId },
+      params: { sessionId: sampleView.sessionId },
     },
     { method: "sessions.list", params: {} },
     { method: "sessions.list", params: {} },

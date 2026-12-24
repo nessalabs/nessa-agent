@@ -31,7 +31,7 @@
     }
   },
   "rightGroups": {
-    "chats": {
+    "sessions": {
       "read": ["own", "everywhere"],
       "change": ["own", "everywhere"]
     },
@@ -47,11 +47,11 @@
       "read": ["own"],
       "change": ["own"]
     },
-    "workspace": {
+    "window": {
       "read": ["everywhere"],
       "change": ["own", "everywhere"]
     },
-    "devices": {
+    "machines": {
       "read": ["everywhere"],
       "change": ["everywhere"]
     },
@@ -106,14 +106,14 @@
     "gateway.getHealth": {
       "params": null,
       "grant": "machines.read",
-      "right": "devices.read.everywhere",
+      "right": "machines.read.everywhere",
       "lane": "requests",
       "result": "ServerHealthResult"
     },
     "gateway.getReach": {
       "params": null,
       "grant": "machines.read",
-      "right": "devices.read.everywhere",
+      "right": "machines.read.everywhere",
       "lane": "requests",
       "result": "GatewayGetReachResult"
     },
@@ -132,7 +132,7 @@
     "gateway.getActivity": {
       "params": null,
       "grant": "machines.manage",
-      "right": "devices.read.everywhere",
+      "right": "machines.read.everywhere",
       "lane": "requests",
       "result": "GatewayGetActivityResult"
     },
@@ -277,7 +277,7 @@
     "sessions.create": {
       "params": "SessionsCreateParams",
       "grant": "sessions.change",
-      "right": "chats.change",
+      "right": "sessions.change",
       "lane": "requests",
       "result": "SessionCreateResult"
     },
@@ -285,7 +285,7 @@
       "guest": true,
       "params": "SessionsGetParams",
       "grant": "sessions.read",
-      "right": "chats.read",
+      "right": "sessions.read",
       "lane": "requests",
       "result": "SessionView"
     },
@@ -304,7 +304,7 @@
     "sessions.list": {
       "params": "SessionsListParams",
       "grant": "sessions.read",
-      "right": "chats.read",
+      "right": "sessions.read",
       "lane": "requests",
       "result": "SessionsListResult"
     },
@@ -312,7 +312,7 @@
       "guest": true,
       "params": "SessionsListAllParams",
       "grant": "sessions.read",
-      "right": "chats.read",
+      "right": "sessions.read",
       "lane": "requests",
       "result": "SessionsListAllResult"
     },
@@ -320,7 +320,7 @@
       "guest": true,
       "params": "SessionSendParams",
       "grant": "sessions.change",
-      "right": "chats.change",
+      "right": "sessions.change",
       "lane": "requests",
       "result": "SessionReceipt"
     },
@@ -328,7 +328,7 @@
       "guest": true,
       "params": "SessionSendParams",
       "grant": "sessions.change",
-      "right": "chats.change",
+      "right": "sessions.change",
       "lane": "requests",
       "result": "SessionReceipt"
     },
@@ -342,7 +342,7 @@
       "guest": true,
       "params": "TurnsStopParams",
       "grant": "sessions.change",
-      "right": "chats.change",
+      "right": "sessions.change",
       "lane": "controls",
       "result": "SessionCommandReceipt"
     },
@@ -350,7 +350,7 @@
       "guest": true,
       "params": "SessionsGetReceiptParams",
       "grant": "sessions.read",
-      "right": "chats.read",
+      "right": "sessions.read",
       "lane": "requests",
       "result": "SessionsGetReceiptResult"
     },
@@ -365,7 +365,7 @@
       "guest": true,
       "params": "SessionsGetNoteParams",
       "grant": "sessions.read",
-      "right": "chats.read",
+      "right": "sessions.read",
       "lane": "requests",
       "result": "SessionsGetNoteResult"
     },
@@ -567,7 +567,7 @@
     "window.openTab": {
       "params": "WindowOpenTabParams",
       "grant": "window.change",
-      "right": "workspace.change",
+      "right": "window.change",
       "lane": "controls",
       "result": "WindowOpenTabResult"
     },
@@ -602,7 +602,7 @@
     "window.show": {
       "params": "WindowShowParams",
       "grant": "window.change",
-      "right": "workspace.change",
+      "right": "window.change",
       "lane": "controls",
       "result": "WindowShowResult"
     },
@@ -1124,7 +1124,7 @@
     "machines.getOverview": {
       "params": null,
       "grant": "machines.read",
-      "right": "devices.read.everywhere",
+      "right": "machines.read.everywhere",
       "lane": "requests",
       "result": "MachinesGetOverviewResult"
     },
@@ -1209,7 +1209,7 @@
     "remoteGateways.list": {
       "params": null,
       "grant": "machines.read",
-      "right": "devices.read.everywhere",
+      "right": "machines.read.everywhere",
       "lane": "requests",
       "result": "RemoteGatewaysListResult"
     },
@@ -1222,7 +1222,7 @@
     "remoteGateways.remove": {
       "params": "RemoteIdParams",
       "grant": "machines.manage",
-      "right": "devices.change.everywhere",
+      "right": "machines.change.everywhere",
       "lane": "requests",
       "result": "RemoteGateway"
     },
@@ -1317,21 +1317,21 @@
     "window.get": {
       "params": null,
       "grant": "window.read",
-      "right": "workspace.read.everywhere",
+      "right": "window.read.everywhere",
       "lane": "requests",
       "result": "WorkspaceReadResult"
     },
     "window.arrange": {
       "params": "WindowArrangeParams",
       "grant": "window.change",
-      "right": "workspace.change.everywhere",
+      "right": "window.change.everywhere",
       "lane": "requests",
       "result": "WorkspaceControlResult"
     },
     "window.closePane": {
       "params": "WindowClosePaneParams",
       "grant": "window.change",
-      "right": "workspace.change.everywhere",
+      "right": "window.change.everywhere",
       "lane": "requests",
       "result": "WorkspaceControlResult"
     },
@@ -1438,7 +1438,7 @@
       "guest": true,
       "params": "SessionsGetEarlierParams",
       "grant": "sessions.read",
-      "right": "chats.read",
+      "right": "sessions.read",
       "lane": "requests",
       "result": "SessionEarlier"
     },
@@ -1494,7 +1494,7 @@
     "sessions.fork": {
       "params": "SessionsForkParams",
       "grant": "sessions.change",
-      "right": "chats.change",
+      "right": "sessions.change",
       "lane": "requests",
       "result": "SessionCreateResult"
     },
@@ -1597,14 +1597,14 @@
     "boxes.getProvider": {
       "params": null,
       "grant": "machines.manage",
-      "right": "devices.read.everywhere",
+      "right": "machines.read.everywhere",
       "lane": "requests",
       "result": "CloudChoice"
     },
     "boxes.setProvider": {
       "params": "BoxesSetProviderParams",
       "grant": "machines.manage",
-      "right": "devices.change.everywhere",
+      "right": "machines.change.everywhere",
       "lane": "requests",
       "result": "CloudChoice"
     },
@@ -1677,7 +1677,7 @@
     "boxes.list": {
       "params": null,
       "grant": "machines.manage",
-      "right": "devices.read.everywhere",
+      "right": "machines.read.everywhere",
       "lane": "requests",
       "result": "BoxesListResult"
     },
@@ -1696,35 +1696,35 @@
     "boxes.wake": {
       "params": "CloudBoxIdParams",
       "grant": "machines.manage",
-      "right": "devices.change.everywhere",
+      "right": "machines.change.everywhere",
       "lane": "requests",
       "result": "BoxesWakeResult"
     },
     "boxes.sleep": {
       "params": "CloudBoxIdParams",
       "grant": "machines.manage",
-      "right": "devices.change.everywhere",
+      "right": "machines.change.everywhere",
       "lane": "requests",
       "result": "CloudBoxResult"
     },
     "boxes.rename": {
       "params": "BoxesRenameParams",
       "grant": "machines.manage",
-      "right": "devices.change.everywhere",
+      "right": "machines.change.everywhere",
       "lane": "requests",
       "result": "CloudBoxResult"
     },
     "boxes.delete": {
       "params": "CloudBoxIdParams",
       "grant": "machines.manage",
-      "right": "devices.change.everywhere",
+      "right": "machines.change.everywhere",
       "lane": "requests",
       "result": "BoxesDeleteResult"
     },
     "boxes.remove": {
       "params": "BoxesRemoveParams",
       "grant": "machines.manage",
-      "right": "devices.change.everywhere",
+      "right": "machines.change.everywhere",
       "lane": "requests",
       "result": "BoxesRemoveResult"
     },

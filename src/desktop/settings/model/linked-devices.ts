@@ -127,9 +127,8 @@ export type FailureKind =
   | "capacity"
   | "conflict"
   | "ineligible"
-  | "not_signed_in"
+  | "notSignedIn"
   | "invalid"
-  | "temporarilyUnavailable"
   | "credentialMissing"
   | "unanswered"
 

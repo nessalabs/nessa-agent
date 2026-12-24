@@ -34,7 +34,7 @@ impl Handle<GrantsList> for ChatGrantsArea {
         let by = ConversationCaller::signed_in(caller.session(), caller.frame().to_owned());
         let held = grants.command().shares(&by, &chat).await;
         let held = held.map_err(GrantsListError::asked)?;
-        let (items, cursor) = page(&held.grants, after.as_ref(), size);
+        let (items, next) = page(&held.grants, after.as_ref(), size);
         Ok(GrantsListResult {
             items,
             next,

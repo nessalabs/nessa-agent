@@ -221,7 +221,7 @@ mod tests {
         };
         let approval = ApprovedAppIssue {
             app: ExtensionAppId::new(app).unwrap(),
-            rights: AppRights::new(PluginRight::ChatsRead, &[PluginRight::ChatsChange]),
+            rights: AppRights::new(PluginRight::SessionsRead, &[PluginRight::SessionsChange]),
             organization,
             audience,
             subject,
@@ -300,7 +300,7 @@ mod tests {
             let binding = AppCredentialBinding::lookup(&access, Some(&approval)).unwrap();
             AppCredentialSnapshot { access, binding }
         };
-        let initial = snapshot("approval", "notebook", PluginRight::ChatsRead, 2);
+        let initial = snapshot("approval", "notebook", PluginRight::SessionsRead, 2);
         let original = Snapshots {
             entry: &initial,
             current: &initial,
@@ -330,20 +330,20 @@ mod tests {
                 .execute(&session),
             )
         };
-        let unchanged = snapshot("approval", "notebook", PluginRight::ChatsRead, 3);
+        let unchanged = snapshot("approval", "notebook", PluginRight::SessionsRead, 3);
         assert_eq!(reread(&unchanged), Ok(initial.binding.clone()));
         for (field, fresh) in [
             (
                 "origin",
-                snapshot("other-approval", "notebook", PluginRight::ChatsRead, 3),
+                snapshot("other-approval", "notebook", PluginRight::SessionsRead, 3),
             ),
             (
                 "namespace",
-                snapshot("approval", "calendar", PluginRight::ChatsRead, 3),
+                snapshot("approval", "calendar", PluginRight::SessionsRead, 3),
             ),
             (
                 "rights",
-                snapshot("approval", "notebook", PluginRight::ChatsChange, 3),
+                snapshot("approval", "notebook", PluginRight::SessionsChange, 3),
             ),
         ] {
             assert_eq!(
@@ -352,7 +352,7 @@ mod tests {
                 "{field}"
             );
         }
-        let stale = snapshot("approval", "calendar", PluginRight::ChatsRead, 1);
+        let stale = snapshot("approval", "calendar", PluginRight::SessionsRead, 1);
         assert_eq!(reread(&stale), Err(AccessError::StaleRevision));
     }
 
@@ -363,7 +363,7 @@ mod tests {
         assert_eq!(binding.app().as_str(), "notebook");
         assert_eq!(
             binding.rights().iter().collect::<Vec<_>>(),
-            [PluginRight::ChatsRead, PluginRight::ChatsChange]
+            [PluginRight::SessionsRead, PluginRight::SessionsChange]
         );
     }
 

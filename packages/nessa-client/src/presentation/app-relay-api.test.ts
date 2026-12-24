@@ -4,7 +4,7 @@ import { createAppRelayApi } from "./app-relay-api.js"
 
 describe("app relay", () => {
   it("sends the method and params as given and answers what the gateway answered", async () => {
-    const page = { issues: [], head: { incarnation: "a", changeSeq: 0 }, more: false }
+    const page = { items: [], head: { incarnation: "a", changeSeq: 0 }, more: false }
     const request = vi.fn(async () => page)
     const relay = createAppRelayApi({ request })
     expect(await relay.call("issues.list", { projectId: "ch_abcdefgh27" })).toEqual(page)

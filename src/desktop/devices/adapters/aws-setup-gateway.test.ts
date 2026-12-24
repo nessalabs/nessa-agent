@@ -59,7 +59,7 @@ it("names the setup and the attempt a press was made on", async () => {
 
 it("reads the profiles on the gateway's computer", async () => {
   const read = {
-    profiles: [{ name: "work", kind: "singleSignOn" as const }],
+    items: [{ name: "work", kind: "singleSignOn" as const }],
     truncated: false,
   }
   const { gateway } = aws({ "awsSetup.listProfiles": () => read })

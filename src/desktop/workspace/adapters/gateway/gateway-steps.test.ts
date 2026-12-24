@@ -352,11 +352,11 @@ describe("a call to Nessa's thread tools names its thread", () => {
 
   it("create_thread names the thread it answered, bare or quoted inside the harness's wrapping", () => {
     expect(
-      call("create_thread", { details: `{"sessionId":"${made}","stage":"created"}` }),
+      call("create_thread", { details: `{"threadId":"${made}","stage":"created"}` }),
     ).toBe(made)
     expect(
       call("create_thread", {
-        details: `[{"type":"text","text":"{\\"sessionId\\":\\"${made}\\",\\"requestId\\":null}"}]`,
+        details: `[{"type":"text","text":"{\\"threadId\\":\\"${made}\\",\\"requestId\\":null}"}]`,
       }),
     ).toBe(made)
   })
@@ -365,21 +365,21 @@ describe("a call to Nessa's thread tools names its thread", () => {
     const other = "99999999-1111-4222-8333-444455556666"
     expect(
       call("create_thread", {
-        structuredContent: JSON.stringify({ sessionId: made, stage: "created" }),
-        details: `{"sessionId":"${other}"}`,
+        structuredContent: JSON.stringify({ threadId: made, stage: "created" }),
+        details: `{"threadId":"${other}"}`,
       }),
     ).toBe(made)
     expect(
       call("create_thread", {
         structuredContent: JSON.stringify({ error: "thread_limit_reached" }),
-        details: `{"sessionId":"${other}"}`,
+        details: `{"threadId":"${other}"}`,
       }),
     ).toBeUndefined()
   })
 
   it("names none for a create_thread that did not finish, or answered no thread", () => {
     expect(
-      call("create_thread", { status: "running", details: `{"sessionId":"${made}"}` }),
+      call("create_thread", { status: "running", details: `{"threadId":"${made}"}` }),
     ).toBeUndefined()
     expect(
       call("create_thread", { details: '{"error":"thread_limit_reached"}' }),
@@ -392,7 +392,7 @@ describe("a call to Nessa's thread tools names its thread", () => {
         mcp: {
           server: "nessa-agents",
           tool: "send_message",
-          argumentsJson: JSON.stringify({ sessionId: made, message: "go" }),
+          argumentsJson: JSON.stringify({ threadId: made, message: "go" }),
         },
       }),
     ).toBe(made)
@@ -401,14 +401,14 @@ describe("a call to Nessa's thread tools names its thread", () => {
         input: JSON.stringify({
           server: "nessa-agents",
           tool: "close_thread",
-          arguments: { sessionId: made },
+          arguments: { threadId: made },
         }),
       }),
     ).toBe(made)
   })
 
   it("knows a thread tool by its title where the harness named no server", () => {
-    const bare = { mcp: undefined, details: `{"sessionId":"${made}"}` }
+    const bare = { mcp: undefined, details: `{"threadId":"${made}"}` }
     expect(call("create_thread", bare)).toBe(made)
     expect(
       call("create_thread", { ...bare, title: "mcp__nessa-agents__create_thread" }),
@@ -428,7 +428,7 @@ describe("a call to Nessa's thread tools names its thread", () => {
         mcp: {
           server: "slack",
           tool: "send_message",
-          argumentsJson: JSON.stringify({ sessionId: made }),
+          argumentsJson: JSON.stringify({ threadId: made }),
         },
       }),
     ).toBeUndefined()
@@ -437,7 +437,7 @@ describe("a call to Nessa's thread tools names its thread", () => {
         mcp: {
           server: "nessa-agents",
           tool: "send_message",
-          argumentsJson: '{"sessionId":"constructor"}',
+          argumentsJson: '{"threadId":"constructor"}',
         },
       }),
     ).toBeUndefined()

@@ -58,7 +58,7 @@ describe("connectWindow", () => {
             minVersion: 1,
             maxVersion: 1,
             nonce: CHALLENGE_NONCE,
-            expiresAt: 2_000_000_000,
+            expiresAtSeconds: 2_000_000_000,
           },
           seq,
           stateVersion: 0,
@@ -74,8 +74,8 @@ describe("connectWindow", () => {
             credential?: string
             nonce?: string
             text?: string
-            executionId?: string
-            conversationId?: string
+            turnId?: string
+            sessionId?: string
             followId?: string
             requestId?: string
             surface?: { kind?: string; instance?: string }
@@ -119,7 +119,7 @@ describe("connectWindow", () => {
                 membershipId: "membership-1",
                 credentialId: "credential-1",
                 audienceId: "gateway-1",
-                expiresAt: 2_000_000_000,
+                expiresAtSeconds: 2_000_000_000,
                 grants: [
                   {
                     action: "organization.manage",
@@ -147,7 +147,7 @@ describe("connectWindow", () => {
           organizationId: "organization-1",
           audienceId: "gateway-1",
           issuedAtSeconds: 1_900_000_000,
-          expiresAt: 1_900_086_400,
+          expiresAtSeconds: 1_900_086_400,
           revokedAtSeconds: null,
           grants: [
             {
@@ -182,7 +182,7 @@ describe("connectWindow", () => {
                 membershipId: "membership-1",
                 credentialId: "credential-1",
                 audienceId: "gateway-1",
-                expiresAt: 2_000_000_000,
+                expiresAtSeconds: 2_000_000_000,
                 grants: [],
                 complete: true,
                 methods: ["connection.get", "gateway.getHealth"],
@@ -197,7 +197,7 @@ describe("connectWindow", () => {
               type: "res",
               id: frame.id,
               ok: true,
-              payload: { credentials: [credential] },
+              payload: { items: [credential] },
             }),
           )
           return
@@ -268,7 +268,7 @@ describe("connectWindow", () => {
             )
             return
           }
-          const executionId = frame.params?.executionId
+          const turnId = frame.params?.turnId
           socket.send(
             JSON.stringify({
               type: "res",
@@ -286,7 +286,7 @@ describe("connectWindow", () => {
               type: "res",
               id: frame.id,
               ok: true,
-              payload: { sessionId: frame.params?.conversationId },
+              payload: { sessionId: frame.params?.sessionId },
             }),
           )
           return
@@ -374,16 +374,16 @@ describe("connectWindow", () => {
 
     const receipt = await client.chat.send(
       prepareSubmission({
-        conversationId: CONVERSATION_ID,
+        sessionId: CONVERSATION_ID,
         text: "hey",
         mode: "queued",
-        executionId: "execution",
+        turnId: "execution",
         requestId: "action",
       }),
     )
     expect(receipt).toMatchObject({
-      conversationId: CONVERSATION_ID,
-      executionId: "execution",
+      sessionId: CONVERSATION_ID,
+      turnId: "execution",
       disposition: "queued",
       requestId: "action",
     })
@@ -482,7 +482,7 @@ describe("connectWindow", () => {
     expect(connections).toBe(before + 1)
     client.close()
     await expect(client.connection.getGatewayHealth()).rejects.toBeInstanceOf(CallFailed)
-    const review = { sessionId: crypto.randomUUID(), review: "a".repeat(32) }
+    const review = { sessionId: crypto.randomUUID(), reviewId: "a".repeat(32) }
     await expect(client.chat.readReview(review)).rejects.toMatchObject({
       name: "CallFailed",
       reason: "not_connected",
@@ -500,8 +500,8 @@ describe("connectWindow", () => {
       config: new NessaClientConfig({ requestTimeoutMs: 300 }),
     })
     const message = prepareSubmission({
-      conversationId: CONVERSATION_ID,
-      executionId: "turn",
+      sessionId: CONVERSATION_ID,
+      turnId: "turn",
       requestId: "one",
       mode: "steering",
       text: "Hello",
@@ -552,15 +552,15 @@ describe("connectWindow", () => {
       auth: { credential: TOKEN },
     })
     try {
-      const { sessionId: conversationId } = await client.sessions.create({
+      const { sessionId } = await client.sessions.create({
         sessionId: CONVERSATION_ID,
       })
-      const events = client.sessions.follow(conversationId)
+      const events = client.sessions.follow(sessionId)
       try {
         const receipt = await client.chat.send(
           prepareSubmission({
-            conversationId,
-            executionId: "one-message",
+            sessionId: sessionId,
+            turnId: "one-message",
             requestId: "one-message",
             mode: "queued",
             text: "hello",
@@ -573,7 +573,7 @@ describe("connectWindow", () => {
         })
         expect(
           await client.sessions.stopTurn({
-            sessionId: conversationId,
+            sessionId: sessionId,
             turnId: receipt.turnId,
           }),
         ).toMatchObject({ outcome: "already_final" })
@@ -617,7 +617,7 @@ describe("connectWindow", () => {
     expect(client.productSession).toMatchObject({
       principalId: "principal-1",
       organizationId: "organization-1",
-      expiresAt: 2_000_000_000,
+      expiresAtSeconds: 2_000_000_000,
       methods: expect.arrayContaining(["gateway.getHealth", "credentials.issue"]),
     })
     expect(await client.connection.get()).toMatchObject({
@@ -646,7 +646,7 @@ describe("connectWindow", () => {
       secret: "issued-secret",
     })
     expect(await client.organization.listCredentials()).toMatchObject({
-      credentials: [{ id: "issued-1" }],
+      items: [{ id: "issued-1" }],
     })
     expect(
       await client.organization.revokeCredential(

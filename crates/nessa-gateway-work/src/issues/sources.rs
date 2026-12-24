@@ -15,6 +15,7 @@ use nessa_issues::application::{IssueSources, SourceKind, SourceRefused};
 use nessa_issues::domain::ProjectId;
 use nessa_issues_wire::{repository, source_error_code, source_result, sync_status, Malformed};
 use nessa_product_values::Method;
+use nessa_product_values::SharedRefusal;
 use uuid::Uuid;
 
 use super::refusals::{malformed, refused, unsure, Told};
@@ -100,7 +101,7 @@ impl Opened<'_> {
             }
         })
         .await
-        .map_err(|_| Refused::Unknown(IssuesSetSourceError::Unavailable))?
+        .map_err(|_| Refused::UnknownShared(SharedRefusal::Unavailable))?
         .map_err(unchanged)?;
         Ok(source_result(&project, &view))
     }

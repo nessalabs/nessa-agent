@@ -12,7 +12,7 @@ const answer = (gatewayEpoch: string, snapshotId: number, name: string) =>
   ({
     gatewayEpoch,
     snapshotId,
-    items: [{ ...(compiled.agents[0] as AgentDescription), name, displayName: name }],
+    items: [{ ...(compiled.items[0] as AgentDescription), name, displayName: name }],
   }) satisfies AgentsListDetailsResult
 
 function mount(read: () => Promise<AgentsListDetailsResult>) {

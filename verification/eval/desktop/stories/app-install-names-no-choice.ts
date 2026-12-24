@@ -5,7 +5,7 @@ import { appWorld, changedStarter, connectApp } from "../apps.ts"
 import { refusal } from "../conversations.ts"
 
 const DAY_MS = 86_400_000
-const ASKS = ["chats.read", "usage.read.everywhere"]
+const ASKS = ["sessions.read", "usage.read.everywhere"]
 
 export default story(
   {

@@ -14,6 +14,7 @@ use nessa_enterprise::domain::{
 };
 use nessa_enterprise::link::application::{LinkedOrganization, OwnTeamsRefused};
 use nessa_gateway_frame::{fit, Caller, Handle, Refused};
+use nessa_product_values::SharedRefusal;
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
 use super::{view_of, well_formed, EnterpriseArea};
@@ -40,11 +41,11 @@ impl Handle<EnterpriseSearchPeople> for EnterpriseArea {
             })
         })?;
         let rows: Vec<_> = page.people.iter().map(person).collect();
-        let (people, whole) = fit(rows, DIRECTORY_PAGE, LISTED_ROOM_BYTES - CURSOR_ROOM);
-        let after = if whole {
+        let (items, whole) = fit(rows, DIRECTORY_PAGE, LISTED_ROOM_BYTES - CURSOR_ROOM);
+        let next = if whole {
             page.after.as_ref().map(DirectoryCursor::encode)
         } else {
-            let last = people.len().checked_sub(1);
+            let last = items.len().checked_sub(1);
             let last = last.and_then(|last| page.people.get(last));
             last.map(|row| row.key.encode())
         };
@@ -84,7 +85,7 @@ impl Handle<EnterpriseListTeams> for EnterpriseArea {
             self.teams_of(linked, &organization)?
         };
         teams.sort_by(|a, b| (&a.name, &a.group).cmp(&(&b.name, &b.group)));
-        let (teams, complete) = fit(teams, MAX_PUBLISHED_TEAMS, LISTED_ROOM_BYTES);
+        let (items, complete) = fit(teams, MAX_PUBLISHED_TEAMS, LISTED_ROOM_BYTES);
         Ok(EnterpriseListTeamsResult { items, complete })
     }
 }
@@ -100,7 +101,7 @@ impl EnterpriseArea {
             Refused::Because(match refused {
                 OwnTeamsRefused::ViewTooOld => EnterpriseListTeamsError::DirectoryViewTooOld,
                 OwnTeamsRefused::NoView | OwnTeamsRefused::RegistryUnavailable => {
-                    EnterpriseListTeamsError::Unavailable
+                    return Refused::Shared(SharedRefusal::Unavailable)
                 }
             })
         })?;

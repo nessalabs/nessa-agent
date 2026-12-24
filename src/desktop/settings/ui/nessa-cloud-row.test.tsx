@@ -245,7 +245,7 @@ describe("NessaCloudRow and native sign-in modal", () => {
         state: "disconnected",
         signIn: {
           state: "failed",
-          cause: "unavailable",
+          cause: "nessa_cloud_storage_unavailable",
           runId: "7K2MQ4RT9XWB",
         },
       })

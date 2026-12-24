@@ -183,11 +183,11 @@ export function namedThread(tool: SessionTool): string | undefined {
   const name = threadTool(tool)
   if (name === undefined) return undefined
   const args = jsonObject(tool.mcp?.argumentsJson) ?? mcpInput(jsonObject(tool.input))
-  const given = args?.sessionId
+  const given = args?.threadId
   if (typeof given === "string" && isChatId(given)) return given
   if (name !== "create_thread" || tool.status !== "completed") return undefined
   if (tool.structuredContent !== undefined) {
-    const answered = jsonObject(tool.structuredContent)?.sessionId
+    const answered = jsonObject(tool.structuredContent)?.threadId
     return typeof answered === "string" && isChatId(answered) ? answered : undefined
   }
   return answeredThreadId.exec(tool.details)?.[1]

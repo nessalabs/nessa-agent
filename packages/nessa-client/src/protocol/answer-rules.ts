@@ -84,10 +84,10 @@ function same<Field extends string>(...fields: readonly Field[]) {
   }
 }
 
-const sameApp = same("appId")
-const created = (answer: unknown, sent: { conversationId: string }): void =>
-  void conversationId(answer, sent.conversationId)
-const received = (answer: { executionId: string }, sent: { executionId: string }): void =>
+const sameApp = same("pluginId")
+const created = (answer: unknown, sent: { sessionId: string }): void =>
+  void conversationId(answer, sent.sessionId)
+const received = (answer: { turnId: string }, sent: { turnId: string }): void =>
   same("turnId")(answer, sent)
 const createdBox = (answer: CloudBoxCreateResult): void => {
   cloudBox(answer.cloudBox)
@@ -98,8 +98,8 @@ const createdBox = (answer: CloudBoxCreateResult): void => {
 const reviewed = (answer: unknown, sent: { offset: number; maxBytes: number }): void =>
   void permissionReviewRange(answer, sent.offset, sent.maxBytes)
 const transcribed = (
-  answer: { conversationId: string; next?: number },
-  sent: { conversationId: string; before?: number },
+  answer: { sessionId: string; next?: number },
+  sent: { sessionId: string; before?: number },
 ): void => {
   same("sessionId")(answer, sent)
   if (
@@ -155,8 +155,8 @@ export const answerRules: AnswerRules = {
   "pairings.deny": pairingOwnerStatus,
   "pairings.cancel": pairingOwnerStatus,
   "pairings.getTunnel": pairingTunnelResult,
-  "remoteGateways.getCredential": same("id"),
-  "remoteGateways.remove": same("id"),
+  "remoteGateways.getCredential": same("remoteGatewayId"),
+  "remoteGateways.remove": same("remoteGatewayId"),
 
   "agents.list": agentsList,
   "agents.listDetails": agentsDescribe,

@@ -34,7 +34,7 @@ export default story(
     await openSettings(page, abort, "Plugins")
     await pressAdd(page, SIDE_CHAT, shipped.digest)
     await page
-      .locator('[data-setup-critical="chats.change.everywhere"]')
+      .locator('[data-setup-critical="sessions.change.everywhere"]')
       .getByRole("switch")
       .click()
     await answerSetup(page, abort, SIDE_CHAT, true)

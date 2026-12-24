@@ -10,6 +10,7 @@ use nessa_contract_people::shapes::{
     OwnerPerson, ShareCandidateTeam, SharesGetCandidatesParams, SharesGetCandidatesResult,
 };
 use nessa_gateway_frame::{fit, Caller, Handle, Refused};
+use nessa_product_values::SharedRefusal;
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
 use super::{acts_for, invalid, SharingArea};
@@ -80,7 +81,7 @@ impl Handle<SharesGetCandidates> for SharingArea {
 }
 
 fn unavailable() -> Refused<SharesGetCandidatesError> {
-    Refused::Because(SharesGetCandidatesError::Unavailable)
+    Refused::Shared(SharedRefusal::Unavailable)
 }
 
 struct Teams<'a> {

@@ -355,7 +355,7 @@ async fn a_dynamic_starter_names_its_server_and_what_it_asks_for() {
     );
     assert_eq!(
         made["review"]["requestedCapabilities"],
-        json!(["chats.change"])
+        json!(["sessions.change"])
     );
     // Its review says the same, and a static starter names no server.
     let reviewed = payload(
@@ -1209,7 +1209,7 @@ mod credentials {
     #[tokio::test]
     async fn spec_plugin_019_a_sign_in_is_issued_only_for_the_version_named() {
         let fixture = fixture().await;
-        let review = fixture.install("notes", &["chats.read"]).await;
+        let review = fixture.install("notes", &["sessions.read"]).await;
         let issue = |request: &str, digest: Value| {
             fixture.call(
                 "plugins.issueCredential",
@@ -1223,7 +1223,7 @@ mod credentials {
         assert!(fixture.store.issued.lock().unwrap().is_empty());
         assert!(fixture.store.revoked.lock().unwrap().is_empty());
         let issued = payload(issue("c2", review["digest"].clone()).await);
-        assert_eq!(issued["capabilities"], json!(["chats.read"]));
+        assert_eq!(issued["capabilities"], json!(["sessions.read"]));
     }
 
     #[tokio::test]
@@ -1232,8 +1232,8 @@ mod credentials {
         fixture
             .install_off(
                 "notes",
-                &["chats.read", "chats.change"],
-                &["chats.change", "issues.read"],
+                &["sessions.read", "sessions.change"],
+                &["sessions.change", "issues.read"],
             )
             .await;
         let issued = payload(
@@ -1244,11 +1244,11 @@ mod credentials {
                 )
                 .await,
         );
-        assert_eq!(issued["capabilities"], json!(["chats.read"]));
+        assert_eq!(issued["capabilities"], json!(["sessions.read"]));
         assert!(fixture.store.revoked.lock().unwrap().is_empty());
         assert!(fixture.kept.0.lock().unwrap().iter().any(|record| matches!(
             &record.event,
-            AppsEvent::InstallRequested { trust: "local", turned_off, .. } if turned_off == &["chats.change"]
+            AppsEvent::InstallRequested { trust: "local", turned_off, .. } if turned_off == &["sessions.change"]
         )));
     }
 
@@ -1256,13 +1256,13 @@ mod credentials {
     async fn spec_plugin_014_a_permission_change_whose_revoke_fails_is_recorded_failed() {
         let fixture = fixture().await;
         fixture
-            .install("notes", &["chats.read", "chats.change"])
+            .install("notes", &["sessions.read", "sessions.change"])
             .await;
         fixture.store.revoke_fails.store(true, Ordering::SeqCst);
         let refused = fixture
             .call(
                 "plugins.setPermission",
-                json!({ "requestId": "p1", "appId": "notes", "permission": "chats.change", "on": false }),
+                json!({ "requestId": "p1", "appId": "notes", "permission": "sessions.change", "on": false }),
             )
             .await;
         assert!(!code_of(refused).is_empty());
@@ -1278,7 +1278,7 @@ mod credentials {
             kept.iter().any(|event| matches!(
                 event,
                 AppsEvent::PermissionChangeFailed {
-                    permission: "chats.change",
+                    permission: "sessions.change",
                     before: true,
                     on: false,
                     stored: false,
@@ -1295,9 +1295,9 @@ mod credentials {
     #[tokio::test]
     async fn spec_appright_004_no_right_stays_on_without_what_it_gives() {
         let fixture = fixture().await;
-        let asked = ["chats.read", "chats.change", "chats.change.everywhere"];
-        fixture.install_off("notes", &asked, &["chats.read"]).await;
-        let off = json!(["chats.read", "chats.change", "chats.change.everywhere"]);
+        let asked = ["sessions.read", "sessions.change", "sessions.change.everywhere"];
+        fixture.install_off("notes", &asked, &["sessions.read"]).await;
+        let off = json!(["sessions.read", "sessions.change", "sessions.change.everywhere"]);
         let held = payload(
             fixture
                 .call("plugins.getPermissions", json!({ "appId": "notes" }))
@@ -1306,17 +1306,17 @@ mod credentials {
         assert_eq!(held["turnedOff"], off);
         for (permission, on, left, also) in [
             (
-                "chats.change",
+                "sessions.change",
                 true,
-                json!(["chats.change.everywhere"]),
-                &["chats.read"][..],
+                json!(["sessions.change.everywhere"]),
+                &["sessions.read"][..],
             ),
-            ("chats.change.everywhere", true, json!([]), &[][..]),
+            ("sessions.change.everywhere", true, json!([]), &[][..]),
             (
-                "chats.read",
+                "sessions.read",
                 false,
                 off.clone(),
-                &["chats.change", "chats.change.everywhere"][..],
+                &["sessions.change", "sessions.change.everywhere"][..],
             ),
         ] {
             let answered = payload(
@@ -1344,7 +1344,7 @@ mod credentials {
     async fn spec_plugin_013_installing_again_with_other_choices_is_not_a_retry() {
         let fixture = fixture().await;
         let review = fixture
-            .install_off("notes", &["chats.read", "chats.change"], &["chats.change"])
+            .install_off("notes", &["sessions.read", "sessions.change"], &["sessions.change"])
             .await;
         let starter = payload(
             fixture
@@ -1361,7 +1361,7 @@ mod credentials {
                 .unwrap(),
         )
         .unwrap();
-        manifest["requestedCapabilities"] = json!(["chats.read", "chats.change"]);
+        manifest["requestedCapabilities"] = json!(["sessions.read", "sessions.change"]);
         let mut package = starter["package"].clone();
         package["manifest"] = json!(engine.encode(serde_json::to_vec(&manifest).unwrap()));
         let other = fixture
@@ -1375,7 +1375,7 @@ mod credentials {
             fixture
                 .call(
                     "plugins.install",
-                    json!({ "requestId": "i-notes", "package": package, "reviewedDigest": review["digest"], "turnedOff": ["chats.change"] }),
+                    json!({ "requestId": "i-notes", "package": package, "reviewedDigest": review["digest"], "turnedOff": ["sessions.change"] }),
                 )
                 .await,
         );
@@ -1386,18 +1386,18 @@ mod credentials {
     async fn spec_plugin_002_a_permission_turned_off_revokes_and_is_not_issued_again() {
         let fixture = fixture().await;
         fixture
-            .install("notes", &["chats.read", "chats.change"])
+            .install("notes", &["sessions.read", "sessions.change"])
             .await;
         assert_eq!(
             payload(
                 fixture
                     .call(
                         "plugins.setPermission",
-                        json!({ "requestId": "p1", "appId": "notes", "permission": "chats.change", "on": false }),
+                        json!({ "requestId": "p1", "appId": "notes", "permission": "sessions.change", "on": false }),
                     )
                     .await
             ),
-            json!({ "requestId": "p1", "turnedOff": ["chats.change"] })
+            json!({ "requestId": "p1", "turnedOff": ["sessions.change"] })
         );
         assert_eq!(*fixture.store.revoked.lock().unwrap(), vec!["notes"]);
         let kept: Vec<AppsEvent> = fixture
@@ -1411,7 +1411,7 @@ mod credentials {
         let asked = kept.iter().position(|event| {
             *event
                 == AppsEvent::PermissionChangeRequested {
-                    permission: "chats.change",
+                    permission: "sessions.change",
                     before: true,
                     on: false,
                     also: vec![],
@@ -1421,7 +1421,7 @@ mod credentials {
             matches!(
                 event,
                 AppsEvent::PermissionChanged {
-                    permission: "chats.change",
+                    permission: "sessions.change",
                     before: true,
                     on: false,
                     generation: 1,
@@ -1438,13 +1438,13 @@ mod credentials {
                 )
                 .await,
         );
-        assert_eq!(issued["capabilities"], json!(["chats.read"]));
+        assert_eq!(issued["capabilities"], json!(["sessions.read"]));
         assert_eq!(
             payload(
                 fixture
                     .call(
                         "plugins.setPermission",
-                        json!({ "requestId": "p2", "appId": "notes", "permission": "chats.change", "on": true }),
+                        json!({ "requestId": "p2", "appId": "notes", "permission": "sessions.change", "on": true }),
                     )
                     .await
             ),
@@ -1458,8 +1458,8 @@ mod credentials {
         fixture
             .install_off(
                 "notes",
-                &["chats.change", "chats.read", "chats.change.everywhere"],
-                &["chats.change.everywhere"],
+                &["sessions.change", "sessions.read", "sessions.change.everywhere"],
+                &["sessions.change.everywhere"],
             )
             .await;
         fixture.install("quiet", &[]).await;
@@ -1467,17 +1467,17 @@ mod credentials {
             |app: &'static str| fixture.call("plugins.getPermissions", json!({ "appId": app }));
         assert_eq!(
             payload(read("notes").await),
-            json!({ "requested": ["chats.read", "chats.change", "chats.change.everywhere"], "turnedOff": ["chats.change.everywhere"] })
+            json!({ "requested": ["sessions.read", "sessions.change", "sessions.change.everywhere"], "turnedOff": ["sessions.change.everywhere"] })
         );
         for (request, on, off) in [
             ("p1", true, json!([])),
-            ("p2", false, json!(["chats.change.everywhere"])),
+            ("p2", false, json!(["sessions.change.everywhere"])),
         ] {
             payload(
                 fixture
                     .call(
                         "plugins.setPermission",
-                        json!({ "requestId": request, "appId": "notes", "permission": "chats.change.everywhere", "on": on }),
+                        json!({ "requestId": request, "appId": "notes", "permission": "sessions.change.everywhere", "on": on }),
                     )
                     .await,
             );
@@ -1490,8 +1490,8 @@ mod credentials {
                     )
                     .await,
             );
-            let mut wanted = vec!["chats.read", "chats.change"];
-            wanted.extend(on.then_some("chats.change.everywhere"));
+            let mut wanted = vec!["sessions.read", "sessions.change"];
+            wanted.extend(on.then_some("sessions.change.everywhere"));
             assert_eq!(issued["capabilities"], json!(wanted));
         }
         assert_eq!(
@@ -1504,13 +1504,13 @@ mod credentials {
     #[tokio::test]
     async fn spec_plugin_019_a_permission_the_app_did_not_ask_for_is_refused() {
         let fixture = fixture().await;
-        fixture.install("notes", &["chats.read"]).await;
+        fixture.install("notes", &["sessions.read"]).await;
         let recorded = fixture.kept.0.lock().unwrap().len();
         for on in [true, false] {
             let refused = fixture
                 .call(
                     "plugins.setPermission",
-                    json!({ "requestId": "p1", "appId": "notes", "permission": "chats.change.everywhere", "on": on }),
+                    json!({ "requestId": "p1", "appId": "notes", "permission": "sessions.change.everywhere", "on": on }),
                 )
                 .await;
             assert_eq!(code_of(refused), "plugin_permission_not_requested");
@@ -1523,12 +1523,12 @@ mod credentials {
     async fn an_installed_app_is_issued_exactly_what_its_package_requests() {
         let fixture = fixture().await;
         let review = fixture
-            .install("notes", &["chats.change", "chats.read", "issues.read"])
+            .install("notes", &["sessions.change", "sessions.read", "issues.read"])
             .await;
         // The review names them in a fixed order, as the owner approves them.
         assert_eq!(
             review["requestedCapabilities"],
-            json!(["chats.read", "chats.change", "issues.read"])
+            json!(["sessions.read", "sessions.change", "issues.read"])
         );
         let issued = payload(
             fixture
@@ -1546,7 +1546,7 @@ mod credentials {
                 "credentialId": "app-1",
                 "credential": "app-1.secret",
                 "expiresAt": 99,
-                "capabilities": ["chats.read", "chats.change", "issues.read"],
+                "capabilities": ["sessions.read", "sessions.change", "issues.read"],
             })
         );
         assert_eq!(
@@ -1554,8 +1554,8 @@ mod credentials {
             vec![(
                 "notes".to_owned(),
                 vec![
-                    PluginRight::ChatsRead,
-                    PluginRight::ChatsChange,
+                    PluginRight::SessionsRead,
+                    PluginRight::SessionsChange,
                     PluginRight::IssuesRead
                 ]
             )]
@@ -1569,7 +1569,7 @@ mod credentials {
     #[tokio::test]
     async fn a_credential_whose_record_is_lost_is_taken_back_and_reported() {
         let fixture = fixture().await;
-        fixture.install("notes", &["chats.read"]).await;
+        fixture.install("notes", &["sessions.read"]).await;
         fixture.kept.1.store(true, Ordering::SeqCst);
         assert_eq!(
             code_of(
@@ -1633,10 +1633,10 @@ mod credentials {
     async fn spec_plugin_006_registry_lists_source() {
         let fixture = fixture().await;
         let review = fixture
-            .install_with("notes", &["chats.read"], &[], Some("apps.example.com"))
+            .install_with("notes", &["sessions.read"], &[], Some("apps.example.com"))
             .await;
         assert_eq!(review["source"], json!("apps.example.com"));
-        let local = fixture.install("calendar", &["chats.read"]).await;
+        let local = fixture.install("calendar", &["sessions.read"]).await;
         assert_eq!(local.get("source"), None);
         assert_eq!(
             payload(fixture.call("plugins.list", json!({})).await),
@@ -1729,9 +1729,9 @@ mod credentials {
     async fn spec_plugin_006_block_ends_live_app() {
         let fixture = fixture().await;
         fixture
-            .install_with("notes", &["chats.read"], &[], Some("apps.example.com"))
+            .install_with("notes", &["sessions.read"], &[], Some("apps.example.com"))
             .await;
-        fixture.install("calendar", &["chats.read"]).await;
+        fixture.install("calendar", &["sessions.read"]).await;
         fixture.store.revoke_fails.store(true, Ordering::SeqCst);
         let block = json!({ "requestId": "b1", "source": "example.com", "blocked": true });
         assert_eq!(
@@ -1788,7 +1788,7 @@ mod credentials {
     #[tokio::test]
     async fn spec_plugin_006_half_removed_stays_refused() {
         let fixture = fixture().await;
-        fixture.install("notes", &["chats.read"]).await;
+        fixture.install("notes", &["sessions.read"]).await;
         fixture.kept.1.store(true, Ordering::SeqCst);
         assert_eq!(
             code_of(
@@ -1822,7 +1822,7 @@ mod credentials {
                 )
                 .await,
         );
-        fixture.install("notes", &["chats.read"]).await;
+        fixture.install("notes", &["sessions.read"]).await;
         payload(
             fixture
                 .call(
@@ -1836,7 +1836,7 @@ mod credentials {
     #[tokio::test]
     async fn uninstalling_revokes_first_and_a_failed_revoke_keeps_the_app() {
         let fixture = fixture().await;
-        let review = fixture.install("notes", &["chats.read"]).await;
+        let review = fixture.install("notes", &["sessions.read"]).await;
         fixture.store.revoke_fails.store(true, Ordering::SeqCst);
         assert_eq!(
             code_of(
@@ -1898,10 +1898,10 @@ mod credentials {
                 .await,
         );
         let engine = base64::engine::general_purpose::STANDARD;
-        let first = json!(["chats.read", "chats.read.everywhere"]);
+        let first = json!(["sessions.read", "sessions.read.everywhere"]);
         let next = json!([
-            "chats.read",
-            "chats.read.everywhere",
+            "sessions.read",
+            "sessions.read.everywhere",
             "issues.read.everywhere"
         ]);
         for (method, version, asks, off) in [
@@ -1909,13 +1909,13 @@ mod credentials {
                 "plugins.install",
                 "1.0.0",
                 first,
-                json!(["chats.read.everywhere"]),
+                json!(["sessions.read.everywhere"]),
             ),
             (
                 "plugins.update",
                 "1.1.0",
                 next,
-                json!(["chats.read.everywhere", "issues.read.everywhere"]),
+                json!(["sessions.read.everywhere", "issues.read.everywhere"]),
             ),
         ] {
             let mut manifest: Value = serde_json::from_slice(
@@ -1954,7 +1954,7 @@ mod credentials {
     async fn spec_plugin_005_local_update_asks_again() {
         let fixture = fixture().await;
         let first = fixture
-            .install_off("notes", &["chats.read", "chats.change"], &["chats.change"])
+            .install_off("notes", &["sessions.read", "sessions.change"], &["sessions.change"])
             .await;
         let made = payload(
             fixture
@@ -1972,7 +1972,7 @@ mod credentials {
         )
         .unwrap();
         manifest["packageVersion"] = json!("1.1.0");
-        manifest["requestedCapabilities"] = json!(["chats.read", "chats.change"]);
+        manifest["requestedCapabilities"] = json!(["sessions.read", "sessions.change"]);
         let mut package = made["package"].clone();
         package["manifest"] = json!(engine.encode(serde_json::to_vec(&manifest).unwrap()));
         assert_eq!(
@@ -1997,7 +1997,7 @@ mod credentials {
         );
         assert_eq!(asked["requestId"], json!("u1"));
         assert_eq!(asked["review"]["trust"], json!("local"));
-        assert_eq!(asked["turnedOff"], json!(["chats.change"]));
+        assert_eq!(asked["turnedOff"], json!(["sessions.change"]));
         assert_eq!(asked.get("app"), None);
         let digest = asked["review"]["digest"].clone();
         assert_ne!(digest, first["digest"]);
@@ -2182,7 +2182,7 @@ mod catalogue {
         assert_eq!(shipped["digest"], json!(SHIPPED[0].digest));
         assert_eq!(
             shipped["requestedCapabilities"],
-            json!(["chats.change", "issues.change", "artifacts.change"])
+            json!(["sessions.change", "issues.change", "artifacts.change"])
         );
         assert_eq!(shipped["desktop"], json!([]));
         let read = payload(
@@ -2798,7 +2798,7 @@ mod admission {
     }
 
     async fn with_an_app() -> Gateway {
-        with_an_app_that(AppRight::ChatsRead).await
+        with_an_app_that(AppRight::SessionsRead).await
     }
 
     async fn with_an_app_that(may: AppRight) -> Gateway {
@@ -3323,7 +3323,7 @@ mod admission {
     #[tokio::test]
     async fn spec_contract_020_an_app_is_told_whether_a_refused_call_may_have_happened() {
         let mut reached = 0;
-        for right in [AppRight::WorkspaceChange, AppRight::IssuesChange] {
+        for right in [AppRight::WindowChange, AppRight::IssuesChange] {
             let gateway = with_an_app_that(right).await;
             let (mut peer, ready) = gateway
                 .sign_in_to(that_opens_references(&gateway).await)
@@ -3338,7 +3338,7 @@ mod admission {
                     reached += usize::from(granted.contains(&json!(name)));
                 }
             }
-            if right == AppRight::WorkspaceChange {
+            if right == AppRight::WindowChange {
                 let params = json!({ "kind": "chat", "sessionId": NO_CHAT });
                 let refused = asked_of(&mut peer, "open", "window.show", params).await;
                 assert_eq!(refused["error"]["code"], "not_found", "{refused}");
@@ -3350,7 +3350,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appref_001_an_admitted_app_is_answered_by_the_area_as_an_app() {
-        let gateway = with_an_app_that(AppRight::WorkspaceChange).await;
+        let gateway = with_an_app_that(AppRight::WindowChange).await;
         let state = that_opens_references(&gateway).await;
         let (mut peer, ready) = gateway.sign_in_to(state).await;
         assert_eq!(
@@ -3602,8 +3602,8 @@ mod admission {
             "boxes.remove",
         ];
         for (may, changing) in [
-            (AppRight::DevicesReadEverywhere, false),
-            (AppRight::DevicesChangeEverywhere, true),
+            (AppRight::MachinesReadEverywhere, false),
+            (AppRight::MachinesChangeEverywhere, true),
         ] {
             let gateway = with_an_app_that(may).await;
             let kept = Arc::new(Kept::default());
@@ -3726,7 +3726,7 @@ mod admission {
     #[tokio::test]
     async fn an_app_that_may_is_told_when_its_gateway_has_no_such_method() {
         for (may, method) in [
-            (AppRight::DevicesReadEverywhere, "boxes.list"),
+            (AppRight::MachinesReadEverywhere, "boxes.list"),
             (AppRight::UsageReadEverywhere, "budgets.list"),
         ] {
             let gateway = with_an_app_that(may).await;
@@ -3776,7 +3776,7 @@ mod admission {
         let kept = Arc::new(Kept::default());
         let boxes = boxes_over(store, kept.clone());
 
-        let gateway = with_an_app_that(AppRight::DevicesChangeEverywhere).await;
+        let gateway = with_an_app_that(AppRight::MachinesChangeEverywhere).await;
         let state = gateway.started_unchecked();
         let area = nessa_gateway_machines::CloudBoxesArea { boxes };
         let state = state.with_areas(area.routes());
@@ -3951,7 +3951,7 @@ mod admission {
     #[tokio::test]
     async fn spec_appright_018_an_app_calls_about_a_chat_it_may_use_and_no_other() {
         let gateway =
-            with_an_app_given(AppRight::VoiceChangeEverywhere, &[AppRight::ChatsChange]).await;
+            with_an_app_given(AppRight::VoiceChangeEverywhere, &[AppRight::SessionsChange]).await;
         let (state, memory, kept, own) = with_voice_and_chats(&gateway).await;
         let (mut peer, _) = gateway.sign_in_to(state).await;
         let about = |chat: &str| json!({ "sessionId": chat });
@@ -4007,7 +4007,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appright_018_without_a_right_to_change_chats_no_call_is_about_one() {
-        for also in [&[][..], &[AppRight::ChatsReadEverywhere]] {
+        for also in [&[][..], &[AppRight::SessionsReadEverywhere]] {
             let gateway = with_an_app_given(AppRight::VoiceChangeEverywhere, also).await;
             let (state, memory, kept, _) = with_voice_and_chats(&gateway).await;
             *memory.0.lock().unwrap() = Some(b"sk-never-answered".to_vec());
@@ -4030,7 +4030,7 @@ mod admission {
     async fn spec_appright_018_a_right_to_every_chat_calls_about_the_persons() {
         let gateway = with_an_app_given(
             AppRight::VoiceChangeEverywhere,
-            &[AppRight::ChatsChangeEverywhere],
+            &[AppRight::SessionsChangeEverywhere],
         )
         .await;
         let (state, memory, _, _) = with_voice_and_chats(&gateway).await;
@@ -4051,7 +4051,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appref_001_an_app_without_the_window_has_nothing_opened() {
-        let gateway = with_an_app_that(AppRight::ChatsChange).await;
+        let gateway = with_an_app_that(AppRight::SessionsChange).await;
         let state = that_opens_references(&gateway).await;
         let (mut peer, _) = gateway.sign_in_to(state).await;
         let refused = asked_of(
@@ -4091,7 +4091,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appchats_005_a_change_refused_to_an_app_is_journaled_and_a_read_is_not() {
-        let gateway = with_an_app_that(AppRight::ChatsChangeEverywhere).await;
+        let gateway = with_an_app_that(AppRight::SessionsChangeEverywhere).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
         assert_eq!(ready["ok"], true, "{ready}");
@@ -4355,7 +4355,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appchats_004_a_permission_turned_off_ends_a_session_at_its_next_call() {
-        let gateway = with_an_app_that(AppRight::ChatsChangeEverywhere).await;
+        let gateway = with_an_app_that(AppRight::SessionsChangeEverywhere).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
         assert_eq!(ready["ok"], true, "{ready}");
@@ -4461,7 +4461,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_apptab_001_an_app_with_tabs_opens_a_page_and_its_own_projects_chat() {
-        let gateway = with_an_app_that(AppRight::WorkspaceChange).await;
+        let gateway = with_an_app_that(AppRight::WindowChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let own = placed(&board, &board.own).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
@@ -4478,7 +4478,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_apptab_001_another_projects_chat_and_a_missing_one_are_refused_alike() {
-        let gateway = with_an_app_that(AppRight::WorkspaceChange).await;
+        let gateway = with_an_app_that(AppRight::WindowChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let other = placed(&board, &board.another).await;
         let (mut peer, _) = gateway.sign_in_to(board.state.clone()).await;
@@ -4513,7 +4513,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_apptab_001_an_ask_that_names_no_tab_is_invalid() {
-        let gateway = with_an_app_that(AppRight::WorkspaceChange).await;
+        let gateway = with_an_app_that(AppRight::WindowChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let own = placed(&board, &board.own).await;
         let (mut peer, _) = gateway.sign_in_to(board.state.clone()).await;
@@ -4536,7 +4536,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_apptab_001_a_chat_that_cannot_be_looked_up_is_not_called_another_projects() {
-        let gateway = with_an_app_that(AppRight::WorkspaceChange).await;
+        let gateway = with_an_app_that(AppRight::WindowChange).await;
         let (mut peer, _) = gateway.sign_in_to(gateway.started_unchecked()).await;
         let answered = tab_asked(&mut peer, chat(&uuid::Uuid::new_v4().to_string())).await;
         assert_eq!(answered["error"]["code"], "busy", "{answered}");
@@ -4577,7 +4577,7 @@ mod admission {
     #[tokio::test]
     async fn spec_gwcall_014_an_app_comes_in_with_its_right() {
         let (gateway, board, area, mut peer) =
-            app_on_an_area(AppRight::ChatsChange, Handler::Answers).await;
+            app_on_an_area(AppRight::SessionsChange, Handler::Answers).await;
         let done = asked_of(&mut peer, "one", STOP, stop(OWN_CHAT)).await;
         assert_eq!(done["payload"]["stage"], "accepted", "{done}");
         assert_eq!(
@@ -4594,7 +4594,7 @@ mod admission {
     #[tokio::test]
     async fn spec_gwcall_014_an_app_without_the_right() {
         let (gateway, _board, area, mut peer) =
-            app_on_an_area(AppRight::ChatsRead, Handler::Answers).await;
+            app_on_an_area(AppRight::SessionsRead, Handler::Answers).await;
         let refused = asked_of(&mut peer, "one", STOP, stop(OWN_CHAT)).await;
         assert_eq!(refused["error"]["code"], "not_allowed", "{refused}");
         assert_eq!(refused["error"]["applied"], "no", "{refused}");
@@ -4609,7 +4609,7 @@ mod admission {
     #[tokio::test]
     async fn spec_gwcall_014_what_a_handler_refuses_an_app_is_journaled_once() {
         let (gateway, _board, area, mut peer) =
-            app_on_an_area(AppRight::ChatsChange, Handler::Forbids).await;
+            app_on_an_area(AppRight::SessionsChange, Handler::Forbids).await;
         let refused = asked_of(&mut peer, "one", STOP, stop(OWN_CHAT)).await;
         assert_eq!(refused["error"]["code"], "not_allowed", "{refused}");
         assert_eq!(area.reached_by().len(), 1);
@@ -4625,7 +4625,7 @@ mod admission {
     #[tokio::test]
     async fn spec_gwcall_014_a_blocked_app_ends_before_the_handler() {
         let (gateway, _board, area, mut peer) =
-            app_on_an_area(AppRight::ChatsChange, Handler::Answers).await;
+            app_on_an_area(AppRight::SessionsChange, Handler::Answers).await;
         gateway.rule("b1", true);
         peer.input
             .send(Ok(Message::Text(
@@ -4645,7 +4645,7 @@ mod admission {
     #[tokio::test]
     async fn spec_gwcall_014_a_handler_that_breaks_leaves_the_app_connected() {
         let (_gateway, _board, area, mut peer) =
-            app_on_an_area(AppRight::ChatsChange, Handler::Breaks).await;
+            app_on_an_area(AppRight::SessionsChange, Handler::Breaks).await;
         for id in ["one", "two"] {
             let broke = asked_of(&mut peer, id, STOP, stop(OWN_CHAT)).await;
             assert_eq!(broke["error"]["code"], "internal_error", "{broke}");
@@ -4657,7 +4657,7 @@ mod admission {
     #[tokio::test]
     async fn spec_gwcall_014_a_full_lane_refuses_an_app() {
         let (gateway, board, area, mut peer) =
-            app_on_an_area(AppRight::ChatsChange, Handler::Answers).await;
+            app_on_an_area(AppRight::SessionsChange, Handler::Answers).await;
         let controls = board.state.admission.controls().clone();
         let every = u32::try_from(controls.available_permits()).unwrap();
         let _taken = controls.acquire_many_owned(every).await.unwrap();
@@ -4670,7 +4670,7 @@ mod admission {
     #[tokio::test]
     async fn spec_gwcall_014_an_app_whose_access_cannot_be_read() {
         let (gateway, _board, area, mut peer) =
-            app_on_an_area(AppRight::ChatsChange, Handler::Answers).await;
+            app_on_an_area(AppRight::SessionsChange, Handler::Answers).await;
         gateway
             .unreadable
             .store(true, std::sync::atomic::Ordering::SeqCst);

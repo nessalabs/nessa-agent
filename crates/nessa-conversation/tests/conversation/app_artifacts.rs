@@ -190,7 +190,7 @@ async fn spec_appright_008_an_app_reads_artifacts_as_far_as_its_right_reaches() 
         (PluginRight::ArtifactsChange, true, false),
         (PluginRight::ArtifactsReadEverywhere, true, true),
         (PluginRight::ArtifactsChangeEverywhere, true, true),
-        (PluginRight::ChatsChangeEverywhere, false, false),
+        (PluginRight::SessionsChangeEverywhere, false, false),
         (PluginRight::RecordsChange, false, false),
     ] {
         files.holds(right);
@@ -296,7 +296,7 @@ async fn spec_appright_008_an_apps_library_holds_only_the_chats_it_reads() {
     assert_eq!(listed().await, ["Own.md"]);
     files.holds(PluginRight::ArtifactsReadEverywhere);
     assert_eq!(listed().await, ["Mine.md", "Own.md"]);
-    files.holds(PluginRight::ChatsReadEverywhere);
+    files.holds(PluginRight::SessionsReadEverywhere);
     assert!(listed().await.is_empty());
 }
 
@@ -307,7 +307,7 @@ async fn spec_appright_009_an_app_changes_artifacts_as_far_as_its_right_reaches(
     for (right, changes_own, changes_persons) in [
         (PluginRight::ArtifactsRead, false, false),
         (PluginRight::ArtifactsReadEverywhere, false, false),
-        (PluginRight::ChatsChangeEverywhere, false, false),
+        (PluginRight::SessionsChangeEverywhere, false, false),
         (PluginRight::ArtifactsChange, true, false),
         (PluginRight::ArtifactsChangeEverywhere, true, true),
     ] {

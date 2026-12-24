@@ -4,7 +4,7 @@ use nessa_contract_people::methods::{
     InvitesCreateError, InvitesListError, InvitesRevokeError, PeopleRemoveError, PeopleRenameError,
     PeopleRestoreError, PeopleSetRoleError,
 };
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{refused, Refused};
 use nessa_product_values::SharedRefusal;
 
 pub(super) fn not_renamed(error: PersonAdminError) -> Refused<PeopleRenameError> {
@@ -12,9 +12,11 @@ pub(super) fn not_renamed(error: PersonAdminError) -> Refused<PeopleRenameError>
         PersonAdminError::NotFound => Refused::Because(PeopleRenameError::PersonNotFound),
         PersonAdminError::Capacity => Refused::Because(PeopleRenameError::PersonLimitReached),
         PersonAdminError::RevisionConflict { revision } => {
-            Refused::Shared(SharedRefusal::RevisionMoved { revision })
+            Refused::Shared(SharedRefusal::RevisionMoved {
+                revision: Some(revision),
+            })
         }
-        PersonAdminError::Unavailable => Refused::Unknown(PeopleRenameError::Unavailable),
+        PersonAdminError::Unavailable => Refused::UnknownShared(SharedRefusal::Unavailable),
     }
 }
 
@@ -35,11 +37,11 @@ macro_rules! from_roster {
                         Refused::Because(Self::MANAGED_BY_PROVIDER)
                     }
                     HostedPeopleError::Invalid => Refused::Shared(SharedRefusal::InvalidRequest),
-                    HostedPeopleError::Deposed => Refused::Because(Self::PersonStoreUnavailable),
+                    HostedPeopleError::Deposed => Refused::Shared(SharedRefusal::Unavailable),
                     HostedPeopleError::Unavailable $(| HostedPeopleError::$never)* => {
-                        Refused::Unknown(Self::PersonStoreUnavailable)
+                        Refused::UnknownShared(SharedRefusal::Unavailable)
                     }
-                    $(HostedPeopleError::$refusal => Refused::Because(Self::$code),)*
+                    $(HostedPeopleError::$refusal => refused!(Because Self, $code),)*
                 }
             }
         }

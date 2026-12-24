@@ -59,7 +59,7 @@ function gatewayAt(open: AwsSetupView | undefined) {
   }
   const gateway: AwsSetupGateway = {
     pollMs: 5,
-    profiles: async () => ok({ profiles, truncated: false }),
+    profiles: async () => ok({ items: profiles, truncated: false }),
     read: async () => ok(state.open),
     begin: async (profile, region) => {
       asked.push(`begin ${profile} ${region ?? ""}`.trim())

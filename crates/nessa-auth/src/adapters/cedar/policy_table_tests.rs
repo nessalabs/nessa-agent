@@ -79,7 +79,7 @@ fn app_actor() -> Actor {
     }
 }
 
-const CREATES_CHAT: (Group, Access) = (Group::Chats, Access::Change);
+const CREATES_CHAT: (Group, Access) = (Group::Sessions, Access::Change);
 const CREATES_ISSUE: (Group, Access) = (Group::Issues, Access::Change);
 const STARTS_CALL: (Group, Access) = (Group::Voice, Access::Change);
 
@@ -678,7 +678,7 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
                 app_actor(),
                 Target {
                     call: Some(AppCall {
-                        method: "conversation.delete".to_owned(),
+                        method: "sessions.delete".to_owned(),
                         rights: vec![right],
                         need: None,
                         asks: vec![],
@@ -715,7 +715,10 @@ fn app_ask_rows(rows: &mut Vec<Row<Ask>>) {
             .collect::<Vec<_>>()
     };
     for reach in [Reach::Own, Reach::Everywhere] {
-        for right in [PluginRight::ChatsChangeEverywhere, PluginRight::Everything] {
+        for right in [
+            PluginRight::SessionsChangeEverywhere,
+            PluginRight::Everything,
+        ] {
             rows.push(allow(
                 "app-full-access",
                 call(app_call(CREATES_CHAT, reach, &[right], &["fullAccess"])),
@@ -745,7 +748,7 @@ fn app_ask_rows(rows: &mut Vec<Row<Ask>>) {
         call(app_call(
             CREATES_CHAT,
             Reach::Own,
-            &without(PluginRight::ChatsChangeEverywhere),
+            &without(PluginRight::SessionsChangeEverywhere),
             &["fullAccess"],
         )),
     ));
@@ -757,12 +760,12 @@ fn app_ask_rows(rows: &mut Vec<Row<Ask>>) {
         "app-saves-where-it-starts-chats",
         saves(&[
             PluginRight::ArtifactsChangeEverywhere,
-            PluginRight::ChatsChangeEverywhere,
+            PluginRight::SessionsChangeEverywhere,
         ]),
     ));
     for missing in [
         PluginRight::ArtifactsChangeEverywhere,
-        PluginRight::ChatsChangeEverywhere,
+        PluginRight::SessionsChangeEverywhere,
     ] {
         rows.push(deny(
             "app-saves-where-it-starts-chats",
@@ -786,7 +789,10 @@ fn app_ask_rows(rows: &mut Vec<Row<Ask>>) {
             &["startCall", "decisionsCall"],
         )),
     ));
-    for chats in [PluginRight::ChatsChange, PluginRight::ChatsChangeEverywhere] {
+    for chats in [
+        PluginRight::SessionsChange,
+        PluginRight::SessionsChangeEverywhere,
+    ] {
         rows.push(allow(
             "app-call-changes-chats",
             calls(&[PluginRight::VoiceChangeEverywhere, chats]),
@@ -796,13 +802,16 @@ fn app_ask_rows(rows: &mut Vec<Row<Ask>>) {
         &[PluginRight::VoiceChangeEverywhere][..],
         &[
             PluginRight::VoiceChangeEverywhere,
-            PluginRight::ChatsReadEverywhere,
+            PluginRight::SessionsReadEverywhere,
         ],
         &without(PluginRight::VoiceChangeEverywhere),
     ] {
         rows.push(deny("app-call-changes-chats", calls(rights)));
     }
-    for chats in [PluginRight::ChatsChange, PluginRight::ChatsChangeEverywhere] {
+    for chats in [
+        PluginRight::SessionsChange,
+        PluginRight::SessionsChangeEverywhere,
+    ] {
         rows.push(allow(
             "app-lead-in-own-project",
             call(app_call(
@@ -823,8 +832,11 @@ fn app_ask_rows(rows: &mut Vec<Row<Ask>>) {
         )),
     ));
     for rights in [
-        &[PluginRight::IssuesChange, PluginRight::ChatsReadEverywhere][..],
-        &[PluginRight::ChatsChange, PluginRight::IssuesRead][..],
+        &[
+            PluginRight::IssuesChange,
+            PluginRight::SessionsReadEverywhere,
+        ][..],
+        &[PluginRight::SessionsChange, PluginRight::IssuesRead][..],
     ] {
         rows.push(deny(
             "app-lead-in-own-project",
@@ -838,10 +850,10 @@ fn app_tab_rows(rows: &mut Vec<Row<Ask>>) {
         Ask::Actor(
             app_actor(),
             "appCredential.call",
-            app_call((Group::Workspace, Access::Change), Reach::Own, rights, asks),
+            app_call((Group::Window, Access::Change), Reach::Own, rights, asks),
         )
     };
-    let opens = |right: &PluginRight| right.includes(PluginRight::WorkspaceChange);
+    let opens = |right: &PluginRight| right.includes(PluginRight::WindowChange);
     for right in PluginRight::ALL {
         for asks in [&["webPage"][..], &[]] {
             let row = if opens(&right) { allow } else { deny };
@@ -861,7 +873,7 @@ fn app_tab_rows(rows: &mut Vec<Row<Ask>>) {
                 app_call(
                     need,
                     Reach::Own,
-                    &[PluginRight::ChatsChange, PluginRight::IssuesChange],
+                    &[PluginRight::SessionsChange, PluginRight::IssuesChange],
                     &["webPage"],
                 ),
             ),
@@ -873,27 +885,27 @@ fn app_use_rows(rows: &mut Vec<Row<Ask>>) {
     let using = |target: Target| Ask::Actor(app_actor(), "appCredential.use", target);
     rows.push(allow(
         "app-within-limits",
-        using(app_use("conversation.create", 9_999, 0, false)),
+        using(app_use(AppCall::CREATES, 9_999, 0, false)),
     ));
     rows.push(deny(
         "app-within-limits",
-        using(app_use("conversation.create", 10_000, 0, false)),
+        using(app_use(AppCall::CREATES, 10_000, 0, false)),
     ));
     rows.push(allow(
         "app-within-limits",
-        using(app_use("conversation.read", 10_000, 0, false)),
+        using(app_use("sessions.get", 10_000, 0, false)),
     ));
     rows.push(allow(
         "app-within-limits",
-        using(app_use("conversation.send", 0, 31, true)),
+        using(app_use(AppCall::SENDS, 0, 31, true)),
     ));
     rows.push(deny(
         "app-within-limits",
-        using(app_use("conversation.send", 0, 32, true)),
+        using(app_use(AppCall::SENDS, 0, 32, true)),
     ));
     rows.push(allow(
         "app-within-limits",
-        using(app_use("conversation.send", 0, 32, false)),
+        using(app_use(AppCall::SENDS, 0, 32, false)),
     ));
     rows.push(deny(
         "app-within-limits",
@@ -918,7 +930,7 @@ fn app_use_rows(rows: &mut Vec<Row<Ask>>) {
             Ask::Actor(
                 refused,
                 "appCredential.use",
-                app_use("conversation.read", 0, 0, false),
+                app_use("sessions.get", 0, 0, false),
             ),
         ));
     }

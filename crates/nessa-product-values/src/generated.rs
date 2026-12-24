@@ -80,8 +80,8 @@ pub enum SharedRefusal {
     NotSupported,
     /// The thing changed since the revision the caller named. Read it again.
     RevisionMoved {
-        /// The revision there is now.
-        revision: u64,
+        /// The revision there is now, where the refusal knows it.
+        revision: Option<u64>,
     },
     /// The request id was used before, with other params.
     RequestReused,
@@ -101,10 +101,11 @@ impl SharedRefusal {
         "request_reused",
     ];
 
-    /// The refusal a code spells, when the code alone says all of it.
+    /// The refusal a code spells, without what may come beside it.
     pub fn from_code(code: &str) -> Option<Self> {
         [
             Self::RequestReused,
+            Self::RevisionMoved { revision: None },
             Self::NotSupported,
             Self::Unavailable,
             Self::Busy,
@@ -135,7 +136,9 @@ impl ErrorCode for SharedRefusal {
 
     fn details(&self) -> Option<Value> {
         match self {
-            Self::RevisionMoved { revision } => Some(json!({ "revision": revision })),
+            Self::RevisionMoved {
+                revision: Some(revision),
+            } => Some(json!({ "revision": revision })),
             _ => None,
         }
     }

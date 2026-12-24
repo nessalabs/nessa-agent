@@ -157,14 +157,14 @@ it("reads each listed question by its own key, as reviews are read, and lets one
   const read = vi.fn(async (asked: string) => question(asked))
   const details = questionDetails({ read, changed: () => {}, timer: clock.timer })
   const listed = Array.from({ length: 8 }, (_, index) => ({
-    question: key(index),
+    questionSetId: key(index),
     message: "Which?",
   }))
   details.follow(listed)
   expect(details.details().every((detail) => detail.state === "loading")).toBe(true)
   await settled()
   expect(read.mock.calls.map((call) => call[0])).toEqual(
-    listed.map((entry) => entry.question),
+    listed.map((entry) => entry.questionSetId),
   )
   const loaded = details.get(key(3))
   expect(loaded?.state === "loaded" && loaded.shown.questionSetId).toBe(key(3))

@@ -19,7 +19,7 @@ use crate::agents::infrastructure::LaunchSourceError;
 impl From<NotListed> for Refused<AgentsListError> {
     fn from(refused: NotListed) -> Self {
         match refused {
-            NotListed::NoneConfigured => Self::Because(AgentsListError::NotSupported),
+            NotListed::NoneConfigured => Refused::Shared(SharedRefusal::NotSupported),
             NotListed::NotNow => Self::Shared(SharedRefusal::Unavailable),
         }
     }
@@ -28,7 +28,7 @@ impl From<NotListed> for Refused<AgentsListError> {
 impl From<NotListed> for Refused<AgentsApplyLaunchSourcesError> {
     fn from(refused: NotListed) -> Self {
         match refused {
-            NotListed::NoneConfigured => Self::Because(AgentsApplyLaunchSourcesError::NotSupported),
+            NotListed::NoneConfigured => Refused::Shared(SharedRefusal::NotSupported),
             NotListed::NotNow => Self::Shared(SharedRefusal::Unavailable),
         }
     }

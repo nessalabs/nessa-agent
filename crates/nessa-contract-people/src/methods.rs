@@ -672,12 +672,22 @@ impl ErrorCode for OwnersListError {
         match *self {}
     }
 }
+impl ReadBack for OwnersListError {
+    fn from_wire(_code: &str, _details: Option<Value>) -> Option<Self> {
+        None
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OwnersListPeopleError {}
 impl ErrorCode for OwnersListPeopleError {
     fn code(&self) -> &'static str {
         match *self {}
+    }
+}
+impl ReadBack for OwnersListPeopleError {
+    fn from_wire(_code: &str, _details: Option<Value>) -> Option<Self> {
+        None
     }
 }
 

@@ -29,9 +29,9 @@ interface World {
   readonly lost: boolean
 }
 
-const limits: BridgeLimits = { calls: 2, bytes: 45 }
+const limits: BridgeLimits = { calls: 2, bytes: 48 }
 const shown: BridgeShown = { view: "main", place: "pane" }
-const large = { note: "0123456" }
+const large = { note: "01234567" }
 
 type Step = typeof bridgeStep
 

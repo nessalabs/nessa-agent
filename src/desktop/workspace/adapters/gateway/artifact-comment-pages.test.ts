@@ -46,13 +46,13 @@ describe("reading every comment page", () => {
   it("follows next pages and earlier replies at one change number", async () => {
     const { read, calls } = scripted(
       [
-        { comments: [{ commentId: "t1", replies: [] }], next: "c1", change: 5 },
+        { items: [{ commentId: "t1", replies: [] }], next: "c1", revision: 5 },
         {
-          comments: [{ commentId: "t2", replies: [{ replyId: "r3" }], earlier: "e1" }],
-          change: 5,
+          items: [{ commentId: "t2", replies: [{ replyId: "r3" }], earlier: "e1" }],
+          revision: 5,
         },
       ],
-      [{ replies: [{ replyId: "r1" }, { replyId: "r2" }], change: 5 }],
+      [{ items: [{ replyId: "r1" }, { replyId: "r2" }], revision: 5 }],
     )
     const listed = await readAllComments(read)
     expect(listed.change).toBe(5)
@@ -67,14 +67,14 @@ describe("reading every comment page", () => {
 
   it("starts again from the first page when a later page carries another change", async () => {
     const { read, calls } = scripted([
-      { comments: [{ commentId: "t1", replies: [] }], next: "c1", change: 5 },
-      { comments: [{ commentId: "t2", replies: [] }], change: 6 },
+      { items: [{ commentId: "t1", replies: [] }], next: "c1", revision: 5 },
+      { items: [{ commentId: "t2", replies: [] }], revision: 6 },
       {
-        comments: [
+        items: [
           { commentId: "t1", replies: [] },
           { commentId: "t2", replies: [] },
         ],
-        change: 6,
+        revision: 6,
       },
     ])
     const listed = await readAllComments(read)
@@ -86,10 +86,10 @@ describe("reading every comment page", () => {
   it("starts again when a replies page carries another change", async () => {
     const { read } = scripted(
       [
-        { comments: [{ commentId: "t1", replies: [], earlier: "e" }], change: 2 },
-        { comments: [{ commentId: "t1", replies: [{ replyId: "r9" }] }], change: 3 },
+        { items: [{ commentId: "t1", replies: [], earlier: "e" }], revision: 2 },
+        { items: [{ commentId: "t1", replies: [{ replyId: "r9" }] }], revision: 3 },
       ],
-      [{ replies: [{ replyId: "r1" }], change: 3 }],
+      [{ items: [{ replyId: "r1" }], revision: 3 }],
     )
     const listed = await readAllComments(read)
     expect(listed.change).toBe(3)
@@ -100,8 +100,8 @@ describe("reading every comment page", () => {
     const moving: ThreadsPage<Thread>[] = []
     for (let attempt = 0; attempt < commentListingAttempts; attempt += 1)
       moving.push(
-        { comments: [], next: "c", change: attempt * 2 },
-        { comments: [], change: attempt * 2 + 1 },
+        { items: [], next: "c", revision: attempt * 2 },
+        { items: [], revision: attempt * 2 + 1 },
       )
     const { read } = scripted(moving)
     await expect(readAllComments(read)).rejects.toBeInstanceOf(ArtifactRefused)

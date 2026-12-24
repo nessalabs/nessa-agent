@@ -435,12 +435,12 @@ describe("MountedAppPage (MNTAPP-003)", () => {
       await say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
       if (answers.length === 0) throw new Error("the page is not listening yet")
     })
-    const ask = async (id: number, asked: { conversationId: string; opens?: string }) => {
+    const ask = async (id: number, asked: { sessionId: string; opens?: string }) => {
       await say({
         jsonrpc: "2.0",
         id,
         method: pageOpen,
-        params: { kind: "chat", ...asked },
+        params: { kind: "session", ...asked },
       })
       return vi.waitFor(() => {
         const answer = answers.find((each) => (each as { id?: unknown }).id === id)
@@ -477,22 +477,22 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     await mountPage("open-notes", gateway, listing(projectId))
     admitted.mockRejectedValueOnce(new NessaRpcError("not_found", "", undefined))
     const page = await openedFrame()
-    expect(await page.ask(1, { conversationId: "b" })).toMatchObject({
+    expect(await page.ask(1, { sessionId: "b" })).toMatchObject({
       id: 1,
       error: { message: "not_focused" },
     })
     page.frame.focus()
-    expect(await page.ask(2, { conversationId: "b" })).toMatchObject({
+    expect(await page.ask(2, { sessionId: "b" })).toMatchObject({
       id: 2,
       error: { message: "not_found" },
     })
     expect(admitted).toHaveBeenCalledWith("open-notes", "window.show", {
-      kind: "chat",
-      conversationId: "b",
+      kind: "session",
+      sessionId: "b",
     })
     expect(shown()).toBe(before)
     expect(left).not.toHaveBeenCalled()
-    expect(await page.ask(3, { conversationId: "b" })).toEqual({
+    expect(await page.ask(3, { sessionId: "b" })).toEqual({
       jsonrpc: "2.0",
       id: 3,
       result: {},
@@ -508,7 +508,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     await renderPage("open-notes", gateway, listing(projectId), { place: "pane" })
     const pane = await openedFrame()
     pane.frame.focus()
-    expect(await pane.ask(4, { conversationId: other })).toEqual({
+    expect(await pane.ask(4, { sessionId: other })).toEqual({
       jsonrpc: "2.0",
       id: 4,
       result: {},
@@ -551,11 +551,11 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     const pick = () => {
       commands.pick(page, {
         id: "start",
-        reference: { kind: "chat", conversationId: first },
+        reference: { kind: "session", sessionId: first },
       })
       commands.take(page)
     }
-    const here = { conversationId: second, opens: "here" }
+    const here = { sessionId: second, opens: "here" }
     const notFocused = { error: { message: "not_focused" } }
     expect(await ask(1, here)).toMatchObject(notFocused)
     pick()
@@ -572,8 +572,8 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     })
     expect(await ask(4, here)).toEqual({ jsonrpc: "2.0", id: 4, result: {} })
     expect(admitted).toHaveBeenLastCalledWith("aside-notes", "window.show", {
-      kind: "chat",
-      conversationId: second,
+      kind: "session",
+      sessionId: second,
     })
     expect(items()).toEqual([`s:${first}`, `s:${second}`])
     expect(store.getState().workspace.panes?.focused).toBe(pagePane.key)
@@ -685,11 +685,11 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     )
     const dynamicPkg: CheckedAppPackage = {
       ...basePkg,
-      review: { ...basePkg.review, requestedCapabilities: ["chats.read"] },
+      review: { ...basePkg.review, requestedCapabilities: ["sessions.read"] },
     }
     const issueCredential = vi.fn().mockResolvedValue({
       credential: "cred-secret",
-      expiresAt: "2027-01-01T00:00:00Z",
+      expiresAtSeconds: 1_798_761_600,
     })
     const container = await mountPage(
       "dynamic-app",
@@ -734,7 +734,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     expect(hostMocks.handInstalledAppCredential).toHaveBeenCalledWith(
       "dynamic-app",
       "cred-secret",
-      "2027-01-01T00:00:00Z",
+      1_798_761_600,
     )
     expect(hostMocks.openInstalledApp).toHaveBeenCalledWith(
       "dynamic-app",

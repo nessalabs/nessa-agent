@@ -112,7 +112,7 @@ const SERVER_STARTER_ENTRY: &str = "server/main.mjs";
 const SERVER_STARTER_MAIN: &[u8] = include_bytes!("server-starter/main.mjs");
 /// What a dynamic starter asks for: to list, read, start and write in its
 /// own chats, which is what its server does.
-const SERVER_STARTER_CAPABILITIES: [&str; 1] = [PluginRight::ChatsChange.as_str()];
+const SERVER_STARTER_CAPABILITIES: [&str; 1] = [PluginRight::SessionsChange.as_str()];
 
 /// Build one deterministic starter. The app ID and version are written only
 /// to the manifest; they are not inserted into any file.

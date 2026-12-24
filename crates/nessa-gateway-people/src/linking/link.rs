@@ -19,6 +19,7 @@ use nessa_contract_people::shapes::{
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::NoParams;
+use nessa_product_values::SharedRefusal;
 
 use super::refusals::{may_not_hold, not_linked, statement};
 use super::{well_formed, LinkingArea, NotLinked};
@@ -38,7 +39,7 @@ impl Handle<OrganizationLink> for LinkingArea {
         caller: &Caller,
         params: OrganizationLinkParams,
     ) -> Result<OrganizationLinkStatusResult, Refused<OrganizationLinkError>> {
-        let unavailable = || Refused::Because(OrganizationLinkError::Unavailable);
+        let unavailable = || Refused::Shared(SharedRefusal::Unavailable);
         let here = self.this_gateway.as_ref().ok_or_else(unavailable)?;
         let links = self.links.as_ref().ok_or_else(unavailable)?;
         let organization = well_formed(OrganizationId::new(params.organization_id).ok())?;
@@ -84,7 +85,7 @@ impl Handle<OrganizationUnlink> for LinkingArea {
         _: NoParams,
     ) -> Result<OrganizationUnlinkResult, Refused<OrganizationUnlinkError>> {
         let links = self.links.clone();
-        let links = links.ok_or(Refused::Because(OrganizationUnlinkError::Unavailable))?;
+        let links = links.ok_or(Refused::Shared(SharedRefusal::Unavailable))?;
         let by = caller.principal().clone();
         let at_ms = self.clock.unix_milliseconds();
         let removed = match &self.this_gateway {
@@ -100,8 +101,7 @@ impl Handle<OrganizationUnlink> for LinkingArea {
             None => links.unlink(&by, at_ms).await,
         };
         self.link_may_have_changed().await;
-        let removed =
-            removed.map_err(|_| Refused::Unknown(OrganizationUnlinkError::Unavailable))?;
+        let removed = removed.map_err(|_| Refused::UnknownShared(SharedRefusal::Unavailable))?;
         Ok(OrganizationUnlinkResult {
             removed_shares: u64::try_from(removed).unwrap_or(u64::MAX),
         })
@@ -115,7 +115,7 @@ impl Handle<OrganizationGetLink> for LinkingArea {
         _: &Caller,
         _: NoParams,
     ) -> Result<OrganizationLinkStatusResult, Refused<OrganizationGetLinkError>> {
-        let unavailable = || Refused::Because(OrganizationGetLinkError::Unavailable);
+        let unavailable = || Refused::Shared(SharedRefusal::Unavailable);
         let links = self.links.as_ref().ok_or_else(unavailable)?;
         let held = links
             .with_shares(self.clock.unix_milliseconds(), MAX_OFFERS_PER_SENDER)
@@ -143,7 +143,7 @@ impl Handle<OrganizationProveGateway> for LinkingArea {
         _: &Caller,
         params: OrganizationProveGatewayParams,
     ) -> Result<OrganizationProveGatewayResult, Refused<OrganizationProveGatewayError>> {
-        let unavailable = || Refused::Because(OrganizationProveGatewayError::Unavailable);
+        let unavailable = || Refused::Shared(SharedRefusal::Unavailable);
         let organization = well_formed(OrganizationId::new(params.organization_id).ok())?;
         let person = well_formed(PrincipalId::new(params.person).ok())?;
         let here = self.this_gateway.as_ref().ok_or_else(unavailable)?;

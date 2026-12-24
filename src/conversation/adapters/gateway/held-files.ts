@@ -44,7 +44,7 @@ export function heldFileReader(
   file: HeldFile,
   signal: AbortSignal,
 ) => Promise<Blob> {
-  return async (holder, { digest, mimeType, size }, signal) => {
+  return async (holder, { digest, mediaType: mimeType, size }, signal) => {
     try {
       const client = await unlessAborted(Promise.resolve().then(files), signal)
       const held =

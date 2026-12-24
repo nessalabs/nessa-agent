@@ -7,31 +7,27 @@ use nessa_contract_work::methods::{
     PluginsSetVersionApprovedError, PluginsStopSessionsError, PluginsUninstallError,
     PluginsUpdateError, PluginsWriteTransferError,
 };
-use nessa_gateway_frame::Refused;
-use nessa_installed_apps::application::{reason, AppsError};
+use nessa_gateway_frame::{reason, Reason, Refused};
+use nessa_installed_apps::application::{reason as why, AppsError};
 use nessa_installed_apps::transfer::TransferError;
 use nessa_product_values::ErrorCode;
 
 use super::malformed;
 
-pub(super) trait Told: ErrorCode + Sized {
-    const NOT_CONFIGURED: Self;
+pub(super) trait FromApps: ErrorCode + Sized {
+    const UNAVAILABLE: Reason<Self>;
+
+    fn told(error: AppsError) -> Option<Reason<Self>>;
 }
 
-pub(super) trait FromApps: Told {
-    const UNAVAILABLE: Self;
-
-    fn told(error: AppsError) -> Option<Self>;
+pub(super) trait FromTransfer: ErrorCode + Sized {
+    fn told(error: TransferError) -> Option<Reason<Self>>;
 }
 
-pub(super) trait FromTransfer: Told {
-    fn told(error: TransferError) -> Option<Self>;
-}
-
-fn said<E: FromApps>(error: AppsError) -> E {
+fn said<E: FromApps>(error: AppsError) -> Reason<E> {
     E::told(error).unwrap_or_else(|| {
         tracing::warn!(
-            reason = reason(error),
+            reason = why(error),
             "an apps method was refused for a reason it does not list"
         );
         E::UNAVAILABLE
@@ -39,11 +35,11 @@ fn said<E: FromApps>(error: AppsError) -> E {
 }
 
 pub(super) fn unread<E: FromApps>(error: AppsError) -> Refused<E> {
-    Refused::Because(said(error))
+    Refused::nothing_done(said(error))
 }
 
 pub(super) fn half_done<E: FromApps>(error: AppsError) -> Refused<E> {
-    Refused::Unknown(said(error))
+    Refused::maybe_done(said(error))
 }
 
 pub(super) fn unchanged<E: FromApps>(error: AppsError) -> Refused<E> {
@@ -69,21 +65,17 @@ pub(super) fn unchanged<E: FromApps>(error: AppsError) -> Refused<E> {
 }
 
 pub(super) fn not_held<E: FromTransfer>(error: TransferError) -> Refused<E> {
-    E::told(error).map_or_else(malformed, Refused::Because)
+    E::told(error).map_or_else(malformed, Refused::nothing_done)
 }
 
 macro_rules! told {
     ($($error:ident or $unavailable:ident { $($why:ident => $code:ident)* })*) => {$(
-        impl Told for $error {
-            const NOT_CONFIGURED: Self = Self::AppsNotConfigured;
-        }
-
         impl FromApps for $error {
-            const UNAVAILABLE: Self = Self::$unavailable;
+            const UNAVAILABLE: Reason<Self> = reason!(Self, $unavailable);
 
-            fn told(error: AppsError) -> Option<Self> {
+            fn told(error: AppsError) -> Option<Reason<Self>> {
                 match error {
-                    $(AppsError::$why => Some(Self::$code),)*
+                    $(AppsError::$why => Some(reason!(Self, $code)),)*
                     _ => None,
                 }
             }
@@ -219,9 +211,9 @@ told! {
 macro_rules! held {
     ($($error:ident { $($why:ident => $code:ident)* })*) => {$(
         impl FromTransfer for $error {
-            fn told(error: TransferError) -> Option<Self> {
+            fn told(error: TransferError) -> Option<Reason<Self>> {
                 match error {
-                    $(TransferError::$why => Some(Self::$code),)*
+                    $(TransferError::$why => Some(reason!(Self, $code)),)*
                     _ => None,
                 }
             }
@@ -259,18 +251,4 @@ held! {
         Mismatch => PluginTransferMismatch
     }
     PluginsReadTransferError { NotFound => PluginTransferNotFound }
-}
-
-macro_rules! only_transfers {
-    ($($error:ident)*) => {$(
-        impl Told for $error {
-            const NOT_CONFIGURED: Self = Self::AppsNotConfigured;
-        }
-    )*};
-}
-
-only_transfers! {
-    PluginsBeginTransferError
-    PluginsWriteTransferError
-    PluginsReadTransferError
 }

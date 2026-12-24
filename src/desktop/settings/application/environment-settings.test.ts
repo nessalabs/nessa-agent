@@ -118,11 +118,11 @@ it("the reply style adapter reads an unset role as plain and saves each role giv
   }))
   expect(await settings.read("local")).toEqual({
     coordinator: { mode: "plain" },
-    thread: { mode: "plain" },
+    session: { mode: "plain" },
   })
-  expect(await settings.change("local", { thread: { mode: "off" } })).toEqual({
+  expect(await settings.change("local", { session: { mode: "off" } })).toEqual({
     coordinator: { mode: "plain" },
-    thread: { mode: "off" },
+    session: { mode: "off" },
   })
 })
 

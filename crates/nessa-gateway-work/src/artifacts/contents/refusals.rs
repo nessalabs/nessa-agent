@@ -3,14 +3,14 @@ use nessa_contract_work::methods::{
     ArtifactsListCommentsError, ArtifactsListRepliesError, ArtifactsListVersionsError,
     ArtifactsResolveCommentError,
 };
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{reason, Reason, Refused};
 use nessa_product_values::SharedRefusal;
 
 use super::super::malformed;
 use super::{Closed, ContentRule, Failed};
 
 pub(super) trait Told: Sized {
-    fn rule(rule: ContentRule) -> Option<Self>;
+    fn rule(rule: ContentRule) -> Option<Reason<Self>>;
 
     fn closed(closed: Closed) -> Refused<Self> {
         match closed {
@@ -42,7 +42,7 @@ fn refused<E: Told>(rule: ContentRule) -> Refused<E> {
         ContentRule::NoneKept => Refused::Shared(SharedRefusal::NotSupported),
         rule => E::rule(rule).map_or(
             Refused::Shared(SharedRefusal::Unavailable),
-            Refused::Because,
+            Refused::nothing_done,
         ),
     }
 }
@@ -50,11 +50,11 @@ fn refused<E: Told>(rule: ContentRule) -> Refused<E> {
 macro_rules! told {
     ($($error:ident { $($rule:ident => $code:ident,)* } never { $($never:ident)* })*) => {$(
         impl Told for $error {
-            fn rule(rule: ContentRule) -> Option<Self> {
+            fn rule(rule: ContentRule) -> Option<Reason<Self>> {
                 match rule {
-                    ContentRule::ArtifactNotFound => Some(Self::ArtifactNotFound),
-                    ContentRule::ChatNotFound => Some(Self::ConversationNotFound),
-                    $(ContentRule::$rule => Some(Self::$code),)*
+                    ContentRule::ArtifactNotFound => Some(reason!(Self, ArtifactNotFound)),
+                    ContentRule::ChatNotFound => Some(reason!(Self, SessionNotFound)),
+                    $(ContentRule::$rule => Some(reason!(Self, $code)),)*
                     $(ContentRule::$never |)* ContentRule::Malformed | ContentRule::NoneKept => None,
                 }
             }

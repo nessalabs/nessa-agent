@@ -23,7 +23,7 @@ const row = {
   recordedAtMs: 1,
   publisher: "agent",
   reach: "own",
-  change: 1,
+  revision: 1,
 } as const
 
 type ArtifactCommentResult = Awaited<ReturnType<ClientGroups["artifacts"]["addComment"]>>
@@ -60,7 +60,7 @@ describe("library through the gateway adapter", () => {
       whole: true,
     }))
     const page = await source.library("local", { ...first, channelId: gatewayChannel.id })
-    expect(asked()[0]).toMatchObject({ channelId: "default" })
+    expect(asked()[0]).toMatchObject({ projectId: "default" })
     expect(page.rows.map((each) => each.channelId)).toEqual([
       gatewayChannel.id,
       "ch_abcdefghij",
@@ -71,19 +71,19 @@ describe("library through the gateway adapter", () => {
     const { source, asked } = library(() => ({ items: [], whole: true }))
     await source.library("local", { ...first, channelId: "ch_abcdefghij" })
     await source.library("local", first)
-    expect(asked()).toEqual([{ ...first, channelId: "ch_abcdefghij" }, first])
+    expect(asked()).toEqual([{ ...first, projectId: "ch_abcdefghij" }, first])
   })
 
   it("[PLUGIN-010|unit|library-filters-by-app] asks for an app's artifacts and keeps each row's app and the apps that exist", async () => {
     const { source, asked } = library(() =>
       Promise.resolve({
-        rows: [{ ...row, publisher: "person", app: "student-workspace" }, row],
+        items: [{ ...row, publisher: "person", plugin: "student-workspace" }, row],
         whole: true,
-        apps: ["notes", "student-workspace"],
+        plugins: ["notes", "student-workspace"],
       }),
     )
     const page = await source.library("local", { ...first, app: "student-workspace" })
-    expect(asked()[0]).toMatchObject({ app: "student-workspace" })
+    expect(asked()[0]).toMatchObject({ plugin: "student-workspace" })
     expect(page.rows.map((each) => each.app)).toEqual(["student-workspace", undefined])
     expect(page.apps).toEqual(["notes", "student-workspace"])
   })
@@ -122,7 +122,7 @@ describe("library through the gateway adapter", () => {
   it("[LIBRARY-025|unit|the-focus-view-marks-each-artifact-it-shows] tells the artifact's gateway and swallows a refusal", async () => {
     const { source, asked } = over({ "artifacts.markOpened": refuses("not_allowed") })
     await expect(source.opened(artifactIn(chatId, reportId))).resolves.toBeUndefined()
-    expect(asked()).toEqual([{ conversationId: chatId, artifactId: reportId }])
+    expect(asked()).toEqual([{ sessionId: chatId, artifactId: reportId }])
   })
 
   it("[ARTSTORE-011|unit|the-window-reads-without-a-chat-that-is-gone] asks again without the chat only when the chat is what is missing", async () => {
@@ -232,7 +232,7 @@ describe("an artifact's newest version through the gateway adapter", () => {
     const answer = await reading([
       {
         ...record(1),
-        source: { kind: "app", plugin: "student-workspace" },
+        source: { kind: "plugin", plugin: "student-workspace" },
         actor: { kind: "person", person: "p", surface: "s" },
       },
     ]).newest(key)
@@ -260,7 +260,7 @@ describe("an artifact's newest version through the gateway adapter", () => {
       surface: "app:notes",
       app: "notes",
     } as const
-    const written = { author, text: "Say more.", createdAt: 1 }
+    const written = { author, text: "Say more.", createdAtMs: 1 }
     const { source } = over({
       "artifacts.listComments": () => ({
         artifactId: reportId,

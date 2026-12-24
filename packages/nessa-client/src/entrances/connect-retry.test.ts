@@ -69,7 +69,7 @@ class FakeSocket extends EventTarget {
                 minVersion: this.scenario === "incompatible" ? 2 : 1,
                 maxVersion: this.scenario === "incompatible" ? 3 : 1,
                 nonce: this.nonce,
-                expiresAt: 2_000_000_000,
+                expiresAtSeconds: 2_000_000_000,
               },
       })
     }, 0)
@@ -119,7 +119,7 @@ class FakeSocket extends EventTarget {
         organizationId: "org",
         membershipId: "membership",
         credentialId: "credential",
-        expiresAt: 2_000_000_000,
+        expiresAtSeconds: 2_000_000_000,
         grants: [],
         complete: true,
         methods: ["connection.get"],
@@ -187,7 +187,7 @@ describe("product connection recovery", () => {
     await vi.runAllTimersAsync()
     const client = await result
     expect(order).toEqual(["endpoint", "credential:ws://127.0.0.1:9137"])
-    expect(sockets[0].url).toBe("ws://127.0.0.1:9137/session")
+    expect(sockets[0].url).toBe("ws://127.0.0.1:9137/connection")
     client.close()
   })
 
@@ -261,8 +261,8 @@ describe("product connection recovery", () => {
     sockets[0].close(1012)
     await vi.runAllTimersAsync()
     expect(sockets.map((socket) => socket.url)).toEqual([
-      "ws://127.0.0.1:9137/session",
-      "ws://127.0.0.1:9138/session",
+      "ws://127.0.0.1:9137/connection",
+      "ws://127.0.0.1:9138/connection",
     ])
     expect(endpointSource.load).toHaveBeenCalledTimes(2)
     expect(credentialSource.load).toHaveBeenCalledTimes(2)
@@ -279,7 +279,7 @@ describe("product connection recovery", () => {
     vi.stubGlobal("fetch", uploadRequest)
     const ticket = "a".repeat(64)
     await expect(
-      client.files.upload({ ticket, mimeType: "image/png", bytes: new Blob(["again"]) }),
+      client.files.upload({ ticket, mediaType: "image/png", bytes: new Blob(["again"]) }),
     ).resolves.toEqual(stored)
     expect(uploadRequest.mock.calls.map(([target]) => target)).toEqual([
       "http://127.0.0.1:9138/attachments",
@@ -370,7 +370,7 @@ describe("product connection recovery", () => {
     await expect(
       client.files.upload({
         ticket: "a".repeat(64),
-        mimeType: "image/png",
+        mediaType: "image/png",
         bytes: new Blob(["payload"]),
       }),
     ).rejects.toMatchObject(away)
@@ -409,7 +409,7 @@ describe("product connection recovery", () => {
     })
     await vi.runAllTimersAsync()
     const client = await connecting
-    expect(sockets[0]?.url).toBe("wss://gateway.example.test/session")
+    expect(sockets[0]?.url).toBe("wss://gateway.example.test/connection")
     client.close()
   })
 

@@ -168,7 +168,7 @@ export function AwsSetup({
         setProfiles({ state: "failed", refusal: answer.refusal })
         return
       }
-      const list = answer.value.profiles
+      const list = answer.value.items
       setProfiles({
         state: "known",
         value: { profiles: list, whole: !answer.value.truncated },

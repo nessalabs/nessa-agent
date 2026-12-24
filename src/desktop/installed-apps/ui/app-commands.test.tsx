@@ -15,9 +15,9 @@ import { unownedAppChanges } from "./use-app-changes-owner"
 const appId = "lab-notes"
 const ids = ["one", "two", "three", "four"]
 const app = {
-  appId,
+  pluginId: appId,
   views: [{ id: "main", places: ["pane"], opens: "here" }],
-  commands: ids.map((id) => ({ id, title: `Do ${id}`, on: ["chat"], view: "main" })),
+  commands: ids.map((id) => ({ id, title: `Do ${id}`, on: ["session"], view: "main" })),
 } as unknown as InstalledPlugin
 
 const y: Chord = { code: "KeyY", command: true, shift: true }

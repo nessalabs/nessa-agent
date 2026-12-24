@@ -74,7 +74,7 @@ impl Handle<McpServersList> for McpServersArea {
         _: &Caller,
         _: NoParams,
     ) -> Result<McpServersListResult, Refused<McpServersListError>> {
-        let servers = self.servers(McpServersListError::NotSupported)?;
+        let servers = self.servers()?;
         let mut list = listed(servers.list().await.map_err(refused)?);
         if let Some(sign_ins) = &self.sign_ins {
             for entry in &mut list.items {
@@ -104,7 +104,7 @@ impl Handle<McpServersSave> for McpServersArea {
         caller: &Caller,
         params: McpServersSaveParams,
     ) -> Result<McpServersWriteResult, Refused<McpServersSaveError>> {
-        let servers = self.servers(McpServersSaveError::NotSupported)?;
+        let servers = self.servers()?;
         let edit = save(params.previous_name, params.server)
             .ok_or(Refused::Shared(SharedRefusal::InvalidRequest))?;
         servers
@@ -122,7 +122,7 @@ impl Handle<McpServersDelete> for McpServersArea {
         caller: &Caller,
         params: McpServersDeleteParams,
     ) -> Result<McpServersWriteResult, Refused<McpServersDeleteError>> {
-        let servers = self.servers(McpServersDeleteError::NotSupported)?;
+        let servers = self.servers()?;
         let edit = ServerEdit::Remove { name: params.name };
         servers
             .edit(initiator(caller), params.if_revision, edit)
@@ -139,7 +139,7 @@ impl Handle<McpServersCheck> for McpServersArea {
         caller: &Caller,
         params: McpServersCheckParams,
     ) -> Result<McpServersCheckResult, Refused<McpServersCheckError>> {
-        let servers = self.servers(McpServersCheckError::NotSupported)?;
+        let servers = self.servers()?;
         servers
             .inspect(initiator(caller), &params.name)
             .await

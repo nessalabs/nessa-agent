@@ -270,7 +270,7 @@ export const Transcript = React.memo(function Transcript({
                   ) : null}
                   {provider &&
                   offersAuthenticationRecovery(
-                    recovery?.executionId,
+                    recovery?.turnId,
                     conversation.remote?.latestInputId,
                     localInputs,
                   ) ? (
@@ -307,10 +307,10 @@ export const Transcript = React.memo(function Transcript({
                   onOpenPaste={onOpenPaste}
                 />
                 <UnreadableParts
-                  parts={unreadable.byWaiting.get(turn.executionId ?? "") ?? []}
+                  parts={unreadable.byWaiting.get(turn.turnId ?? "") ?? []}
                 />
                 <TranscriptNotes
-                  notes={notes.byWaiting.get(turn.executionId ?? "") ?? []}
+                  notes={notes.byWaiting.get(turn.turnId ?? "") ?? []}
                 />
               </React.Fragment>
             ))}
@@ -394,10 +394,10 @@ const TurnRow = React.memo(function TurnRow({
         {turn.from === "user" ? (
           <>
             {turn.agent ? (
-              <p data-message-agent={turn.agent.conversationId}>
+              <p data-message-agent={turn.agent.sessionId}>
                 Sent by an agent in chat{" "}
-                <bdi title={turn.agent.conversationId}>
-                  {turn.agent.conversationId.slice(0, 8)}
+                <bdi title={turn.agent.sessionId}>
+                  {turn.agent.sessionId.slice(0, 8)}
                 </bdi>
               </p>
             ) : null}
@@ -504,7 +504,7 @@ function notesByRow(
   const rowOf = rowsByExecution(conversation, rows, "last")
   // Only the inputs this panel draws waiting, so no note waits on one it does not.
   const waiting = waitingUsers.flatMap((turn) =>
-    turn.executionId ? [turn.executionId] : [],
+    turn.turnId ? [turn.turnId] : [],
   )
   const placed = placeNotes(notes, rowOf.keys(), waiting)
   for (const [execution, left] of placed.byExecution) {
@@ -523,16 +523,16 @@ function unreadableByRow(
   rows: readonly { key: string; promptId?: string; sourceTurnId?: string }[],
   waitingUsers: readonly Turn[],
 ): {
-  byRow: Map<string, { id: string; afterExecutionId?: string }[]>
-  before: { id: string; afterExecutionId?: string }[]
-  byWaiting: Map<string, { id: string; afterExecutionId?: string }[]>
+  byRow: Map<string, { id: string; afterTurnId?: string }[]>
+  before: { id: string; afterTurnId?: string }[]
+  byWaiting: Map<string, { id: string; afterTurnId?: string }[]>
 } {
   const parts = conversation.remote?.unreadable ?? []
-  const byRow = new Map<string, { id: string; afterExecutionId?: string }[]>()
+  const byRow = new Map<string, { id: string; afterTurnId?: string }[]>()
   if (parts.length === 0) return { byRow, before: [], byWaiting: new Map() }
   const rowOf = rowsByExecution(conversation, rows, "last")
   const waiting = waitingUsers.flatMap((turn) =>
-    turn.executionId ? [turn.executionId] : [],
+    turn.turnId ? [turn.turnId] : [],
   )
   const placed = placeNotes(parts, rowOf.keys(), waiting)
   for (const [execution, left] of placed.byExecution) {
@@ -553,7 +553,7 @@ function rowsByExecution(
 ): Map<string, string> {
   const executionOf = new Map(
     conversation.turns.flatMap((turn) =>
-      turn.executionId ? [[turn.id, turn.executionId] as const] : [],
+      turn.turnId ? [[turn.id, turn.turnId] as const] : [],
     ),
   )
   const rowOf = new Map<string, string>()

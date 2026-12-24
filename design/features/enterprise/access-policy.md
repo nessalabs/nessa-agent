@@ -53,7 +53,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: member-issued, admin-issued-on-its-paths, webhook-integration-only
 - **AUTHZ-005**: A product session enters only for an active membership issued by a product path, and only in its own organization. An app session enters only as an active member issued by the app with its app identity.
   Required scenarios: product-session-enters, session-stays-in-organization, app-session-enters
-- **AUTHZ-006**: An app calls only the methods its rights name. It never calls with an environment or linked-files ask, and with a full-access or channel ask only while it holds `chats.change.everywhere`. It stays within 10,000 conversations created and 32 running.
+- **AUTHZ-006**: An app calls only the methods its rights name. It never calls with an environment or linked-files ask, and with a full-access or channel ask only while it holds `sessions.change.everywhere`. It stays within 10,000 conversations created and 32 running.
   Required scenarios: app-calls-its-right, app-method-without-a-right, app-asks-refused, app-within-limits
 
 - **AUTHZ-007**: Everything a person reads, works with or administers has its own permission. Those of administration count only for an active admin. A method asks for one of them, and a credential that holds one can do that and nothing else.

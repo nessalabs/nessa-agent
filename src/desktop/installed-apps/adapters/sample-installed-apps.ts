@@ -43,8 +43,8 @@ const labViews: readonly DeclaredView[] = [
 ]
 
 const labCommands: InstalledPlugin["commands"] = [
-  { id: "note", title: "Add to lab notes", on: ["chat"], view: "main" },
-  { id: "compare", title: "Compare with results", on: ["chat"], view: "results" },
+  { id: "note", title: "Add to lab notes", on: ["session"], view: "main" },
+  { id: "compare", title: "Compare with results", on: ["session"], view: "results" },
 ]
 
 async function pageManifest(
@@ -53,7 +53,7 @@ async function pageManifest(
   views?: readonly DeclaredView[],
   requestedCapabilities: readonly PluginRight[] = [
     "artifacts.change",
-    "workspace.change",
+    "window.change",
   ],
 ): Promise<string> {
   return JSON.stringify({
@@ -137,7 +137,7 @@ export function sampleInstalledApps({
   const installed = new Set(before)
   const mounted = new Set(pinned)
   const turnedOff = new Map<string, readonly PluginRight[]>([
-    [LAB, ["chats.change.everywhere"]],
+    [LAB, ["sessions.change.everywhere"]],
   ])
   const old = new Set(outdated)
   let cached: Promise<ReadonlyMap<string, CheckedAppPackage>> | undefined
@@ -146,8 +146,8 @@ export function sampleInstalledApps({
       buildPackage(studentManifest, studentHtml),
       pageManifest(LAB, labHtml, labViews, [
         "artifacts.change",
-        "workspace.change",
-        "chats.change.everywhere",
+        "window.change",
+        "sessions.change.everywhere",
       ]).then((manifest) => buildPackage(manifest, labHtml)),
       ...(before.includes(SIDE_CHAT)
         ? [buildPackage(sideChatManifest, sideChatHtml)]
@@ -185,7 +185,7 @@ export function sampleInstalledApps({
     [...(await packages()).values()]
       .filter(({ review }) => !installed.has(review.pluginId) || old.has(review.pluginId))
       .map(({ review }) => ({
-        appId: review.pluginId,
+        pluginId: review.pluginId,
         name: review.pluginId === STUDENT ? "Student workspace" : review.pluginId,
         packageVersion: review.packageVersion,
         digest: review.digest,

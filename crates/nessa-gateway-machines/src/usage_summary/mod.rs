@@ -48,7 +48,7 @@ impl UsageSummaryArea {
     }
 }
 
-const UNREAD: Refused<UsageGetSummaryError> = Refused::Because(UsageGetSummaryError::Unavailable);
+const UNREAD: Refused<UsageGetSummaryError> = Refused::Shared(SharedRefusal::Unavailable);
 const INVALID: Refused<UsageGetSummaryError> = Refused::Shared(SharedRefusal::InvalidRequest);
 
 fn unread(what: &str, error: &dyn std::fmt::Debug) -> Refused<UsageGetSummaryError> {

@@ -60,10 +60,10 @@ export function agentsList(value: unknown): AgentsListResult {
   const result = object(value)
   const hooks = object(result.nativeHooks)
   for (const agent of Object.values(NativeHooksAgent)) hooksChoice(hooks[agent])
-  if (!Array.isArray(result.agents) || result.agents.length > bounds.maxConfiguredAgents)
+  if (!Array.isArray(result.items) || result.items.length > bounds.maxConfiguredAgents)
     throw new Error("Invalid configured agents")
   const agents = new Set<string>()
-  for (const entry of result.agents) {
+  for (const entry of result.items) {
     const agent = object(entry)
     const name = text(agent, "agent", 32)
     if (agents.has(name)) throw new Error("Repeated configured agent")
@@ -123,10 +123,10 @@ const accountKinds = new Set<string>(Object.values(AgentAccountKind))
  * their facts. */
 export function agentsDescribe(value: unknown): AgentsListDetailsResult {
   const result = object(value)
-  if (!Array.isArray(result.agents) || !result.agents.length)
+  if (!Array.isArray(result.items) || !result.items.length)
     throw new Error("Invalid agent descriptions")
   const names = new Set<string>()
-  for (const entry of result.agents) {
+  for (const entry of result.items) {
     const agent = object(entry)
     const name = text(agent, "name", 32)
     if (names.has(name)) throw new Error("Repeated agent description")
@@ -235,7 +235,7 @@ function runtimeStatuses(value: unknown): void {
 
 export function agentsRuntimeStatus(value: unknown): AgentsListRuntimesResult {
   const result = object(value)
-  runtimeStatuses(result.agents)
+  runtimeStatuses(result.items)
   return result as unknown as AgentsListRuntimesResult
 }
 

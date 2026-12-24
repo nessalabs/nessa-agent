@@ -31,15 +31,15 @@ function fakeTerminalSource(): {
     open: vi.fn(async (req, requestId) => {
       opened.push(
         req.kind === "shell"
-          ? { kind: "shell", channelId: req.projectId }
-          : { kind: "run", conversationId: req.sessionId },
+          ? { kind: "shell", channelId: req.channelId }
+          : { kind: "run", conversationId: req.conversationId },
       )
       return {
         id: RAW_TERM_ID,
         title: "bash",
         kind: req.kind,
-        channelId: req.kind === "shell" ? (req.projectId ?? "default") : "default",
-        conversationId: req.kind === "run" ? req.sessionId : undefined,
+        channelId: req.kind === "shell" ? (req.channelId ?? "default") : "default",
+        conversationId: req.kind === "run" ? req.conversationId : undefined,
         requestId,
         folder: "/workspace",
         shell: "/bin/bash",

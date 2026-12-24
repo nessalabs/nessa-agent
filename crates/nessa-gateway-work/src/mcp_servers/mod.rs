@@ -4,6 +4,7 @@ mod service;
 mod stored;
 mod wire;
 
+use nessa_product_values::SharedRefusal;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -65,8 +66,10 @@ impl McpServersArea {
             .on::<McpServersRevoke, _>(&area)
     }
 
-    fn servers<E>(&self, none: E) -> Result<&dyn StoredServers, Refused<E>> {
-        self.servers.as_deref().ok_or(Refused::Because(none))
+    fn servers<E>(&self) -> Result<&dyn StoredServers, Refused<E>> {
+        self.servers
+            .as_deref()
+            .ok_or(Refused::Shared(SharedRefusal::NotSupported))
     }
 }
 

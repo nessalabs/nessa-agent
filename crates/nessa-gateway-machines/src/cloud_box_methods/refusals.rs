@@ -3,7 +3,7 @@ use nessa_contract_machines::methods::{
     BoxesRenameError, BoxesSleepError, BoxesWakeError,
 };
 use nessa_contract_machines::shapes::CloudBoxErrorCode;
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{refused, Refused};
 use nessa_product_values::SharedRefusal;
 use workspace_sdk::domain::machines::{MachineError, RefusalCause};
 
@@ -15,7 +15,7 @@ macro_rules! from_box_error {
         impl From<CloudBoxError> for Refused<$error> {
             fn from(error: CloudBoxError) -> Self {
                 let refused = match code(&error) {
-                    $(CloudBoxErrorCode::$code => Self::Because($error::$code),)*
+                    $(CloudBoxErrorCode::$code => refused!(Because $error, $code),)*
                     $(CloudBoxErrorCode::$never => {
                         return Self::UnknownShared(SharedRefusal::Unavailable)
                     })*

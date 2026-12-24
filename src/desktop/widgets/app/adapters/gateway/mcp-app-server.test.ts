@@ -135,8 +135,8 @@ describe("tools/call", () => {
       result: { content: [{ type: "text", text: "72" }] },
     })
     expect(apps.callMcpAppTool).toHaveBeenCalledWith({
-      conversationId,
-      app,
+      sessionId: conversationId,
+      mountId: app,
       server: "weather",
       tool: "get_weather",
       argumentsJson: '{"city":"Oslo"}',
@@ -208,8 +208,8 @@ describe("tools/call", () => {
       reason: "The gateway refused the request as invalid",
     })
     expect(apps.callMcpAppTool).toHaveBeenCalledWith({
-      conversationId,
-      app,
+      sessionId: conversationId,
+      mountId: app,
       server: "weather",
       tool: "get",
       argumentsJson: JSON.stringify({ a: "\udc00" }),
@@ -405,8 +405,8 @@ describe("resources/read and the ticket", () => {
     const apps = fakeApps()
     const answer = await gatewayAppServer(apps).readResource(address, uri, live())
     expect(apps.getMcpAppResource).toHaveBeenCalledWith({
-      conversationId,
-      app,
+      sessionId: conversationId,
+      mountId: app,
       server: "weather",
       uri,
     })
@@ -676,7 +676,7 @@ describe("the release", () => {
     const apps = fakeApps()
     await gatewayAppServer(apps).release(address)
     expect(apps.releaseMcpApp).toHaveBeenCalledWith(
-      { conversationId, app: app },
+      { sessionId: conversationId, mountId: app },
       { requestId: "release-1" },
     )
   })
@@ -963,8 +963,8 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
     const view = bridged(apps)
     await live(view)
     expect(apps.getMcpAppResource).toHaveBeenCalledWith({
-      conversationId,
-      app: ownApp,
+      sessionId: conversationId,
+      mountId: ownApp,
       server: "weather",
       uri,
     })
@@ -998,7 +998,7 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
         ["secret", "{}"],
         ["delete_all", "{}"],
       ].map(([tool, argumentsJson]) => [
-        { conversationId, app: ownApp, server: "weather", tool, argumentsJson },
+        { sessionId: conversationId, mountId: ownApp, server: "weather", tool, argumentsJson },
       ]),
     )
     expect(view.posted).toEqual([
@@ -1035,7 +1035,7 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
     await flush()
     expect(apps.releaseMcpApp).toHaveBeenCalledTimes(1)
     expect(apps.releaseMcpApp).toHaveBeenCalledWith(
-      { conversationId, app: ownApp },
+      { sessionId: conversationId, mountId: ownApp },
       { requestId: "release-1" },
     )
     expect(view.views.at(-1)?.lifecycle).toEqual({ kind: "gone" })
@@ -1064,7 +1064,7 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
     answer(described)
     await flush()
     expect(apps.releaseMcpApp).toHaveBeenCalledWith(
-      { conversationId, app: ownApp },
+      { sessionId: conversationId, mountId: ownApp },
       { requestId: "release-1" },
     )
     expect(apps.readAppResource).not.toHaveBeenCalled()
@@ -1086,7 +1086,7 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
     expect(view.bridge.view().lifecycle).toEqual({ kind: "failed", reason: "load" })
     expect(apps.releaseMcpApp).toHaveBeenCalledTimes(1)
     expect(apps.releaseMcpApp).toHaveBeenCalledWith(
-      { conversationId, app: ownApp },
+      { sessionId: conversationId, mountId: ownApp },
       { requestId: "release-1" },
     )
     view.bridge.remove()
@@ -1193,7 +1193,7 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
     // The first read (the mount's) and the app's own five, all as its own mount.
     expect(apps.getMcpAppResource.mock.calls).toEqual(
       Array.from({ length: 6 }, () => [
-        { conversationId, app: ownApp, server: "weather", uri },
+        { sessionId: conversationId, mountId: ownApp, server: "weather", uri },
       ]),
     )
     expect(apps.readAppResource).toHaveBeenCalledTimes(2)

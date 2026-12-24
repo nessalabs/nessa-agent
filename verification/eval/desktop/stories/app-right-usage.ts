@@ -34,7 +34,7 @@ export default story(
         },
         { requestId: randomUUID() },
       )
-    const { app: none } = await installedApp(world, owner, "none", ["chats.read"])
+    const { app: none } = await installedApp(world, owner, "none", ["sessions.read"])
     const { app: reader } = await installedApp(world, owner, "reader", [
       "usage.read.everywhere",
     ])

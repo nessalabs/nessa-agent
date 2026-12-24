@@ -65,7 +65,7 @@ export function teamsGateway({
       return {
         revision,
         teams: listed.map(({ groupId: id, parentId, name, memberCount }) => ({
-          id,
+          groupId: id,
           parentId,
           name,
           memberCount,
@@ -213,7 +213,7 @@ export function teamsGateway({
       const { account } = await connected()
       const provider = wireProvider(change.provider)
       const once = { requestId: newId() }
-      const asked = { revision, groupId: teamId, provider }
+      const asked = { ifRevision: revision, groupId: teamId, provider }
       const saved =
         change.kind === "set"
           ? await account.setModelKey({ ...asked, apiKey: change.key }, once)

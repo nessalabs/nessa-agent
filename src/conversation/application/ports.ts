@@ -76,7 +76,7 @@ export interface ConversationEffects {
   create(
     conversationId: string,
     selection?: ConversationSelection,
-  ): Promise<{ conversationId: string }>
+  ): Promise<{ sessionId: string }>
   /**
    * Follow a conversation: `follower.view` is told the gateway's bounded view
    * now and again whenever it changes, until the returned function stops it;
@@ -253,7 +253,7 @@ export class ControlFailedError extends Error {
 }
 
 /** The bytes being uploaded: their SHA-256, declared media type, and length. */
-export type UploadedFile = { digest: string; mimeType: string; size: number }
+export type UploadedFile = { digest: string; mediaType: string; size: number }
 
 /**
  * The gateway did not take an image's bytes, and why, as something to branch on

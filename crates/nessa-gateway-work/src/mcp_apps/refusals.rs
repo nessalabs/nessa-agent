@@ -20,7 +20,7 @@ told_of_an_opened_chat! {
     McpAppsSendMessageError {
         McpAppUnknown McpServerMismatch McpCancelled
         McpRequestTooLarge McpApprovalDenied McpApprovalExpired TurnRunning
-        RequestReused SubmissionUnresolved ApprovalModeNotApplied ModelChangeUncertain
+        SubmissionUnresolved ApprovalModeNotApplied ModelChangeUncertain
         ContextNotRestored
         ProfileRequired ProfileNotUsable ModelAccountMissing PluginLimitReached Revoked
     } => [exit: AgentExited]
@@ -32,7 +32,6 @@ told_of_an_opened_chat! {
 
 told! {
     McpAppsReleaseError {
-        SessionNotFound SessionDeleted Unavailable
-        SessionSetupChanged
+        SessionNotFound SessionDeleted SessionSetupChanged
     }
 }

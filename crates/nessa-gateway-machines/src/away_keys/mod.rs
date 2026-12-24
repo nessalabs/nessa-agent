@@ -12,7 +12,7 @@ use nessa_contract_machines::shapes::{
     AwayKey, AwayKeyDeleteParams, AwayKeyErrorCode, AwayKeyLendParams, AwayKeySetParams,
     AwayKeys as Listed,
 };
-use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
+use nessa_gateway_frame::{reason, Caller, Handle, Refused, Routes};
 use nessa_product_values::{shapes::EmptyResult, NoParams, SharedRefusal};
 use zeroize::Zeroizing;
 
@@ -82,16 +82,16 @@ macro_rules! from_keys {
         impl From<KeyError> for Refused<$error> {
             fn from(error: KeyError) -> Self {
                 let because = match code(&error) {
-                    $(AwayKeyErrorCode::$code => $error::$code,)*
+                    $(AwayKeyErrorCode::$code => reason!($error, $code),)*
                     $(AwayKeyErrorCode::$never => {
                         return Self::UnknownShared(SharedRefusal::Unavailable)
                     })*
                 };
                 match error {
                     KeyError::Unrecorded { done: true } | KeyError::StorageUnavailable => {
-                        Self::Unknown(because)
+                        Self::maybe_done(because)
                     }
-                    _ => Self::Because(because),
+                    _ => Self::nothing_done(because),
                 }
             }
         }

@@ -30,7 +30,7 @@ const noOtherBoxes = {
   tryAgain: async (): Promise<never> => {
     throw new Error("nobody asked for a box again")
   },
-  list: async () => ({ boxes: [], otherMachines: [], unread: [] }),
+  list: async () => ({ items: [], otherMachines: [], unread: [] }),
   takeOffTheList: async () => {},
 }
 
@@ -81,8 +81,8 @@ function fakeRemoteClient(gatewayId: string): {
     close: closed,
 
     window: {
-      openPreview: async (target: { conversationId: string; port: number }) => ({
-        ticket: `preview:${target.conversationId}:${target.port}`,
+      openPreview: async (target: { sessionId: string; port: number }) => ({
+        ticket: `preview:${target.sessionId}:${target.port}`,
       }),
     },
   } as unknown as RemoteClient

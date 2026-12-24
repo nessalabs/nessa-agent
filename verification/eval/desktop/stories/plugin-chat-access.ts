@@ -74,7 +74,7 @@ export default story(
     )
 
     await owner.plugins.setPermission(
-      { pluginId: WEEK_HELPER, permission: "chats.change.everywhere", on: false },
+      { pluginId: WEEK_HELPER, permission: "sessions.change.everywhere", on: false },
       { requestId: randomUUID() },
     )
     await inside.locator("#send").click()

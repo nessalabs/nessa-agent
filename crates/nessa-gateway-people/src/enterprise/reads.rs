@@ -36,7 +36,7 @@ impl Handle<EnterpriseGet> for EnterpriseArea {
         let linked = self.linked()?;
         let admin = self.is_admin_here(caller).await?;
         let status = status_of(&linked.link, admin, self.clock.unix_milliseconds());
-        let status = status.ok_or(Refused::Because(EnterpriseGetError::Unavailable))?;
+        let status = status.ok_or(Refused::Shared(SharedRefusal::Unavailable))?;
         Ok(told(status, LISTED_ROOM_BYTES))
     }
 }
@@ -102,9 +102,9 @@ impl Handle<EnterpriseListInvites> for EnterpriseArea {
         }
         let open = linked
             .invites()
-            .ok_or(Refused::Because(EnterpriseListInvitesError::Unavailable))?;
+            .ok_or(Refused::Shared(SharedRefusal::Unavailable))?;
         let open = open.into_iter().map(open_invite).collect();
-        let (invites, complete) = fit(open, MAX_OPEN_INVITES, LISTED_ROOM_BYTES);
+        let (items, complete) = fit(open, MAX_OPEN_INVITES, LISTED_ROOM_BYTES);
         Ok(EnterpriseListInvitesResult { items, complete })
     }
 }
@@ -152,19 +152,19 @@ impl Handle<EnterpriseListPeople> for EnterpriseArea {
                 )))
             }
             AdminPeopleAnswer::Unavailable => {
-                return Err(Refused::Because(EnterpriseListPeopleError::Unavailable))
+                return Err(Refused::Shared(SharedRefusal::Unavailable))
             }
         };
         let rows = page.people.into_iter().map(person).collect();
         let room = LISTED_ROOM_BYTES - CURSOR_ROOM;
-        let (people, whole) = fit(rows, MAX_ADMIN_PEOPLE_PAGE, room);
-        if !whole && people.is_empty() {
+        let (items, whole) = fit(rows, MAX_ADMIN_PEOPLE_PAGE, room);
+        if !whole && items.is_empty() {
             return Err(Refused::Shared(SharedRefusal::TooLarge));
         }
-        let after = if whole {
+        let next = if whole {
             page.after.map(|id| id.as_str().to_owned())
         } else {
-            people.last().map(|last| last.person.clone())
+            items.last().map(|last| last.person.clone())
         };
         Ok(EnterpriseListPeopleResult { items, next })
     }

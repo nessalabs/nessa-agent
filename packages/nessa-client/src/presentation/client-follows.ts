@@ -22,7 +22,7 @@ import { issueFollowed } from "../protocol/issue-validate.js"
 import { checkedChange } from "../protocol/product-shape.js"
 import { neverBack } from "./never-back.js"
 
-export type IssuesFollowed = Omit<IssuesFollowParams, "followId" | "after">
+export type IssuesToFollow = Omit<IssuesFollowParams, "followId" | "after">
 
 export type SessionEventsOptions = Omit<FollowOptions, "shown"> & {
   readonly from?: "first"
@@ -40,11 +40,11 @@ export type ClientFollows = {
   readonly artifacts: {
     follow(
       artifactId: string,
-      options?: Omit<FollowOptions, "after"> & { readonly conversationId?: string },
+      options?: Omit<FollowOptions, "after"> & { readonly sessionId?: string },
     ): Following<ArtifactsFollowed>
   }
   readonly issues: {
-    follow(what?: IssuesFollowed, options?: FollowOptions): Following<IssuesFollowed>
+    follow(what?: IssuesToFollow, options?: FollowOptions): Following<IssuesFollowed>
   }
   readonly sessions: {
     follow(
@@ -75,11 +75,11 @@ export const clientFollows = (follower: Follower): ClientFollows => ({
       ),
   },
   artifacts: {
-    follow: (artifactId, { conversationId, ...options } = {}) =>
+    follow: (artifactId, { sessionId, ...options } = {}) =>
       follower.follow(
         {
           method: ProductMethod.ArtifactsFollow,
-          params: { artifactId, ...(conversationId !== undefined && { sessionId }) },
+          params: { artifactId, ...(sessionId !== undefined && { sessionId }) },
           read: (change) =>
             checkedChange("artifacts.follow", change) as ArtifactsFollowed,
         },
@@ -103,7 +103,7 @@ export const clientFollows = (follower: Follower): ClientFollows => ({
         {
           method: ProductMethod.SessionsFollow,
           params: {
-            sessionId,
+            sessionId: conversationId,
             ...(from === undefined ? {} : { from }),
             ...(kinds === undefined ? {} : { kinds: [...kinds] }),
           },
@@ -116,7 +116,7 @@ export const clientFollows = (follower: Follower): ClientFollows => ({
         follower.follow(
           {
             method: ProductMethod.SessionsFollowView,
-            params: { sessionId },
+            params: { sessionId: conversationId },
             read: (change) => conversationViewFollowed(change, conversationId),
           },
           { ...options, shown: shown !== undefined },

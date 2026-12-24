@@ -137,7 +137,7 @@ impl Handle<VoiceCallTool> for VoiceArea {
         caller: &Caller,
         params: VoiceCallToolParams,
     ) -> Result<VoiceCallToolResult, Unread> {
-        let calls = self.calls(VoiceCallToolError::NotSupported)?;
+        let calls = self.calls()?;
         if uuid::Uuid::parse_str(&params.grant_id).is_err() || !is_interaction_key(&params.ask_id) {
             return Err(INVALID);
         }

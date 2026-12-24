@@ -20,7 +20,7 @@ const file = {
   version: 1,
   name: "report.html",
   digest: "sha256:" + "a".repeat(64),
-  mimeType: "text/html",
+  mediaType: "text/html",
   size: 12,
 }
 
@@ -139,7 +139,7 @@ it("reads pins kept from the last launch into the first state", async () => {
     sessionId: "a",
     artifactId: file.artifactId,
     name: file.name,
-    mimeType: file.mimeType,
+    mimeType: file.mediaType,
     size: file.size,
   }
   const { store } = await shown({ outputPins: keptPins([pin]) })

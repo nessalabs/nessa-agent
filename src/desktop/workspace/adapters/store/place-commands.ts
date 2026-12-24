@@ -129,7 +129,7 @@ function runStep(
       try {
         const root = channelOf(getState().workspace, channelId)
         if (!root || !channels?.setHome) throw new ChannelCreationError("unavailable")
-        const version = root.place?.version ?? 0
+        const version = root.place?.revision ?? 0
         let home: { box: string; channel: string } | null = null
         if (target === "cloud") {
           if (!cloudPlaces) throw new ChannelCreationError("unavailable")

@@ -647,15 +647,15 @@ macro_rules! each_on_a_terminal {
         let scrolled = json!({ "terminalId": id, "viewId": "pane", "start": 0, "count": 1 });
         let named = json!({ "terminalId": id, "title": "logs" });
         for (method, got) in [
-            ("attach", refused::<TerminalAttach>($setup, $window, size.clone()).await),
-            ("focus", refused::<TerminalFocus>($setup, $window, size.clone()).await),
-            ("fit", refused::<TerminalFit>($setup, $window, size).await),
-            ("detach", refused::<TerminalDetach>($setup, $window, pane).await),
-            ("input", refused::<TerminalInput>($setup, $window, typed).await),
-            ("history", refused::<TerminalHistory>($setup, $window, scrolled).await),
-            ("close", refused::<TerminalClose>($setup, $window, only.clone()).await),
-            ("rename", refused::<TerminalRename>($setup, $window, named).await),
-            ("forgetSaved", refused::<TerminalForgetSaved>($setup, $window, only).await),
+            ("attach", refused::<TerminalsAttach>($setup, $window, size.clone()).await),
+            ("focus", refused::<TerminalsFocus>($setup, $window, size.clone()).await),
+            ("fit", refused::<TerminalsFit>($setup, $window, size).await),
+            ("detach", refused::<TerminalsDetach>($setup, $window, pane).await),
+            ("input", refused::<TerminalsWrite>($setup, $window, typed).await),
+            ("history", refused::<TerminalsGetHistory>($setup, $window, scrolled).await),
+            ("close", refused::<TerminalsClose>($setup, $window, only.clone()).await),
+            ("rename", refused::<TerminalsRename>($setup, $window, named).await),
+            ("forgetSaved", refused::<TerminalsDeleteSaved>($setup, $window, only).await),
         ] {
             assert_eq!(got, $expected, "{method}");
         }

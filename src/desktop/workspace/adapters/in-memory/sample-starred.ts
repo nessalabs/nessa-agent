@@ -36,7 +36,7 @@ export const starredSamples: readonly SampleSession[] = [
         version: 1,
         name: "pane-layout-plan.md",
         digest: "sha256:pane-layout-plan",
-        mimeType: "text/markdown",
+        mediaType: "text/markdown",
         size: 4_210,
       },
       {
@@ -45,7 +45,7 @@ export const starredSamples: readonly SampleSession[] = [
         version: 1,
         name: "drop-target.png",
         digest: "sha256:drop-target",
-        mimeType: "image/png",
+        mediaType: "image/png",
         size: 182_400,
       },
     ],

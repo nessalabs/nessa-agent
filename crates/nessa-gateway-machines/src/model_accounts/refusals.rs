@@ -31,26 +31,26 @@ pub(super) fn unread(error: TeamStoreError) -> NotRead {
 
 impl From<NotRead> for Refused<ModelKeysListError> {
     fn from(why: NotRead) -> Self {
-        Self::Because(match why {
-            NotRead::NoSuchGroup => ModelKeysListError::GroupNotFound,
-            NotRead::Unavailable => ModelKeysListError::Unavailable,
-        })
+        match why {
+            NotRead::NoSuchGroup => Self::Because(ModelKeysListError::GroupNotFound),
+            NotRead::Unavailable => Self::Shared(SharedRefusal::Unavailable),
+        }
     }
 }
 
 impl From<NotRead> for Refused<ModelKeysSetError> {
     fn from(why: NotRead) -> Self {
-        Self::Because(match why {
-            NotRead::NoSuchGroup => ModelKeysSetError::GroupNotFound,
-            NotRead::Unavailable => ModelKeysSetError::Unavailable,
-        })
+        match why {
+            NotRead::NoSuchGroup => Self::Because(ModelKeysSetError::GroupNotFound),
+            NotRead::Unavailable => Self::Shared(SharedRefusal::Unavailable),
+        }
     }
 }
 
 impl From<NotRead> for Refused<ModelKeysDeleteError> {
     fn from(why: NotRead) -> Self {
         match why {
-            NotRead::Unavailable => Self::Because(ModelKeysDeleteError::Unavailable),
+            NotRead::Unavailable => Refused::Shared(SharedRefusal::Unavailable),
             NotRead::NoSuchGroup => Self::UnknownShared(SharedRefusal::Unavailable),
         }
     }
@@ -63,10 +63,10 @@ macro_rules! from_not_changed {
                 match why {
                     NotChanged::Unread(why) => why.into(),
                     NotChanged::Stale(revision) => Self::Shared(SharedRefusal::RevisionMoved {
-                        revision: revision.get(),
+                        revision: Some(revision.get()),
                     }),
                     NotChanged::Reused => Self::Shared(SharedRefusal::RequestReused),
-                    NotChanged::Unsaved => Self::Unknown($error::ModelAccountStoreUnavailable),
+                    NotChanged::Unsaved => Refused::UnknownShared(SharedRefusal::Unavailable),
                 }
             }
         }

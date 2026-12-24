@@ -313,23 +313,23 @@ unless {
     !resource.appAsks.containsAny(["environment", "linkedFiles", "otherChat", "decisionsCall"]) &&
     (!resource.appAsks.contains("webPage") ||
         resource.appRights.containsAny([
-            { group: "workspace", access: "change", reach: "own" },
-            { group: "workspace", access: "change", reach: "everywhere" }
+            { group: "window", access: "change", reach: "own" },
+            { group: "window", access: "change", reach: "everywhere" }
         ])) &&
     (!resource.appAsks.contains("fullAccess") ||
-        resource.appRights.contains({ group: "chats", access: "change", reach: "everywhere" })) &&
+        resource.appRights.contains({ group: "sessions", access: "change", reach: "everywhere" })) &&
     (!resource.appAsks.contains("startChat") ||
-        resource.appRights.contains({ group: "chats", access: "change", reach: "everywhere" })) &&
+        resource.appRights.contains({ group: "sessions", access: "change", reach: "everywhere" })) &&
     (!resource.appAsks.contains("startCall") ||
         resource.appRights.containsAny([
-            { group: "chats", access: "change", reach: "own" },
-            { group: "chats", access: "change", reach: "everywhere" }
+            { group: "sessions", access: "change", reach: "own" },
+            { group: "sessions", access: "change", reach: "everywhere" }
         ])) &&
     (!resource.appAsks.contains("startLead") ||
         (resource has appReach && resource.appReach == "own" &&
             resource.appRights.containsAny([
-                { group: "chats", access: "change", reach: "own" },
-                { group: "chats", access: "change", reach: "everywhere" }
+                { group: "sessions", access: "change", reach: "own" },
+                { group: "sessions", access: "change", reach: "everywhere" }
             ])))
 };
 
@@ -370,7 +370,7 @@ when {
     principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
     resource has appMethod && resource has appConversations &&
     resource has appRunning && resource has appStartsRun &&
-    (resource.appMethod != "conversation.create" || resource.appConversations < 10000) &&
+    (resource.appMethod != "sessions.create" || resource.appConversations < 10000) &&
     (!resource.appStartsRun || resource.appRunning < 32)
 };
 

@@ -72,7 +72,7 @@ impl Handle<SharesListSessions> for SharingArea {
         params: SharesListSessionsParams,
     ) -> Result<SharesListSessionsResult, Refused<SharesListSessionsError>> {
         let chats = self.chats.as_deref();
-        let chats = chats.ok_or(Refused::Because(SharesListSessionsError::UNAVAILABLE))?;
+        let chats = chats.ok_or(Refused::nothing_done(SharesListSessionsError::UNAVAILABLE))?;
         let chats = chats.in_project(caller, &params.project_id).await;
         chats.map_err(SharesListSessionsError::asked)
     }

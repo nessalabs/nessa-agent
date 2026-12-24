@@ -15,7 +15,7 @@ export default story(
     const owner = await people.owner.app()
     const { app } = await installedApp(world, owner, "student-workspace", [
       "issues.change",
-      "chats.change",
+      "sessions.change",
     ])
     const { app: narrow } = await installedApp(world, owner, "flashcards", [
       "issues.change",

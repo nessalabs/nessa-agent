@@ -23,7 +23,7 @@ interface Card {
   issueId: string
   number: number
   changeSeq: number
-  version: number
+  revision: number
   status: string
   parentId?: string
   childCount: number
@@ -88,7 +88,7 @@ class World {
       issueId: id,
       number: id === parent ? 0 : kids.indexOf(id) + 1,
       changeSeq: this.seq,
-      version: (old?.version ?? 0) + 1,
+      revision: (old?.revision ?? 0) + 1,
       status: change.status ?? old?.status ?? "todo",
       childCount: 0,
       ...(parentId ? { parentId } : {}),

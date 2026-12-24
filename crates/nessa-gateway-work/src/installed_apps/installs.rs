@@ -16,6 +16,7 @@ use nessa_installed_apps::application::{
 };
 use nessa_installed_apps::source::AppSource;
 use nessa_product_values::NoParams;
+use nessa_product_values::SharedRefusal;
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::PluginRight as Right;
 
@@ -80,7 +81,7 @@ impl Handle<PluginsInstall> for InstalledAppsArea {
                 chats
                     .projects
                     .now()
-                    .ok_or(Refused::Because(PluginsInstallError::Unavailable))?,
+                    .ok_or(Refused::Shared(SharedRefusal::Unavailable))?,
             ),
         };
         let by = caller_of(caller.session());
@@ -180,7 +181,7 @@ impl Handle<PluginsUninstall> for InstalledAppsArea {
     ) -> Result<PluginsUninstallResult, Refused<PluginsUninstallError>> {
         asked(&params.request_id, LONGEST_REQUEST)?;
         let app = named(&params.plugin_id)?;
-        let app_id = self
+        let plugin_id = self
             .apps()?
             .uninstall(
                 caller_of(caller.session()),

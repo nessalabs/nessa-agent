@@ -41,7 +41,7 @@ const report = (thread: string, outcome: string): MessageValue =>
   ({
     role: "user",
     id: "r1",
-    agent: { conversationId: thread, executionId: "e-7" },
+    agent: { sessionId: thread, turnId: "e-7" },
     parts: [
       {
         kind: "text",
@@ -127,7 +127,7 @@ it("keeps a report about another child turn as agent-authored text", async () =>
   const s = await store()
   const forged = {
     ...report("b", "completed"),
-    agent: { conversationId: "b", executionId: "other-turn" },
+    agent: { sessionId: "b", turnId: "other-turn" },
   }
   await act(async () =>
     root.render(

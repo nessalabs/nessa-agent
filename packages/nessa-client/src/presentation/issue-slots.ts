@@ -10,8 +10,8 @@ import { checkedShape } from "../protocol/product-shape.js"
 import { readTransfer } from "./transfers.js"
 
 export interface IssueSlotRead {
-  readonly issueVersion: number
-  readonly sourceVersion: number
+  readonly issueRevision: number
+  readonly sourceRevision: number
   readonly opened?: IssueSlotOpened
 }
 
@@ -38,16 +38,16 @@ export async function openIssueSlot(
     transfer,
   } = await calls.openSlot(params)
   if (pageId !== undefined && page)
-    return { issueVersion, sourceVersion, opened: { pageId, page } }
-  if (pageId === undefined || !transfer) return { issueVersion, sourceVersion }
+    return { issueRevision: issueVersion, sourceRevision: sourceVersion, opened: { pageId, page } }
+  if (pageId === undefined || !transfer) return { issueRevision: issueVersion, sourceRevision: sourceVersion }
   try {
     const bytes = await readTransfer(calls, transfer)
     const parsed: unknown = JSON.parse(
       new TextDecoder("utf-8", { fatal: true }).decode(bytes),
     )
     return {
-      issueVersion,
-      sourceVersion,
+      issueRevision: issueVersion,
+      sourceRevision: sourceVersion,
       opened: {
         pageId,
         page: checkedShape("issues.openSlot", parsed, "IssueSlotPage") as IssueSlotPage,

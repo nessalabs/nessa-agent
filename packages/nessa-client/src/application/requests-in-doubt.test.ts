@@ -10,8 +10,8 @@ const chat = "00000000-0000-4000-8000-000000000001"
 const other = "00000000-0000-4000-8000-000000000002"
 const message = (over: Partial<SubmissionInput> = {}) =>
   prepareSubmission({
-    conversationId: chat,
-    executionId: "turn",
+    sessionId: chat,
+    turnId: "turn",
     requestId: "one",
     mode: "steering",
     text: "Hello",
@@ -61,8 +61,8 @@ describe("whether a failed chat command may have happened", () => {
   it("[CALL-011|test|another-request] says nothing of another request or another chat", async () => {
     const send = sending(lost(), refused(), refused())
     expect(await send()).toBe("unknown")
-    expect(await send({ requestId: "two", executionId: "another" })).toBe("no")
-    expect(await send({ conversationId: other })).toBe("no")
+    expect(await send({ requestId: "two", turnId: "another" })).toBe("no")
+    expect(await send({ sessionId: other })).toBe("no")
   })
 
   it("[CALL-011|test|leaves-nothing-behind] remembers a thousand IDs, the oldest going first", async () => {

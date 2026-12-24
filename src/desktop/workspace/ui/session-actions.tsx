@@ -105,7 +105,7 @@ export function SessionMenuItems({
   const sharePeople =
     here === undefined || sharing === null
       ? null
-      : () => sharing({ kind: "conversation", id: here, name: title })
+      : () => sharing({ kind: "session", id: here, name: title })
   const shown = pane !== undefined
   return (
     <>

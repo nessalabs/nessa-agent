@@ -83,7 +83,7 @@ export function ThreadPicker({
                 <button
                   type="button"
                   className="issue-thread"
-                  onClick={() => onPick({ threadId: parseQualifiedId(session.id).rawId })}
+                  onClick={() => onPick({ sessionId: parseQualifiedId(session.id).rawId })}
                 >
                   <ThreadAvatar sessionId={session.id} name={session.title} />
                   <span className="issue-who-name">{session.title || "Untitled"}</span>

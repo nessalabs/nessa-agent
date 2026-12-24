@@ -266,12 +266,12 @@ PRAGMA user_version = 8;",
 
 CREATE TEMP TABLE right_names (old TEXT NOT NULL, name TEXT);
 INSERT INTO right_names VALUES
-    ('list', 'chats.read'), ('read', 'chats.read'), ('subscribe', 'chats.read'),
-    ('create', 'chats.change'), ('send', 'chats.change'), ('stop', 'chats.change'),
-    ('readOthers', 'chats.read.everywhere'), ('allChats', 'chats.change.everywhere'),
+    ('list', 'sessions.read'), ('read', 'sessions.read'), ('subscribe', 'sessions.read'),
+    ('create', 'sessions.change'), ('send', 'sessions.change'), ('stop', 'sessions.change'),
+    ('readOthers', 'sessions.read.everywhere'), ('allChats', 'sessions.change.everywhere'),
     ('issues', 'issues.change'), ('allIssues', 'issues.change.everywhere'),
     ('artifacts', 'artifacts.change'), ('records', 'records.change'),
-    ('tabs', 'workspace.change'), ('github', NULL);
+    ('tabs', 'window.change'), ('github', NULL);
 
 INSERT INTO team_approvals_dropped (app_id, digest, store_version)
     SELECT app_id, digest, 9 FROM team_approved_packages
@@ -325,7 +325,7 @@ CREATE TEMP TABLE held AS
     SELECT app_id, name, max(EXISTS (SELECT 1 FROM off
                WHERE off.app_id = asked.app_id
                  AND (off.old = asked.old
-                     OR (off.old = 'tabs' AND name = 'chats.change'
+                     OR (off.old = 'tabs' AND name = 'sessions.change'
                          AND NOT EXISTS (SELECT 1 FROM asked a
                              WHERE a.app_id = off.app_id AND a.old = 'allChats'
                                AND NOT EXISTS (SELECT 1 FROM off o

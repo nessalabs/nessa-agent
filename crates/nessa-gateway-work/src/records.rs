@@ -9,9 +9,8 @@ use nessa_contract_work::methods::{
     RecordsDeleteError, RecordsGetError, RecordsListError, RecordsSetError,
 };
 use nessa_contract_work::shapes::{
-    PluginRecord, PluginRecordConflict, PluginRecordCursor, RecordsDeleteParams,
-    RecordsDeleteResult, RecordsGetParams, RecordsGetResult, RecordsListParams, RecordsListResult,
-    RecordsSetParams, RecordsSetResult,
+    PluginRecord, PluginRecordCursor, RecordsDeleteParams, RecordsDeleteResult, RecordsGetParams,
+    RecordsGetResult, RecordsListParams, RecordsListResult, RecordsSetParams, RecordsSetResult,
 };
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
 use nessa_installed_apps::application::{caller_of, AppsError, InstalledApps};
@@ -58,7 +57,7 @@ fn key<E>(key: String) -> Result<RecordKey, Refused<E>> {
 enum Why {
     TooLarge,
     Full,
-    Conflict(PluginRecordConflict),
+    Conflict(Option<u64>),
     NotInstalled,
     Unrecorded,
     Unavailable,
@@ -68,9 +67,7 @@ fn why(error: RecordsError) -> Why {
     match error {
         RecordsError::TooLarge => Why::TooLarge,
         RecordsError::Full => Why::Full,
-        RecordsError::Conflict { held } => Why::Conflict(PluginRecordConflict {
-            revision: held.unwrap_or(0),
-        }),
+        RecordsError::Conflict { held } => Why::Conflict(held),
         RecordsError::Apps(error) => match error {
             AppsError::NotInstalled => Why::NotInstalled,
             AppsError::AuditUnavailable => Why::Unrecorded,
@@ -107,16 +104,17 @@ impl Handle<RecordsList> for RecordsArea {
             revision: cursor.revision,
             deletions: cursor.deletions,
         });
-        let page = apps.records(app, prefix, after).await.map_err(|error| {
-            Refused::Because(match why(error) {
-                Why::NotInstalled => RecordsListError::PluginNotInstalled,
+        let page = apps
+            .records(app, prefix, after)
+            .await
+            .map_err(|error| match why(error) {
+                Why::NotInstalled => Refused::Because(RecordsListError::PluginNotInstalled),
                 Why::TooLarge
                 | Why::Full
                 | Why::Conflict(_)
                 | Why::Unrecorded
-                | Why::Unavailable => RecordsListError::Unavailable,
-            })
-        })?;
+                | Why::Unavailable => Refused::Shared(SharedRefusal::Unavailable),
+            })?;
         Ok(RecordsListResult {
             items: page.records.into_iter().map(shown).collect(),
             place: PluginRecordCursor {
@@ -146,7 +144,7 @@ impl Handle<RecordsGet> for RecordsArea {
                 | Why::Conflict(_)
                 | Why::NotInstalled
                 | Why::Unrecorded
-                | Why::Unavailable => Refused::Because(RecordsGetError::Unavailable),
+                | Why::Unavailable => Refused::Shared(SharedRefusal::Unavailable),
             })?;
         Ok(RecordsGetResult {
             record: record.map(shown),
@@ -171,10 +169,12 @@ impl Handle<RecordsSet> for RecordsArea {
             .map_err(|error| match why(error) {
                 Why::TooLarge => malformed(),
                 Why::Full => Refused::Because(RecordsSetError::RecordLimitReached),
-                Why::Conflict(held) => Refused::Because(RecordsSetError::RevisionMoved(held)),
+                Why::Conflict(held) => {
+                    Refused::Shared(SharedRefusal::RevisionMoved { revision: held })
+                }
                 Why::NotInstalled => Refused::Because(RecordsSetError::PluginNotInstalled),
                 Why::Unrecorded | Why::Unavailable => {
-                    Refused::Unknown(RecordsSetError::Unavailable)
+                    Refused::UnknownShared(SharedRefusal::Unavailable)
                 }
             })?;
         Ok(RecordsSetResult { revision })
@@ -199,11 +199,13 @@ impl Handle<RecordsDelete> for RecordsArea {
             )
             .await
             .map_err(|error| match why(error) {
-                Why::Conflict(held) => Refused::Because(RecordsDeleteError::RevisionMoved(held)),
+                Why::Conflict(held) => {
+                    Refused::Shared(SharedRefusal::RevisionMoved { revision: held })
+                }
                 Why::NotInstalled => Refused::Because(RecordsDeleteError::PluginNotInstalled),
                 Why::Unrecorded => Refused::Unknown(RecordsDeleteError::AuditUnavailable),
                 Why::TooLarge | Why::Full | Why::Unavailable => {
-                    Refused::Unknown(RecordsDeleteError::Unavailable)
+                    Refused::UnknownShared(SharedRefusal::Unavailable)
                 }
             })?;
         Ok(RecordsDeleteResult { deleted })

@@ -22,7 +22,7 @@ Sources:
   its own lists.
 - Which chats an app may have opened is the gateway's to decide, as everything
   an app asks is: Cedar's `app_call.right` admits the call while the person
-  leaves "Open chats and web pages in Nessa’s window" (`workspace.change`) on, and `sessions.get` says
+  leaves "Open chats and web pages in Nessa’s window" (`window.change`) on, and `sessions.get` says
   whether the chat is one the app may read. The window keeps no copy of that
   rule, so an app allowed to read all of a person's chats can have those opened
   too.
@@ -44,13 +44,13 @@ Sources:
   keyboard. It ends when they press or type anywhere, so a page that was slow
   never moves the window under someone who went on. Rejected: giving the page
   the keyboard on a pick, which would take what the person types next.
-- Rejected: a permission of its own. `workspace.change` already says it.
+- Rejected: a permission of its own. `window.change` already says it.
 - Rejected: the window comparing the chat's project with the app's. That is a
   second owner of what an app may reach.
 
 ## Requirements
 
-- **APPREF-001**: A page that has the keyboard may send `nessa/open` with a reference. The gateway admits it for a chat the app may read while `workspace.change` is on (`window.show`, on the app's session), and then the window opens the chat and answers with an empty result: from the sidebar page in the focused pane, leaving the page; from a pane, beside it, as the window opens any chat beside another, unless the page says where (APPREF-003). Anything else opens nothing and is answered with a refusal: `not_focused`, also for a page that lost the keyboard while it was asked, `invalid_request` for what is not a reference, `not_allowed` with `workspace.change` off, `not_found` for a chat the app may not read, or that is gone or not listed here, and `unavailable` while the window has not read its chats, or where nothing can be opened. The ask is one of the page's calls, so it is also bounded and ended as they are: `too_many_requests`, `app_session_closed` and `app_unavailable` ([PLUGIN-003](../gateway/plugins.md)).
+- **APPREF-001**: A page that has the keyboard may send `nessa/open` with a reference. The gateway admits it for a chat the app may read while `window.change` is on (`window.show`, on the app's session), and then the window opens the chat and answers with an empty result: from the sidebar page in the focused pane, leaving the page; from a pane, beside it, as the window opens any chat beside another, unless the page says where (APPREF-003). Anything else opens nothing and is answered with a refusal: `not_focused`, also for a page that lost the keyboard while it was asked, `invalid_request` for what is not a reference, `not_allowed` with `window.change` off, `not_found` for a chat the app may not read, or that is gone or not listed here, and `unavailable` while the window has not read its chats, or where nothing can be opened. The ask is one of the page's calls, so it is also bounded and ended as they are: `too_many_requests`, `app_session_closed` and `app_unavailable` ([PLUGIN-003](../gateway/plugins.md)).
   Required scenarios: own-chat-opens, others-not-found, only-an-app-may-ask, unknown-kind-refused, window-opens-own-chat, only-the-page-in-use, gateway-admits-before-the-window-shows, asked-before-the-list, page-opens-its-chat
 - **APPREF-002**: A page over the content that is left while the keyboard is in it gives the keyboard to the chat in front. What the person types next reaches that chat and not the hidden page, and the page's next ask is `not_focused`.
   Required scenarios: left-page-gives-the-keyboard, hidden-page-may-not-ask, page-opens-its-chat
@@ -68,7 +68,7 @@ Sources:
   reference refused) and
   `crates/nessa-gateway/tests/product/socket/installed_apps.rs` (over an app's
   own session: `not_allowed` and journaled
-  without `workspace.change`), and the `app-calls-its-right` rows of the app-call
+  without `window.change`), and the `app-calls-its-right` rows of the app-call
   policy table in `nessa-auth`.
 - `src/desktop/installed-apps/model/reference.test.ts`,
   `src/desktop/installed-apps/adapters/frame-bridge-driver.test.ts`,

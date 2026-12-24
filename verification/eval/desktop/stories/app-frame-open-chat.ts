@@ -59,7 +59,7 @@ function chatStarter() {
     packageVersion: "1.0.0",
     entrypoint: "index.html",
     icon: null,
-    requestedCapabilities: ["chats.change", "workspace.change"],
+    requestedCapabilities: ["sessions.change", "window.change"],
     views: [{ id: "home", title: "Chat starter", places: ["sidebar", "pane"] }],
     assets: [
       {

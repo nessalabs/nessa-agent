@@ -6,15 +6,13 @@ use nessa_contract_work::methods::{
     IssuesSyncSourceError, IssuesUpdateError,
 };
 use nessa_contract_work::shapes::IssueErrorCode;
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{reason, Reason, Refused};
 use nessa_issues::application::IssueError;
 use nessa_issues_wire::{error_code, Malformed};
 use nessa_product_values::{ErrorCode, SharedRefusal};
 
 pub(super) trait Told: ErrorCode + Sized {
-    const UNAVAILABLE: Self;
-
-    fn told(code: IssueErrorCode) -> Option<Self>;
+    fn told(code: IssueErrorCode) -> Option<Reason<Self>>;
 }
 
 pub(super) fn malformed<E>(_: Malformed) -> Refused<E> {
@@ -25,12 +23,12 @@ pub(super) fn refused<E: Told>(code: IssueErrorCode) -> Refused<E> {
     if code == IssueErrorCode::InvalidRequest {
         return malformed(Malformed);
     }
-    Refused::Because(E::told(code).unwrap_or_else(|| {
+    Refused::nothing_done(E::told(code).unwrap_or_else(|| {
         tracing::warn!(
             code = code.as_str(),
             "an issue method refused with a code it does not list"
         );
-        E::UNAVAILABLE
+        Reason::Shared(SharedRefusal::Unavailable)
     }))
 }
 
@@ -47,7 +45,7 @@ pub(super) fn unread<E: Told>(error: IssueError) -> Refused<E> {
 
 pub(super) fn unchanged<E: Told>(error: IssueError) -> Refused<E> {
     match error {
-        IssueError::Unavailable => Refused::Unknown(E::UNAVAILABLE),
+        IssueError::Unavailable => Refused::UnknownShared(SharedRefusal::Unavailable),
         IssueError::NotFound
         | IssueError::Stale
         | IssueError::Refused(_)
@@ -63,14 +61,12 @@ pub(super) fn unchanged<E: Told>(error: IssueError) -> Refused<E> {
 macro_rules! told {
     ($($error:ident { $($code:ident)* })*) => {$(
         impl Told for $error {
-            const UNAVAILABLE: Self = Self::IssuesUnavailable;
-
-            fn told(code: IssueErrorCode) -> Option<Self> {
+            fn told(code: IssueErrorCode) -> Option<Reason<Self>> {
                 match code {
-                    IssueErrorCode::IssueNotFound => Some(Self::IssueNotFound),
-                    IssueErrorCode::IssueNotPermitted => Some(Self::IssueNotPermitted),
-                    IssueErrorCode::IssuesUnavailable => Some(Self::IssuesUnavailable),
-                    $(IssueErrorCode::$code => Some(Self::$code),)*
+                    IssueErrorCode::IssueNotFound => Some(reason!(Self, IssueNotFound)),
+                    IssueErrorCode::NotAllowed => Some(reason!(Self, NotAllowed)),
+                    IssueErrorCode::Unavailable => Some(reason!(Self, Unavailable)),
+                    $(IssueErrorCode::$code => Some(reason!(Self, $code)),)*
                     _ => None,
                 }
             }
@@ -116,12 +112,10 @@ told! {
 macro_rules! told_without_an_issue {
     ($($error:ident { $($code:ident)* })*) => {$(
         impl Told for $error {
-            const UNAVAILABLE: Self = Self::IssuesUnavailable;
-
-            fn told(code: IssueErrorCode) -> Option<Self> {
+            fn told(code: IssueErrorCode) -> Option<Reason<Self>> {
                 match code {
-                    IssueErrorCode::IssuesUnavailable => Some(Self::IssuesUnavailable),
-                    $(IssueErrorCode::$code => Some(Self::$code),)*
+                    IssueErrorCode::Unavailable => Some(reason!(Self, Unavailable)),
+                    $(IssueErrorCode::$code => Some(reason!(Self, $code)),)*
                     _ => None,
                 }
             }
@@ -150,14 +144,21 @@ mod tests {
     fn spec_workarea_029_a_save_that_did_not_answer_may_have_happened() {
         assert_eq!(
             unchanged::<IssuesAddCommentError>(IssueError::Unavailable),
-            Refused::Unknown(IssuesAddCommentError::Unavailable)
+            Refused::UnknownShared(SharedRefusal::Unavailable)
         );
         for (error, told) in [
+            (IssueError::PolicyUnavailable, SharedRefusal::Unavailable),
             (
-                IssueError::PolicyUnavailable,
-                IssuesUpdateError::Unavailable,
+                IssueError::Stale,
+                SharedRefusal::RevisionMoved { revision: None },
             ),
-            (IssueError::Stale, IssuesUpdateError::RevisionMoved),
+        ] {
+            assert_eq!(
+                unchanged::<IssuesUpdateError>(error),
+                Refused::Shared(told)
+            );
+        }
+        for (error, told) in [
             (
                 IssueError::SourcedElsewhere,
                 IssuesUpdateError::ProjectIssuesExternal,
@@ -167,7 +168,7 @@ mod tests {
         }
         assert_eq!(
             unread::<IssuesGetTextError>(IssueError::Unavailable),
-            Refused::Because(IssuesGetTextError::Unavailable)
+            Refused::Shared(SharedRefusal::Unavailable)
         );
     }
 }

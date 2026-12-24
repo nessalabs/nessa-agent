@@ -24,9 +24,15 @@ const review = (permissionId: string, tool = "Bash"): WaitingReview => ({
   tool,
 })
 
+const pushed = ({ conversationId, executionId, ...said }: WaitingReview) => ({
+  ...said,
+  sessionId: conversationId,
+  turnId: executionId,
+})
+
 describe("waitingReviews", () => {
   it("reads a snapshot and rejects a payload that is not one", () => {
-    expect(waitingReviews({ reviews: [review("p1")] })).toEqual([review("p1")])
+    expect(waitingReviews({ reviews: [pushed(review("p1"))] })).toEqual([review("p1")])
     expect(waitingReviews({ reviews: [] })).toEqual([])
     expect(waitingReviews({})).toBeNull()
     expect(waitingReviews({ reviews: [{ sessionId: "c" }] })).toBeNull()
@@ -34,10 +40,10 @@ describe("waitingReviews", () => {
   })
 
   it("keeps the conversation's title the gateway sent, and drops a blank one", () => {
-    expect(waitingReviews({ reviews: [{ ...review("p1"), title: " Fix CI " }] })).toEqual(
+    expect(waitingReviews({ reviews: [{ ...pushed(review("p1")), title: " Fix CI " }] })).toEqual(
       [{ ...review("p1"), conversationTitle: "Fix CI" }],
     )
-    expect(waitingReviews({ reviews: [{ ...review("p1"), title: "  " }] })).toEqual([
+    expect(waitingReviews({ reviews: [{ ...pushed(review("p1")), title: "  " }] })).toEqual([
       review("p1"),
     ])
   })

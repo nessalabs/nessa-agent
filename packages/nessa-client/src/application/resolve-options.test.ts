@@ -40,25 +40,25 @@ describe("resolveConnectOptions", () => {
     ).toThrow(/wss:/)
     expect(
       resolveConnectOptions(
-        { ...base, stage: "prod", url: "wss://example.com/session" },
+        { ...base, stage: "prod", url: "wss://example.com/connection" },
         defaultUrl,
       ).url,
-    ).toBe("wss://example.com/session")
+    ).toBe("wss://example.com/connection")
   })
   it("requires TLS for remote endpoints in every stage", () => {
     for (const stage of ["dev", "ci", "prod", "alpha"] as const) {
       expect(() =>
         resolveConnectOptions(
-          { ...base, stage, url: "ws://example.com/session" },
+          { ...base, stage, url: "ws://example.com/connection" },
           defaultUrl,
         ),
       ).toThrow(/wss:/)
       expect(
         resolveConnectOptions(
-          { ...base, stage, url: "wss://example.com/session" },
+          { ...base, stage, url: "wss://example.com/connection" },
           defaultUrl,
         ).url,
-      ).toBe("wss://example.com/session")
+      ).toBe("wss://example.com/connection")
     }
   })
   it("trusts numeric loopback addresses and rejects URL user information", () => {
@@ -66,7 +66,7 @@ describe("resolveConnectOptions", () => {
     expect(isLoopbackWebSocketUrl("ws://[::1]:7420")).toBe(true)
     expect(isLoopbackWebSocketUrl("wss://localhost:7420")).toBe(false)
     for (const url of [
-      "ws://127.0.0.1:7420@evil.example/session",
+      "ws://127.0.0.1:7420@evil.example/connection",
       "wss://user@127.0.0.1",
     ]) {
       expect(() => resolveConnectOptions({ ...base, url }, defaultUrl)).toThrow(
@@ -104,7 +104,7 @@ it("allows cookie WS on numeric loopback in every stage, WSS elsewhere, and only
         else expect(() => resolveConnectOptions(options, "")).toThrow()
         expect(() =>
           resolveConnectOptions(
-            { ...options, url: `${protocol}://${host}:1443/session` },
+            { ...options, url: `${protocol}://${host}:1443/connection` },
             "",
           ),
         ).toThrow()

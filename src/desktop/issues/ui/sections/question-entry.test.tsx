@@ -60,7 +60,7 @@ const entry = (askId: string): IssueEntry =>
   ({
     entryId: `ent_${"0".repeat(32)}`,
     atMs: 500,
-    author: { kind: "thread", id: "a" },
+    author: { kind: "session", id: "a" },
     kind: "comment",
     body: "A question.",
     intent: "question",
@@ -116,7 +116,7 @@ async function render({
             askedAtMs: 1,
             outcome: {
               state: "decided",
-              settledBy: "chat" as const,
+              settledBy: "session" as const,
               atMs: 2,
               text: sent.text,
             },
@@ -236,7 +236,7 @@ it("shows what the chat's record says once the question is no longer asked", asy
         askedAtMs: 0,
         outcome: {
           state: "decided",
-          settledBy: "chat" as const,
+          settledBy: "session" as const,
           text: "Yes one",
           choice: 0,
           atMs: 60_000,

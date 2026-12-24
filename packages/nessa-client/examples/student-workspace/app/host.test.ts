@@ -18,7 +18,7 @@ const issue: Issue = {
   priority: "none",
   labels: [],
   external: [],
-  createdBy: { kind: "app", id: "student-workspace", person: "p-1" },
+  createdBy: { kind: "plugin", id: "student-workspace", person: "p-1" },
   createdAtMs: 1,
   updatedAtMs: 1,
   revision: 1,

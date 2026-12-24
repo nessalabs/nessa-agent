@@ -18,7 +18,7 @@ const address = {
   sessionId: "issue-slot:issue-1",
   server: "issue-slot:issue-1",
   app: {
-    executionId: "6f1c2a7e-0000-4000-8000-000000000001:v4",
+    turnId: "6f1c2a7e-0000-4000-8000-000000000001:v4",
     toolId: "issue.details",
     instanceId: "i",
   },

@@ -367,7 +367,7 @@ fn package(app: &str, version: &str, asks: &[&str], page: &[u8]) -> Value {
 }
 
 fn notes() -> Value {
-    package("notes", "1.0.0", &["chats.change"], b"<p>notes</p>")
+    package("notes", "1.0.0", &["sessions.change"], b"<p>notes</p>")
 }
 
 #[tokio::test]
@@ -393,7 +393,7 @@ async fn spec_workarea_031_an_app_is_reviewed_installed_changed_and_removed() {
         .await;
     assert_eq!(
         held,
-        json!({"requested": ["chats.change"], "turnedOff": []})
+        json!({"requested": ["sessions.change"], "turnedOff": []})
     );
     let issued = gateway
         .call(
@@ -403,7 +403,7 @@ async fn spec_workarea_031_an_app_is_reviewed_installed_changed_and_removed() {
         )
         .await;
     assert_eq!(issued["credential"], "secret");
-    assert_eq!(issued["capabilities"], json!(["chats.change"]));
+    assert_eq!(issued["capabilities"], json!(["sessions.change"]));
     let stopped = gateway
         .call(
             &window,
@@ -425,11 +425,11 @@ async fn spec_workarea_031_an_app_is_reviewed_installed_changed_and_removed() {
             &window,
             "plugins.setPermission",
             json!({
-                "requestId": "p", "appId": "notes", "permission": "chats.change", "on": false,
+                "requestId": "p", "appId": "notes", "permission": "sessions.change", "on": false,
             }),
         )
         .await;
-    assert_eq!(off["turnedOff"], json!(["chats.change"]));
+    assert_eq!(off["turnedOff"], json!(["sessions.change"]));
     let pinned = gateway
         .call(
             &window,
@@ -439,7 +439,7 @@ async fn spec_workarea_031_an_app_is_reviewed_installed_changed_and_removed() {
         .await;
     assert_eq!(pinned["app"]["mountedSidebar"], true);
 
-    let next = package("notes", "1.1.0", &["chats.change"], b"<p>newer</p>");
+    let next = package("notes", "1.1.0", &["sessions.change"], b"<p>newer</p>");
     let update = |approval: Value| {
         let mut params = json!({"requestId": "u", "package": next});
         let extra = approval.as_object().unwrap().clone();
@@ -450,7 +450,7 @@ async fn spec_workarea_031_an_app_is_reviewed_installed_changed_and_removed() {
         .call(&window, "plugins.update", update(json!({})))
         .await;
     assert!(shown.get("app").is_none());
-    assert_eq!(shown["turnedOff"], json!(["chats.change"]));
+    assert_eq!(shown["turnedOff"], json!(["sessions.change"]));
     let approved = update(json!({"reviewedDigest": shown["review"]["digest"]}));
     let updated = gateway.call(&window, "plugins.update", approved).await;
     assert_eq!(updated["app"]["packageVersion"], "1.1.0");

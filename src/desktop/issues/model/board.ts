@@ -78,7 +78,7 @@ export function syncText(sync: {
       return "Reading the repository from GitHub…"
     case "not_connected":
       return "GitHub isn’t signed in, so these may be out of date. Connect it in Settings."
-    case "not_signed_in":
+    case "unauthorized":
       return "GitHub refused this sign-in, so these may be out of date."
     case "not_found":
       return "GitHub has no such repository for this sign-in."

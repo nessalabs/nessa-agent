@@ -20,8 +20,8 @@ function credential(id: string, actions: string[], revokedAt: number | null = nu
     organizationId: "personal",
     audienceId: "gateway",
     issuedAtSeconds: 1_700_000_000,
-    expiresAt: null,
-    revokedAtSeconds,
+    expiresAtSeconds: null,
+    revokedAtSeconds: revokedAt,
     grants: actions.map((action) => ({
       action,
       resource: { organizationId: "personal", id: "gateway" },
@@ -111,7 +111,7 @@ describe("reading a session's sharing", () => {
     const grants = await source.grants(chat)
     const read = await source.choices()
     expect(sent("grants.list")).toEqual([
-      { conversationId: chat, pageSize: sharePage.pageSize },
+      { sessionId: chat, limit: sharePage.limit },
     ])
     expect(grants).toEqual([
       { credentialId: "phone", role: "read", policyRevision: 1, grantedAtMs: 5 },
@@ -154,8 +154,8 @@ describe("reading a session's sharing", () => {
           : { changeRevision: 1, items: rest },
     })
     await expect(source.grants(chat)).resolves.toHaveLength(3)
-    const asked = { sessionId: chat, limit: sharePage.pageSize }
-    expect(sent("grants.list")).toEqual([asked, { ...asked, cursor }])
+    const asked = { sessionId: chat, limit: sharePage.limit }
+    expect(sent("grants.list")).toEqual([asked, { ...asked, after: cursor }])
   })
 
   it("D12: is unanswered when a later page repeats a grant or passes the grant cap", async () => {
@@ -226,7 +226,7 @@ describe("reading a session's sharing", () => {
       },
     })
     await expect(source.grants(chat)).resolves.toEqual([
-      { credentialId: "watch", role: "read", revision: 4, grantedAtMs: 8 },
+      { credentialId: "watch", role: "read", policyRevision: 4, grantedAtMs: 8 },
     ])
     expect(calls).toBe(3)
   })
@@ -323,11 +323,11 @@ describe("sharing and revoking", () => {
       ),
     ).toBe(9)
     expect(sent("grants.set").at(-1)).toEqual({
-      conversationId: chat,
+      sessionId: chat,
       requestId: "req-1",
       credentialId: "phone",
       capabilities: ["read"],
-      expectedPolicyRevision: 0,
+      ifRevision: 0,
     })
     await source.share(
       chat,
@@ -340,20 +340,20 @@ describe("sharing and revoking", () => {
       "req-2",
     )
     expect(sent("grants.set").at(-1)).toEqual({
-      conversationId: chat,
+      sessionId: chat,
       requestId: "req-2",
       credentialId: "phone",
       capabilities: ["read", "comment", "drive"],
       policy: { allow: ["Read"], deny: [] },
-      expectedPolicyRevision: 4,
+      ifRevision: 4,
     })
     await source.unshare(chat, "phone", 9, "req-3")
     expect(sent("grants.revoke")).toEqual([
       {
-        conversationId: chat,
+        sessionId: chat,
         requestId: "req-3",
         credentialId: "phone",
-        expectedPolicyRevision: 9,
+        ifRevision: 9,
       },
     ])
   })

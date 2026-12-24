@@ -31,8 +31,8 @@ export function assertSessionChallenge(value: unknown): ConnectionChallenge {
   if (value.minVersion > value.maxVersion || !isNonEmptyString(value.nonce)) {
     throw new Error("connection.challenged is invalid")
   }
-  if (!isNonNegativeInteger(value.expiresAt)) {
-    throw new Error("connection.challenged has invalid expiresAt")
+  if (!isNonNegativeInteger(value.expiresAtSeconds)) {
+    throw new Error("connection.challenged has invalid expiresAtSeconds")
   }
   return value as unknown as ConnectionChallenge
 }
@@ -53,8 +53,8 @@ export function assertProductSessionReady(value: unknown): ConnectionReady {
     if (!isNonEmptyString(value[field]))
       throw new Error(`session response missing ${field}`)
   }
-  if (value.expiresAt !== null && !isNonNegativeInteger(value.expiresAt)) {
-    throw new Error("session response has invalid expiresAt")
+  if (value.expiresAtSeconds !== null && !isNonNegativeInteger(value.expiresAtSeconds)) {
+    throw new Error("session response has invalid expiresAtSeconds")
   }
   if (value.complete !== true || !Array.isArray(value.grants)) {
     throw new Error("session response has invalid grants")

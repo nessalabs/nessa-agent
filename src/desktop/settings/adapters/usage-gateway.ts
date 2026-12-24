@@ -93,7 +93,7 @@ export function usageGateway({
       const calls = await account()
       const once = { requestId: newId() }
       const asked = {
-        revision,
+        ifRevision: revision,
         scope: refOf(change.scope),
         period: change.period,
       }

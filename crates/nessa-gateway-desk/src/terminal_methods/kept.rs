@@ -45,7 +45,7 @@ impl Handle<TerminalsClose> for TerminalsArea {
             Ok(EmptyResult {})
         })
         .await
-        .unwrap_or(Err(Refused::Because(TerminalsCloseError::Unavailable)))
+        .unwrap_or(Err(Refused::Shared(SharedRefusal::Unavailable)))
     }
 }
 
@@ -59,7 +59,7 @@ impl Handle<TerminalsRename> for TerminalsArea {
         let title = named(&params.title).ok_or(Refused::Shared(SharedRefusal::InvalidRequest))?;
         self.on_its_link(caller, move |link| link.rename(&params.terminal_id, title))
             .await
-            .ok_or(Refused::Because(TerminalsRenameError::Unavailable))?
+            .ok_or(Refused::Shared(SharedRefusal::Unavailable))?
             .map_err(not_renamed)?;
         Ok(EmptyResult {})
     }
@@ -75,9 +75,7 @@ impl Handle<TerminalsGetResumeSettings> for TerminalsArea {
         self.on_its_link(caller, state)
             .await
             .flatten()
-            .ok_or(Refused::Because(
-                TerminalsGetResumeSettingsError::Unavailable,
-            ))
+            .ok_or(Refused::Shared(SharedRefusal::Unavailable))
     }
 }
 
@@ -88,16 +86,16 @@ impl Handle<TerminalsSetResumeSettings> for TerminalsArea {
         caller: &Caller,
         params: SettingsOnTheWire,
     ) -> Result<TerminalResumeState, Refused<TerminalsSetResumeSettingsError>> {
-        const UNAVAILABLE: TerminalsSetResumeSettingsError =
-            TerminalsSetResumeSettingsError::Unavailable;
         self.on_its_link(caller, move |link| {
-            let hub = link.hub().map_err(|_| Refused::Because(UNAVAILABLE))?;
+            let hub = link
+                .hub()
+                .map_err(|_| Refused::Shared(SharedRefusal::Unavailable))?;
             hub.set_resume_settings(link.owner(), settings_from_wire(params))
                 .map_err(not_set)?;
-            state(link).ok_or(Refused::Unknown(UNAVAILABLE))
+            state(link).ok_or(Refused::UnknownShared(SharedRefusal::Unavailable))
         })
         .await
-        .unwrap_or(Err(Refused::Because(UNAVAILABLE)))
+        .unwrap_or(Err(Refused::Shared(SharedRefusal::Unavailable)))
     }
 }
 
@@ -108,14 +106,15 @@ impl Handle<TerminalsDeleteSaved> for TerminalsArea {
         caller: &Caller,
         TerminalsDeleteSavedParams { terminal_id }: TerminalsDeleteSavedParams,
     ) -> Result<TerminalResumeState, Refused<TerminalsDeleteSavedError>> {
-        const UNAVAILABLE: TerminalsDeleteSavedError = TerminalsDeleteSavedError::Unavailable;
         self.on_its_link(caller, move |link| {
-            let hub = link.hub().map_err(|_| Refused::Because(UNAVAILABLE))?;
+            let hub = link
+                .hub()
+                .map_err(|_| Refused::Shared(SharedRefusal::Unavailable))?;
             hub.forget_saved(link.owner(), &terminal_id)
                 .map_err(not_forgotten)?;
-            state(link).ok_or(Refused::Unknown(UNAVAILABLE))
+            state(link).ok_or(Refused::UnknownShared(SharedRefusal::Unavailable))
         })
         .await
-        .unwrap_or(Err(Refused::Because(UNAVAILABLE)))
+        .unwrap_or(Err(Refused::Shared(SharedRefusal::Unavailable)))
     }
 }

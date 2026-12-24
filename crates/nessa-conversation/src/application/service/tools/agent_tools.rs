@@ -133,9 +133,9 @@ pub(in crate::application::service) enum AnswerState {
 fn app_needs(tool: &str) -> Option<PluginRight> {
     match tool {
         CREATE_THREAD_TOOL | "send_message" | "stop_thread" | CLOSE_THREAD_TOOL => {
-            Some(PluginRight::ChatsChange)
+            Some(PluginRight::SessionsChange)
         }
-        "subscribe" => Some(PluginRight::ChatsRead),
+        "subscribe" => Some(PluginRight::SessionsRead),
         _ => None,
     }
 }

@@ -41,7 +41,7 @@ export default story(
       1,
       "running its program is a red card of its own",
     )
-    await sheet.locator('[data-setup-ask="chats.change"] [role="switch"]').click()
+    await sheet.locator('[data-setup-ask="sessions.change"] [role="switch"]').click()
     await sheet.locator('[data-setup-ask="localCode"] [role="switch"]').click()
     const digest = await sheet.getAttribute("data-setup-digest")
     await sheet.locator("[data-setup-accept]").click()

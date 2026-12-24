@@ -21,7 +21,7 @@ import {
 interface Card {
   issueId: string
   changeSeq: number
-  version: number
+  revision: number
   status: string
 }
 
@@ -75,7 +75,7 @@ class World {
     this.store.set(id, {
       issueId: id,
       changeSeq: this.seq,
-      version: (old?.version ?? 0) + 1,
+      revision: (old?.revision ?? 0) + 1,
       status: change.status,
     })
   }
@@ -142,7 +142,7 @@ class World {
     this.moves.push({
       issueId: id,
       requestId,
-      base: card.version,
+      base: card.revision,
       inc: this.inc,
       to,
     })
@@ -153,7 +153,7 @@ class World {
     const move = this.moves.shift()
     if (!move) return
     const card = this.store.get(move.issueId)
-    if (card && card.version === move.base) {
+    if (card && card.revision === move.base) {
       expect(move.inc, "a move based on another history was taken").toBe(this.inc)
       this.write(move.issueId, { status: move.to })
       this.flights.push({

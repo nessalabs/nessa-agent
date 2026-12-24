@@ -118,7 +118,7 @@ describe("teams as Settings reads and changes them", () => {
     const members = {
       groupId: "design",
       revision: 4,
-      members: [
+      items: [
         { principalId: "mira", membershipId: "m1", displayName: "Mira" },
         { principalId: "noor", membershipId: "m2" },
       ],
@@ -163,18 +163,18 @@ describe("teams as Settings reads and changes them", () => {
     })
     expect(await gateway.create(7, "org", "Design")).toEqual({ id: "new", revision: 8 })
     expect(sent("groups.create")).toEqual([
-      { revision: 7, parentId: "org", name: "Design" },
+      { ifRevision: 7, parentId: "org", name: "Design" },
     ])
     expect(await gateway.change(7, "design", { kind: "rename", name: "Studio" })).toBe(8)
     expect(sent("groups.rename")).toEqual([
-      { revision: 7, groupId: "design", name: "Studio" },
+      { ifRevision: 7, groupId: "design", name: "Studio" },
     ])
     expect(await gateway.change(8, "design", { kind: "move", parentId: "org" })).toBe(9)
     expect(sent("groups.move")).toEqual([
-      { revision: 8, groupId: "design", parentId: "org" },
+      { ifRevision: 8, groupId: "design", parentId: "org" },
     ])
     expect(await gateway.change(9, "design", { kind: "delete" })).toBe(10)
-    expect(sent("groups.delete")).toEqual([{ revision: 9, groupId: "design" }])
+    expect(sent("groups.delete")).toEqual([{ ifRevision: 9, groupId: "design" }])
   })
 })
 
@@ -224,14 +224,14 @@ describe("[MACC-006|test|no-key-says-where-to-add-one] model keys as Settings re
     expect(sent("modelKeys.set")).toEqual([
       {
         requestId: "req-1",
-        revision: 7,
+        ifRevision: 7,
         groupId: "design",
         provider: "openai",
         apiKey: "sk-one",
       },
     ])
     expect(sent("modelKeys.delete")).toEqual([
-      { requestId: "req-2", revision: 8, groupId: "design", provider: "openai" },
+      { requestId: "req-2", ifRevision: 8, groupId: "design", provider: "openai" },
     ])
   })
 })

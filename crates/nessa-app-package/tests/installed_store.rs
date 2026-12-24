@@ -33,7 +33,7 @@ fn package_with_version(id: &str, version: &str, contents: Vec<u8>) -> VerifiedP
     }).collect::<Vec<_>>();
     let manifest = json!({
         "schemaVersion":1, "appId":id, "packageVersion":version,
-        "entrypoint":"index.html", "assets":declarations, "requestedCapabilities":["chats.read"]
+        "entrypoint":"index.html", "assets":declarations, "requestedCapabilities":["sessions.read"]
     });
     verify_package(serde_json::to_vec(&manifest).unwrap(), bytes).unwrap()
 }
@@ -674,7 +674,7 @@ fn spec_plugin_011_removal_leaves_no_setup() {
             &notes,
             nessa_apps_core::update::VersionTrust::Local,
             "install-2",
-            &["chats.change"],
+            &["sessions.change"],
             true,
         )
         .unwrap();
@@ -686,7 +686,7 @@ fn spec_plugin_011_removal_leaves_no_setup() {
     assert_eq!(fresh.install_id, "install-2");
     assert_eq!(
         fresh.turned_off,
-        ["chats.change"],
+        ["sessions.change"],
         "what setup turned off is kept with the row"
     );
     assert_eq!(fresh.step, SetupStep::Row);
@@ -723,7 +723,7 @@ fn spec_plugin_005_an_update_keeps_the_install_and_moves_the_generation() {
             &notes,
             VersionTrust::Local,
             "install-1",
-            &["chats.read"],
+            &["sessions.read"],
             true,
         )
         .unwrap();
@@ -743,7 +743,7 @@ fn spec_plugin_005_an_update_keeps_the_install_and_moves_the_generation() {
         "a refused update keeps the bytes"
     );
     let updated = store
-        .update_with(&next, "install-1", &["chats.read"])
+        .update_with(&next, "install-1", &["sessions.read"])
         .unwrap();
     assert_eq!(updated.install_id, "install-1");
     assert_eq!(updated.step, SetupStep::Live);
@@ -754,7 +754,7 @@ fn spec_plugin_005_an_update_keeps_the_install_and_moves_the_generation() {
         VersionTrust::Local,
         "an app keeps the trust it was installed under"
     );
-    assert_eq!(updated.turned_off, ["chats.read"]);
+    assert_eq!(updated.turned_off, ["sessions.read"]);
     drop(store);
 
     let mut store = InstalledAppStore::open(&path).unwrap();
@@ -1560,27 +1560,27 @@ fn spec_appright_006_a_version_8_stores_permissions_become_rights() {
         (
             "whole",
             &[
-                PluginRight::ChatsRead,
-                PluginRight::ChatsChange,
-                PluginRight::ChatsReadEverywhere,
-                PluginRight::ChatsChangeEverywhere,
+                PluginRight::SessionsRead,
+                PluginRight::SessionsChange,
+                PluginRight::SessionsReadEverywhere,
+                PluginRight::SessionsChangeEverywhere,
                 PluginRight::IssuesChange,
                 PluginRight::IssuesChangeEverywhere,
                 PluginRight::ArtifactsChange,
                 PluginRight::RecordsChange,
-                PluginRight::WorkspaceChange,
+                PluginRight::WindowChange,
             ][..],
         ),
         ("full", &[][..]),
         ("silent", &[][..]),
         (
             "chatty",
-            &[PluginRight::ChatsRead, PluginRight::ChatsChange][..],
+            &[PluginRight::SessionsRead, PluginRight::SessionsChange][..],
         ),
         ("signed", &[PluginRight::RecordsRead][..]),
         (
             "muted",
-            &[PluginRight::ChatsRead, PluginRight::ChatsChange][..],
+            &[PluginRight::SessionsRead, PluginRight::SessionsChange][..],
         ),
         ("roaming", &[][..]),
         (
@@ -1595,10 +1595,10 @@ fn spec_appright_006_a_version_8_stores_permissions_become_rights() {
             &[
                 PluginRight::IssuesChange,
                 PluginRight::ArtifactsChange,
-                PluginRight::WorkspaceChange,
+                PluginRight::WindowChange,
             ][..],
         ),
-        ("opener", &[PluginRight::WorkspaceChange][..]),
+        ("opener", &[PluginRight::WindowChange][..]),
     ] {
         let package = store.load(&app(id)).unwrap().unwrap();
         let held: Vec<_> = package
@@ -1612,16 +1612,19 @@ fn spec_appright_006_a_version_8_stores_permissions_become_rights() {
     let setup = |store: &mut InstalledAppStore, id: &str| store.setup(&app(id)).unwrap().unwrap();
     for (id, off) in [
         ("whole", &[][..]),
-        ("chatty", &["chats.change"][..]),
+        ("chatty", &["sessions.change"][..]),
         ("signed", &["records.read"][..]),
-        ("muted", &["chats.read"][..]),
+        ("muted", &["sessions.read"][..]),
         ("roaming", &[][..]),
         ("quiet", &["issues.change"][..]),
         ("helper", &[][..]),
-        ("barred", &["chats.change", "workspace.change"][..]),
-        ("allowed", &["workspace.change"][..]),
-        ("refused", &["chats.change", "chats.change.everywhere"][..]),
-        ("opener", &["workspace.change"][..]),
+        ("barred", &["sessions.change", "window.change"][..]),
+        ("allowed", &["window.change"][..]),
+        (
+            "refused",
+            &["sessions.change", "sessions.change.everywhere"][..],
+        ),
+        ("opener", &["window.change"][..]),
     ] {
         assert_eq!(setup(&mut store, id).turned_off, off, "{id}");
     }
@@ -1643,11 +1646,11 @@ fn spec_appright_006_a_version_8_stores_permissions_become_rights() {
             install_id: "muted".into(),
             requested: (
                 ["list", "read", "create", "send"].map(Into::into).into(),
-                ["chats.change", "chats.read"].map(Into::into).into(),
+                ["sessions.change", "sessions.read"].map(Into::into).into(),
             ),
             turned_off: (
                 ["read", "list"].map(Into::into).into(),
-                ["chats.read"].map(Into::into).into(),
+                ["sessions.read"].map(Into::into).into(),
             ),
             store_version: 9,
         }

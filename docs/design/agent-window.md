@@ -124,7 +124,7 @@ either way, and recorded as made.
 
 Each action is checked before the window is asked: the agent-tool admission
 for a tool, the session's `window.change` grant for a method, or a
-plugin's `workspace.change.everywhere`, then the Cedar action
+plugin's `window.change.everywhere`, then the Cedar action
 `workspace.control` on the person's `Workspace` (`owner.workspace_control`,
 or `app.workspace_control` for a plugin acting for them), and for an action that names a conversation,
 that the person, or the plugin itself, may read it. Every request is recorded in

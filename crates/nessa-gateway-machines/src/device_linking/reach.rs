@@ -70,7 +70,7 @@ impl Handle<PairingsSetLinking> for DeviceLinkingArea {
         let linking = self
             .linking
             .as_ref()
-            .ok_or(Refused::Because(PairingsSetLinkingError::Unavailable))?;
+            .ok_or(Refused::Shared(SharedRefusal::Unavailable))?;
         let change = linking
             .set(named(caller), params.enabled)
             .await
@@ -93,7 +93,7 @@ impl Handle<PairingsSetTunnel> for DeviceLinkingArea {
         let linking = self
             .linking
             .as_ref()
-            .ok_or(Refused::Because(PairingsSetTunnelError::Unavailable))?;
+            .ok_or(Refused::Shared(SharedRefusal::Unavailable))?;
         let change = linking
             .set_tunnel(named(caller), request)
             .await
@@ -116,7 +116,7 @@ impl Handle<PairingsGetTunnel> for DeviceLinkingArea {
         let linking = self
             .linking
             .as_ref()
-            .ok_or(Refused::Because(PairingsGetTunnelError::Unavailable))?;
+            .ok_or(Refused::Shared(SharedRefusal::Unavailable))?;
         let saved = linking.tunnel().await.map_err(ByLinking)?;
         let live = self
             .tunnel

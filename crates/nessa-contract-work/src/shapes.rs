@@ -651,14 +651,14 @@ impl PluginServerRuntime {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PluginRight {
-    #[serde(rename = "chats.read")]
-    ChatsRead,
-    #[serde(rename = "chats.change")]
-    ChatsChange,
-    #[serde(rename = "chats.read.everywhere")]
-    ChatsReadEverywhere,
-    #[serde(rename = "chats.change.everywhere")]
-    ChatsChangeEverywhere,
+    #[serde(rename = "sessions.read")]
+    SessionsRead,
+    #[serde(rename = "sessions.change")]
+    SessionsChange,
+    #[serde(rename = "sessions.read.everywhere")]
+    SessionsReadEverywhere,
+    #[serde(rename = "sessions.change.everywhere")]
+    SessionsChangeEverywhere,
     #[serde(rename = "issues.read")]
     IssuesRead,
     #[serde(rename = "issues.change")]
@@ -679,16 +679,16 @@ pub enum PluginRight {
     RecordsRead,
     #[serde(rename = "records.change")]
     RecordsChange,
-    #[serde(rename = "workspace.change")]
-    WorkspaceChange,
-    #[serde(rename = "workspace.read.everywhere")]
-    WorkspaceReadEverywhere,
-    #[serde(rename = "workspace.change.everywhere")]
-    WorkspaceChangeEverywhere,
-    #[serde(rename = "devices.read.everywhere")]
-    DevicesReadEverywhere,
-    #[serde(rename = "devices.change.everywhere")]
-    DevicesChangeEverywhere,
+    #[serde(rename = "window.change")]
+    WindowChange,
+    #[serde(rename = "window.read.everywhere")]
+    WindowReadEverywhere,
+    #[serde(rename = "window.change.everywhere")]
+    WindowChangeEverywhere,
+    #[serde(rename = "machines.read.everywhere")]
+    MachinesReadEverywhere,
+    #[serde(rename = "machines.change.everywhere")]
+    MachinesChangeEverywhere,
     #[serde(rename = "terminals.read.everywhere")]
     TerminalsReadEverywhere,
     #[serde(rename = "terminals.change.everywhere")]
@@ -731,10 +731,10 @@ pub enum PluginRight {
 impl PluginRight {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::ChatsRead => "chats.read",
-            Self::ChatsChange => "chats.change",
-            Self::ChatsReadEverywhere => "chats.read.everywhere",
-            Self::ChatsChangeEverywhere => "chats.change.everywhere",
+            Self::SessionsRead => "sessions.read",
+            Self::SessionsChange => "sessions.change",
+            Self::SessionsReadEverywhere => "sessions.read.everywhere",
+            Self::SessionsChangeEverywhere => "sessions.change.everywhere",
             Self::IssuesRead => "issues.read",
             Self::IssuesChange => "issues.change",
             Self::IssuesReadEverywhere => "issues.read.everywhere",
@@ -745,11 +745,11 @@ impl PluginRight {
             Self::ArtifactsChangeEverywhere => "artifacts.change.everywhere",
             Self::RecordsRead => "records.read",
             Self::RecordsChange => "records.change",
-            Self::WorkspaceChange => "workspace.change",
-            Self::WorkspaceReadEverywhere => "workspace.read.everywhere",
-            Self::WorkspaceChangeEverywhere => "workspace.change.everywhere",
-            Self::DevicesReadEverywhere => "devices.read.everywhere",
-            Self::DevicesChangeEverywhere => "devices.change.everywhere",
+            Self::WindowChange => "window.change",
+            Self::WindowReadEverywhere => "window.read.everywhere",
+            Self::WindowChangeEverywhere => "window.change.everywhere",
+            Self::MachinesReadEverywhere => "machines.read.everywhere",
+            Self::MachinesChangeEverywhere => "machines.change.everywhere",
             Self::TerminalsReadEverywhere => "terminals.read.everywhere",
             Self::TerminalsChangeEverywhere => "terminals.change.everywhere",
             Self::SharingRead => "sharing.read",
@@ -3284,11 +3284,13 @@ impl nessa_product_values::ErrorCode for ProviderProbeErrorCode {
 impl From<nessa_types::app_rights::PluginRight> for PluginRight {
     fn from(right: nessa_types::app_rights::PluginRight) -> Self {
         match right {
-            nessa_types::app_rights::PluginRight::ChatsRead => Self::ChatsRead,
-            nessa_types::app_rights::PluginRight::ChatsChange => Self::ChatsChange,
-            nessa_types::app_rights::PluginRight::ChatsReadEverywhere => Self::ChatsReadEverywhere,
-            nessa_types::app_rights::PluginRight::ChatsChangeEverywhere => {
-                Self::ChatsChangeEverywhere
+            nessa_types::app_rights::PluginRight::SessionsRead => Self::SessionsRead,
+            nessa_types::app_rights::PluginRight::SessionsChange => Self::SessionsChange,
+            nessa_types::app_rights::PluginRight::SessionsReadEverywhere => {
+                Self::SessionsReadEverywhere
+            }
+            nessa_types::app_rights::PluginRight::SessionsChangeEverywhere => {
+                Self::SessionsChangeEverywhere
             }
             nessa_types::app_rights::PluginRight::IssuesRead => Self::IssuesRead,
             nessa_types::app_rights::PluginRight::IssuesChange => Self::IssuesChange,
@@ -3308,18 +3310,18 @@ impl From<nessa_types::app_rights::PluginRight> for PluginRight {
             }
             nessa_types::app_rights::PluginRight::RecordsRead => Self::RecordsRead,
             nessa_types::app_rights::PluginRight::RecordsChange => Self::RecordsChange,
-            nessa_types::app_rights::PluginRight::WorkspaceChange => Self::WorkspaceChange,
-            nessa_types::app_rights::PluginRight::WorkspaceReadEverywhere => {
-                Self::WorkspaceReadEverywhere
+            nessa_types::app_rights::PluginRight::WindowChange => Self::WindowChange,
+            nessa_types::app_rights::PluginRight::WindowReadEverywhere => {
+                Self::WindowReadEverywhere
             }
-            nessa_types::app_rights::PluginRight::WorkspaceChangeEverywhere => {
-                Self::WorkspaceChangeEverywhere
+            nessa_types::app_rights::PluginRight::WindowChangeEverywhere => {
+                Self::WindowChangeEverywhere
             }
-            nessa_types::app_rights::PluginRight::DevicesReadEverywhere => {
-                Self::DevicesReadEverywhere
+            nessa_types::app_rights::PluginRight::MachinesReadEverywhere => {
+                Self::MachinesReadEverywhere
             }
-            nessa_types::app_rights::PluginRight::DevicesChangeEverywhere => {
-                Self::DevicesChangeEverywhere
+            nessa_types::app_rights::PluginRight::MachinesChangeEverywhere => {
+                Self::MachinesChangeEverywhere
             }
             nessa_types::app_rights::PluginRight::TerminalsReadEverywhere => {
                 Self::TerminalsReadEverywhere
@@ -3368,10 +3370,10 @@ impl From<nessa_types::app_rights::PluginRight> for PluginRight {
 impl From<PluginRight> for nessa_types::app_rights::PluginRight {
     fn from(right: PluginRight) -> Self {
         match right {
-            PluginRight::ChatsRead => Self::ChatsRead,
-            PluginRight::ChatsChange => Self::ChatsChange,
-            PluginRight::ChatsReadEverywhere => Self::ChatsReadEverywhere,
-            PluginRight::ChatsChangeEverywhere => Self::ChatsChangeEverywhere,
+            PluginRight::SessionsRead => Self::SessionsRead,
+            PluginRight::SessionsChange => Self::SessionsChange,
+            PluginRight::SessionsReadEverywhere => Self::SessionsReadEverywhere,
+            PluginRight::SessionsChangeEverywhere => Self::SessionsChangeEverywhere,
             PluginRight::IssuesRead => Self::IssuesRead,
             PluginRight::IssuesChange => Self::IssuesChange,
             PluginRight::IssuesReadEverywhere => Self::IssuesReadEverywhere,
@@ -3382,11 +3384,11 @@ impl From<PluginRight> for nessa_types::app_rights::PluginRight {
             PluginRight::ArtifactsChangeEverywhere => Self::ArtifactsChangeEverywhere,
             PluginRight::RecordsRead => Self::RecordsRead,
             PluginRight::RecordsChange => Self::RecordsChange,
-            PluginRight::WorkspaceChange => Self::WorkspaceChange,
-            PluginRight::WorkspaceReadEverywhere => Self::WorkspaceReadEverywhere,
-            PluginRight::WorkspaceChangeEverywhere => Self::WorkspaceChangeEverywhere,
-            PluginRight::DevicesReadEverywhere => Self::DevicesReadEverywhere,
-            PluginRight::DevicesChangeEverywhere => Self::DevicesChangeEverywhere,
+            PluginRight::WindowChange => Self::WindowChange,
+            PluginRight::WindowReadEverywhere => Self::WindowReadEverywhere,
+            PluginRight::WindowChangeEverywhere => Self::WindowChangeEverywhere,
+            PluginRight::MachinesReadEverywhere => Self::MachinesReadEverywhere,
+            PluginRight::MachinesChangeEverywhere => Self::MachinesChangeEverywhere,
             PluginRight::TerminalsReadEverywhere => Self::TerminalsReadEverywhere,
             PluginRight::TerminalsChangeEverywhere => Self::TerminalsChangeEverywhere,
             PluginRight::SharingRead => Self::SharingRead,

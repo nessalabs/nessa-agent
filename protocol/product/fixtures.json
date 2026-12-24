@@ -30,7 +30,7 @@
     "expiresAtSeconds": 200,
     "grants": [],
     "complete": true,
-    "methods": ["server.health"]
+    "methods": ["gateway.getHealth"]
   },
   "CredentialsRevokeParams": {
     "requestId": "revoke-1",

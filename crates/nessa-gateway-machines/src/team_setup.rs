@@ -58,7 +58,7 @@ macro_rules! not_offered {
     ($($error:ident)*) => {$(
         impl From<NotOffered> for Refused<$error> {
             fn from(_: NotOffered) -> Self {
-                Self::Because($error::AwsSetupUnavailable)
+                Refused::Shared(SharedRefusal::NotSupported)
             }
         }
     )*};

@@ -71,7 +71,7 @@ describe("what the board says about GitHub syncs", () => {
   it("says a failed or long first sync, and nothing while syncs go well", () => {
     expect(syncText({ state: "idle", lastOutcome: "complete" })).toBeUndefined()
     expect(syncText({ state: "off" })).toBeUndefined()
-    expect(syncText({ state: "idle", lastOutcome: "not_signed_in" })).toMatch(/refused/)
+    expect(syncText({ state: "idle", lastOutcome: "unauthorized" })).toMatch(/refused/)
     expect(syncText({ state: "idle", lastOutcome: "too_many_changes" })).toMatch(/again/)
     expect(syncText({ state: "syncing", lastOutcome: "paging" })).toMatch(/Reading/)
   })

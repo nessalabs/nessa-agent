@@ -9,7 +9,7 @@ export type HeldFile = {
   /** `sha256:` and 64 lowercase hexadecimal digits. */
   digest: string
   /** Lowercase media type without parameters. */
-  mimeType: string
+  mediaType: string
   /** Exact length in bytes. */
   size: number
 }
@@ -23,7 +23,7 @@ export type HeldFile = {
 export type PublishedFile = HeldFile & {
   name: string
   /** The turn that was running when it was published; absent when none was. */
-  executionId?: string
+  turnId?: string
 }
 
 /**
@@ -74,11 +74,11 @@ export function placePublished<File extends PublishedFile>(
     after: [],
   }
   for (const file of files) {
-    if (file.executionId === undefined) placement.after.push(file)
-    else if (!shown.has(file.executionId)) placement.before.push(file)
+    if (file.turnId === undefined) placement.after.push(file)
+    else if (!shown.has(file.turnId)) placement.before.push(file)
     else
-      placement.byExecution.set(file.executionId, [
-        ...(placement.byExecution.get(file.executionId) ?? []),
+      placement.byExecution.set(file.turnId, [
+        ...(placement.byExecution.get(file.turnId) ?? []),
         file,
       ])
   }

@@ -1,57 +1,47 @@
 use nessa_auth::application::group_admin::GroupAdminError;
 use nessa_auth::domain::GroupRefusal;
 use nessa_contract_people::methods::{
-    GroupsAddMemberError, GroupsCreateError, GroupsDeleteError, GroupsListError,
-    GroupsListMembersError, GroupsMoveError, GroupsRemoveMemberError, GroupsRenameError,
+    GroupsAddMemberError, GroupsCreateError, GroupsDeleteError, GroupsMoveError,
+    GroupsRemoveMemberError, GroupsRenameError,
 };
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{reason, Reason, Refused};
 use nessa_product_values::SharedRefusal;
 
-pub(super) trait Unread: Sized {
-    const STORE_UNAVAILABLE: Self;
-}
-
-pub(super) trait Unchanged: Unread {
+pub(super) trait Unchanged: Sized {
     const CAPACITY: Self;
 
-    fn rule(refusal: GroupRefusal) -> Option<Self>;
+    fn rule(refusal: GroupRefusal) -> Option<Reason<Self>>;
 }
 
-pub(super) fn unread<E: Unread>(_: GroupAdminError) -> Refused<E> {
-    Refused::Because(E::STORE_UNAVAILABLE)
+pub(super) fn unread<E>(_: GroupAdminError) -> Refused<E> {
+    Refused::Shared(SharedRefusal::Unavailable)
 }
 
 pub(super) fn unchanged<E: Unchanged>(error: GroupAdminError) -> Refused<E> {
     match error {
-        GroupAdminError::Unavailable => Refused::Unknown(E::STORE_UNAVAILABLE),
+        GroupAdminError::Unavailable => Refused::UnknownShared(SharedRefusal::Unavailable),
         GroupAdminError::RevisionConflict { revision } => {
-            Refused::Shared(SharedRefusal::RevisionMoved { revision })
+            Refused::Shared(SharedRefusal::RevisionMoved {
+                revision: Some(revision),
+            })
         }
         GroupAdminError::Capacity => Refused::Because(E::CAPACITY),
-        GroupAdminError::Refused(refusal) => {
-            Refused::Because(E::rule(refusal).unwrap_or(E::STORE_UNAVAILABLE))
-        }
+        GroupAdminError::Refused(refusal) => E::rule(refusal).map_or(
+            Refused::Shared(SharedRefusal::Unavailable),
+            Refused::nothing_done,
+        ),
     }
-}
-
-macro_rules! reads {
-    ($($error:ident)*) => {$(
-        impl Unread for $error {
-            const STORE_UNAVAILABLE: Self = Self::GroupStoreUnavailable;
-        }
-    )*};
 }
 
 macro_rules! changes {
     ($($error:ident { $($rule:ident => $code:ident,)* } never { $($never:ident)* })*) => {
-        reads! { $($error)* }
         $(
             impl Unchanged for $error {
-                const CAPACITY: Self = Self::GroupCapacity;
+                const CAPACITY: Self = Self::GroupLimitReached;
 
-                fn rule(refusal: GroupRefusal) -> Option<Self> {
+                fn rule(refusal: GroupRefusal) -> Option<Reason<Self>> {
                     match refusal {
-                        $(GroupRefusal::$rule => Some(Self::$code),)*
+                        $(GroupRefusal::$rule => Some(reason!(Self, $code)),)*
                         $(GroupRefusal::$never => None,)*
                     }
                 }
@@ -59,8 +49,6 @@ macro_rules! changes {
         )*
     };
 }
-
-reads! { GroupsListError GroupsListMembersError }
 
 changes! {
     GroupsCreateError {

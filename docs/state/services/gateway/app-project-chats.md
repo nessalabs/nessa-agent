@@ -101,8 +101,8 @@ stateDiagram-v2
 - **Only the app's projects.** Uninstall removes nothing outside the
   project made for the install, and the app cannot act on a chat in any
   other project of the person's, even while that chat exists. The exception
-  is a permission the person turns on, `chats.read.everywhere` or
-  `chats.change.everywhere`
+  is a permission the person turns on, `sessions.read.everywhere` or
+  `sessions.change.everywhere`
   ([full chat access](../../../../design/features/gateway/plugin-chat-access.md)):
   it is a separate permit read from the app's live credential, and a chat
   reached only that way is not the app's work. Uninstall leaves it, and the

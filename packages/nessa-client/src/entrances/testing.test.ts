@@ -3,7 +3,7 @@ import { CallFailed, Refusal } from "../application/call-errors.js"
 import { answeringClient, losing, offline, refusing } from "./testing.js"
 
 const share = {
-  resource: { kind: "conversation", id: "c1" },
+  resource: { kind: "session", id: "c1" },
   subject: { kind: "person", id: "kai" },
   access: "read",
 } as const
@@ -16,7 +16,7 @@ it("[GROUPS-008|test|as-the-real-one] sends, reads and refuses as the real clien
     },
   })
   await expect(calls.sharing.listShares({ resource: share.resource })).resolves.toEqual({
-    shares: [],
+    items: [],
     serverNowMs: 1,
   })
   const refused = await calls.sharing.setShare(share).catch((error: unknown) => error)
@@ -32,7 +32,7 @@ it("[GROUPS-008|test|answers-the-contract] does not take an answer the gateway c
   const report = vi.fn()
   const { calls } = answeringClient(
     {
-      "shares.list": () => ({ shares: [], serverNowMs: "now" }) as never,
+      "shares.list": () => ({ items: [], serverNowMs: "now" }) as never,
       "shares.revoke": () => {
         throw losing()
       },

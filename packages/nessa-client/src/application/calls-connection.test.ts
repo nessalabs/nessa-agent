@@ -13,7 +13,7 @@ import { ManagedSession, type ConnectedSession } from "./managed-session.js"
 import { wait } from "./wait.js"
 
 type Methods = {
-  "group.rename": {
+  "groups.rename": {
     params: { name: string }
     requestId: true
     result: unknown
@@ -54,7 +54,7 @@ function fixture(options: { reconnect?: boolean; next?: Partial<ConnectionReady>
     connection: session,
     clock,
     ids,
-    rules: { "group.rename": { changes: true, repeat: "remembered", requestId: true } },
+    rules: { "groups.rename": { changes: true, repeat: "remembered", requestId: true } },
     sharedRefusals: [],
     timeoutMs: 30_000,
     longestWait: () => undefined,

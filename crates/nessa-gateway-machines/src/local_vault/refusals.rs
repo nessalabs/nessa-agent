@@ -3,7 +3,7 @@ use nessa_contract_machines::methods::{
     VaultGetStatusError, VaultLockError, VaultSetPassphraseError, VaultUnlockError,
     VaultUnlockWithRecoveryCodeError,
 };
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{refused, Refused};
 use nessa_product_values::SharedRefusal;
 use nessa_vault::domain::{ChangePublication, Failure};
 
@@ -54,9 +54,9 @@ macro_rules! from_failure {
         impl From<NotDone> for Refused<$error> {
             fn from(not_done: NotDone) -> Self {
                 let refused = match not_done.why {
-                    $(Failure::$failure => Self::Because($error::$code),)*
+                    $(Failure::$failure => refused!(Because $error, $code),)*
                     Failure::Unavailable | Failure::InvalidEntry => {
-                        Self::Because($error::VaultUnavailable)
+                        Refused::Shared(SharedRefusal::Unavailable)
                     }
                     $(Failure::$never => {
                         return Self::UnknownShared(SharedRefusal::Unavailable)

@@ -53,7 +53,7 @@ const failed = (call: Promise<unknown>) => call.catch((error: unknown) => error)
 const projectId = "ch_abcdefgh27"
 const chat = "0b7f0f0e-3c3e-4b8e-9d5a-3f1f0a1b2c3d"
 const context = { view: "main", place: "pane", projectId }
-const command = { id: "start", reference: { kind: "chat", sessionId: chat } }
+const command = { id: "start", reference: { kind: "session", sessionId: chat } }
 
 describe("a call from a plugin's page", () => {
   it("[PAGECLIENT-002|test|call-is-relayed] is one nessa/call, answered with what the gateway answered", async () => {
@@ -113,7 +113,7 @@ describe("a call from a plugin's page", () => {
     const bytes = new Uint8Array(32_768 + 3).fill(7)
     const kept = nessa.client.files.upload({
       ticket,
-      mimeType: held.mimeType,
+      mediaType: held.mediaType,
       bytes: new Blob([bytes]),
     })
     await vi.waitFor(() => expect(said).toHaveLength(1))
@@ -137,7 +137,7 @@ describe("a call from a plugin's page", () => {
     const { nessa, said, answer } = page()
     const upload = nessa.client.files.upload({
       ticket,
-      mimeType: held.mimeType,
+      mediaType: held.mediaType,
       bytes: new Blob([new Uint8Array(40_000)]),
     })
     await vi.waitFor(() => expect(said).toHaveLength(1))
@@ -158,7 +158,7 @@ describe("a call from a plugin's page", () => {
     const { nessa, said, refuse } = page()
     const upload = nessa.client.files.upload({
       ticket,
-      mimeType: held.mimeType,
+      mediaType: held.mediaType,
       bytes: new Blob(["x"]),
     })
     await vi.waitFor(() => expect(said).toHaveLength(1))
@@ -172,7 +172,7 @@ describe("a call from a plugin's page", () => {
     const { nessa, said, refuse } = page()
     const upload = nessa.client.files.upload({
       ticket,
-      mimeType: held.mimeType,
+      mediaType: held.mediaType,
       bytes: new Blob(["x"]),
     })
     await vi.waitFor(() => expect(said).toHaveLength(1))
@@ -184,7 +184,7 @@ describe("a call from a plugin's page", () => {
     const { nessa, said, answer, refuse } = page()
     const upload = nessa.client.files.upload({
       ticket,
-      mimeType: held.mimeType,
+      mediaType: held.mediaType,
       bytes: new Blob([new Uint8Array(40_000)]),
     })
     await vi.waitFor(() => expect(said).toHaveLength(1))
@@ -201,7 +201,7 @@ describe("a call from a plugin's page", () => {
     const { nessa, said } = page()
     const giveUp = new AbortController()
     const upload = nessa.client.files.upload(
-      { ticket, mimeType: held.mimeType, bytes: new Blob(["x"]) },
+      { ticket, mediaType: held.mediaType, bytes: new Blob(["x"]) },
       { signal: giveUp.signal },
     )
     await vi.waitFor(() => expect(said).toHaveLength(1))
@@ -217,7 +217,7 @@ describe("a call from a plugin's page", () => {
     const bytes = new Uint8Array(32_768 + 3).fill(7)
     const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))
     const hex = Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("")
-    const file = { sessionId: chat, mediaType: held.mimeType, size: bytes.length }
+    const file = { sessionId: chat, mediaType: held.mediaType, size: bytes.length }
     const ranges = [bytes.slice(0, 32_768), bytes.slice(32_768)]
     const readAs = async (digest: string) => {
       const { nessa, said, answer } = page()
@@ -244,7 +244,7 @@ describe("a call from a plugin's page", () => {
       const { nessa, said, refuse } = page()
       const upload = nessa.client.files.upload({
         ticket,
-        mimeType: held.mimeType,
+        mediaType: held.mediaType,
         bytes: new Blob(["x"]),
       })
       await vi.waitFor(() => expect(said).toHaveLength(1))
@@ -468,8 +468,8 @@ describe("the calls a plugin's page has by topic", () => {
     it("[PAGECLIENT-010|test|lost-read-asked-again] ask again for a read, as a new call", async () => {
       const { nessa, said, answer, refuse } = page()
       const listed = {
-        records: [],
-        cursor: { revision: 0, deletions: 0 },
+        items: [],
+        place: { revision: 0, deletions: 0 },
         more: false,
         restarted: false,
       }
@@ -609,7 +609,7 @@ describe("what the window tells a plugin's page", () => {
 
   it("asks the window to open a reference, and rejects with why it did not", async () => {
     const { nessa, said, answer, refuse } = page()
-    const reference = { kind: "chat", sessionId: chat } as const
+    const reference = { kind: "session", sessionId: chat } as const
     const opened = nessa.open(reference, { opens: "beside" })
     expect(said[0]).toMatchObject({
       method: "nessa/open",

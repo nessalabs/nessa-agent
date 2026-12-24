@@ -52,7 +52,7 @@ it("pins the current endpoint, isolates owner authentication, and disables recov
   const scope = await f.gateway.open("owner-secret", new AbortController().signal)
   const options = f.connect.mock.calls[0]![0]
   expect(options).toMatchObject({
-    url: "ws://127.0.0.1:7421/session",
+    url: "ws://127.0.0.1:7421/connection",
     auth: { credential: "owner-secret" },
     config: { retry: { maxAttempts: 1 }, reconnect: { enabled: false } },
   })

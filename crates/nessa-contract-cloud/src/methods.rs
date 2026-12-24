@@ -544,6 +544,11 @@ impl ErrorCode for DocsGetPersonKeyError {
         match *self {}
     }
 }
+impl ReadBack for DocsGetPersonKeyError {
+    fn from_wire(_code: &str, _details: Option<Value>) -> Option<Self> {
+        None
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DocsGetPartError {
@@ -675,6 +680,11 @@ pub enum DocsLeaveError {}
 impl ErrorCode for DocsLeaveError {
     fn code(&self) -> &'static str {
         match *self {}
+    }
+}
+impl ReadBack for DocsLeaveError {
+    fn from_wire(_code: &str, _details: Option<Value>) -> Option<Self> {
+        None
     }
 }
 
@@ -1479,6 +1489,11 @@ pub enum PagesSetServerUnlockError {}
 impl ErrorCode for PagesSetServerUnlockError {
     fn code(&self) -> &'static str {
         match *self {}
+    }
+}
+impl ReadBack for PagesSetServerUnlockError {
+    fn from_wire(_code: &str, _details: Option<Value>) -> Option<Self> {
+        None
     }
 }
 
@@ -3163,6 +3178,11 @@ pub enum AccountKeyListUnlocksError {}
 impl ErrorCode for AccountKeyListUnlocksError {
     fn code(&self) -> &'static str {
         match *self {}
+    }
+}
+impl ReadBack for AccountKeyListUnlocksError {
+    fn from_wire(_code: &str, _details: Option<Value>) -> Option<Self> {
+        None
     }
 }
 

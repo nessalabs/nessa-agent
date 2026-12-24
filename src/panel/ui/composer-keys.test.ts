@@ -47,7 +47,7 @@ function view(
 ): ConversationView {
   return {
     questions: [],
-    conversationId,
+    sessionId: conversationId,
     artifacts: [],
     notes: [],
     unreadable: [],
@@ -63,7 +63,7 @@ function view(
     truncated: false,
     messages: [],
     pending: Array.from({ length: queued }, (_, index) => ({
-      executionId: `${conversationId}:queued:${index}`,
+      turnId: `${conversationId}:queued:${index}`,
       text: `Waiting ${index + 1}`,
       attachments: [],
       files: [],

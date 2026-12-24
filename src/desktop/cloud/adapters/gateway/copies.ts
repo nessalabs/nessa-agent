@@ -84,7 +84,7 @@ export function gatewayCopies(ports: GatewayCopiesPorts): CopiesSource {
           artifactId,
           version,
           name,
-          kind: artifactKindOf({ mimeType, name }),
+          kind: artifactKindOf({ mediaType: mimeType, name }),
           mimeType,
           size,
           copiedAt,

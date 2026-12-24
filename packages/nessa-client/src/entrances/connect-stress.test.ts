@@ -48,7 +48,7 @@ it("cleans up 80 concurrent real connections through repeated drops and auth rej
         minVersion: 1,
         maxVersion: 1,
         nonce,
-        expiresAt: 2_000_000_000,
+        expiresAtSeconds: 2_000_000_000,
       },
     })
     socket.send(challenge)
@@ -91,7 +91,7 @@ it("cleans up 80 concurrent real connections through repeated drops and auth rej
             organizationId: "org",
             membershipId: `membership-${id}`,
             credentialId: `credential-${id}`,
-            expiresAt: 2_000_000_000,
+            expiresAtSeconds: 2_000_000_000,
             grants: [],
             complete: true,
             methods: ["connection.get"],
@@ -193,7 +193,7 @@ it("reauthenticates 40 live clients after dropped RPCs without replaying those R
         event: "connection.challenged",
         seq: 1,
         stateVersion: 0,
-        payload: { minVersion: 1, maxVersion: 1, nonce, expiresAt: 2_000_000_000 },
+        payload: { minVersion: 1, maxVersion: 1, nonce, expiresAtSeconds: 2_000_000_000 },
       }),
     )
     socket.on("message", (raw) => {
@@ -217,7 +217,7 @@ it("reauthenticates 40 live clients after dropped RPCs without replaying those R
               organizationId: "org",
               membershipId: "member",
               credentialId: "cred",
-              expiresAt: 2_000_000_000,
+              expiresAtSeconds: 2_000_000_000,
               grants: [],
               complete: true,
               methods: ["gateway.getHealth"],

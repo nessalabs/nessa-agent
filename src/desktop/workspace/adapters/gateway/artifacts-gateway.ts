@@ -1,4 +1,10 @@
-import { refusalCode, type ClientGroups } from "@nessa/client/internal"
+import {
+  refusalCode,
+  type ArtifactLibraryCursor,
+  type ArtifactLibraryRow,
+  type ArtifactsListParams,
+  type ClientGroups,
+} from "@nessa/client/internal"
 import {
   AttachmentStagingError,
   sha256Digest,
@@ -20,7 +26,9 @@ import {
   libraryKindOf,
   LibraryRefused,
   type LibraryAsk,
+  type LibraryCursor,
   type LibraryRefusal,
+  type LibraryWireRow,
 } from "../../model/artifact-library"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { readAllComments } from "./artifact-comment-pages"
@@ -61,7 +69,6 @@ const refusals: Readonly<Record<string, ArtifactRefusal>> = {
   comment_target_gone: "comment-target-gone",
   rate_limited: "rate-limited",
   not_supported: "unavailable",
-  not_supported: "unavailable",
 }
 
 function refusalOf(error: unknown): ArtifactRefusal | undefined {
@@ -86,7 +93,6 @@ const libraryRefusals: Readonly<Record<string, LibraryRefusal>> = {
   not_allowed: "not_allowed",
   busy: "unavailable",
   not_supported: "unavailable",
-  not_supported: "unavailable",
 }
 
 function libraryRefusalOf(error: unknown, ask: LibraryAsk): LibraryRefusal {
@@ -98,10 +104,52 @@ function libraryRefusalOf(error: unknown, ask: LibraryAsk): LibraryRefusal {
     : "failed"
 }
 
-function wireAskOf(ask: LibraryAsk): LibraryAsk {
-  return ask.channelId === undefined
-    ? ask
-    : { ...ask, channelId: gatewayChannelRef(ask.channelId) }
+function wireAskOf({
+  cursor,
+  channelId,
+  kind,
+  app,
+  ...asked
+}: LibraryAsk): ArtifactsListParams {
+  return {
+    ...asked,
+    ...(cursor === undefined ? {} : { after: wireCursorOf(cursor) }),
+    ...(channelId === undefined ? {} : { projectId: gatewayChannelRef(channelId) }),
+    ...(kind === undefined ? {} : { kind }),
+    ...(app === undefined ? {} : { plugin: app }),
+  }
+}
+
+function wireCursorOf({ at, ...place }: LibraryCursor): ArtifactLibraryCursor {
+  return { ...place, ...(at === undefined ? {} : { atMs: at }) }
+}
+
+function libraryCursorOf({ atMs, ...place }: ArtifactLibraryCursor): LibraryCursor {
+  return { ...place, ...(atMs === undefined ? {} : { at: atMs }) }
+}
+
+function libraryRowOf({
+  sessionId,
+  kind,
+  plugin,
+  projectId,
+  place,
+  sessionTitle,
+  openedAtMs,
+  recentAtMs,
+  ...row
+}: ArtifactLibraryRow): LibraryWireRow {
+  return {
+    ...row,
+    kind: libraryKindOf(kind),
+    channelId: channelIdFrom(projectId),
+    ...(sessionId === undefined ? {} : { conversationId: sessionId }),
+    ...(plugin === undefined ? {} : { app: plugin }),
+    ...(place?.folderId === undefined ? {} : { folderId: place.folderId }),
+    ...(sessionTitle === undefined ? {} : { chatTitle: sessionTitle }),
+    ...(openedAtMs === undefined ? {} : { openedAt: openedAtMs }),
+    ...(recentAtMs === undefined ? {} : { recentAt: recentAtMs }),
+  }
 }
 
 function revisingRefusalOf(error: unknown): ArtifactRefusal | undefined {
@@ -127,10 +175,10 @@ export function artifactVersionOf(record: ConversationArtifact): ArtifactVersion
     name: record.name,
     ...(record.title === undefined ? {} : { title: record.title }),
     digest: record.digest,
-    mimeType: record.mediaType,
+    mediaType: record.mediaType,
     size: record.size,
     author:
-      record.source.kind === "app" && record.source.plugin !== undefined
+      record.source.kind === "plugin" && record.source.plugin !== undefined
         ? { ...authorOf(record.actor), app: record.source.plugin }
         : authorOf(record.actor),
     recordedAt: record.recordedAtMs,
@@ -158,7 +206,7 @@ function commentOf(comment: WireComment): ArtifactComment {
 }
 
 interface ArtifactTarget {
-  readonly conversationId?: string
+  readonly sessionId?: string
   readonly artifactId: string
 }
 
@@ -174,7 +222,7 @@ export function artifactsGateway(
     const { artifactId } = key
     return withOrWithoutChat(
       key,
-      (conversationId) => run(artifacts, { conversationId, artifactId }),
+      (conversationId) => run(artifacts, { sessionId: conversationId, artifactId }),
       () => run(artifacts, { artifactId }),
       (error) => refusalOf(error) === "not-found",
     )
@@ -188,11 +236,11 @@ export function artifactsGateway(
     }
   }
   const commentWrite = async (
-    run: () => Promise<{ comment: WireComment; change: number }>,
+    run: () => Promise<{ comment: WireComment; revision: number }>,
   ): Promise<ArtifactCommentAnswer> => {
     try {
       const answer = await run()
-      return { commentId: answer.comment.commentId, change: answer.change }
+      return { commentId: answer.comment.commentId, change: answer.revision }
     } catch (error) {
       return { refused: refusalOf(error) ?? "unavailable" }
     }
@@ -209,7 +257,7 @@ export function artifactsGateway(
             version,
             edits: threadEditsOf(versions),
             change: answer.change,
-            editable: target.conversationId !== undefined,
+            editable: target.sessionId !== undefined,
           }
         }),
       ),
@@ -259,13 +307,8 @@ export function artifactsGateway(
         )
           throw new LibraryRefused("failed")
         return {
-          rows: page.items.map(({ place, ...row }) => ({
-            ...row,
-            kind: libraryKindOf(row.kind),
-            channelId: channelIdFrom(row.projectId),
-            ...(place?.folderId === undefined ? {} : { folderId: place.folderId }),
-          })),
-          ...(page.next ? { next: page.next } : {}),
+          rows: page.items.map(libraryRowOf),
+          ...(page.next ? { next: libraryCursorOf(page.next) } : {}),
           whole: page.whole,
           ...(page.kinds ? { kinds: page.kinds.map(libraryKindOf) } : {}),
           ...(page.plugins ? { apps: page.plugins } : {}),
@@ -292,7 +335,7 @@ export function artifactsGateway(
           conversationId,
           {
             digest: await sha256Digest(bytes),
-            mimeType: commit.mimeType,
+            mediaType: commit.mimeType,
             size: bytes.size,
             name: key.artifactId,
           },

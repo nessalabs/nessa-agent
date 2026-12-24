@@ -3,7 +3,7 @@ use nessa_contract_work::methods::{
     ArtifactsListSessionsError, ArtifactsMarkOpenedError, ArtifactsMoveError, ArtifactsRenameError,
     ArtifactsUnlinkSessionError,
 };
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{reason, Reason, Refused};
 use nessa_product_values::SharedRefusal;
 
 use super::{malformed, ArtifactRule, Failed};
@@ -13,7 +13,7 @@ pub(super) trait Lost: Sized {
 
     fn changed() -> Refused<Self>;
 
-    fn rule(rule: ArtifactRule) -> Option<Self>;
+    fn rule(rule: ArtifactRule) -> Option<Reason<Self>>;
 }
 
 pub(super) fn unread<E: Lost>(why: Failed) -> Refused<E> {
@@ -34,15 +34,15 @@ fn refused<E: Lost>(rule: ArtifactRule) -> Refused<E> {
     match rule {
         ArtifactRule::Malformed => malformed(),
         ArtifactRule::NoneKept => Refused::Shared(SharedRefusal::NotSupported),
-        rule => E::rule(rule).map_or_else(E::read, Refused::Because),
+        rule => E::rule(rule).map_or_else(E::read, Refused::nothing_done),
     }
 }
 
 macro_rules! rules {
     ($error:ident { $($rule:ident => $code:ident,)* } never { $($never:ident)* }) => {
-        fn rule(rule: ArtifactRule) -> Option<Self> {
+        fn rule(rule: ArtifactRule) -> Option<Reason<Self>> {
             match rule {
-                $(ArtifactRule::$rule => Some($error::$code),)*
+                $(ArtifactRule::$rule => Some(reason!($error, $code)),)*
                 $(ArtifactRule::$never)|* | ArtifactRule::NoneKept => None,
             }
         }
@@ -53,11 +53,11 @@ macro_rules! kept_by_the_library {
     ($($error:ident { $($rules:tt)* } never { $($never:ident)* })*) => {$(
         impl Lost for $error {
             fn read() -> Refused<Self> {
-                Refused::Because(Self::LibraryStorageUnavailable)
+                Refused::Shared(SharedRefusal::Unavailable)
             }
 
             fn changed() -> Refused<Self> {
-                Refused::Unknown(Self::LibraryStorageUnavailable)
+                Refused::UnknownShared(SharedRefusal::Unavailable)
             }
 
             rules! { $error { $($rules)* } never { $($never)* } }

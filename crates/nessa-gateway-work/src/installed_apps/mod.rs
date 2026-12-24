@@ -37,8 +37,6 @@ pub use store::SqliteAppStore;
 pub use trusted::{MayBeTrusted, ServiceTrustedApps, TrustedApps, TrustedAppsArea};
 pub use wire::{catalogue_fits, listing_fits};
 
-use refusals::Told;
-
 #[derive(Clone)]
 pub struct AppChats {
     pub conversations: Arc<dyn AppConversations>,
@@ -77,10 +75,10 @@ impl InstalledAppsArea {
             .on::<PluginsStopSessions, _>(&area)
     }
 
-    fn apps<E: Told>(&self) -> Result<&InstalledApps, Refused<E>> {
+    fn apps<E>(&self) -> Result<&InstalledApps, Refused<E>> {
         self.apps
             .as_deref()
-            .ok_or(Refused::Because(E::NOT_CONFIGURED))
+            .ok_or(Refused::Shared(SharedRefusal::NotSupported))
     }
 
     fn conversations(&self) -> Option<&dyn AppConversations> {

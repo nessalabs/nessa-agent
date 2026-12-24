@@ -13,7 +13,7 @@ export interface AgentPlanStep {
  */
 export interface AgentPlan {
   readonly version: string
-  readonly executionId: string
+  readonly turnId: string
   readonly steps: readonly AgentPlanStep[]
   readonly running: boolean
 }

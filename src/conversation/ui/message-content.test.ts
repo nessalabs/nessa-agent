@@ -87,7 +87,7 @@ describe("a sent turn's images", () => {
     placementId: "f",
     upload: {
       status: "stored" as const,
-      image: { digest, mimeType: "image/png" as const, size: 2048 },
+      image: { digest, mediaType: "image/png" as const, size: 2048 },
     },
     resource: AttachmentResource.create({
       name: "finder.png",
@@ -115,7 +115,7 @@ describe("a sent turn's images", () => {
 
   it("paints a labelled placeholder for an image known only by reference", () => {
     const html = render([
-      { type: "image-reference", digest, mimeType: "image/jpeg", size: 812 * 1024 },
+      { type: "image-reference", digest, mediaType: "image/jpeg", size: 812 * 1024 },
     ])
     expect(html).toContain("JPEG image, 812 KiB")
     expect(html).toContain("data-image-reference")
@@ -144,7 +144,7 @@ describe("a sent turn's images", () => {
     const html = render([
       { type: "text", text: "compare **these**" },
       local,
-      { type: "image-reference", digest, mimeType: "image/webp", size: 3 },
+      { type: "image-reference", digest, mediaType: "image/webp", size: 3 },
     ])
     expect(html).toContain("<strong>these</strong>")
     expect(html).toContain('aria-label="2 attachments"')

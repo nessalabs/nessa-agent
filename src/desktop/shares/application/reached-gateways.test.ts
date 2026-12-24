@@ -12,7 +12,7 @@ import {
 } from "./reached-gateways"
 
 const chat: Share = {
-  work: { kind: "conversation", id: "c1" },
+  work: { kind: "session", id: "c1" },
   subject: { kind: "person", id: "kai", organizationId: "acme" },
   access: "comment",
   ended: false,
@@ -177,7 +177,7 @@ describe("the window's reaches", () => {
     run.show("k", { shown: "live", session: { id: "s1" } })
     const project: Share = {
       ...chat,
-      work: { kind: "channel", id: "ch_aaaaaaaaaa" },
+      work: { kind: "project", id: "ch_aaaaaaaaaa" },
       title: "Design",
       lead: "lead",
     }

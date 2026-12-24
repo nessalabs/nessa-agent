@@ -117,7 +117,7 @@ describe("publishing what the window shows", () => {
                 {
                   heightPercent: 100,
                   focused: true,
-                  item: { kind: "conversation", conversationId: id },
+                  item: { kind: "session", sessionId: id },
                 },
               ],
             },
@@ -141,7 +141,7 @@ describe("publishing what the window shows", () => {
     })
     await settle()
     expect(fake.sent).toMatchObject([
-      { window: { columns: [{ panes: [{ item: { kind: "app", app } }] }] } },
+      { window: { columns: [{ panes: [{ item: { kind: "plugin", plugin: { pluginId: "notes", view: "aside" } } }] }] } },
     ])
   })
 
@@ -235,8 +235,8 @@ describe("publishing what the window shows", () => {
     await fake.answer()
     expect(fake.sent.map((s) => s.revision)).toEqual([1, 2])
     expect(fake.sent[1].window?.columns[0].panes[0].item).toEqual({
-      kind: "conversation",
-      conversationId: id,
+      kind: "session",
+      sessionId: id,
     })
   })
 
@@ -294,7 +294,7 @@ describe("publishing what the window shows", () => {
       fake.sent.map((s) => [s.revision, s.window?.columns[0].panes[0].item]),
     ).toEqual([
       [1, { kind: "draft" }],
-      [2, { kind: "conversation", conversationId: id }],
+      [2, { kind: "session", sessionId: id }],
     ])
   })
 })

@@ -66,7 +66,7 @@ impl Handle<OwnersListPeople> for OwnersArea {
             .ok_or(Refused::Shared(SharedRefusal::InvalidRequest))?;
         let people = who_reaches(&owner, caller.principal(), self.reach(caller).await?)
             .ok_or(Refused::Shared(SharedRefusal::NotAllowed))?;
-        let (people, complete) = fit(people, MAX_PEOPLE, LISTED_ROOM_BYTES);
+        let (items, complete) = fit(people, MAX_PEOPLE, LISTED_ROOM_BYTES);
         Ok(OwnersListPeopleResult { items, complete })
     }
 }

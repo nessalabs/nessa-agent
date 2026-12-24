@@ -26,7 +26,7 @@ export function decisionsGateway({
   }
   return {
     async decisions(sessionId) {
-      const { sessions, conversationId } = await reach(sessionId)
+      const { sessions, sessionId: conversationId } = await reach(sessionId)
       try {
         const { items: decisions } = await sessions.listDecisions({
           sessionId: conversationId,
@@ -38,7 +38,7 @@ export function decisionsGateway({
       }
     },
     async pauseAutoPick(sessionId, askId, paused) {
-      const { sessions, conversationId } = await reach(sessionId)
+      const { sessions, sessionId: conversationId } = await reach(sessionId)
       return (
         await sessions.setDecisionAutoPick({ sessionId: conversationId, askId, paused })
       ).applied

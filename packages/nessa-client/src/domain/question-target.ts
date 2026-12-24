@@ -13,13 +13,13 @@ type CapturedQuestion = Readonly<Omit<Asked, "options">> & {
  * uncertain acknowledgement; copied or restored targets must be recaptured.
  */
 export type QuestionTarget = Readonly<Omit<SessionQuestion, "questions">> & {
-  readonly conversationId: string
+  readonly sessionId: string
   readonly questions: readonly CapturedQuestion[]
   readonly [questionTarget]: true
 }
 
 type QuestionView = {
-  readonly conversationId: string
+  readonly sessionId: string
   readonly questions: readonly SessionQuestion[]
 }
 const issued = new WeakSet<QuestionTarget>()
@@ -34,7 +34,7 @@ function optionalPrimitiveText(value: unknown): void {
 
 /** Capture a validated view or trusted projection; this does not authenticate its source. */
 export function questionTargets(view: QuestionView): readonly QuestionTarget[] {
-  const conversationId = view.conversationId
+  const conversationId = view.sessionId
   primitiveText(conversationId)
   const asks = view.questions
   const targets: QuestionTarget[] = []
@@ -102,7 +102,7 @@ export function questionTargets(view: QuestionView): readonly QuestionTarget[] {
       )
     }
     const target = Object.freeze({
-      conversationId,
+      sessionId: conversationId,
       questionSetId: question,
       turnId: executionId,
       questionId,
@@ -117,7 +117,7 @@ export function questionTargets(view: QuestionView): readonly QuestionTarget[] {
 
 /** Read an issued target's enclosing conversation before routing local controls. */
 export function questionTargetConversation(target: QuestionTarget): string {
-  return questionFields(target).conversationId
+  return questionFields(target).sessionId
 }
 
 /** @internal Serialize issued identities and correlate answers with the captured published ask. */
@@ -138,13 +138,8 @@ export function questionFields(
     )
       throw new TypeError("Select a field and choice offered by the captured question")
   }
-  const {
-    conversationId,
-    questionSetId: question,
-    turnId: executionId,
-    questionId,
-  } = target
-  return { sessionId, question, turnId, questionId }
+  const { sessionId: conversationId, questionSetId, turnId, questionId } = target
+  return { sessionId: conversationId, questionSetId, turnId, questionId }
 }
 
 /** Published question choice data with read-only option values. */

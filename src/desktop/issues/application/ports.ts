@@ -26,7 +26,7 @@ export interface StartLead {
   readonly model?: string
 }
 
-export type LeadPick = { readonly threadId: string } | { readonly startLead: StartLead }
+export type LeadPick = { readonly sessionId: string } | { readonly startLead: StartLead }
 
 export {
   nessaSource,
@@ -54,7 +54,7 @@ export interface IssuesGateway {
   children(issueId: string, cursor?: number): Promise<IssuesListChildrenResult>
   read(issueId: string, options?: { before?: string }): Promise<IssuesGetResult>
   readText(params: {
-    issue: string
+    issueId: string
     entryId?: string
     field?: "description" | "body" | "from" | "to"
   }): Promise<{ text: string; bytes: number }>
@@ -62,22 +62,22 @@ export interface IssuesGateway {
     project: string
     title: string
     description?: string
-    parent?: string
-    leadThreadId?: string
+    parentIssueId?: string
+    leadSessionId?: string
     startLead?: StartLead
   }): Promise<Issue>
   setStatus(params: {
-    issue: string
-    version: number
+    issueId: string
+    ifRevision: number
     action: "close" | "cancel" | "reopen" | "park" | "unpark"
   }): Promise<Issue>
   handOff(params: {
-    issue: string
-    version: number
-    threadId?: string | null
+    issueId: string
+    ifRevision: number
+    sessionId?: string | null
     startLead?: StartLead
   }): Promise<Issue>
-  comment(params: { issue: string; body: string }): Promise<IssueEntryAck>
+  comment(params: { issueId: string; body: string }): Promise<IssueEntryAck>
   setSource(params: {
     project: string
     source: {
@@ -85,7 +85,7 @@ export interface IssuesGateway {
       repository?: string
       providerId?: string
     }
-    sourceVersion?: number
+    ifSourceRevision?: number
   }): Promise<IssueSourceResult>
   sync(project: string): Promise<unknown>
   providerBoard?(

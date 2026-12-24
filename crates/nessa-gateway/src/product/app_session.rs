@@ -501,7 +501,7 @@ fn is_journaled(method: &str, refused: &str) -> bool {
 fn refuses_a_change(method: &str, refused: &str) -> bool {
     let codes: &[&str] = match right_of(method) {
         Some(AppMethodRight {
-            group: AppRightGroup::Chats | AppRightGroup::Artifacts,
+            group: AppRightGroup::Sessions | AppRightGroup::Artifacts,
             access: AppRightAccess::Change,
             ..
         }) => &[
@@ -540,7 +540,7 @@ fn refuses_a_change(method: &str, refused: &str) -> bool {
             ProjectErrorCode::ProjectResourceNotFound.as_str(),
         ],
         Some(AppMethodRight {
-            group: AppRightGroup::Devices,
+            group: AppRightGroup::Machines,
             access: AppRightAccess::Change,
             ..
         }) => &[
@@ -607,15 +607,15 @@ async fn dispatch(
     match right.group {
         AppRightGroup::Agents
         | AppRightGroup::Artifacts
-        | AppRightGroup::Chats
-        | AppRightGroup::Devices
+        | AppRightGroup::Sessions
+        | AppRightGroup::Machines
         | AppRightGroup::Projects
         | AppRightGroup::Usage => nothing_done(&frame.id, "not_supported"),
-        AppRightGroup::Workspace if method == ProductMethod::WindowOpenTab => {
+        AppRightGroup::Window if method == ProductMethod::WindowOpenTab => {
             app_tabs::answer(state, session, &frame.id).await
         }
         AppRightGroup::Terminals
-        | AppRightGroup::Workspace
+        | AppRightGroup::Window
         | AppRightGroup::Compute
         | AppRightGroup::Issues
         | AppRightGroup::Records
