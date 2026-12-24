@@ -66,7 +66,7 @@ impl DownloadedPrices {
 
     async fn keep(&self, bytes: Vec<u8>) -> Result<(), String> {
         let file = self.file.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let folder = file.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
             create_directory(folder)?;
             let mut kept = PrivateTempFile::new_in(folder)?;
@@ -80,7 +80,7 @@ impl DownloadedPrices {
 
     async fn kept(&self) -> Option<PriceList> {
         let file = self.file.clone();
-        let read = tokio::task::spawn_blocking(move || std::fs::read(file)).await;
+        let read = nessa_telemetry::blocking(move || std::fs::read(file)).await;
         read_prices(&read.ok()?.ok()?)
     }
 }
