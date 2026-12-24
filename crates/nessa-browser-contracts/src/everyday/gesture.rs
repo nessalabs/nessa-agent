@@ -10,19 +10,12 @@
 //!                        └──Told──▶ the window
 //! ```
 
+use super::trail::SwipeWay;
+
 /// Movement, in points, before a gesture is sideways or not.
 const LEAST: f64 = 3.0;
 /// How much further sideways than up or down a sideways gesture goes.
 const SIDEWAYS: f64 = 1.2;
-
-/// Which way through a tab's pages a sideways gesture goes.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SwipeWay {
-    /// Fingers move right, toward the page before.
-    Back,
-    /// Fingers move left, toward the page after.
-    Forward,
-}
 
 /// Where the fingers are in one trackpad movement.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

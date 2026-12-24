@@ -25,7 +25,7 @@ export interface SwipeParts {
 export const swipeList = {
   row: 30,
   width: 248,
-  pad: 6,
+  pad: 5,
   most: 6,
   inset: 14,
   margin: 10,

@@ -77,14 +77,16 @@ cursor.
 
 A swipe can ask for a tab's trail: the pages one way, nearest first
 ([Swipe to go back and forward](../../../../../design/features/desktop/browser-swipe.md)).
-The saved stack is the trail. The native view's own list only says which of
-those pages it can go to with their state, and the others are loaded. Back,
-Forward and a swipe go to the first row. A step moves the cursor when its page
-arrives, by exactly as many visits, and drops none. Until then the next step
-counts from the page on its way. A row's request names the URL it expects
-there, so a tab that has moved since refuses it. Where the native list cannot
-be read, on Linux and Windows, Back and Forward still ask the native view first
-and the saved stack after.
+The native view's own list is the truth for every page that view opened. What
+the tab kept from before the view stands on each side of it. The saved stack is
+written from the two together, and is what the next view starts from. Loading a
+kept page puts a new entry in the native list, so the entries there until then
+no longer count, and their pages move to the kept side they now stand on. No
+page is matched by its address. Back, Forward and a swipe go to the first row.
+A step counts from the page on its way, and from the page still there once that
+one failed. A row's request names the URL it expects there, so a tab that has
+moved since refuses it. On Linux and Windows the native list is not read: Back
+and Forward ask the native view first and the saved stack after.
 
 A tab's stack is not the profile's history. The history is one journal in
 the preview pane (`everyday/journal.rs`): each page the profile opened, with

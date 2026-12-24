@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use nessa_browser_contracts::everyday::{TrailPage, TrailPlace};
+use nessa_browser_contracts::everyday::{SwipeWay, TrailPlace, ViewHistory};
 use nessa_browser_contracts::page::PageUrl;
 use tauri::menu::{Menu, MenuItem};
 use tauri::{Emitter, Manager, WebviewWindow, Wry};
@@ -105,47 +105,54 @@ impl BrowserChild {
             .map_or(0, |since| {
                 u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
             });
-        let mut everyday = self.everyday.borrow_mut();
-        everyday.catch_up(self.tab, self.private, url, || {
-            view_trail::pages(&self.view, Travel::Back)
-                .into_iter()
-                .map(|(_, url, _)| url)
-                .collect()
-        });
-        let changed = everyday.note(self.tab, url, title, self.private, at);
-        drop(everyday);
+        let changed = if view_trail::LISTS {
+            let view = self.look();
+            let shown = view
+                .entries
+                .get(view.at)
+                .and_then(|entry| entry.url.as_ref());
+            let title = if shown.is_some_and(|shown| shown.as_str() == url) {
+                title
+            } else {
+                ""
+            };
+            let Some(whole) = self.trail.borrow().whole(&view) else {
+                return;
+            };
+            self.everyday
+                .borrow_mut()
+                .arrived(self.tab, self.private, whole, title, at)
+        } else {
+            self.everyday
+                .borrow_mut()
+                .note(self.tab, url, title, self.private, at)
+        };
         if changed && !self.private {
             let _ = self.window.emit(BROWSER_HISTORY, ());
         }
     }
 
-    pub(in crate::preview_pane) fn note_read(&self, url: &str, title: &str) {
-        if self.page_address() == url {
-            self.note_visit(url, title);
-        }
-    }
-
-    fn settle_here(&self) {
-        let Some(url) = view_trail::settled(&self.view) else {
-            return;
-        };
-        self.note_visit(&url, "");
-        self.everyday
-            .borrow_mut()
-            .stop_heading(self.tab, self.private);
+    fn look(&self) -> ViewHistory {
+        let view = view_trail::look(&self.view, &mut self.seen.borrow_mut());
+        self.trail.borrow_mut().settle(&view);
+        view
     }
 
     pub(in crate::preview_pane) fn ways(&self) -> (bool, bool) {
-        self.settle_here();
-        let view = crate::preview_pane::history(&self.view, &Action::Read);
-        if self.tab.is_none() {
-            return view;
-        }
-        let kept = self.travel_flags();
         if view_trail::LISTS {
-            return kept;
+            let view = self.look();
+            let trail = self.trail.borrow();
+            let some = |way| !trail.pages(&view, way).is_empty();
+            return (some(SwipeWay::Back), some(SwipeWay::Forward));
         }
+        let view = crate::preview_pane::history(&self.view, &Action::Read);
+        let kept = self.travel_flags();
         (view.0 || kept.0, view.1 || kept.1)
+    }
+
+    pub(in crate::preview_pane) fn forget_trail(&self) {
+        let view = self.look();
+        self.trail.borrow_mut().clear(&view);
     }
 
     pub(in crate::preview_pane) fn answer(&self, query: EverydayQuery) -> EverydayAnswer {
@@ -190,14 +197,7 @@ impl BrowserChild {
             }
             EverydayQuery::Travel { direction, .. } => loads(self.step(direction)),
             EverydayQuery::Trail { direction, .. } => EverydayAnswer::Trail {
-                rows: self
-                    .trail(direction)
-                    .into_iter()
-                    .map(|page| TrailRowWire {
-                        url: page.url.as_str().to_owned(),
-                        title: page.title,
-                    })
-                    .collect(),
+                rows: self.pages(direction),
             },
             EverydayQuery::Leap {
                 direction,
@@ -351,8 +351,7 @@ impl BrowserChild {
 
     fn step(&self, travel: Travel) -> Option<String> {
         if view_trail::LISTS {
-            let page = self.trail(travel).into_iter().next()?;
-            return self.head(travel, 1, &page);
+            return self.go(travel, 1, None).flatten();
         }
         let (web_back, web_forward) = crate::preview_pane::history(&self.view, &Action::Read);
         let (webview, action) = match travel {
@@ -368,35 +367,49 @@ impl BrowserChild {
             .travel(self.tab, self.private, travel)
     }
 
-    fn head(&self, travel: Travel, steps: usize, page: &TrailPage) -> Option<String> {
-        self.everyday
-            .borrow_mut()
-            .head_for(self.tab, self.private, travel, steps);
-        match page.place {
-            TrailPlace::View(away) if view_trail::go(&self.view, travel, away) => None,
-            TrailPlace::View(_) | TrailPlace::Kept => Some(page.url.as_str().to_owned()),
+    fn go(&self, travel: Travel, steps: usize, url: Option<&str>) -> Option<Option<String>> {
+        let view = self.look();
+        let mut trail = self.trail.borrow_mut();
+        let there = trail
+            .pages(&view, way_of(travel))
+            .into_iter()
+            .nth(steps.checked_sub(1)?)?;
+        if url.is_some_and(|url| url != there.url.as_str()) {
+            return None;
         }
+        let page = trail.step(&view, way_of(travel), steps)?;
+        Some(match page.place {
+            TrailPlace::View(id) => {
+                view_trail::go(&self.view, &self.seen.borrow(), id);
+                None
+            }
+            TrailPlace::Kept => Some(page.url.as_str().to_owned()),
+        })
     }
 
-    fn trail(&self, travel: Travel) -> Vec<TrailPage> {
-        self.settle_here();
-        self.everyday.borrow().trail(
-            self.tab,
-            self.private,
-            travel,
-            view_trail::pages(&self.view, travel),
-        )
+    fn pages(&self, travel: Travel) -> Vec<TrailRowWire> {
+        let view = self.look();
+        let everyday = self.everyday.borrow();
+        self.trail
+            .borrow()
+            .pages(&view, way_of(travel))
+            .into_iter()
+            .map(|page| TrailRowWire {
+                url: page.url.as_str().to_owned(),
+                title: if page.title.is_empty() {
+                    everyday.title(&page.url, self.private)
+                } else {
+                    page.title
+                },
+            })
+            .collect()
     }
 
     fn leap(&self, travel: Travel, steps: usize, url: &str) -> EverydayAnswer {
-        let page = steps
-            .checked_sub(1)
-            .and_then(|at| self.trail(travel).into_iter().nth(at))
-            .filter(|page| page.url.as_str() == url);
-        match page {
-            None => EverydayAnswer::refused("The tab has moved to another page"),
-            Some(page) => loads(self.head(travel, steps, &page)),
-        }
+        self.go(travel, steps, Some(url)).map_or_else(
+            || EverydayAnswer::refused("The tab has moved to another page"),
+            loads,
+        )
     }
 
     fn open_saved(&self, id: &str, reveal: bool) -> EverydayAnswer {
@@ -420,6 +433,13 @@ impl BrowserChild {
 
     fn current_origin(&self) -> String {
         self.page_address()
+    }
+}
+
+fn way_of(travel: Travel) -> SwipeWay {
+    match travel {
+        Travel::Back => SwipeWay::Back,
+        Travel::Forward => SwipeWay::Forward,
     }
 }
 

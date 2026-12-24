@@ -282,7 +282,7 @@ impl BrowserLoop {
                 Request::Menu(id) => self.menu(&id),
                 Request::Note { key, url, title } => {
                     if let Some(child) = self.children.child_mut(&key) {
-                        child.note_read(&url, &title);
+                        child.note_visit(&url, &title);
                     }
                 }
                 Request::Agent { line, reply, app } => self.agent_request(line, reply, app),
@@ -664,6 +664,11 @@ impl BrowserLoop {
 
     fn everyday(&mut self, query: everyday::EverydayQuery) -> everyday::EverydayAnswer {
         let Some(key) = query.key().map(str::to_owned) else {
+            if matches!(query, everyday::EverydayQuery::ClearHistory) {
+                for key in self.children.keys() {
+                    self.children.with_view(&key, BrowserChild::forget_trail);
+                }
+            }
             return everyday::answer_history(&self.children.backend().everyday, query);
         };
         let Some(child) = self.children.child_mut(&key) else {
@@ -799,7 +804,9 @@ pub enum Action {
         factor: f64,
     },
     Print,
+    #[serde(skip_deserializing)]
     Back,
+    #[serde(skip_deserializing)]
     Forward,
     Reload,
     OpenInBrowser,
@@ -1469,6 +1476,8 @@ struct BrowserChild {
     channel: String,
     blocked: std::cell::Cell<Option<&'static str>>,
     swipes: swipe::Swipes,
+    trail: std::cell::RefCell<nessa_browser_contracts::everyday::Trail>,
+    seen: std::cell::RefCell<everyday::Seen>,
 }
 
 impl Drop for BrowserChild {
@@ -1663,7 +1672,15 @@ impl NativeBrowser for WryBrowser {
         }
         drop(profile);
         self.swipes.opened(key, window, &view);
+        let trail = nessa_browser_contracts::everyday::Trail::open(
+            &self.everyday.borrow().kept(tab, private),
+            nessa_browser_contracts::page::PageUrl::parse(url.as_str())
+                .ok()
+                .as_ref(),
+        );
         Ok(BrowserChild {
+            trail: std::cell::RefCell::new(trail),
+            seen: std::cell::RefCell::default(),
             swipes: self.swipes.clone(),
             key: key.to_owned(),
             popups,
@@ -1760,23 +1777,16 @@ impl NativeBrowser for WryBrowser {
                 self.host.open_externally(url.as_str())?;
                 return Ok((None, None));
             }
-            Action::Read | Action::Back | Action::Forward => {
-                history(view, &action);
+            Action::Read => {
                 let mut page = Page::at(
                     current_url(view)?,
                     child.ways(),
                     child.popups.passkey_fallback(),
                 );
-                let pending = if matches!(action, Action::Read) {
-                    page.audible = snapshot::playing_audio(view);
-                    probe(view)
-                } else {
-                    None
-                };
-                return Ok((Some(page), pending));
+                page.audible = snapshot::playing_audio(view);
+                return Ok((Some(page), probe(view)));
             }
             Action::Snapshot { full } => {
-                history(view, &action);
                 let page = Page::at(
                     current_url(view)?,
                     child.ways(),
@@ -1784,7 +1794,9 @@ impl NativeBrowser for WryBrowser {
                 );
                 return Ok((Some(page), snapshot::take(view, full).map(Pending::Picture)));
             }
-            Action::Navigate { .. }
+            Action::Back
+            | Action::Forward
+            | Action::Navigate { .. }
             | Action::Show { .. }
             | Action::Publish { .. }
             | Action::Adopt { .. }

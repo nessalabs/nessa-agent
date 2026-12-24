@@ -666,7 +666,7 @@ export const settingsEntries = [
     id: "swipe-rest",
     tab: "browser",
     label: "Open a page you rest on",
-    detail: "In the list of pages a two-finger swipe opens.",
+    detail: "Swipe with two fingers and keep dragging to see the list.",
     keywords: "swipe back forward gesture trackpad history list seconds click",
   },
   {

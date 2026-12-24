@@ -669,108 +669,49 @@ fn signing_out_forgets_history_and_the_open_pages_do_not_come_back() {
     assert!(stores.history("", None).rows.is_empty());
 }
 
-fn visited(names: &[&str]) -> (EverydayStores, Option<TabId>) {
-    let mut stores = EverydayStores::new();
-    let tab = Some(TabId::from_number(1));
-    for name in names {
-        stores.note(tab, &format!("https://{name}.test/"), name, false, 0);
-    }
-    (stores, tab)
-}
-
-fn names(stores: &EverydayStores, tab: Option<TabId>, travel: Travel) -> Vec<String> {
-    stores
-        .trail(tab, false, travel, Vec::new())
-        .into_iter()
-        .map(|page| page.title)
+fn pages(names: &[&str]) -> Vec<PageUrl> {
+    names
+        .iter()
+        .map(|name| page(&format!("https://{name}.test/")))
         .collect()
 }
 
 #[test]
-fn spec_pageswipe_007_the_kept_trail_is_nearest_first_and_titled() {
-    let (mut stores, tab) = visited(&["a", "b", "c"]);
-    assert_eq!(names(&stores, tab, Travel::Back), ["b", "a"]);
-    assert!(names(&stores, tab, Travel::Forward).is_empty());
-    assert!(stores.travel(tab, false, Travel::Back).is_some());
-    assert_eq!(names(&stores, tab, Travel::Forward), ["c"]);
-    assert!(names(&stores, None, Travel::Back).is_empty());
+fn spec_pageswipe_007_a_tabs_pages_are_kept_as_its_view_has_them() {
+    let mut stores = EverydayStores::new();
+    let tab = Some(TabId::from_number(1));
+    assert!(stores.arrived(tab, false, (pages(&["a"]), 0), "a", 1));
+    assert!(stores.arrived(tab, false, (pages(&["a", "b"]), 1), "b", 2));
+    assert!(!stores.arrived(tab, false, (pages(&["a", "b"]), 0), "", 3));
+    let kept = stores.kept(tab, false);
+    assert_eq!(
+        (kept.entries(), kept.index()),
+        (&pages(&["a", "b"])[..], Some(0))
+    );
+    assert_eq!(
+        stores.history("", None).rows.len(),
+        2,
+        "going back is no visit"
+    );
+    assert!(stores.arrived(tab, false, (pages(&["login", "b"]), 0), "Log in", 4));
+    assert_eq!(stores.title(&pages(&["login"])[0], false), "Log in");
+    assert_eq!(
+        stores.kept(Some(TabId::from_number(2)), false).index(),
+        None
+    );
 }
 
 #[test]
-fn spec_pageswipe_007_landing_on_a_farther_page_keeps_every_page_between() {
-    let (mut stores, tab) = visited(&["a", "b", "c", "d"]);
-    stores.head_for(tab, false, Travel::Back, 3);
-    assert!(!stores.note(tab, "https://d.test/", "d", false, 0));
-    stores.note(tab, "https://a.test/", "a", false, 0);
-    assert_eq!(names(&stores, tab, Travel::Forward), ["b", "c", "d"]);
-    stores.head_for(tab, false, Travel::Forward, 3);
-    stores.note(tab, "https://d.test/", "d", false, 0);
-    assert_eq!(names(&stores, tab, Travel::Back), ["c", "b", "a"]);
-}
-
-#[test]
-fn spec_pageswipe_007_the_first_of_two_visits_to_a_page_is_reached() {
-    let (mut stores, tab) = visited(&["a", "b", "c", "a", "d"]);
-    stores.head_for(tab, false, Travel::Back, 4);
-    stores.note(tab, "https://a.test/", "a", false, 0);
-    assert!(names(&stores, tab, Travel::Back).is_empty());
-    assert_eq!(names(&stores, tab, Travel::Forward), ["b", "c", "a", "d"]);
-    stores.head_for(tab, false, Travel::Forward, 3);
-    assert_eq!(names(&stores, tab, Travel::Back), ["c", "b", "a"]);
-}
-
-#[test]
-fn spec_pageswipe_007_a_second_step_starts_from_where_the_first_is_going() {
-    let (mut stores, tab) = visited(&["a", "b", "c"]);
-    stores.head_for(tab, false, Travel::Back, 1);
-    assert_eq!(names(&stores, tab, Travel::Back), ["a"]);
-    assert!(stores.can_travel(tab, false, Travel::Forward));
-    stores.head_for(tab, false, Travel::Back, 1);
-    assert!(!stores.can_travel(tab, false, Travel::Back));
-    stores.note(tab, "https://a.test/", "a", false, 0);
-    assert_eq!(names(&stores, tab, Travel::Forward), ["b", "c"]);
-}
-
-#[test]
-fn spec_pageswipe_007_a_page_that_never_loaded_is_not_where_the_tab_is() {
-    let (mut stores, tab) = visited(&["a", "b", "c"]);
-    stores.head_for(tab, false, Travel::Back, 1);
-    stores.stop_heading(tab, false);
-    assert_eq!(names(&stores, tab, Travel::Back), ["b", "a"]);
-}
-
-#[test]
-fn spec_pageswipe_007_a_tab_that_went_elsewhere_forgets_where_it_was_heading() {
-    let (mut stores, tab) = visited(&["a", "b", "c"]);
-    stores.head_for(tab, false, Travel::Back, 2);
-    stores.note(tab, "https://new.test/", "new", false, 0);
-    stores.note(tab, "https://a.test/", "a", false, 0);
-    assert_eq!(names(&stores, tab, Travel::Back), ["new", "c", "b", "a"]);
-}
-
-#[test]
-fn spec_pageswipe_007_two_tabs_can_be_on_their_way_at_once() {
-    let (mut stores, tab) = visited(&["a", "b", "c"]);
-    let other = Some(TabId::from_number(2));
-    for name in ["a", "b", "c"] {
-        stores.note(other, &format!("https://{name}.test/"), name, false, 0);
+fn spec_pageswipe_007_the_newest_pages_and_the_one_shown_are_kept() {
+    let mut stores = EverydayStores::new();
+    let tab = Some(TabId::from_number(1));
+    let names: Vec<String> = (0..60).map(|at| format!("p{at}")).collect();
+    let all = pages(&names.iter().map(String::as_str).collect::<Vec<_>>());
+    for shown in [59, 55, 3] {
+        stores.arrived(tab, false, (all.clone(), shown), "", 1);
+        let kept = stores.kept(tab, false);
+        assert_eq!(kept.entries().len(), 50);
+        let at = kept.index().expect("shown") as usize;
+        assert_eq!(kept.entries()[at], all[shown]);
     }
-    stores.head_for(tab, false, Travel::Back, 2);
-    stores.head_for(other, false, Travel::Back, 2);
-    for each in [tab, other] {
-        stores.note(each, "https://a.test/", "a", false, 0);
-        assert_eq!(names(&stores, each, Travel::Forward), ["b", "c"]);
-    }
-}
-
-#[test]
-fn spec_pageswipe_007_pages_passed_between_two_looks_are_kept() {
-    let (mut stores, tab) = visited(&["a", "b"]);
-    let back = || ["d", "c", "b", "a"].map(|name| page(&format!("https://{name}.test/")));
-    stores.catch_up(tab, false, "https://e.test/", || back().to_vec());
-    stores.note(tab, "https://e.test/", "e", false, 0);
-    assert_eq!(stores.stack(tab.expect("tab")).entries().len(), 5);
-    stores.catch_up(tab, false, "https://d.test/", || {
-        panic!("a neighbour is known")
-    });
 }

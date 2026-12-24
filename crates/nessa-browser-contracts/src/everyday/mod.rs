@@ -6,7 +6,7 @@
 //! download ──DownloadRegistry──▶ saved once, or failed and not listed as saved
 //! prompt ──SitePermissionStore──▶ one answer per origin and prompt
 //! trackpad ──GestureDesk──▶ the page's gesture, or the window's swipe
-//! swipe ──trail──▶ the tab's pages one way, nearest first
+//! view history ──Trail──▶ the tab's pages one way, nearest first
 //! ```
 
 mod download;
@@ -22,7 +22,7 @@ pub use download::{
     DownloadHandoff, DownloadId, DownloadRecord, DownloadRegistry, HandoffError, Recorded,
     SavedDownload,
 };
-pub use gesture::{Ask, Fingers, GestureDesk, Hold, Judged, PageAnswer, Stroke, SwipeWay, Told};
+pub use gesture::{Ask, Fingers, GestureDesk, Hold, Judged, PageAnswer, Stroke, Told};
 #[cfg(any(test, feature = "test-doubles"))]
 pub use history::FakeHistoryStore;
 pub use history::{History, HistoryStack, HistoryStore};
@@ -33,9 +33,11 @@ pub use permission::{PermissionAnswer, SiteOrigin, SitePermissionStore, SiteProm
 pub use search::FakeSearchEngines;
 pub use search::{SearchEngine, SearchEngineConfig, SearchError, SearchTemplate};
 
-pub use trail::{missed, trail, TrailPage, TrailPlace};
+pub use trail::{SwipeWay, Trail, TrailPage, TrailPlace, ViewEntry, ViewHistory};
 
 #[cfg(test)]
 mod gesture_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod trail_tests;

@@ -80,7 +80,7 @@
   left: 0;
   height: var(--page-swipe-row);
   overflow: hidden;
-  border-radius: 9px;
+  border-radius: 10px;
   background: var(--desktop-selected);
 }
 

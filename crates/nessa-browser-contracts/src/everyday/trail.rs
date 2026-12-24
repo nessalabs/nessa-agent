@@ -1,15 +1,59 @@
 //! A tab's pages one way, nearest first.
 //!
-//! The tab's kept history says which pages there are. The view's own history
-//! only says which of them it can go to without loading.
+//! ```text
+//! kept before ─┐                                      ┌─ kept after
+//!              └─▶ [ the view's live entries ] ◀──────┘
+//! ```
+//!
+//! The view's own history is the truth for every page this view opened. What
+//! the tab kept from before the view stands on each side of it. Loading a kept
+//! page puts a new entry at the end of the view's history, so the entries there
+//! until then are dead: their pages move to the kept side they now stand on.
+//! Pages are never matched by address.
 
+use std::collections::BTreeSet;
+
+use super::HistoryStack;
 use crate::page::PageUrl;
+
+/// Which way through a tab's pages a sideways gesture goes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SwipeWay {
+    /// Toward the page before.
+    Back,
+    /// Toward the page after.
+    Forward,
+}
+
+/// One entry of a view's own history.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ViewEntry {
+    /// The entry's own number. No other entry of the view ever has it.
+    pub id: u64,
+    /// Its address, or nothing when it is not a page a tab keeps.
+    pub url: Option<PageUrl>,
+    /// The address first asked for, before any redirect.
+    pub asked: Option<PageUrl>,
+    /// Its title, or nothing when it had none.
+    pub title: String,
+}
+
+/// A view's own history, oldest first.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ViewHistory {
+    /// Every entry, before and after the one shown.
+    pub entries: Vec<ViewEntry>,
+    /// The one shown.
+    pub at: usize,
+    /// Whether another page is on its way.
+    pub loading: bool,
+}
 
 /// Where a page of the trail is.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TrailPlace {
-    /// This many entries away in the view's own history.
-    View(usize),
+    /// The view's own entry with this number.
+    View(u64),
     /// Only in the tab's kept history. Going there loads it.
     Kept,
 }
@@ -25,136 +69,255 @@ pub struct TrailPage {
     pub place: TrailPlace,
 }
 
-/// The pages of `kept`, each placed in `view` where the view has it in the same
-/// order. Both are nearest first. `view` carries each page's distance in the
-/// view's history. A view outside any tab keeps nothing, and its own history is
-/// the trail.
-pub fn trail(view: Vec<(usize, PageUrl, String)>, kept: Option<&[PageUrl]>) -> Vec<TrailPage> {
-    let Some(kept) = kept else {
-        return view
-            .into_iter()
-            .map(|(steps, url, title)| TrailPage {
-                url,
-                title,
-                place: TrailPlace::View(steps),
-            })
-            .collect();
-    };
-    let mut from = 0;
-    kept.iter()
-        .map(|url| {
-            let found = view[from..].iter().position(|(_, page, _)| page == url);
-            let Some((steps, _, title)) = found.map(|at| &view[from + at]) else {
-                return TrailPage {
-                    url: url.clone(),
-                    title: String::new(),
-                    place: TrailPlace::Kept,
-                };
-            };
-            from += found.map_or(0, |at| at + 1);
-            TrailPage {
-                url: url.clone(),
-                title: title.clone(),
-                place: TrailPlace::View(*steps),
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+struct Sides {
+    before: Vec<PageUrl>,
+    after: Vec<PageUrl>,
+    dead: BTreeSet<u64>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum Going {
+    View(u64),
+    Kept(Sides, PageUrl),
+}
+
+/// One view's place in its tab's pages, and the page it is on its way to.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Trail {
+    sides: Sides,
+    going: Option<Going>,
+}
+
+impl Trail {
+    /// The trail of a view that opens `page` in a tab that kept `kept`.
+    pub fn open(kept: &HistoryStack, page: Option<&PageUrl>) -> Self {
+        let entries = kept.entries();
+        let Some(at) = kept.index().map(|index| index as usize) else {
+            return Self::default();
+        };
+        let (before, after) = if entries.get(at) == page {
+            (&entries[..at], &entries[at + 1..])
+        } else {
+            (&entries[..=at], &entries[..0])
+        };
+        let sides = Sides {
+            before: before.to_vec(),
+            after: after.to_vec(),
+            dead: BTreeSet::new(),
+        };
+        Self {
+            going: page.map(|page| Going::Kept(sides.clone(), page.clone())),
+            sides,
+        }
+    }
+
+    /// Take in what the view did since the last look.
+    pub fn settle(&mut self, view: &ViewHistory) {
+        let Some(shown) = view.entries.get(view.at) else {
+            return;
+        };
+        match self.going.take() {
+            Some(Going::Kept(sides, url)) => {
+                let new = view
+                    .entries
+                    .iter()
+                    .find(|entry| !sides.dead.contains(&entry.id));
+                match new {
+                    Some(new) if new.asked.as_ref() == Some(&url) => self.sides = sides,
+                    None if view.loading => self.going = Some(Going::Kept(sides, url)),
+                    _ => {}
+                }
             }
-        })
-        .collect()
-}
-
-/// The pages the view went through since `last`, oldest first. `back` is the
-/// view's history behind it, nearest first. Nothing when `last` is not there.
-pub fn missed(back: Vec<PageUrl>, last: &PageUrl) -> Vec<PageUrl> {
-    let Some(at) = back.iter().position(|page| page == last) else {
-        return Vec::new();
-    };
-    back.into_iter().take(at).rev().collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{missed, trail, TrailPlace};
-    use crate::page::PageUrl;
-
-    fn page(name: &str) -> PageUrl {
-        PageUrl::parse(&format!("https://{name}.test/")).expect("page")
+            Some(Going::View(id)) if id != shown.id && view.loading => {
+                self.going = Some(Going::View(id));
+            }
+            _ => {}
+        }
+        if self.sides.dead.contains(&shown.id) {
+            let mut before = std::mem::take(&mut self.sides.before);
+            before.extend(self.live(view).filter_map(|(_, entry)| entry.url.clone()));
+            self.sides = Sides {
+                before,
+                after: Vec::new(),
+                dead: view
+                    .entries
+                    .iter()
+                    .map(|entry| entry.id)
+                    .filter(|id| *id != shown.id)
+                    .collect(),
+            };
+        }
     }
 
-    fn pages(names: &[&str]) -> Vec<PageUrl> {
-        names.iter().map(|name| page(name)).collect()
-    }
-
-    fn joined(view: &[&str], kept: Option<&[&str]>) -> Vec<(PageUrl, TrailPlace)> {
-        let view = view
-            .iter()
-            .enumerate()
-            .map(|(at, name)| (at + 1, page(name), format!("{name} title")))
-            .collect();
-        trail(view, kept.map(pages).as_deref())
+    /// The pages one way, nearest first, from the page the view is going to.
+    pub fn pages(&self, view: &ViewHistory, way: SwipeWay) -> Vec<TrailPage> {
+        self.rows(view, way)
             .into_iter()
-            .map(|row| (row.url, row.place))
+            .map(|row| row.page)
             .collect()
     }
 
-    fn at(name: &str, place: TrailPlace) -> (PageUrl, TrailPlace) {
-        (page(name), place)
+    /// Take `steps` of them. Returns the page to go to. Loading the address
+    /// already shown makes no new entry, so such a page is the one shown.
+    pub fn step(&mut self, view: &ViewHistory, way: SwipeWay, steps: usize) -> Option<TrailPage> {
+        let Row { mut page, kept } = steps
+            .checked_sub(1)
+            .and_then(|at| self.rows(view, way).into_iter().nth(at))?;
+        if let TrailPlace::View(id) = page.place {
+            self.going = Some(Going::View(id));
+            return Some(page);
+        }
+        let (pages, from) = self.line(view);
+        let to = match way {
+            SwipeWay::Back => kept,
+            SwipeWay::Forward => from + kept,
+        };
+        let mut sides = Sides {
+            before: pages[..to].to_vec(),
+            after: pages[to + 1..].to_vec(),
+            dead: view.entries.iter().map(|entry| entry.id).collect(),
+        };
+        let shown = view.entries.get(view.at);
+        match shown.filter(|shown| self.going.is_none() && shown.url.as_ref() == Some(&page.url)) {
+            Some(shown) => {
+                sides.dead.remove(&shown.id);
+                self.sides = sides;
+                page.place = TrailPlace::View(shown.id);
+            }
+            None => self.going = Some(Going::Kept(sides, page.url.clone())),
+        }
+        Some(page)
     }
 
-    #[test]
-    fn spec_pageswipe_007_the_kept_pages_are_the_trail_and_the_view_places_them() {
-        use TrailPlace::{Kept, View};
-        assert_eq!(
-            joined(&["b", "a"], Some(&["b", "a", "z", "y"])),
-            [
-                at("b", View(1)),
-                at("a", View(2)),
-                at("z", Kept),
-                at("y", Kept)
-            ]
-        );
-        assert_eq!(
-            joined(&[], Some(&["b", "a"])),
-            [at("b", Kept), at("a", Kept)]
-        );
-        assert_eq!(joined(&["b"], Some(&[])), []);
+    /// The tab's pages, oldest first, and the one shown, as a restart restores
+    /// them.
+    pub fn whole(&self, view: &ViewHistory) -> Option<(Vec<PageUrl>, usize)> {
+        view.entries.get(view.at)?;
+        let behind = |at: usize| {
+            self.live(view)
+                .take_while(|(each, _)| *each <= at)
+                .filter(|(_, entry)| entry.url.is_some())
+                .count()
+        };
+        let at = (self.sides.before.len() + behind(view.at)).checked_sub(1)?;
+        Some((self.standing(view), at))
     }
 
-    #[test]
-    fn spec_pageswipe_007_a_restored_tab_does_not_go_back_to_the_page_after() {
-        assert_eq!(joined(&["c"], Some(&["a"])), [at("a", TrailPlace::Kept)]);
+    /// Forget every page but the one shown.
+    pub fn clear(&mut self, view: &ViewHistory) {
+        let shown = view.entries.get(view.at).map(|entry| entry.id);
+        self.going = None;
+        self.sides = Sides {
+            dead: view
+                .entries
+                .iter()
+                .map(|entry| entry.id)
+                .filter(|id| Some(*id) != shown)
+                .collect(),
+            ..Sides::default()
+        };
     }
 
-    #[test]
-    fn spec_pageswipe_007_a_view_outside_a_tab_has_its_own_history() {
-        use TrailPlace::View;
-        assert_eq!(
-            joined(&["b", "a"], None),
-            [at("b", View(1)), at("a", View(2))]
-        );
+    fn live<'a>(&'a self, view: &'a ViewHistory) -> impl Iterator<Item = (usize, &'a ViewEntry)> {
+        view.entries
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| !self.sides.dead.contains(&entry.id))
     }
 
-    #[test]
-    fn spec_pageswipe_007_a_page_seen_twice_is_placed_at_its_own_turn() {
-        use TrailPlace::{Kept, View};
-        assert_eq!(
-            joined(&["a", "b", "a"], Some(&["a", "b", "a", "c"])),
-            [
-                at("a", View(1)),
-                at("b", View(2)),
-                at("a", View(3)),
-                at("c", Kept)
-            ]
-        );
-        assert_eq!(
-            joined(&["b"], Some(&["moved", "b", "a"])),
-            [at("moved", Kept), at("b", View(1)), at("a", Kept)]
-        );
+    fn after(&self, view: &ViewHistory) -> &[PageUrl] {
+        if self.live(view).count() > 1 {
+            &[]
+        } else {
+            &self.sides.after
+        }
     }
 
-    #[test]
-    fn spec_pageswipe_007_pages_passed_quickly_are_not_lost() {
-        let back = pages(&["d", "c", "b", "a"]);
-        assert_eq!(missed(back.clone(), &page("b")), pages(&["c", "d"]));
-        assert_eq!(missed(back.clone(), &page("d")), []);
-        assert_eq!(missed(back, &page("other")), []);
+    fn standing(&self, view: &ViewHistory) -> Vec<PageUrl> {
+        let live = self.live(view).filter_map(|(_, entry)| entry.url.clone());
+        self.sides
+            .before
+            .iter()
+            .cloned()
+            .chain(live)
+            .chain(self.after(view).iter().cloned())
+            .collect()
     }
+
+    fn line(&self, view: &ViewHistory) -> (Vec<PageUrl>, usize) {
+        if let Some(Going::Kept(sides, url)) = &self.going {
+            let mut pages = sides.before.clone();
+            pages.push(url.clone());
+            pages.extend(sides.after.iter().cloned());
+            return (pages, sides.before.len() + 1);
+        }
+        let pages = self.standing(view);
+        let from = pages.len() - self.after(view).len();
+        (pages, from)
+    }
+
+    fn rows(&self, view: &ViewHistory, way: SwipeWay) -> Vec<Row> {
+        let own = match &self.going {
+            Some(Going::Kept(..)) => Vec::new(),
+            going => {
+                let from = match going {
+                    Some(Going::View(id)) => view
+                        .entries
+                        .iter()
+                        .position(|entry| entry.id == *id)
+                        .unwrap_or(view.at),
+                    _ => view.at,
+                };
+                let mut own: Vec<Row> = self
+                    .live(view)
+                    .filter(|(at, _)| match way {
+                        SwipeWay::Back => *at < from,
+                        SwipeWay::Forward => *at > from,
+                    })
+                    .filter_map(|(_, entry)| {
+                        Some(Row {
+                            page: TrailPage {
+                                url: entry.url.clone()?,
+                                title: entry.title.clone(),
+                                place: TrailPlace::View(entry.id),
+                            },
+                            kept: 0,
+                        })
+                    })
+                    .collect();
+                if way == SwipeWay::Back {
+                    own.reverse();
+                }
+                own
+            }
+        };
+        let kept = match (&self.going, way) {
+            (Some(Going::Kept(sides, _)), SwipeWay::Back) => &sides.before,
+            (Some(Going::Kept(sides, _)), SwipeWay::Forward) => &sides.after[..],
+            (_, SwipeWay::Back) => &self.sides.before,
+            (_, SwipeWay::Forward) => self.after(view),
+        };
+        let mut kept: Vec<Row> = kept
+            .iter()
+            .enumerate()
+            .map(|(kept, url)| Row {
+                page: TrailPage {
+                    url: url.clone(),
+                    title: String::new(),
+                    place: TrailPlace::Kept,
+                },
+                kept,
+            })
+            .collect();
+        if way == SwipeWay::Back {
+            kept.reverse();
+        }
+        own.into_iter().chain(kept).collect()
+    }
+}
+
+struct Row {
+    page: TrailPage,
+    kept: usize,
 }

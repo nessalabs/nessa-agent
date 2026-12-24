@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
-use super::gesture::{Fingers, GestureDesk, Hold, PageAnswer, Stroke, SwipeWay, Told};
+use super::gesture::{Fingers, GestureDesk, Hold, PageAnswer, Stroke, Told};
+use super::trail::SwipeWay;
 
 const PAGE: &str = "page";
 
