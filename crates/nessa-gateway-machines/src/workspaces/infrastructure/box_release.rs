@@ -6,7 +6,8 @@ use crate::workspaces::application::BoxFuture;
 use crate::workspaces::domain::CloudBoxError;
 use nessa_host_release::{checked_host_release, host_manifest_url, release_identity};
 use serde::Deserialize;
-use std::time::Duration;
+use std::{num::NonZeroU32, path::Path, time::Duration};
+use workspace_sdk::domain::machines::Lifetime;
 
 /// The pinned `cloudflared` the box's app tunnel runs.
 const TUNNEL_PINS: &str =
@@ -109,6 +110,31 @@ fn checked_release(
         cloudflared_url: tunnel.url,
         cloudflared_sha256: tunnel.program_digest,
     })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TestBoxes {
+    release: BoxRelease,
+    machine_ends_after_seconds: NonZeroU32,
+}
+
+impl TestBoxes {
+    pub fn read(at: &Path) -> Result<Self, String> {
+        let bytes = std::fs::read(at).map_err(|error| error.to_string())?;
+        serde_json::from_slice(&bytes).map_err(|error| error.to_string())
+    }
+
+    pub fn machine_ends(&self) -> Lifetime {
+        let seconds = self.machine_ends_after_seconds.get();
+        Lifetime::Hard(Duration::from_secs(seconds.into()))
+    }
+}
+
+impl BoxReleases for TestBoxes {
+    fn release(&self) -> BoxFuture<'_, Result<BoxRelease, CloudBoxError>> {
+        Box::pin(async { Ok(self.release.clone()) })
+    }
 }
 
 /// This build's release on GitHub.
@@ -308,5 +334,23 @@ mod tests {
         .unwrap();
         release.bundle_url.push_str(" ; rm -rf ~");
         assert!(release.install_command("installer").is_err());
+    }
+
+    #[test]
+    fn spec_boxmachine_015_a_test_file_names_the_release_and_the_end() {
+        let written = |ends: &str| {
+            let file = tempfile::NamedTempFile::new().unwrap();
+            let release = r#"{"version":"0","bundleUrl":"file:///b","bundleSha256":"a","cloudflaredUrl":"https://c","cloudflaredSha256":"d"}"#;
+            let content = format!(r#"{{"release":{release}{ends}}}"#);
+            std::fs::write(file.path(), content).unwrap();
+            TestBoxes::read(file.path())
+        };
+        let boxes = written(r#","machineEndsAfterSeconds":3600"#).unwrap();
+        let hour = Lifetime::Hard(Duration::from_secs(3600));
+        assert_eq!(boxes.machine_ends(), hour);
+        for without_an_end in ["", r#","machineEndsAfterSeconds":0"#] {
+            assert!(written(without_an_end).is_err());
+        }
+        assert!(TestBoxes::read(Path::new("/no/such/file")).is_err());
     }
 }

@@ -74,14 +74,18 @@ impl BoxReleases for Releases {
     }
 }
 
-fn setup() -> HelperBoxSetup {
-    HelperBoxSetup::new(Arc::new(Releases(Some(BoxRelease {
+fn release() -> BoxRelease {
+    BoxRelease {
         version: "9.9.9".into(),
         bundle_url: "https://example.com/nessa-host.tar.zst".into(),
         bundle_sha256: "a".repeat(64),
         cloudflared_url: "https://example.com/cloudflared".into(),
         cloudflared_sha256: "b".repeat(64),
-    }))))
+    }
+}
+
+fn setup() -> HelperBoxSetup {
+    HelperBoxSetup::new(Arc::new(Releases(Some(release()))))
 }
 
 #[tokio::test]
@@ -174,4 +178,31 @@ async fn a_build_without_a_release_says_so_before_anything_runs() {
 #[test]
 fn the_published_port_is_read_from_the_boxes_gateway_env() {
     assert_eq!(box_gateway_port(), Some(7420));
+}
+
+#[tokio::test]
+async fn spec_boxmachine_015_a_test_build_is_carried_to_the_machine() {
+    let here = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(here.path(), "the bundle").unwrap();
+    let carried = |bundle: String| {
+        HelperBoxSetup::new(Arc::new(Releases(Some(BoxRelease {
+            bundle_url: format!("file://{bundle}"),
+            ..release()
+        }))))
+    };
+    let machine = Machine::saying("file:///home/box/.nessa-box/bundle");
+    let bundle = here.path().display().to_string();
+    let setup = carried(bundle.clone());
+    setup.install(&machine, MadeFor::Thread).await.unwrap();
+    assert_eq!(machine.read.lock().unwrap()[3], "the bundle");
+    let ran = machine.ran.lock().unwrap().clone();
+    let there = "install-cloud-box file:///home/box/.nessa-box/bundle aaaa";
+    assert!(ran[4].contains(there), "{}", ran[4]);
+    assert!(!ran.iter().any(|command| command.contains(&bundle)));
+
+    let machine = Machine::saying("");
+    let gone = carried("/no/such/bundle".into());
+    assert!(gone.install(&machine, MadeFor::Thread).await.is_err());
+    let ran = machine.ran.lock().unwrap().clone();
+    assert!(!ran.iter().any(|command| command.starts_with("bash ")));
 }

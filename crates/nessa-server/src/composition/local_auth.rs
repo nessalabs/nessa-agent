@@ -6,7 +6,7 @@ use crate::{
     conversation::application::ChannelStore,
     workspaces::{
         application::{
-            BoatAuthorization, BoatSignIn, BoxCloud, CloudBoxBackend, CloudBoxes,
+            BoatAuthorization, BoatSignIn, BoxCloud, BoxTiming, CloudBoxBackend, CloudBoxes,
             RenewedBoatSettings, Settings, Workspaces,
         },
         domain::Cloud,
@@ -14,7 +14,7 @@ use crate::{
             agent37_template, boat_image, Agent37Provider, Agent37VaultSettings, BoatApp,
             BoatOAuthHttps, BoatProvider, BoxReleases, FileCloudBoxAudit, FileCloudBoxStore,
             FileCloudChoice, GitHubBoxReleases, HelperBoxSetup, LocalBoxCloud, LocalBoxHost,
-            LocalBoxSettings, LoopbackCallbacks, SdkAgent37Enrollment, VaultSettings,
+            LocalBoxSettings, LoopbackCallbacks, SdkAgent37Enrollment, TestBoxes, VaultSettings,
         },
     },
 };
@@ -369,6 +369,13 @@ pub(super) async fn product_state(
             endpoints: None,
             retired: retired.clone(),
         });
+        let test_boxes = test_boxes()?;
+        let timing = BoxTiming {
+            machine_ends: test_boxes
+                .as_ref()
+                .map_or(BoxTiming::default().machine_ends, TestBoxes::machine_ends),
+            ..BoxTiming::default()
+        };
         let (box_settings, box_machines, box_releases): (
             Arc<dyn Settings>,
             Arc<dyn BoxCloud>,
@@ -382,7 +389,10 @@ pub(super) async fn product_state(
             None => (
                 boat_settings.clone(),
                 boat_provider.clone(),
-                Arc::new(GitHubBoxReleases::default()),
+                match test_boxes {
+                    Some(boxes) => Arc::new(boxes),
+                    None => Arc::new(GitHubBoxReleases::default()),
+                },
             ),
         };
         let audit = Arc::new(FileCloudBoxAudit::new(namespace.join("cloud-boxes-audit")));
@@ -416,24 +426,29 @@ pub(super) async fn product_state(
                 super::cloud_aws::compose(box_releases.clone(), namespace.join("aws-setup-audit"))
             })
             .flatten();
-        let cloud_boxes = Arc::new(CloudBoxes::new(
-            vec![
-                CloudBoxBackend {
-                    cloud: Cloud::Boat,
-                    settings: box_settings,
-                    machines: box_machines,
-                },
-                CloudBoxBackend {
-                    cloud: Cloud::Agent37,
-                    settings: agent37_settings,
-                    machines: agent37_provider,
-                },
-            ],
-            Arc::new(FileCloudBoxStore::new(namespace.join("cloud-box-records"))),
-            Arc::new(HelperBoxSetup::new(box_releases)),
-            Arc::new(nessa_gateway_machines::cloud_boxes::infrastructure::WebSocketGatewayProbe),
-            audit,
-        ));
+        let cloud_boxes = Arc::new(
+            CloudBoxes::new(
+                vec![
+                    CloudBoxBackend {
+                        cloud: Cloud::Boat,
+                        settings: box_settings,
+                        machines: box_machines,
+                    },
+                    CloudBoxBackend {
+                        cloud: Cloud::Agent37,
+                        settings: agent37_settings,
+                        machines: agent37_provider,
+                    },
+                ],
+                Arc::new(FileCloudBoxStore::new(namespace.join("cloud-box-records"))),
+                Arc::new(HelperBoxSetup::new(box_releases)),
+                Arc::new(
+                    nessa_gateway_machines::cloud_boxes::infrastructure::WebSocketGatewayProbe,
+                ),
+                audit,
+            )
+            .with_timing(timing),
+        );
         leader.scheduler().spawn(
             "cloud_box_sweep",
             Box::pin(cloud_boxes.clone().sweep_from_time_to_time()),
@@ -3360,6 +3375,19 @@ fn cloud_box_host() -> Option<LocalBoxHost> {
         return None;
     }
     std::env::var_os("NESSA_CLOUD_BOX_HOST").map(|root| LocalBoxHost::new(root.into()))
+}
+
+#[cfg(unix)]
+fn test_boxes() -> Result<Option<TestBoxes>, RunError> {
+    if !cfg!(debug_assertions) {
+        return Ok(None);
+    }
+    let Some(at) = std::env::var_os("NESSA_TEST_BOXES") else {
+        return Ok(None);
+    };
+    TestBoxes::read(at.as_ref())
+        .map(Some)
+        .map_err(|error| setup_error(format!("NESSA_TEST_BOXES can't be read: {error}")))
 }
 
 /// The Boat OAuth app this run signs in through: the released one, or the

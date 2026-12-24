@@ -259,8 +259,11 @@ impl CloudBoxes {
 
     async fn offered(&self, record: CloudBoxRecord) -> Result<Placed<'_>, CloudBoxError> {
         let placed = self.placed(record).await?;
-        meets(placed.machines.as_ref(), &request(&placed.record)?)
-            .map_err(CloudBoxError::Machine)?;
+        meets(
+            placed.machines.as_ref(),
+            &request(&placed.record, self.timing.machine_ends)?,
+        )
+        .map_err(CloudBoxError::Machine)?;
         Ok(placed)
     }
 
@@ -338,7 +341,7 @@ impl CloudBoxes {
         &self,
         placed: &Placed<'_>,
     ) -> Result<Result<Made, MachineError>, CloudBoxError> {
-        let request = request(&placed.record)?;
+        let request = request(&placed.record, self.timing.machine_ends)?;
         let key = placed.record.key()?;
         let mut tried = 1;
         loop {
@@ -410,7 +413,7 @@ impl CloudBoxes {
                 self.powered(&placed.record, Power::MayRun, "starting", "asked", who)?;
         }
         let (own, machine) = placed.record.owned()?;
-        let asked = request(&placed.record)?;
+        let asked = request(&placed.record, self.timing.machine_ends)?;
         if let Err(error) = placed.machines.ready(&asked, &machine, &own.proven).await {
             let told = self.not_ready(&placed, error, who).await;
             if starts {

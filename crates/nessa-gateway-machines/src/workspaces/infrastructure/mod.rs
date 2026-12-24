@@ -19,7 +19,7 @@ pub use boat::BoatProvider;
 pub use boat_callback::LoopbackCallbacks;
 pub use boat_oauth::{BoatApp, BoatAppProblem, BoatOAuthHttps};
 pub use box_audit::FileCloudBoxAudit;
-pub use box_release::{BoxRelease, BoxReleases, GitHubBoxReleases};
+pub use box_release::{BoxRelease, BoxReleases, GitHubBoxReleases, TestBoxes};
 pub use box_setup::{HelperBoxSetup, HELPER_IN_HOME};
 pub use box_store::FileCloudBoxStore;
 pub use cloud_choice::FileCloudChoice;

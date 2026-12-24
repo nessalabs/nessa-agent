@@ -43,6 +43,8 @@ Nobody has an older version of Nessa to keep working (Saurav, 2026-12-22).
   Required scenarios: the-account-is-listed-again-after-a-removal-and-from-time-to-time, a-failed-list-is-never-an-empty-account, the-list-of-another-account-is-not-shown, a-look-in-between-keeps-the-one-after-a-removal, a-locked-vault-hides-no-machine
 - **BOXMACHINE-014**: Each machine on an account gets one row of [the state page's table](../../../docs/state/services/gateway/cloud-box-machine.md#each-machine-on-the-account-is-somebodys). An extra machine is told on its box.
   Required scenarios: an-extra-machine-is-told-on-its-box
+- **BOXMACHINE-015**: A Nessa built for development can be given a file, `NESSA_TEST_BOXES`, that names a build which isn't published and how long a machine may live. That build is carried to each new machine over its connection, and the cloud itself ends the machine at that age, also when Nessa is gone. A file without an age, or one that can't be read, stops the start. A released Nessa never reads it.
+  Required scenarios: a-test-build-is-carried-to-the-machine, the-cloud-is-asked-to-end-a-test-machine, a-test-file-names-the-release-and-the-end
 
 ## What the person reads
 
