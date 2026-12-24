@@ -56,7 +56,7 @@ export default story(
     await peek.waitFor({ timeout: 10_000 })
     assert.equal(await frontTab(page), "chats", "peeking must keep Chats in front")
     await page
-      .locator(".project-peek-chat .desktop-composer textarea")
+      .locator(".project-peek-chat .desktop-composer [data-composer-field]")
       .first()
       .waitFor({ timeout: 10_000 })
 

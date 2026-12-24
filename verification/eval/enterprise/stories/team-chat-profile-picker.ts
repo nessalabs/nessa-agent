@@ -13,6 +13,7 @@ import {
 import { setOrgOpenAiKey, withOpenAiProbe } from "../fake-model-probe.ts"
 import { settleTurn } from "../group-turns.ts"
 import { createTeamProjectInWindow, openTeams, selectTeam } from "../teams-window.ts"
+import { messageText } from "../../desktop/pages/composer.ts"
 
 const UI_TIMEOUT_MS = 15_000
 const LIST_TIMEOUT_MS = 30_000
@@ -217,7 +218,7 @@ export default story(
           (await panel.team.profilesFor({ conversationId })).conversationProfileId
         const home = () =>
           page.locator("[data-pane-key][data-pane-focused] .workspace-pane-home")
-        const field = () => home().locator('textarea[aria-label="Message"]')
+        const field = () => home().locator("[data-composer-field]")
         const sendButton = () => home().getByRole("button", { name: "Send" })
         const chip = () =>
           page.locator("[data-pane-key][data-pane-focused] [data-profile-picker]")
@@ -387,7 +388,7 @@ export default story(
         const choice = page.locator(`[data-profile="${secondId}"]`)
         await choice.waitFor({ timeout: 10_000 })
         assert.equal(
-          await field().inputValue(),
+          await messageText(field()),
           twoPrompt,
           "Send with no profile keeps the draft message",
         )

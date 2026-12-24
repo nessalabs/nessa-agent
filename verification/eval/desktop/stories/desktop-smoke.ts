@@ -8,10 +8,11 @@ import {
   waitFor,
 } from "../../src/index.ts"
 import { openFilePicker, sendAndExpectReply } from "../pages/workspace.ts"
+import { messageText } from "../pages/composer.ts"
 
 const PANE = "[data-pane-key]"
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
-const FIELD = 'textarea[aria-label="Message"]'
+const FIELD = "[data-composer-field]"
 const AMBIENT_GRAIN = ".desktop-grain"
 const SESSION_ROW = "[data-session-row]"
 const SETTINGS_HEADING = "#settings-heading"
@@ -171,7 +172,7 @@ export default story(
       "attachment-only conversation title to appear",
     )
     await waitForReplyCompleted("attachment reply ok")
-    assert.equal((await field.inputValue()).length, 0)
+    assert.equal((await messageText(field)).length, 0)
     assert.equal(await focused.locator(ATTACHMENT_CHIP).count(), 0)
 
     const panesBeforeSplit = await page.locator(PANE).count()

@@ -5,6 +5,7 @@ import { closeSettings, openSettings } from "../../src/window-settings.ts"
 import { AGENT, activity, appWorld } from "../apps.ts"
 import { settled } from "../conversations.ts"
 import { answerSetup } from "../pages/apps.ts"
+import { messageHint } from "../pages/composer.ts"
 
 const SIDE_CHAT = "side-chat"
 const QUESTION = "Which test covers the retry?"
@@ -50,7 +51,9 @@ export default story(
     const row = page.locator(`[data-session-row="${chat}"]`).first()
     await row.click()
     const panes = page.locator("article[data-pane-key]")
-    const focused = page.locator("[data-pane-focused] .desktop-composer textarea")
+    const focused = page.locator(
+      "[data-pane-focused] .desktop-composer [data-composer-field]",
+    )
     await focused.waitFor()
     const chatPane = `article[data-pane-key="${await panes.first().getAttribute("data-pane-key")}"]`
     const before = await owner.conversation.read(chat)
@@ -87,7 +90,7 @@ export default story(
       "SIDECHAT-001: the side chat's composer to have the keyboard",
     )
     await waitFor(
-      () => focused.getAttribute("placeholder"),
+      () => messageHint(focused),
       (placeholder) => placeholder === "Ask something…",
       abort,
       "SIDECHAT-003 asks-first: the side chat's composer to ask for a question",

@@ -36,7 +36,8 @@ const frames = (count: number) =>
 function composerLater() {
   const pane = document.createElement("div")
   pane.setAttribute(focusedPaneAttribute, "")
-  pane.innerHTML = '<div class="desktop-composer"><textarea></textarea></div>'
+  pane.innerHTML =
+    '<div class="desktop-composer"><textarea data-composer-field></textarea></div>'
   return pane
 }
 

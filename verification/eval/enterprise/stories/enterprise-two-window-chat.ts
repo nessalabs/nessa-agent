@@ -116,7 +116,7 @@ export default story(
 
       const sendFromA = async (text: string) => {
         const focused = windowA!.page.locator("[data-pane-key][data-pane-focused]")
-        const field = focused.locator("textarea").first()
+        const field = focused.locator("[data-composer-field]").first()
         await waitFor(
           async () => (await field.count()) > 0 && (await field.isVisible()),
           (visible) => visible,

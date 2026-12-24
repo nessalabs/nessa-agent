@@ -109,7 +109,7 @@ export default story(
     const measured = await page.evaluate(
       ([unsentSel, msgSel]) => {
         const notice = document.querySelector(unsentSel)
-        const composer = document.querySelector("textarea")
+        const composer = document.querySelector("[data-composer-field]")
         if (!notice || !composer) return null
         const noticeBox = notice.getBoundingClientRect()
         const composerBox = composer.getBoundingClientRect()

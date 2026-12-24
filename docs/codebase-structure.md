@@ -503,6 +503,14 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   or matching transcript retirement triggers the provider’s decision read.
   `verification/eval/desktop/stories/model-selection-rows.ts` checks waiting
   and retry rows, replacement questions and handoff dividers in Chromium and WebKit.
+- The desktop composer's draft is typed in one of two elements, both marked
+  `data-composer-field` and owned by `src/desktop/ui/composer-field.tsx`: a text
+  box, until the editor that draws pills (`composer-editor.tsx`) has loaded, and
+  then that editor. The change waits until it cannot be noticed: nobody has
+  focused or scrolled the box yet, or its message was just sent and it has the focus. Focus goes along only in the pane in
+  front (`FrontPaneContext`, answered by `workspace/ui/panes/pane.tsx`). Styles, focus and stories find the field by that mark, never
+  by its tag. The words that become pills are listed once, in
+  `src/conversation/ui/composer-chips.ts`, for the window and the panel.
 - The desktop composer's Send and Stop controls have separate DOM identities
   (`src/desktop/ui/composer.tsx`). A gesture that began on one cannot invoke
   the replacement action after a source phase change; the unsent draft stays.

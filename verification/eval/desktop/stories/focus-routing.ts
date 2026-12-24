@@ -28,7 +28,10 @@ async function waitFocusedComposer(
           key,
           activeTag: active?.tagName ?? null,
           inPane,
-          ok: Boolean(key) && active?.tagName === "TEXTAREA" && inPane === key,
+          ok:
+            Boolean(key) &&
+            active?.matches("[data-composer-field]") === true &&
+            inPane === key,
         }
       }, FOCUSED_PANE),
     (state) => {
@@ -76,7 +79,7 @@ export default story(
       abort,
     )
 
-    const firstComposer = page.locator(`${FOCUSED_PANE} textarea`).first()
+    const firstComposer = page.locator(`${FOCUSED_PANE} [data-composer-field]`).first()
     await firstComposer.click()
     await waitFocusedComposer(page, abort, "initial composer click")
 

@@ -65,7 +65,7 @@ export default story(
         await codex.queueTurn({
           steps: [{ do: "text", chunks: [reply] }, { do: "end" }],
         })
-        const field = focusedPane().locator("textarea").first()
+        const field = focusedPane().locator("[data-composer-field]").first()
         await waitFor(
           async () => (await field.count()) > 0 && (await field.isVisible()),
           (ready) => ready,

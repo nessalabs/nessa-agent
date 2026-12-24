@@ -15,7 +15,9 @@ async function inFront(page: Page, threadId: string, what: string): Promise<void
       ({ threadId, selected }) => {
         const rows = document.querySelectorAll(selected)
         const boxes = Array.from(
-          document.querySelectorAll(".workspace-conversation .workspace-dock textarea"),
+          document.querySelectorAll(
+            ".workspace-conversation .workspace-dock [data-composer-field]",
+          ),
         ).filter((box) => box.getBoundingClientRect().width > 0)
         return (
           rows.length === 1 &&

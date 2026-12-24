@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
+import { messageText } from "../pages/composer.ts"
 
 const FOCUSED_DOCK = "[data-pane-key][data-pane-focused] .workspace-dock"
 const TINY_PNG = Buffer.from(
@@ -31,7 +32,7 @@ export default story(
     )
 
     const dock = page.locator(FOCUSED_DOCK)
-    const box = dock.locator("textarea")
+    const box = dock.locator("[data-composer-field]")
     await box.click()
     await box.evaluate((field, base64) => {
       const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
@@ -53,7 +54,7 @@ export default story(
       abort,
       "pasted screenshot to appear as a tile in the composer",
     )
-    assert.equal(await box.inputValue(), "", "pasting a screenshot types no text")
+    assert.equal(await messageText(box), "", "pasting a screenshot types no text")
 
     const beforeView = await client.conversation.read(chatId)
     const seen = new Set(beforeView.messages.map((message) => message.executionId))

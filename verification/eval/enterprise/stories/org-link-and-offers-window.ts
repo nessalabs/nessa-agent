@@ -144,7 +144,7 @@ export default story(
         const home = page.locator(
           "[data-pane-key][data-pane-focused] .workspace-pane-home",
         )
-        const field = home.locator("textarea")
+        const field = home.locator("[data-composer-field]")
         await field.waitFor({ timeout: 15_000 })
         await field.fill(opening)
         await home.getByRole("button", { name: "Send", exact: true }).click({
