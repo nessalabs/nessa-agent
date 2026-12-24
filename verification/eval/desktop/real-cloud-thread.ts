@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { readFileSync, rmSync } from "node:fs"
-import { join } from "node:path"
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 import type { CheckContext, PersonClient } from "../src/api.ts"
@@ -28,11 +29,22 @@ const MINUTE = 60_000
 const IDLE_SECONDS = 20
 const LOOK_AGAIN_MS = 1_000
 const TRIES_BEFORE_DEAD = 20
+const SHOWN = [
+  "id",
+  "state",
+  "error",
+  "ttlSeconds",
+  "createdAt",
+  "stoppedAt",
+  "setupStatus",
+  "setupError",
+  "wipePendingUntilRestart",
+]
 const FILE = "made-there.txt"
 const FIRST = `Create a file named ${FILE} in the current folder that holds exactly the word: hello. Then answer with only: first done`
 const SECOND = `Add a second line with the word: again to ${FILE}. Then answer with only: second done`
 
-type CloudMachine = { readonly id: string }
+type CloudMachine = { readonly id: string } & Readonly<Record<string, unknown>>
 type Cloud = {
   machines(): Promise<readonly CloudMachine[]>
   delete(id: string): Promise<void>
@@ -185,7 +197,53 @@ async function machinesOfThisRun(client: PersonClient, cloud: Cloud) {
     }
     throw new Error("Nessa's server stopped answering")
   }
-  return { boxes, inTheCloud, areInThisAccount, nessaDied }
+  const follow = async (abort: AbortSignal) => {
+    const shown = new Map<string, string>()
+    const show = (who: string, what: unknown) => {
+      const line = JSON.stringify(what)
+      if (shown.get(who) === line) return
+      shown.set(who, line)
+      say(`  ${who}: ${line}`)
+    }
+    while (!abort.aborted) {
+      await boxes().then(
+        (listed) => show("Nessa", listed),
+        (error: unknown) => show("Nessa", String(error)),
+      )
+      await cloud.machines().then(
+        (listed) =>
+          show(
+            "cloud",
+            listed
+              .filter(({ id }) => !before.has(id))
+              .map((machine) =>
+                Object.fromEntries(
+                  SHOWN.flatMap((name) =>
+                    Object.hasOwn(machine, name) ? [[name, machine[name]]] : [],
+                  ),
+                ),
+              ),
+          ),
+        (error: unknown) => show("cloud", String(error)),
+      )
+      await timer.sleep(2 * LOOK_AGAIN_MS, abort)
+    }
+  }
+  return { boxes, inTheCloud, areInThisAccount, nessaDied, follow }
+}
+
+function keepWhatNessaWrote({ world }: CheckContext, kept: string, key: string) {
+  assert.ok(world.gateway)
+  const directory = world.gateway.directory
+  const keep = (name: string, text: string) =>
+    writeFileSync(join(kept, name), text.replaceAll(key, "[the key]"), { mode: 0o600 })
+  keep("server.log", world.server.output())
+  for (const entry of readdirSync(directory, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !/audit.*\.jsonl$|\.log$/.test(entry.name)) continue
+    const file = join(entry.parentPath, entry.name)
+    keep(relative(directory, file).replaceAll("/", "__"), readFileSync(file, "utf8"))
+  }
+  say(`what Nessa wrote is kept in ${kept}`)
 }
 
 type MachinesOfThisRun = Awaited<ReturnType<typeof machinesOfThisRun>>
@@ -293,6 +351,9 @@ async function runOnce(
     return replyText(turn)
   }
 
+  const kept = mkdtempSync(join(tmpdir(), "nessa-real-cloud-"))
+  const over = new AbortController()
+  const following = made.follow(over.signal)
   try {
     await play(FILE, "hello\n", "first done")
     say("asking for a thread on a new machine")
@@ -309,9 +370,11 @@ async function runOnce(
       },
     ])
     assert.ok(folder?.startsWith("/"), "the thread has no folder here")
-    await made.areInThisAccount(abort)
-    say("the cloud lists the new machine")
-    assert.match(await answerTo(threadId, FIRST), /first done/i)
+    const [firstAnswer] = await Promise.all([
+      answerTo(threadId, FIRST),
+      made.areInThisAccount(abort).then(() => say("the cloud lists the new machine")),
+    ])
+    assert.match(firstAnswer, /first done/i)
     say("the agent there signed in with the key and answered")
     assert.equal(readFileSync(join(folder, FILE), "utf8").trim(), "hello")
     assert.equal(readFileSync(join(folder, "kept.txt"), "utf8"), "not committed\n")
@@ -360,6 +423,13 @@ async function runOnce(
     try {
       await deleteEverythingMade(client, cloud, made, real ? 130_000 : 2_000)
     } finally {
+      over.abort()
+      await following.catch(told)
+      try {
+        keepWhatNessaWrote(context, kept, key)
+      } catch (error) {
+        told(error)
+      }
       await client.agents.deleteAwayKey({ agent: "claude" }).catch(told)
       if (real) await client.machines.disconnectBoat().catch(told)
     }
