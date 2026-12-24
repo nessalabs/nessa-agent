@@ -45,8 +45,8 @@ export const chatImageView = lazySurface<ComponentProps<typeof ChatImage>>("Imag
 
 export function ChatViews() {
   const view = useWorkspaceSelector(selectChatView)
-  const title = useWorkspaceSelector((state) =>
-    view ? selectSession(state, view.sessionId)?.title : undefined,
+  const session = useWorkspaceSelector((state) =>
+    view ? selectSession(state, view.sessionId) : undefined,
   )
   const dispatch = useWorkspaceDispatch()
   const [home, setHome] = useState<HTMLElement | null>(null)
@@ -59,8 +59,8 @@ export function ChatViews() {
     onClose: () => dispatch(closeView()),
     sidebarHidden: view.sidebarHidden,
     onSidebarHiddenChange: (hidden) => dispatch(setViewSidebarHidden({ hidden })),
-    sideChat: {
-      label: title ?? "Chat",
+    sideChat: session && {
+      label: session.title,
       shown: view.sideChat,
       onShownChange: (shown) => dispatch(setViewSideChat({ shown })),
       content: view.sideChat ? (

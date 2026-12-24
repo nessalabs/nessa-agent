@@ -11,7 +11,7 @@ import {
 import { openView, setArtifactChoices } from "../../adapters/store/commands"
 import { useMarkOpened } from "./use-artifact"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectTranscript } from "../../adapters/store/selectors"
+import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import { artifactPageWidth } from "../../adapters/storage/artifact-preferences"
 import type { ArtifactChoices, ChatView } from "../../model/chat-details"
 import type { ViewFrame } from "../chat-views/view-frame"
@@ -38,12 +38,15 @@ export function ArtifactFocus({
     () => published?.find((part) => part.artifactId === artifactId),
     [published, artifactId],
   )
+  const held = useWorkspaceSelector(
+    (state) => selectSession(state, sessionId) !== undefined,
+  )
   const [width, setWidth] = artifactPageWidth.usePreference()
   const onChoices = useCallback(
     (choices: Partial<ArtifactChoices>) => dispatch(setArtifactChoices(choices)),
     [dispatch],
   )
-  const { menu, dialogs } = useOutputsMenu({ sessionId, file })
+  const { menu, dialogs } = useOutputsMenu({ sessionId, file, refresh: held })
   return (
     <>
       <ArtifactDocument
@@ -68,50 +71,54 @@ export function ArtifactFocus({
             data-artifact-mode={view.artifact.mode}
             data-artifact-width={kind === "document" ? width : undefined}
             menu={
-              <>
-                {kind === "document" ? (
-                  <>
-                    <DropdownMenuLabel className="artifact-menu-label">
-                      Page width
-                    </DropdownMenuLabel>
-                    <DropdownMenuRadioGroup
-                      value={width}
-                      onValueChange={(value) =>
-                        setWidth(value === "wide" ? "wide" : "standard")
+              kind !== "document" && !held ? undefined : (
+                <>
+                  {kind === "document" ? (
+                    <>
+                      <DropdownMenuLabel className="artifact-menu-label">
+                        Page width
+                      </DropdownMenuLabel>
+                      <DropdownMenuRadioGroup
+                        value={width}
+                        onValueChange={(value) =>
+                          setWidth(value === "wide" ? "wide" : "standard")
+                        }
+                      >
+                        <DropdownMenuRadioItem
+                          value="standard"
+                          onSelect={(event) => event.preventDefault()}
+                        >
+                          Standard
+                        </DropdownMenuRadioItem>
+                        <DropdownMenuRadioItem
+                          value="wide"
+                          onSelect={(event) => event.preventDefault()}
+                        >
+                          Wide
+                        </DropdownMenuRadioItem>
+                      </DropdownMenuRadioGroup>
+                      {held ? <DropdownMenuSeparator /> : null}
+                    </>
+                  ) : null}
+                  {held ? (
+                    <DropdownMenuItem
+                      onSelect={() =>
+                        void dispatch(
+                          openView({
+                            kind: "outputs",
+                            sessionId,
+                            ...(file ? { file: file.artifactId } : {}),
+                          }),
+                        )
                       }
                     >
-                      <DropdownMenuRadioItem
-                        value="standard"
-                        onSelect={(event) => event.preventDefault()}
-                      >
-                        Standard
-                      </DropdownMenuRadioItem>
-                      <DropdownMenuRadioItem
-                        value="wide"
-                        onSelect={(event) => event.preventDefault()}
-                      >
-                        Wide
-                      </DropdownMenuRadioItem>
-                    </DropdownMenuRadioGroup>
-                    <DropdownMenuSeparator />
-                  </>
-                ) : null}
-                <DropdownMenuItem
-                  onSelect={() =>
-                    void dispatch(
-                      openView({
-                        kind: "outputs",
-                        sessionId,
-                        ...(file ? { file: file.artifactId } : {}),
-                      }),
-                    )
-                  }
-                >
-                  <FolderOpen />
-                  Show in Outputs
-                </DropdownMenuItem>
-                {menu}
-              </>
+                      <FolderOpen />
+                      Show in Outputs
+                    </DropdownMenuItem>
+                  ) : null}
+                  {menu}
+                </>
+              )
             }
             sideChat={frame.sideChat}
             toolbar={
