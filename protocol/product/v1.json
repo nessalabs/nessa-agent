@@ -3168,12 +3168,12 @@
           "x-utf8MaxBytes": 256,
           "description": "The turn the agent acted in, when kind is agent and a turn was running."
         },
-        "app": {
+        "plugin": {
           "type": "string",
           "minLength": 1,
           "maxLength": 64,
           "x-utf8MaxBytes": 64,
-          "description": "The installed app that wrote it for that person, by app id. Only on a comment or a reply; a version names its app in source."
+          "description": "The installed plugin that wrote it for that person, by plugin id. Only on a comment or a reply; a version names its plugin in source."
         }
       },
       "required": ["kind", "person", "surface"]

@@ -258,7 +258,7 @@ describe("an artifact's newest version through the gateway adapter", () => {
       kind: "person",
       person: "p",
       surface: "app:notes",
-      app: "notes",
+      plugin: "notes",
     } as const
     const written = { author, text: "Say more.", createdAtMs: 1 }
     const { source } = over({

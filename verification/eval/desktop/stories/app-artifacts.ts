@@ -127,7 +127,7 @@ export default story(
       artifactId,
     })
     assert.deepEqual(
-      comments.map(({ text, author }) => [text, author.person, author.app]),
+      comments.map(({ text, author }) => [text, author.person, author.plugin]),
       [["Moved to Friday.", person, "editor"]],
       "APPRIGHT-009 named-with-its-person: the comment names the plugin",
     )

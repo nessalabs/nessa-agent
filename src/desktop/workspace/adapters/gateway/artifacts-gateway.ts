@@ -164,7 +164,7 @@ function authorOf(actor: ArtifactActor): ArtifactAuthor {
     person: actor.person,
     ...(actor.personName ? { personName: actor.personName } : {}),
     ...(actor.turnId ? { executionId: actor.turnId } : {}),
-    ...(actor.app ? { app: actor.app } : {}),
+    ...(actor.plugin ? { app: actor.plugin } : {}),
   }
 }
 

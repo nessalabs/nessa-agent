@@ -1279,8 +1279,8 @@ export interface ArtifactActor {
   personName?: string
   /** The turn the agent acted in, when kind is agent and a turn was running. */
   turnId?: string
-  /** The installed app that wrote it for that person, by app id. Only on a comment or a reply; a version names its app in source. */
-  app?: string
+  /** The installed plugin that wrote it for that person, by plugin id. Only on a comment or a reply; a version names its plugin in source. */
+  plugin?: string
 }
 /** Read the newest version of one artifact by its id, for an artifact the session's view no longer lists among its newest. */
 export interface ArtifactsGetParams {
