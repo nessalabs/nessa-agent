@@ -96,9 +96,10 @@ stays. A message whose id is already saved is answered from its history.
 | `turn.stop` | stops that turn | stops that turn | the turn has already ended | the turn has already ended |
 | `queue().list` | the queue | the queue | empty | empty |
 | `queue().reorder`, `remove` | done | done | `Closed` | `Closed` |
-| `reviews().answer` | delivered | delivered | `NotWaiting` | `NotWaiting` |
+| `reviews()` changes | delivered | delivered | `NotWaiting` | `NotWaiting` |
 | `settings()` reads | the value | the value | the last value | the last value |
 | `settings()` changes, `recovery()` | done | `Closed` | `Closed`, or `NotReady` with the failure | the same |
+| `state()` | `Ready`, `Recovering` or `Starting` | `Closing` | `Closing`, or `NeedsClose` after a failure that nobody closed | `Closed` |
 | `close` | begins | joins, or cuts if asked to | joins or retries | the same report again |
 
 A turn a restart close cut leaves its work owed. A new agent on the same session

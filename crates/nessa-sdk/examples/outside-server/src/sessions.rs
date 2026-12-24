@@ -1,7 +1,7 @@
 use futures_util::future::join_all;
 use nessa_sdk::{
-    sessions::SessionStorage, Agent, AgentBuilder, Applied, Claude, Close, NewTurn, SendError,
-    StartError, Turn,
+    sessions::SessionStorage, Actor, Agent, AgentBuilder, Applied, Claude, Close, NewTurn,
+    SendError, StartError, Turn,
 };
 use std::{
     collections::HashMap,
@@ -108,7 +108,7 @@ impl Sessions {
         let agent = AgentBuilder::new(Claude::at(&self.program), &self.workspace)
             .sessions(self.records.clone())
             .session(session)
-            .acting_as("owner", "outside-server")
+            .acting_as(Actor::new("owner", "outside-server").expect("names that records keep"))
             .open()
             .await
             .map_err(Refusal::Open)?;

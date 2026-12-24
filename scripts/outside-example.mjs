@@ -90,7 +90,16 @@ export function cratesBuilt(metadata) {
   return { ours: ours.sort(), others: built.length - ours.length }
 }
 
-const SAID = ["Hello there.", "[allowed: Write hello.txt]", "Allowed.", "released: true"]
+const SAID = [
+  "Hello there.",
+  "claude-sonnet-5 holds ",
+  "[allowed: Write hello.txt]",
+  "Allowed.",
+  "released: true",
+  "waits for an answer: 1",
+  "left alone: Denied.",
+  "open again, nothing left: true",
+]
 
 export function conversationFailures(said) {
   const missing = SAID.filter((words) => !said.includes(words))

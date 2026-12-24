@@ -48,6 +48,7 @@ mod coordination;
 mod initialization;
 pub(crate) mod lifecycle;
 mod live_events;
+mod reading;
 mod resumption;
 mod scheduling;
 mod stopping;
@@ -73,6 +74,7 @@ pub use nessa_agent_ports::agent_execution::agents::{
     ProviderDiagnostic, UsageLimit, UsageLimitKind, UsageLimitProvider, UsageLimitRecovery,
 };
 use nessa_agent_ports::agent_execution::agents::{saved_resumption, saved_turns};
+pub use reading::{Phase, Stage};
 pub use resumption::{Declined, OwedTurn, Resumed};
 pub use scheduling::{
     AdmissionEvidence, AdmissionEvidenceFailure, QueueAdmission, QueueRemoval, QueueReorder,

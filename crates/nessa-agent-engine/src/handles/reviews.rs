@@ -5,15 +5,18 @@ use super::{
     Agent,
 };
 use crate::agent_execution::{
+    agents::Phase,
     permissions::{
-        once_option, ApprovalAttribution, ApprovalBasis, PermissionAnswer, QuestionAnswer,
+        once_option, ApprovalAttribution, ApprovalBasis, PermissionAnswer,
+        PermissionCancellationRequest, QuestionAnswer,
     },
     tools::ToolReviewInput,
 };
 use nessa_agent_domain::agent_execution::{
     executions::ExecutionId,
     permissions::{
-        PendingQuestion, PendingReview, PermissionAuthorityError, PermissionEffect, PermissionId,
+        CustomPermissionCancellationReason, PendingQuestion, PendingReview,
+        PermissionAuthorityError, PermissionCancellationReason, PermissionEffect, PermissionId,
         PermissionOption, PermissionOptionId, PermissionOptions,
     },
     questions::{AcceptedAnswer, AgentQuestion, QuestionChoice, QuestionId},
@@ -217,8 +220,7 @@ impl Reviews {
         let engine = self.handle.engine();
         let unread =
             |error: PermissionAuthorityError| ReviewError::Unreadable(format!("{error:?}"));
-        let permissions = engine.pending_reviews().map_err(unread)?;
-        let questions = engine.pending_questions().map_err(unread)?;
+        let (permissions, questions) = engine.pending().map_err(unread)?;
         Ok(permissions
             .into_iter()
             .map(|review| Review::Permission(Permission::waiting(review)))
@@ -233,11 +235,11 @@ impl Reviews {
     /// Let the agent do it, this once.
     ///
     /// # Errors
-    /// As [`Reviews::answer`], and [`ReviewError::Invalid`] when the agent does
+    /// As [`Reviews::choose`], and [`ReviewError::Invalid`] when the agent does
     /// not offer it.
     pub async fn allow_once(&self, permission: &Permission) -> Result<(), ReviewError> {
         let option = permission.once(PermissionEffect::Allow)?;
-        self.answer(permission, option).await
+        self.choose(permission, option).await
     }
 
     /// Do not let the agent do it, this once. The turn goes on.
@@ -246,7 +248,7 @@ impl Reviews {
     /// As [`Reviews::allow_once`].
     pub async fn deny(&self, permission: &Permission) -> Result<(), ReviewError> {
         let option = permission.once(PermissionEffect::Deny)?;
-        self.answer(permission, option).await
+        self.choose(permission, option).await
     }
 
     /// Answer with one of [`Permission::options`]. Some of them hold for longer
@@ -254,7 +256,7 @@ impl Reviews {
     ///
     /// # Errors
     /// [`ReviewError::Invalid`] when it is none of them. [`ReviewError::applied`] says whether the review may have its answer.
-    pub async fn answer(
+    pub async fn choose(
         &self,
         permission: &Permission,
         option: &PermissionOptionId,
@@ -279,12 +281,40 @@ impl Reviews {
         }
     }
 
+    /// End a permission without a yes or a no, for `reason`, which is recorded. Whether
+    /// the turn goes on is up to the agent program.
+    ///
+    /// # Errors
+    /// [`ReviewError::Invalid`] when the reason is empty or too long.
+    pub async fn withdraw(
+        &self,
+        permission: &Permission,
+        reason: impl Into<String>,
+    ) -> Result<(), ReviewError> {
+        let reason = CustomPermissionCancellationReason::new("withdrawn", reason)
+            .map_err(|error| ReviewError::Invalid(error.to_string()))?;
+        if self.handle.state().phase() == Phase::Closed {
+            return Err(ReviewError::NotWaiting);
+        }
+        let request = PermissionCancellationRequest {
+            execution_id: permission.turn.clone(),
+            id: permission.id.clone(),
+            reason: PermissionCancellationReason::custom(reason),
+            actor: self.handle.acts(),
+            key: permission.key.clone(),
+        };
+        match self.handle.engine().cancel_permission(request).await {
+            Ok(_receipt) => Ok(()),
+            Err(error) => Err(errors::withdrawal_failure(&error)),
+        }
+    }
+
     /// Answer a question. Only the choices of the questions that are answered are
     /// needed.
     ///
     /// # Errors
     /// [`ReviewError::Invalid`] when a choice was not offered.
-    pub async fn choose(
+    pub async fn answer(
         &self,
         question: &Question,
         choices: Vec<QuestionChoice>,

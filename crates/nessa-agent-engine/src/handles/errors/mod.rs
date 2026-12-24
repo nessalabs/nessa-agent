@@ -7,6 +7,7 @@
 mod causes;
 mod fault;
 mod operations;
+mod settings;
 mod waiting;
 
 pub use causes::{
@@ -15,12 +16,14 @@ pub use causes::{
 pub use nessa_agent_core::fate::Applied;
 pub use operations::{CloseError, ReviewError, SendError, StartError, TurnError, TurnFault};
 
+pub use settings::SettingsError;
 pub use waiting::{QueueError, StopError};
 
 pub(super) use operations::{
     aftermath, close_failure, ended_by, question_failure, review_failure, send_failure,
-    start_failure, Refused,
+    start_failure, withdrawal_failure, Refused,
 };
+pub(super) use settings::settings_failure;
 pub(super) use waiting::{queue_failure, stop_failure};
 
 #[cfg(test)]

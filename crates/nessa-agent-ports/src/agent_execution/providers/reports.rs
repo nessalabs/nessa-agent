@@ -251,6 +251,12 @@ impl ProviderOperationFailure {
     /// sets [`Self::stage`] to [`ProviderOperationStage::BeforeEffect`] with
     /// `cause`. Callers must construct this only when the owning layer has
     /// proven no provider effect occurred.
+    /// This failure, of a request that was never sent.
+    #[doc(hidden)]
+    pub fn unsent(mut self) -> Self {
+        self.stage = ProviderOperationStage::BeforeEffect;
+        self
+    }
     #[doc(hidden)]
     pub fn before_effect_with_cause(error: AgentError, cause: ModelChangeCause) -> Self {
         let mut failure = Self::before_effect(error);

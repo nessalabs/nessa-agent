@@ -1,32 +1,39 @@
 //! The agent a program holds.
 
 use super::{
+    dropping,
     errors::{
         self, Aftermath, CloseError, EvidenceFault, InputRefusal, Leftover, Refused, SendError,
         StartError, StartFault,
     },
     turn::NewTurn,
-    Close, CloseReport, Queue, Reviews, Turn,
+    About, Actor, Close, CloseReport, Queue, Reviews, Settings, State, Turn,
 };
 use crate::agent_execution::{
     agents::{
         AdmissionEvidence, Agent as Engine, AgentError, AttachmentRequest, AttachmentWait, Stopped,
     },
     executions::{ExecutionAudit, ExecutionRequest, Submitter},
+    hooks::InvocationHook,
     permissions::ActionContext,
     providers::{AgentProvider, ResourceCleanup},
-    sessions::{MessageCommitClock, SessionManager, SessionStorage},
+    sessions::{MessageCommitClock, SessionManager, SessionStorage, StorageError},
 };
 use nessa_agent_domain::agent_execution::{
     executions::ExecutionId,
     prompts::{PromptText, UserMessage},
     sessions::SessionId,
 };
+use nessa_agent_ports::host_context::HostContext;
 use std::{
     fmt,
     sync::{Arc, Mutex, PoisonError},
 };
-use uuid::Uuid;
+use tokio::runtime::Handle;
+
+/// Makes the provider that runs the same agent with the model of an id, or says why
+/// there is none.
+pub type Models = Arc<dyn Fn(&str) -> Result<Arc<dyn AgentProvider>, StartFault> + Send + Sync>;
 
 /// What an [`Agent`] is made of. nessa-sdk's builder fills it in.
 pub struct AgentParts {
@@ -40,43 +47,45 @@ pub struct AgentParts {
     pub commit_clock: Arc<dyn MessageCommitClock>,
     /// Who is told of every consequential step.
     pub audit: Arc<dyn ExecutionAudit>,
-    /// Who acts through the handles, as the records name them.
-    pub principal: String,
-    /// Which program they act through.
-    pub surface: String,
+    /// Who acts through the handles.
+    pub actor: Actor,
+    /// What [`Settings::set_model`] asks, and [`Agent::open`] for a session that has
+    /// another model than `provider`. Without it, only [`Settings::use_provider`] changes
+    /// the model, and `provider` has to run the one of the session.
+    pub models: Option<Models>,
+    /// Told of every turn, in this order.
+    pub hooks: Vec<Arc<dyn InvocationHook>>,
+    /// What the agent's tasks carry of the host, or `None` for nothing.
+    pub host_context: Option<Arc<dyn HostContext>>,
 }
 
 /// One agent and its session.
 ///
-/// Clones are the same agent. Dropping a handle returns at once and stops no
-/// turn; [`Agent::close`] ends the agent and says what was released. Once closed
-/// it stays closed: a new agent takes the session up again.
+/// Clones are the same agent. [`Agent::close`] ends it and says what was released.
+/// Once closed it stays closed: a new agent takes the session up again.
+///
+/// Dropping it returns at once. When the last handle goes, and with it every
+/// [`Queue`], [`Reviews`] and [`Settings`], the turns it has taken still end, what
+/// waits for a person is declined, and then the agent closes. That needs the Tokio
+/// runtime it was opened on, and nothing says how it went: a program that ends has to
+/// close it. A [`Turn`] keeps no agent.
 #[derive(Clone)]
 pub struct Agent {
     inner: Arc<Inner>,
+    actor: Arc<Actor>,
 }
 
 struct Inner {
     engine: Engine,
-    actor: Arc<Actor>,
+    opened_by: Arc<Actor>,
+    models: Option<Models>,
+    runtime: Handle,
     start: Mutex<Option<Result<AttachmentWait, AgentError>>>,
 }
 
-/// Who acts through the handles of an agent.
-pub(super) struct Actor {
-    principal: String,
-    surface: String,
-}
-
-impl Actor {
-    /// A new act, under a request id of its own.
-    pub(super) fn acts(&self) -> ActionContext {
-        ActionContext::new(
-            self.principal.as_str(),
-            self.surface.as_str(),
-            Uuid::new_v4().to_string(),
-        )
-        .expect("the names were checked when the agent was opened")
+impl Drop for Inner {
+    fn drop(&mut self) {
+        dropping::finish(self.engine.clone(), self.opened_by.acts(), &self.runtime);
     }
 }
 
@@ -88,9 +97,32 @@ impl fmt::Debug for Agent {
     }
 }
 
+/// `opens` with the model that the session has, when that is another one of the same
+/// agent program.
+async fn keeping(
+    manager: &SessionManager,
+    opens: &dyn AgentProvider,
+    models: &Models,
+) -> Result<Option<Arc<dyn AgentProvider>>, StartError> {
+    let saved = manager.saved_provider().await;
+    let saved = saved.map_err(|error| errors::start_failure(&error, None))?;
+    let Some(saved) = saved.filter(|saved| saved.name() == opens.identity().name()) else {
+        return Ok(None);
+    };
+    let kept = models(saved.model_id()).map_err(|why| StartError::Failed {
+        why,
+        also: Aftermath::default(),
+    })?;
+    Ok(Some(kept))
+}
+
 impl Agent {
     /// Open the session, without starting the agent program. Messages can be sent
     /// already; they wait for [`Agent::start`].
+    ///
+    /// A session that was opened before keeps its model, what it may do before it asks,
+    /// and its effort: those of `parts` are for a new one. [`Agent::settings`] changes
+    /// them.
     ///
     /// # Errors
     /// [`StartError::Failed`]: the session could not be opened, or a part does
@@ -102,30 +134,58 @@ impl Agent {
             session,
             commit_clock,
             audit,
-            principal,
-            surface,
+            actor,
+            models,
+            hooks,
+            host_context,
         } = parts;
-        ActionContext::new(principal.as_str(), surface.as_str(), "open").map_err(|error| {
-            StartError::Failed {
-                why: StartFault::Settings(error.to_string()),
-                also: Aftermath::default(),
-            }
-        })?;
         let failed = |error: &AgentError| errors::start_failure(error, None);
         let manager = SessionManager::open(session, storage, commit_clock)
             .await
             .map_err(|error| failed(&AgentError::Storage(error)))?;
-        let engine = Engine::prepare(provider, manager, audit)
+        let mut manager = match host_context {
+            Some(host) => manager.with_host_context(host),
+            None => manager,
+        };
+        let mut provider = provider;
+        let mut prepared = manager.prepare(provider.as_ref()).await;
+        if prepared == Err(AgentError::Storage(StorageError::IdentityMismatch)) {
+            if let Some(models) = &models {
+                if let Some(kept) = keeping(&manager, provider.as_ref(), models).await? {
+                    provider = kept;
+                    prepared = manager.prepare(provider.as_ref()).await;
+                }
+            }
+        }
+        let context = prepared.map_err(|error| failed(&error))?;
+        let engine = Engine::prepared(provider, manager, context, audit)
             .await
             .map_err(|error| failed(error.cause()))?;
         engine.close_for_good();
+        for hook in hooks {
+            engine.add_invocation_hook(hook);
+        }
+        let actor = Arc::new(actor);
         Ok(Self {
             inner: Arc::new(Inner {
                 engine,
-                actor: Arc::new(Actor { principal, surface }),
+                opened_by: actor.clone(),
+                models,
+                runtime: Handle::current(),
                 start: Mutex::new(None),
             }),
+            actor,
         })
+    }
+
+    /// The same agent, for somebody else: what is asked through it is recorded as
+    /// theirs. This handle goes on as before.
+    #[must_use = "it changes nothing on this handle"]
+    pub fn acting_as(&self, actor: Actor) -> Self {
+        Self {
+            inner: self.inner.clone(),
+            actor: Arc::new(actor),
+        }
     }
 
     /// Start the agent program, and answer once it can take a turn.
@@ -189,12 +249,10 @@ impl Agent {
         let (id, text) = message.into().into_parts();
         let id = ExecutionId::new(id).map_err(|error| invalid(&error))?;
         let text = PromptText::new(text).map_err(|error| invalid(&error))?;
-        let actor = ActionContext::new(
-            self.inner.actor.principal.as_str(),
-            self.inner.actor.surface.as_str(),
-            id.as_str(),
-        )
-        .map_err(|error| invalid(&error))?;
+        let actor = self
+            .actor
+            .asks(id.as_str())
+            .map_err(|error| invalid(&error))?;
         let manager = engine.session_manager();
         let feed = engine.follow(id.clone());
         let held = manager.held(&id).await;
@@ -221,7 +279,7 @@ impl Agent {
         match engine.enqueue(request, Submitter::owner(actor)).await {
             Ok(admission) => {
                 let (result, evidence) = admission.into_parts();
-                let turn = Turn::new(id, engine, self.inner.actor.clone(), feed, result);
+                let turn = Turn::new(id, engine, self.actor.clone(), feed, result);
                 match evidence {
                     AdmissionEvidence::Acknowledged => Ok(turn),
                     AdmissionEvidence::Failed(failure) => Err(SendError::Unrecorded {
@@ -256,6 +314,21 @@ impl Agent {
     /// What the agent waits on a person for.
     pub fn reviews(&self) -> Reviews {
         Reviews::new(self.clone())
+    }
+
+    /// What it runs with.
+    pub fn settings(&self) -> Settings {
+        Settings::new(self.clone())
+    }
+
+    /// What it does now, in one reading.
+    pub fn state(&self) -> State {
+        State::of(self)
+    }
+
+    /// What it is and can do.
+    pub fn about(&self) -> About {
+        About::of(self.engine())
     }
 
     /// The session's id. [`AgentParts::session`] opens it again.
@@ -299,12 +372,16 @@ impl Agent {
         }
     }
 
+    pub(super) fn models(&self) -> Option<&Models> {
+        self.inner.models.as_ref()
+    }
+
     pub(super) fn engine(&self) -> &Engine {
         &self.inner.engine
     }
 
     /// Who acts, under a request id of its own.
     pub(super) fn acts(&self) -> ActionContext {
-        self.inner.actor.acts()
+        self.actor.acts()
     }
 }

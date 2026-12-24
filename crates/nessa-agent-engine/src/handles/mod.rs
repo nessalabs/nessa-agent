@@ -5,6 +5,8 @@
 //!              │                     └─stop
 //!              ├──queue────▶ Queue ──▶ list, reorder, remove
 //!              ├──reviews──▶ Reviews ──▶ allow, deny, answer
+//!              ├──settings─▶ Settings ─▶ model, approval mode, effort
+//!              ├──state────▶ State, and about ──▶ About
 //!              └──close───▶ CloseReport
 //! ```
 //! The handles add no state machine: each call is one call of
@@ -13,21 +15,30 @@
 //! type for each operation, and events that belong to one turn.
 #![deny(missing_docs)]
 
+mod about;
+mod actor;
 mod agent;
 mod closing;
+mod dropping;
 mod errors;
 mod queue;
 mod reviews;
+mod settings;
+mod state;
 mod turn;
 
-pub use crate::agent_execution::agents::Close;
-pub use agent::{Agent, AgentParts};
+pub use crate::agent_execution::agents::{Close, Phase, Stage};
+pub use about::About;
+pub use actor::{Actor, InvalidActor};
+pub use agent::{Agent, AgentParts, Models};
 pub use closing::CloseReport;
 pub use errors::{
     Aftermath, Applied, CloseError, EvidenceFault, InputRefusal, Leftover, ProviderFault,
-    QueueError, ReviewError, SendError, StartError, StartFault, StopError, TurnError, TurnFault,
-    UsageLimit,
+    QueueError, ReviewError, SendError, SettingsError, StartError, StartFault, StopError,
+    TurnError, TurnFault, UsageLimit,
 };
 pub use queue::Queue;
 pub use reviews::{Permission, Question, Review, ReviewId, Reviews};
+pub use settings::{Holds, Settings};
+pub use state::{State, Unfinished};
 pub use turn::{NewTurn, Turn, TurnEvent};

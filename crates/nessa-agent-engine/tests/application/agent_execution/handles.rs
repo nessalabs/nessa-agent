@@ -1,5 +1,9 @@
 //! What a program that embeds an agent sees through its handles.
+mod dropping;
 mod fixtures;
+mod reading;
+mod reviews;
+mod settings;
 mod waiting;
 
 use self::fixtures::{Asking, Audit, Broken, NeverOpens, Release, Stopping, Storage};
@@ -14,9 +18,9 @@ use nessa_agent_engine::{
         sessions::{RuntimeMessageCommitClock, SessionStorage, StorageError},
     },
     handles::{
-        Agent, AgentParts, Applied, Close, CloseError, EvidenceFault, InputRefusal, Leftover,
-        NewTurn, Permission, ProviderFault, Question, Review, ReviewError, SendError, StartError,
-        StartFault, Turn, TurnError, TurnEvent, TurnFault,
+        Actor, Agent, AgentParts, Applied, Close, CloseError, EvidenceFault, InputRefusal,
+        Leftover, NewTurn, Permission, ProviderFault, Question, Review, ReviewError, SendError,
+        StartError, StartFault, Turn, TurnError, TurnEvent, TurnFault,
     },
 };
 use std::{
@@ -48,8 +52,10 @@ impl Host {
             session: Some(SessionId::new("conversation").unwrap()),
             commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
             audit: self.audit.clone(),
-            principal: "owner".into(),
-            surface: "test".into(),
+            actor: Actor::new("owner", "test").unwrap(),
+            models: None,
+            hooks: Vec::new(),
+            host_context: None,
         }
     }
 
@@ -281,13 +287,6 @@ async fn spec_embed_021_a_session_has_one_agent() {
     within(first.close(Close::Now)).await.unwrap();
     drop(first);
     host.start(stand_in([])).await;
-
-    let nameless = AgentParts {
-        principal: String::new(),
-        ..Host::new().parts(Arc::new(stand_in([])))
-    };
-    let error = Agent::open(nameless).await.unwrap_err();
-    assert!(matches!(error.why(), StartFault::Settings(_)), "{error:?}");
 }
 
 #[tokio::test]
@@ -583,11 +582,11 @@ async fn spec_embed_022_an_option_of_another_review_is_refused() {
     let review = permission(&mut turn).await;
     let reviews = agent.reviews();
     let other = PermissionOptionId::new("other").unwrap();
-    let refused = within(reviews.answer(&review, &other)).await;
+    let refused = within(reviews.choose(&review, &other)).await;
     assert!(matches!(refused, Err(ReviewError::Invalid(_))));
     assert_eq!(reviews.list().unwrap().len(), 1);
     let offered = review.options()[1].id();
-    within(reviews.answer(&review, offered)).await.unwrap();
+    within(reviews.choose(&review, offered)).await.unwrap();
     assert_eq!(read(&mut turn).await, [text("yes")]);
 }
 
@@ -629,13 +628,13 @@ async fn spec_embed_022_a_question_is_answered_or_declined() {
         assert_eq!(found.id(), asked.id());
         assert_eq!(asked.id().to_string(), "question:ask");
         let reviews = agent.reviews();
-        let refused = within(reviews.choose(&asked, choose("red"))).await;
+        let refused = within(reviews.answer(&asked, choose("red"))).await;
         assert!(
             matches!(refused, Err(ReviewError::Invalid(_))),
             "{refused:?}"
         );
         let said = if answered {
-            within(reviews.choose(found, choose("green")))
+            within(reviews.answer(found, choose("green")))
                 .await
                 .unwrap();
             "green"

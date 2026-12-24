@@ -1,0 +1,116 @@
+//! Who answers, and what a list of reviews says while turns change.
+use super::{
+    fixtures::{Asking, Reading},
+    permission, question, read, text, within, Host,
+};
+use nessa_agent_engine::handles::{Actor, Applied, Close, Review, ReviewError};
+
+/// Lists the reviews while the turn that asks ends, and the next one begins.
+async fn listed_while_a_turn_ends(when: Reading, next: Option<&str>) -> Vec<Review> {
+    let program = Asking::new();
+    let agent = Host::new().start(program.clone()).await;
+    let mut turn = agent.send("permission").await.unwrap();
+    let review = permission(&mut turn).await;
+    let mut behind = match next {
+        Some(next) => Some(agent.send(next).await.unwrap()),
+        None => None,
+    };
+    let gate = program.meeting_a_reader(when);
+    let reviews = agent.reviews();
+    let listing = std::thread::spawn(move || reviews.list());
+    let meeting = gate.clone();
+    let met = tokio::task::spawn_blocking(move || meeting.wait());
+    within(met).await.unwrap();
+    within(agent.reviews().deny(&review)).await.unwrap();
+    assert_eq!(read(&mut turn).await, [text("no")]);
+    if let Some(behind) = &mut behind {
+        question(behind).await;
+    }
+    let left = tokio::task::spawn_blocking(move || {
+        gate.wait();
+        listing.join().unwrap()
+    });
+    within(left).await.unwrap().unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_embed_026_a_list_does_not_fail_when_the_turn_changes() {
+    for when in [Reading::Before, Reading::After] {
+        assert_eq!(listed_while_a_turn_ends(when, None).await, []);
+        let listed = listed_while_a_turn_ends(when, Some("question")).await;
+        assert!(
+            matches!(listed.as_slice(), [Review::Question(_)]),
+            "{listed:?}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_embed_026_a_list_never_fails_while_turns_come_and_go() {
+    let agent = Host::new().start(Asking::new()).await;
+    let reviews = agent.reviews();
+    let (done, mut stop) = tokio::sync::oneshot::channel::<()>();
+    let reader = tokio::task::spawn_blocking(move || {
+        let mut read = 0;
+        while stop.try_recv() == Err(tokio::sync::oneshot::error::TryRecvError::Empty) {
+            assert!(reviews.list().unwrap().len() <= 1);
+            read += 1;
+        }
+        read
+    });
+    for _ in 0..100 {
+        let mut turn = agent.send("permission").await.unwrap();
+        let review = permission(&mut turn).await;
+        within(agent.reviews().allow_once(&review)).await.unwrap();
+        assert!(within(turn.result()).await.is_ok());
+    }
+    done.send(()).unwrap();
+    assert!(within(reader).await.unwrap() > 0);
+}
+
+#[tokio::test]
+async fn spec_embed_022_a_permission_is_withdrawn_with_a_reason() {
+    let program = Asking::new();
+    let agent = Host::new().start(program.clone()).await;
+    let mut turn = agent.send("permission").await.unwrap();
+    let review = permission(&mut turn).await;
+    let reviews = agent.reviews();
+    let unnamed = within(reviews.withdraw(&review, "")).await.unwrap_err();
+    assert!(matches!(unnamed, ReviewError::Invalid(_)), "{unnamed:?}");
+    assert_eq!(reviews.list().unwrap().len(), 1);
+    within(reviews.withdraw(&review, "the task moved on"))
+        .await
+        .unwrap();
+    assert_eq!(read(&mut turn).await, [text("withdrawn")]);
+    let [sent] = program.sent().try_into().unwrap();
+    assert!(sent.contains("the task moved on"), "{sent}");
+    let late = within(reviews.withdraw(&review, "again"))
+        .await
+        .unwrap_err();
+    assert_eq!(late, ReviewError::NotWaiting);
+    assert_eq!(late.applied(), Applied::No);
+    within(agent.close(Close::Now)).await.unwrap();
+    let closed = within(reviews.withdraw(&review, "again")).await;
+    assert_eq!(closed, Err(ReviewError::NotWaiting));
+}
+
+#[tokio::test]
+async fn spec_embed_028_what_is_asked_is_recorded_as_theirs() {
+    let host = Host::new();
+    let program = Asking::new();
+    let agent = host.start(program.clone()).await;
+    let guest = agent.acting_as(Actor::new("guest", "phone").unwrap());
+    let mut turn = guest.send("permission").await.unwrap();
+    let review = permission(&mut turn).await;
+    within(guest.reviews().deny(&review)).await.unwrap();
+    assert!(within(turn.result()).await.is_ok());
+    let turn = agent.send("only-deny").await.unwrap();
+    assert_eq!(host.audit.naming(&["QueueAdmitted", "guest", "phone"]), 1);
+    assert_eq!(host.audit.naming(&["QueueAdmitted", "owner"]), 1);
+    let [denied] = program.sent().try_into().unwrap();
+    assert!(denied.contains("guest"), "{denied}");
+    within(guest.close(Close::Now)).await.unwrap();
+    assert!(within(turn.result()).await.is_ok());
+    assert!(Actor::new("", "test").is_err());
+    assert!(Actor::new("owner", "").is_err());
+}

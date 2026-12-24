@@ -1,14 +1,15 @@
 //! An agent that asks a person before it answers, and parts that fail on demand.
 use super::super::support::{
-    capabilities, AgentError, AgentFuture, AgentProvider, CleanupFuture, CleanupReport,
-    CloseOutcome, ExecutionAudit, ExecutionAuditRecord, ExecutionController, ExecutionEventStream,
-    ExecutionReport, ExecutionUpdate, HarnessHostIdentity, OpenedProviderSession, PermissionAnswer,
-    PermissionAuthority, PermissionAuthorityError, PermissionCancellation,
+    capabilities, capabilities_thinking, AgentError, AgentFuture, AgentProvider, ApprovalMode,
+    CleanupFuture, CleanupReport, CloseOutcome, ExecutionAudit, ExecutionAuditRecord,
+    ExecutionController, ExecutionEventStream, ExecutionReport, ExecutionUpdate,
+    HarnessHostIdentity, ModelChange, ModelChangeEffect, ModelChangeTiming, OpenedProviderSession,
+    PermissionAnswer, PermissionAuthority, PermissionAuthorityError, PermissionCancellation,
     PermissionCancellationRequest, PermissionResolution, ProviderCleanup, ProviderExecutionFuture,
     ProviderExecutionReply, ProviderIdentity, ProviderInputFuture, ProviderObservationFuture,
-    ProviderOpenError, ProviderOpenFuture, ProviderOpenRequest, ProviderOperationFailure,
-    ProviderOperationFuture, ProviderSession, ProviderSessionBackend, ProviderSessionState,
-    QuestionAnswer, SessionCloseRequest, ToolReviewInput,
+    ProviderOpenError, ProviderOpenFuture, ProviderOpenRequest, ProviderOperationCapabilities,
+    ProviderOperationFailure, ProviderOperationFuture, ProviderSession, ProviderSessionBackend,
+    ProviderSessionState, QuestionAnswer, SessionCloseRequest, ToolReviewInput,
 };
 use nessa_agent_domain::agent_execution::{
     executions::{ExecutionId, ExecutionOutcome, MessageChunk},
@@ -22,6 +23,7 @@ use nessa_agent_domain::agent_execution::{
     tools::{ToolCallId, ToolCallUpdate},
 };
 use nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities;
+use nessa_agent_domain::model_metadata::value_objects::{EffortLevel, EffortLevels};
 use nessa_agent_engine::agent_execution::{
     executions::ExecutionEvent,
     permissions::{REMEMBER_ALLOW, REMEMBER_DENY},
@@ -30,6 +32,7 @@ use nessa_agent_engine::agent_execution::{
         SessionLoad, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit, SessionStorage,
         SessionStorageLease, StorageError, StorageFuture,
     },
+    traces::LocalTraceStore,
 };
 use nessa_session_store::InMemoryStorage;
 use std::sync::{
@@ -43,27 +46,41 @@ use tokio::sync::{mpsc, oneshot, watch, Notify};
 pub struct Audit {
     pub refusing: AtomicBool,
     pub refuse_once: AtomicBool,
+    kept: Mutex<Vec<ExecutionAuditRecord>>,
+}
+impl Audit {
+    /// Every record that names all of `words`.
+    pub fn naming(&self, words: &[&str]) -> usize {
+        let kept = self.kept.lock().unwrap();
+        let named = |record: &&ExecutionAuditRecord| {
+            let said = format!("{record:?}");
+            words.iter().all(|word| said.contains(word))
+        };
+        kept.iter().filter(named).count()
+    }
 }
 impl ExecutionAudit for Audit {
-    fn record(&self, _: ExecutionAuditRecord) -> AgentFuture<'_, ()> {
+    fn record(&self, record: ExecutionAuditRecord) -> AgentFuture<'_, ()> {
         Box::pin(async {
             let once = self.refuse_once.swap(false, Ordering::SeqCst);
             if once || self.refusing.load(Ordering::SeqCst) {
                 Err(AgentError::AuditFailure)
             } else {
+                self.kept.lock().unwrap().push(record);
                 Ok(())
             }
         })
     }
 }
 
-/// Refuses every save while `refusing`. While `misreporting` it keeps each save
+/// Refuses every save while `refusing`. With `pausing` each step waits a moment. While `misreporting` it keeps each save
 /// and says that it failed. A save
 /// that says what `holding` names waits, and panics after that when `panicking`.
 #[derive(Default)]
 pub struct Storage {
     kept: InMemoryStorage,
     pub refusing: Arc<AtomicBool>,
+    pub pausing: Arc<AtomicBool>,
     pub misreporting: Arc<AtomicBool>,
     pub panicking: Arc<AtomicBool>,
     pub holding: Arc<watch::Sender<Option<&'static str>>>,
@@ -80,10 +97,16 @@ impl Storage {
 struct Lease {
     kept: Box<dyn SessionStorageLease>,
     refusing: Arc<AtomicBool>,
+    pausing: Arc<AtomicBool>,
     misreporting: Arc<AtomicBool>,
     panicking: Arc<AtomicBool>,
     holding: Arc<watch::Sender<Option<&'static str>>>,
     held: Arc<watch::Sender<Option<&'static str>>>,
+}
+async fn pause(pausing: &AtomicBool) {
+    if pausing.load(Ordering::SeqCst) {
+        tokio::task::yield_now().await;
+    }
 }
 fn disk_full() -> StorageError {
     StorageError::Io("disk full".into())
@@ -91,9 +114,11 @@ fn disk_full() -> StorageError {
 impl SessionStorage for Storage {
     fn open(&self, id: SessionId) -> StorageFuture<'_, Box<dyn SessionStorageLease>> {
         Box::pin(async {
+            pause(&self.pausing).await;
             Ok(Box::new(Lease {
                 kept: self.kept.open(id).await?,
                 refusing: self.refusing.clone(),
+                pausing: self.pausing.clone(),
                 misreporting: self.misreporting.clone(),
                 panicking: self.panicking.clone(),
                 holding: self.holding.clone(),
@@ -104,7 +129,10 @@ impl SessionStorage for Storage {
 }
 impl SessionStorageLease for Lease {
     fn load(&self) -> StorageFuture<'_, SessionLoad> {
-        self.kept.load()
+        Box::pin(async {
+            pause(&self.pausing).await;
+            self.kept.load().await
+        })
     }
     fn save_changes(
         &self,
@@ -130,6 +158,7 @@ impl SessionStorageLease for Lease {
                     panic!("the store panicked")
                 }
             }
+            pause(&self.pausing).await;
             save.await
         })
     }
@@ -188,7 +217,16 @@ impl AgentProvider for Broken {
 
 /// Asks for a permission when a message says so, or a question, and says which
 /// answer it got. On "break" the turn is lost and the program has to be released.
-pub struct Asking(Arc<Session>);
+/// Clones are the same program.
+#[derive(Clone)]
+pub struct Asking {
+    session: Arc<Session>,
+    model: String,
+    context: &'static str,
+    capabilities: EffectiveCapabilities,
+    mode: Option<ApprovalMode>,
+    effort: Option<EffortLevel>,
+}
 
 /// A stand-in whose program never gets ready, until it is told to stop.
 pub struct NeverOpens {
@@ -246,8 +284,33 @@ pub enum Stopping {
     RefusesTheFirst,
 }
 
+/// What the program does with a changed setting.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Changing {
+    /// It has it, a model from the next turn on.
+    Works,
+    /// It has it, a model already for the rest of the turn that runs.
+    WorksNow,
+    /// It is not sent.
+    Refuses,
+    /// It says that it failed.
+    Fails,
+}
+
+/// When the program meets a test that lists the reviews.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Reading {
+    /// Before it says which turn asks.
+    Before,
+    /// After that, and before the reviews of that turn are read.
+    After,
+}
+
 struct Session {
-    capabilities: EffectiveCapabilities,
+    changing: Mutex<Changing>,
+    sent: Mutex<Vec<String>>,
+    reading: Mutex<Option<(Reading, Arc<Barrier>)>>,
+    group: watch::Sender<u32>,
     stopping: Mutex<Stopping>,
     asked_to_stop: Notify,
     dead: AtomicBool,
@@ -266,8 +329,11 @@ struct Session {
 impl Asking {
     pub fn new() -> Self {
         let id = ExecutionSessionId::new("asking").unwrap();
-        Self(Arc::new(Session {
-            capabilities: capabilities(),
+        let session = Session {
+            changing: Mutex::new(Changing::Works),
+            sent: Mutex::default(),
+            reading: Mutex::default(),
+            group: watch::Sender::new(7),
             stopping: Mutex::new(Stopping::Cannot),
             asked_to_stop: Notify::new(),
             dead: AtomicBool::new(false),
@@ -281,48 +347,89 @@ impl Asking {
             waiting: Mutex::default(),
             release: watch::Sender::new(Release::Works),
             releasing: watch::Sender::new(false),
-        }))
+        };
+        Self {
+            session: Arc::new(session),
+            model: "small".into(),
+            context: "asking",
+            capabilities: capabilities_thinking("small"),
+            mode: Some(ApprovalMode::Ask),
+            effort: None,
+        }
+    }
+
+    /// The same program with another model.
+    pub fn running(&self, model: &str) -> Self {
+        Self {
+            model: model.into(),
+            capabilities: capabilities_thinking(model),
+            ..self.clone()
+        }
+    }
+
+    /// The same program for another context.
+    pub fn elsewhere(self) -> Self {
+        Self {
+            context: "elsewhere",
+            ..self
+        }
+    }
+
+    pub fn changing(&self, changing: Changing) {
+        *self.session.changing.lock().unwrap() = changing;
+    }
+
+    /// Each setting and each answer that the program was sent, with who sent it.
+    pub fn sent(&self) -> Vec<String> {
+        self.session.sent.lock().unwrap().clone()
+    }
+
+    /// The next time the reviews are read, meet the test at the gate twice.
+    pub fn meeting_a_reader(&self, when: Reading) -> Arc<Barrier> {
+        let gate = Arc::new(Barrier::new(2));
+        *self.session.reading.lock().unwrap() = Some((when, gate.clone()));
+        gate
     }
 
     pub fn release(&self, release: Release) {
-        self.0.release.send_replace(release);
+        self.session.release.send_replace(release);
     }
 
     pub fn stopping(self, stopping: Stopping) -> Self {
-        *self.0.stopping.lock().unwrap() = stopping;
+        *self.session.stopping.lock().unwrap() = stopping;
         self
     }
 
     /// Right before it takes its next turn, meet the test at `gate` twice.
     pub fn meeting_at_handoff(self, gate: Arc<Barrier>) -> Self {
-        *self.0.handing_over.lock().unwrap() = Some(gate);
+        *self.session.handing_over.lock().unwrap() = Some(gate);
         self
     }
 
     /// The program is gone in the middle of its turn.
     pub fn dies(&self) {
-        self.0.dead.store(true, Ordering::SeqCst);
-        self.0.waiting.lock().unwrap().take();
+        self.session.dead.store(true, Ordering::SeqCst);
+        self.session.waiting.lock().unwrap().take();
     }
 
     /// Wait until the program was asked to stop its turn.
     pub async fn asked_to_stop(&self) {
-        self.0.asked_to_stop.notified().await;
+        self.session.asked_to_stop.notified().await;
     }
 
     /// Say whether the program gets ready for its next turns.
     pub fn ready(&self, ready: Release) {
-        self.0.ready.send_replace(ready);
+        self.session.ready.send_replace(ready);
     }
 
     /// Wait until the program gets ready for a turn.
     pub async fn preparing(&self) {
-        self.0.preparing.notified().await;
+        self.session.preparing.notified().await;
     }
 
     /// Wait until the program is being released.
     pub async fn releasing(&self) {
-        let mut releasing = self.0.releasing.subscribe();
+        let mut releasing = self.session.releasing.subscribe();
         releasing.wait_for(|begun| *begun).await.unwrap();
     }
 }
@@ -339,25 +446,51 @@ impl AgentProvider for Asking {
         HarnessHostIdentity::local()
     }
     fn identity(&self) -> ProviderIdentity {
-        ProviderIdentity::new("asking", "asking", "asking").unwrap()
+        let context = format!("{}:{}", self.context, self.model);
+        ProviderIdentity::new("asking", &self.model, context).unwrap()
     }
     fn capabilities(&self) -> &EffectiveCapabilities {
-        &self.0.capabilities
+        &self.capabilities
+    }
+    fn approval_mode(&self) -> Option<ApprovalMode> {
+        self.mode
+    }
+    fn effort_level(&self) -> Option<EffortLevel> {
+        self.effort.clone()
+    }
+    fn model_change_context(&self) -> Option<String> {
+        Some(self.context.into())
+    }
+    fn with_model_configuration(
+        &self,
+        mode: Option<ApprovalMode>,
+        effort: Option<EffortLevel>,
+        _: Option<Arc<LocalTraceStore>>,
+    ) -> Result<Arc<dyn AgentProvider>, AgentError> {
+        Ok(Arc::new(Self {
+            mode,
+            effort,
+            ..self.clone()
+        }))
     }
     fn open(&self, _: ProviderOpenRequest) -> ProviderOpenFuture<'_> {
         Box::pin(async {
             let (said, events) = mpsc::unbounded_channel();
-            *self.0.said.lock().unwrap() = Some(said);
+            *self.session.said.lock().unwrap() = Some(said);
             Ok(OpenedProviderSession {
                 session: ProviderSession::new(
                     ExecutionSessionId::new("asking").unwrap(),
-                    self.0.clone(),
-                    capabilities(),
+                    self.session.clone(),
+                    self.capabilities.clone(),
                 ),
                 events: Box::new(Said(events)),
             })
         })
     }
+}
+
+pub fn effort(level: &str) -> EffortLevel {
+    EffortLevel::new(level.into()).unwrap()
 }
 
 fn option(id: &str, effect: PermissionEffect) -> PermissionOption {
@@ -380,6 +513,31 @@ pub fn asked() -> AgentQuestion {
 }
 
 impl Session {
+    fn change(&self, setting: String) -> Result<(), ProviderOperationFailure> {
+        let changing = *self.changing.lock().unwrap();
+        if changing == Changing::Refuses {
+            return Err(refused(AgentError::Unsupported("not this one".into())));
+        }
+        self.sent.lock().unwrap().push(setting);
+        if changing == Changing::Fails {
+            return Err(ProviderOperationFailure::new(
+                AgentError::Transport("pipe".into()),
+                ProviderSessionState::CleanupRequired,
+            ));
+        }
+        Ok(())
+    }
+
+    fn meet_a_reader(&self, now: Reading) {
+        let mut reading = self.reading.lock().unwrap();
+        let Some((_, gate)) = reading.take_if(|(when, _)| *when == now) else {
+            return;
+        };
+        drop(reading);
+        gate.wait();
+        gate.wait();
+    }
+
     async fn released(&self) -> CleanupReport {
         self.releasing.send_replace(true);
         let mut release = self.release.subscribe();
@@ -416,6 +574,9 @@ impl Session {
                 .event()
         } else {
             let mut options = vec![option("no", PermissionEffect::Deny)];
+            if what == "only-allow" {
+                options.clear();
+            }
             if what != "only-deny" {
                 options.push(option("yes", PermissionEffect::Allow));
             }
@@ -460,8 +621,57 @@ impl ProviderSessionBackend for Session {
     fn permission_authority(
         &self,
     ) -> Result<Option<PermissionAuthority>, PermissionAuthorityError> {
-        let controller = self.controller.lock().unwrap();
-        controller.permission_authority_source().read()
+        self.meet_a_reader(Reading::Before);
+        let read = {
+            let controller = self.controller.lock().unwrap();
+            controller.permission_authority_source().read()
+        };
+        self.meet_a_reader(Reading::After);
+        read
+    }
+    fn preview_group(&self) -> Option<watch::Receiver<u32>> {
+        Some(self.group.subscribe())
+    }
+    fn operation_capabilities(&self) -> ProviderOperationCapabilities {
+        ProviderOperationCapabilities {
+            negotiated: true,
+            effort_levels: EffortLevels::new(["low", "high"].map(effort).to_vec())
+                .unwrap()
+                .offered_by(["low", "high"]),
+            ..Default::default()
+        }
+    }
+    fn set_model(
+        &self,
+        change: ModelChange,
+        capabilities: EffectiveCapabilities,
+    ) -> ProviderOperationFuture<'_, ModelChangeEffect> {
+        Box::pin(async move {
+            let model = change.after().clone();
+            let changing = *self.changing.lock().unwrap();
+            if changing == Changing::Refuses {
+                let why = AgentError::InvalidInput("not this one".into());
+                return Err(change.declined_before_send(why));
+            }
+            self.change(format!("model {}", model.model_id()))?;
+            Ok(ModelChangeEffect::new(
+                model,
+                capabilities,
+                Some(ApprovalMode::Ask),
+                None,
+                if changing == Changing::WorksNow {
+                    ModelChangeTiming::SubsequentResponses
+                } else {
+                    ModelChangeTiming::NextTurn
+                },
+            ))
+        })
+    }
+    fn set_approval_mode(&self, mode: ApprovalMode) -> ProviderOperationFuture<'_, ()> {
+        Box::pin(async move { self.change(format!("mode {mode:?}")) })
+    }
+    fn set_effort_level(&self, level: EffortLevel) -> ProviderOperationFuture<'_, ()> {
+        Box::pin(async move { self.change(format!("effort {}", level.as_str())) })
     }
     fn supports_turn_cancel(&self) -> bool {
         *self.stopping.lock().unwrap() != Stopping::Cannot
@@ -553,6 +763,7 @@ impl ProviderSessionBackend for Session {
     }
     fn answer_question(&self, answer: QuestionAnswer) -> ProviderOperationFuture<'_, ()> {
         Box::pin(async move {
+            self.sent.lock().unwrap().push(format!("{answer:?}"));
             let controller = self.controller.lock().unwrap();
             let Some(key) = controller.question_key(&answer.id) else {
                 return Err(refused(AgentError::InvalidInput("no such question".into())));
@@ -574,6 +785,7 @@ impl ProviderSessionBackend for Session {
         answer: PermissionAnswer,
     ) -> ProviderOperationFuture<'_, PermissionResolution> {
         Box::pin(async move {
+            self.sent.lock().unwrap().push(format!("{answer:?}"));
             let words = answer.option_id.as_str().to_owned();
             let answered = self.controller.lock().unwrap().answer_permission(answer);
             let resolution = answered.map_err(refused)?;
@@ -584,9 +796,16 @@ impl ProviderSessionBackend for Session {
     }
     fn cancel_permission(
         &self,
-        _: PermissionCancellationRequest,
+        request: PermissionCancellationRequest,
     ) -> ProviderOperationFuture<'_, PermissionCancellation> {
-        Box::pin(async { Err(refused(AgentError::StalePermission)) })
+        Box::pin(async move {
+            self.sent.lock().unwrap().push(format!("{request:?}"));
+            let ended = self.controller.lock().unwrap().cancel_review(request);
+            let ended = ended.map_err(refused)?;
+            let waiting = self.waiting.lock().unwrap().take();
+            waiting.unwrap().send("withdrawn".into()).unwrap();
+            Ok(ended)
+        })
     }
     fn close(&self, _: SessionCloseRequest) -> CleanupFuture<'_> {
         Box::pin(async {
