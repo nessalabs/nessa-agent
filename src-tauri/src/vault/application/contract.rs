@@ -2,7 +2,6 @@
 pub const VAULT_STATES: &[&str] = &["unconfigured", "locked", "unlocked"];
 pub const VAULT_ERROR_CODES: &[&str] = &[
     "vault_unavailable",
-    "vault_forbidden",
     "vault_locked",
     "vault_passphrase_policy",
     "vault_wrong_passphrase",

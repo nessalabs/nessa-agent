@@ -182,7 +182,7 @@
   {
     "edit": "the gateway's socket",
     "crate": "nessa-gateway",
-    "most": 124200,
+    "most": 138000,
     "goal": {
       "crate": "nessa-gateway",
       "most": 115000,

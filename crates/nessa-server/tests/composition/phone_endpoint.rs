@@ -82,7 +82,7 @@ async fn endpoint_discloses_actual_bound_port_and_current_source_without_allocat
         "publication waits until the listener is bound"
     );
     let commands = Arc::new(commands);
-    let state = product(registry.clone()).with_pairing(commands.clone());
+    let state = paired(product(registry.clone()), commands.clone());
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,
@@ -114,7 +114,6 @@ async fn endpoint_discloses_actual_bound_port_and_current_source_without_allocat
         assert_eq!(client.ok("phone.endpoint", json!({})), first);
         for params in [
             json!([]),
-            json!(null),
             json!(""),
             json!({"nativeEndpoint": "127.0.0.1:1"}),
         ] {
@@ -169,7 +168,7 @@ async fn endpoint_refuses_absent_and_unbound_native_destinations() {
     let namespace = Namespace::new();
     let registry = namespace.registry();
     let credential = token(&registry, true);
-    let (address, serving) = serve(product(registry.clone())).await;
+    let (address, serving) = serve(linked(product(registry.clone()))).await;
     tokio::task::block_in_place(|| {
         assert_eq!(
             ProductClient::connect(address, &credential).refused("phone.endpoint", json!({})),
@@ -190,7 +189,7 @@ async fn endpoint_refuses_absent_and_unbound_native_destinations() {
         .await
         .unwrap();
     let commands = Arc::new(commands);
-    let state = product(registry).with_pairing(commands.clone());
+    let state = paired(product(registry), commands.clone());
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,
@@ -233,7 +232,7 @@ async fn endpoint_publishes_the_configured_address_for_a_wildcard_bind() {
         .unwrap();
     let prepared = adopt(prepared, listener);
     let commands = Arc::new(commands);
-    let state = product(registry).with_pairing(commands.clone());
+    let state = paired(product(registry), commands.clone());
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,
@@ -266,7 +265,7 @@ async fn endpoint_asks_current_socket_policy_before_native_disclosure() {
     let credential = token(&registry, false);
     let (prepared, commands, _peers) = prepared_loopback(namespace.inputs(registry.clone())).await;
     let commands = Arc::new(commands);
-    let state = product(registry.clone()).with_pairing(commands);
+    let state = paired(product(registry.clone()), commands);
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,

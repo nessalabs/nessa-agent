@@ -224,6 +224,46 @@
       "request_conflict",
       "account_key_storage_unavailable",
       "account_key_audit_unavailable"
+    ],
+    "cloudBoxAccount": [
+      "vault_locked",
+      "cloud_not_configured",
+      "cloud_box_on_another_account",
+      "cloud_box_not_offered",
+      "cloud_box_held",
+      "cloud_box_sign_in_refused",
+      "cloud_box_no_funds",
+      "cloud_box_account_not_ready",
+      "cloud_box_several_machines",
+      "cloud_box_no_clear_answer",
+      "cloud_box_storage_unavailable"
+    ],
+    "cloudBoxMachine": [
+      "cloud_box_not_active",
+      "cloud_box_being_removed",
+      "cloud_box_stopping",
+      "cloud_box_not_running",
+      "cloud_box_machine_gone",
+      "cloud_box_another_machine",
+      "cloud_box_lost_its_label",
+      "cloud_box_still_being_set_up",
+      "cloud_box_admission_refused",
+      "cloud_box_bootstrap_failed"
+    ],
+    "pairingCommand": [
+      "pairing_not_configured",
+      "pairing_not_found",
+      "pairing_conflict",
+      "pairing_ineligible",
+      "pairing_busy",
+      "pairing_unavailable"
+    ],
+    "vaultHeld": [
+      "vault_unavailable",
+      "vault_locked",
+      "vault_session_closed",
+      "vault_session_owned",
+      "vault_audit_unavailable"
     ]
   },
   "methods": {
@@ -1782,53 +1822,113 @@
     },
     "phone.endpoint": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["pairing_not_configured", "pairing_unavailable"]
     },
     "phone.authorize": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "pairingCommand"
+        },
+        "pairing_capacity",
+        "pairing_slot_occupied"
+      ]
     },
     "phone.status": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "pairingCommand"
+        }
+      ]
     },
     "pairing.create": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "pairingCommand"
+        },
+        "pairing_capacity",
+        "pairing_slot_occupied"
+      ]
     },
     "pairing.pending": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "pairingCommand"
+        }
+      ]
     },
     "pairing.status": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "pairingCommand"
+        }
+      ]
     },
     "pairing.approve": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "pairingCommand"
+        }
+      ]
     },
     "pairing.deny": {
       "changes": true,
       "repeat": "safe",
-      "ends": "invitationId"
+      "ends": "invitationId",
+      "errors": [
+        {
+          "group": "pairingCommand"
+        }
+      ]
     },
     "pairing.cancel": {
       "changes": true,
       "repeat": "safe",
-      "ends": "invitationId"
+      "ends": "invitationId",
+      "errors": [
+        {
+          "group": "pairingCommand"
+        }
+      ]
     },
     "pairing.setLinking": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "pairing_busy",
+        "pairing_address_in_use",
+        "pairing_unavailable",
+        "pairing_audit_unavailable"
+      ]
     },
     "pairing.setTunnel": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "pairing_busy",
+        "pairing_address_in_use",
+        "pairing_unavailable",
+        "pairing_audit_unavailable",
+        "pairing_linking_off",
+        "pairing_tunnel_incomplete"
+      ]
     },
     "pairing.tunnel": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["pairing_busy", "pairing_unavailable"]
     },
     "github.liveEvents": {
       "changes": true,
@@ -1958,39 +2058,88 @@
     },
     "peer.enroll": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 60,
+      "errors": [
+        "peer_not_configured",
+        "peer_busy",
+        "peer_unreachable",
+        "peer_invitation_refused",
+        "peer_wrong_invitation",
+        "peer_own_gateway",
+        "peer_exists",
+        "peer_capacity",
+        "peer_unavailable",
+        "peer_audit_unavailable"
+      ]
     },
     "peer.list": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["peer_not_configured", "peer_unavailable"]
     },
     "peer.forget": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 40,
+      "errors": [
+        "peer_not_configured",
+        "peer_busy",
+        "peer_not_found",
+        "peer_unavailable",
+        "peer_audit_unavailable"
+      ]
     },
     "peer.relay": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 40,
+      "errors": [
+        "peer_not_configured",
+        "peer_busy",
+        "peer_not_found",
+        "peer_unavailable",
+        "peer_audit_unavailable"
+      ]
     },
     "peer.follow": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 40,
+      "errors": [
+        "peer_not_configured",
+        "peer_busy",
+        "peer_not_found",
+        "peer_unavailable",
+        "peer_audit_unavailable"
+      ]
     },
     "remote.list": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["vault_locked"]
     },
     "remote.add": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "vault_locked",
+        "wrongGateway",
+        "remote_already_added",
+        "remote_limit",
+        "remote_no_port",
+        "audit_unavailable"
+      ]
     },
     "remote.remove": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": ["vault_locked", "remote_not_found", "audit_unavailable"]
     },
     "remote.credential": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": ["vault_locked", "remote_not_found"]
     },
     "grants.follow": {
       "changes": false,
@@ -2408,35 +2557,110 @@
     },
     "vault.status": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["vault_unavailable"]
     },
     "vault.setup": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 150,
+      "errors": [
+        {
+          "group": "vaultHeld"
+        },
+        "vault_passphrase_policy",
+        "vault_busy",
+        "vault_already_configured",
+        "vault_capacity",
+        "vault_migration_unavailable",
+        "vault_device_key_unavailable",
+        "vault_recovery_code_needed"
+      ]
     },
     "vault.unlock": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 150,
+      "errors": [
+        {
+          "group": "vaultHeld"
+        },
+        "vault_passphrase_policy",
+        "vault_wrong_passphrase",
+        "vault_busy",
+        "vault_cooldown",
+        "vault_migration_unavailable",
+        "vault_device_key_missing",
+        "vault_device_key_unavailable"
+      ]
     },
     "vault.changePassphrase": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 150,
+      "errors": [
+        {
+          "group": "vaultHeld"
+        },
+        "vault_passphrase_policy",
+        "vault_busy",
+        "vault_device_key_unavailable",
+        "vault_recovery_code_needed",
+        "vault_change_unchanged",
+        "vault_change_unchanged_audit_unavailable",
+        "vault_change_not_confirmed",
+        "vault_change_not_confirmed_audit_unavailable",
+        "vault_changed_audit_unavailable"
+      ]
     },
     "vault.makeRecoveryCode": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "vaultHeld"
+        },
+        "vault_password_change_needed"
+      ]
     },
     "vault.confirmRecoveryCode": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "vaultHeld"
+        },
+        "vault_busy",
+        "vault_capacity",
+        "vault_recovery_code_needed",
+        "vault_recovery_code_invalid",
+        "vault_wrong_recovery_code",
+        "vault_recovery_code_not_confirmed",
+        "vault_password_change_needed"
+      ]
     },
     "vault.unlockWithRecoveryCode": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 150,
+      "errors": [
+        {
+          "group": "vaultHeld"
+        },
+        "vault_busy",
+        "vault_recovery_code_invalid",
+        "vault_wrong_recovery_code"
+      ]
     },
     "vault.lock": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "vault_unavailable",
+        "vault_session_closed",
+        "vault_session_owned",
+        "vault_audit_unavailable"
+      ]
     },
     "boat.status": {
       "answeredWithin": 60,
@@ -2588,47 +2812,108 @@
     },
     "cloud.boxes.list": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["cloud_box_storage_unavailable"]
     },
     "cloud.boxes.create": {
       "changes": true,
       "repeat": "once",
-      "answeredWithin": 240
+      "answeredWithin": 240,
+      "errors": [
+        {
+          "group": "cloudBoxAccount"
+        },
+        {
+          "group": "cloudBoxMachine"
+        },
+        "cloud_box_not_found",
+        "cloud_box_already_exists",
+        "cloud_box_image_missing"
+      ]
     },
     "cloud.boxes.ensure": {
       "changes": true,
       "repeat": "once",
-      "answeredWithin": 240
+      "answeredWithin": 240,
+      "errors": [
+        {
+          "group": "cloudBoxAccount"
+        },
+        {
+          "group": "cloudBoxMachine"
+        },
+        "cloud_box_image_missing"
+      ]
     },
     "cloud.boxes.wake": {
       "changes": true,
       "repeat": "once",
-      "answeredWithin": 150
+      "answeredWithin": 150,
+      "errors": [
+        {
+          "group": "cloudBoxAccount"
+        },
+        {
+          "group": "cloudBoxMachine"
+        },
+        "cloud_box_not_found"
+      ]
     },
     "cloud.boxes.sleep": {
       "changes": true,
       "repeat": "once",
-      "answeredWithin": 60
+      "answeredWithin": 60,
+      "errors": [
+        {
+          "group": "cloudBoxAccount"
+        },
+        "cloud_box_not_found",
+        "cloud_box_not_active",
+        "cloud_box_active_work",
+        "cloud_box_stopping",
+        "cloud_box_still_running",
+        "cloud_box_being_removed",
+        "cloud_box_not_running",
+        "cloud_box_machine_gone",
+        "cloud_box_bootstrap_failed"
+      ]
     },
     "cloud.boxes.rename": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "cloud_box_not_found",
+        "cloud_box_being_removed",
+        "cloud_box_storage_unavailable"
+      ]
     },
     "cloud.boxes.delete": {
       "changes": true,
       "repeat": "once",
-      "answeredWithin": 60
+      "answeredWithin": 60,
+      "errors": [
+        {
+          "group": "cloudBoxAccount"
+        },
+        "cloud_box_not_found",
+        "cloud_box_not_active",
+        "cloud_box_in_use",
+        "cloud_box_being_removed",
+        "cloud_box_machine_gone"
+      ]
     },
     "cloud.boxes.remove": {
       "changes": true,
       "repeat": "safe",
       "ends": "boxId",
+      "answeredWithin": 60,
       "errors": [
         "vault_locked",
         "cloud_box_not_found",
         "cloud_box_not_active",
         "cloud_box_in_use",
         "cloud_box_on_this_account",
+        "cloud_box_not_offered",
         "cloud_box_held",
         "cloud_box_sign_in_refused",
         "cloud_box_no_funds",
@@ -3467,39 +3752,61 @@
     },
     "budget.list": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["budget_store_unavailable"]
     },
     "budget.set": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision"
+      "guard": "revision",
+      "errors": [
+        "budget_subject_not_found",
+        "budget_capacity",
+        "budget_store_unavailable"
+      ]
     },
     "budget.remove": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision"
+      "guard": "revision",
+      "errors": ["budget_store_unavailable"]
     },
     "modelUsage.list": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["budget_subject_not_found", "budget_store_unavailable"]
     },
     "usage.summary": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        "usage_window_too_long",
+        "budget_subject_not_found",
+        "budget_store_unavailable"
+      ]
     },
     "modelAccount.get": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["group_not_found", "model_account_store_unavailable"]
     },
     "modelAccount.setKey": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision"
+      "guard": "revision",
+      "errors": [
+        "group_not_found",
+        "model_key_rejected",
+        "model_provider_unanswered",
+        "model_account_store_unavailable"
+      ],
+      "answeredWithin": 60
     },
     "modelAccount.clearKey": {
       "changes": true,
       "repeat": "safe",
-      "guard": "revision"
+      "guard": "revision",
+      "errors": ["model_account_store_unavailable"]
     },
     "profile.list": {
       "changes": false,

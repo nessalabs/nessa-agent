@@ -106,7 +106,6 @@ fn recognized_change_publication_audit_and_preseal_refusals_are_preserved() {
         "vault_locked",
         "vault_session_owned",
         "vault_passphrase_policy",
-        "vault_forbidden",
     ] {
         let (mut client, worker) = peer(move |mut socket, request| {
             send(

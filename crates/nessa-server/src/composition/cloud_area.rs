@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_gateway::product::{self, ChatsForHooks, OnVaultOpened, ProductRouteState, WhoseLibrary};
+use nessa_gateway::product::{self, ChatsForHooks, ProductRouteState, WhoseLibrary};
 use nessa_gateway_cloud::live_docs::DocHub;
 use nessa_gateway_cloud::nessa_cloud::application::CloudConnectionWatcher;
 use nessa_gateway_cloud::nessa_cloud::copies::application::CopyKeeper;
@@ -11,6 +11,7 @@ use nessa_gateway_cloud::{
     HookChats, ItsPerson, LibraryDoor, NoCopies, PageBuilding, PagesArea, WebhooksArea,
 };
 use nessa_gateway_frame::{Caller, Routes};
+use nessa_gateway_machines::local_vault::OnVaultOpened;
 use nessa_product_values::SharedRefusal;
 use nessa_publish::application::Pages;
 use nessa_session_view::domain::ConversationId;

@@ -1,7 +1,7 @@
 #![allow(clippy::enum_variant_names)]
 use std::time::Duration;
 
-use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, TimeLimit, UnlistedCode};
+use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, TimeLimit};
 use serde_json::{json, Value};
 
 use crate::shapes;
@@ -477,10 +477,652 @@ impl ErrorCode for AgentsSetEnabledError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PhoneEndpointError {
+    PairingNotConfigured,
+    PairingUnavailable,
+}
+impl ErrorCode for PhoneEndpointError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PairingNotConfigured => "pairing_not_configured",
+            Self::PairingUnavailable => "pairing_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PhoneAuthorizeError {
+    PairingNotConfigured,
+    PairingNotFound,
+    PairingConflict,
+    PairingIneligible,
+    PairingBusy,
+    PairingUnavailable,
+    PairingCapacity,
+    PairingSlotOccupied,
+}
+impl ErrorCode for PhoneAuthorizeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PairingNotConfigured => "pairing_not_configured",
+            Self::PairingNotFound => "pairing_not_found",
+            Self::PairingConflict => "pairing_conflict",
+            Self::PairingIneligible => "pairing_ineligible",
+            Self::PairingBusy => "pairing_busy",
+            Self::PairingUnavailable => "pairing_unavailable",
+            Self::PairingCapacity => "pairing_capacity",
+            Self::PairingSlotOccupied => "pairing_slot_occupied",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PhoneStatusError {
+    PairingNotConfigured,
+    PairingNotFound,
+    PairingConflict,
+    PairingIneligible,
+    PairingBusy,
+    PairingUnavailable,
+}
+impl ErrorCode for PhoneStatusError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PairingNotConfigured => "pairing_not_configured",
+            Self::PairingNotFound => "pairing_not_found",
+            Self::PairingConflict => "pairing_conflict",
+            Self::PairingIneligible => "pairing_ineligible",
+            Self::PairingBusy => "pairing_busy",
+            Self::PairingUnavailable => "pairing_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairingCreateError {
+    PairingNotConfigured,
+    PairingNotFound,
+    PairingConflict,
+    PairingIneligible,
+    PairingBusy,
+    PairingUnavailable,
+    PairingCapacity,
+    PairingSlotOccupied,
+}
+impl ErrorCode for PairingCreateError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PairingNotConfigured => "pairing_not_configured",
+            Self::PairingNotFound => "pairing_not_found",
+            Self::PairingConflict => "pairing_conflict",
+            Self::PairingIneligible => "pairing_ineligible",
+            Self::PairingBusy => "pairing_busy",
+            Self::PairingUnavailable => "pairing_unavailable",
+            Self::PairingCapacity => "pairing_capacity",
+            Self::PairingSlotOccupied => "pairing_slot_occupied",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairingPendingError {
+    PairingNotConfigured,
+    PairingNotFound,
+    PairingConflict,
+    PairingIneligible,
+    PairingBusy,
+    PairingUnavailable,
+}
+impl ErrorCode for PairingPendingError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PairingNotConfigured => "pairing_not_configured",
+            Self::PairingNotFound => "pairing_not_found",
+            Self::PairingConflict => "pairing_conflict",
+            Self::PairingIneligible => "pairing_ineligible",
+            Self::PairingBusy => "pairing_busy",
+            Self::PairingUnavailable => "pairing_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairingStatusError {
+    PairingNotConfigured,
+    PairingNotFound,
+    PairingConflict,
+    PairingIneligible,
+    PairingBusy,
+    PairingUnavailable,
+}
+impl ErrorCode for PairingStatusError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PairingNotConfigured => "pairing_not_configured",
+            Self::PairingNotFound => "pairing_not_found",
+            Self::PairingConflict => "pairing_conflict",
+            Self::PairingIneligible => "pairing_ineligible",
+            Self::PairingBusy => "pairing_busy",
+            Self::PairingUnavailable => "pairing_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairingApproveError {
+    PairingNotConfigured,
+    PairingNotFound,
+    PairingConflict,
+    PairingIneligible,
+    PairingBusy,
+    PairingUnavailable,
+}
+impl ErrorCode for PairingApproveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PairingNotConfigured => "pairing_not_configured",
+            Self::PairingNotFound => "pairing_not_found",
+            Self::PairingConflict => "pairing_conflict",
+            Self::PairingIneligible => "pairing_ineligible",
+            Self::PairingBusy => "pairing_busy",
+            Self::PairingUnavailable => "pairing_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairingDenyError {
+    PairingNotConfigured,
+    PairingNotFound,
+    PairingConflict,
+    PairingIneligible,
+    PairingBusy,
+    PairingUnavailable,
+}
+impl ErrorCode for PairingDenyError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PairingNotConfigured => "pairing_not_configured",
+            Self::PairingNotFound => "pairing_not_found",
+            Self::PairingConflict => "pairing_conflict",
+            Self::PairingIneligible => "pairing_ineligible",
+            Self::PairingBusy => "pairing_busy",
+            Self::PairingUnavailable => "pairing_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairingCancelError {
+    PairingNotConfigured,
+    PairingNotFound,
+    PairingConflict,
+    PairingIneligible,
+    PairingBusy,
+    PairingUnavailable,
+}
+impl ErrorCode for PairingCancelError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PairingNotConfigured => "pairing_not_configured",
+            Self::PairingNotFound => "pairing_not_found",
+            Self::PairingConflict => "pairing_conflict",
+            Self::PairingIneligible => "pairing_ineligible",
+            Self::PairingBusy => "pairing_busy",
+            Self::PairingUnavailable => "pairing_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairingSetLinkingError {
+    PairingBusy,
+    PairingAddressInUse,
+    PairingUnavailable,
+    PairingAuditUnavailable,
+}
+impl ErrorCode for PairingSetLinkingError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PairingBusy => "pairing_busy",
+            Self::PairingAddressInUse => "pairing_address_in_use",
+            Self::PairingUnavailable => "pairing_unavailable",
+            Self::PairingAuditUnavailable => "pairing_audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairingSetTunnelError {
+    PairingBusy,
+    PairingAddressInUse,
+    PairingUnavailable,
+    PairingAuditUnavailable,
+    PairingLinkingOff,
+    PairingTunnelIncomplete,
+}
+impl ErrorCode for PairingSetTunnelError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PairingBusy => "pairing_busy",
+            Self::PairingAddressInUse => "pairing_address_in_use",
+            Self::PairingUnavailable => "pairing_unavailable",
+            Self::PairingAuditUnavailable => "pairing_audit_unavailable",
+            Self::PairingLinkingOff => "pairing_linking_off",
+            Self::PairingTunnelIncomplete => "pairing_tunnel_incomplete",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairingTunnelError {
+    PairingBusy,
+    PairingUnavailable,
+}
+impl ErrorCode for PairingTunnelError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PairingBusy => "pairing_busy",
+            Self::PairingUnavailable => "pairing_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DevicesListError {}
 impl ErrorCode for DevicesListError {
     fn code(&self) -> &'static str {
         match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PeerEnrollError {
+    PeerNotConfigured,
+    PeerBusy,
+    PeerUnreachable,
+    PeerInvitationRefused,
+    PeerWrongInvitation,
+    PeerOwnGateway,
+    PeerExists,
+    PeerCapacity,
+    PeerUnavailable,
+    PeerAuditUnavailable,
+}
+impl ErrorCode for PeerEnrollError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PeerNotConfigured => "peer_not_configured",
+            Self::PeerBusy => "peer_busy",
+            Self::PeerUnreachable => "peer_unreachable",
+            Self::PeerInvitationRefused => "peer_invitation_refused",
+            Self::PeerWrongInvitation => "peer_wrong_invitation",
+            Self::PeerOwnGateway => "peer_own_gateway",
+            Self::PeerExists => "peer_exists",
+            Self::PeerCapacity => "peer_capacity",
+            Self::PeerUnavailable => "peer_unavailable",
+            Self::PeerAuditUnavailable => "peer_audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PeerListError {
+    PeerNotConfigured,
+    PeerUnavailable,
+}
+impl ErrorCode for PeerListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PeerNotConfigured => "peer_not_configured",
+            Self::PeerUnavailable => "peer_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PeerForgetError {
+    PeerNotConfigured,
+    PeerBusy,
+    PeerNotFound,
+    PeerUnavailable,
+    PeerAuditUnavailable,
+}
+impl ErrorCode for PeerForgetError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PeerNotConfigured => "peer_not_configured",
+            Self::PeerBusy => "peer_busy",
+            Self::PeerNotFound => "peer_not_found",
+            Self::PeerUnavailable => "peer_unavailable",
+            Self::PeerAuditUnavailable => "peer_audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PeerRelayError {
+    PeerNotConfigured,
+    PeerBusy,
+    PeerNotFound,
+    PeerUnavailable,
+    PeerAuditUnavailable,
+}
+impl ErrorCode for PeerRelayError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PeerNotConfigured => "peer_not_configured",
+            Self::PeerBusy => "peer_busy",
+            Self::PeerNotFound => "peer_not_found",
+            Self::PeerUnavailable => "peer_unavailable",
+            Self::PeerAuditUnavailable => "peer_audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PeerFollowError {
+    PeerNotConfigured,
+    PeerBusy,
+    PeerNotFound,
+    PeerUnavailable,
+    PeerAuditUnavailable,
+}
+impl ErrorCode for PeerFollowError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PeerNotConfigured => "peer_not_configured",
+            Self::PeerBusy => "peer_busy",
+            Self::PeerNotFound => "peer_not_found",
+            Self::PeerUnavailable => "peer_unavailable",
+            Self::PeerAuditUnavailable => "peer_audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemoteListError {
+    VaultLocked,
+}
+impl ErrorCode for RemoteListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemoteAddError {
+    VaultLocked,
+    WrongGateway,
+    RemoteAlreadyAdded,
+    RemoteLimit,
+    RemoteNoPort,
+    AuditUnavailable,
+}
+impl ErrorCode for RemoteAddError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::WrongGateway => "wrongGateway",
+            Self::RemoteAlreadyAdded => "remote_already_added",
+            Self::RemoteLimit => "remote_limit",
+            Self::RemoteNoPort => "remote_no_port",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemoteRemoveError {
+    VaultLocked,
+    RemoteNotFound,
+    AuditUnavailable,
+}
+impl ErrorCode for RemoteRemoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::RemoteNotFound => "remote_not_found",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemoteCredentialError {
+    VaultLocked,
+    RemoteNotFound,
+}
+impl ErrorCode for RemoteCredentialError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::RemoteNotFound => "remote_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VaultStatusError {
+    VaultUnavailable,
+}
+impl ErrorCode for VaultStatusError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultUnavailable => "vault_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VaultSetupError {
+    VaultUnavailable,
+    VaultLocked,
+    VaultSessionClosed,
+    VaultSessionOwned,
+    VaultAuditUnavailable,
+    VaultPassphrasePolicy,
+    VaultBusy,
+    VaultAlreadyConfigured,
+    VaultCapacity,
+    VaultMigrationUnavailable,
+    VaultDeviceKeyUnavailable,
+    VaultRecoveryCodeNeeded,
+}
+impl ErrorCode for VaultSetupError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultUnavailable => "vault_unavailable",
+            Self::VaultLocked => "vault_locked",
+            Self::VaultSessionClosed => "vault_session_closed",
+            Self::VaultSessionOwned => "vault_session_owned",
+            Self::VaultAuditUnavailable => "vault_audit_unavailable",
+            Self::VaultPassphrasePolicy => "vault_passphrase_policy",
+            Self::VaultBusy => "vault_busy",
+            Self::VaultAlreadyConfigured => "vault_already_configured",
+            Self::VaultCapacity => "vault_capacity",
+            Self::VaultMigrationUnavailable => "vault_migration_unavailable",
+            Self::VaultDeviceKeyUnavailable => "vault_device_key_unavailable",
+            Self::VaultRecoveryCodeNeeded => "vault_recovery_code_needed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VaultUnlockError {
+    VaultUnavailable,
+    VaultLocked,
+    VaultSessionClosed,
+    VaultSessionOwned,
+    VaultAuditUnavailable,
+    VaultPassphrasePolicy,
+    VaultWrongPassphrase,
+    VaultBusy,
+    VaultCooldown,
+    VaultMigrationUnavailable,
+    VaultDeviceKeyMissing,
+    VaultDeviceKeyUnavailable,
+}
+impl ErrorCode for VaultUnlockError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultUnavailable => "vault_unavailable",
+            Self::VaultLocked => "vault_locked",
+            Self::VaultSessionClosed => "vault_session_closed",
+            Self::VaultSessionOwned => "vault_session_owned",
+            Self::VaultAuditUnavailable => "vault_audit_unavailable",
+            Self::VaultPassphrasePolicy => "vault_passphrase_policy",
+            Self::VaultWrongPassphrase => "vault_wrong_passphrase",
+            Self::VaultBusy => "vault_busy",
+            Self::VaultCooldown => "vault_cooldown",
+            Self::VaultMigrationUnavailable => "vault_migration_unavailable",
+            Self::VaultDeviceKeyMissing => "vault_device_key_missing",
+            Self::VaultDeviceKeyUnavailable => "vault_device_key_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VaultChangePassphraseError {
+    VaultUnavailable,
+    VaultLocked,
+    VaultSessionClosed,
+    VaultSessionOwned,
+    VaultAuditUnavailable,
+    VaultPassphrasePolicy,
+    VaultBusy,
+    VaultDeviceKeyUnavailable,
+    VaultRecoveryCodeNeeded,
+    VaultChangeUnchanged,
+    VaultChangeUnchangedAuditUnavailable,
+    VaultChangeNotConfirmed,
+    VaultChangeNotConfirmedAuditUnavailable,
+    VaultChangedAuditUnavailable,
+}
+impl ErrorCode for VaultChangePassphraseError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultUnavailable => "vault_unavailable",
+            Self::VaultLocked => "vault_locked",
+            Self::VaultSessionClosed => "vault_session_closed",
+            Self::VaultSessionOwned => "vault_session_owned",
+            Self::VaultAuditUnavailable => "vault_audit_unavailable",
+            Self::VaultPassphrasePolicy => "vault_passphrase_policy",
+            Self::VaultBusy => "vault_busy",
+            Self::VaultDeviceKeyUnavailable => "vault_device_key_unavailable",
+            Self::VaultRecoveryCodeNeeded => "vault_recovery_code_needed",
+            Self::VaultChangeUnchanged => "vault_change_unchanged",
+            Self::VaultChangeUnchangedAuditUnavailable => {
+                "vault_change_unchanged_audit_unavailable"
+            }
+            Self::VaultChangeNotConfirmed => "vault_change_not_confirmed",
+            Self::VaultChangeNotConfirmedAuditUnavailable => {
+                "vault_change_not_confirmed_audit_unavailable"
+            }
+            Self::VaultChangedAuditUnavailable => "vault_changed_audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VaultMakeRecoveryCodeError {
+    VaultUnavailable,
+    VaultLocked,
+    VaultSessionClosed,
+    VaultSessionOwned,
+    VaultAuditUnavailable,
+    VaultPasswordChangeNeeded,
+}
+impl ErrorCode for VaultMakeRecoveryCodeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultUnavailable => "vault_unavailable",
+            Self::VaultLocked => "vault_locked",
+            Self::VaultSessionClosed => "vault_session_closed",
+            Self::VaultSessionOwned => "vault_session_owned",
+            Self::VaultAuditUnavailable => "vault_audit_unavailable",
+            Self::VaultPasswordChangeNeeded => "vault_password_change_needed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VaultConfirmRecoveryCodeError {
+    VaultUnavailable,
+    VaultLocked,
+    VaultSessionClosed,
+    VaultSessionOwned,
+    VaultAuditUnavailable,
+    VaultBusy,
+    VaultCapacity,
+    VaultRecoveryCodeNeeded,
+    VaultRecoveryCodeInvalid,
+    VaultWrongRecoveryCode,
+    VaultRecoveryCodeNotConfirmed,
+    VaultPasswordChangeNeeded,
+}
+impl ErrorCode for VaultConfirmRecoveryCodeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultUnavailable => "vault_unavailable",
+            Self::VaultLocked => "vault_locked",
+            Self::VaultSessionClosed => "vault_session_closed",
+            Self::VaultSessionOwned => "vault_session_owned",
+            Self::VaultAuditUnavailable => "vault_audit_unavailable",
+            Self::VaultBusy => "vault_busy",
+            Self::VaultCapacity => "vault_capacity",
+            Self::VaultRecoveryCodeNeeded => "vault_recovery_code_needed",
+            Self::VaultRecoveryCodeInvalid => "vault_recovery_code_invalid",
+            Self::VaultWrongRecoveryCode => "vault_wrong_recovery_code",
+            Self::VaultRecoveryCodeNotConfirmed => "vault_recovery_code_not_confirmed",
+            Self::VaultPasswordChangeNeeded => "vault_password_change_needed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VaultUnlockWithRecoveryCodeError {
+    VaultUnavailable,
+    VaultLocked,
+    VaultSessionClosed,
+    VaultSessionOwned,
+    VaultAuditUnavailable,
+    VaultBusy,
+    VaultRecoveryCodeInvalid,
+    VaultWrongRecoveryCode,
+}
+impl ErrorCode for VaultUnlockWithRecoveryCodeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultUnavailable => "vault_unavailable",
+            Self::VaultLocked => "vault_locked",
+            Self::VaultSessionClosed => "vault_session_closed",
+            Self::VaultSessionOwned => "vault_session_owned",
+            Self::VaultAuditUnavailable => "vault_audit_unavailable",
+            Self::VaultBusy => "vault_busy",
+            Self::VaultRecoveryCodeInvalid => "vault_recovery_code_invalid",
+            Self::VaultWrongRecoveryCode => "vault_wrong_recovery_code",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VaultLockError {
+    VaultUnavailable,
+    VaultSessionClosed,
+    VaultSessionOwned,
+    VaultAuditUnavailable,
+}
+impl ErrorCode for VaultLockError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultUnavailable => "vault_unavailable",
+            Self::VaultSessionClosed => "vault_session_closed",
+            Self::VaultSessionOwned => "vault_session_owned",
+            Self::VaultAuditUnavailable => "vault_audit_unavailable",
+        }
     }
 }
 
@@ -813,12 +1455,299 @@ impl ErrorCode for CloudAwsGatewayError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudBoxesListError {
+    CloudBoxStorageUnavailable,
+}
+impl ErrorCode for CloudBoxesListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::CloudBoxStorageUnavailable => "cloud_box_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudBoxesCreateError {
+    VaultLocked,
+    CloudNotConfigured,
+    CloudBoxOnAnotherAccount,
+    CloudBoxNotOffered,
+    CloudBoxHeld,
+    CloudBoxSignInRefused,
+    CloudBoxNoFunds,
+    CloudBoxAccountNotReady,
+    CloudBoxSeveralMachines,
+    CloudBoxNoClearAnswer,
+    CloudBoxStorageUnavailable,
+    CloudBoxNotActive,
+    CloudBoxBeingRemoved,
+    CloudBoxStopping,
+    CloudBoxNotRunning,
+    CloudBoxMachineGone,
+    CloudBoxAnotherMachine,
+    CloudBoxLostItsLabel,
+    CloudBoxStillBeingSetUp,
+    CloudBoxAdmissionRefused,
+    CloudBoxBootstrapFailed,
+    CloudBoxNotFound,
+    CloudBoxAlreadyExists,
+    CloudBoxImageMissing,
+}
+impl ErrorCode for CloudBoxesCreateError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotConfigured => "cloud_not_configured",
+            Self::CloudBoxOnAnotherAccount => "cloud_box_on_another_account",
+            Self::CloudBoxNotOffered => "cloud_box_not_offered",
+            Self::CloudBoxHeld => "cloud_box_held",
+            Self::CloudBoxSignInRefused => "cloud_box_sign_in_refused",
+            Self::CloudBoxNoFunds => "cloud_box_no_funds",
+            Self::CloudBoxAccountNotReady => "cloud_box_account_not_ready",
+            Self::CloudBoxSeveralMachines => "cloud_box_several_machines",
+            Self::CloudBoxNoClearAnswer => "cloud_box_no_clear_answer",
+            Self::CloudBoxStorageUnavailable => "cloud_box_storage_unavailable",
+            Self::CloudBoxNotActive => "cloud_box_not_active",
+            Self::CloudBoxBeingRemoved => "cloud_box_being_removed",
+            Self::CloudBoxStopping => "cloud_box_stopping",
+            Self::CloudBoxNotRunning => "cloud_box_not_running",
+            Self::CloudBoxMachineGone => "cloud_box_machine_gone",
+            Self::CloudBoxAnotherMachine => "cloud_box_another_machine",
+            Self::CloudBoxLostItsLabel => "cloud_box_lost_its_label",
+            Self::CloudBoxStillBeingSetUp => "cloud_box_still_being_set_up",
+            Self::CloudBoxAdmissionRefused => "cloud_box_admission_refused",
+            Self::CloudBoxBootstrapFailed => "cloud_box_bootstrap_failed",
+            Self::CloudBoxNotFound => "cloud_box_not_found",
+            Self::CloudBoxAlreadyExists => "cloud_box_already_exists",
+            Self::CloudBoxImageMissing => "cloud_box_image_missing",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudBoxesEnsureError {
+    VaultLocked,
+    CloudNotConfigured,
+    CloudBoxOnAnotherAccount,
+    CloudBoxNotOffered,
+    CloudBoxHeld,
+    CloudBoxSignInRefused,
+    CloudBoxNoFunds,
+    CloudBoxAccountNotReady,
+    CloudBoxSeveralMachines,
+    CloudBoxNoClearAnswer,
+    CloudBoxStorageUnavailable,
+    CloudBoxNotActive,
+    CloudBoxBeingRemoved,
+    CloudBoxStopping,
+    CloudBoxNotRunning,
+    CloudBoxMachineGone,
+    CloudBoxAnotherMachine,
+    CloudBoxLostItsLabel,
+    CloudBoxStillBeingSetUp,
+    CloudBoxAdmissionRefused,
+    CloudBoxBootstrapFailed,
+    CloudBoxImageMissing,
+}
+impl ErrorCode for CloudBoxesEnsureError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotConfigured => "cloud_not_configured",
+            Self::CloudBoxOnAnotherAccount => "cloud_box_on_another_account",
+            Self::CloudBoxNotOffered => "cloud_box_not_offered",
+            Self::CloudBoxHeld => "cloud_box_held",
+            Self::CloudBoxSignInRefused => "cloud_box_sign_in_refused",
+            Self::CloudBoxNoFunds => "cloud_box_no_funds",
+            Self::CloudBoxAccountNotReady => "cloud_box_account_not_ready",
+            Self::CloudBoxSeveralMachines => "cloud_box_several_machines",
+            Self::CloudBoxNoClearAnswer => "cloud_box_no_clear_answer",
+            Self::CloudBoxStorageUnavailable => "cloud_box_storage_unavailable",
+            Self::CloudBoxNotActive => "cloud_box_not_active",
+            Self::CloudBoxBeingRemoved => "cloud_box_being_removed",
+            Self::CloudBoxStopping => "cloud_box_stopping",
+            Self::CloudBoxNotRunning => "cloud_box_not_running",
+            Self::CloudBoxMachineGone => "cloud_box_machine_gone",
+            Self::CloudBoxAnotherMachine => "cloud_box_another_machine",
+            Self::CloudBoxLostItsLabel => "cloud_box_lost_its_label",
+            Self::CloudBoxStillBeingSetUp => "cloud_box_still_being_set_up",
+            Self::CloudBoxAdmissionRefused => "cloud_box_admission_refused",
+            Self::CloudBoxBootstrapFailed => "cloud_box_bootstrap_failed",
+            Self::CloudBoxImageMissing => "cloud_box_image_missing",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudBoxesWakeError {
+    VaultLocked,
+    CloudNotConfigured,
+    CloudBoxOnAnotherAccount,
+    CloudBoxNotOffered,
+    CloudBoxHeld,
+    CloudBoxSignInRefused,
+    CloudBoxNoFunds,
+    CloudBoxAccountNotReady,
+    CloudBoxSeveralMachines,
+    CloudBoxNoClearAnswer,
+    CloudBoxStorageUnavailable,
+    CloudBoxNotActive,
+    CloudBoxBeingRemoved,
+    CloudBoxStopping,
+    CloudBoxNotRunning,
+    CloudBoxMachineGone,
+    CloudBoxAnotherMachine,
+    CloudBoxLostItsLabel,
+    CloudBoxStillBeingSetUp,
+    CloudBoxAdmissionRefused,
+    CloudBoxBootstrapFailed,
+    CloudBoxNotFound,
+}
+impl ErrorCode for CloudBoxesWakeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotConfigured => "cloud_not_configured",
+            Self::CloudBoxOnAnotherAccount => "cloud_box_on_another_account",
+            Self::CloudBoxNotOffered => "cloud_box_not_offered",
+            Self::CloudBoxHeld => "cloud_box_held",
+            Self::CloudBoxSignInRefused => "cloud_box_sign_in_refused",
+            Self::CloudBoxNoFunds => "cloud_box_no_funds",
+            Self::CloudBoxAccountNotReady => "cloud_box_account_not_ready",
+            Self::CloudBoxSeveralMachines => "cloud_box_several_machines",
+            Self::CloudBoxNoClearAnswer => "cloud_box_no_clear_answer",
+            Self::CloudBoxStorageUnavailable => "cloud_box_storage_unavailable",
+            Self::CloudBoxNotActive => "cloud_box_not_active",
+            Self::CloudBoxBeingRemoved => "cloud_box_being_removed",
+            Self::CloudBoxStopping => "cloud_box_stopping",
+            Self::CloudBoxNotRunning => "cloud_box_not_running",
+            Self::CloudBoxMachineGone => "cloud_box_machine_gone",
+            Self::CloudBoxAnotherMachine => "cloud_box_another_machine",
+            Self::CloudBoxLostItsLabel => "cloud_box_lost_its_label",
+            Self::CloudBoxStillBeingSetUp => "cloud_box_still_being_set_up",
+            Self::CloudBoxAdmissionRefused => "cloud_box_admission_refused",
+            Self::CloudBoxBootstrapFailed => "cloud_box_bootstrap_failed",
+            Self::CloudBoxNotFound => "cloud_box_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudBoxesSleepError {
+    VaultLocked,
+    CloudNotConfigured,
+    CloudBoxOnAnotherAccount,
+    CloudBoxNotOffered,
+    CloudBoxHeld,
+    CloudBoxSignInRefused,
+    CloudBoxNoFunds,
+    CloudBoxAccountNotReady,
+    CloudBoxSeveralMachines,
+    CloudBoxNoClearAnswer,
+    CloudBoxStorageUnavailable,
+    CloudBoxNotFound,
+    CloudBoxNotActive,
+    CloudBoxActiveWork,
+    CloudBoxStopping,
+    CloudBoxStillRunning,
+    CloudBoxBeingRemoved,
+    CloudBoxNotRunning,
+    CloudBoxMachineGone,
+    CloudBoxBootstrapFailed,
+}
+impl ErrorCode for CloudBoxesSleepError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotConfigured => "cloud_not_configured",
+            Self::CloudBoxOnAnotherAccount => "cloud_box_on_another_account",
+            Self::CloudBoxNotOffered => "cloud_box_not_offered",
+            Self::CloudBoxHeld => "cloud_box_held",
+            Self::CloudBoxSignInRefused => "cloud_box_sign_in_refused",
+            Self::CloudBoxNoFunds => "cloud_box_no_funds",
+            Self::CloudBoxAccountNotReady => "cloud_box_account_not_ready",
+            Self::CloudBoxSeveralMachines => "cloud_box_several_machines",
+            Self::CloudBoxNoClearAnswer => "cloud_box_no_clear_answer",
+            Self::CloudBoxStorageUnavailable => "cloud_box_storage_unavailable",
+            Self::CloudBoxNotFound => "cloud_box_not_found",
+            Self::CloudBoxNotActive => "cloud_box_not_active",
+            Self::CloudBoxActiveWork => "cloud_box_active_work",
+            Self::CloudBoxStopping => "cloud_box_stopping",
+            Self::CloudBoxStillRunning => "cloud_box_still_running",
+            Self::CloudBoxBeingRemoved => "cloud_box_being_removed",
+            Self::CloudBoxNotRunning => "cloud_box_not_running",
+            Self::CloudBoxMachineGone => "cloud_box_machine_gone",
+            Self::CloudBoxBootstrapFailed => "cloud_box_bootstrap_failed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudBoxesRenameError {
+    CloudBoxNotFound,
+    CloudBoxBeingRemoved,
+    CloudBoxStorageUnavailable,
+}
+impl ErrorCode for CloudBoxesRenameError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::CloudBoxNotFound => "cloud_box_not_found",
+            Self::CloudBoxBeingRemoved => "cloud_box_being_removed",
+            Self::CloudBoxStorageUnavailable => "cloud_box_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudBoxesDeleteError {
+    VaultLocked,
+    CloudNotConfigured,
+    CloudBoxOnAnotherAccount,
+    CloudBoxNotOffered,
+    CloudBoxHeld,
+    CloudBoxSignInRefused,
+    CloudBoxNoFunds,
+    CloudBoxAccountNotReady,
+    CloudBoxSeveralMachines,
+    CloudBoxNoClearAnswer,
+    CloudBoxStorageUnavailable,
+    CloudBoxNotFound,
+    CloudBoxNotActive,
+    CloudBoxInUse,
+    CloudBoxBeingRemoved,
+    CloudBoxMachineGone,
+}
+impl ErrorCode for CloudBoxesDeleteError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotConfigured => "cloud_not_configured",
+            Self::CloudBoxOnAnotherAccount => "cloud_box_on_another_account",
+            Self::CloudBoxNotOffered => "cloud_box_not_offered",
+            Self::CloudBoxHeld => "cloud_box_held",
+            Self::CloudBoxSignInRefused => "cloud_box_sign_in_refused",
+            Self::CloudBoxNoFunds => "cloud_box_no_funds",
+            Self::CloudBoxAccountNotReady => "cloud_box_account_not_ready",
+            Self::CloudBoxSeveralMachines => "cloud_box_several_machines",
+            Self::CloudBoxNoClearAnswer => "cloud_box_no_clear_answer",
+            Self::CloudBoxStorageUnavailable => "cloud_box_storage_unavailable",
+            Self::CloudBoxNotFound => "cloud_box_not_found",
+            Self::CloudBoxNotActive => "cloud_box_not_active",
+            Self::CloudBoxInUse => "cloud_box_in_use",
+            Self::CloudBoxBeingRemoved => "cloud_box_being_removed",
+            Self::CloudBoxMachineGone => "cloud_box_machine_gone",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CloudBoxesRemoveError {
     VaultLocked,
     CloudBoxNotFound,
     CloudBoxNotActive,
     CloudBoxInUse,
     CloudBoxOnThisAccount,
+    CloudBoxNotOffered,
     CloudBoxHeld,
     CloudBoxSignInRefused,
     CloudBoxNoFunds,
@@ -834,12 +1763,127 @@ impl ErrorCode for CloudBoxesRemoveError {
             Self::CloudBoxNotActive => "cloud_box_not_active",
             Self::CloudBoxInUse => "cloud_box_in_use",
             Self::CloudBoxOnThisAccount => "cloud_box_on_this_account",
+            Self::CloudBoxNotOffered => "cloud_box_not_offered",
             Self::CloudBoxHeld => "cloud_box_held",
             Self::CloudBoxSignInRefused => "cloud_box_sign_in_refused",
             Self::CloudBoxNoFunds => "cloud_box_no_funds",
             Self::CloudBoxAccountNotReady => "cloud_box_account_not_ready",
             Self::CloudBoxNoClearAnswer => "cloud_box_no_clear_answer",
             Self::CloudBoxStorageUnavailable => "cloud_box_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BudgetListError {
+    BudgetStoreUnavailable,
+}
+impl ErrorCode for BudgetListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::BudgetStoreUnavailable => "budget_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BudgetSetError {
+    BudgetSubjectNotFound,
+    BudgetCapacity,
+    BudgetStoreUnavailable,
+}
+impl ErrorCode for BudgetSetError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::BudgetSubjectNotFound => "budget_subject_not_found",
+            Self::BudgetCapacity => "budget_capacity",
+            Self::BudgetStoreUnavailable => "budget_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BudgetRemoveError {
+    BudgetStoreUnavailable,
+}
+impl ErrorCode for BudgetRemoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::BudgetStoreUnavailable => "budget_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelUsageListError {
+    BudgetSubjectNotFound,
+    BudgetStoreUnavailable,
+}
+impl ErrorCode for ModelUsageListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::BudgetSubjectNotFound => "budget_subject_not_found",
+            Self::BudgetStoreUnavailable => "budget_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UsageSummaryError {
+    UsageWindowTooLong,
+    BudgetSubjectNotFound,
+    BudgetStoreUnavailable,
+}
+impl ErrorCode for UsageSummaryError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::UsageWindowTooLong => "usage_window_too_long",
+            Self::BudgetSubjectNotFound => "budget_subject_not_found",
+            Self::BudgetStoreUnavailable => "budget_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelAccountGetError {
+    GroupNotFound,
+    ModelAccountStoreUnavailable,
+}
+impl ErrorCode for ModelAccountGetError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupNotFound => "group_not_found",
+            Self::ModelAccountStoreUnavailable => "model_account_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelAccountSetKeyError {
+    GroupNotFound,
+    ModelKeyRejected,
+    ModelProviderUnanswered,
+    ModelAccountStoreUnavailable,
+}
+impl ErrorCode for ModelAccountSetKeyError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupNotFound => "group_not_found",
+            Self::ModelKeyRejected => "model_key_rejected",
+            Self::ModelProviderUnanswered => "model_provider_unanswered",
+            Self::ModelAccountStoreUnavailable => "model_account_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelAccountClearKeyError {
+    ModelAccountStoreUnavailable,
+}
+impl ErrorCode for ModelAccountClearKeyError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ModelAccountStoreUnavailable => "model_account_store_unavailable",
         }
     }
 }
@@ -1616,7 +2660,7 @@ impl Method for PhoneEndpoint {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PhoneEndpointParams;
     type Answer = shapes::PhoneDiscovery;
-    type Error = shapes::PairingErrorCode;
+    type Error = PhoneEndpointError;
 }
 pub struct PhoneAuthorize;
 impl Method for PhoneAuthorize {
@@ -1627,7 +2671,7 @@ impl Method for PhoneAuthorize {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PhoneAuthorizeParams;
     type Answer = shapes::PhoneAuthorizationStatus;
-    type Error = shapes::PairingErrorCode;
+    type Error = PhoneAuthorizeError;
 }
 pub struct PhoneStatus;
 impl Method for PhoneStatus {
@@ -1638,7 +2682,7 @@ impl Method for PhoneStatus {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PhoneStatusParams;
     type Answer = shapes::PhoneAuthorizationStatus;
-    type Error = shapes::PairingErrorCode;
+    type Error = PhoneStatusError;
 }
 pub struct PairingCreate;
 impl Method for PairingCreate {
@@ -1649,7 +2693,7 @@ impl Method for PairingCreate {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PairingCreateParams;
     type Answer = shapes::PairingCreateResult;
-    type Error = shapes::PairingErrorCode;
+    type Error = PairingCreateError;
 }
 pub struct PairingPending;
 impl Method for PairingPending {
@@ -1660,7 +2704,7 @@ impl Method for PairingPending {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::PairingPendingResult;
-    type Error = shapes::PairingErrorCode;
+    type Error = PairingPendingError;
 }
 pub struct PairingStatus;
 impl Method for PairingStatus {
@@ -1671,7 +2715,7 @@ impl Method for PairingStatus {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PairingInvitationParams;
     type Answer = shapes::PairingOwnerStatus;
-    type Error = shapes::PairingErrorCode;
+    type Error = PairingStatusError;
 }
 pub struct PairingApprove;
 impl Method for PairingApprove {
@@ -1682,7 +2726,7 @@ impl Method for PairingApprove {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PairingApproveParams;
     type Answer = shapes::PairingApproveResult;
-    type Error = shapes::PairingErrorCode;
+    type Error = PairingApproveError;
 }
 pub struct PairingDeny;
 impl Method for PairingDeny {
@@ -1693,7 +2737,7 @@ impl Method for PairingDeny {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PairingInvitationParams;
     type Answer = shapes::PairingOwnerStatus;
-    type Error = shapes::PairingErrorCode;
+    type Error = PairingDenyError;
 }
 pub struct PairingCancel;
 impl Method for PairingCancel {
@@ -1704,7 +2748,7 @@ impl Method for PairingCancel {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PairingInvitationParams;
     type Answer = shapes::PairingOwnerStatus;
-    type Error = shapes::PairingErrorCode;
+    type Error = PairingCancelError;
 }
 pub struct PairingSetLinking;
 impl Method for PairingSetLinking {
@@ -1715,7 +2759,7 @@ impl Method for PairingSetLinking {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PairingSetLinkingParams;
     type Answer = shapes::PairingSetLinkingResult;
-    type Error = shapes::PairingErrorCode;
+    type Error = PairingSetLinkingError;
 }
 pub struct PairingSetTunnel;
 impl Method for PairingSetTunnel {
@@ -1726,7 +2770,7 @@ impl Method for PairingSetTunnel {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PairingSetTunnelParams;
     type Answer = shapes::PairingSetTunnelResult;
-    type Error = shapes::PairingErrorCode;
+    type Error = PairingSetTunnelError;
 }
 pub struct PairingTunnel;
 impl Method for PairingTunnel {
@@ -1737,7 +2781,7 @@ impl Method for PairingTunnel {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::PairingTunnelResult;
-    type Error = shapes::PairingErrorCode;
+    type Error = PairingTunnelError;
 }
 pub struct DevicesList;
 impl Method for DevicesList {
@@ -1756,10 +2800,10 @@ impl Method for PeerEnroll {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = shapes::PeerEnrollParams;
     type Answer = shapes::PeerGateway;
-    type Error = shapes::PeerErrorCode;
+    type Error = PeerEnrollError;
 }
 pub struct PeerList;
 impl Method for PeerList {
@@ -1770,7 +2814,7 @@ impl Method for PeerList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::PeerListResult;
-    type Error = shapes::PeerErrorCode;
+    type Error = PeerListError;
 }
 pub struct PeerForget;
 impl Method for PeerForget {
@@ -1778,10 +2822,10 @@ impl Method for PeerForget {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::PeerForgetParams;
     type Answer = shapes::PeerGateway;
-    type Error = shapes::PeerErrorCode;
+    type Error = PeerForgetError;
 }
 pub struct PeerRelay;
 impl Method for PeerRelay {
@@ -1789,10 +2833,10 @@ impl Method for PeerRelay {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::PeerRelayParams;
     type Answer = shapes::PeerGateway;
-    type Error = shapes::PeerErrorCode;
+    type Error = PeerRelayError;
 }
 pub struct PeerFollow;
 impl Method for PeerFollow {
@@ -1800,10 +2844,10 @@ impl Method for PeerFollow {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::PeerFollowParams;
     type Answer = shapes::PeerFollowResult;
-    type Error = shapes::PeerErrorCode;
+    type Error = PeerFollowError;
 }
 pub struct RemoteList;
 impl Method for RemoteList {
@@ -1814,7 +2858,7 @@ impl Method for RemoteList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::RemoteListResult;
-    type Error = UnlistedCode;
+    type Error = RemoteListError;
 }
 pub struct RemoteAdd;
 impl Method for RemoteAdd {
@@ -1825,7 +2869,7 @@ impl Method for RemoteAdd {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::RemoteAddParams;
     type Answer = shapes::RemoteGateway;
-    type Error = UnlistedCode;
+    type Error = RemoteAddError;
 }
 pub struct RemoteRemove;
 impl Method for RemoteRemove {
@@ -1836,7 +2880,7 @@ impl Method for RemoteRemove {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::RemoteIdParams;
     type Answer = shapes::RemoteGateway;
-    type Error = UnlistedCode;
+    type Error = RemoteRemoveError;
 }
 pub struct RemoteCredential;
 impl Method for RemoteCredential {
@@ -1847,7 +2891,7 @@ impl Method for RemoteCredential {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::RemoteIdParams;
     type Answer = shapes::RemoteCredentialResult;
-    type Error = UnlistedCode;
+    type Error = RemoteCredentialError;
 }
 pub struct VaultStatus;
 impl Method for VaultStatus {
@@ -1858,7 +2902,7 @@ impl Method for VaultStatus {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::VaultStatus;
-    type Error = shapes::VaultErrorCode;
+    type Error = VaultStatusError;
 }
 pub struct VaultSetup;
 impl Method for VaultSetup {
@@ -1866,10 +2910,10 @@ impl Method for VaultSetup {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("account.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::VaultPassphraseParams;
     type Answer = shapes::VaultStatus;
-    type Error = shapes::VaultErrorCode;
+    type Error = VaultSetupError;
 }
 pub struct VaultUnlock;
 impl Method for VaultUnlock {
@@ -1877,10 +2921,10 @@ impl Method for VaultUnlock {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("account.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::VaultPassphraseParams;
     type Answer = shapes::VaultStatus;
-    type Error = shapes::VaultErrorCode;
+    type Error = VaultUnlockError;
 }
 pub struct VaultChangePassphrase;
 impl Method for VaultChangePassphrase {
@@ -1888,10 +2932,10 @@ impl Method for VaultChangePassphrase {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("account.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::VaultPassphraseParams;
     type Answer = shapes::VaultPassphraseChangeStatus;
-    type Error = shapes::VaultErrorCode;
+    type Error = VaultChangePassphraseError;
 }
 pub struct VaultMakeRecoveryCode;
 impl Method for VaultMakeRecoveryCode {
@@ -1902,7 +2946,7 @@ impl Method for VaultMakeRecoveryCode {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::VaultRecoveryCode;
-    type Error = shapes::VaultErrorCode;
+    type Error = VaultMakeRecoveryCodeError;
 }
 pub struct VaultConfirmRecoveryCode;
 impl Method for VaultConfirmRecoveryCode {
@@ -1913,7 +2957,7 @@ impl Method for VaultConfirmRecoveryCode {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::VaultRecoveryCodeParams;
     type Answer = shapes::VaultStatus;
-    type Error = shapes::VaultErrorCode;
+    type Error = VaultConfirmRecoveryCodeError;
 }
 pub struct VaultUnlockWithRecoveryCode;
 impl Method for VaultUnlockWithRecoveryCode {
@@ -1921,10 +2965,10 @@ impl Method for VaultUnlockWithRecoveryCode {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("account.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::VaultRecoveryCodeParams;
     type Answer = shapes::VaultStatus;
-    type Error = shapes::VaultErrorCode;
+    type Error = VaultUnlockWithRecoveryCodeError;
 }
 pub struct VaultLock;
 impl Method for VaultLock {
@@ -1935,7 +2979,7 @@ impl Method for VaultLock {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::VaultStatus;
-    type Error = shapes::VaultErrorCode;
+    type Error = VaultLockError;
 }
 pub struct BoatStatus;
 impl Method for BoatStatus {
@@ -2166,7 +3210,7 @@ impl Method for CloudBoxesList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::CloudBoxesListResult;
-    type Error = shapes::CloudBoxErrorCode;
+    type Error = CloudBoxesListError;
 }
 pub struct CloudBoxesCreate;
 impl Method for CloudBoxesCreate {
@@ -2177,7 +3221,7 @@ impl Method for CloudBoxesCreate {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(240000));
     type Params = shapes::CloudBoxCreateParams;
     type Answer = shapes::CloudBoxCreateResult;
-    type Error = shapes::CloudBoxErrorCode;
+    type Error = CloudBoxesCreateError;
 }
 pub struct CloudBoxesEnsure;
 impl Method for CloudBoxesEnsure {
@@ -2188,7 +3232,7 @@ impl Method for CloudBoxesEnsure {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(240000));
     type Params = shapes::CloudBoxEnsureParams;
     type Answer = shapes::CloudBoxCreateResult;
-    type Error = shapes::CloudBoxErrorCode;
+    type Error = CloudBoxesEnsureError;
 }
 pub struct CloudBoxesWake;
 impl Method for CloudBoxesWake {
@@ -2199,7 +3243,7 @@ impl Method for CloudBoxesWake {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::CloudBoxIdParams;
     type Answer = shapes::CloudBoxWakeResult;
-    type Error = shapes::CloudBoxErrorCode;
+    type Error = CloudBoxesWakeError;
 }
 pub struct CloudBoxesSleep;
 impl Method for CloudBoxesSleep {
@@ -2210,7 +3254,7 @@ impl Method for CloudBoxesSleep {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = shapes::CloudBoxIdParams;
     type Answer = shapes::CloudBoxResult;
-    type Error = shapes::CloudBoxErrorCode;
+    type Error = CloudBoxesSleepError;
 }
 pub struct CloudBoxesRename;
 impl Method for CloudBoxesRename {
@@ -2221,7 +3265,7 @@ impl Method for CloudBoxesRename {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::CloudBoxRenameParams;
     type Answer = shapes::CloudBoxResult;
-    type Error = shapes::CloudBoxErrorCode;
+    type Error = CloudBoxesRenameError;
 }
 pub struct CloudBoxesDelete;
 impl Method for CloudBoxesDelete {
@@ -2232,7 +3276,7 @@ impl Method for CloudBoxesDelete {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = shapes::CloudBoxIdParams;
     type Answer = shapes::CloudBoxDeleteResult;
-    type Error = shapes::CloudBoxErrorCode;
+    type Error = CloudBoxesDeleteError;
 }
 pub struct CloudBoxesRemove;
 impl Method for CloudBoxesRemove {
@@ -2240,7 +3284,7 @@ impl Method for CloudBoxesRemove {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = shapes::CloudBoxRemoveParams;
     type Answer = shapes::CloudBoxRemoveResult;
     type Error = CloudBoxesRemoveError;
@@ -2254,7 +3298,7 @@ impl Method for BudgetList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::BudgetListResult;
-    type Error = shapes::BudgetErrorCode;
+    type Error = BudgetListError;
 }
 pub struct BudgetSet;
 impl Method for BudgetSet {
@@ -2265,7 +3309,7 @@ impl Method for BudgetSet {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::BudgetSetParams;
     type Answer = shapes::BudgetChangeResult;
-    type Error = shapes::BudgetErrorCode;
+    type Error = BudgetSetError;
 }
 pub struct BudgetRemove;
 impl Method for BudgetRemove {
@@ -2276,7 +3320,7 @@ impl Method for BudgetRemove {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::BudgetRemoveParams;
     type Answer = shapes::BudgetChangeResult;
-    type Error = shapes::BudgetErrorCode;
+    type Error = BudgetRemoveError;
 }
 pub struct ModelUsageList;
 impl Method for ModelUsageList {
@@ -2287,7 +3331,7 @@ impl Method for ModelUsageList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ModelUsageListParams;
     type Answer = shapes::ModelUsageListResult;
-    type Error = shapes::BudgetErrorCode;
+    type Error = ModelUsageListError;
 }
 pub struct UsageSummary;
 impl Method for UsageSummary {
@@ -2298,7 +3342,7 @@ impl Method for UsageSummary {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::UsageSummaryParams;
     type Answer = shapes::UsageSummaryResult;
-    type Error = shapes::BudgetErrorCode;
+    type Error = UsageSummaryError;
 }
 pub struct ModelAccountGet;
 impl Method for ModelAccountGet {
@@ -2309,7 +3353,7 @@ impl Method for ModelAccountGet {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ModelAccountParams;
     type Answer = shapes::ModelAccountView;
-    type Error = shapes::ModelAccountErrorCode;
+    type Error = ModelAccountGetError;
 }
 pub struct ModelAccountSetKey;
 impl Method for ModelAccountSetKey {
@@ -2317,10 +3361,10 @@ impl Method for ModelAccountSetKey {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("account.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = shapes::ModelAccountSetKeyParams;
     type Answer = shapes::ModelAccountChangeResult;
-    type Error = shapes::ModelAccountErrorCode;
+    type Error = ModelAccountSetKeyError;
 }
 pub struct ModelAccountClearKey;
 impl Method for ModelAccountClearKey {
@@ -2331,7 +3375,7 @@ impl Method for ModelAccountClearKey {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ModelAccountClearKeyParams;
     type Answer = shapes::ModelAccountChangeResult;
-    type Error = shapes::ModelAccountErrorCode;
+    type Error = ModelAccountClearKeyError;
 }
 pub struct ComputeAccounts;
 impl Method for ComputeAccounts {

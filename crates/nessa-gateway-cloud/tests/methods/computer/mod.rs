@@ -401,7 +401,9 @@ impl Computer {
         let watcher: Arc<dyn CloudConnectionWatcher> = copies.clone();
         connections.add_watcher(Arc::downgrade(&watcher));
 
-        assert!(codes.lend(window.lease()));
+        if codes.lend(window.lease()) {
+            keeper.looks_soon();
+        }
         let account_key = Arc::new(AccountKeyParts {
             keeper: keeper.clone(),
             codes,

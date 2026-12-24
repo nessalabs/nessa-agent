@@ -1851,8 +1851,8 @@ the next slice, so `pairing.approve` in this slice is
 cleanup-pending Terminal yet.
 
 ```text
-product socket --(machines.manage, Cedar)--> product/pairing.rs
-product/pairing.rs --> PairingOwnerCommands --> GatewayPairing owner commands --> Auth
+product socket --(machines.manage, Cedar)--> nessa-gateway-machines device_linking/
+device_linking/ --> PairingOwnerCommands --> GatewayPairing owner commands --> Auth
 composition/native_pairing.rs --> FilePairingState + restore_gateway_identity
                               --> GatewayPairing::open --> bind (TcpEnrollmentAccept) --> NativeEnrollmentListener
 root shutdown --> stop native first --> ... --> join native drain into the report
@@ -1897,7 +1897,7 @@ Refusals use the session's existing codes (`unauthorized`, `forbidden`,
 `PairingErrorCode`: `pairing_not_configured`, `pairing_not_found`,
 `pairing_slot_occupied`, `pairing_capacity`, `pairing_conflict`,
 `pairing_ineligible`, `pairing_busy`, `pairing_unavailable`. One total `match`
-in `product/pairing.rs` maps every `PairingRuntimeError`.
+in `device_linking/refusals.rs` maps every `PairingRuntimeError`.
 
 The code is copied into the response JSON the same way `credential.issue`
 copies a secret. This slice does not add the erasing response wrapper proposed

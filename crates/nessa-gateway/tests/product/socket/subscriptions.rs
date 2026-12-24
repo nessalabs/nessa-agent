@@ -541,7 +541,7 @@ impl SubscriptionFixture {
                 Arc::new(NessaRecordWatches::new(storage.clone())),
                 metadata.clone(),
             )
-            .with_agents_catalog(composed_catalog());
+            .with_shown_agents(Arc::new(crate::product::shown_agents::stand_in::ListedAgents::of(composed_catalog())));
         let session = authenticate(&state).await;
         let mut fixture = Self {
             state,

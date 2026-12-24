@@ -453,7 +453,7 @@ async fn wire_view(
         .selection
         .clone()
         .ok_or(ConversationError::Unavailable)?;
-    let Some(listing) = state.agents_listing() else {
+    let Ok(listing) = state.agents.listed() else {
         return match without_listing {
             WithoutListing::Passive => passive_view(state, view).await,
             WithoutListing::Unavailable => Err(ConversationError::Unavailable),

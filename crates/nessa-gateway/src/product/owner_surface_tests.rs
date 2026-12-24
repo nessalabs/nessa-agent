@@ -20,9 +20,7 @@ use nessa_auth::domain::{
     MembershipId, MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
     Resource, ResourceId,
 };
-use nessa_gateway_machines::agents::application::{AgentProbe, AgentProbeEvidence};
 use nessa_product_values::shapes::SessionCloseReason;
-use nessa_types::agents::AgentId;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -31,14 +29,6 @@ struct FixedClock;
 impl Clock for FixedClock {
     fn unix_milliseconds(&self) -> u64 {
         150_000
-    }
-}
-
-struct NoopProbe;
-
-impl AgentProbe for NoopProbe {
-    fn evidence(&self, _agent: AgentId) -> Option<AgentProbeEvidence> {
-        None
     }
 }
 
@@ -175,7 +165,7 @@ fn route_state(
             ),
             owner_phone_receivers: None,
             uptime_clock: crate::app::dependencies::RuntimeDependencies::default().clock,
-            agent_probe: Arc::new(NoopProbe),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     )
 }

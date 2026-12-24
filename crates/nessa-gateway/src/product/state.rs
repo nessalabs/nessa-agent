@@ -28,11 +28,7 @@ use nessa_auth::{
     },
     domain::{AudienceId, OrganizationId, Owner, Resource, ResourceId},
 };
-use nessa_contract_machines::shapes::AgentsListResult;
-use nessa_device_pairing::application::NativeLinking;
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
-use nessa_gateway_machines::agents::application::{AgentProbe, AgentReadinessCache};
-use nessa_gateway_machines::agents::infrastructure::NativeHooksPreferences;
 use nessa_mcp_authorization::application::team_owner::TeamConnectorOwner;
 use nessa_mcp_authorization::infrastructure::central_callback::ConsentCallbackHost;
 use nessa_peer_gateways::infrastructure::PeerCommands;
@@ -40,6 +36,8 @@ use nessa_protocol::clock::Clock as UptimeClock;
 use nessa_session_view::fence_capture::FenceCapture;
 use nessa_telemetry::Runs;
 use std::{sync::Arc, time::Duration};
+
+use super::shown_agents::ShownAgents;
 
 /// The receiver bindings, ownership and read grants a paired device's reads
 /// are admitted by.
@@ -90,7 +88,6 @@ pub struct ProductRouteState {
     /// deadlines are promised on, not [`Self::clock`]: the two answer the
     /// same question only until the operating system corrects its wall clock.
     pub view_clock: Arc<dyn Clock>,
-    pub agent_readiness: Arc<AgentReadinessCache>,
     // Each feature's dependencies, grouped by the methods that use them. A
     // field is `None` where composition did not set that feature up, and its
     // methods then answer `*_not_configured` or `*_unavailable`.
@@ -98,11 +95,10 @@ pub struct ProductRouteState {
     pub owner_phone: OwnerPhoneRoutes,
     pub conversation: ConversationRoutes,
     pub reads: ReadRoutes,
-    pub agents: nessa_gateway_machines::agent_programs::ShownAgents,
+    pub agents: Arc<dyn ShownAgents>,
     pub files: FileRoutes,
     pub mcp: McpRoutes,
     pub linking: LinkingRoutes,
-    pub machines: MachineRoutes,
     pub accounts: AccountRoutes,
     pub(crate) connection_work: Arc<super::socket::connection_work::ConnectionWork>,
     pub(crate) provider_probe: Option<Arc<Probe>>,
@@ -227,10 +223,6 @@ pub struct LinkingRoutes {
     /// listen address. `None` answers every pairing method
     /// `pairing_not_configured`.
     pub commands: Option<Arc<PairingOwnerCommands>>,
-    /// Turns native linking on or off (`pairing.setLinking`), composed
-    /// whether or not it is on now. `None` — not Unix — answers
-    /// `pairing_unavailable`.
-    pub native_linking: Option<Arc<dyn NativeLinking>>,
     /// The web tunnel this run serves (`pairing.tunnel`, `server.reach`).
     /// `None` when it runs none.
     pub tunnel: Option<nessa_device_pairing::tunnel::application::TunnelView>,
@@ -248,13 +240,6 @@ pub struct LinkingRoutes {
 }
 
 #[derive(Clone, Default)]
-pub struct MachineRoutes {
-    #[cfg(unix)]
-    pub cloud_boxes: Option<Arc<nessa_gateway_machines::workspaces::application::CloudBoxes>>,
-    pub remote_gateways: Option<Arc<crate::remote_gateways::application::RemoteGateways>>,
-}
-
-#[derive(Clone, Default)]
 pub struct AccountRoutes {
     /// The session journal: sign-ins, refusals, ends and denied calls of
     /// every session. `None` journals nothing and admits no guest.
@@ -263,9 +248,6 @@ pub struct AccountRoutes {
     pub windows: Option<Arc<dyn nessa_auth::application::credential_admin::WindowCredentials>>,
     pub groups: Option<Arc<dyn GroupAdmin>>,
     pub people: Option<Arc<dyn nessa_auth::application::people_admin::PersonAdmin>>,
-    pub budgets: Option<Arc<super::budgets::BudgetRoutes>>,
-    pub usage: Option<Arc<super::usage::UsageRoutes>>,
-    pub model_accounts: Option<Arc<super::model_accounts::ModelAccountRoutes>>,
     /// The registry's admission fence: held while work is given to a group,
     /// so no membership change, disable or group delete lands in between.
     pub group_admission: Option<Arc<dyn nessa_auth::application::ports::AccessAdmission>>,
@@ -279,10 +261,6 @@ pub struct AccountRoutes {
             std::sync::Mutex<nessa_installed_apps::transfer::Transfers>,
         >,
     >,
-    /// Shared vault; each socket attaches a distinct non-owning lease.
-    pub vault: Option<Arc<super::VaultRoutes>>,
-    pub vault_lease: Option<nessa_vault::application::Lease>,
-    pub vault_opened: Option<Arc<dyn super::OnVaultOpened>>,
     pub enterprise: Option<Arc<nessa_enterprise::link::application::LinkedOrganization>>,
     pub guests: Option<Arc<GuestRoutes>>,
     pub bridges: Option<Arc<crate::guest_bridge::application::GuestBridges>>,
@@ -296,9 +274,9 @@ pub struct GuestRoutes {
     pub calls: Arc<dyn nessa_auth::application::session::GuestCallPolicy>,
 }
 
-impl FromRef<ProductRouteState> for Arc<AgentReadinessCache> {
+impl FromRef<ProductRouteState> for Arc<dyn ShownAgents> {
     fn from_ref(state: &ProductRouteState) -> Self {
-        state.agent_readiness.clone()
+        state.agents.clone()
     }
 }
 
@@ -316,12 +294,6 @@ impl FromRef<ProductRouteState> for UploadRoute {
 impl FromRef<ProductRouteState> for ResourceRoute {
     fn from_ref(state: &ProductRouteState) -> Self {
         ResourceRoute::new(state.mcp.resource_tickets.clone())
-    }
-}
-
-impl FromRef<ProductRouteState> for nessa_gateway_machines::agents::application::GatewayCatalog {
-    fn from_ref(state: &ProductRouteState) -> Self {
-        state.agents.gateway_catalog.clone()
     }
 }
 
@@ -351,7 +323,7 @@ pub struct ProductDependencies {
     pub owner_phone_receivers: Option<Arc<dyn OwnerPhoneReceiverAuthority>>,
     /// Existing server clock used only to report health uptime.
     pub uptime_clock: Arc<dyn UptimeClock>,
-    pub agent_probe: Arc<dyn AgentProbe>,
+    pub agents: Arc<dyn ShownAgents>,
 }
 
 fn name_of(stores: uuid::Uuid) -> nessa_gateway_follows::GatewayName {
@@ -416,11 +388,10 @@ impl ProductRouteState {
             browser: BrowserRoutes::default(),
             conversation: ConversationRoutes::default(),
             reads: ReadRoutes::default(),
-            agents: Default::default(),
+            agents: dependencies.agents,
             files: FileRoutes::default(),
             mcp: McpRoutes::default(),
             linking: LinkingRoutes::default(),
-            machines: MachineRoutes::default(),
             accounts: AccountRoutes::default(),
             connection_work: Arc::default(),
             issues: None,
@@ -432,7 +403,6 @@ impl ProductRouteState {
             browsers: Arc::default(),
             uptime_clock: dependencies.uptime_clock,
             view_clock: Arc::new(ProcessTimeline),
-            agent_readiness: Arc::new(AgentReadinessCache::new(dependencies.agent_probe)),
         }
     }
 
@@ -697,24 +667,6 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_budgets(mut self, budgets: Arc<super::budgets::BudgetRoutes>) -> Self {
-        self.accounts.budgets = Some(budgets);
-        self
-    }
-
-    pub fn with_usage(mut self, usage: Arc<super::usage::UsageRoutes>) -> Self {
-        self.accounts.usage = Some(usage);
-        self
-    }
-
-    pub fn with_model_accounts(
-        mut self,
-        accounts: Arc<super::model_accounts::ModelAccountRoutes>,
-    ) -> Self {
-        self.accounts.model_accounts = Some(accounts);
-        self
-    }
-
     /// Record share revocations in the deletion inventory. Without it, an
     /// unshare still revokes the grant.
     pub fn with_fence_capture(mut self, capture: Arc<dyn FenceCapture>) -> Self {
@@ -779,28 +731,6 @@ impl ProductRouteState {
         self
     }
 
-    /// Register what turns native linking on or off from Settings.
-    pub fn with_native_linking(mut self, linking: Arc<dyn NativeLinking>) -> Self {
-        self.linking.native_linking = Some(linking);
-        self
-    }
-
-    /// Register persistent cloud gateway VM orchestration.
-    #[cfg(unix)]
-    pub fn with_cloud_boxes(
-        mut self,
-        cloud_boxes: Arc<nessa_gateway_machines::workspaces::application::CloudBoxes>,
-    ) -> Self {
-        self.machines.cloud_boxes = Some(cloud_boxes);
-        self
-    }
-    pub fn with_remote_gateways(
-        mut self,
-        remotes: Arc<crate::remote_gateways::application::RemoteGateways>,
-    ) -> Self {
-        self.machines.remote_gateways = Some(remotes);
-        self
-    }
     /// Register the reusable vault independently of provider configuration.
     pub fn with_session_journal(
         mut self,
@@ -825,11 +755,6 @@ impl ProductRouteState {
         bridges: Arc<crate::guest_bridge::application::GuestBridges>,
     ) -> Self {
         self.accounts.bridges = Some(bridges);
-        self
-    }
-
-    pub fn with_vault(mut self, vault: Arc<super::VaultRoutes>) -> Self {
-        self.accounts.vault = Some(vault);
         self
     }
 
@@ -955,24 +880,6 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_host_runtimes(
-        mut self,
-        runtimes: Arc<dyn nessa_gateway_machines::agents::application::HostRuntimes>,
-    ) -> Self {
-        self.agents.runtimes =
-            nessa_gateway_machines::agents::application::SharedHostRuntimes(runtimes);
-        self
-    }
-
-    pub fn with_gateway_catalog(
-        mut self,
-        catalog: nessa_gateway_machines::agents::application::GatewayCatalog,
-    ) -> Self {
-        self.agents.gateway_catalog = catalog;
-        self
-    }
-
-    /// Publish the validated choices composed for this gateway.
     /// Replace the clock a conversation view's `serverNowMs` is read from.
     /// Composition keeps the default, the agents' own timeline; a test
     /// injects a clock it controls.
@@ -981,36 +888,8 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_agents_catalog(self, catalog: AgentsListResult) -> Self {
-        self.with_agents_listing(Arc::new(catalog))
-    }
-
-    pub fn with_agents_listing(
-        mut self,
-        listing: Arc<dyn nessa_gateway_machines::agent_programs::AgentsListing>,
-    ) -> Self {
-        self.agents.listing = Some(listing);
-        self
-    }
-
-    pub fn agents_listing(&self) -> Option<AgentsListResult> {
-        self.agents.composed().ok()
-    }
-
-    /// The stored launch sources `agents.setLaunchSource` changes.
-    pub fn with_launch_sources(
-        mut self,
-        launch_sources: Arc<
-            nessa_gateway_machines::agents::infrastructure::LaunchSourcePreferences,
-        >,
-    ) -> Self {
-        self.agents.launch_sources = Some(launch_sources);
-        self
-    }
-
-    /// The native-hook choices Claude and Codex launches read.
-    pub fn with_native_hooks(mut self, native_hooks: Arc<NativeHooksPreferences>) -> Self {
-        self.agents.native_hooks = Some(native_hooks);
+    pub fn with_shown_agents(mut self, agents: Arc<dyn ShownAgents>) -> Self {
+        self.agents = agents;
         self
     }
 

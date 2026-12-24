@@ -288,18 +288,7 @@ impl CompositionRoot {
         }
         let mut headless_vault_session = match options.vault_passphrase_file {
             Some(passphrase_file) => {
-                let vault = composed
-                    .routes
-                    .accounts
-                    .vault
-                    .as_ref()
-                    .ok_or_else(|| {
-                        RunError::Authentication(
-                            "vault is unavailable in this configuration".into(),
-                        )
-                    })?
-                    .vault
-                    .clone();
+                let vault = composed.vault.clone();
                 let session = nessa_telemetry::blocking(move || {
                     super::vault::bootstrap_headless(
                         &vault,
@@ -322,6 +311,7 @@ impl CompositionRoot {
         };
         let super::local_auth::LocalProduct {
             routes: product,
+            vault: _,
             devices,
             compute,
             desk,

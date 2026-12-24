@@ -36,8 +36,6 @@ mod event_sequence;
 pub(crate) mod operational_limits;
 mod owner_phone;
 pub mod passive_read;
-mod phone;
-mod phone_endpoint;
 mod read_access;
 pub mod record_read;
 mod refusals;
@@ -46,6 +44,7 @@ mod send_access;
 mod session_journal;
 mod session_refresh;
 pub mod shared_chat;
+pub mod shown_agents;
 mod socket;
 mod state;
 mod subscription;
@@ -73,18 +72,20 @@ pub use state::{
 };
 pub use tracker_access::{SelectedTracker, TrackerAccess};
 
+#[cfg(test)]
+#[path = "../../tests/product/budgets.rs"]
 mod budgets;
 mod call_access;
 mod chat_access;
 mod chat_views;
-mod cloud_boxes;
 mod conversation;
-mod credential_shapes;
 #[cfg(test)]
 #[path = "../../tests/product/groups.rs"]
 mod groups;
 mod issue_access;
 mod issue_slots;
+#[cfg(test)]
+#[path = "../../tests/product/model_accounts.rs"]
 mod model_accounts;
 #[cfg(test)]
 #[path = "../../tests/product/owners.rs"]
@@ -92,10 +93,13 @@ mod owners;
 #[cfg(test)]
 #[path = "../../tests/product/people.rs"]
 mod people;
-pub use budgets::BudgetRoutes;
-pub use model_accounts::ModelAccountRoutes;
+#[cfg(test)]
+#[path = "../../tests/product/usage.rs"]
+mod usage;
 mod guest;
 mod guest_bridge_route;
+mod hook_chats;
+pub use hook_chats::{ChatClosed, ChatsForHooks};
 mod mcp_apps;
 pub(crate) mod method_list;
 #[cfg(test)]
@@ -105,12 +109,10 @@ mod native;
 mod org_link;
 mod pairing;
 mod pairing_waiting;
-mod peers;
 mod provider_board;
 mod provider_connection;
 mod provider_probe;
 mod provider_slots;
-mod remote;
 mod second_right;
 mod tracker_access;
 
@@ -119,18 +121,12 @@ pub use native::{DeviceCredentials, NativeSessions};
 #[cfg(any(test, feature = "test-support"))]
 pub use socket::HostProductFixture;
 
-mod usage;
-pub use usage::UsageRoutes;
 mod artifacts;
 mod file_access;
 pub use file_access::FileAccess;
 mod library_door;
 pub use library_door::WhoseLibrary;
 mod following;
-mod hook_chats;
-pub use hook_chats::{ChatClosed, ChatsForHooks};
-mod vault;
-pub use vault::{OnVaultOpened, VaultRoutes};
 
 #[cfg(test)]
 mod owner_surface_tests;

@@ -166,6 +166,7 @@ pub(super) struct LocalProduct {
     pub(super) compute: Arc<nessa_gateway_machines::compute::application::ComputeDesk>,
     pub(super) devices: Arc<nessa_gateway_machines::devices::application::Devices>,
     pub(super) routes: ProductRouteState,
+    pub(super) vault: Arc<nessa_vault::application::Vault>,
     pub(super) desk: super::desk_area::DeskAtWork,
     /// Prepared only; the root starts delivery after fallible startup settles.
     pub(super) webhook_delivery: Option<DeliveryDependencies>,
@@ -953,6 +954,19 @@ pub(super) async fn product_state(
         Some(hosted) => hosted.verifier.clone(),
         None => store.clone(),
     };
+    let mut agents = super::shown_agents::GatewayAgents {
+        shown: nessa_gateway_machines::agent_programs::ShownAgents {
+            #[cfg(unix)]
+            runtimes: nessa_gateway_machines::agents::application::SharedHostRuntimes(
+                host_launch.runtimes().clone(),
+            ),
+            gateway_catalog: gateway_catalog.clone(),
+            ..Default::default()
+        },
+        readiness: Arc::new(
+            nessa_gateway_machines::agents::application::AgentReadinessCache::new(agent_probe.0),
+        ),
+    };
     let mut product = ProductRouteState::new(
         gateway,
         organization.clone(),
@@ -969,10 +983,9 @@ pub(super) async fn product_state(
             clock: Arc::new(SystemClock),
             policy,
             uptime_clock: uptime,
-            agent_probe: agent_probe.0,
+            agents: agents.served(),
         },
     )
-    .with_vault(vault)
     .with_windows(admin.clone())
     .with_admin(admin)
     .with_groups(groups, group_admission)
@@ -1001,40 +1014,39 @@ pub(super) async fn product_state(
         product = product.with_hosted_sign_in(hosted.descriptor.clone());
     }
     product = product.with_session_journal(session_journal.clone());
+    let mut budgets = None;
+    let mut worked_on = None;
     if let Some(ledger) = ledger {
-        product = product.with_budgets(ledger.budgets.clone());
+        budgets = Some(ledger.budgets.clone());
         if let (Some(issues), Some(conversations)) = (&issues, creation_counts) {
-            product = product.with_usage(Arc::new(nessa_gateway::product::UsageRoutes {
+            worked_on = Some(nessa_gateway_machines::WorkedOn {
                 usage: ledger.usage.clone(),
                 issues: issues.store.clone(),
                 conversations,
-            }));
+            });
         }
         ledger.reconcile(
             leader.scheduler().as_ref(),
             organization.as_str().to_owned(),
         );
     }
-    if let Some(accounts) =
-        super::egress::model_account_routes(profiles.accounts.clone(), deployment_secrets.as_ref())
-    {
-        product = product.with_model_accounts(accounts);
-    }
-    product = product.with_gateway_catalog(gateway_catalog.clone());
+    let model_keys =
+        super::egress::model_keys(profiles.accounts.clone(), deployment_secrets.as_ref());
+    let spending = super::machines_area::model_spending(&product, budgets, worked_on, model_keys);
+    product = product.with_areas(spending);
     let standard_changes = agent_probe.1.as_ref().map(|sign_ins| sign_ins.changes());
     let standard_sign_ins = agent_probe.1;
     let mut enablements = None;
     #[cfg(unix)]
     {
-        product = product.with_host_runtimes(host_launch.runtimes().clone());
-        product.agent_readiness.follow(
+        agents.readiness.follow(
             Some(gateway_catalog.clone()),
             std::iter::once(host_launch.runtimes().changes()).chain(standard_changes),
         );
     }
     #[cfg(not(unix))]
-    product
-        .agent_readiness
+    agents
+        .readiness
         .follow(Some(gateway_catalog.clone()), standard_changes);
     if let Some(guests) = guest_routes {
         product = product.with_guests(guests);
@@ -1048,7 +1060,7 @@ pub(super) async fn product_state(
     #[cfg(unix)]
     {
         product = product
-            .with_cloud_boxes(cloud_boxes_service)
+            .with_areas(super::machines_area::cloud_boxes(cloud_boxes_service))
             .with_areas(super::machines_area::cloud_accounts(&workspace_service));
     }
     #[cfg(not(unix))]
@@ -1089,7 +1101,7 @@ pub(super) async fn product_state(
         cloud.copies = nessa_cloud.copies;
         shared_account = Some(nessa_cloud.account_key);
     }
-    product = product.with_remote_gateways(remote_gateways);
+    product = product.with_areas(super::machines_area::kept_remotes(remote_gateways));
     if let Some(apps) = apps {
         product = product.with_apps(apps);
     }
@@ -1119,10 +1131,10 @@ pub(super) async fn product_state(
     }
     #[cfg(unix)]
     let restart = Arc::new(crate::core::self_restart::SelfRestart::default());
-    // Composed whether or not native pairing runs: turning it on is how it
-    // comes to run.
+    #[cfg(not(unix))]
+    let native_linking = None;
     #[cfg(unix)]
-    {
+    let native_linking = {
         let config = ConfigJson::new(
             Arc::new(OsConfigFiles::new(super::runtime_config::config_path(
                 namespace,
@@ -1154,11 +1166,11 @@ pub(super) async fn product_state(
                 None => tokio::sync::watch::channel(None).1,
             },
         );
-        product = product.with_native_linking(Arc::new(linking));
         if let Some(tunnel) = &tunnel {
             product = product.with_tunnel(tunnel.view());
         }
-    }
+        Some(Arc::new(linking) as Arc<dyn nessa_device_pairing::application::NativeLinking>)
+    };
     // The hub's devices: this machine. Every other computer runs a gateway
     // of its own (ADR 1417).
     let devices = Arc::new(crate::devices::application::Devices::new(Arc::new(
@@ -1389,6 +1401,8 @@ pub(super) async fn product_state(
         }
         None => None,
     };
+    let linked = super::machines_area::linked_devices(&product, native_linking);
+    product = product.with_areas(linked);
     let mut webhook_delivery = None;
     let mut record_reader = None;
     let mut catalogue_reader = None;
@@ -1411,6 +1425,9 @@ pub(super) async fn product_state(
         permission_memory,
     )) = conversations
     {
+        agents.shown.listing = Some(agents_catalog);
+        agents.shown.native_hooks = Some(native_hooks);
+        agents.shown.launch_sources = Some(launch_sources);
         let review_audit = DurableReviewNoticeAudit::new(
             directory.join("audit").join("review-notices"),
             Arc::new(SystemClock),
@@ -1537,9 +1554,7 @@ pub(super) async fn product_state(
             .with_record_source(reader)
             .with_catalogue_source(catalogue)
             .with_attachments(attachments.0, attachments.1)
-            .with_agents_listing(agents_catalog)
-            .with_native_hooks(native_hooks)
-            .with_launch_sources(launch_sources);
+            .with_shown_agents(agents.served());
         enablements = Some(Arc::new(
             nessa_gateway_machines::agents::application::EnablementCommands::new(
                 Arc::new(super::catalog::CatalogEnabler(catalog_service.clone())),
@@ -1596,23 +1611,23 @@ pub(super) async fn product_state(
     #[cfg(not(unix))]
     let run_restart = None;
     let programs = super::machines_area::agent_programs(
-        &product,
+        agents,
         standard_sign_ins,
         enablements,
         run_restart,
         caller_kinds,
     );
     product = product.with_areas(programs);
-    let work = super::work_area::work(&product, github_answered);
+    let work = super::work_area::work(&product, vault.vault.clone(), github_answered);
     product = product.with_areas(work.routes);
-    if let Some(opened) = cloud.vault_opened() {
-        product = product.with_vault_opened(opened);
-    }
+    let kept_vault = vault.vault.clone();
+    let vault = super::vault::area(vault, product.accounts.github.clone(), cloud.vault_opened());
     let (cloud, documents) = cloud.set_up(&product);
     let desk = super::desk_area::desk(&product, terminals, terminal_host);
-    product = product.with_areas(cloud).with_areas(desk.routes);
+    product = product.with_areas(vault.routes().join(cloud).join(desk.routes));
     product = product.with_connection_work(
         OnConnections::default()
+            .and("vault", vault)
             .and("terminals", desk.terminals)
             .and("windows", desk.windows)
             .and("work", work.transfers)
@@ -1630,6 +1645,7 @@ pub(super) async fn product_state(
         ));
     }
     Ok(LocalProduct {
+        vault: kept_vault,
         routes: product,
         compute,
         devices,

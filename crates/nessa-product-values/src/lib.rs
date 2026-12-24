@@ -27,7 +27,7 @@ mod time_limit;
 mod unlisted_code;
 
 pub use applied::Applied;
-pub use bounds::{MAX_CURSOR_BYTES, MAX_WIRE_INTEGER};
+pub use bounds::{MAX_CURSOR_BYTES, MAX_REQUEST_ID_BYTES, MAX_WIRE_INTEGER};
 pub use error_code::{ErrorCode, ReadBack, Reason, WithDetails};
 pub use generated::{ProductLane, SharedRefusal, ORDINARY_TIME_LIMIT, TRAVEL_TIME};
 pub use method::Method;

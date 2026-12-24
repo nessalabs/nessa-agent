@@ -24,7 +24,6 @@ pub mod mcp_servers;
 pub mod product;
 pub mod providers;
 pub mod relay;
-pub mod remote_gateways;
 pub mod sandbox_runner;
 pub mod server;
 pub use nessa_conversation::timer;
@@ -40,5 +39,3 @@ pub(crate) use nessa_conversation_stores::app_call_test_support;
 
 #[cfg(test)]
 pub(crate) use nessa_conversation_stores::catalogue_receiver_store;
-
-pub mod vault;

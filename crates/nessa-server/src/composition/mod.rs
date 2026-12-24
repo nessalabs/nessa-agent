@@ -154,6 +154,7 @@ mod auto_continue;
 mod live_docs;
 #[cfg(unix)]
 mod shared_docs;
+mod shown_agents;
 
 mod desktop;
 

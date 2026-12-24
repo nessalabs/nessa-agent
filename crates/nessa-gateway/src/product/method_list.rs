@@ -5200,6 +5200,10 @@ impl ProductMethod {
             ProductMethod::GithubUnreactComment => {
                 within::<nessa_contract_work::methods::GithubUnreactComment>()
             }
+            ProductMethod::PeerEnroll => within::<nessa_contract_machines::methods::PeerEnroll>(),
+            ProductMethod::PeerForget => within::<nessa_contract_machines::methods::PeerForget>(),
+            ProductMethod::PeerRelay => within::<nessa_contract_machines::methods::PeerRelay>(),
+            ProductMethod::PeerFollow => within::<nessa_contract_machines::methods::PeerFollow>(),
             ProductMethod::ConversationSubscribe => {
                 within::<nessa_contract_sessions::methods::ConversationSubscribe>()
             }
@@ -5229,6 +5233,14 @@ impl ProductMethod {
             }
             ProductMethod::ConversationFork => {
                 within::<nessa_contract_sessions::methods::ConversationFork>()
+            }
+            ProductMethod::VaultSetup => within::<nessa_contract_machines::methods::VaultSetup>(),
+            ProductMethod::VaultUnlock => within::<nessa_contract_machines::methods::VaultUnlock>(),
+            ProductMethod::VaultChangePassphrase => {
+                within::<nessa_contract_machines::methods::VaultChangePassphrase>()
+            }
+            ProductMethod::VaultUnlockWithRecoveryCode => {
+                within::<nessa_contract_machines::methods::VaultUnlockWithRecoveryCode>()
             }
             ProductMethod::BoatStatus => within::<nessa_contract_machines::methods::BoatStatus>(),
             ProductMethod::BoatSave => within::<nessa_contract_machines::methods::BoatSave>(),
@@ -5262,6 +5274,9 @@ impl ProductMethod {
             ProductMethod::CloudBoxesDelete => {
                 within::<nessa_contract_machines::methods::CloudBoxesDelete>()
             }
+            ProductMethod::CloudBoxesRemove => {
+                within::<nessa_contract_machines::methods::CloudBoxesRemove>()
+            }
             ProductMethod::ConversationWebhookCursor => {
                 within::<nessa_contract_sessions::methods::ConversationWebhookCursor>()
             }
@@ -5292,6 +5307,9 @@ impl ProductMethod {
             }
             ProductMethod::EnterpriseRepin => {
                 within::<nessa_contract_people::methods::EnterpriseRepin>()
+            }
+            ProductMethod::ModelAccountSetKey => {
+                within::<nessa_contract_machines::methods::ModelAccountSetKey>()
             }
             ProductMethod::ConnectorCreate => {
                 within::<nessa_contract_people::methods::ConnectorCreate>()

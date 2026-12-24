@@ -551,7 +551,6 @@ fn refuses_a_change(method: &str, refused: &str) -> bool {
             "cloud_box_stopping",
             "cloud_box_admission_refused",
             "cloud_not_configured",
-            "remote_not_configured",
             "vault_locked",
         ],
         Some(AppMethodRight {
@@ -609,12 +608,9 @@ async fn dispatch(
         AppRightGroup::Agents
         | AppRightGroup::Artifacts
         | AppRightGroup::Chats
-        | AppRightGroup::Projects => nothing_done(&frame.id, "unknown_method"),
-        AppRightGroup::Devices => match method {
-            ProductMethod::RemoteList | ProductMethod::RemoteRemove => {
-                super::remote::dispatch(state, app, frame)
-            }
-            _ => super::cloud_boxes::dispatch(state, app, frame).await,
+        | AppRightGroup::Devices
+        | AppRightGroup::Projects
+        | AppRightGroup::Usage => nothing_done(&frame.id, "unknown_method"),
         },
         AppRightGroup::Workspace if method == ProductMethod::TabOpen => {
             app_tabs::answer(state, session, &frame.id).await
@@ -626,10 +622,6 @@ async fn dispatch(
         | AppRightGroup::Records
         | AppRightGroup::Sharing
         | AppRightGroup::Voice => nothing_done(&frame.id, "forbidden"),
-        AppRightGroup::Usage if method == ProductMethod::UsageSummary => {
-            super::usage::dispatch(state, app, frame).await
-        }
-        AppRightGroup::Usage => super::budgets::dispatch(state, app, method, frame).await,
     }
 }
 

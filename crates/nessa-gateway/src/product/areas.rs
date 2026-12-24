@@ -365,6 +365,51 @@ answered_by_areas! {
     AppsTransferWrite
     AppsTransferRead
     DevicesList
+    RemoteList
+    RemoteAdd
+    RemoteRemove
+    RemoteCredential
+    CloudBoxesList
+    CloudBoxesCreate
+    CloudBoxesEnsure
+    CloudBoxesWake
+    CloudBoxesSleep
+    CloudBoxesRename
+    CloudBoxesDelete
+    CloudBoxesRemove
+    PairingCreate
+    PairingPending
+    PairingStatus
+    PairingApprove
+    PairingDeny
+    PairingCancel
+    PairingSetLinking
+    PairingSetTunnel
+    PairingTunnel
+    PhoneEndpoint
+    PhoneAuthorize
+    PhoneStatus
+    PeerEnroll
+    PeerList
+    PeerForget
+    PeerRelay
+    PeerFollow
+    VaultStatus
+    VaultSetup
+    VaultUnlock
+    VaultChangePassphrase
+    VaultMakeRecoveryCode
+    VaultConfirmRecoveryCode
+    VaultUnlockWithRecoveryCode
+    VaultLock
+    BudgetList
+    BudgetSet
+    BudgetRemove
+    ModelUsageList
+    UsageSummary
+    ModelAccountGet
+    ModelAccountSetKey
+    ModelAccountClearKey
     AgentsList
     AgentsDescribe
     AgentsRuntimeStatus

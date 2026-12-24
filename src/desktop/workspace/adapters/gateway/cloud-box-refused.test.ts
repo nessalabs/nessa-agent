@@ -67,8 +67,10 @@ describe("spec_boxmachine_009 a refused call keeps its reason", () => {
   })
 
   it("tells a Nessa without a cloud from a list that wasn't read", async () => {
-    const without = failingWith(refusing("cloud_not_configured"))
-    expect(hasNoCloudBoxes(await thrownBy(without.list()))).toBe(true)
+    for (const code of ["cloud_not_configured", "unknown_method"]) {
+      const without = failingWith(refusing(code))
+      expect(hasNoCloudBoxes(await thrownBy(without.list()))).toBe(true)
+    }
   })
 
   it("passes on a lost call and a code of something else as they are", async () => {

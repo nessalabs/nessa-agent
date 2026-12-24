@@ -2498,21 +2498,128 @@ export interface ProductMethods {
     result: AppsTransferReadResult
     errors: "apps_not_configured" | "app_transfer_not_found"
   }
-  "phone.endpoint": { params: PhoneEndpointParams; result: PhoneDiscovery }
-  "phone.authorize": { params: PhoneAuthorizeParams; result: PhoneAuthorizationStatus }
-  "phone.status": { params: PhoneStatusParams; result: PhoneAuthorizationStatus }
-  "pairing.create": { params: PairingCreateParams; result: PairingCreateResult }
-  "pairing.pending": { params: Record<string, never>; result: PairingPendingResult }
-  "pairing.status": { params: PairingInvitationParams; result: PairingOwnerStatus }
-  "pairing.approve": { params: PairingApproveParams; result: PairingApproveResult }
-  "pairing.deny": { params: PairingInvitationParams; result: PairingOwnerStatus }
-  "pairing.cancel": { params: PairingInvitationParams; result: PairingOwnerStatus }
+  "phone.endpoint": {
+    params: PhoneEndpointParams
+    result: PhoneDiscovery
+    errors: "pairing_not_configured" | "pairing_unavailable"
+  }
+  "phone.authorize": {
+    params: PhoneAuthorizeParams
+    result: PhoneAuthorizationStatus
+    errors:
+      | "pairing_not_configured"
+      | "pairing_not_found"
+      | "pairing_conflict"
+      | "pairing_ineligible"
+      | "pairing_busy"
+      | "pairing_unavailable"
+      | "pairing_capacity"
+      | "pairing_slot_occupied"
+  }
+  "phone.status": {
+    params: PhoneStatusParams
+    result: PhoneAuthorizationStatus
+    errors:
+      | "pairing_not_configured"
+      | "pairing_not_found"
+      | "pairing_conflict"
+      | "pairing_ineligible"
+      | "pairing_busy"
+      | "pairing_unavailable"
+  }
+  "pairing.create": {
+    params: PairingCreateParams
+    result: PairingCreateResult
+    errors:
+      | "pairing_not_configured"
+      | "pairing_not_found"
+      | "pairing_conflict"
+      | "pairing_ineligible"
+      | "pairing_busy"
+      | "pairing_unavailable"
+      | "pairing_capacity"
+      | "pairing_slot_occupied"
+  }
+  "pairing.pending": {
+    params: Record<string, never>
+    result: PairingPendingResult
+    errors:
+      | "pairing_not_configured"
+      | "pairing_not_found"
+      | "pairing_conflict"
+      | "pairing_ineligible"
+      | "pairing_busy"
+      | "pairing_unavailable"
+  }
+  "pairing.status": {
+    params: PairingInvitationParams
+    result: PairingOwnerStatus
+    errors:
+      | "pairing_not_configured"
+      | "pairing_not_found"
+      | "pairing_conflict"
+      | "pairing_ineligible"
+      | "pairing_busy"
+      | "pairing_unavailable"
+  }
+  "pairing.approve": {
+    params: PairingApproveParams
+    result: PairingApproveResult
+    errors:
+      | "pairing_not_configured"
+      | "pairing_not_found"
+      | "pairing_conflict"
+      | "pairing_ineligible"
+      | "pairing_busy"
+      | "pairing_unavailable"
+  }
+  "pairing.deny": {
+    params: PairingInvitationParams
+    result: PairingOwnerStatus
+    errors:
+      | "pairing_not_configured"
+      | "pairing_not_found"
+      | "pairing_conflict"
+      | "pairing_ineligible"
+      | "pairing_busy"
+      | "pairing_unavailable"
+  }
+  "pairing.cancel": {
+    params: PairingInvitationParams
+    result: PairingOwnerStatus
+    errors:
+      | "pairing_not_configured"
+      | "pairing_not_found"
+      | "pairing_conflict"
+      | "pairing_ineligible"
+      | "pairing_busy"
+      | "pairing_unavailable"
+  }
   "pairing.setLinking": {
     params: PairingSetLinkingParams
     result: PairingSetLinkingResult
+    errors:
+      | "pairing_busy"
+      | "pairing_address_in_use"
+      | "pairing_unavailable"
+      | "pairing_audit_unavailable"
   }
-  "pairing.setTunnel": { params: PairingSetTunnelParams; result: PairingSetTunnelResult }
-  "pairing.tunnel": { params: Record<string, never>; result: PairingTunnelResult }
+  "pairing.setTunnel": {
+    params: PairingSetTunnelParams
+    result: PairingSetTunnelResult
+    errors:
+      | "pairing_busy"
+      | "pairing_address_in_use"
+      | "pairing_unavailable"
+      | "pairing_audit_unavailable"
+      | "pairing_linking_off"
+      | "pairing_tunnel_incomplete"
+  }
+  "pairing.tunnel": {
+    params: Record<string, never>
+    result: PairingTunnelResult
+    errors: "pairing_busy" | "pairing_unavailable"
+  }
   "github.liveEvents": {
     params: GithubLiveEventsParams
     result: GithubConnection
@@ -2618,15 +2725,82 @@ export interface ProductMethods {
       | "github_not_connected"
       | "github_unreachable"
   }
-  "peer.enroll": { params: PeerEnrollParams; result: PeerGateway }
-  "peer.list": { params: Record<string, never>; result: PeerListResult }
-  "peer.forget": { params: PeerForgetParams; result: PeerGateway }
-  "peer.relay": { params: PeerRelayParams; result: PeerGateway }
-  "peer.follow": { params: PeerFollowParams; result: PeerFollowResult }
-  "remote.list": { params: Record<string, never>; result: RemoteListResult }
-  "remote.add": { params: RemoteAddParams; result: RemoteGateway }
-  "remote.remove": { params: RemoteIdParams; result: RemoteGateway }
-  "remote.credential": { params: RemoteIdParams; result: RemoteCredentialResult }
+  "peer.enroll": {
+    params: PeerEnrollParams
+    result: PeerGateway
+    errors:
+      | "peer_not_configured"
+      | "peer_busy"
+      | "peer_unreachable"
+      | "peer_invitation_refused"
+      | "peer_wrong_invitation"
+      | "peer_own_gateway"
+      | "peer_exists"
+      | "peer_capacity"
+      | "peer_unavailable"
+      | "peer_audit_unavailable"
+  }
+  "peer.list": {
+    params: Record<string, never>
+    result: PeerListResult
+    errors: "peer_not_configured" | "peer_unavailable"
+  }
+  "peer.forget": {
+    params: PeerForgetParams
+    result: PeerGateway
+    errors:
+      | "peer_not_configured"
+      | "peer_busy"
+      | "peer_not_found"
+      | "peer_unavailable"
+      | "peer_audit_unavailable"
+  }
+  "peer.relay": {
+    params: PeerRelayParams
+    result: PeerGateway
+    errors:
+      | "peer_not_configured"
+      | "peer_busy"
+      | "peer_not_found"
+      | "peer_unavailable"
+      | "peer_audit_unavailable"
+  }
+  "peer.follow": {
+    params: PeerFollowParams
+    result: PeerFollowResult
+    errors:
+      | "peer_not_configured"
+      | "peer_busy"
+      | "peer_not_found"
+      | "peer_unavailable"
+      | "peer_audit_unavailable"
+  }
+  "remote.list": {
+    params: Record<string, never>
+    result: RemoteListResult
+    errors: "vault_locked"
+  }
+  "remote.add": {
+    params: RemoteAddParams
+    result: RemoteGateway
+    errors:
+      | "vault_locked"
+      | "wrongGateway"
+      | "remote_already_added"
+      | "remote_limit"
+      | "remote_no_port"
+      | "audit_unavailable"
+  }
+  "remote.remove": {
+    params: RemoteIdParams
+    result: RemoteGateway
+    errors: "vault_locked" | "remote_not_found" | "audit_unavailable"
+  }
+  "remote.credential": {
+    params: RemoteIdParams
+    result: RemoteCredentialResult
+    errors: "vault_locked" | "remote_not_found"
+  }
   "grants.follow": {
     params: GrantsFollowParams
     result: EmptyResult
@@ -3166,17 +3340,114 @@ export interface ProductMethods {
       | "model_change_not_applied"
       | "turn_running"
   }
-  "vault.status": { params: Record<string, never>; result: VaultStatus }
-  "vault.setup": { params: VaultPassphraseParams; result: VaultStatus }
-  "vault.unlock": { params: VaultPassphraseParams; result: VaultStatus }
+  "vault.status": {
+    params: Record<string, never>
+    result: VaultStatus
+    errors: "vault_unavailable"
+  }
+  "vault.setup": {
+    params: VaultPassphraseParams
+    result: VaultStatus
+    errors:
+      | "vault_unavailable"
+      | "vault_locked"
+      | "vault_session_closed"
+      | "vault_session_owned"
+      | "vault_audit_unavailable"
+      | "vault_passphrase_policy"
+      | "vault_busy"
+      | "vault_already_configured"
+      | "vault_capacity"
+      | "vault_migration_unavailable"
+      | "vault_device_key_unavailable"
+      | "vault_recovery_code_needed"
+  }
+  "vault.unlock": {
+    params: VaultPassphraseParams
+    result: VaultStatus
+    errors:
+      | "vault_unavailable"
+      | "vault_locked"
+      | "vault_session_closed"
+      | "vault_session_owned"
+      | "vault_audit_unavailable"
+      | "vault_passphrase_policy"
+      | "vault_wrong_passphrase"
+      | "vault_busy"
+      | "vault_cooldown"
+      | "vault_migration_unavailable"
+      | "vault_device_key_missing"
+      | "vault_device_key_unavailable"
+  }
   "vault.changePassphrase": {
     params: VaultPassphraseParams
     result: VaultPassphraseChangeStatus
+    errors:
+      | "vault_unavailable"
+      | "vault_locked"
+      | "vault_session_closed"
+      | "vault_session_owned"
+      | "vault_audit_unavailable"
+      | "vault_passphrase_policy"
+      | "vault_busy"
+      | "vault_device_key_unavailable"
+      | "vault_recovery_code_needed"
+      | "vault_change_unchanged"
+      | "vault_change_unchanged_audit_unavailable"
+      | "vault_change_not_confirmed"
+      | "vault_change_not_confirmed_audit_unavailable"
+      | "vault_changed_audit_unavailable"
   }
-  "vault.makeRecoveryCode": { params: Record<string, never>; result: VaultRecoveryCode }
-  "vault.confirmRecoveryCode": { params: VaultRecoveryCodeParams; result: VaultStatus }
-  "vault.unlockWithRecoveryCode": { params: VaultRecoveryCodeParams; result: VaultStatus }
-  "vault.lock": { params: Record<string, never>; result: VaultStatus }
+  "vault.makeRecoveryCode": {
+    params: Record<string, never>
+    result: VaultRecoveryCode
+    errors:
+      | "vault_unavailable"
+      | "vault_locked"
+      | "vault_session_closed"
+      | "vault_session_owned"
+      | "vault_audit_unavailable"
+      | "vault_password_change_needed"
+  }
+  "vault.confirmRecoveryCode": {
+    params: VaultRecoveryCodeParams
+    result: VaultStatus
+    errors:
+      | "vault_unavailable"
+      | "vault_locked"
+      | "vault_session_closed"
+      | "vault_session_owned"
+      | "vault_audit_unavailable"
+      | "vault_busy"
+      | "vault_capacity"
+      | "vault_recovery_code_needed"
+      | "vault_recovery_code_invalid"
+      | "vault_wrong_recovery_code"
+      | "vault_recovery_code_not_confirmed"
+      | "vault_password_change_needed"
+  }
+  "vault.unlockWithRecoveryCode": {
+    params: VaultRecoveryCodeParams
+    result: VaultStatus
+    errors:
+      | "vault_unavailable"
+      | "vault_locked"
+      | "vault_session_closed"
+      | "vault_session_owned"
+      | "vault_audit_unavailable"
+      | "vault_busy"
+      | "vault_recovery_code_invalid"
+      | "vault_wrong_recovery_code"
+  }
+  "vault.lock": {
+    params: Record<string, never>
+    result: VaultStatus
+    errors:
+      | "vault_unavailable"
+      | "vault_session_closed"
+      | "vault_session_owned"
+      | "vault_audit_unavailable"
+  }
   "boat.status": {
     params: Record<string, never>
     result: BoatStatus
@@ -3311,13 +3582,146 @@ export interface ProductMethods {
       | "aws_unavailable"
       | "aws_stack_stuck"
   }
-  "cloud.boxes.list": { params: Record<string, never>; result: CloudBoxesListResult }
-  "cloud.boxes.create": { params: CloudBoxCreateParams; result: CloudBoxCreateResult }
-  "cloud.boxes.ensure": { params: CloudBoxEnsureParams; result: CloudBoxCreateResult }
-  "cloud.boxes.wake": { params: CloudBoxIdParams; result: CloudBoxWakeResult }
-  "cloud.boxes.sleep": { params: CloudBoxIdParams; result: CloudBoxResult }
-  "cloud.boxes.rename": { params: CloudBoxRenameParams; result: CloudBoxResult }
-  "cloud.boxes.delete": { params: CloudBoxIdParams; result: CloudBoxDeleteResult }
+  "cloud.boxes.list": {
+    params: Record<string, never>
+    result: CloudBoxesListResult
+    errors: "cloud_box_storage_unavailable"
+  }
+  "cloud.boxes.create": {
+    params: CloudBoxCreateParams
+    result: CloudBoxCreateResult
+    errors:
+      | "vault_locked"
+      | "cloud_not_configured"
+      | "cloud_box_on_another_account"
+      | "cloud_box_not_offered"
+      | "cloud_box_held"
+      | "cloud_box_sign_in_refused"
+      | "cloud_box_no_funds"
+      | "cloud_box_account_not_ready"
+      | "cloud_box_several_machines"
+      | "cloud_box_no_clear_answer"
+      | "cloud_box_storage_unavailable"
+      | "cloud_box_not_active"
+      | "cloud_box_being_removed"
+      | "cloud_box_stopping"
+      | "cloud_box_not_running"
+      | "cloud_box_machine_gone"
+      | "cloud_box_another_machine"
+      | "cloud_box_lost_its_label"
+      | "cloud_box_still_being_set_up"
+      | "cloud_box_admission_refused"
+      | "cloud_box_bootstrap_failed"
+      | "cloud_box_not_found"
+      | "cloud_box_already_exists"
+      | "cloud_box_image_missing"
+  }
+  "cloud.boxes.ensure": {
+    params: CloudBoxEnsureParams
+    result: CloudBoxCreateResult
+    errors:
+      | "vault_locked"
+      | "cloud_not_configured"
+      | "cloud_box_on_another_account"
+      | "cloud_box_not_offered"
+      | "cloud_box_held"
+      | "cloud_box_sign_in_refused"
+      | "cloud_box_no_funds"
+      | "cloud_box_account_not_ready"
+      | "cloud_box_several_machines"
+      | "cloud_box_no_clear_answer"
+      | "cloud_box_storage_unavailable"
+      | "cloud_box_not_active"
+      | "cloud_box_being_removed"
+      | "cloud_box_stopping"
+      | "cloud_box_not_running"
+      | "cloud_box_machine_gone"
+      | "cloud_box_another_machine"
+      | "cloud_box_lost_its_label"
+      | "cloud_box_still_being_set_up"
+      | "cloud_box_admission_refused"
+      | "cloud_box_bootstrap_failed"
+      | "cloud_box_image_missing"
+  }
+  "cloud.boxes.wake": {
+    params: CloudBoxIdParams
+    result: CloudBoxWakeResult
+    errors:
+      | "vault_locked"
+      | "cloud_not_configured"
+      | "cloud_box_on_another_account"
+      | "cloud_box_not_offered"
+      | "cloud_box_held"
+      | "cloud_box_sign_in_refused"
+      | "cloud_box_no_funds"
+      | "cloud_box_account_not_ready"
+      | "cloud_box_several_machines"
+      | "cloud_box_no_clear_answer"
+      | "cloud_box_storage_unavailable"
+      | "cloud_box_not_active"
+      | "cloud_box_being_removed"
+      | "cloud_box_stopping"
+      | "cloud_box_not_running"
+      | "cloud_box_machine_gone"
+      | "cloud_box_another_machine"
+      | "cloud_box_lost_its_label"
+      | "cloud_box_still_being_set_up"
+      | "cloud_box_admission_refused"
+      | "cloud_box_bootstrap_failed"
+      | "cloud_box_not_found"
+  }
+  "cloud.boxes.sleep": {
+    params: CloudBoxIdParams
+    result: CloudBoxResult
+    errors:
+      | "vault_locked"
+      | "cloud_not_configured"
+      | "cloud_box_on_another_account"
+      | "cloud_box_not_offered"
+      | "cloud_box_held"
+      | "cloud_box_sign_in_refused"
+      | "cloud_box_no_funds"
+      | "cloud_box_account_not_ready"
+      | "cloud_box_several_machines"
+      | "cloud_box_no_clear_answer"
+      | "cloud_box_storage_unavailable"
+      | "cloud_box_not_found"
+      | "cloud_box_not_active"
+      | "cloud_box_active_work"
+      | "cloud_box_stopping"
+      | "cloud_box_still_running"
+      | "cloud_box_being_removed"
+      | "cloud_box_not_running"
+      | "cloud_box_machine_gone"
+      | "cloud_box_bootstrap_failed"
+  }
+  "cloud.boxes.rename": {
+    params: CloudBoxRenameParams
+    result: CloudBoxResult
+    errors:
+      "cloud_box_not_found" | "cloud_box_being_removed" | "cloud_box_storage_unavailable"
+  }
+  "cloud.boxes.delete": {
+    params: CloudBoxIdParams
+    result: CloudBoxDeleteResult
+    errors:
+      | "vault_locked"
+      | "cloud_not_configured"
+      | "cloud_box_on_another_account"
+      | "cloud_box_not_offered"
+      | "cloud_box_held"
+      | "cloud_box_sign_in_refused"
+      | "cloud_box_no_funds"
+      | "cloud_box_account_not_ready"
+      | "cloud_box_several_machines"
+      | "cloud_box_no_clear_answer"
+      | "cloud_box_storage_unavailable"
+      | "cloud_box_not_found"
+      | "cloud_box_not_active"
+      | "cloud_box_in_use"
+      | "cloud_box_being_removed"
+      | "cloud_box_machine_gone"
+  }
   "cloud.boxes.remove": {
     params: Omit<CloudBoxRemoveParams, "requestId">
     result: CloudBoxRemoveResult
@@ -3328,6 +3732,7 @@ export interface ProductMethods {
       | "cloud_box_not_active"
       | "cloud_box_in_use"
       | "cloud_box_on_this_account"
+      | "cloud_box_not_offered"
       | "cloud_box_held"
       | "cloud_box_sign_in_refused"
       | "cloud_box_no_funds"
@@ -4061,29 +4466,54 @@ export interface ProductMethods {
       | "target_not_joined"
       | "view_too_old"
   }
-  "budget.list": { params: Record<string, never>; result: BudgetListResult }
+  "budget.list": {
+    params: Record<string, never>
+    result: BudgetListResult
+    errors: "budget_store_unavailable"
+  }
   "budget.set": {
     params: Omit<BudgetSetParams, "requestId">
     result: BudgetChangeResult
     requestId: true
+    errors: "budget_subject_not_found" | "budget_capacity" | "budget_store_unavailable"
   }
   "budget.remove": {
     params: Omit<BudgetRemoveParams, "requestId">
     result: BudgetChangeResult
     requestId: true
+    errors: "budget_store_unavailable"
   }
-  "modelUsage.list": { params: ModelUsageListParams; result: ModelUsageListResult }
-  "usage.summary": { params: UsageSummaryParams; result: UsageSummaryResult }
-  "modelAccount.get": { params: ModelAccountParams; result: ModelAccountView }
+  "modelUsage.list": {
+    params: ModelUsageListParams
+    result: ModelUsageListResult
+    errors: "budget_subject_not_found" | "budget_store_unavailable"
+  }
+  "usage.summary": {
+    params: UsageSummaryParams
+    result: UsageSummaryResult
+    errors:
+      "usage_window_too_long" | "budget_subject_not_found" | "budget_store_unavailable"
+  }
+  "modelAccount.get": {
+    params: ModelAccountParams
+    result: ModelAccountView
+    errors: "group_not_found" | "model_account_store_unavailable"
+  }
   "modelAccount.setKey": {
     params: Omit<ModelAccountSetKeyParams, "requestId">
     result: ModelAccountChangeResult
     requestId: true
+    errors:
+      | "group_not_found"
+      | "model_key_rejected"
+      | "model_provider_unanswered"
+      | "model_account_store_unavailable"
   }
   "modelAccount.clearKey": {
     params: Omit<ModelAccountClearKeyParams, "requestId">
     result: ModelAccountChangeResult
     requestId: true
+    errors: "model_account_store_unavailable"
   }
   "profile.list": {
     params: ProfileListParams

@@ -51,7 +51,7 @@ async fn expired_resume(elapse_at: usize, expected_prior: &str) {
         elapse_at,
     });
     let (prepared, commands, _peers) = prepared_loopback(inputs).await;
-    let state = product(registry.clone()).with_pairing(Arc::new(commands));
+    let state = paired(product(registry.clone()), Arc::new(commands));
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,

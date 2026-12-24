@@ -187,7 +187,7 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
         gateway.clone(),
         Arc::new(|| Box::new(OsEntropy)),
     ));
-    let state = product(registry.clone()).with_pairing(commands);
+    let state = paired(product(registry.clone()), commands);
     let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = socket.local_addr().unwrap();
     let serving = tokio::spawn(async move {

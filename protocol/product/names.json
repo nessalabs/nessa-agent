@@ -6371,6 +6371,11 @@
       "share_target_not_paired": "device_not_paired",
       "unsupported": "folder_not_supported"
     },
+    "RemoteErrorCode": {
+      "wrongGateway": "wrong_gateway",
+      "remote_already_added": "remote_exists",
+      "remote_limit": "remote_limit_reached"
+    },
     "ShareErrorCode": {
       "share_changed": "revision_moved",
       "share_capacity": "share_limit_reached",
@@ -6535,7 +6540,6 @@
     },
     "VaultErrorCode": {
       "vault_unavailable": "unavailable",
-      "vault_forbidden": "not_allowed",
       "vault_busy": "busy",
       "vault_session_closed": "vault_connection_closed",
       "vault_session_owned": "vault_held_elsewhere",

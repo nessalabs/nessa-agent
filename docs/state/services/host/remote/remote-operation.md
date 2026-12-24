@@ -15,7 +15,7 @@ sources:
   - crates/nessa-gateway-desk/src/host_client/application/run.rs
   - crates/nessa-gateway-desk/src/host_client/application/commands.rs
   - crates/nessa-gateway-desk/src/host_client/infrastructure/ssh_link.rs
-  - crates/nessa-gateway/src/remote_gateways/application/service.rs
+  - crates/nessa-gateway-machines/src/remote_gateways/application/service.rs
   - crates/nessa-ssh-forward/src/infrastructure/master.rs
   - crates/nessa-host-core/tests/client/operation.rs
   - verification/eval/desktop/stories/remote-host.ts
@@ -372,7 +372,7 @@ nessa-gateway-desk host_client
    |                                   loopback port; each connection is dropped
    |                                   when its copy ends, all on close)
    |
-   '-- remote.* -> nessa-gateway remote_gateways (laptop gateway)
+   '-- remote.* -> nessa-gateway-machines remote_gateways
                     domain RemoteList: the one owner of registrations, keyed
                     by gateway id; the vault store maps it to its stored shape;
                     every change has an audit record; the list never carries a

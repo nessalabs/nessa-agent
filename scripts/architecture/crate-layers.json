@@ -745,11 +745,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-gateway-machines",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-github-access",
       "piece": "P"
     },

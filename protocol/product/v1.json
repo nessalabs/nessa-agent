@@ -21702,7 +21702,6 @@
       "type": "string",
       "enum": [
         "vault_unavailable",
-        "vault_forbidden",
         "vault_locked",
         "vault_passphrase_policy",
         "vault_wrong_passphrase",
@@ -26656,7 +26655,7 @@
       "description": "Result of remote.list.",
       "properties": {
         "items": {
-          "x-whole": "crates/nessa-gateway/src/remote_gateways/domain/list.rs#MAX_REMOTES",
+          "x-whole": "crates/nessa-gateway-machines/src/remote_gateways/domain/list.rs#MAX_REMOTES",
           "type": "array",
           "items": {
             "$ref": "#/$defs/RemoteGateway"
@@ -26666,6 +26665,19 @@
         }
       },
       "required": ["items"]
+    },
+    "RemoteErrorCode": {
+      "type": "string",
+      "enum": [
+        "vault_locked",
+        "wrongGateway",
+        "remote_already_added",
+        "remote_not_found",
+        "remote_limit",
+        "remote_no_port",
+        "audit_unavailable"
+      ],
+      "description": "Why the gateway refused a remote gateway method. vault_locked: the vault keeps the list, and it is locked. wrongGateway: another remote with that SSH alias is kept, and it is a different gateway. remote_already_added: this remote is already kept. remote_not_found: no remote with that id. remote_limit: this gateway keeps as many remotes as it may. remote_no_port: no local port is free for the connection. audit_unavailable: the record of the change could not be kept, so the change was taken back."
     },
     "RemoteAddParams": {
       "type": "object",

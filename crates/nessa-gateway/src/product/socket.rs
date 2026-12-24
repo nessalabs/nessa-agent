@@ -207,8 +207,6 @@ async fn serve_authenticated<S>(
 ) where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
 {
-    // This guard belongs to the connection loop, never a cloned request state.
-    let mut vault_session = super::vault::ConnectionVault::attach(&mut state, &session);
     let (sink, mut incoming) = socket.split();
     // The socket's one event numbering, continued by its subscription frames
     // and its review notices in the order the writer sends them.
@@ -780,14 +778,12 @@ async fn serve_authenticated<S>(
         }
         requests.push(task);
     }
-    if let Some(owner) = vault_session.as_mut() {
-        owner.close();
-    }
     if let Some(providers) = state.provider_connections.find(connection_id) {
         providers.end();
     }
     drop(provider_work);
     drop(browser);
+    drop(area_work);
     // Dropping the slot unsent lets the writer finish once the lanes drain.
     match close {
         Some(reason) => {
@@ -817,7 +813,6 @@ async fn serve_authenticated<S>(
         task.abort();
         let _ = task.await;
     }
-    drop(area_work);
     drop(ordinary_send);
     drop(record_send);
     if !writer_finished {
@@ -962,79 +957,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ConversationUnsubscribe => {
             Box::pin(async move { failure(&frame.id, "unknown_method") })
         }
-        ProductMethod::BudgetList
-        | ProductMethod::BudgetSet
-        | ProductMethod::BudgetRemove
-        | ProductMethod::ModelUsageList => {
-            Box::pin(async move { super::budgets::dispatch(state, session, method, frame).await })
-        }
-        ProductMethod::UsageSummary => {
-            Box::pin(async move { super::usage::dispatch(state, session, frame).await })
-        }
-        ProductMethod::ModelAccountGet
-        | ProductMethod::ModelAccountSetKey
-        | ProductMethod::ModelAccountClearKey => {
-            Box::pin(
-                async move { super::model_accounts::dispatch(state, session, method, frame).await },
-            )
-        }
         ProductMethod::TabOpen => Box::pin(async move { nothing_done(&frame.id, "forbidden") }),
-        ProductMethod::CloudBoxesList
-        | ProductMethod::CloudBoxesCreate
-        | ProductMethod::CloudBoxesEnsure
-        | ProductMethod::CloudBoxesWake
-        | ProductMethod::CloudBoxesSleep
-        | ProductMethod::CloudBoxesRename
-        | ProductMethod::CloudBoxesDelete
-        | ProductMethod::CloudBoxesRemove => {
-            Box::pin(async move { super::cloud_boxes::dispatch(state, session, frame).await })
-        }
-        ProductMethod::VaultStatus
-        | ProductMethod::VaultSetup
-        | ProductMethod::VaultUnlock
-        | ProductMethod::VaultChangePassphrase
-        | ProductMethod::VaultMakeRecoveryCode
-        | ProductMethod::VaultConfirmRecoveryCode
-        | ProductMethod::VaultUnlockWithRecoveryCode
-        | ProductMethod::VaultLock => {
-            Box::pin(async move { super::vault::dispatch(state, frame).await })
-        }
-        ProductMethod::PairingSetLinking => {
-            Box::pin(async move { super::pairing::set_linking(state, session, frame).await })
-        }
-        ProductMethod::PairingSetTunnel => {
-            Box::pin(async move { super::pairing::set_tunnel(state, session, frame).await })
-        }
-        ProductMethod::PairingTunnel => {
-            Box::pin(async move { super::pairing::tunnel(state, frame).await })
-        }
-        ProductMethod::PairingCreate
-        | ProductMethod::PairingPending
-        | ProductMethod::PairingStatus
-        | ProductMethod::PairingApprove
-        | ProductMethod::PairingDeny
-        | ProductMethod::PairingCancel => {
-            Box::pin(async move { super::pairing::dispatch(state, session, frame).await })
-        }
-        ProductMethod::PhoneEndpoint => Box::pin(std::future::ready(
-            super::phone_endpoint::dispatch(state, session, frame),
-        )),
-        ProductMethod::PhoneAuthorize | ProductMethod::PhoneStatus => {
-            Box::pin(async move { super::phone::dispatch(state, session, frame).await })
-        }
-        ProductMethod::PeerEnroll
-        | ProductMethod::PeerList
-        | ProductMethod::PeerForget
-        | ProductMethod::PeerRelay
-        | ProductMethod::PeerFollow => {
-            Box::pin(async move { super::peers::dispatch(state, session, frame).await })
-        }
-        ProductMethod::RemoteList
-        | ProductMethod::RemoteAdd
-        | ProductMethod::RemoteRemove
-        | ProductMethod::RemoteCredential => Box::pin(std::future::ready(super::remote::dispatch(
-            state, session, frame,
-        ))),
         ProductMethod::SessionAuthenticate
         | ProductMethod::AuthSession
         | ProductMethod::SessionRefresh
@@ -1048,14 +971,6 @@ fn dispatch_authorized<'a>(
             "unknown_method",
         ))),
     }
-}
-
-pub(super) fn served_relay(state: &ProductRouteState) -> Option<String> {
-    state
-        .linking
-        .relay
-        .as_ref()
-        .map(|relay| relay.as_str().to_owned())
 }
 
 pub(super) fn success<T: serde::Serialize>(request_id: &str, payload: &T) -> OutgoingMessage {
@@ -3272,7 +3187,7 @@ mod tests {
                 MembershipStatus::Active,
                 &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
             );
-            let state = answering_agents(state, Arc::new(APerson));
+            let state = answering_agents(state.clone(), as_listed(&state), Arc::new(APerson));
             let session = authenticate(&state).await;
             for (method, params) in &commands {
                 let (ok, answer) = mcp_servers_call(&state, &session, method, params.clone()).await;
@@ -3615,17 +3530,93 @@ mod tests {
 
     fn answering_agents(
         state: ProductRouteState,
+        shown: nessa_gateway_machines::agent_programs::ShownAgents,
         caller_kinds: Arc<dyn nessa_gateway_machines::agents::application::CallerKindSource>,
     ) -> ProductRouteState {
+        use nessa_gateway_machines::agents::application::AgentReadinessCache;
+        use nessa_gateway_machines::agents_test_support::StubAgentProbe;
+
+        let state = state.with_shown_agents(Arc::new(MachinesAgents(shown.clone())));
+        let probe = StubAgentProbe::answering(false, false);
         let parts = nessa_gateway_machines::AgentProgramsParts {
-            shown: state.agents.clone(),
-            readiness: state.agent_readiness.clone(),
+            shown,
+            readiness: Arc::new(AgentReadinessCache::new(Arc::new(probe))),
             standard_sign_ins: None,
             enablements: None,
             restart: None,
             caller_kinds,
         };
         state.with_areas(nessa_gateway_machines::AgentProgramsArea::new(parts).routes())
+    }
+
+    fn as_listed(state: &ProductRouteState) -> nessa_gateway_machines::agent_programs::ShownAgents {
+        let listed = state.agents.listed().ok();
+        nessa_gateway_machines::agent_programs::ShownAgents {
+            listing: listed.map(|listed| Arc::new(listed) as _),
+            ..Default::default()
+        }
+    }
+
+    fn choosing(
+        hooks: Arc<nessa_gateway_machines::agents::infrastructure::NativeHooksPreferences>,
+    ) -> nessa_gateway_machines::agent_programs::ShownAgents {
+        nessa_gateway_machines::agent_programs::ShownAgents {
+            native_hooks: Some(hooks),
+            ..Default::default()
+        }
+    }
+
+    struct MachinesAgents(nessa_gateway_machines::agent_programs::ShownAgents);
+
+    #[async_trait::async_trait]
+    impl crate::product::shown_agents::ShownAgents for MachinesAgents {
+        fn knows(&self, agent: nessa_types::agents::AgentId) -> bool {
+            let snapshot = self.0.gateway_catalog.current();
+            snapshot.agents().get(agent).is_some()
+        }
+
+        fn listed(
+            &self,
+        ) -> Result<
+            nessa_contract_machines::shapes::AgentsListResult,
+            crate::product::shown_agents::NotListed,
+        > {
+            use crate::product::shown_agents::NotListed;
+            use nessa_gateway_machines::agent_programs::NotListed as Machines;
+            self.0.now().map_err(|refused| match refused {
+                Machines::NoneConfigured => NotListed::NoneConfigured,
+                Machines::NotNow => NotListed::NotNow,
+            })
+        }
+
+        fn described(&self) -> nessa_contract_machines::shapes::AgentsDescribeResult {
+            nessa_gateway_machines::agent_programs::describe(&self.0.gateway_catalog)
+        }
+
+        async fn readings(
+            &self,
+        ) -> Result<
+            Vec<crate::product::shown_agents::AgentReading>,
+            crate::product::shown_agents::NoReadings,
+        > {
+            Err(crate::product::shown_agents::NoReadings::Undetermined)
+        }
+
+        fn changes(&self) -> Box<dyn crate::product::shown_agents::AgentChanges> {
+            Box::new(MachinesChanges(self.0.changes()))
+        }
+    }
+
+    struct MachinesChanges(nessa_gateway_machines::agent_programs::ListingChanges);
+
+    #[async_trait::async_trait]
+    impl crate::product::shown_agents::AgentChanges for MachinesChanges {
+        async fn changed(&mut self) -> nessa_gateway_follows::Woken {
+            match self.0.changed().await {
+                Ok(()) => nessa_gateway_follows::Woken::Changed,
+                Err(_) => nessa_gateway_follows::Woken::Closed,
+            }
+        }
     }
 
     struct APerson;
@@ -3654,7 +3645,7 @@ mod tests {
             MembershipStatus::Active,
             &nessa_types::permissions::owner(),
         );
-        let state = answering_agents(state.with_native_hooks(preferences), Arc::new(APerson));
+        let state = answering_agents(state, choosing(preferences), Arc::new(APerson));
         let session = authenticate(&state).await;
         assert_eq!(
             action_for_method("agents.setNativeHooks"),
