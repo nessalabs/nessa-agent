@@ -3,13 +3,12 @@ use super::ports::{KeyProblem, NotKnown};
 use super::shared_docs::{Shared, SharedDocs};
 use async_trait::async_trait;
 use nessa_cloud_contract::Mode;
-use nessa_timer::clock;
+use nessa_timer::clock::{self, Instant};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
-use tokio::time::Instant;
 
 const LOOK_SOON: Duration = Duration::from_secs(5);
 const LOOK_LATER: Duration = Duration::from_secs(60);

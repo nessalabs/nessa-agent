@@ -17,14 +17,13 @@ use nessa_docs::domain::{Caller, DocId, PersonId, WriterId};
 use nessa_shared_docs_core::waits::join_wait_ms;
 use nessa_sync::shared_log::application::{CarryProblem, Content, TurnedDown};
 use nessa_sync::shared_log::domain::{Id, Next, Start, Welcome};
-use nessa_timer::clock;
+use nessa_timer::clock::{self, Instant};
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{oneshot, watch};
-use tokio::time::Instant;
 
 pub(super) const ANSWER_WAIT: Duration = Duration::from_secs(30);
 const MOST_STARTS_OVER: u32 = 5;
