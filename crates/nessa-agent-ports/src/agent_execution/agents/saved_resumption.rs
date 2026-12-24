@@ -161,8 +161,8 @@ pub fn ended_turns(snapshot: &SessionSnapshot) -> EndedTurns {
     }
 }
 
-/// Those of [`owed_turn_ids`] the agent had finished: only their result or
-/// ending is still to be saved (`Agent::settle_finished_turns`).
+/// Those of [`owed_turn_ids`] that had ended and do not go on: only their result
+/// or ending is still to be saved (`Agent::settle_finished_turns`).
 pub fn finished_turn_ids(snapshot: &SessionSnapshot) -> Vec<ExecutionId> {
     owed_ids(snapshot, |owing| owing == Owing::Finish)
 }

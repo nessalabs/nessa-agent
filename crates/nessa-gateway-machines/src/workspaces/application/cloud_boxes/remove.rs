@@ -1,4 +1,4 @@
-use super::{CloudBoxes, Placed, NESSA};
+use super::{CloudBoxAction, CloudBoxes, Placed, NESSA};
 use crate::workspaces::domain::{
     BoxMachine, CloudBoxError, CloudBoxId, CloudBoxRecord, CloudBoxState,
 };
@@ -33,7 +33,7 @@ impl CloudBoxes {
             Ok(placed) => placed,
             Err(error) => {
                 let cause = error.to_string();
-                return Err(self.failed(&record, "remove_refused", cause, error, who));
+                return Err(self.failed(&record, CloudBoxAction::RemoveRefused, cause, error, who));
             }
         };
         let placed = if placed.record.stays() {
@@ -72,7 +72,7 @@ impl CloudBoxes {
         };
         if let Some(error) = refused {
             let cause = format!("{error}; request={request:?}");
-            return Err(self.failed(&record, "remove_refused", cause, error, who));
+            return Err(self.failed(&record, CloudBoxAction::RemoveRefused, cause, error, who));
         }
         let _home = self.home_lock.lock().await;
         self.not_a_home(&record, who).await?;
@@ -81,7 +81,7 @@ impl CloudBoxes {
             ..record.clone()
         };
         let cause = format!("not_checked; request={request:?}");
-        self.end(&record, off, "taken_off_the_list", &cause, who)?;
+        self.end(&record, off, CloudBoxAction::TakenOffTheList, &cause, who)?;
         Ok(())
     }
 
@@ -94,7 +94,7 @@ impl CloudBoxes {
         }
         Err(self.failed(
             record,
-            "remove_refused",
+            CloudBoxAction::RemoveRefused,
             "in_use_as_project_home".into(),
             CloudBoxError::InUse,
             who,
@@ -125,7 +125,7 @@ impl CloudBoxes {
             life,
             ..record.clone()
         };
-        self.end(record, removing, "remove_requested", why, who)
+        self.end(record, removing, CloudBoxAction::RemoveRequested, why, who)
     }
 
     pub(super) async fn removed(
@@ -141,14 +141,14 @@ impl CloudBoxes {
         for _ in 0..ROUNDS {
             let answer = placed.machines.remove(&machine).await;
             let (gone, action) = match answer {
-                Ok(Removal::Removed) => (Gone::Deleted, "machine_deleted"),
-                Ok(Removal::Pending) => (Gone::NotYet, "removal_pending"),
-                Ok(Removal::Unkeyed) => (Gone::LostItsLabel, "removal_lost_its_label"),
-                Ok(Removal::NotFound) => (Gone::Nothing, "removed"),
+                Ok(Removal::Removed) => (Gone::Deleted, CloudBoxAction::MachineDeleted),
+                Ok(Removal::Pending) => (Gone::NotYet, CloudBoxAction::RemovalPending),
+                Ok(Removal::Unkeyed) => (Gone::LostItsLabel, CloudBoxAction::RemovalLostItsLabel),
+                Ok(Removal::NotFound) => (Gone::Nothing, CloudBoxAction::Removed),
                 Err(error) => {
                     return Err(self.failed(
                         &record,
-                        "remove_failed",
+                        CloudBoxAction::RemoveFailed,
                         error.to_string(),
                         CloudBoxError::Machine(error),
                         who,

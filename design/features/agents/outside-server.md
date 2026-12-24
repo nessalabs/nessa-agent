@@ -53,6 +53,13 @@ sessions.rs   owns which agent each session has
 | OUTSIDE-006 | A request without the key reaches no session. | `strangers`, there |
 | OUTSIDE-007 | Whether a message may have happened is read from the session, also when its agent cannot start: one that ran is answered with its ending, and a new one says that nothing happened. | `brokenAgent`, `killedAgent` and `firstRun`, there; `src/sessions/tests.rs` for a server that stops and for a session open somewhere else. A failed answer to a review and a request that broke off are held by review |
 
+One more arrives with `recovery()` and `agent.turn(id)`, in part 8 of the
+[agent API plan](agent-api.md#plan):
+
+| ID | Rule | Check |
+| --- | --- | --- |
+| OUTSIDE-008 | After a restart, a message that waited for a review is resumed once, under the id its caller sent, and the caller reads the rest of it with that id. The review it stopped at is asked again and can be answered. | message `m4` in `scripts/outside-server.mjs`, and a state on the page |
+
 `just outside-example` runs all of these but the model, in about two minutes, most
 of it building. CI runs the same script for every change that reaches nessa-sdk.
 

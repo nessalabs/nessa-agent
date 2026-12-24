@@ -242,8 +242,8 @@ impl Agent {
             .await
     }
 
-    /// Write down what is missing of every turn the agent had finished when the
-    /// process ended ([`finished_turn_ids`](nessa_agent_ports::agent_execution::agents::saved_resumption::finished_turn_ids)), and answer how many there were.
+    /// Write down what is missing of every turn that had ended, and does not go
+    /// on, when the process ended ([`finished_turn_ids`](nessa_agent_ports::agent_execution::agents::saved_resumption::finished_turn_ids)), and answer how many there were.
     /// Nothing is sent and nothing is decided, so this needs no attached
     /// provider, permission or approval mode, and it comes before any question
     /// about resuming or stopping the turns that are left.
@@ -273,7 +273,7 @@ impl Agent {
             .await;
         let mut failure = None;
         for (index, record) in &finished {
-            if let Err(error) = self.settle_finished(*index, record).await {
+            if let Err(error) = self.write_ending(*index, record).await {
                 failure.get_or_insert(error);
             }
         }
@@ -703,14 +703,14 @@ impl Agent {
         failure.map_or(Ok(()), Err)
     }
 
-    /// Write down what is missing of a finished turn: its result, if the
-    /// process ended before that was saved, and its ending. An ending that is
-    /// not saved is retained by the manager, which saves it later.
-    async fn settle_finished(
+    /// Write down what is missing of a turn whose end is known: its result, if the
+    /// process ended before that was saved, and its ending, which is the answer.
+    /// An ending that is not saved is retained by the manager, which saves it later.
+    async fn write_ending(
         &self,
         index: usize,
         record: &InvocationRecord,
-    ) -> Result<(), AgentError> {
+    ) -> Result<InvocationSchedulingEvent, AgentError> {
         let last = record
             .scheduling
             .last()
@@ -719,17 +719,20 @@ impl Agent {
         let settled = async {
             let told = record.agent_outcome();
             let by_policy = record.local_cancellation.is_none() && record.stopped_by_policy();
+            let answered =
+                told.is_some() || by_policy || saved_turns::known_failure(record).is_some();
             let answer = record
                 .provider_report
                 .clone()
-                .filter(|_| told.is_some() || by_policy)
+                .filter(|_| answered)
                 .map(ExecutionReport::into_result)
                 .or(told.map(Ok));
             if record.result.is_none() && answer.is_none() {
                 let (ending, _) = owed_edge(record).map_err(|error| {
                     StorageError::Corrupt(format!("a refused turn has no ending: {error}"))
                 })?;
-                return manager.record_scheduling(index, ending).await;
+                manager.record_scheduling(index, ending.clone()).await?;
+                return Ok(ending);
             }
             if let (None, Some(settled)) = (&record.result, answer) {
                 let reported = record.events.iter().find_map(|event| match event.update() {
@@ -755,9 +758,9 @@ impl Agent {
                 SchedulingInitiator::Automatic,
             )
             .map_err(|error| StorageError::Corrupt(error.to_string()))?;
-            manager
-                .record_scheduling(index, saved_edge(&transition, None))
-                .await
+            let ending = saved_edge(&transition, None);
+            manager.record_scheduling(index, ending.clone()).await?;
+            Ok(ending)
         };
         settled.await.map_err(AgentError::Storage)
     }
@@ -765,7 +768,7 @@ impl Agent {
     /// Find `turn` if it is still owed and record its owed stop if it was
     /// cut off; with `end`, also record that `end` decided not to resume it,
     /// unless the turn is owed only its ending and there is nothing to decide.
-    /// A turn the agent had finished is settled instead, and is not owed.
+    /// A turn that had ended and does not go on is settled instead, and is not owed.
     /// All under the scheduler lock, so two callers never both decide one
     /// turn. Answers the turn's record and why its work was owed.
     async fn settle_owed(
@@ -820,11 +823,14 @@ impl Agent {
             return Ok(None);
         };
         if owing == Owing::Finish {
-            self.settle_finished(turn.index, &record).await?;
+            self.write_ending(turn.index, &record).await?;
             return Ok(None);
         }
-        let (owed_edge, unrecorded) = owed_edge(&record)?;
-        if unrecorded {
+        let (mut owed_edge, unrecorded) = owed_edge(&record)?;
+        let failed = owing != Owing::Ending && saved_turns::known_failure(&record).is_some();
+        if unrecorded && failed {
+            owed_edge = self.write_ending(turn.index, &record).await?;
+        } else if unrecorded {
             self.inner
                 .manager
                 .record_scheduling(turn.index, owed_edge.clone())

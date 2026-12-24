@@ -7,8 +7,8 @@ mod sweep;
 mod telling;
 
 pub use ports::{
-    BoxFuture, BoxHomes, BoxSetup, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxBackend,
-    CloudBoxStore, GatewayProbe, SetUp,
+    BoxFuture, BoxHomes, BoxSetup, CloudBoxAction, CloudBoxAudit, CloudBoxAuditEvent,
+    CloudBoxBackend, CloudBoxStore, GatewayProbe, SetUp,
 };
 
 use crate::workspaces::domain::{
@@ -204,7 +204,7 @@ impl CloudBoxes {
             name,
             ..record.clone()
         };
-        let renamed = self.change(&record, renamed, "renamed", &cause, who)?;
+        let renamed = self.change(&record, renamed, CloudBoxAction::Renamed, &cause, who)?;
         Ok(self.summary(&renamed))
     }
 
@@ -293,7 +293,13 @@ impl CloudBoxes {
             account,
             ..record.clone()
         };
-        self.change(&record, moved, "account_recognised", &cause, NESSA)
+        self.change(
+            &record,
+            moved,
+            CloudBoxAction::AccountRecognised,
+            &cause,
+            NESSA,
+        )
     }
 
     async fn address(&self, placed: &Placed<'_>, id: &str, tunnel: CloudBoxUrl) -> CloudBoxUrl {
@@ -330,7 +336,7 @@ impl CloudBoxes {
         &self,
         before: &CloudBoxRecord,
         after: CloudBoxRecord,
-        action: &'static str,
+        action: CloudBoxAction,
         cause: &str,
         who: &str,
     ) -> Result<CloudBoxRecord, CloudBoxError> {
@@ -343,7 +349,7 @@ impl CloudBoxes {
         &self,
         before: &CloudBoxRecord,
         after: CloudBoxRecord,
-        action: &'static str,
+        action: CloudBoxAction,
         cause: &str,
         who: &str,
     ) -> Result<CloudBoxRecord, CloudBoxError> {
@@ -355,8 +361,8 @@ impl CloudBoxes {
         match self.store.save(&after) {
             Ok(()) => Ok(after),
             Err(error) => {
-                let cause = format!("{action}: {error}");
-                Err(self.failed(before, "remove_not_saved", cause, error, who))
+                let cause = format!("{}: {error}", action.as_str());
+                Err(self.failed(before, CloudBoxAction::RemoveNotSaved, cause, error, who))
             }
         }
     }
@@ -365,7 +371,7 @@ impl CloudBoxes {
         &self,
         before: &CloudBoxRecord,
         after: CloudBoxRecord,
-        action: &'static str,
+        action: CloudBoxAction,
         who: &str,
     ) -> Result<CloudBoxRecord, CloudBoxError> {
         let after = CloudBoxRecord {
@@ -376,8 +382,8 @@ impl CloudBoxes {
             Ok(()) => Ok(after),
             Err(error) => Err(self.failed(
                 before,
-                "not_saved",
-                format!("{action}: {error}"),
+                CloudBoxAction::NotSaved,
+                format!("{}: {error}", action.as_str()),
                 error,
                 who,
             )),
@@ -402,7 +408,7 @@ impl CloudBoxes {
     fn failed(
         &self,
         record: &CloudBoxRecord,
-        action: &'static str,
+        action: CloudBoxAction,
         cause: String,
         error: CloudBoxError,
         who: &str,
@@ -426,7 +432,7 @@ impl CloudBoxes {
 fn event(
     before: Option<&CloudBoxRecord>,
     after: &CloudBoxRecord,
-    action: &'static str,
+    action: CloudBoxAction,
     cause: String,
     who: &str,
 ) -> CloudBoxAuditEvent {

@@ -129,7 +129,8 @@ fn proof_embed_014_later_messages_and_live_turns_only_take_away() {
     let fate = valid();
     let alone = fate.owing(false, false);
     let judged = fate.owing(kani::any(), kani::any());
-    let given_up = judged == Some(Owing::Ending) && !fate.is_ended();
+    let only_ends = matches!(judged, Some(Owing::Ending | Owing::Finish));
+    let given_up = only_ends && !fate.is_ended();
     assert!(judged.is_none() || judged == alone || (given_up && alone.is_some()));
     kani::cover!(judged != alone && given_up);
     kani::cover!(judged.is_some());
@@ -158,6 +159,7 @@ fn proof_embed_017_a_message_without_an_ending_is_owed_at_least_that() {
     let superseded = kani::any();
     assert!(fate.owing(superseded, false).is_some());
     kani::cover!(superseded && fate.owing(superseded, false) == Some(Owing::Ending));
+    kani::cover!(superseded && fate.owing(superseded, false) == Some(Owing::Finish));
 }
 
 #[kani::proof]
