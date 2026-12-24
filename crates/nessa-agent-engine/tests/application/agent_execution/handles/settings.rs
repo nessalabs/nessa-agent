@@ -109,6 +109,22 @@ async fn spec_embed_028_a_changed_setting_is_recorded_and_stays() {
 }
 
 #[tokio::test]
+async fn spec_embed_028_one_change_keeps_every_setting() {
+    let host = Host::new();
+    let program = Asking::new().allowing(ApprovalMode::Full);
+    let agent = started(&host, &program).await;
+    within(agent.settings().set_effort(effort("high")))
+        .await
+        .unwrap();
+    within(agent.close(Close::Now)).await.unwrap();
+    drop(agent);
+    let asking = program.allowing(ApprovalMode::Ask);
+    let settings = started(&host, &asking).await.settings();
+    assert_eq!(settings.approval_mode(), Some(ApprovalMode::Full));
+    assert_eq!(settings.effort(), Some(effort("high")));
+}
+
+#[tokio::test]
 async fn spec_embed_028_a_session_keeps_a_model_only_of_the_same_program() {
     let host = Host::new();
     let program = Asking::new();
@@ -161,7 +177,7 @@ async fn spec_embed_028_a_change_during_a_turn_says_from_when_it_holds() {
         if setting == Setting::Model {
             assert_eq!(setting.change(&settings).await, changed);
         }
-        assert_eq!(agent.reviews().list().await.unwrap().len(), 1);
+        assert_eq!(agent.reviews().list().unwrap().len(), 1);
         within(agent.reviews().deny(&review)).await.unwrap();
         assert!(within(turn.result()).await.is_ok());
     }

@@ -3,7 +3,12 @@ use super::{
     fixtures::{Asking, Reading},
     permission, question, read, text, within, Host,
 };
-use nessa_agent_engine::handles::{Actor, Applied, Close, Review, ReviewError};
+use nessa_agent_domain::agent_execution::permissions::RefusalOutcome;
+use nessa_agent_engine::agent_execution::hooks::{
+    HookError, InvocationHook, InvocationObservationWindow, ProposedToolCall, ToolVerdict,
+};
+use nessa_agent_engine::handles::{Actor, Agent, AgentParts, Applied, Close, Review, ReviewError};
+use std::sync::Arc;
 
 /// Lists the reviews while the turn that asks ends, and the next one begins.
 async fn listed_while_a_turn_ends(when: Reading, next: Option<&str>) -> Vec<Review> {
@@ -17,7 +22,7 @@ async fn listed_while_a_turn_ends(when: Reading, next: Option<&str>) -> Vec<Revi
     };
     let gate = program.meeting_a_reader(when);
     let reviews = agent.reviews();
-    let listing = tokio::spawn(async move { reviews.list().await });
+    let listing = tokio::task::spawn_blocking(move || reviews.list());
     let meeting = gate.clone();
     let met = tokio::task::spawn_blocking(move || meeting.wait());
     within(met).await.unwrap();
@@ -51,7 +56,7 @@ async fn spec_embed_026_a_list_never_fails_while_turns_come_and_go() {
     let reader = tokio::spawn(async move {
         let mut read = 0;
         while stop.try_recv() == Err(tokio::sync::oneshot::error::TryRecvError::Empty) {
-            assert!(reviews.list().await.unwrap().len() <= 1);
+            assert!(reviews.list().unwrap().len() <= 1);
             read += 1;
             tokio::task::yield_now().await;
         }
@@ -75,10 +80,46 @@ async fn spec_embed_026_a_review_is_listed_once_it_takes_an_answer() {
         program.hold_events();
         let mut turn = agent.send(asks).await.unwrap();
         within(program.asked()).await;
-        assert_eq!(agent.reviews().list().await, Ok(Vec::new()));
+        assert_eq!(agent.reviews().list(), Ok(Vec::new()));
         program.let_events_go();
         while within(turn.next()).await.is_none() {}
-        assert_eq!(agent.reviews().list().await.unwrap().len(), 1);
+        assert_eq!(agent.reviews().list().unwrap().len(), 1);
+    }
+}
+
+struct Refuses;
+impl InvocationHook for Refuses {
+    fn before_permission_review(
+        &self,
+        _: &ProposedToolCall<'_>,
+        _: &InvocationObservationWindow<'_>,
+    ) -> Result<ToolVerdict, HookError> {
+        Ok(ToolVerdict::refuse("not here", RefusalOutcome::Continue))
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_embed_026_a_review_that_a_hook_refuses_is_never_listed() {
+    let host = Host::new();
+    let agent = Agent::open(AgentParts {
+        hooks: vec![Arc::new(Refuses)],
+        ..host.parts(Arc::new(Asking::new()))
+    });
+    let agent = agent.await.unwrap();
+    within(agent.start()).await.unwrap();
+    for _ in 0..50 {
+        host.storage
+            .holding
+            .send_replace(Some("PermissionRequested"));
+        let mut turn = agent.send("permission").await.unwrap();
+        within(host.storage.held()).await;
+        assert_eq!(agent.reviews().list(), Ok(Vec::new()));
+        host.storage.holding.send_replace(None);
+        while !agent.state().unfinished().is_empty() {
+            assert_eq!(agent.reviews().list(), Ok(Vec::new()));
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(read(&mut turn).await, [text("no")]);
     }
 }
 
@@ -91,7 +132,7 @@ async fn spec_embed_022_a_permission_is_withdrawn_with_a_reason() {
     let reviews = agent.reviews();
     let unnamed = within(reviews.withdraw(&review, "")).await.unwrap_err();
     assert!(matches!(unnamed, ReviewError::Invalid(_)), "{unnamed:?}");
-    assert_eq!(reviews.list().await.unwrap().len(), 1);
+    assert_eq!(reviews.list().unwrap().len(), 1);
     within(reviews.withdraw(&review, "the task moved on"))
         .await
         .unwrap();

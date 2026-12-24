@@ -104,8 +104,8 @@ stateDiagram-v2
 Declining is needed because a review may have no deadline, and after the last
 handle is gone nobody can answer it. The decline is recorded with that reason. A
 permission that offers no answer for no is ended without one, with the same reason.
-A review is declined once the session has kept it: before that an answer would name a
-review that no record has, which stops the agent.
+A review is declined once people were told of it: before that no record has it, or a
+hook or a rule still decides about it.
 
 A view from `reviews()`, `queue()` or `settings()` counts as a handle, and so does
 one from `acting_as()`.

@@ -159,7 +159,7 @@ async fn spec_embed_023_a_stop_the_agent_may_not_have_got_says_so() {
     let lost = within(turn.stop()).await.unwrap_err();
     assert!(matches!(lost, StopError::Undelivered(_)), "{lost:?}");
     assert_eq!(lost.applied(), Applied::Unknown);
-    let Review::Question(question) = agent.reviews().list().await.unwrap().remove(0) else {
+    let Review::Question(question) = agent.reviews().list().unwrap().remove(0) else {
         panic!("it asks {:?}", asked());
     };
     agent.reviews().decline(&question).await.unwrap();

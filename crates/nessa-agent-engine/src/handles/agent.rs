@@ -137,8 +137,9 @@ impl Agent {
     /// Open the session, without starting the agent program. Messages can be sent
     /// already; they wait for [`Agent::start`].
     ///
-    /// A session that was opened before keeps its model and every setting that was
-    /// changed on it, whatever `parts` say. [`Agent::settings`] changes them.
+    /// A session that was opened before keeps its model, whatever `parts` say. Once
+    /// any of its [`Settings`] was changed, it keeps all of them as they were then, also
+    /// what the agent may do before it asks.
     ///
     /// # Errors
     /// [`StartError::Failed`]: the session could not be opened, or a part does

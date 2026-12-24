@@ -216,11 +216,11 @@ impl Reviews {
     /// # Errors
     /// [`ReviewError::Unreadable`]: the list could not be read, so something may
     /// be waiting.
-    pub async fn list(&self) -> Result<Vec<Review>, ReviewError> {
+    pub fn list(&self) -> Result<Vec<Review>, ReviewError> {
         let engine = self.handle.engine();
         let unread =
             |error: PermissionAuthorityError| ReviewError::Unreadable(format!("{error:?}"));
-        let (permissions, questions) = engine.pending().await.map_err(unread)?;
+        let (permissions, questions) = engine.pending().map_err(unread)?;
         Ok(permissions
             .into_iter()
             .map(|review| Review::Permission(Permission::waiting(review)))

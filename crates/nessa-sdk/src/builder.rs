@@ -85,8 +85,9 @@ impl AgentBuilder {
     }
 
     /// What the agent may do before it asks. Not every model offers every
-    /// choice on every system; one that is not offered fails the opening. A session on
-    /// which it was changed keeps what it was changed to.
+    /// choice on every system; one that is not offered fails the opening. Once any
+    /// setting of a session was changed, the session keeps the mode it had then, and
+    /// only [`Settings::set_approval_mode`](crate::Settings::set_approval_mode) changes it.
     pub fn approval_mode(mut self, mode: ApprovalMode) -> Self {
         self.approval_mode = mode;
         self

@@ -71,7 +71,7 @@ async fn decline_all(engine: &WeakAgent, actor: &ActionContext) {
     let Some(engine) = engine.upgrade() else {
         return;
     };
-    let Ok((permissions, questions)) = engine.pending().await else {
+    let Ok((permissions, questions)) = engine.pending() else {
         return;
     };
     for permission in permissions {

@@ -18,6 +18,7 @@ use super::{
 use crate::agent_execution::{
     executions::{
         AttachmentAuditCause, AttachmentAuditRecord, AttachmentAuditStage, ExecutionAuditRecord,
+        ExecutionEvent, ExecutionUpdate,
     },
     permissions::ActionContext,
     providers::{
@@ -31,6 +32,8 @@ use crate::agent_execution::{
 };
 use nessa_agent_domain::agent_execution::{
     executions::{ExecutionId, SchedulingCause},
+    permissions::PermissionId,
+    questions::QuestionId,
     sessions::{AttachmentCause, SessionId},
 };
 use nessa_agent_ports::runner::{
@@ -157,6 +160,14 @@ pub(super) struct ActiveExecution {
     work_generation: WorkGeneration,
     pub(super) id: ExecutionId,
     pub(super) configured: Arc<dyn AgentProvider>,
+    /// The reviews of the turn that people were told of.
+    published: Vec<Published>,
+}
+/// A review of the running turn that people were told of.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) enum Published {
+    Permission(PermissionId),
+    Question(QuestionId),
 }
 fn turn_stopped(actor: Option<ActionContext>) -> InvocationCancellationEvent {
     InvocationCancellationEvent {
@@ -1578,6 +1589,23 @@ impl SessionLifecycle {
             .as_ref()
             .map(|active| active.id.clone())
     }
+    pub(super) fn publish(&self, event: &ExecutionEvent) {
+        let review = match event.update() {
+            ExecutionUpdate::PermissionRequested { id, .. } => Published::Permission(id.clone()),
+            ExecutionUpdate::QuestionAsked { id, .. } => Published::Question(id.clone()),
+            _ => return,
+        };
+        let mut state = self.state.lock().expect("session lifecycle");
+        let active = state.active.as_mut();
+        if let Some(active) = active.filter(|active| &active.id == event.execution_id()) {
+            active.published.push(review);
+        }
+    }
+    pub(super) fn published(&self, turn: &ExecutionId) -> Vec<Published> {
+        let state = self.state.lock().expect("session lifecycle");
+        let active = state.active.as_ref().filter(|active| &active.id == turn);
+        active.map_or_else(Vec::new, |active| active.published.clone())
+    }
     pub(super) fn active_configuration(&self) -> Option<ActiveExecution> {
         self.state.lock().expect("session lifecycle").active.clone()
     }
@@ -1607,6 +1635,7 @@ impl SessionLifecycle {
             work_generation,
             id,
             configured,
+            published: Vec::new(),
         });
         Ok(work_generation)
     }
