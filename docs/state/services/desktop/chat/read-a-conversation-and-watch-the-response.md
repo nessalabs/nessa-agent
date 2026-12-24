@@ -15,7 +15,7 @@ sources:
   - "crates/nessa-projection/src/projection.rs"
   - "crates/nessa-session-view/src/view.rs"
   - "crates/nessa-gateway/src/product/conversation.rs"
-  - "crates/nessa-gateway/src/product/subscription/target.rs"
+  - "crates/nessa-gateway/src/product/following/view.rs"
   - "src/conversation/adapters/agent-stream/transcript.ts"
   - "src/conversation/ui/transcript.tsx"
   - "src/conversation/ui/conversation-controls.tsx"
@@ -29,7 +29,7 @@ diagramLinks: {}
 
 # read a conversation and watch the response
 
-The tab on screen follows its conversation (`conversation.subscribe`): the gateway sends the current view when the follow opens and again whenever what it shows changes. The panel replaces its previous view with each one, so text, work and approval requests stay together. Nothing is asked on a timer.
+The tab on screen follows its conversation (`conversation.followView`): the gateway sends the current view when the follow opens and again whenever what it shows changes. The panel replaces its previous view with each one, so text, work and approval requests stay together. Nothing is asked on a timer.
 
 This view is a limited window into the conversation, not a complete history download. The panel reads committed output. The SDK can emit text before saving it; a crash can lose that text before the panel sees it. Switching or closing a tab ends that view's follow; it does not by itself stop the agent.
 
@@ -39,16 +39,15 @@ After a command (send, control, stop), the tab is followed again, so the view it
 stateDiagram-v2
     state "Not followed" as Stopped
     state "Following the tab on screen" as Following {
-        [*] --> Subscribing
-        state "Subscribe (from the last cursor, if any)" as Subscribing
+        [*] --> Opening
         state "Live: apply each view" as Live
         state "Wait to try again" as Waiting
-        Subscribing --> Live: First view / apply it, clear the read error
-        Subscribing --> Waiting: Refused / keep the view, show the read error
+        Opening --> Live: First view / apply it, clear the read error
+        Opening --> Waiting: Refused / keep the view, show the read error
         Live --> Live: View changed / apply it
-        Live --> Subscribing: Ended lagging / at once, from the last cursor
-        Live --> Waiting: Ended otherwise / show the read error
-        Waiting --> Subscribing: After 2000 ms
+        Live --> Live: Cut, or ended for now / the client follows on by itself
+        Live --> Waiting: Refused / show the read error
+        Waiting --> Opening: After 2000 ms
     }
     [*] --> Stopped
     Stopped --> Following: Active conversation ready and transport available

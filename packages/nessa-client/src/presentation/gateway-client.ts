@@ -298,7 +298,7 @@ export class GatewayClient {
   /**
    * Create a thread using the authenticated owner's gateway defaults, or reopen
    * its original identity. The returned conversationId is the thread ID used by
-   * sendMessage and subscribe. The gateway answers when its agent is ready.
+   * sendMessage and conversationEvents.follow. The gateway answers when its agent is ready.
    * @param options - Optional stable IDs and agent, model, environment and approval choices.
    * @returns The existing conversation creation receipt.
    * @throws NessaConversationMutationError with original IDs and retry() on failure.

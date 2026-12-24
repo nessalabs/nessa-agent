@@ -1444,7 +1444,7 @@ the existing scheduler owner before an applied switch is committed.
 `conversation/application/metadata_target.rs` correlates existing metadata loads and creation acknowledgements with the requested identity before ownership, selection, grant admission or effects. Created receipts additionally match the admitted full immutable proposal; Existing retains original creator evidence. Current mode intent/terminal/retirement tests live in `tests/conversation/approval_mode.rs`, with unchanged-preset publication/recovery in `tests/conversation/approval_mode/unchanged.rs`; creation receipt tests in `tests/conversation/creation_metadata.rs`. Projection owns selection/runtime replacements and their revision; no display-history or paging API is added.
 
 Named record-read owners: `conversation/application/record_read/read.rs` owns passive read orchestration, its port/types, and the step and time budgets a cold read gets; `nessa-conversation-stores/src/infrastructure/record_read/source.rs` owns tracked read lifecycle, `operation.rs` owns physical execution, both over the `RecordStreams` port, so a program build does not compile the conversation stores again after a change to the session store; `product/record_read/dispatch.rs` owns routing and typed outcome presentation, with `wire.rs` the codec. Their mod.rs files contain module documentation/declarations/reexports. Infrastructure tests live under `tests/conversation/record_read/`.
-`product/subscription/` owns replay-to-live view subscriptions on the product socket ([record subscriptions](design/record-subscriptions.md)); the chat list is a source of `product/following/` ([its page](state/services/gateway/follow-list.md)): `connection.rs` a connection's subscriptions and their limits, `target.rs` one task per subscription — wake sources registered before each read, every batch admitted in `authorize_batch`, read through the same fold as `conversation.read`, `lagging` when a frame is not taken in time — and `delivery.rs` the frames the single writer in `socket.rs` takes, one in flight per subscription. `writing.rs` writes one such frame. `product/following/live_reads.rs` holds a connection's follows and subscriptions together: the socket's request loop hands both to it, and only the writer reads the deliveries itself. `conversation/application/live_changes.rs` wakes a reader on live facts that are not records. The client side is `packages/nessa-client/src/presentation/subscription-api.ts` and `protocol/subscription-validate.ts`; socket tests are `tests/product/socket/subscriptions.rs`, with scoped-list privacy and cancellation tests under `subscriptions/paired_lists.rs`; `paired_lists/stress.rs` owns seeded catalogue histories and `paired_lists/settlement.rs` gates final reply-summary publication to test their completion boundary. The desktop workspace's gateway source (`src/desktop/workspace/adapters/gateway/gateway-source.ts`) follows these subscriptions and polls nothing.
+`product/following/` holds the gateway's side of every follow ([its rules](../design/features/gateway/following.md)): `connection.rs` a connection's follows and their limit, `outlet.rs` and `delivery.rs` the frames the single writer in `socket.rs` takes, one in flight per follow, and `writing.rs` writes one of them. `view.rs` is the source of a chat's view, read through the same fold as `conversation.read` ([its page](state/services/gateway/follow-view.md), [what a view shows](design/record-subscriptions.md)), and `list.rs` that of the chat list ([its page](state/services/gateway/follow-list.md)). `access.rs` asks who may read, and `trying.rs` waits for a busy store. `conversation/application/live_changes.rs` wakes a reader on live facts that are not records. The client side is `packages/nessa-client/src/application/following.ts` and `connection-follows.ts`, with one small file per followed thing in `presentation/`. Socket tests are `tests/product/socket/following/`, with paired reads in `tests/product/socket/subscriptions.rs` and scoped-list privacy tests under `subscriptions/paired_lists.rs`; `paired_lists/stress.rs` owns seeded catalogue histories and `paired_lists/settlement.rs` gates final reply-summary publication to test their completion boundary. The desktop workspace's gateway source (`src/desktop/workspace/adapters/gateway/gateway-source.ts`) follows chats this way and polls nothing.
 
 Usage-limit preference commands in the workspace source and classic panel's
 `src/conversation/adapters/gateway/effects.ts` complete after their existing
@@ -1452,7 +1452,7 @@ follow owners apply fresh snapshots, with old subscription closes acknowledged
 before reopening. Workspace ordering regressions live in
 `gateway-source-usage-limit.test.ts`; panel regressions stay in `effects.test.ts`.
 
-`product/subscription/events.rs` follows committed semantic events through the same connection and delivery owners. `conversation/application/service/reading/event_read.rs` owns target admission, shared `EventProgress` correlation of reader outputs with their start/prior checkpoint, and the metadata-only projection from the SDK reader; it never opens an Agent. Event consumers share that continuity validator before publishing data or retaining checkpoints. Event subscriptions retain a replay cursor rather than replacing a conversation view. Their socket regressions are `tests/product/socket/subscriptions/events.rs`, with delivery deadline tests in `tests/product/subscription_event_delivery.rs`; shared continuity and projection regressions are `tests/conversation/event_read.rs`.
+`product/following/events.rs` is the source of a chat's saved events. `conversation/application/service/reading/event_read.rs` owns target admission, shared `EventProgress` correlation of reader outputs with their start/prior checkpoint, and the metadata-only projection from the SDK reader; it never opens an Agent. Event consumers share that continuity validator before publishing data or retaining checkpoints. Socket regressions are `tests/product/socket/following/events.rs`; shared continuity and projection regressions are `tests/conversation/event_read.rs`.
 
 Share grants ([share grants](design/read-grants.md)): `conversation/domain/value_objects/share_access.rs` is what a grant lets its holder do — a capability set (`read`, `read+comment`, `read+comment+drive`) and, for drive, constraints checked for shape and size; `conversation/application/share_grants.rs` owns whether a reader may read a conversation — a session with a receiver binding is a paired device and reads only what it was granted, whatever its capabilities — and the owner's share commands; `nessa-conversation-stores/src/infrastructure/store/share_grants.rs` keeps the grant table and its journal in a separate versioned grant file attached to the metadata connection and states the one SQL predicate the catalogue pages with; `product/read_access.rs` asks it for `conversation.read` and every view subscription batch, admits a device's grant-scoped list and observation while preserving peer refusals. `nessa-gateway-people/src/chat_grants` answers `conversation.share`, `.unshare` and `.shares`, mapping capabilities and constraints between the wire and the domain; `composition/areas.rs` in the server gives it the registered webhooks. A Drive turn proceeds only while `hold_revision` still finds that grant at the admitted revision. The permit is that `(conversation, receiver)` pair and is removed when the last one drops. A native steer drops the first permit after the save, compares the revision again, and keeps the second until the provider operation starts, releasing it before the response wait.
 The live slot owns a prepared SDK `Agent` before provider attachment. It captures
@@ -1508,7 +1508,7 @@ metadata reads. Its per-owner head and per-conversation creation/change revision
 are committed with the visible write; a retained tombstone is a catalogue deletion
 marker. The finite pass order is in [conversation catalogue](design/conversation-catalogue.md).
 `application/catalogue_watch.rs` owns payloadless owner-scoped change interest,
-which only wakes record subscriptions (`conversation.subscribe`);
+which only wakes the follows of a list;
 `infrastructure/catalogue_changes.rs` bounds and coalesces actual registrations.
 `LocalConversationStore` publishes after visible metadata transaction commits,
 inside the retained blocking owner. SDK `sessions/committed_changes.rs` and
@@ -1516,7 +1516,7 @@ inside the retained blocking owner. SDK `sessions/committed_changes.rs` and
 outer save completions and reset receipts. Neither producer starts
 a read or changes receiver progress. [Committed change watches](design/committed-change-watches.md)
 owns their registration/recheck and accounting contract. Their one consumer is
-the product socket's record subscriptions (`product/subscription/`), which
+the product socket's follows (`product/following/`), which
 register them as wake sources.
 `infrastructure/catalogue_source.rs` adapts that port to sync-engine's
 `CatalogueSource` through a bounded blocking worker bound to one authenticated
@@ -2812,8 +2812,8 @@ is the sole serialized writer/reader. Matching real TLS evidence is under
 new credential purpose and changes no method payload schemas or cached authority.
 
 The public `retained` library selects owner-device or granted-peer catalogue reads
-through the existing source authorizer. `retained/subscribe.rs` is the live
-`conversation.subscribe` feed on a new pinned session to the same gateway; it does not write
+through the existing source authorizer. `retained/follow.rs` is the live
+`conversation.followView` feed on a new pinned session to the same gateway; it does not write
 the checkpoint `RetainedCache::read` still copies. `retained/saved.rs` maps saved scope,
 catalogue pages and transcript/progress/deletion values through the existing
 private cache and passive projection, with no CLI, second fold or receiver.
@@ -2843,8 +2843,8 @@ child admits each run by that status, composes the protected native session's
 facades and the private cache after actual authenticated discovery; the
 existing finite drivers own work. For `follow` it also adapts that connection,
 driver and cache to the session port of `application/follow.rs`, the bounded
-loop of one `conversation.subscribe`, whose views the session keeps in its
-subscription inbox (`infrastructure/gateway/session.rs`) and whose lines
+loop of one `conversation.followView`, whose newest view the session keeps in
+`infrastructure/gateway/view_follow.rs` and whose lines
 `entrypoint/follow.rs` writes.
 Paths in this module map are relative to `crates/nessa-client-core/src/` unless
 a crate is named. The `read_only_sync/entrypoint/`

@@ -502,18 +502,18 @@ KiB).
 
 ## Views and retry behavior
 
-The panel follows the conversation on screen through `conversation.subscribe`,
-and reads nothing on a timer while that subscription is open. This delivers live
+The panel follows the conversation on screen through `conversation.followView`,
+and reads nothing on a timer while it follows. This delivers live
 output without saving every streaming chunk. Each frame is a bounded current
 view that replaces the prior projection; revision values are transient, not
-durable replay cursors. Views explicitly mark omitted history. A subscription
-refused, or ended for any reason but `lagging`, keeps the view on screen, shows
+durable replay cursors. Views explicitly mark omitted history. A follow that ends
+for now goes on by itself. A refused one keeps the view on screen, shows
 the failure, and is opened again after `FOLLOW_RETRY_MS`, unless the
 conversation was deleted. Disconnecting and
 reconnecting never resubmits prompts to reconstruct a transcript.
 
 The desktop workspace reads nothing on a timer either. It follows the same
-bounded views through `conversation.subscribe` and the list through
+bounded views through `conversation.followView` and the list through
 `conversation.followList` ([the list's page](../state/services/gateway/follow-list.md)).
 A view that left history out, or has not confirmed it, says so above the
 messages; the workspace does not fold records to fill that in.

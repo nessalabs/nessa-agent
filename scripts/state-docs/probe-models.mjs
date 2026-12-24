@@ -178,6 +178,7 @@ import { probes as cellRouting } from "./probes/cell-routing.mjs"
 import { probes as tenancyRow } from "./probes/tenancy-row.mjs"
 import { probes as deploymentHost } from "./probes/deployment-host.mjs"
 import { probes as followList } from "./probes/follow-list.mjs"
+import { probes as followView } from "./probes/follow-view.mjs"
 import { probes as saveTakeover } from "./probes/save-takeover.mjs"
 import { probes as enterpriseOrgSet } from "./probes/org-set.mjs"
 import { probes as enterpriseView } from "./probes/view.mjs"
@@ -382,6 +383,7 @@ const probes = [
   ...tenancyRow,
   ...deploymentHost,
   ...followList,
+  ...followView,
   ...saveTakeover,
   ...personNames,
   ...membershipSources,

@@ -422,7 +422,7 @@ async fn gateway_child() {
     // Gated reads need the receiver, known after the first start pairs.
     let receiver_slot = Arc::new(OnceLock::new());
     let heads = Arc::new(HeadHold::default());
-    // Built before bind: the socket answers `conversation.subscribe` from
+    // Built before bind: the socket answers `conversation.followView` from
     // this service. The modes a `follow` runs against get one over the same
     // owners; the others keep conversations unset, so they still answer
     // `conversations_not_configured`.

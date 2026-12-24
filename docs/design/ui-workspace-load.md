@@ -76,7 +76,7 @@ The workspace gateway source follows the chat list with one `conversation.follow
 sequenceDiagram
     participant UI as Desktop gateway source
     participant List as conversation.followList
-    participant View as conversation.subscribe
+    participant View as conversation.followView
     UI->>List: follow the list, from the last place taken
     List-->>UI: what runs and what other gateways share
     List-->>UI: a start in parts, newest rows first

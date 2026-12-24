@@ -65,4 +65,4 @@ The finite model checks safety only. Backoff timing, handshakes, registered subs
 
 This is a scoped source review at `77a6b620af4d94b234294f6d273fd74b3dfb44c7`. It adds the stated abstraction and does not refresh all earlier narrative claims. Existing page checkpoints are retained where present; reading regression sources is not a test run.
 
-[Subscription opening](subscriptions.md) and [event registration generations](event-registration.md) are separate modeled owners. Reconnecting does not infer that a previously delivered event was consumed.
+[Following](../gateway/follow.md) and [event registration generations](event-registration.md) are separate modeled owners. Reconnecting does not infer that a previously delivered event was consumed.

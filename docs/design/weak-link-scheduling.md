@@ -1,10 +1,10 @@
 # Weak-link and metered sync scheduling
 
 Issue [#262](https://github.com/nessalabs/nessa-agent/issues/262). The live read
-on a device is `conversation.subscribe` plus a checkpoint copy. The watch
+on a device is `conversation.followView` plus a checkpoint copy. The watch
 scheduler the unpushed `codex/262-*` branches targeted was deleted with that
 path (#257). This note schedules the path that exists. It does not change
-`follow`'s ending rows: a subscription end still ends that loop.
+`follow`'s ending rows: the end of a view still ends that loop.
 
 ## Who decides
 
@@ -160,7 +160,7 @@ Each line names the test that fails when the line is removed.
 | --- | --- |
 | Revive the unpushed watch scheduler | #257 deleted that path. Nothing calls it |
 | Put quotes in `nessa-sync` | Timers and link policy stay out of the core. The core owns the pass |
-| Long polling beside `conversation.subscribe` | No measurement here shows a second live path is needed. `follow` keeps its ending rows |
+| Long polling beside `conversation.followView` | No measurement here shows a second live path is needed. `follow` keeps its ending rows |
 | Let a missing transcript quote fall through to an artifact | The allowance would be spent on the cheaper interest |
 | Skip reconnect when the loss arrives during the quantum | That is the loss that happens while bytes are moving |
 | Treat pace as a duration the host measures | The host would read a clock. The caller sends `pace_elapsed` |

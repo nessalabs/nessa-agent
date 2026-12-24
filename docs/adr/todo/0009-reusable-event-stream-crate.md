@@ -51,7 +51,7 @@ Merged integration:
   ([terminal_discovery.rs](../../../crates/nessa-session-store/src/terminal_discovery.rs)).
 
 [#702](https://github.com/nessalabs/nessa-agent/issues/702) adds
-`conversation.subscribe`, and a follow of the list that is now
+`conversation.followView`, and a follow of the list that is now
 `conversation.followList`: replay then live from
 the client's last applied cursor, in bounded frames, with a typed `lagging` end
 and resume, folded by the one conversation read path

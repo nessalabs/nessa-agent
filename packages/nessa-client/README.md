@@ -95,20 +95,16 @@ There is no separate plugin SDK.
 
 ```ts
 const { conversationId: threadId } = await client.createThread()
-const events = await client.subscribe(threadId)
-try {
-  const receipt = await client.sendMessage(threadId, "Check the build")
-  for await (const batch of events) {
-    for (const event of batch.events) console.log(event.kind, event.executionId)
-    // Save batch.cursor only after applying the whole batch.
-    if (batch.events.some(event =>
-      event.kind === "turn.ended" && event.executionId === receipt.executionId
-    )) break
-  }
-  await client.stopThread(threadId, { executionId: receipt.executionId })
-} finally {
-  await events.close()
+const receipt = await client.sendMessage(threadId, "Check the build")
+const events = client.conversationEvents.follow(threadId, { from: "first" })
+for await (const { start, changes } of events) {
+  if (start) console.log("from the beginning")
+  for (const event of changes) console.log(event.kind, event.executionId)
+  if (changes.some(event =>
+    event.kind === "turn.ended" && event.executionId === receipt.executionId
+  )) break
 }
+await client.stopThread(threadId, { executionId: receipt.executionId })
 ```
 
 `sendMessage` defaults to `mode: "queued"`. `mode: "steering"` asks the provider
@@ -125,25 +121,19 @@ Do not reuse that ID for another message. The queued/steering execution ID is
 derived from that request ID, so caller-managed retries target the same input.
 Reconnection does not replay commands.
 
-`subscribe` follows ordered committed event batches from the captured head.
-Use `{ replay: true }` to start at the beginning or `{ after: savedCursor }` to
-resume, and optionally `kinds` to filter. An empty batch can advance the cursor
-past filtered facts. Cursors are opaque and belong to this conversation and stream
-incarnation; preserve them unchanged. A subscription opens no agent. Each iterator
-retains at most 16 batches while waiting for its single async consumer. All unanswered
-opens on a connection share a separate 16-batch buffer and an identity bound derived
-from the published limits of conversation, list, issue and artifact targets.
-Early semantic frames are validated before retention. An invalid early frame or
-buffer overflow ends every affected open explicitly and closes each actual handle
-when its reply arrives; an unanswered open cannot yet attribute unknown identities.
-Overflow
-closes it and iteration throws `NessaThreadSubscriptionError` with reason `lagging`;
-events are not silently coalesced. Gateway termination and disconnection also
-throw that typed error after already buffered batches. Reopen after recovery from
-the last cursor your application applied. A server `lastEventCursor` says what
-reached the socket, not what your application processed. A `for await` break,
-`close()`, or abort signal releases the subscription. Save checkpoints outside
-this client if they must survive process exit.
+`conversationEvents.follow` tells each saved event once and in order, for as long as
+the loop runs, and opens no agent. It begins with the events saved from now on, or
+with the chat's first one with `from: "first"`. `kinds` tells only those kinds. A lost
+connection, a restarted gateway and a slow loop are handled below the loop: it goes on after
+the last event it took. `start` says that the events begin afresh, which happens once at
+first and again only when the gateway no longer has that place. A `break`, or an aborted
+`signal`, stops the follow. What cannot be followed is thrown as a `Refusal` with a
+`code`, such as `conversation_not_found` or `events_unsupported`. `onState` tells
+`opening`, `live`, `catching up` or `waiting`.
+
+`conversationView.follow`, `conversationList.follow`, `issues.follow`, `artifacts.follow` and
+`agents.follow` work the same way. The rules are in
+[Following changes](../../design/features/gateway/following.md).
 
 `stopThread(threadId)` captures the live SDK lifecycle's active execution through
 `conversation.peek`, without opening a provider or scanning a bounded display view. If none runs it returns `{ outcome: "no_active_turn" }` and targets
@@ -154,23 +144,15 @@ current state before another deliberate stop.
 
 ### Thread ordering contracts
 
-These are event-batch contracts, separate from replacement-view subscriptions.
-The linked tests force each ordering using controlled callbacks or requests.
+The linked tests force each ordering using controlled callbacks or requests. Those of a
+follow are rules FOLLOW-007 to FOLLOW-013 and FOLLOW-024 in
+[Following changes](../../design/features/gateway/following.md).
 
 | Ordering | Observable result | Regression evidence |
 | --- | --- | --- |
 | Send reply lost; caller retries | Original text, mode, request and execution IDs are reused; no automatic replay | [thread-api.test.ts](src/presentation/thread-api.test.ts), “keeps immutable original inputs and IDs in existing explicit retry” and “reuses the caller request ID” |
 | Passive saved or steering queued | Passive receipt says recorded; a queued steering receipt stays queued | [thread-api.test.ts](src/presentation/thread-api.test.ts), “records passive text” and “keeps provider queue admission truthful” |
 | Stop captures authoritative A; display may omit A, or B may start later | Stop still names A; an idle snapshot targets no queued work | [thread-api.test.ts](src/presentation/thread-api.test.ts), “captures A through passive peek once” and “returns no_active_turn” |
-| Event batches arrive before open reply | Preserve batch order, including empty filtered checkpoints | [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “follows semantic batches in order”; [thread-subscription.test.ts](src/presentation/thread-subscription.test.ts), “retains early batches in order” |
-| Batches precede a terminal frame | Drain retained batches, then throw the typed terminal error | [thread-subscription.test.ts](src/presentation/thread-subscription.test.ts), “drains delivered batches before exposing remote termination evidence” |
-| Slow consumer or early batch overflow | End lagging and release the subscription; never coalesce semantic events | [thread-subscription.test.ts](src/presentation/thread-subscription.test.ts), “fails and closes” and “handles termination or overflow before open resolves”; [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “bounds total early batches” |
-| Many unknown early identities or malformed early payload | Bounded retention; every affected open ends lagging or invalid_frame and releases its actual reply identity | [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “bounds unknown subscription identities” and “validates unknown early event payloads” |
-| Abort before open answers; follow same target again | Close the first actual handle before admitting the next open | [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “closes an open given up on its way once answered”; [subscription-gate.ts](src/presentation/subscription-gate.ts) |
-| Abort during next, repeated close, or for-await break | Complete the wait and release once | [thread-subscription.test.ts](src/presentation/thread-subscription.test.ts), “abort completes”, “retains early batches”, and “for-await break” |
-| Connection lost or server supplies lastEventCursor | End the stream; application resumes from its last applied batch cursor, independent of wire delivery evidence | [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “ends every subscription when its connection is lost”; [thread-subscription.test.ts](src/presentation/thread-subscription.test.ts), “drains delivered batches before exposing remote termination evidence” |
-| Terminal cursor contradicts subscription kind before or after open reply | End invalid_frame and release once before handing cursor evidence to callbacks | [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “rejects terminal cursor evidence” |
-| Invalid event subscribe options | Reject the returned Promise with TypeError before RPC admission | [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “rejects malformed replay options before sending” |
 
 ## Connect
 
@@ -526,7 +508,7 @@ requests, and releases subscriptions. It is safe to call repeatedly.
 - `client.mcpServers.list`, `save`, `remove`, `inspect`, `authorize`, and `revoke` manage the gateway's stored MCP servers. `carriesMcpServersGrant(client.productSession)` reports whether the credential carries the grant those methods ask for on this session's organization and gateway: the action `protocol/product/manifest.json` publishes, and the resource Cedar compares. Every failure is a `NessaMcpServersError`, whose `refusal` is the typed code with its details for that code, and whose `forbidden` says the session refused the caller — that answer is decisive even when the grant is present. Variable values go out on `save` and are never listed.
 - `client.conversation.read(id)` returns a bounded replacement view of live output, waiting input, tools, and permissions.
 - `client.conversation.list({ archived? })` lists the caller's conversations, closed ones included, newest first: title, last line said, when, whether it is running, and whether it is archived. Archived conversations are listed only when asked for. It opens no provider.
-- `client.subscriptions.view(id, { view, ended }, { after? })` follows one conversation: the reply comes after the first read, then a frame `{ cursor, view }` whenever what `conversation.read` would return changes. Following never starts the conversation's agent: with none live, the view is its committed history, read-only, its lifecycle `absent`, until a send opens it. Pass the `cursor` of the last frame applied as `after` to resume: nothing behind it in the same incarnation is sent, and a cursor past the stored history is refused `cursor_ahead`. `ended` is called once: `lagging` (the client did not take a frame in time; resume from `lastDelivered`), `refused` with the code, `source_closed`, `too_large`, and two of the client's own, `disconnected` when the connection is lost (subscribe again on the next one) and `invalid_frame` when a frame fails the checks a read's answer must pass. `close()` stops one; nothing of it is delivered after. A connection holds at most `subscriptionLimits.conversationTargets` view subscriptions.
+- `client.conversationView.follow(id, { signal, shown, onState })` follows one conversation. It is a loop too: each turn gives `{ start, changes, more }`, and the last change has the newest whole `view` and its `cursor`. With `more`, the gateway is still reading a long history in; pass `shown: true` when the screen already shows the whole chat, and only whole views come. Following never starts the conversation's agent: with none live, the view is its committed history, read-only, its lifecycle `absent`, until a send opens it. See [what a chat's view shows](../../docs/design/record-subscriptions.md).
 - `client.conversationList.follow({ archived }, { signal, onState })` follows the caller's list. It is a loop: each turn gives `{ start, changes }`, and a change has `rows`, one `removed` id, what runs (`live`) or what other gateways share (`shared`). The loop comes back by itself after a lost connection, throws only a refusal, and ends when it is left or its `signal` aborts. `onState` says when it is live.
 - `client.conversation.observe({ archived?, cursor? })` reads one catalogue page of those same summaries, creation order. Walk `cursor` until `complete` is true. A page with `complete: false` is not every stored summary, including when it has no cursor. The page size is the catalogue bound. It does not raise the 500-row list, and it opens no provider.
 - `archive(id)` and `unarchive(id)` hide and restore a conversation in that list, answering `applied: false` when it was already in that state, or — for `archive` — when the gateway has no summary for it (nothing was said in it, or its summary was never written), since such a conversation is never listed; `rename(id, title)` gives it the title that list and `read` show from now on, which a later message does not replace — `title` must already be one line, without whitespace at either end or doubled inside, 1–48 characters, or it is refused `invalid_request`, and it answers `applied: false` when that is already its title or nothing was said in it; `delete(id)` deletes it permanently — history, uploads and summary are erased, audit evidence is kept, and later commands on it by its owner reject with `conversation_deleted` — except deleting it again — while anyone else is told `conversation_not_found`. The request that decided a deletion answers `applied: true`, and so does a repeat of it (same caller, surface and `requestId`); any other later delete answers `false`. `conversation_erasure_incomplete` means it was deleted but some stored data remains, and `audit_unavailable` from `delete` means it was deleted but its record — the deletion record, or the uploads' own evidence — did not finish; any other code from `delete` means only that whether it was deleted is not known — list it, or delete again. For the first two, deleting again, and each gateway start, tries the erasure again (and may answer the same), while an agent that keeps refusing to delete its own session, or a damaged history, needs the operator.
