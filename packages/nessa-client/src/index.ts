@@ -170,9 +170,6 @@ export type {
   RecordPageRequest,
 } from "./generated/product.js"
 export {
-  ConversationSubscriptionEndReason,
-  ConversationSubscriptionErrorCode,
-  subscriptionLimits,
   nessaRelay,
 } from "./generated/product.js"
 export type { ConversationViewCursor, ConversationViewFollowed } from "./generated/product.js"
@@ -530,7 +527,6 @@ export {
 export type {
   ConversationEvent,
   ConversationEventKind,
-  ConversationEvents,
   ConversationMessageReceipt,
 } from "./generated/product.js"
 export type {
@@ -749,7 +745,6 @@ export { NessaVoiceError } from "./application/voice-error.js"
 export { NessaPairingError } from "./application/pairing-error.js"
 export { NessaMcpServersError } from "./application/mcp-servers-error.js"
 export { NessaMcpResourceError } from "./application/mcp-resource-fetch.js"
-export { NessaThreadSubscriptionError } from "./presentation/thread-subscription.js"
 export { NessaVaultError } from "./application/vault-error.js"
 export { NessaLibraryError } from "./presentation/library-api.js"
 export { NessaAgent37Error } from "./presentation/agent37-api.js"

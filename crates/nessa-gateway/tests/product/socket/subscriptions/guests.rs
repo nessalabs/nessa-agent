@@ -447,6 +447,26 @@ impl Guest {
         }
     }
 
+    async fn view_told(&mut self, follow: &str, id: &ConversationId) -> Value {
+        let asked = json!({"followId": follow, "conversationId": id.to_string()});
+        self.first_told("conversation.followView", asked).await
+    }
+
+    async fn first_told(&mut self, method: &str, asked: Value) -> Value {
+        let follow = asked["followId"].clone();
+        let answer = self.call(method, asked).await.unwrap();
+        assert_eq!(answer["ok"], true, "{answer}");
+        loop {
+            let event = match self.events.pop() {
+                Some(event) => event,
+                None => self.frame().await.unwrap(),
+            };
+            if event["payload"]["followId"] == follow {
+                return event;
+            }
+        }
+    }
+
     async fn authenticate(&mut self, statement: &str) -> Value {
         let challenge = self.frame().await.unwrap();
         assert_eq!(challenge["event"], "session.challenge", "{challenge}");
@@ -459,6 +479,44 @@ impl Guest {
         .await
         .unwrap()
     }
+}
+
+#[tokio::test]
+async fn spec_artstore_029_a_guest_follows_through_the_shared_chat() {
+    let Linked {
+        fixture,
+        state,
+        org,
+        journal: _journal,
+        ..
+    } = linked().await;
+    crate::conversation_test_support::bind_memory_artifacts(&fixture.service);
+    grants(&fixture.authority, &nessa_types::permissions::person_and(&[]));
+    let fixture = fixture.with_folders();
+    let unshared = fixture.create().await;
+    share_with_kai(&fixture, &fixture.id).await;
+    let artifact = fixture.note("plan.md").await;
+    let link = json!({"requestId": "link", "artifactId": artifact, "conversationId": fixture.id.to_string()});
+    fixture.carried_out("artifact.link", link).await;
+    let key = identity(43).device_key();
+    let mut guest = Guest::open(state.clone(), key);
+    let statement = org.session(&key, state.clock.unix_milliseconds(), 1);
+    assert_eq!(guest.authenticate(&statement).await["ok"], true);
+    let through = |follow: &str, chat: &ConversationId| {
+        json!({"followId": follow, "artifactId": artifact, "conversationId": chat.to_string()})
+    };
+    let told = guest
+        .first_told("artifact.follow", through("shared", &fixture.id))
+        .await;
+    assert_eq!(told["payload"]["change"]["version"], 1, "{told}");
+    let told = guest
+        .first_told("artifact.follow", through("unshared", &unshared))
+        .await;
+    assert_eq!(told["event"], "follows.ended", "{told}");
+    assert_eq!(told["payload"]["again"], false, "{told}");
+    let anywhere = json!({"followId": "anywhere", "artifactId": artifact});
+    let told = guest.first_told("artifact.follow", anywhere).await;
+    assert_eq!(refusal(&told), "invalid_request");
 }
 
 #[tokio::test]
@@ -486,22 +544,9 @@ async fn a_guest_reads_what_was_shared_with_its_org_principal_and_nothing_else()
         .await
         .unwrap();
     assert_eq!(read["ok"], true, "{read}");
-    let subscribed = guest
-        .call(
-            "conversation.subscribe",
-            json!({"conversationId": fixture.id.to_string()}),
-        )
-        .await
-        .unwrap();
-    assert_eq!(subscribed["ok"], true, "{subscribed}");
-    let refused = guest
-        .call(
-            "conversation.subscribe",
-            json!({"conversationId": unshared.to_string()}),
-        )
-        .await
-        .unwrap();
-    assert_eq!(refused["ok"], false, "{refused}");
+    assert_eq!(guest.view_told("shared", &fixture.id).await["event"], "follows.changed");
+    let refused = guest.view_told("unshared", &unshared).await;
+    assert_eq!(refusal(&refused), "conversation_not_found");
     let other = guest
         .call(
             "conversation.read",

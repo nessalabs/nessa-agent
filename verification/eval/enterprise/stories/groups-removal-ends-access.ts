@@ -65,7 +65,6 @@ export default story(
 
       let latestIds: readonly string[] | undefined
       let viewEnded = false
-      const following: { close(): Promise<void> }[] = []
       const stop = new AbortController()
       const { signal } = stop
       const followList = async () => {
@@ -77,15 +76,16 @@ export default story(
         }
       }
       try {
+        const followView = async () => {
+          for await (const step of carl.conversationView.follow(conversationId, {
+            signal,
+          }))
+            void step
+        }
         void followList()
-        following.push(
-          await carl.subscriptions.view(conversationId, {
-            view: () => {},
-            ended: () => {
-              viewEnded = true
-            },
-          }),
-        )
+        void followView().catch(() => {
+          viewEnded = true
+        })
 
         await waitFor(
           async () => latestIds?.includes(conversationId) ?? false,
@@ -134,7 +134,6 @@ export default story(
         )
       } finally {
         stop.abort()
-        for (const sub of following) await sub.close().catch(() => {})
       }
     })
   },

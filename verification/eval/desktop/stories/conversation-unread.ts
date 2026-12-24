@@ -59,9 +59,8 @@ const SESSION_READY = {
     "agents.list",
     "agents.follow",
     "follows.stop",
-    "conversation.subscribe",
+    "conversation.followView",
     "conversation.followList",
-    "conversation.unsubscribe",
   ],
 }
 
@@ -186,15 +185,11 @@ function createUnreadGateway(seen: { reads: number; unexpected: string[] }) {
         tellList(tell, frame.params?.followId, chats, 1_700_000_200_000)
         return
       }
-      if (frame.method === "conversation.unsubscribe") {
-        send({ ok: true, payload: {} })
-        return
-      }
-      if (frame.method === "conversation.subscribe") {
+      if (frame.method === "conversation.followView") {
         seen.reads += 1
         if (frame.params?.conversationId !== CONVERSATION_ID) {
           seen.unexpected.push(
-            `conversation.subscribe ${String(frame.params?.conversationId)}`,
+            `conversation.followView ${String(frame.params?.conversationId)}`,
           )
         }
         send({
@@ -336,7 +331,7 @@ export default story(
         assert.notEqual(note.text, UNCONFIRMED_COPY)
         assert.ok(note.note && note.chat, "transcript note and chat area measured")
         assert.ok(inside(note.note, note.chat), "transcript note sits inside chat area")
-        assert.ok(seen.reads >= 1, "gateway received conversation.subscribe attempt")
+        assert.ok(seen.reads >= 1, "gateway received conversation.followView attempt")
 
         await openAgents(page, peek === "beside")
         await waitFor(

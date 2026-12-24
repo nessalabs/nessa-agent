@@ -4,8 +4,6 @@ export { mcpServersRefusal } from "../application/mcp-servers-error.js"
 export { guestReaches, guestReachPorts, type GuestReachOptions } from "./guest-reach.js"
 export {
   type GatewayClient,
-  createSubscriptionGate,
-  type SubscriptionGate,
   type AuthApi,
   type CredentialApi,
   type CredentialGrant,
@@ -25,14 +23,12 @@ export {
   type AgentsApi,
   type AgentAccountsApi,
   type RecordReadApi,
-  type Subscription,
-  type SubscriptionApi,
-  type SubscriptionEnd,
-  type EventSubscriptionHandlers,
   type IssueApi,
   type IssueSlotOpened,
   type IssueSlotRead,
   type IssuesFollowed,
+  type ConversationEventsApi,
+  type ConversationEventsOptions,
 } from "../presentation/index.js"
 export {
   pageMessages,
@@ -196,11 +192,6 @@ export type {
   StopThreadOptions,
   StopThreadResult,
 } from "../presentation/thread-api.js"
-export {
-  type ThreadEventBatch,
-  type ThreadSubscribeOptions,
-  type ThreadSubscription,
-} from "../presentation/thread-subscription.js"
 export { type VaultApi } from "../presentation/vault-api.js"
 export type { DevicesApi } from "../presentation/devices-api.js"
 export type { RemoteApi } from "../presentation/remote-api.js"

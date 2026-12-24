@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 import { chatRow } from "../pages/rows.ts"
+import { tellView } from "../pages/view-follow.js"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const COMPOSER_FIELD = `${FOCUSED_PANE} textarea`
@@ -137,8 +138,6 @@ export default story(
       model: "claude-sonnet-5",
     }
 
-    let subscriptions = 0
-
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
       conversations,
@@ -147,9 +146,9 @@ export default story(
         "auth.session",
         "workspace.publish",
         "conversation.followList",
-        "conversation.unsubscribe",
+        "follows.stop",
         "conversation.read",
-        "conversation.subscribe",
+        "conversation.followView",
         "conversation.send",
         "channel.list",
         "mcpServers.list",
@@ -171,18 +170,15 @@ export default story(
             payload: id === LOADED_ID ? loadedView : missingView,
           }
         }
-        if (method === "conversation.subscribe") {
-          subscriptions += 1
-          const subscriptionId = String(subscriptions)
-          const id = String(params.conversationId ?? "")
-          queueMicrotask(() => {
-            emitEvent("conversation.view", {
-              subscriptionId,
-              cursor: { incarnation: "eval", position: "1" },
-              view: id === LOADED_ID ? loadedView : missingView,
-            })
-          })
-          return { ok: true, payload: { subscriptionId } }
+        if (method === "conversation.followView") {
+          queueMicrotask(() =>
+            tellView(
+              emitEvent,
+              params.followId,
+              params.conversationId === LOADED_ID ? loadedView : missingView,
+            ),
+          )
+          return { ok: true, payload: {} }
         }
         if (method === "conversation.send") {
           return {

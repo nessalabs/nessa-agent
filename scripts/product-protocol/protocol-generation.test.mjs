@@ -28,10 +28,9 @@ const productOutputs = Object.values(productArtifacts).filter(
 test("event filter bounds and conditional metadata publish from their schema owner", () =>
   fixture((path) => {
     edit(path, "protocol/product/v1.json", (schema) => {
-      const kinds = schema.$defs.ConversationSubscribeEventsParams.properties.kinds
+      const kinds = schema.$defs.ConversationFollowEventsParams.properties.kinds
       kinds.minItems = 2
       kinds.maxItems = 3
-      kinds.uniqueItems = false
       schema.$defs.ConversationEvent.allOf[0].then.required.push("name")
     })
     const result = generate(path, "generate-product-protocol")
@@ -44,17 +43,9 @@ test("event filter bounds and conditional metadata publish from their schema own
       join(path, "crates/nessa-contract-sessions/src/limits.rs"),
       "utf8",
     )
-    assert.match(ts, /minKinds: 2/)
-    assert.match(ts, /maxKinds: 3/)
-    assert.match(ts, /uniqueKinds: false/)
     assert.match(ts, /required: \["executionId", "status", "name"\]/)
-    assert.match(rust, /MIN_EVENT_SUBSCRIPTION_KINDS: usize = 2;/)
-    assert.match(rust, /MAX_EVENT_SUBSCRIPTION_KINDS: usize = 3;/)
-    assert.match(rust, /UNIQUE_EVENT_SUBSCRIPTION_KINDS: bool = false;/)
-    assert.match(
-      rust,
-      /NON_NULL_EVENT_SUBSCRIPTION_OPTIONS: &\[&str\] = &\["after", "replay", "kinds"\];/,
-    )
+    assert.match(rust, /MIN_FOLLOWED_EVENT_KINDS: usize = 2;/)
+    assert.match(rust, /MAX_FOLLOWED_EVENT_KINDS: usize = 3;/)
   }))
 
 test("[APPRIGHT-001|unit|right-declared-once] a right published for one method reaches both languages", () =>
@@ -819,12 +810,9 @@ test("invalid pairing publication refuses every output before writes", () =>
     assert.match(refused.stderr, /Invalid pairing owner publication/)
   }))
 
-test("subscription identity and view cursor publish the schema to rust and typescript", () =>
+test("a view cursor publishes the schema to rust and typescript", () =>
   fixture((path) => {
-    const pattern = "^[1-9][0-9]{0,4}$"
     edit(path, "protocol/product/v1.json", (schema) => {
-      schema.$defs.ConversationSubscriptionId.pattern = pattern
-      schema.$defs.ConversationSubscriptionId.maxLength = 5
       schema.$defs.ConversationViewCursor.properties.incarnation.minLength = 2
       schema.$defs.ConversationViewCursor.properties.incarnation.maxLength = 9
       schema.$defs.ConversationView.properties.transcriptState.enum = ["alpha", "beta"]
@@ -834,17 +822,7 @@ test("subscription identity and view cursor publish the schema to rust and types
     const output = (name) => readFileSync(join(path, name), "utf8")
     const ts = output("packages/nessa-client/src/generated/product.ts")
     const rust = output("crates/nessa-product-values/src/limits.rs")
-    assert.ok(
-      ts.includes(`conversationSubscriptionIdPattern = ${JSON.stringify(pattern)}`),
-    )
     assert.match(ts, /maxViewCursorIncarnationLength = 9/)
-    assert.ok(
-      rust.includes(
-        `CONVERSATION_SUBSCRIPTION_ID_PATTERN: &str = ${JSON.stringify(pattern)};`,
-      ),
-    )
-    assert.match(rust, /MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = 1;/)
-    assert.match(rust, /MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = 5;/)
     assert.match(rust, /MIN_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = 2;/)
     assert.match(rust, /MAX_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = 9;/)
     assert.match(rust, /DECIMAL_U64_PATTERN: &str =/)

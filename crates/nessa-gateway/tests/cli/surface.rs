@@ -122,7 +122,7 @@ fn mcp_lists_each_exposed_method_and_not_an_excluded_one() {
     assert!(names.contains(&"conversation.list"));
     assert!(!names.contains(&"session.authenticate"));
     assert!(!names.contains(&"attachment.write"));
-    assert!(!names.contains(&"conversation.subscribe"));
+    assert!(!names.contains(&"conversation.followView"));
     let health = listed
         .iter()
         .find(|tool| tool["name"] == "server.health")

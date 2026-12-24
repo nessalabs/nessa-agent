@@ -34,13 +34,16 @@ export default story(
 
     const publishedModes: string[] = []
     const publishedRevisions: string[] = []
-    const sub = await client.subscriptions.view(conversationId, {
-      view: (frame: { readonly view: ConversationView }) => {
-        publishedModes.push(frame.view.approvalMode)
-        publishedRevisions.push(frame.view.revision)
-      },
-      ended: () => {},
-    })
+    const stop = new AbortController()
+    const following = (async () => {
+      const { signal } = stop
+      for await (const { changes } of client.conversationView.follow(conversationId, {
+        signal,
+      })) {
+        publishedModes.push(...changes.map(({ view }) => view.approvalMode))
+        publishedRevisions.push(...changes.map(({ view }) => view.revision))
+      }
+    })()
 
     const window = await people.owner.window("chromium")
     try {
@@ -118,7 +121,8 @@ export default story(
       )
       assert.deepEqual(window.errors(), [])
     } finally {
-      await sub.close().catch(() => {})
+      stop.abort()
+      await following
       await window.close()
     }
   },

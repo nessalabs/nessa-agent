@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
+import { tellView } from "../pages/view-follow.js"
 
 const CONVERSATION_ID = "2a4c6e80-1357-49bd-a246-8ace02468ace"
 const SERVER_NAME = "mcptest"
@@ -131,6 +132,7 @@ export default story(
       model: "unselected",
     })
 
+    let followId: unknown
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
       methods: [
@@ -138,9 +140,9 @@ export default story(
         "auth.session",
         "workspace.publish",
         "conversation.followList",
-        "conversation.unsubscribe",
+        "follows.stop",
         "conversation.read",
-        "conversation.subscribe",
+        "conversation.followView",
         "conversation.permissionReview",
         "conversation.answer",
         "apps.trusted",
@@ -170,16 +172,10 @@ export default story(
       ],
       handle: (method, params, _socket, emitEvent) => {
         if (method === "conversation.read") return { ok: true, payload: buildView() }
-        if (method === "conversation.subscribe") {
-          const subscriptionId = "41"
-          queueMicrotask(() => {
-            emitEvent("conversation.view", {
-              subscriptionId,
-              view: buildView(),
-              cursor: { incarnation: "inc-1", position: String(revision) },
-            })
-          })
-          return { ok: true, payload: { subscriptionId } }
+        if (method === "conversation.followView") {
+          followId = params.followId
+          queueMicrotask(() => tellView(emitEvent, followId, buildView(), revision))
+          return { ok: true, payload: {} }
         }
         if (method === "conversation.permissionReview") {
           const encoded = Buffer.from(
@@ -223,11 +219,7 @@ export default story(
           }
           const next = buildView()
           queueMicrotask(() => {
-            emitEvent("conversation.view", {
-              subscriptionId: "41",
-              view: next,
-              cursor: { incarnation: "inc-1", position: String(revision) },
-            })
+            tellView(emitEvent, followId, next, revision)
           })
           return {
             ok: true,

@@ -327,7 +327,7 @@ mod tests {
         let deliveries = deliveries();
         assert!(deliveries.reserve("1"));
         let _view = deliveries.offer("1", event(1), Deadline::None);
-        assert_eq!(deliveries.deadline());
+        assert_eq!(deliveries.deadline(), None);
         let frame = deliveries.take().unwrap();
         deliveries.sent(&frame.id, false);
         let deadline = Instant::now() + std::time::Duration::from_secs(1);
@@ -338,7 +338,7 @@ mod tests {
         assert_eq!(terminal.deadline, Deadline::Last(deadline));
         assert_eq!(deliveries.deadline(), Some(deadline), "while it is written");
         deliveries.sent(&terminal.id, terminal.deadline.last());
-        assert_eq!(deliveries.deadline());
+        assert_eq!(deliveries.deadline(), None);
         assert_eq!(deliveries.places(), 0);
     }
 

@@ -495,7 +495,7 @@ fn catalogue() -> &'static [Limit] {
             id: "peer.poll_interval",
             tier: "fixed",
             owner: "POLL_INTERVAL in crates/nessa-peer-gateways/src/infrastructure/poller.rs",
-            meaning: "how often each peer is read again, jittered 80 to 120 percent; an Active peer holds grants.follow and the conversation.subscribe sessions its follow rule names until that peer stops or the follow ends, and that read does not call catalogueHead; a dropped follow resumes after this interval",
+            meaning: "how often each peer is read again, jittered 80 to 120 percent; an Active peer holds grants.follow and a conversation.followView for each session its follow rule names until that peer stops or the follow ends, and that read does not call catalogueHead; a dropped follow resumes after this interval",
         },
         Limit {
             id: "peer.poll_backoff_cap",

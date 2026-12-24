@@ -107,6 +107,18 @@ impl ChatEvents {
         })
     }
 
+    #[cfg(test)]
+    pub(in crate::product) fn reading_from(self, reader: Box<dyn CommittedEventReader>) -> Self {
+        Self {
+            reading: Some(Reading {
+                reader,
+                progress: EventProgress::new(&EventStart::Now),
+                at: None,
+            }),
+            ..self
+        }
+    }
+
     fn begins(&self, after: Option<&Place>) -> EventStart {
         let session = conversation_session(&self.conversation);
         let after = after.and_then(|at| CommittedEventCursor::decode(&session, at.as_str()).ok());
@@ -149,8 +161,15 @@ impl ChatEvents {
         let mut reading = self.reading(caller, after).await?;
         let limits = EventReadLimits::new(EVENTS_AT_ONCE, SAVED_BYTES_AT_ONCE);
         let limits = limits.expect("the limits of one read are fixed");
-        let found = reading.reader.read(limits).await;
-        let found = found.map_err(ConversationEventError::Events)?;
+        let found = match reading.reader.read(limits).await {
+            Ok(found) => found,
+            Err(error) => {
+                if matches!(error, EventReadError::Capacity) {
+                    self.reading = Some(reading);
+                }
+                return Err(ConversationEventError::Events(error));
+            }
+        };
         if reading.progress.accept(&found).is_err() {
             return Err(ConversationEventError::Events(EventReadError::Closed));
         }

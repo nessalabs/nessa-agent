@@ -11,20 +11,24 @@ const ajv = new Ajv2020({ strict: false })
 ajv.addSchema(schema)
 const validate = ajv.getSchema(`${schema.$id}#/$defs/ConversationEvent`)
 const rules = eventMetadataRules(schema)
-const base = { id: "one", cursor: "one" }
+const base = { id: "one" }
 
 test("event filter schema distinguishes omitted options from malformed supplied values", () => {
   const validateOptions = ajv.getSchema(
-    `${schema.$id}#/$defs/ConversationSubscribeEventsParams`,
+    `${schema.$id}#/$defs/ConversationFollowEventsParams`,
   )
-  const conversationId = "00000000-0000-4000-8000-000000000001"
+  const asked = {
+    followId: "f1",
+    conversationId: "00000000-0000-4000-8000-000000000001",
+  }
   for (const options of [
     {},
     { kinds: ["turn.ended"] },
     { kinds: schema.$defs.ConversationEventKind.enum },
-    { replay: false },
+    { from: "first" },
+    { after: "place", from: "first" },
   ])
-    assert.equal(validateOptions({ conversationId, ...options }), true)
+    assert.equal(validateOptions({ ...asked, ...options }), true)
   for (const options of [
     { kinds: [] },
     { kinds: ["turn.ended", "turn.ended"] },
@@ -33,11 +37,12 @@ test("event filter schema distinguishes omitted options from malformed supplied 
     { kinds: "turn.ended" },
     { kinds: ["future.unknown"] },
     { after: null },
-    { replay: null },
-    { after: "cursor", replay: false },
+    { from: null },
+    { from: "last" },
+    { replay: true },
   ])
     assert.equal(
-      validateOptions({ conversationId, ...options }),
+      validateOptions({ ...asked, ...options }),
       false,
       JSON.stringify(options),
     )

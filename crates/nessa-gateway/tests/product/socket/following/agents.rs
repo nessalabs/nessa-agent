@@ -188,7 +188,7 @@ async fn spec_follow_023_a_client_that_takes_nothing_follows_again() {
     tokio::time::pause();
     fixture.inner.stall(&mut client).await;
     fixture.switch(true).await;
-    tokio::time::sleep(Duration::from_millis(SUBSCRIPTION_DELIVERY_TIMEOUT_MS + 1)).await;
+    tokio::time::sleep(Duration::from_millis(FOLLOW_WRITE_MS + 1)).await;
     client.gate.open();
     let ended = client.told("agents").await;
     assert_eq!(ended["event"], "follows.ended", "{ended}");

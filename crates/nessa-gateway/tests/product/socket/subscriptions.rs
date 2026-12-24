@@ -1,7 +1,3 @@
-// Replay-to-live subscriptions over a real socket, a real record store and
-// a real conversation service (`docs/design/record-subscriptions.md`). Each
-// test is one row of that design's state table.
-
 use crate::conversation::domain::Creation;
 use nessa_projection::IntoView;
 use super::*;
@@ -21,7 +17,7 @@ use conversation_support::{
 };
 use nessa_contract_machines::shapes::AgentsListResult;
 use nessa_contract_people::limits::MAX_SHARE_PAGE;
-use nessa_product_values::limits::{MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, SUBSCRIPTION_DELIVERY_TIMEOUT_MS};
+use nessa_product_values::limits::{FOLLOW_WRITE_MS};
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use std::task::Waker;
 use tempfile::TempDir;
@@ -33,8 +29,8 @@ const EXPECTED: Duration = Duration::from_secs(10);
 /// How long a test watches for a frame it expects not to come.
 const QUIET: Duration = Duration::from_millis(750);
 
-#[path = "subscriptions/events.rs"]
-mod events;
+#[path = "subscriptions/peeks.rs"]
+mod peeks;
 
 #[path = "subscriptions/paired_lists.rs"]
 mod paired_lists;
@@ -53,6 +49,7 @@ mod guests;
 
 #[path = "following/mod.rs"]
 mod following;
+use following::refusal;
 
 /// A socket whose writes the test can hold: while the gate is shut, a flush
 /// does not finish, so the connection's one writer is stuck on that frame.
@@ -175,58 +172,30 @@ impl Client {
         }
     }
 
-    /// Subscribe to `conversation` and return the subscription's id.
-    async fn subscribe(&mut self, request: &str, conversation: &ConversationId) -> String {
-        self.send(
-            request,
-            "conversation.subscribe",
-            json!({"conversationId": conversation.to_string()}),
-        );
-        let (reply, before) = self.reply(request).await;
+    async fn follow_view(&mut self, follow: &str, conversation: &ConversationId) -> String {
+        let asked = json!({"followId": follow, "conversationId": conversation.to_string()});
+        let request = Uuid::new_v4().to_string();
+        self.send(&request, "conversation.followView", asked);
+        let (reply, before) = self.reply(&request).await;
         assert_eq!(reply["ok"], true, "{reply}");
-        let id = reply["payload"]["subscriptionId"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        // Other subscriptions' frames may come first; none of this one's.
         assert!(
             before
                 .iter()
-                .all(|frame| frame["payload"]["subscriptionId"] != id.as_str()),
+                .all(|frame| frame["payload"]["followId"] != follow),
             "nothing of it before the reply: {before:?}"
         );
-        id
+        follow.to_owned()
     }
 
-    /// Frames of subscription `id` until one satisfies `done`; every frame
-    /// seen, the last satisfying it.
-    async fn until(&mut self, id: &str, mut done: impl FnMut(&Value) -> bool) -> Vec<Value> {
+    async fn until(&mut self, follow: &str, mut done: impl FnMut(&Value) -> bool) -> Vec<Value> {
         let mut seen = Vec::new();
         loop {
-            let message = self.next().await;
-            if message["type"] != "event" || message["payload"]["subscriptionId"] != id {
-                continue;
-            }
+            let message = self.told(follow).await;
             let finished = done(&message);
             seen.push(message);
             if finished {
                 return seen;
             }
-        }
-    }
-
-    /// Nothing of subscription `id` arrives for a while.
-    async fn quiet(&mut self, id: &str) {
-        let until = Instant::now() + QUIET;
-        while let Ok(Some(message)) = timeout_at(until, self.output.recv()).await {
-            let Message::Text(text) = message else {
-                continue;
-            };
-            let message: Value = serde_json::from_str(&text).unwrap();
-            assert_ne!(
-                message["payload"]["subscriptionId"], id,
-                "no frame expected: {message}"
-            );
         }
     }
 
@@ -262,7 +231,7 @@ fn connect(state: ProductRouteState, session: &AuthenticatedSession) -> Client {
 }
 
 fn position(frame: &Value) -> u64 {
-    frame["payload"]["cursor"]["position"]
+    frame["payload"]["change"]["cursor"]["position"]
         .as_str()
         .unwrap()
         .parse()
@@ -270,13 +239,16 @@ fn position(frame: &Value) -> u64 {
 }
 
 fn view(frame: &Value) -> &Value {
-    assert_eq!(frame["event"], "conversation.view", "{frame}");
-    &frame["payload"]["view"]
+    assert_eq!(frame["event"], "follows.changed", "{frame}");
+    &frame["payload"]["change"]["view"]
 }
 
-/// Every message in `frame`'s view has finished.
+fn has_ended(frame: &Value) -> bool {
+    frame["event"] == "follows.ended"
+}
+
 fn settled(frame: &Value, messages: usize) -> bool {
-    frame["event"] == "conversation.view"
+    frame["event"] == "follows.changed"
         && view(frame)["transcriptState"] == "complete"
         && view(frame)["messages"].as_array().is_some_and(|all| {
             all.len() == messages && all.iter().all(|message| message["status"] == "completed")
@@ -530,7 +502,7 @@ impl SubscriptionFixture {
         // socket giving up on the write first (rows S8, S10, S12).
         let settings = SessionSettings::new(
             Duration::from_secs(10),
-            Duration::from_millis(SUBSCRIPTION_DELIVERY_TIMEOUT_MS * 3),
+            Duration::from_millis(FOLLOW_WRITE_MS * 3),
             Duration::from_secs(1),
         )
         .unwrap();
@@ -633,9 +605,9 @@ impl SubscriptionFixture {
                     .await
                     .unwrap();
                 let view = serde_json::to_value(view).unwrap();
-                let frame = json!({"event": "conversation.view", "payload": {"view": view}});
+                let frame = json!({"event": "follows.changed", "payload": {"change": {"view": view}}});
                 if settled(&frame, messages) {
-                    return frame["payload"]["view"].clone();
+                    return self::view(&frame).clone();
                 }
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
@@ -810,1031 +782,6 @@ impl SubscriptionFixture {
         cold.shutdown().await.unwrap();
         view
     }
-}
-
-/// Row S1.
-#[tokio::test]
-async fn subscribe_replies_after_the_first_read_then_sends_the_view() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    let id = client.subscribe("subscribe", &fixture.id).await;
-    let first = client.next().await;
-    assert_eq!(first["event"], "conversation.view");
-    assert_eq!(first["payload"]["subscriptionId"], id);
-    assert_eq!(view(&first)["conversationId"], fixture.id.to_string());
-    assert!(first["payload"]["cursor"]["incarnation"].is_string());
-    // The view is the one a one-shot read returns.
-    let read = fixture
-        .call(
-            "conversation.read",
-            json!({"conversationId": fixture.id.to_string()}),
-        )
-        .await;
-    assert_eq!(read["payload"]["messages"], view(&first)["messages"]);
-    client.quiet(&id).await;
-    client.close().await;
-}
-
-/// A view says what time it is on the gateway, read from the view clock as
-/// the view is made, on a one-shot read and on each subscription frame: a
-/// client measures a deadline's `dueAtMs` against it, not against its own
-/// clock (ADR 141). By default that clock is the process timeline the agents
-/// promise `dueAtMs` on, not the gateway's credential clock, which a wall
-/// clock correction moves on its own.
-#[tokio::test]
-async fn a_view_carries_the_gateways_time_from_its_clock() {
-    struct ViewClock(AtomicU64);
-    impl Clock for ViewClock {
-        fn unix_milliseconds(&self) -> u64 {
-            self.0.load(Ordering::SeqCst)
-        }
-    }
-    let mut fixture = SubscriptionFixture::new().await;
-    fixture.authority.now.store(123, Ordering::SeqCst);
-    let before = nessa_agent_ports::clock::process_unix_ms();
-    let read = fixture
-        .call(
-            "conversation.read",
-            json!({"conversationId": fixture.id.to_string()}),
-        )
-        .await;
-    let after = nessa_agent_ports::clock::process_unix_ms();
-    let stamped = read["payload"]["serverNowMs"].as_u64().unwrap();
-    assert!(
-        (before..=after).contains(&stamped),
-        "{stamped} is not on the process timeline [{before}, {after}]"
-    );
-
-    let clock = Arc::new(ViewClock(AtomicU64::new(7_000)));
-    fixture.state = fixture.state.clone().with_view_clock(clock.clone());
-    let read = fixture
-        .call(
-            "conversation.read",
-            json!({"conversationId": fixture.id.to_string()}),
-        )
-        .await;
-    assert_eq!(read["payload"]["serverNowMs"], 7_000, "{read}");
-    let mut client = fixture.connect();
-    let id = client.subscribe("subscribe", &fixture.id).await;
-    let first = client.next().await;
-    assert_eq!(view(&first)["serverNowMs"], 7_000);
-    // A later frame is stamped when it is read, not when the follow began.
-    clock.0.store(9_000, Ordering::SeqCst);
-    let changed = fixture
-        .call(
-            "conversation.setApprovalMode",
-            json!({"conversationId": fixture.id.to_string(), "requestId": "mode", "mode": "auto"}),
-        )
-        .await;
-    assert_eq!(changed["ok"], true, "{changed}");
-    let frames = client
-        .until(&id, |frame| view(frame)["approvalMode"] == "auto")
-        .await;
-    assert_eq!(view(frames.last().unwrap())["serverNowMs"], 9_000);
-    client.close().await;
-}
-
-/// Row S2: a refused first read refuses the subscription and frees its place.
-#[tokio::test]
-async fn a_refused_first_read_refuses_the_subscription() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    for attempt in 0..=MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS {
-        let request = format!("unknown-{attempt}");
-        client.send(
-            &request,
-            "conversation.subscribe",
-            json!({"conversationId": Uuid::new_v4().to_string()}),
-        );
-        let (reply, before) = client.reply(&request).await;
-        assert!(before.is_empty());
-        assert_eq!(reply["ok"], false);
-        assert_eq!(reply["error"]["code"], "conversation_not_found");
-    }
-    // None of them kept a place.
-    client.subscribe("known", &fixture.id).await;
-    client.close().await;
-}
-
-/// Row S3.
-#[tokio::test]
-async fn a_cursor_ahead_of_history_is_refused() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    let id = client.subscribe("first", &fixture.id).await;
-    let first = client.next().await;
-    client.send(
-        "stop",
-        "conversation.unsubscribe",
-        json!({"subscriptionId": id}),
-    );
-    client.reply("stop").await;
-    let mut ahead = first["payload"]["cursor"].clone();
-    ahead["position"] = json!((position(&first) + 1000).to_string());
-    client.send(
-        "ahead",
-        "conversation.subscribe",
-        json!({"conversationId": fixture.id.to_string(), "after": ahead}),
-    );
-    let (reply, _) = client.reply("ahead").await;
-    assert_eq!(reply["ok"], false);
-    assert_eq!(reply["error"]["code"], "cursor_ahead");
-    client.close().await;
-}
-
-/// Row S4.
-#[tokio::test]
-async fn a_cursor_from_another_incarnation_gets_the_current_view() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    client.send(
-        "foreign",
-        "conversation.subscribe",
-        json!({
-            "conversationId": fixture.id.to_string(),
-            "after": {"incarnation": "another-store", "position": "99999"},
-        }),
-    );
-    let (reply, _) = client.reply("foreign").await;
-    assert_eq!(reply["ok"], true, "{reply}");
-    let frame = client.next().await;
-    assert_eq!(view(&frame)["conversationId"], fixture.id.to_string());
-    assert_ne!(frame["payload"]["cursor"]["incarnation"], "another-store");
-    client.close().await;
-}
-
-/// Row S5: a history longer than one bounded read is replayed read by read,
-/// and a client that already holds part of it gets nothing behind that.
-#[tokio::test]
-async fn a_long_history_replays_in_bounded_frames_and_never_behind_the_cursor() {
-    let fixture = SubscriptionFixture::new().await;
-    let long = fixture.seeded(300).await;
-    let mut client = fixture.connect();
-    let id = client.subscribe("replay", &long).await;
-    let frames = client
-        .until(&id, |frame| view(frame)["transcriptState"] == "complete")
-        .await;
-    assert!(
-        frames.len() > 1,
-        "more than one bounded read: {}",
-        frames.len()
-    );
-    for pair in frames.windows(2) {
-        assert!(position(&pair[0]) < position(&pair[1]), "only forward");
-        assert_eq!(view(&pair[0])["transcriptState"], "stale");
-    }
-    let last = frames.last().unwrap().clone();
-    client.close().await;
-
-    // A client that already has `last` is sent nothing behind it.
-    let mut client = fixture.connect();
-    client.send(
-        "resume",
-        "conversation.subscribe",
-        json!({"conversationId": long.to_string(), "after": last["payload"]["cursor"]}),
-    );
-    let (reply, _) = client.reply("resume").await;
-    assert_eq!(reply["ok"], true, "{reply}");
-    let resumed = reply["payload"]["subscriptionId"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let frame = client.next().await;
-    assert_eq!(frame["payload"]["subscriptionId"], resumed);
-    assert_eq!(position(&frame), position(&last), "nothing behind it");
-    assert_eq!(view(&frame)["transcriptState"], "complete");
-    client.quiet(&resumed).await;
-    client.close().await;
-}
-
-/// Row S6.
-#[tokio::test]
-async fn a_commit_after_subscribe_is_delivered() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    let id = client.subscribe("subscribe", &fixture.id).await;
-    let first = client.next().await;
-    fixture.turn("turn-1").await;
-    let frames = client.until(&id, |frame| settled(frame, 1)).await;
-    assert!(frames
-        .iter()
-        .all(|frame| position(frame) >= position(&first)));
-    client.close().await;
-}
-
-/// Row S7: subscriptions taken at every point of a run of turns each reach
-/// the last commit, with nothing after it to wake them.
-#[tokio::test]
-async fn replay_then_live_misses_no_commit_under_concurrent_writes() {
-    let fixture = Arc::new(SubscriptionFixture::new().await);
-    const TURNS: usize = 6;
-    let writer = {
-        let fixture = fixture.clone();
-        tokio::spawn(async move {
-            for turn in 1..=TURNS {
-                fixture.turn(&format!("turn-{turn}")).await;
-                fixture.settled_read(turn).await;
-            }
-        })
-    };
-    let mut clients = Vec::new();
-    for round in 0..TURNS {
-        let mut client = fixture.connect();
-        let id = client
-            .subscribe(&format!("subscribe-{round}"), &fixture.id)
-            .await;
-        clients.push((client, id));
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    writer.await.unwrap();
-    let expected = fixture.settled_read(TURNS).await;
-    for (mut client, id) in clients {
-        let frames = client.until(&id, |frame| settled(frame, TURNS)).await;
-        for pair in frames.windows(2) {
-            assert!(position(&pair[0]) <= position(&pair[1]), "only forward");
-        }
-        assert_eq!(
-            view(frames.last().unwrap())["messages"],
-            expected["messages"]
-        );
-        client.close().await;
-    }
-}
-
-/// Row S10.
-#[tokio::test]
-async fn a_frame_not_taken_in_time_ends_the_subscription_as_lagging() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    let id = client.subscribe("subscribe", &fixture.id).await;
-    let first = client.next().await;
-    fixture.stall(&mut client).await;
-    fixture.turn("turn-1").await;
-    tokio::time::sleep(Duration::from_millis(
-        SUBSCRIPTION_DELIVERY_TIMEOUT_MS + 1000,
-    ))
-    .await;
-    client.gate.open();
-    let (_, before) = client.reply("stall").await;
-    assert!(before.is_empty());
-    let ended = client.next().await;
-    assert_eq!(ended["event"], "conversation.subscriptionEnded", "{ended}");
-    assert_eq!(ended["payload"]["subscriptionId"], id);
-    assert_eq!(ended["payload"]["reason"], "lagging");
-    assert_eq!(
-        ended["payload"]["lastDelivered"],
-        first["payload"]["cursor"]
-    );
-    // The socket stays: it still answers.
-    client.send("health", "server.health", json!({}));
-    let (health, _) = client.reply("health").await;
-    assert_eq!(health["ok"], true);
-    client.quiet(&id).await;
-    client.close().await;
-}
-
-/// Row S11.
-#[tokio::test]
-async fn a_lagging_subscriber_resumes_from_its_cursor() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    client.subscribe("subscribe", &fixture.id).await;
-    client.next().await;
-    fixture.stall(&mut client).await;
-    fixture.turn("turn-1").await;
-    tokio::time::sleep(Duration::from_millis(
-        SUBSCRIPTION_DELIVERY_TIMEOUT_MS + 1000,
-    ))
-    .await;
-    client.gate.open();
-    client.reply("stall").await;
-    let ended = client.next().await;
-    assert_eq!(ended["payload"]["reason"], "lagging");
-    let after = ended["payload"]["lastDelivered"].clone();
-    client.send(
-        "resume",
-        "conversation.subscribe",
-        json!({"conversationId": fixture.id.to_string(), "after": after}),
-    );
-    let (reply, _) = client.reply("resume").await;
-    assert_eq!(reply["ok"], true, "{reply}");
-    let id = reply["payload"]["subscriptionId"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    fixture.turn("turn-2").await;
-    let frames = client.until(&id, |frame| settled(frame, 2)).await;
-    let floor: u64 = after["position"].as_str().unwrap().parse().unwrap();
-    assert!(frames.iter().all(|frame| position(frame) >= floor));
-    let replayed = fixture.replayed().await;
-    assert_eq!(
-        view(frames.last().unwrap())["messages"],
-        replayed["messages"]
-    );
-    client.close().await;
-}
-
-/// Row S12.
-#[tokio::test]
-async fn one_stalled_socket_delays_no_commit_and_no_other_subscriber() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut stalled = fixture.connect();
-    stalled.subscribe("subscribe", &fixture.id).await;
-    stalled.next().await;
-    let mut other = fixture.connect();
-    let id = other.subscribe("subscribe", &fixture.id).await;
-    other.next().await;
-    fixture.stall(&mut stalled).await;
-    fixture.turn("turn-1").await;
-    fixture.settled_read(1).await;
-    other.until(&id, |frame| settled(frame, 1)).await;
-    // Told by order, not by a clock: the stall ends only when the gateway
-    // gives up on that socket after its delivery timeout, ending its task.
-    // Both arrived while it is still stalled, so neither waited on it.
-    assert!(
-        !stalled.socket.is_finished(),
-        "the commit and the other socket's frame waited for the stalled socket to be dropped"
-    );
-    stalled.close().await;
-    other.close().await;
-}
-
-/// Row S13: what the live frames build is what a cold full replay builds.
-/// Committed fields only: the live overlay (lifecycle, capabilities) is the
-/// running agent's, which a cold read does not have.
-#[tokio::test]
-async fn live_frames_and_a_cold_full_replay_build_the_same_view() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    let id = client.subscribe("subscribe", &fixture.id).await;
-    for turn in 1..=4 {
-        fixture.turn(&format!("turn-{turn}")).await;
-        fixture.settled_read(turn).await;
-    }
-    let frames = client.until(&id, |frame| settled(frame, 4)).await;
-    let live = view(frames.last().unwrap()).clone();
-    let replayed = fixture.replayed().await;
-    for field in [
-        "messages",
-        "pending",
-        "tools",
-        "transcriptState",
-        "queueComplete",
-        "truncated",
-    ] {
-        assert_eq!(live[field], replayed[field], "{field}");
-    }
-    client.close().await;
-}
-
-/// Row S14.
-#[tokio::test]
-async fn a_revoked_grant_ends_the_subscription_before_the_next_batch() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    let id = client.subscribe("subscribe", &fixture.id).await;
-    client.next().await;
-    grants(&fixture.authority, &["machines.read", "agents.read"]);
-    fixture
-        .service
-        .submit(
-            fixture.id.clone(),
-            caller(&fixture.session, "after-revoke".into()),
-            "turn-1".into(),
-            SubmittedMessage {
- uploads: Vec::new(),
-                text: "question".into(),
-                ..SubmittedMessage::default()
-            },
-            SubmissionMode::Queue,
-        )
-        .await
-        .unwrap();
-    let frames = client
-        .until(&id, |frame| {
-            frame["event"] == "conversation.subscriptionEnded"
-        })
-        .await;
-    assert_eq!(frames.len(), 1, "no frame read after the revocation");
-    let ended = &frames[0];
-    assert_eq!(ended["payload"]["reason"], "refused");
-    assert_eq!(ended["payload"]["code"], "forbidden");
-    client.close().await;
-}
-
-/// Row S30: a batch woken while every request permit is taken waits for
-/// one, and is admitted only once it holds it, so a grant revoked during
-/// that wait lets no read through.
-#[tokio::test]
-async fn a_grant_revoked_while_a_batch_waits_for_capacity_ends_it_before_the_read() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    let id = client.subscribe("subscribe", &fixture.id).await;
-    client.next().await;
-    let permits = u32::try_from(fixture.state.limits.requests()).unwrap();
-    let held = fixture
-        .state
-        .admission.requests()
-        .clone()
-        .acquire_many_owned(permits)
-        .await
-        .unwrap();
-    // A turn wakes the subscription; its batch waits for a permit. The sleep
-    // only lets the wake land before the revocation: if it lands after, the
-    // old order passes too, so a slow run can miss the regression but never
-    // fails this test wrongly.
-    fixture
-        .service
-        .submit(
-            fixture.id.clone(),
-            caller(&fixture.session, "while-full".into()),
-            "turn-1".into(),
-            SubmittedMessage {
- uploads: Vec::new(),
-                text: "question".into(),
-                ..SubmittedMessage::default()
-            },
-            SubmissionMode::Queue,
-        )
-        .await
-        .unwrap();
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    grants(&fixture.authority, &["machines.read", "agents.read"]);
-    drop(held);
-    let frames = client
-        .until(&id, |frame| {
-            frame["event"] == "conversation.subscriptionEnded"
-        })
-        .await;
-    assert_eq!(
-        frames.len(),
-        1,
-        "nothing read under the revoked grant: {frames:?}"
-    );
-    assert_eq!(frames[0]["payload"]["reason"], "refused");
-    assert_eq!(frames[0]["payload"]["code"], "forbidden");
-    client.close().await;
-}
-
-/// Row S31: the subscribe reply is owed by the request's reply deadline. A
-/// writer held past it closes the socket rather than write the identity
-/// after the client stopped waiting for it, which would leave a live
-/// subscription the client cannot name and every retry refused
-/// `subscription_duplicate`.
-#[tokio::test]
-async fn a_subscribe_reply_not_written_by_its_deadline_closes_the_socket() {
-    let (captured, _guard) = limit_log();
-    let fixture = SubscriptionFixture::new().await;
-    // A write timeout well past the reply deadline, so only that deadline
-    // can close the socket in time.
-    let settings = SessionSettings::new(
-        Duration::from_secs(10),
-        RECORD_SEND_TIMEOUT * 4,
-        Duration::from_secs(1),
-    )
-    .unwrap();
-    let mut client = connect(
-        fixture.state.clone().with_settings(settings),
-        &fixture.session,
-    );
-    fixture.stall(&mut client).await;
-    client.send(
-        "subscribe",
-        "conversation.subscribe",
-        json!({"conversationId": fixture.id.to_string()}),
-    );
-    // The first read finishes and its reply waits behind the held writer;
-    // from here only timers move, so the clock may run ahead.
-    let received = Instant::now();
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    tokio::time::pause();
-    timeout(RECORD_SEND_TIMEOUT * 2, &mut client.socket)
-        .await
-        .expect("closed by the reply deadline, before the write timeout")
-        .unwrap();
-    // At the reply's deadline: not earlier, as a first read refused at its
-    // own deadline would close it.
-    let closed = received.elapsed();
-    assert!(
-        closed >= RECORD_SEND_TIMEOUT - Duration::from_secs(1)
-            && closed <= RECORD_SEND_TIMEOUT + Duration::from_secs(1),
-        "{closed:?}"
-    );
-    let logged = limit_text(&captured);
-    assert!(
-        logged.contains("socket.subscription_delivery_deadline"),
-        "{logged}"
-    );
-    assert!(!logged.contains("socket.write_timeout"), "{logged}");
-}
-
-/// Row S15.
-#[tokio::test]
-async fn deleting_the_conversation_ends_its_subscription() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    let id = client.subscribe("subscribe", &fixture.id).await;
-    client.next().await;
-    let deleted = fixture
-        .call(
-            "conversation.delete",
-            json!({"conversationId": fixture.id.to_string(), "requestId": "delete"}),
-        )
-        .await;
-    assert_eq!(deleted["ok"], true, "{deleted}");
-    let frames = client
-        .until(&id, |frame| {
-            frame["event"] == "conversation.subscriptionEnded"
-        })
-        .await;
-    let ended = frames.last().unwrap();
-    assert_eq!(ended["payload"]["reason"], "refused");
-    assert_eq!(ended["payload"]["code"], "conversation_deleted");
-    client.close().await;
-}
-
-/// Row S16.
-#[tokio::test]
-async fn no_frame_follows_an_unsubscribe_reply() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    let id = client.subscribe("subscribe", &fixture.id).await;
-    client.next().await;
-    fixture.turn("turn-1").await;
-    client.send(
-        "stop",
-        "conversation.unsubscribe",
-        json!({"subscriptionId": id}),
-    );
-    let (reply, _) = client.reply("stop").await;
-    assert_eq!(reply["ok"], true);
-    assert_eq!(reply["payload"]["subscriptionId"], id);
-    fixture.turn("turn-2").await;
-    client.quiet(&id).await;
-    // It is gone: a second unsubscribe does not know it.
-    client.send(
-        "again",
-        "conversation.unsubscribe",
-        json!({"subscriptionId": id}),
-    );
-    let (again, _) = client.reply("again").await;
-    assert_eq!(again["error"]["code"], "unknown_subscription");
-    assert_eq!(again["error"]["applied"], "no");
-    client.close().await;
-}
-
-#[tokio::test]
-async fn each_unsubscribe_stops_only_its_own_kind() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    let id = client.subscribe("subscribe", &fixture.id).await;
-    client.next().await;
-    for (method, stops) in [
-        ("conversation.unsubscribe", true),
-    ] {
-        client.send(method, method, json!({"subscriptionId": id}));
-        let (reply, _) = client.reply(method).await;
-        assert_eq!(reply["ok"], stops, "{reply}");
-        if !stops {
-            assert_eq!(reply["error"]["code"], "unknown_subscription", "{reply}");
-        }
-    }
-    client.close().await;
-}
-
-/// Row S17.
-#[tokio::test]
-async fn subscriptions_past_the_published_limit_are_refused() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    let mut conversations = vec![fixture.id.clone()];
-    while conversations.len() <= MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS {
-        conversations.push(fixture.create().await);
-    }
-    for (index, conversation) in conversations
-        .iter()
-        .take(MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS)
-        .enumerate()
-    {
-        client
-            .subscribe(&format!("view-{index}"), conversation)
-            .await;
-    }
-    client.send(
-        "one-too-many",
-        "conversation.subscribe",
-        json!({"conversationId": conversations.last().unwrap().to_string()}),
-    );
-    let (reply, _) = client.reply("one-too-many").await;
-    assert_eq!(reply["error"]["code"], "subscription_capacity");
-    assert_eq!(reply["error"]["applied"], "no");
-    client.close().await;
-}
-
-/// A follower that chooses nine granted chats unsubscribes one before it
-/// subscribes another. A raw ninth `conversation.subscribe` is refused and
-/// closes nothing that is already open.
-#[tokio::test]
-async fn following_nine_chats_unsubscribes_one_and_a_raw_ninth_closes_nothing() {
-    use nessa_client_core::retained::{LiveChoice, LiveFollow};
-
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    let mut chats = vec![fixture.id.clone()];
-    while chats.len() < MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS + 1 {
-        chats.push(fixture.create().await);
-    }
-    let mut live = LiveFollow::new();
-    let mut subscriptions = std::collections::HashMap::<String, String>::new();
-    for (index, chat) in chats.iter().enumerate() {
-        match live.open(&chat.to_string()) {
-            LiveChoice::AlreadyOpen => panic!("a new chat was already open"),
-            LiveChoice::Subscribe { unsubscribe } => {
-                if let Some(previous) = unsubscribe {
-                    let id = subscriptions.remove(&previous).expect("the chat was open");
-                    let request = format!("drop-{index}");
-                    client.send(
-                        &request,
-                        "conversation.unsubscribe",
-                        json!({"subscriptionId": id}),
-                    );
-                    let (reply, _) = client.reply(&request).await;
-                    assert_eq!(reply["ok"], true, "{reply}");
-                }
-                let id = client
-                    .subscribe(&format!("open-{index}"), chat)
-                    .await;
-                subscriptions.insert(chat.to_string(), id);
-            }
-        }
-    }
-    assert_eq!(
-        subscriptions.len(),
-        MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS
-    );
-    assert!(!subscriptions.contains_key(&chats[0].to_string()));
-
-    client.send(
-        "raw-ninth",
-        "conversation.subscribe",
-        json!({"conversationId": chats[0].to_string()}),
-    );
-    let (reply, _) = client.reply("raw-ninth").await;
-    assert_eq!(reply["error"]["code"], "subscription_capacity");
-    assert_eq!(reply["error"]["applied"], "no");
-
-    for (index, id) in subscriptions.values().enumerate() {
-        let request = format!("still-open-{index}");
-        client.send(
-            &request,
-            "conversation.unsubscribe",
-            json!({"subscriptionId": id}),
-        );
-        let (reply, _) = client.reply(&request).await;
-        assert_eq!(reply["ok"], true, "{reply}");
-    }
-    client.close().await;
-}
-
-/// Row S18.
-#[tokio::test]
-async fn a_duplicate_subscription_is_refused() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    client.subscribe("first", &fixture.id).await;
-    client.send(
-        "second",
-        "conversation.subscribe",
-        json!({"conversationId": fixture.id.to_string()}),
-    );
-    let (reply, _) = client.reply("second").await;
-    assert_eq!(reply["error"]["code"], "subscription_duplicate");
-    assert_eq!(reply["error"]["applied"], "no");
-    client.close().await;
-}
-
-/// Row S20: an unsettled request changes the overlay without a native commit.
-#[tokio::test]
-async fn an_overlay_change_without_a_commit_is_delivered() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    let id = client.subscribe("subscribe", &fixture.id).await;
-    let first = client.next().await;
-    let (release, gate) = oneshot::channel();
-    *fixture.provider.mode_gate.lock().unwrap() = Some(gate);
-    let service = fixture.service.clone();
-    let conversation_id = fixture.id.clone();
-    let actor = caller(&fixture.session, "pending-mode".into());
-    let changing = tokio::spawn(async move {
-        service
-            .set_approval_mode(conversation_id, actor, ConversationApprovalMode::Auto)
-            .await
-    });
-    tokio::time::timeout(EXPECTED, fixture.provider.mode_started.notified())
-        .await
-        .unwrap();
-    let frames = client
-        .until(&id, |frame| {
-            view(frame)["approvalModeChange"]["requestId"] == "pending-mode"
-        })
-        .await;
-    let pending = frames.last().unwrap();
-    assert_eq!(view(pending)["approvalMode"], "ask");
-    assert_eq!(pending["payload"]["cursor"], first["payload"]["cursor"]);
-    release.send(()).unwrap();
-    assert_eq!(
-        changing.await.unwrap().unwrap(),
-        ConversationApprovalMode::Auto
-    );
-
-    client.close().await;
-}
-
-/// Row S20: acknowledging a preset now records its durable configuration fact.
-#[tokio::test]
-async fn a_confirmed_mode_change_is_delivered_with_its_committed_cursor() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    let id = client.subscribe("subscribe", &fixture.id).await;
-    let first = client.next().await;
-    assert_eq!(view(&first)["approvalMode"], "ask");
-    let changed = fixture
-        .call(
-            "conversation.setApprovalMode",
-            json!({"conversationId": fixture.id.to_string(), "requestId": "mode", "mode": "auto"}),
-        )
-        .await;
-    assert_eq!(changed["ok"], true, "{changed}");
-    let frames = client
-        .until(&id, |frame| view(frame)["approvalMode"] == "auto")
-        .await;
-    let cursor = &frames.last().unwrap()["payload"]["cursor"];
-    let prior = &first["payload"]["cursor"];
-    assert_eq!(cursor["incarnation"], prior["incarnation"]);
-    assert!(
-        cursor["position"].as_str().unwrap().parse::<u64>().unwrap()
-            > prior["position"].as_str().unwrap().parse::<u64>().unwrap(),
-        "the confirmed configuration must publish its committed progress"
-    );
-    client.close().await;
-}
-
-/// Row S26: following a conversation never opens its agent. A close lets
-/// it go; the view says so once, with the same history, and the agent stays
-/// closed until a send opens it.
-#[tokio::test]
-async fn a_closed_conversation_is_shown_let_go_and_not_opened_again() {
-    let fixture = SubscriptionFixture::new().await;
-    fixture.turn("e1").await;
-    let mut client = fixture.connect();
-    let id = client.subscribe("subscribe", &fixture.id).await;
-    let open = client
-        .until(&id, |frame| {
-            settled(frame, 1) && view(frame)["lifecycle"]["phase"] == "attached"
-        })
-        .await
-        .pop()
-        .unwrap();
-    let closed = fixture
-        .call(
-            "conversation.close",
-            json!({"conversationId": fixture.id.to_string(), "requestId": "close"}),
-        )
-        .await;
-    assert_eq!(closed["ok"], true, "{closed}");
-    let let_go = client
-        .until(&id, |frame| view(frame)["lifecycle"]["phase"] == "absent")
-        .await
-        .pop()
-        .unwrap();
-    assert!(position(&let_go) >= position(&open));
-    assert_eq!(view(&let_go)["messages"], view(&open)["messages"]);
-    assert_eq!(view(&let_go)["capabilities"]["queue"], false);
-    // Not opened again: nothing more of it, and the list says it is not running.
-    client.quiet(&id).await;
-    let listed = fixture.call("conversation.list", json!({})).await;
-    let row = listed["payload"]["conversations"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|row| row["conversationId"] == fixture.id.to_string())
-        .cloned()
-        .unwrap();
-    assert_eq!(row["running"], false, "{row}");
-    // A send opens it, and the view follows it again.
-    fixture.turn("e2").await;
-    client
-        .until(&id, |frame| {
-            settled(frame, 2) && view(frame)["lifecycle"]["phase"] == "attached"
-        })
-        .await;
-    client.close().await;
-}
-
-/// Row S27: a follower shows a pending approval-mode change and leaves its
-/// recovery, which stops and starts the agent, to a read or a send.
-#[tokio::test]
-async fn a_pending_mode_change_is_shown_not_recovered_by_a_follower() {
-    let fixture = SubscriptionFixture::new().await;
-    let conversation = fixture.seeded(1).await;
-    fixture
-        .metadata
-        .begin_mode_change(ConversationModeRequest {
-            conversation_id: conversation.clone(),
-            organization_id: OrganizationId::new("organization").unwrap(),
-            request_id: "pending-mode".into(),
-            initiator_principal_id: PrincipalId::new("principal").unwrap(),
-            initiator_surface_id: "panel".into(),
-            prior: ConversationApprovalMode::Ask,
-            requested: ConversationApprovalMode::Auto,
-            state: ConversationModeRequestState::Pending,
-            application: None,
-            requested_at_ms: 1_700_000_000_000,
-        })
-        .await
-        .unwrap();
-    let opens = fixture.provider.open_calls.load(Ordering::SeqCst);
-    let mut client = fixture.connect();
-    let id = client.subscribe("subscribe", &conversation).await;
-    let first = client.next().await;
-    assert_eq!(
-        view(&first)["approvalModeChange"]["requestId"],
-        "pending-mode",
-        "{first}"
-    );
-    assert_eq!(view(&first)["lifecycle"]["phase"], "absent", "{first}");
-    client.quiet(&id).await;
-    assert_eq!(
-        fixture.provider.open_calls.load(Ordering::SeqCst),
-        opens,
-        "no agent opened"
-    );
-    client.close().await;
-}
-
-/// Row S29: a subscribe the session may not make is refused `forbidden` and
-/// leaves no watch behind.
-#[tokio::test]
-async fn a_forbidden_subscribe_is_refused_before_it_takes_a_watch() {
-    let fixture = SubscriptionFixture::new().await;
-    grants(&fixture.authority, &["machines.read", "agents.read"]);
-    let held = fixture.storage.committed_watches();
-    let mut client = fixture.connect();
-    client.send(
-        "view",
-        "conversation.subscribe",
-        json!({"conversationId": fixture.id.to_string()}),
-    );
-    let (reply, _) = client.reply("view").await;
-    assert_eq!(reply["error"]["code"], "forbidden", "{reply}");
-    assert_eq!(client.refused_list().await, "forbidden");
-    assert_eq!(fixture.storage.committed_watches(), held);
-    client.close().await;
-}
-
-/// Row S29: an unsubscribe is admitted like any request; one the session may
-/// no longer make is refused and changes nothing.
-#[tokio::test]
-async fn a_forbidden_unsubscribe_is_refused() {
-    let fixture = SubscriptionFixture::new().await;
-    let mut client = fixture.connect();
-    let id = client.subscribe("subscribe", &fixture.id).await;
-    client.next().await;
-    grants(&fixture.authority, &["machines.read", "agents.read"]);
-    client.send(
-        "unsubscribe",
-        "conversation.unsubscribe",
-        json!({"subscriptionId": id}),
-    );
-    let (reply, _) = client.reply("unsubscribe").await;
-    assert_eq!(reply["ok"], false, "{reply}");
-    assert_eq!(reply["error"]["code"], "forbidden", "{reply}");
-    client.close().await;
-}
-
-/// Row S21: every source a subscription registered goes with its socket.
-#[tokio::test]
-async fn closing_the_socket_drops_every_subscription() {
-    let fixture = SubscriptionFixture::new().await;
-    let other = fixture.create().await;
-    let before = fixture.storage.committed_watches();
-    let mut client = fixture.connect();
-    client.subscribe("one", &fixture.id).await;
-    client.subscribe("two", &other).await;
-    client.follow_list(json!({})).await;
-    client.close().await;
-    timeout(EXPECTED, async {
-        while fixture.storage.committed_watches() != before {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("every subscription's watch goes with its socket");
-    assert_eq!(
-        fixture.state.admission.requests().available_permits(),
-        fixture.state.limits.requests()
-    );
-}
-
-/// Not a row: the gate's measurement (ADR 0009, "Expected-workload
-/// performance"). A large realistic fixture: a conversation of a thousand
-/// turns, of the two-kilobyte messages
-/// `docs/design/bounded-terminal-discovery.md` calls realistic. Then a
-/// subscriber follows it while `LIVE_TURNS` more turns run, and each turn's
-/// latency is the time from its last commit (seen on a record watch of the
-/// test's own) to the frame that shows it settled. Run with
-/// `cargo test -p nessa-server --lib subscriptions::measure -- --ignored --nocapture`.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "a measurement, not a regression: several minutes"]
-async fn measure_commit_to_frame_latency_on_the_largest_realistic_fixture() {
-    use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
-    use nessa_agent_domain::agent_execution::executions::MessageChunk;
-    const HISTORY_TURNS: usize = 990;
-    const LIVE_TURNS: usize = 30;
-    let answer = "an answer of about two kilobytes ".repeat(62);
-    let fixture = SubscriptionFixture::new().await;
-    let reply = |text: &str| {
-        fixture
-            .provider
-            .execution_updates
-            .lock()
-            .unwrap()
-            .push(ExecutionUpdate::Message(MessageChunk::text(text)));
-    };
-    let built = Instant::now();
-    for turn in 1..=HISTORY_TURNS {
-        reply(&answer);
-        fixture.turn(&format!("history-{turn}")).await;
-        // One at a time, as a person would: each turn settles first.
-        fixture.turn_settled(&format!("history-{turn}")).await;
-        if turn % 100 == 0 {
-            eprintln!("history: {turn} turns after {:?}", built.elapsed());
-        }
-    }
-    let built = built.elapsed();
-    let commits = Arc::new(Mutex::new(Vec::<Instant>::new()));
-    let mut watch = fixture
-        .storage
-        .watch_committed(&crate::conversation::application::conversation_session(
-            &fixture.id,
-        ))
-        .unwrap();
-    let seen = commits.clone();
-    let watching = tokio::spawn(async move {
-        while matches!(
-            watch.changed().await,
-            nessa_agent_ports::agent_execution::sessions::ChangeWatchState::Dirty
-        ) {
-            seen.lock().unwrap().push(Instant::now());
-        }
-    });
-    let mut client = fixture.connect();
-    let subscribed = Instant::now();
-    let id = client.subscribe("subscribe", &fixture.id).await;
-    let first = client.next().await;
-    let first_frame = subscribed.elapsed();
-    let frame_bytes = serde_json::to_string(&first).unwrap().len();
-    let mut latencies = Vec::new();
-    for turn in 1..=LIVE_TURNS {
-        reply(&answer);
-        fixture.turn(&format!("live-{turn}")).await;
-        let frames = client
-            .until(&id, |frame| {
-                frame["event"] == "conversation.view"
-                    && view(frame)["messages"]
-                        .as_array()
-                        .and_then(|all| all.last())
-                        .is_some_and(|last| {
-                            last["executionId"] == format!("live-{turn}")
-                                && last["status"] == "completed"
-                        })
-            })
-            .await;
-        let arrived = Instant::now();
-        assert!(!frames.is_empty());
-        let last_commit = commits
-            .lock()
-            .unwrap()
-            .iter()
-            .copied()
-            .filter(|at| *at <= arrived)
-            .max()
-            .unwrap();
-        latencies.push(arrived - last_commit);
-    }
-    latencies.sort();
-    let at = |q: f64| latencies[((latencies.len() as f64 - 1.0) * q).round() as usize];
-    eprintln!(
-        "fixture: {HISTORY_TURNS} turns ({} messages, ~2 KiB answers), built in {built:?}; \
-         first frame {first_frame:?} ({frame_bytes} bytes); \
-         commit-to-frame over {LIVE_TURNS} live turns: p50 {:?}, p95 {:?}, max {:?}",
-        HISTORY_TURNS * 2,
-        at(0.5),
-        at(0.95),
-        latencies.last().unwrap()
-    );
-    client.close().await;
-    watching.abort();
 }
 
 // Read grants on the socket (issue 704): rows G8, G11–G14 of
@@ -2017,7 +964,7 @@ async fn an_owner_surface_reads_everything_it_owns() {
         assert_eq!(read["ok"], true, "{read}");
         assert_eq!(fixture.listed().await.len(), 1);
         let mut client = fixture.connect();
-        client.subscribe("subscribe", &fixture.id).await;
+        client.follow_view("view", &fixture.id).await;
         client.close().await;
     }
 }
@@ -2046,13 +993,8 @@ async fn a_paired_device_on_the_socket_sees_only_what_it_was_granted() {
         .await;
     assert_eq!(shared["error"]["code"], "forbidden", "{shared}");
     let mut client = fixture.connect();
-    client.send(
-        "view",
-        "conversation.subscribe",
-        json!({"conversationId": fixture.id.to_string()}),
-    );
-    let (reply, _) = client.reply("view").await;
-    assert_eq!(reply["error"]["code"], "conversation_not_found", "{reply}");
+    let id = client.follow_view("view", &fixture.id).await;
+    assert_eq!(refusal(&client.told(&id).await), "conversation_not_found");
     client.close().await;
     fixture
         .grant_to(
@@ -2078,13 +1020,8 @@ async fn a_paired_reader_follows_a_granted_conversation_with_the_read_grant() {
     let fixture = fixture.with_devices(this_device(true));
     grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
     let mut client = fixture.connect();
-    client.send(
-        "missing",
-        "conversation.subscribe",
-        json!({"conversationId": fixture.id.to_string()}),
-    );
-    let (reply, _) = client.reply("missing").await;
-    assert_eq!(reply["error"]["code"], "conversation_not_found", "{reply}");
+    let id = client.follow_view("missing", &fixture.id).await;
+    assert_eq!(refusal(&client.told(&id).await), "conversation_not_found");
     fixture
         .grant_to(
             crate::conversation::application::ShareGrantTransition::Grant(
@@ -2092,13 +1029,8 @@ async fn a_paired_reader_follows_a_granted_conversation_with_the_read_grant() {
             ),
         )
         .await;
-    let id = client.subscribe("view", &fixture.id).await;
-    client.send(
-        "stop",
-        "conversation.unsubscribe",
-        json!({"subscriptionId": id}),
-    );
-    let (stopped, _) = client.reply("stop").await;
+    let id = client.follow_view("view", &fixture.id).await;
+    let stopped = client.ask("follows.stop", json!({"followId": id})).await;
     assert_eq!(stopped["ok"], true, "{stopped}");
     client.close().await;
     assert_eq!(fixture.listed().await.len(), 1);
@@ -2126,9 +1058,8 @@ async fn a_binding_owned_by_another_principal_reads_only_its_grantors_grants() {
         .await;
     assert_eq!(read["error"]["code"], "conversation_not_found", "{read}");
     let mut client = fixture.connect();
-    client.send("view", "conversation.subscribe", conversation.clone());
-    let (reply, _) = client.reply("view").await;
-    assert_eq!(reply["error"]["code"], "conversation_not_found", "{reply}");
+    let id = client.follow_view("view", &fixture.id).await;
+    assert_eq!(refusal(&client.told(&id).await), "conversation_not_found");
     client.close().await;
     fixture
         .grant_to(
@@ -2254,7 +1185,7 @@ async fn a_peer_gateway_reads_a_file_its_grant_allows() {
 }
 
 #[tokio::test]
-async fn a_peer_revoked_while_its_subscribe_reply_waits_receives_no_view() {
+async fn a_peer_revoked_while_its_answer_waits_receives_no_view() {
     use crate::conversation::{application::ShareGrantTransition, domain::ShareAccess};
 
     let fixture = SubscriptionFixture::new().await;
@@ -2270,29 +1201,27 @@ async fn a_peer_revoked_while_its_subscribe_reply_waits_receives_no_view() {
     client.gate.shut();
     let held = client.gate.held.notified();
     client.send(
-        "subscribe",
-        "conversation.subscribe",
-        json!({"conversationId": fixture.id.to_string()}),
+        "view",
+        "conversation.followView",
+        json!({"followId": "view", "conversationId": fixture.id.to_string()}),
     );
-    timeout(EXPECTED, held).await.expect("subscribe reply is held");
+    timeout(EXPECTED, held).await.expect("the answer is held");
     grants(&fixture.authority, &["machines.read", "agents.read"]);
     client.gate.open();
 
-    let (reply, _) = client.reply("subscribe").await;
+    let (reply, _) = client.reply("view").await;
     assert_eq!(reply["ok"], true, "{reply}");
-    let id = reply["payload"]["subscriptionId"].as_str().unwrap();
     let frames = client
-        .until(id, |message| message["event"] == "conversation.subscriptionEnded")
+        .until("view", has_ended)
         .await;
     assert_eq!(frames.len(), 1, "{frames:?}");
-    assert_eq!(frames[0]["payload"]["reason"], "refused");
-    assert_eq!(frames[0]["payload"]["code"], "unauthorized");
+    assert_eq!(refusal(&frames[0]), "unauthorized");
     client.close().await;
 }
 
 /// Row G13: a revoke ends a device's subscription before its next batch.
 #[tokio::test]
-async fn a_revoke_ends_a_device_subscription_before_its_next_batch() {
+async fn a_revoke_ends_a_devices_follow_before_its_next_read() {
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
@@ -2304,20 +1233,17 @@ async fn a_revoke_ends_a_device_subscription_before_its_next_batch() {
         )
         .await;
     let mut client = fixture.connect();
-    let id = client.subscribe("subscribe", &fixture.id).await;
+    let id = client.follow_view("view", &fixture.id).await;
     client.next().await;
     fixture
         .grant_to(crate::conversation::application::ShareGrantTransition::Revoke)
         .await;
     fixture.owner_turn("after-revoke").await;
     let frames = client
-        .until(&id, |frame| {
-            frame["event"] == "conversation.subscriptionEnded"
-        })
+        .until(&id, has_ended)
         .await;
     assert_eq!(frames.len(), 1, "no frame read after the revoke");
-    assert_eq!(frames[0]["payload"]["reason"], "refused");
-    assert_eq!(frames[0]["payload"]["code"], "conversation_not_found");
+    assert_eq!(refusal(&frames[0]), "conversation_not_found");
     client.close().await;
 }
 
@@ -2347,10 +1273,8 @@ impl ReceiverAuthority for FlakyReceivers {
     }
 }
 
-/// Row G11: one receiver lookup that cannot be verified is retried as a
-/// read slot is, so it does not end an owner's subscription.
 #[tokio::test]
-async fn an_owner_subscription_outlasts_one_failed_receiver_lookup() {
+async fn a_failed_receiver_lookup_ends_an_owners_follow_to_come_back() {
     let receivers = Arc::new(FlakyReceivers(std::sync::Mutex::new(0)));
     let mut fixture = SubscriptionFixture::new().await;
     let metadata = fixture.metadata.clone();
@@ -2361,19 +1285,15 @@ async fn an_owner_subscription_outlasts_one_failed_receiver_lookup() {
         crate::conversation_test_support::access_policy(),
     );
     let mut client = fixture.connect();
-    let id = client.subscribe("subscribe", &fixture.id).await;
+    let id = client.follow_view("view", &fixture.id).await;
     client.next().await;
     *receivers.0.lock().unwrap() = 1;
     fixture.owner_turn("after-a-miss").await;
-    let frames = client
-        .until(&id, |frame| {
-            frame["event"] == "conversation.view"
-                || frame["event"] == "conversation.subscriptionEnded"
-        })
-        .await;
-    let last = frames.last().unwrap();
-    assert_eq!(last["event"], "conversation.view", "{last}");
+    let ended = client.until(&id, has_ended).await.pop().unwrap();
+    assert_eq!(ended["payload"]["again"], true, "{ended}");
     assert_eq!(*receivers.0.lock().unwrap(), 0);
+    let id = client.follow_view(&id, &fixture.id).await;
+    assert_eq!(client.told(&id).await["event"], "follows.changed");
     client.close().await;
 }
 
@@ -2826,7 +1746,7 @@ async fn a_comment_or_drive_grant_reads_on_the_socket_as_read_does() {
             .await;
         assert_eq!(read["ok"], true, "{access:?}: {read}");
         let mut client = fixture.connect();
-        client.subscribe("subscribe", &fixture.id).await;
+        client.follow_view("view", &fixture.id).await;
         client.close().await;
         let listed = fixture.call("conversation.list", json!({})).await;
         assert_eq!(listed["ok"], true, "{listed}");
@@ -2996,12 +1916,11 @@ async fn a_paired_session_writes_only_what_a_drive_grant_admits() {
         "conversation.read",
         "conversation.readEarlier",
         "conversation.peek",
-        "conversation.subscribeEvents",
+        "conversation.followEvents",
         "conversation.list",
         "conversation.observe",
-        "conversation.subscribe",
+        "conversation.followView",
         "conversation.followList",
-        "conversation.unsubscribe",
         "grants.follow",
     ];
     let fixture = SubscriptionFixture::new().await;
@@ -3953,7 +2872,7 @@ impl ConversationModeAudit for HeldModeAudit {
 
 /// A retained retirement owner refuses both the wire read and its live follow.
 #[tokio::test]
-async fn retained_stopping_publication_refuses_wire_and_subscription_until_cleanup() {
+async fn retained_stopping_publication_refuses_wire_and_follow_until_cleanup() {
     use conversation_support::{MemoryRepository, ModeReadbackFault};
     use nessa_session_view::domain::ConversationApprovalMode;
     use nessa_agent_ports::agent_execution::agents::AgentError;
@@ -3990,7 +2909,7 @@ async fn retained_stopping_publication_refuses_wire_and_subscription_until_clean
         let opens = fixture.provider.open_calls.load(Ordering::SeqCst);
         let mut client = fixture.connect();
         *fixture.provider.close_failure.lock().unwrap() = Some(AgentError::CleanupUncertain);
-        let subscription = if terminal_mode {
+        let follow = if terminal_mode {
             repository
                 .lose_mode_commit_ack
                 .store(true, Ordering::SeqCst);
@@ -4010,7 +2929,7 @@ async fn retained_stopping_publication_refuses_wire_and_subscription_until_clean
                 .unwrap();
             // Subscribe after the ACK is retained, before retirement can
             // start. No pre-ACK progress remains queued on this subscription.
-            let subscription = client.subscribe("before-retirement", &fixture.id).await;
+            let follow = client.follow_view("before-retirement", &fixture.id).await;
             let pending = client.next().await;
             assert_eq!(view(&pending)["lease"]["state"], "live");
             assert_eq!(view(&pending)["approvalMode"], "ask");
@@ -4021,9 +2940,9 @@ async fn retained_stopping_publication_refuses_wire_and_subscription_until_clean
             assert!(!view(&pending)["capabilities"]["queue"].as_bool().unwrap());
             release.send(()).unwrap();
             assert!(changing.await.unwrap().is_err());
-            subscription
+            follow
         } else {
-            let subscription = client.subscribe("before-retirement", &fixture.id).await;
+            let follow = client.follow_view("before-retirement", &fixture.id).await;
             let initial = client.next().await;
             assert_eq!(view(&initial)["approvalMode"], "ask");
             assert!(fixture
@@ -4034,7 +2953,7 @@ async fn retained_stopping_publication_refuses_wire_and_subscription_until_clean
                 )
                 .await
                 .is_err());
-            subscription
+            follow
         };
         for method in ["conversation.read"] {
             let response = fixture
@@ -4048,26 +2967,20 @@ async fn retained_stopping_publication_refuses_wire_and_subscription_until_clean
             );
         }
         let ended = client
-            .until(&subscription, |frame| {
-                frame["event"] == "conversation.subscriptionEnded"
-            })
+            .until(&follow, has_ended)
             .await;
         assert!(
             ended
                 .iter()
-                .all(|frame| frame["event"] != "conversation.view"),
+                .all(|frame| frame["event"] != "follows.changed"),
             "{ended:?}"
         );
-        let end = ended.last().unwrap();
-        assert_eq!(end["payload"]["reason"], "refused");
-        assert_eq!(end["payload"]["code"], "conversation_closed");
-        client.send(
-            "blocked-new-follow",
-            "conversation.subscribe",
-            json!({"conversationId":fixture.id.to_string()}),
-        );
-        let (reply, _) = client.reply("blocked-new-follow").await;
-        assert_eq!(reply["error"]["code"], "conversation_closed");
+        let end = &ended.last().unwrap()["payload"];
+        assert_eq!(end["again"], true, "{end}");
+        assert_eq!(end["refusal"]["code"], "conversation_closed", "{end}");
+        client.follow_view("blocked", &fixture.id).await;
+        let blocked = client.told("blocked").await;
+        assert_eq!(blocked["payload"]["refusal"]["code"], "conversation_closed", "{blocked}");
         assert_eq!(fixture.provider.open_calls.load(Ordering::SeqCst), opens);
         *fixture.provider.close_failure.lock().unwrap() = None;
         fixture
@@ -4086,7 +2999,7 @@ async fn retained_stopping_publication_refuses_wire_and_subscription_until_clean
             .await;
         assert_eq!(after["ok"], true, "{after}");
         assert_eq!(after["payload"]["approvalMode"], expected_mode);
-        client.subscribe("after-cleanup", &fixture.id).await;
+        client.follow_view("after-cleanup", &fixture.id).await;
         assert_eq!(view(&client.next().await)["approvalMode"], expected_mode);
         client.close().await;
         fixture.service.shutdown().await.unwrap();

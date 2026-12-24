@@ -27,7 +27,6 @@ use nessa_client_core::{
         ReadStop, RetainedCatalogueEntry, RetainedCataloguePage, RetainedPurge,
     },
 };
-use nessa_product_values::shapes::ConversationViewCursor;
 use nessa_protocol::{
     pairing::wire::NativePairingStatus, relay::RelayAddress, tunnel::TunnelAddress,
 };

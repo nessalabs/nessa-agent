@@ -10,7 +10,6 @@ const importLine = [
 ].join(" ")
 
 const secondChatClient = `
-let subscription: ThreadSubscription | undefined
 export function sharesGateway({ connected }) {
   return {
     async readChat(conversationId) {
@@ -20,7 +19,7 @@ export function sharesGateway({ connected }) {
     followChat(conversationId) {
       void (async () => {
         const client = await connected()
-        const subscription = await client.subscribe(conversationId)
+        for await (const seen of client.conversationView.follow(conversationId)) void seen
       })()
     },
   }
@@ -38,12 +37,12 @@ test("a second conversation client in the window is refused", () => {
 
 test("each way of opening a conversation is caught on its own", () => {
   for (const line of [
-    "connected.subscriptions.view(id, handlers)",
+    "connected.conversationView.follow(id, { signal })",
     "connected().conversationList.follow({ archived })",
     "await conversation.readEarlier(id, before, after)",
-    "let stream: ThreadSubscription",
-    "const sub = await nessa.subscribe(id)",
-    'request({ method: "conversation.subscribe" })',
+    "client.conversationEvents.follow(id)",
+    'request({ method: "conversation.followView" })',
+    'request({ method: "conversation.followEvents" })',
     "method: 'conversation.observe'",
     'send({ method: "conversation.read", params })',
   ])
@@ -86,14 +85,14 @@ test("the panel has its own owner, and the window's owner is not it", () => {
   assert.deepEqual(
     streamOwnerViolations(
       "src/conversation/adapters/gateway/effects.ts",
-      "connected().subscriptions.view(id)",
+      "connected().conversationView.follow(id)",
     ),
     [],
   )
   assert.match(
     streamOwnerViolations(
       "src/panel/ui/app.tsx",
-      "connected().subscriptions.view(id)",
+      "connected().conversationView.follow(id)",
     )[0],
     /effects\.ts already owns/,
   )
@@ -131,18 +130,15 @@ test("the issue feed and the agent catalogue have one owner per window", () => {
   )
 })
 
-test("reaching the subscriptions API another way is refused too", () => {
+test("reaching a chat another way is refused too", () => {
   for (const line of [
-    "const { view } = c.subscriptions",
-    "const s = (await connected()).subscriptions",
-    "readonly subscriptions: Pick<SubscriptionApi, 'view'>",
-    "const { subscriptions } = await connected()",
+    "const { follow } = c.conversationView",
+    "const s = (await connected()).conversationEvents",
+    "const { conversationView } = await connected()",
     "const { read } = c.conversation",
-    "(await connected()).subscribe(conversationId)",
     "createConversationReadTools({ conversation })",
     'readonly conversation: Pick<ConversationApi, "shares" | "read">',
     "connected: () => Promise<{ conversation: ConversationApi }>",
-    "const c = (await connected()).subscriptions\n",
     "interface Api extends ConversationApi {}",
     "const byId: Record<string, ConversationApi> = {}",
     "const api = value as ConversationApi",

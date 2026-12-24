@@ -2126,7 +2126,12 @@ export interface ProductMethods {
     params: ConversationFollowEventsParams
     result: EmptyResult
     change: ConversationEvent
-    errors: "follow_limit_reached"
+    errors:
+      | "follow_limit_reached"
+      | "events_unsupported"
+      | "event_history_pruned"
+      | "event_history_gap"
+      | "event_too_large"
   }
   "conversation.readEarlier": {
     params: ConversationReadEarlierParams

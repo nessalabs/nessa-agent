@@ -21,6 +21,8 @@ pub(in crate::product) use agents::Agents;
 pub(in crate::product) use artifact::OneArtifact;
 pub(crate) use connection::MOST_ANSWERS_WAITING;
 pub(super) use connection::{ConnectionFollows, NoRoom};
+#[cfg(test)]
+pub(in crate::product) use delivery::{Deadline, Outgoing};
 pub(super) use delivery::{Deliveries, FollowFrame};
 #[cfg(test)]
 pub(in crate::product) use events::ChatEvents;
@@ -31,4 +33,4 @@ pub(in crate::product) use issues::Issues;
 #[cfg(test)]
 pub(in crate::product) use list::{ConversationList, LIST_GATHERS};
 #[cfg(test)]
-pub(in crate::product) use view::ChatView;
+pub(in crate::product) use view::{ChatView, Viewer};

@@ -74,7 +74,7 @@ pub(super) const fn on_the_wire(happened: Happened) -> Applied {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::product::following::LiveReads;
+    use crate::product::following::ConnectionFollows;
     use crate::product::socket::failure;
     use nessa_agent_ports::agent_execution::{
         agents::AgentError, permissions::PermissionSelectionState,
@@ -136,8 +136,7 @@ mod tests {
         let mut found = 0;
         for method in ProductMethod::ALL {
             if method.lane() == ProductLane::RecordReads
-                || LiveReads::subscribes(method.as_str())
-                || LiveReads::follows(method.as_str())
+                || ConnectionFollows::method(method.as_str())
             {
                 found += 1;
                 assert!(!method.changes(), "{}", method.as_str());

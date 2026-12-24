@@ -28,7 +28,10 @@ import {
   createConversationViewApi,
   type ConversationViewApi,
 } from "./conversation-view-api.js"
-import { createSubscriptionApi, type SubscriptionApi } from "./subscription-api.js"
+import {
+  createConversationEventsApi,
+  type ConversationEventsApi,
+} from "./conversation-events-api.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
 import type { ConnectionState } from "../application/managed-session.js"
 import type { ClientSession } from "../application/client-session.js"
@@ -78,11 +81,6 @@ import {
   type StopThreadOptions,
   type StopThreadResult,
 } from "./thread-api.js"
-import {
-  openThreadSubscription,
-  type ThreadSubscription,
-  type ThreadSubscribeOptions,
-} from "./thread-subscription.js"
 import type { ConversationCreateOptions } from "./conversation-api.js"
 import type {
   ConversationCreateResult,
@@ -162,10 +160,9 @@ export class GatewayClient {
   readonly appRecords: AppRecordsApi
   /** Finite owner catalogue reads under current receiver authority. */
   readonly catalogue: CatalogueReadApi
-  /** Replay-to-live conversation views and lists on this connection. */
-  readonly subscriptions: SubscriptionApi
   readonly conversationList: ConversationListApi
   readonly conversationView: ConversationViewApi
+  readonly conversationEvents: ConversationEventsApi
   /** Configured agents, models, and provider-specific approval choices. */
   readonly agents: AgentsApi
   /** The agent accounts on this gateway: default and the caller's own. */
@@ -263,9 +260,9 @@ export class GatewayClient {
     this.records = createRecordReadApi(wire)
     this.appRecords = createAppRecordsApi(wire)
     this.catalogue = createCatalogueReadApi(wire)
-    this.subscriptions = createSubscriptionApi(wire)
     this.conversationList = createConversationListApi(follower)
     this.conversationView = createConversationViewApi(follower)
+    this.conversationEvents = createConversationEventsApi(follower)
     this.agents = createAgentsApi(wire, follower)
     this.agentAccounts = createAgentAccountsApi(wire)
     this.attachments = createAttachmentApi(wire, upload, newRequestId, httpTimer)
@@ -344,24 +341,6 @@ export class GatewayClient {
     options?: SendMessageOptions,
   ): Promise<ThreadMessageReceipt> {
     return this.threadCommands.sendMessage(threadId, text, options)
-  }
-
-  /**
-   * Follow committed semantic events without opening an agent. Consume each batch
-   * in order and save its cursor after applying it. A slow consumer ends with a
-   * typed lag error instead of silently dropping events. Connection loss ends the
-   * stream; subscribe again from your last applied cursor after recovery.
-   * @param threadId - The conversationId returned by createThread.
-   * @param options - Resume cursor, optional event kinds, and abort signal.
-   * @returns A single-consumer async iterable. for-await break or close releases it.
-   * @throws TypeError for invalid input, RPC errors when opening fails, or
-   * NessaThreadSubscriptionError during iteration when the stream ends.
-   */
-  subscribe(
-    threadId: string,
-    options?: ThreadSubscribeOptions,
-  ): Promise<ThreadSubscription> {
-    return openThreadSubscription(this.subscriptions, threadId, options)
   }
 
   /**

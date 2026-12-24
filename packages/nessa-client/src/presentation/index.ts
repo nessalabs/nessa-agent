@@ -8,7 +8,7 @@
  * NessaClient.connect(options)
  *      │
  *      ├── client.productSession (ProductSessionReady)
- *      ├── client.createThread() / sendMessage() / subscribe() / stopThread()
+ *      ├── client.createThread() / sendMessage() / stopThread()
  *      ├── client.server.health()
  *      └── client.on("session.challenge", …)
  *
@@ -49,12 +49,6 @@ export type {
   ThreadMessageMode,
   ThreadMessageReceipt,
 } from "./thread-api.js"
-export {
-  NessaThreadSubscriptionError,
-  type ThreadEventBatch,
-  type ThreadSubscribeOptions,
-  type ThreadSubscription,
-} from "./thread-subscription.js"
 export type { AppRecordsApi } from "./app-records-api.js"
 export type { NessaPage, PageOpenOptions } from "./nessa-page.js"
 export type { RecordReadApi } from "./record-read-api.js"
@@ -71,17 +65,10 @@ export { channelRefusal } from "./channel-api.js"
 
 export type { CatalogueReadApi } from "./catalogue-read-api.js"
 
-export {
-  createSubscriptionGate,
-  type GatedSubscription,
-  type SubscriptionGate,
-} from "./subscription-gate.js"
 export type {
-  Subscription,
-  SubscriptionApi,
-  SubscriptionEnd,
-  EventSubscriptionHandlers,
-} from "./subscription-api.js"
+  ConversationEventsApi,
+  ConversationEventsOptions,
+} from "./conversation-events-api.js"
 export type { IssueApi, IssuesFollowed } from "./issue-api.js"
 export type { IssueSlotOpened, IssueSlotRead } from "./issue-slots.js"
 export { issueBounds } from "./issue-api.js"

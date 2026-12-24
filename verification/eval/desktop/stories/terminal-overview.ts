@@ -117,7 +117,6 @@ export default story(
         "server.health",
         "channel.list",
         "conversation.followList",
-        "conversation.unsubscribe",
         "terminal.list",
         "terminal.attach",
         "terminal.focus",

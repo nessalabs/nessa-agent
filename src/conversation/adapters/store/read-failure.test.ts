@@ -101,7 +101,10 @@ const viewing = (read: () => Promise<ConversationView>) => ({
       void read().then(
         (view) => {
           const cursor = { incarnation: "i", position: view.revision }
-          link.tell({ whole: true, change: { cursor, view } })
+          link.tell({
+            whole: true,
+            change: { cursor, view: view as unknown as ConversationViewFollowed["view"] },
+          })
         },
         (refusal: unknown) => link.end({ again: false, refusal }),
       )

@@ -232,23 +232,10 @@ export async function followedView(
   conversationId: string,
   abort: AbortSignal,
 ): Promise<ConversationView> {
-  let resolveView!: (view: ConversationView) => void
-  let rejectView!: (error: Error) => void
-  const first = new Promise<ConversationView>((resolve, reject) => {
-    resolveView = resolve
-    rejectView = reject
-  })
-  const onAbort = () => rejectView(new Error("aborted waiting for followed view"))
-  abort.addEventListener("abort", onAbort, { once: true })
-  const opening = client.subscriptions.view(conversationId, {
-    view: (frame) => resolveView(frame.view),
-    ended: (end) => rejectView(new Error(`followed view ended: ${end.reason}`)),
-  })
-  try {
-    return await Promise.race([first, opening.then(() => first)])
-  } finally {
-    abort.removeEventListener("abort", onAbort)
-    const sub = await opening.catch(() => undefined)
-    await sub?.close().catch(() => undefined)
+  const view = client.conversationView.follow(conversationId, { signal: abort })
+  for await (const { changes, more } of view) {
+    const last = changes.at(-1)
+    if (last && !more) return last.view
   }
+  throw new Error("aborted waiting for followed view")
 }

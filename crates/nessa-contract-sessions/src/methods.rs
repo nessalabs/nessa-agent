@@ -665,11 +665,19 @@ impl ErrorCode for ConversationFollowListError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConversationFollowEventsError {
     FollowLimitReached,
+    EventsUnsupported,
+    EventHistoryPruned,
+    EventHistoryGap,
+    EventTooLarge,
 }
 impl ErrorCode for ConversationFollowEventsError {
     fn code(&self) -> &'static str {
         match *self {
             Self::FollowLimitReached => "follow_limit_reached",
+            Self::EventsUnsupported => "events_unsupported",
+            Self::EventHistoryPruned => "event_history_pruned",
+            Self::EventHistoryGap => "event_history_gap",
+            Self::EventTooLarge => "event_too_large",
         }
     }
 }
