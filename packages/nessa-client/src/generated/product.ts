@@ -6912,7 +6912,9 @@ export interface ConversationListFollowed {
   rows?: ConversationRow[]
   /** A conversation to take out of the rows: deleted, archived the other way, moved to an owner the caller does not reach, or no longer the caller's to see. One not held is ignored. */
   removed?: string
+  /** A part of what is live now: which conversations run, plan or wait for an answer. */
   live?: ConversationsLive
+  /** A part of the conversations that other gateways share with the caller. */
   shared?: ConversationsShared
 }
 /** Why a subscription ended. lagging: a frame waited longer than x-subscriptionLimits.deliveryTimeoutMs to be written; subscribe again from lastDelivered. refused: a read or its access check was refused, with code. source_closed: the change source closed; subscribe again. too_large: a frame would not fit the frame bound. */
@@ -10707,6 +10709,7 @@ export interface ProfileListParams {
 export interface ProfileListResult {
   /** The organization's profiles revision this list was read at. The next change names it. */
   revision: number
+  /** The profiles the caller may see, or, with a conversation or channel named, the ones it may run on. */
   profiles: AgentProfile[]
   /** With conversationId: the profile the conversation is bound to now, which its next turn runs on. Absent when it is bound to none. */
   conversationProfileId?: string

@@ -160,6 +160,7 @@ export class GatewayClient {
   readonly catalogue: CatalogueReadApi
   /** Replay-to-live conversation views and lists on this connection. */
   readonly subscriptions: SubscriptionApi
+  /** The list of conversations, followed live from one read on. */
   readonly conversationList: ConversationListApi
   /** Configured agents, models, and provider-specific approval choices. */
   readonly agents: AgentsApi

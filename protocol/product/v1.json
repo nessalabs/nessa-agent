@@ -18863,10 +18863,12 @@
           "description": "A conversation to take out of the rows: deleted, archived the other way, moved to an owner the caller does not reach, or no longer the caller's to see. One not held is ignored."
         },
         "live": {
-          "$ref": "#/$defs/ConversationsLive"
+          "$ref": "#/$defs/ConversationsLive",
+          "description": "A part of what is live now: which conversations run, plan or wait for an answer."
         },
         "shared": {
-          "$ref": "#/$defs/ConversationsShared"
+          "$ref": "#/$defs/ConversationsShared",
+          "description": "A part of the conversations that other gateways share with the caller."
         }
       },
       "description": "One change of the conversation list: rows, one that left, or a part of what is live or shared."
@@ -28900,7 +28902,8 @@
           "maxItems": 256,
           "items": {
             "$ref": "#/$defs/AgentProfile"
-          }
+          },
+          "description": "The profiles the caller may see, or, with a conversation or channel named, the ones it may run on."
         },
         "conversationProfileId": {
           "type": "string",
