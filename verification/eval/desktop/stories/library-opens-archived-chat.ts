@@ -37,7 +37,7 @@ export default story(
       await waitForCards(page, ["plan.md"], abort, `the archived chat's artifact ${when}`)
       await page.locator('[data-library-card="plan.md"] .library-card-open').click()
       await view
-        .getByRole("heading", { name: "The plan", exact: true })
+        .getByRole("heading", { name: "The plan", exact: true, level: 1 })
         .waitFor({ timeout: 15_000 })
       assert.equal(
         await view.getByRole("button", { name: /^(Show|Hide) chat$/ }).count(),

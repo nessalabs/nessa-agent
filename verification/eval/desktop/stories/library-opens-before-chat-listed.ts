@@ -70,7 +70,7 @@ export default story(
     await page.locator('[data-library-card="plan.md"] .library-card-open').click()
     const plan = page
       .locator("[data-artifact-view]")
-      .getByRole("heading", { name: "The plan", exact: true })
+      .getByRole("heading", { name: "The plan", exact: true, level: 1 })
     await plan.waitFor({ timeout: 15_000 })
     const said = page.getByText(ASK, { exact: true })
     assert.equal(await said.count(), 0, "the window has not heard of the chat yet")
