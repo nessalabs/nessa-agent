@@ -220,6 +220,7 @@ impl Front {
         };
         match answer {
             Ok(payload) => json!({"ok": true, "payload": payload}),
+            Err((_, UNLISTED, _)) => panic!("{method} gave a reason it does not list"),
             Err((_, code, _)) => json!({"ok": false, "error": {"code": code}}),
         }
     }

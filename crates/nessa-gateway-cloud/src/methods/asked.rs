@@ -1,7 +1,12 @@
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_contract_cloud::limits::MAX_CLOUD_REQUEST_ID_BYTES;
 use nessa_product_values::{MAX_CURSOR_BYTES, MAX_WIRE_INTEGER};
 
 use crate::nessa_cloud::application::CloudCaller;
+
+pub(super) fn is_a_request_id(text: &str) -> bool {
+    (1..=MAX_CLOUD_REQUEST_ID_BYTES).contains(&text.len())
+}
 
 pub(super) fn is_a_token(text: &str, most: usize) -> bool {
     (1..=most).contains(&text.len())

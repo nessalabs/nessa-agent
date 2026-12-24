@@ -193,7 +193,12 @@ impl CloudInbox for ServiceInbox {
         let target = target(&["addresses", hook_id.as_str(), "remove"])?;
         let request = CloudRequest::without_body(Method::Post, target);
         let sent = self.client.send(&request).await;
-        sent.map(drop).map_err(|error| problem_of(&error))
+        sent.map(drop).map_err(|error| match error.problem() {
+            CallProblem::Refused(refusal) if matches!(**refusal, Refusal::NotFound { .. }) => {
+                InboxProblem::Gone
+            }
+            _ => problem_of(&error),
+        })
     }
 
     async fn bell(&self) -> Result<Box<dyn InboxBell>, InboxProblem> {

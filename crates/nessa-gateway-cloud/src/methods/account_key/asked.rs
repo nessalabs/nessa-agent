@@ -1,7 +1,6 @@
-use nessa_contract_cloud::limits::MAX_CLOUD_REQUEST_ID_BYTES;
 use zeroize::Zeroizing;
 
-use crate::methods::asked::{is_a_cursor, is_a_token};
+use crate::methods::asked::{is_a_cursor, is_a_request_id, is_a_token};
 use crate::methods::refusal::Refusal;
 
 fn fitting<T>(fits: bool, value: T) -> Result<T, Refusal> {
@@ -9,7 +8,7 @@ fn fitting<T>(fits: bool, value: T) -> Result<T, Refusal> {
 }
 
 pub(super) fn a_request_id(text: String) -> Result<String, Refusal> {
-    fitting((1..=MAX_CLOUD_REQUEST_ID_BYTES).contains(&text.len()), text)
+    fitting(is_a_request_id(&text), text)
 }
 
 pub(super) fn an_id(text: String) -> Result<String, Refusal> {

@@ -440,7 +440,11 @@ async fn spec_ndev_070_a_device_without_the_key_is_signed_out_from_settings() {
     let left = first.asks("accountKey.devices", json!({})).await["devices"].clone();
     assert_eq!(left.as_array().unwrap().len(), 1);
     let own = json!({"requestId": "own", "deviceId": first.device()});
-    has_code(&first, "accountKey.signOutDevice", own, "invalid_request").await;
+    let refused = first.answers("accountKey.signOutDevice", own).await;
+    assert_eq!(
+        refused["error"],
+        json!({"code": "invalid_request", "applied": "unknown"})
+    );
 }
 
 #[tokio::test]

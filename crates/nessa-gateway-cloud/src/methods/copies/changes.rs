@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use nessa_account_key::application::{Holding, Over};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_contract_cloud::limits::MAX_CLOUD_REQUEST_ID_BYTES;
 use nessa_contract_cloud::methods::{CopiesSet, CopiesSetArtifact};
 use nessa_contract_cloud::shapes::{
     CopiesChangeResult, CopiesErrorCode, CopiesSetArtifactParams, CopiesSetParams,
@@ -16,6 +15,7 @@ use nessa_telemetry::Run;
 use super::refusals::{not_changed, own};
 use super::shown::status;
 use super::{asked_right, is_artifact, known_problem, CopiesArea};
+use crate::methods::asked::is_a_request_id;
 use crate::methods::its_person;
 use crate::methods::refusal::Refusal;
 use crate::nessa_cloud::copies::application::CopyKeeper;
@@ -31,7 +31,7 @@ pub(super) async fn set(
     asked: CopiesSetParams,
 ) -> Result<CopiesChangeResult, Refusal> {
     let change = Change::Turn { on: asked.on };
-    asked_right(fits(&asked.request_id))?;
+    asked_right(is_a_request_id(&asked.request_id))?;
     changes::<CopiesSet>(area, caller, asked.request_id, change).await
 }
 
@@ -40,16 +40,12 @@ pub(super) async fn set_artifact(
     caller: &Caller,
     asked: CopiesSetArtifactParams,
 ) -> Result<CopiesChangeResult, Refusal> {
-    asked_right(fits(&asked.request_id) && is_artifact(&asked.artifact_id))?;
+    asked_right(is_a_request_id(&asked.request_id) && is_artifact(&asked.artifact_id))?;
     let change = Change::Include {
         artifact: asked.artifact_id,
         copy: asked.copy,
     };
     changes::<CopiesSetArtifact>(area, caller, asked.request_id, change).await
-}
-
-fn fits(request: &str) -> bool {
-    !request.is_empty() && request.len() <= MAX_CLOUD_REQUEST_ID_BYTES
 }
 
 async fn changes<M: Method>(

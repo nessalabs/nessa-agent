@@ -1,7 +1,6 @@
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_builders::application::Place;
 use nessa_cloud_contract::{AnyoneMay, PageOptions as Options, PageReach};
-use nessa_contract_cloud::limits::MAX_CLOUD_REQUEST_ID_BYTES;
 use nessa_contract_cloud::shapes::{PageAnyoneRole, PageFirst, PageOptions, PagePublishParams};
 use nessa_product_values::shapes::{ArtifactPlace, PageAccess};
 use nessa_product_values::MAX_WIRE_INTEGER;
@@ -10,7 +9,7 @@ use nessa_publish::{
     domain::{is_name, is_note, Access},
 };
 
-use crate::methods::asked::{is_a_cursor, is_a_token};
+use crate::methods::asked::{is_a_cursor, is_a_request_id, is_a_token};
 use crate::methods::refusal::Refusal;
 
 const MOST_VERSIONS: u64 = ArtifactId::MAX_VERSIONS as u64;
@@ -51,10 +50,7 @@ pub(super) fn cursor(cursor: &Option<String>) -> Result<Option<&str>, Refusal> {
 }
 
 pub(super) fn request(request: String) -> Result<String, Refusal> {
-    valid(
-        (1..=MAX_CLOUD_REQUEST_ID_BYTES).contains(&request.len()),
-        request,
-    )
+    valid(is_a_request_id(&request), request)
 }
 
 pub(super) fn change(change: u64) -> Result<u64, Refusal> {

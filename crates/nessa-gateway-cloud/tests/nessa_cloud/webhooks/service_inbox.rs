@@ -226,10 +226,21 @@ async fn spec_nchook_008_only_a_plain_no_means_that_nothing_was_made() {
     assert_eq!(made, InboxProblem::Unconfirmed);
     assert!(!made.changed_nothing());
 
+    let service = Service::new();
     service.cloud.next([Fault::LosesTheAnswer]);
     service.answers(move |_| no(429, limit.clone()));
     let refused = service.inbox.make_hook(&unfinished()).await.unwrap_err();
     assert_eq!(refused, InboxProblem::Unconfirmed);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_address_that_is_not_there_is_gone_also_after_a_lost_answer() {
+    let service = Service::new();
+    service.cloud.next([Fault::LosesTheAnswer]);
+    service.answers(|_| no(404, json!({ "code": "not_found", "message": "gone" })));
+    let hook = HookId::new("hook_00000000000000000000000000000001".into()).unwrap();
+    let removed = service.inbox.remove_hook(&hook).await;
+    assert_eq!(removed, Err(InboxProblem::Gone));
 }
 
 #[tokio::test(start_paused = true)]
