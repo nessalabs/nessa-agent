@@ -2,7 +2,6 @@
 //! and private state (design rows S4, S10, S12 in
 //! `docs/design/auth/device-pairing.md`, "Owner routes and mounting").
 use super::*;
-use crate::agents::application::{AgentProbe, AgentProbeEvidence};
 use crate::app::dependencies::RuntimeDependencies;
 use crate::composition::local_auth::SystemClock;
 use crate::product::ProductDependencies;
@@ -126,13 +125,16 @@ impl Namespace {
 }
 
 /// The product state a protected native session would be served with.
+fn linked(state: ProductRouteState) -> ProductRouteState {
+    let areas = crate::composition::machines_area::linked_devices(&state, None);
+    state.with_areas(areas)
+}
+
+fn paired(state: ProductRouteState, commands: Arc<PairingOwnerCommands>) -> ProductRouteState {
+    linked(state.with_pairing(commands))
+}
+
 fn product(registry: Arc<LocalCredentialStore>) -> ProductRouteState {
-    struct NoAgents;
-    impl AgentProbe for NoAgents {
-        fn evidence(&self, _: AgentId) -> Option<AgentProbeEvidence> {
-            None
-        }
-    }
     ProductRouteState::new(
         ResourceId::new("gateway").unwrap(),
         OrganizationId::new("org").unwrap(),
@@ -149,7 +151,9 @@ fn product(registry: Arc<LocalCredentialStore>) -> ProductRouteState {
             clock: Arc::new(SystemClock),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             uptime_clock: RuntimeDependencies::default().clock,
-            agent_probe: Arc::new(NoAgents),
+            agents: Arc::new(
+                nessa_gateway::product::shown_agents::stand_in::ListedAgents::default(),
+            ),
         },
     )
 }

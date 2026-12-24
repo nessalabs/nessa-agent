@@ -94,11 +94,6 @@ async fn answer(
         .account_key
         .as_ref()
         .ok_or(AccountKeyErrorCode::NessaCloudNotConfigured)?;
-    if let Some(lease) = state.accounts.vault_lease.clone() {
-        if routes.codes.lend(lease) {
-            routes.keeper.looks_soon();
-        }
-    }
     match params {
         AccountKeyParams::Status(NoParams {}) => {
             let order = routes.keeper.admits(by(session)).await.map_err(code_of)?;

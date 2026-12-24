@@ -3157,8 +3157,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appright_007_an_app_reads_spend_and_only_one_that_may_sets_a_limit() {
-        use crate::product::budgets::tests::{holding, ledger, spend};
-        use crate::product::BudgetRoutes;
+        use crate::product::budgets::{budgeted, holding, ledger, spend};
 
         let limit = json!({
             "requestId": "limit-1", "revision": 0, "scope": { "kind": "organization" },
@@ -3176,10 +3175,8 @@ mod admission {
                 spend(&kept, n, "team", "person", 100).await;
             }
             let shared = Arc::new(kept);
-            let state = gateway.started_unchecked().with_budgets(Arc::new(BudgetRoutes {
-                limits: shared.clone(),
-                usage: shared,
-            }));
+            let state = budgeted(gateway.started_unchecked(), Some(shared));
+            let state = crate::product::usage::summing(state, None);
             let (mut peer, ready) = gateway.sign_in_to(state).await;
             let mut offered = vec!["usage.summary", "budget.list", "modelUsage.list"];
             if changes {
@@ -3233,15 +3230,88 @@ mod admission {
     }
 
     #[cfg(unix)]
+    mod boxes_stand_in {
+        use nessa_gateway_machines::workspaces::{
+            application::{
+                BoxFuture, BoxHomes, BoxSetup, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore,
+                CloudBoxes, GatewayProbe, SetUp,
+            },
+            domain::{CloudBoxError, CloudBoxId, CloudBoxUrl},
+        };
+        use std::sync::{Arc, Mutex};
+        use workspace_sdk::ports::IConnection;
+
+        #[derive(Default)]
+        pub struct Kept(pub Mutex<Vec<CloudBoxAuditEvent>>);
+        impl CloudBoxAudit for Kept {
+            fn record(&self, event: &CloudBoxAuditEvent) -> Result<(), CloudBoxError> {
+                self.0.lock().unwrap().push(event.clone());
+                Ok(())
+            }
+        }
+        impl BoxHomes for Kept {
+            fn is_home<'a>(
+                &'a self,
+                _: &'a CloudBoxId,
+            ) -> BoxFuture<'a, Result<bool, CloudBoxError>> {
+                Box::pin(async { Ok(true) })
+            }
+        }
+        impl GatewayProbe for Kept {
+            fn opens<'a>(&'a self, _: &'a CloudBoxUrl) -> BoxFuture<'a, bool> {
+                Box::pin(async { false })
+            }
+        }
+        #[async_trait::async_trait]
+        impl BoxSetup for Kept {
+            async fn check(&self) -> Result<(), CloudBoxError> {
+                Ok(())
+            }
+            async fn install(&self, _: &dyn IConnection) -> Result<(), CloudBoxError> {
+                Err(CloudBoxError::NotActive)
+            }
+            async fn enroll(&self, _: &dyn IConnection) -> Result<SetUp, CloudBoxError> {
+                Err(CloudBoxError::NotActive)
+            }
+            async fn start(&self, _: &dyn IConnection) -> Result<CloudBoxUrl, CloudBoxError> {
+                Err(CloudBoxError::NotActive)
+            }
+            async fn drain(&self, _: &dyn IConnection) -> Result<bool, CloudBoxError> {
+                Ok(true)
+            }
+            async fn reopen(&self, _: &dyn IConnection) -> Result<(), CloudBoxError> {
+                Ok(())
+            }
+            fn port(&self) -> Option<u16> {
+                None
+            }
+        }
+
+        pub fn boxes_over(store: Arc<dyn CloudBoxStore>, kept: Arc<Kept>) -> Arc<CloudBoxes> {
+            let boxes = Arc::new(CloudBoxes::new(
+                Vec::new(),
+                store,
+                kept.clone(),
+                kept.clone(),
+                kept.clone(),
+            ));
+            boxes.bind_homes(kept);
+            boxes
+        }
+    }
+
+    #[cfg(unix)]
     #[tokio::test]
     async fn spec_appright_015_an_app_sees_computers_and_only_one_that_may_forgets_one() {
         use nessa_gateway_machines::{
             workspaces::{
                 application::Workspaces,
-                infrastructure::{BoatProvider, FileCloudBoxAudit, LocalBoxSettings},
+                infrastructure::{
+                    BoatProvider, FileCloudBoxAudit, FileCloudBoxStore, LocalBoxSettings,
+                },
             },
             devices::application::{Devices, MachineProbe},
-            CloudAccountsArea, ThisComputerArea,
+            CloudAccountsArea, CloudBoxesArea, KeptRemotesArea, ThisComputerArea,
         };
         use workspace_sdk::testing::MemoryRetiredKeys;
         use nessa_gateway_machines::remote_gateways::{
@@ -3343,9 +3413,19 @@ mod admission {
             let computer = ThisComputerArea {
                 devices: Arc::new(Devices::new(Arc::new(Unread))),
             };
+            let kept_remotes = KeptRemotesArea {
+                remotes: Arc::new(remotes),
+            };
+            let cloud_boxes = CloudBoxesArea {
+                boxes: boxes_stand_in::boxes_over(
+                    Arc::new(FileCloudBoxStore::new(place.path().join("cloud-boxes"))),
+                    Arc::default(),
+                ),
+            };
             let state = gateway
                 .started_unchecked()
-                .with_remote_gateways(Arc::new(remotes))
+                .with_areas(cloud_boxes.routes())
+                .with_areas(kept_remotes.routes())
                 .with_areas(clouds.routes())
                 .with_areas(computer.routes());
             let (mut peer, ready) = gateway.sign_in_to(state).await;
@@ -3381,16 +3461,12 @@ mod admission {
             assert_eq!(key["error"]["code"], "forbidden", "{key}");
 
             for method in &changes[1..] {
-                let params = match method {
-                    &"cloud.choose" => json!({ "cloud": "agent37" }),
-                    _ => json!({}),
+                let (params, admitted) = match method {
+                    &"cloud.choose" => (json!({ "cloud": "agent37" }), "cloud_not_configured"),
+                    _ => (json!({}), "invalid_request"),
                 };
                 let answer = asked_of(&mut peer, method, method, params).await;
-                let code = if changing {
-                    "cloud_not_configured"
-                } else {
-                    "forbidden"
-                };
+                let code = if changing { admitted } else { "forbidden" };
                 assert_eq!(answer["error"]["code"], code, "{method}: {answer}");
             }
             let gone = asked_of(
@@ -3417,65 +3493,15 @@ mod admission {
     #[cfg(unix)]
     #[tokio::test]
     async fn spec_appright_015_a_box_change_is_kept_under_the_apps_name() {
+        use boxes_stand_in::{boxes_over, Kept};
         use nessa_cloud_box_core::Life;
         use nessa_gateway_machines::workspaces::{
-            application::{
-                BoxFuture, BoxHomes, BoxSetup, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore,
-                CloudBoxes, GatewayProbe, SetUp,
-            },
+            application::CloudBoxStore,
             domain::{
-                AccountName, Cloud, CloudBoxError, CloudBoxId, CloudBoxName, CloudBoxRecord,
-                CloudBoxUrl, MadeFrom, Power,
+                AccountName, Cloud, CloudBoxId, CloudBoxName, CloudBoxRecord, MadeFrom, Power,
             },
             infrastructure::FileCloudBoxStore,
         };
-        use workspace_sdk::ports::IConnection;
-
-        #[derive(Default)]
-        struct Kept(Mutex<Vec<CloudBoxAuditEvent>>);
-        impl CloudBoxAudit for Kept {
-            fn record(&self, event: &CloudBoxAuditEvent) -> Result<(), CloudBoxError> {
-                self.0.lock().unwrap().push(event.clone());
-                Ok(())
-            }
-        }
-        impl BoxHomes for Kept {
-            fn is_home<'a>(
-                &'a self,
-                _: &'a CloudBoxId,
-            ) -> BoxFuture<'a, Result<bool, CloudBoxError>> {
-                Box::pin(async { Ok(true) })
-            }
-        }
-        impl GatewayProbe for Kept {
-            fn opens<'a>(&'a self, _: &'a CloudBoxUrl) -> BoxFuture<'a, bool> {
-                Box::pin(async { false })
-            }
-        }
-        #[async_trait::async_trait]
-        impl BoxSetup for Kept {
-            async fn check(&self) -> Result<(), CloudBoxError> {
-                Ok(())
-            }
-            async fn install(&self, _: &dyn IConnection) -> Result<(), CloudBoxError> {
-                Err(CloudBoxError::NotActive)
-            }
-            async fn enroll(&self, _: &dyn IConnection) -> Result<SetUp, CloudBoxError> {
-                Err(CloudBoxError::NotActive)
-            }
-            async fn start(&self, _: &dyn IConnection) -> Result<CloudBoxUrl, CloudBoxError> {
-                Err(CloudBoxError::NotActive)
-            }
-            async fn drain(&self, _: &dyn IConnection) -> Result<bool, CloudBoxError> {
-                Ok(true)
-            }
-            async fn reopen(&self, _: &dyn IConnection) -> Result<(), CloudBoxError> {
-                Ok(())
-            }
-            fn port(&self) -> Option<u16> {
-                None
-            }
-        }
 
         let id = "0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40";
         let held = CloudBoxId::parse(id).unwrap();
@@ -3499,17 +3525,12 @@ mod admission {
             })
             .unwrap();
         let kept = Arc::new(Kept::default());
-        let boxes = Arc::new(CloudBoxes::new(
-            Vec::new(),
-            store,
-            kept.clone(),
-            kept.clone(),
-            kept.clone(),
-        ));
-        boxes.bind_homes(kept.clone());
+        let boxes = boxes_over(store, kept.clone());
 
         let gateway = with_an_app_that(AppRight::DevicesChangeEverywhere).await;
-        let state = gateway.started_unchecked().with_cloud_boxes(boxes);
+        let state = gateway.started_unchecked();
+        let area = nessa_gateway_machines::CloudBoxesArea { boxes };
+        let state = state.with_areas(area.routes());
         let (mut peer, _) = gateway.sign_in_to(state).await;
         let listed = asked_of(&mut peer, "list", "cloud.boxes.list", json!({})).await;
         assert_eq!(listed["payload"]["complete"], true, "{listed}");
@@ -3877,8 +3898,8 @@ mod admission {
             Arc::new(Now),
         )
         .unwrap();
-        let state = gateway.started_unchecked().with_native_hooks(hooks);
-        let state = answering_agents(state, gateway.registry.clone());
+        let state = gateway.started_unchecked();
+        let state = answering_agents(state, choosing(hooks), gateway.registry.clone());
         (state, folder.join("audit").join("native-hooks"))
     }
 

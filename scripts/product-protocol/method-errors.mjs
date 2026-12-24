@@ -176,6 +176,7 @@ export const methodErrorEnums = {
   ProfileErrorCode: ["profile."],
   PreviewErrorCode: ["preview."],
   RecordReadErrorCode: ["conversation.recordsHead", "conversation.recordsPage"],
+  RemoteErrorCode: ["remote."],
   ShareErrorCode: ["share."],
   ReferenceErrorCode: ["reference.open"],
   TabErrorCode: ["tab.open"],

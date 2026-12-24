@@ -1,5 +1,5 @@
 use super::{
-    budgets::MAX_WIRE_INTEGER,
+    page_refusal::MAX_WIRE_INTEGER,
     socket::{failure, success},
     state::ProductRouteState,
 };

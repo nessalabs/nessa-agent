@@ -974,7 +974,7 @@ fn wire_trust(trust: nessa_installed_apps::update::VersionTrust) -> AppTrust {
 fn project_defaults(
     state: &ProductRouteState,
 ) -> Option<super::app_conversations::ProjectDefaults> {
-    let listing = state.agents_listing()?;
+    let listing = state.agents.listed().ok()?;
     let agent = listing
         .agents
         .iter()

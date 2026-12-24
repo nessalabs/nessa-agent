@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use nessa_aws_setup::application::Desk;
+use nessa_device_pairing::application::NativeLinking;
 #[cfg(unix)]
 use nessa_gateway::core::self_restart::{RestartEnd, Scheduled, SelfRestart};
 use nessa_gateway::product::ProductRouteState;
@@ -10,8 +11,10 @@ use nessa_gateway_machines::{
     agents::application::{AgentAccounts, CallerKindSource, EnablementCommands, StandardSignIns},
     compute::application::ComputeDesk,
     devices::application::Devices,
-    AgentAccountsArea, AgentProgramsArea, AgentProgramsParts, RentedMachinesArea, TeamSetupArea,
-    ThisComputerArea,
+    remote_gateways::application::RemoteGateways,
+    AgentAccountsArea, AgentProgramsArea, AgentProgramsParts, BudgetsArea, DeviceLinkingArea,
+    KeptRemotesArea, Ledger, ModelAccountsArea, ModelKeys, OwnersPairing, OwnersPeers, PeersArea,
+    RentedMachinesArea, TeamSetupArea, ThisComputerArea, UsageSummaryArea, WorkedOn,
 };
 #[cfg(unix)]
 use nessa_gateway_machines::{
@@ -19,12 +22,66 @@ use nessa_gateway_machines::{
     agents::application::LaunchSourceRestartPhase,
 };
 #[cfg(unix)]
-use nessa_gateway_machines::{workspaces::application::Workspaces, CloudAccountsArea};
+use nessa_gateway_machines::{
+    workspaces::application::{CloudBoxes, Workspaces},
+    CloudAccountsArea, CloudBoxesArea,
+};
+
+use super::shown_agents::GatewayAgents;
 
 #[cfg(unix)]
 pub(super) fn cloud_accounts(workspaces: &Workspaces) -> Routes {
     let workspaces = workspaces.clone();
     CloudAccountsArea { workspaces }.routes()
+}
+
+#[cfg(unix)]
+pub(super) fn cloud_boxes(boxes: Arc<CloudBoxes>) -> Routes {
+    CloudBoxesArea { boxes }.routes()
+}
+
+pub(super) fn kept_remotes(remotes: Arc<RemoteGateways>) -> Routes {
+    KeptRemotesArea { remotes }.routes()
+}
+
+pub(super) fn linked_devices(
+    product: &ProductRouteState,
+    linking: Option<Arc<dyn NativeLinking>>,
+) -> Routes {
+    let reached = &product.linking;
+    let pairing = reached.commands.clone();
+    let peers = reached.peers.clone();
+    let devices = DeviceLinkingArea {
+        gateway: product.gateway.clone(),
+        pairing: pairing.map(|commands| commands as Arc<dyn OwnersPairing>),
+        linking,
+        tunnel: reached.tunnel.clone(),
+        relay: reached.relay.clone(),
+    };
+    let peers = PeersArea {
+        peers: peers.map(|commands| commands as Arc<dyn OwnersPeers>),
+    };
+    devices.routes().join(peers.routes())
+}
+
+pub(super) fn model_spending(
+    product: &ProductRouteState,
+    ledger: Option<Ledger>,
+    worked_on: Option<WorkedOn>,
+    kept: Option<ModelKeys>,
+) -> Routes {
+    let accounts = &product.accounts;
+    let groups = accounts.groups.clone();
+    let budgets = BudgetsArea {
+        ledger,
+        groups: groups.clone(),
+    };
+    let usage = UsageSummaryArea {
+        worked_on,
+        groups: groups.clone(),
+    };
+    let keys = ModelAccountsArea::new(kept, groups, accounts.group_admission.clone());
+    budgets.routes().join(usage.routes()).join(keys.routes())
 }
 
 pub(super) fn aws_setup(desk: Option<Arc<Desk>>) -> Routes {
@@ -52,15 +109,15 @@ pub(super) fn agent_accounts(
 }
 
 pub(super) fn agent_programs(
-    product: &ProductRouteState,
+    agents: GatewayAgents,
     standard_sign_ins: Option<Arc<StandardSignIns>>,
     enablements: Option<Arc<EnablementCommands>>,
     restart: Option<Arc<dyn GatewayRestart>>,
     caller_kinds: Arc<dyn CallerKindSource>,
 ) -> Routes {
     AgentProgramsArea::new(AgentProgramsParts {
-        shown: product.agents.clone(),
-        readiness: product.agent_readiness.clone(),
+        shown: agents.shown,
+        readiness: agents.readiness,
         standard_sign_ins,
         enablements,
         restart,

@@ -41,17 +41,6 @@ pub enum RemoteRefusal {
     Full,
 }
 
-impl RemoteRefusal {
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::WrongGateway => "wrongGateway",
-            Self::AlreadyAdded => "remote_already_added",
-            Self::NotFound => "remote_not_found",
-            Self::Full => "remote_limit",
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RemoteChange {
     Added(RemoteGateway),

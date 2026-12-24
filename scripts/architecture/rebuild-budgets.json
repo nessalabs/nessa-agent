@@ -2,7 +2,7 @@
   {
     "edit": "an agent program",
     "crate": "nessa-acp",
-    "most": 68000,
+    "most": 68300,
     "goal": {
       "crate": "nessa-acp",
       "most": 70000,
@@ -42,7 +42,7 @@
   {
     "edit": "a people handler",
     "crate": "nessa-gateway-people",
-    "most": 52100,
+    "most": 52400,
     "goal": {
       "crate": "nessa-gateway-people",
       "most": 70000,
@@ -52,7 +52,7 @@
   {
     "edit": "a machines handler",
     "crate": "nessa-gateway-machines",
-    "most": 210000,
+    "most": 82000,
     "goal": {
       "crate": "nessa-gateway-machines",
       "most": 70000,
@@ -62,7 +62,7 @@
   {
     "edit": "a sessions handler",
     "crate": "nessa-gateway-sessions",
-    "most": 55000,
+    "most": 55300,
     "goal": {
       "crate": "nessa-gateway-sessions",
       "most": 70000,
@@ -132,7 +132,7 @@
   {
     "edit": "a conversation store",
     "crate": "nessa-conversation-stores",
-    "most": 82100,
+    "most": 82400,
     "goal": {
       "crate": "nessa-conversation-stores",
       "most": 80000,
@@ -162,7 +162,7 @@
   {
     "edit": "a work handler",
     "crate": "nessa-gateway-work",
-    "most": 53100,
+    "most": 53400,
     "goal": {
       "crate": "nessa-gateway-work",
       "most": 70000,
@@ -172,7 +172,7 @@
   {
     "edit": "the gateway's socket",
     "crate": "nessa-gateway",
-    "most": 157000,
+    "most": 138000,
     "goal": {
       "crate": "nessa-gateway",
       "most": 115000,
@@ -192,7 +192,7 @@
   {
     "edit": "a desk handler",
     "crate": "nessa-gateway-desk",
-    "most": 70700,
+    "most": 71000,
     "goal": {
       "crate": "nessa-gateway-desk",
       "most": 70000,

@@ -1270,8 +1270,6 @@ pub struct VaultRecoveryCodeParams {
 pub enum VaultErrorCode {
     #[serde(rename = "vault_unavailable")]
     VaultUnavailable,
-    #[serde(rename = "vault_forbidden")]
-    VaultForbidden,
     #[serde(rename = "vault_locked")]
     VaultLocked,
     #[serde(rename = "vault_passphrase_policy")]
@@ -1323,7 +1321,6 @@ impl VaultErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::VaultUnavailable => "vault_unavailable",
-            Self::VaultForbidden => "vault_forbidden",
             Self::VaultLocked => "vault_locked",
             Self::VaultPassphrasePolicy => "vault_passphrase_policy",
             Self::VaultWrongPassphrase => "vault_wrong_passphrase",
@@ -2074,6 +2071,41 @@ pub struct RemoteGateway {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RemoteListResult {
     pub items: Vec<RemoteGateway>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum RemoteErrorCode {
+    #[serde(rename = "vault_locked")]
+    VaultLocked,
+    #[serde(rename = "wrongGateway")]
+    WrongGateway,
+    #[serde(rename = "remote_already_added")]
+    RemoteAlreadyAdded,
+    #[serde(rename = "remote_not_found")]
+    RemoteNotFound,
+    #[serde(rename = "remote_limit")]
+    RemoteLimit,
+    #[serde(rename = "remote_no_port")]
+    RemoteNoPort,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+}
+impl RemoteErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::VaultLocked => "vault_locked",
+            Self::WrongGateway => "wrongGateway",
+            Self::RemoteAlreadyAdded => "remote_already_added",
+            Self::RemoteNotFound => "remote_not_found",
+            Self::RemoteLimit => "remote_limit",
+            Self::RemoteNoPort => "remote_no_port",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for RemoteErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

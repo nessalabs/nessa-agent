@@ -356,6 +356,7 @@ impl StandInConnection {
             id: self.id,
             organization: OrganizationId::new(organization).expect("an organization id"),
             principal: PrincipalId::new(principal).expect("a principal id"),
+            credential: CredentialId::new("credential").expect("a credential id"),
             tell: self.line.clone(),
         }
     }

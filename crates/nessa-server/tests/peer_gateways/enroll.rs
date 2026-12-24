@@ -44,7 +44,6 @@ use nessa_peer_gateways::{
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_protocol::relay::RelayAddress;
 use nessa_server::{
-    agents::application::{AgentProbe, AgentProbeEvidence},
     app::dependencies::RuntimeDependencies,
     product::{ProductDependencies, ProductRouteState},
     server::entrypoint::http,
@@ -56,13 +55,6 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
-
-struct NoAgents;
-impl AgentProbe for NoAgents {
-    fn evidence(&self, _: AgentId) -> Option<AgentProbeEvidence> {
-        None
-    }
-}
 
 /// A wall clock that moves one millisecond each time it is read, so the
 /// audit's observation times order its records.
@@ -234,12 +226,13 @@ async fn serve(fixture: &Fixture, peers: Option<PeerCommands>) -> SocketAddr {
             clock: Arc::new(Time),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             uptime_clock: RuntimeDependencies::default().clock,
-            agent_probe: Arc::new(NoAgents),
+            agents: Arc::new(
+                nessa_gateway::product::shown_agents::stand_in::ListedAgents::default(),
+            ),
         },
     );
-    if let Some(peers) = peers {
-        state = state.with_peers(Arc::new(peers));
-    }
+    let peers = peers.map(|peers| Arc::new(peers) as Arc<dyn nessa_gateway_machines::OwnersPeers>);
+    state = state.with_areas(nessa_gateway_machines::PeersArea { peers }.routes());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, http::router(state)).await });

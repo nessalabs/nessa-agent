@@ -131,7 +131,7 @@ mod gateway {
         let authority = Arc::new(ChatAuthority { snapshots });
         state.access = authority.clone();
         state.verifier = authority;
-        state.with_agents_catalog(
+        state.with_shown_agents(Arc::new(crate::product::shown_agents::stand_in::ListedAgents::of(
             serde_json::from_value(serde_json::json!({
                 "agents": [{
                     "agent": "claude",
@@ -156,7 +156,7 @@ mod gateway {
             "runtimes": []
             }))
             .unwrap(),
-        )
+        )))
     }
     pub(super) async fn chat_session(
         state: &ProductRouteState,
@@ -281,7 +281,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
     }
     #[tokio::test]
     async fn the_agent_catalog_requires_the_gateway_read_grant() {
-        let state = answering_agents(chat_state(), Arc::new(APerson));
+        let state = chat_state();
+        let state = answering_agents(state.clone(), as_listed(&state), Arc::new(APerson));
         for (credential, allowed) in [("reader", true), ("owner-phone", true), ("foreign", false)] {
             let session = chat_session(&state, credential).await;
             let response = chat_request(&state, &session, "agents.list", json!({})).await;

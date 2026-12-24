@@ -4,7 +4,6 @@ use nessa_auth::application::session::GuestEntry;
 use nessa_auth::application::session::GuestRefusal;
 use std::sync::Arc;
 
-use super::super::credential_shapes::product_grant;
 use crate::product::method_list::PRODUCT_READY_METHODS;
 use axum::extract::ws::Message;
 use axum::Error;
@@ -17,6 +16,7 @@ use nessa_auth::application::session::{
 };
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::AudienceId;
+use nessa_product_codecs::owner_pairing::product_grant;
 use nessa_product_values::shapes::SessionCloseReason;
 use nessa_product_values::{
     limits::{

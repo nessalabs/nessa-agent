@@ -48,5 +48,3 @@ pub(crate) use nessa_conversation_stores::app_call_test_support;
 
 #[cfg(test)]
 pub(crate) use nessa_conversation_stores::catalogue_receiver_store;
-
-pub mod vault;

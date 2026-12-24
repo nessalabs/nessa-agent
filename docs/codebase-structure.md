@@ -794,7 +794,7 @@ peer's cycle. `peer.enroll`, `peer.forget`, and `peer.relay` share the
 record set, and a command that cannot take it does not stop a read.
 Every change a cycle makes is audited through
 `PeerCommands::poller_changed`. The
-product methods are `nessa-gateway/src/product/peers.rs`, composed beside native
+product methods are `nessa-gateway-machines/src/peers`, composed beside native
 pairing in `composition/native_pairing.rs`, which starts and joins the poller.
 Server tests are `tests/peer_gateways/enroll.rs` and the two-process case in
 `tests/device_pairing/mounted.rs`, both registered by `tests/native_enrollment.rs`,
@@ -977,9 +977,9 @@ snapshot, the one place image limits are recorded.
 ## Gateway conversation ownership
 
 First-party phone authorization is [ADR811](adr/todo/811-owner-phone-authorization.md).
-`nessa-gateway/src/product/phone_endpoint.rs` publishes actual authenticated native
+`nessa-gateway-machines/src/device_linking/reach.rs` publishes actual authenticated native
 discovery. `composition/native_pairing.rs` publishes a wildcard listener as
-`native.advertisedAddress` on the bound port. `product/phone.rs` maps the signed
+`native.advertisedAddress` on the bound port. `device_linking/phone.rs` maps the signed
 setup/status DTOs, and `product/owner_phone.rs` supplies current purpose/method/input
 admission.
 `device_pairing/application/owner_phone.rs` and its infrastructure adapter use
@@ -1245,7 +1245,7 @@ calls of one connection.
 | `crates/nessa-gateway-frame-core` | With no I/O: whether a failed end may say that nothing happened |
 | `crates/nessa-gateway-frame` | `Caller`, `Handle`, `Routes`, `Lanes` and the order a request goes through them. Its `testing` module, behind `test-support`, has the stand-ins for a handler test |
 | `crates/nessa-gateway-people` | Handlers for groups, people, owners, organizations (`enterprise`, `org_policy`), statements and share offers (`attest`), links and guest visits (`linking`), credentials and browser login codes (`credentials`), shared work and what an enterprise is offered of it (`sharing`), folders shared with a paired device (`folders`), the grants a paired device or a webhook holds on a chat (`chat_grants`), giving work to another owner (`transfer`), a guest's session (`guest_session`), vouching for a member who visits another organization (`vouching`) and a team's profiles, connectors and GitHub App (`team`) |
-| `crates/nessa-gateway-machines` | `devices` (this computer, as `devices.list` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets), `agents` (which agent programs are here, their accounts, launches and versions), `compute` (the two rented-compute accounts), `remote_gateways` (the gateways on other computers that were added over ssh) and `agent_warm_up` (an agent's first launch). `cloud_accounts` answers the requests about Boat, Agent37 and the choice of cloud, `team_setup` those that set up a team gateway in AWS, `rented_machines` those about rented computers, `agent_accounts` those about a person's accounts for an agent, and `this_computer` `devices.list`. The other handlers are still in `nessa-gateway/src/product`; they come here one file at a time, with model keys, budgets and usage |
+| `crates/nessa-gateway-machines` | `devices` (this computer, as `devices.list` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets), `agents` (which agent programs are here, their accounts, launches and versions), `compute` (the two rented-compute accounts), `remote_gateways` (the gateways on other computers that were added over ssh) and `agent_warm_up` (an agent's first launch). `cloud_accounts` answers the requests about Boat, Agent37 and the choice of cloud, `team_setup` those that set up a team gateway in AWS, `rented_machines` those about rented computers, `agent_accounts` those about a person's accounts for an agent, and `this_computer` `devices.list`. `kept_remotes` answers `remote.`, `cloud_box_methods` `cloud.boxes.`, `peers` `peer.`, `device_linking` `pairing.` and `phone.`, `local_vault` `vault.`, `budgets` the limits and the spend read against them, `usage_summary` `usage.summary` and `model_accounts` the model keys. `agent_programs` answers `agents.`, and gives the readiness and changes that the gateway asks for through its port. `agents.follow` stays in the gateway with the other follows |
 | `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice. `area.rs` puts the area together; `door.rs` asks who may touch a chat, which `product/chat_access.rs` and `product/call_access.rs` in the gateway answer; `voice` keeps the voice key and the calls; `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../design/features/gateway/sessions-area.md)) |
 | `crates/nessa-gateway-work` | The handlers for the Library's artifacts and folders, for MCP servers, for what a plugin's window asks, for GitHub and for a plugin's records, and the store and the audit of plugins. Its handlers for what is inside an artifact, for issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-github-access` | What connecting, keeping and ending a GitHub sign-in does, for a person and for a team's app, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
@@ -2172,12 +2172,15 @@ same for both, so a third agent
 gets a third sibling rather than a branch inside either; the gateway's `server/entrypoint/agents.rs` owns the wire
 vocabulary and the cross-origin rule for `GET /onboarding/agents`, and answers a
 reading it could not obtain with 503 rather than an invented readiness.
-Composition injects `LocalAgentProbe` through `ProductDependencies`, and the
-handler receives the shared reader over it alone via `FromRef`. Tests under
+The gateway names no part of this crate. It asks through its own port,
+`product/shown_agents.rs`: whether an agent is known, what is listed, how ready each
+is, and when that changes. `nessa-server`'s `composition/shown_agents.rs` answers it with the
+listing and the readiness cache here, which reads through `LocalAgentProbe`. Tests under
 `tests/agents/` split domain rules, application orchestration, the shared
 reader's bounds, the local probe's failure modes, what makes
 a file a sign-in, and each agent's own conventions; the gateway's
-`tests/server/agents.rs` holds the HTTP boundary.
+`tests/server/agents.rs` holds the HTTP boundary, over a stand-in for the port, and
+`tests/agent_programs/readings.rs` in this crate the words each agent is told as.
 
 OpenCode readiness and cold opening instead share `composition/current_agent.rs`.
 Each managed call reads one exact managed launch and one scoped credential
@@ -3375,9 +3378,10 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   `VaultSecret`); infrastructure Argon2id, authenticated encrypted file, saved count of
   wrong passwords and bounded secret-free audit journal. Its README
   maps the shared contract and regression tests.
-- `crates/nessa-gateway/src/vault`: verified legacy import application and OS source
-  adapter, and the key-store entry holding this computer's vault key. `product/vault.rs` owns authenticated controls and the unique socket
-  close guard. `composition/vault.rs` constructs it independently of providers;
+- `crates/nessa-gateway-machines/src/local_vault`: the `vault.*` methods, the guard that
+  closes a connection's vault session, `OnVaultOpened` (what waits for the vault to open),
+  the verified legacy import and its OS source adapter, and the key-store entry holding
+  this computer's vault key. `composition/vault.rs` constructs it independently of providers;
   `composition/vault_session.rs` owns the bounded anonymous-pipe command bridge.
 - `src-tauri/src/vault`: typed host connection port, retained child adapter and
   trusted-window command. Host composition injects endpoint and credential ports.

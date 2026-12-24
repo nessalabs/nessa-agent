@@ -518,16 +518,6 @@ mod tests {
         }
     }
 
-    struct NoopProbe;
-    impl nessa_gateway_machines::agents::application::AgentProbe for NoopProbe {
-        fn evidence(
-            &self,
-            _agent: nessa_types::agents::AgentId,
-        ) -> Option<nessa_gateway_machines::agents::application::AgentProbeEvidence> {
-            None
-        }
-    }
-
     struct NoopFeed;
     #[async_trait::async_trait]
     impl nessa_enterprise::application::AuthorityFeed for NoopFeed {
@@ -733,7 +723,7 @@ mod tests {
                 ),
                 owner_phone_receivers: None,
                 uptime_clock: crate::app::dependencies::RuntimeDependencies::default().clock,
-                agent_probe: Arc::new(NoopProbe),
+                agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
             },
         );
         let link = Arc::new(nessa_enterprise::link::application::EnterpriseLink::new(

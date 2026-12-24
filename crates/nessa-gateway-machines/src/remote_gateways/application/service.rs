@@ -48,18 +48,6 @@ pub enum RemoteFailure {
     AuditUnavailable,
 }
 
-impl RemoteFailure {
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::Refused(refusal) => refusal.code(),
-            Self::VaultLocked => "vault_locked",
-            Self::Unavailable => "temporarily_unavailable",
-            Self::NoFreePort => "remote_no_port",
-            Self::AuditUnavailable => "audit_unavailable",
-        }
-    }
-}
-
 fn stored(failure: StoreFailure) -> RemoteFailure {
     match failure {
         StoreFailure::Locked => RemoteFailure::VaultLocked,

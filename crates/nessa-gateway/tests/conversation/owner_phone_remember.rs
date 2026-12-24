@@ -13,7 +13,6 @@ use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::{AccessError, Clock};
 use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
 use nessa_conversation_stores::infrastructure::{CedarOwnerPhonePolicyEvaluator, PermissionMemory};
-use nessa_gateway_machines::agents_test_support::StubAgentProbe;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -118,7 +117,7 @@ async fn owner_phone_remember_answer_stores_no_rule() {
             owner_phone_policy: phone_policy.clone(),
             owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
             uptime_clock: clock,
-            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     )
     .with_conversations(Arc::new(service))

@@ -7932,7 +7932,6 @@ export interface VaultRecoveryCodeParams {
 /** Redacted local-vault failures. vault_device_key_missing: this computer's key store has no key for this vault, so only the recovery code opens it. vault_device_key_unavailable: this computer has no key store, or it would not answer. vault_recovery_code_needed: a short password needs a recovery code made and typed back first. vault_recovery_code_invalid: the code was mistyped. vault_wrong_recovery_code: a well-formed code for something else. vault_recovery_code_not_confirmed: the new code may or may not open the vault, which is locked now. vault_password_change_needed: this vault was opened with a recovery code or has an older password, so set a password first. Wrong passphrase can also mean damaged authenticated ciphertext; no failure resets the vault. */
 export const VaultErrorCode = {
   VaultUnavailable: "vault_unavailable",
-  VaultForbidden: "vault_forbidden",
   VaultLocked: "vault_locked",
   VaultPassphrasePolicy: "vault_passphrase_policy",
   VaultWrongPassphrase: "vault_wrong_passphrase",
@@ -9891,6 +9890,17 @@ export interface RemoteListResult {
   /** Every remote gateway this gateway keeps. */
   items: RemoteGateway[]
 }
+/** Why the gateway refused a remote gateway method. vault_locked: the vault keeps the list, and it is locked. wrongGateway: another remote with that SSH alias is kept, and it is a different gateway. remote_already_added: this remote is already kept. remote_not_found: no remote with that id. remote_limit: this gateway keeps as many remotes as it may. remote_no_port: no local port is free for the connection. audit_unavailable: the record of the change could not be kept, so the change was taken back. */
+export const RemoteErrorCode = {
+  VaultLocked: "vault_locked",
+  WrongGateway: "wrongGateway",
+  RemoteAlreadyAdded: "remote_already_added",
+  RemoteNotFound: "remote_not_found",
+  RemoteLimit: "remote_limit",
+  RemoteNoPort: "remote_no_port",
+  AuditUnavailable: "audit_unavailable",
+} as const
+export type RemoteErrorCode = (typeof RemoteErrorCode)[keyof typeof RemoteErrorCode]
 /** Wire input for remote.add: register a gateway `nessa host add` installed and checked. The same ssh host and gateway again updates its build and credential and keeps its id and port; the same host with another gateway is refused wrongGateway (a reinstalled host: remove it, then add it). */
 export interface RemoteAddParams {
   /** The host as the person's ssh config names it (what `nessa host add` was given). */

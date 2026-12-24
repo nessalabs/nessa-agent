@@ -398,6 +398,9 @@ impl Computer {
             &nessa_types::permissions::MANAGE,
         );
         let session = authenticate(&state).await;
+        if codes.lend(window.lease()) {
+            keeper.looks_soon();
+        }
         let mut state = state.with_account_key(Arc::new(AccountKeyRoutes {
             keeper: keeper.clone(),
             codes,
@@ -409,7 +412,6 @@ impl Computer {
             )),
         }));
         state = state.with_copies(copies.clone());
-        state.accounts.vault_lease = Some(window.lease());
         Self {
             time: time.clone(),
             root,

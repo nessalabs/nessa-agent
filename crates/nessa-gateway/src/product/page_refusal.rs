@@ -3,8 +3,10 @@ use nessa_contract_cloud::shapes::PageErrorCode;
 use nessa_contract_cloud::shapes::{CloudLimitDetails, CloudLimitName, PublishingPausedDetails};
 use nessa_protocol::protocol::OutgoingMessage;
 
-use super::budgets::MAX_WIRE_INTEGER;
 use super::socket::{failure, failure_with_details};
+
+pub(super) const MAX_WIRE_INTEGER: u64 = 9_007_199_254_740_991;
+pub(super) const MAX_CURSOR_BYTES: usize = 512;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PageRefusal {

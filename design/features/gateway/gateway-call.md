@@ -314,6 +314,28 @@ no area sets up fails the test that composes a real server.
   `request_reused` instead of `invalid_request`. A gateway that can't start itself
   again says `gateway_cannot_restart` instead of `unsupported`. Our windows show the
   same words for these as before.
+- `remote.*`, `cloud.boxes.*`, `pairing.*`, `phone.*`, `peer.*`, `vault.*`, `budget.*`,
+  `modelAccount.*`, `modelUsage.list` and `usage.summary`: params of the wrong shape are
+  refused as `invalid_request` before a missing part or a locked vault is. Each is
+  refused as unknown after 25 seconds, or after the longer time its contract gives when it waits for
+  another computer, a cloud, a model provider or the cost of a passphrase.
+- `remote.*`: a change whose list couldn't be read or saved says that it may have
+  happened. A gateway that keeps no other gateways refuses all four as `unknown_method`, where
+  it said `remote_not_configured`.
+- `cloud.boxes.*`: a gateway without Cloud Boxes, and every gateway on Windows, refuses
+  them as `unknown_method`. Once a cloud was asked for something, or the record of
+  a box couldn't be saved, the refusal says that it may have happened.
+- `pairing.*` and `phone.*`: a change that couldn't be saved or written down says
+  that it may have happened.
+- `peer.*`: a refusal of `peer.enroll` that comes after the other gateway was asked says
+  that it may have happened, because an enrolment can be waiting there.
+- `vault.*`: `vault_forbidden` is no longer a code of the wire, because no method gave
+  it. Our windows still use the word for a connection that may not manage the vault, which
+  the gateway says as `forbidden`. The account keys that providers borrow are lent when the
+  vault has opened, before GitHub is restored.
+- `budget.*` and `modelAccount.*`: a request id used before for another command is
+  refused as `request_reused` instead of `invalid_request`. A change that couldn't be
+  saved, or whose key couldn't be kept or put back, says that it may have happened.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review

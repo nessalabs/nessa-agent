@@ -17,13 +17,16 @@ use nessa_gateway_work::issues::{Board, Held, IssueDoor, IssuesArea, LeadRefused
 use nessa_gateway_work::mcp_apps::{AppCalls, McpAppsArea, ServiceAppCalls};
 use nessa_gateway_work::mcp_servers::{McpServersArea, SignIns, StoredServers};
 use nessa_gateway_work::records::RecordsArea;
-use nessa_github_access::GithubAccess;
 use nessa_issues::domain::{Issue, ProjectId, ThreadId};
 use nessa_product_values::shapes::WorkOwner;
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::ConversationId;
 
-pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Routes {
+pub(super) fn work(
+    product: &ProductRouteState,
+    vault: Arc<nessa_vault::application::Vault>,
+    github: Option<Github>,
+) -> Routes {
     let door = Arc::new(OwnLibrary(WhoseLibrary::new(product.clone())));
     let artifacts = ArtifactsArea {
         door: door.clone(),
@@ -78,9 +81,7 @@ pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Route
     };
     let github = GithubArea {
         github,
-        vault: product.accounts.vault.as_ref().map(|routes| {
-            Arc::new(GithubVaultAccess(routes.vault.clone())) as Arc<dyn GithubAccess>
-        }),
+        vault: Some(Arc::new(GithubVaultAccess(vault))),
         clock: product.clock.clone(),
     };
     let records = RecordsArea {

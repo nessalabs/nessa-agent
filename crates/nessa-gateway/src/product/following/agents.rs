@@ -1,27 +1,21 @@
 use super::access::request_turn;
+use crate::product::shown_agents::{AgentChanges, NotListed};
 use crate::product::state::ProductRouteState;
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Woken};
-use nessa_gateway_machines::agent_programs::NotListed;
 use nessa_product_values::SharedRefusal;
-use nessa_types::agents::runtimes::SnapshotId;
 use serde_json::Value;
-use tokio::sync::watch;
 
 pub(in crate::product) struct Agents {
     state: ProductRouteState,
-    choices: Vec<watch::Receiver<u64>>,
-    runtimes: watch::Receiver<()>,
-    catalog: watch::Receiver<SnapshotId>,
+    changes: Box<dyn AgentChanges>,
 }
 
 impl Agents {
     pub(in crate::product) fn new(state: &ProductRouteState) -> Self {
         Self {
-            choices: state.agents.choice_changes(),
-            runtimes: state.agents.runtimes.0.changes(),
-            catalog: state.agents.gateway_catalog.changes(),
+            changes: state.agents.changes(),
             state: state.clone(),
         }
     }
@@ -33,23 +27,7 @@ impl Followed for Agents {
     type Change = Value;
 
     async fn changed(&mut self) -> Woken {
-        let choices = async {
-            if self.choices.is_empty() {
-                return std::future::pending().await;
-            }
-            let waits = self.choices.iter_mut();
-            let waits = waits.map(|choice| Box::pin(choice.changed()));
-            futures_util::future::select_all(waits).await.0
-        };
-        let changed = tokio::select! {
-            changed = choices => changed,
-            changed = self.runtimes.changed() => changed,
-            changed = self.catalog.changed() => changed,
-        };
-        match changed {
-            Ok(()) => Woken::Changed,
-            Err(_) => Woken::Closed,
-        }
+        self.changes.changed().await
     }
 
     async fn read(
@@ -58,7 +36,7 @@ impl Followed for Agents {
         _: Option<&Place>,
     ) -> Result<Read<Value>, NotRead> {
         let _turn = request_turn(&self.state).await?;
-        match self.state.agents.now() {
+        match self.state.agents.listed() {
             Ok(listed) => Ok(Read::picture(
                 serde_json::to_value(listed).expect("generated catalog serializes"),
             )),

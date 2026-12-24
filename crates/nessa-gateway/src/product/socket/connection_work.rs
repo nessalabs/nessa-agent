@@ -40,6 +40,7 @@ impl ConnectionWork {
             id,
             organization: session.context().organization_id().clone(),
             principal: session.context().principal_id().clone(),
+            credential: session.context().credential_id().clone(),
             tell: Arc::new(SocketTell { lane, slots, ended }),
         });
         Box::new((live, kept))

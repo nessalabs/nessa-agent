@@ -478,7 +478,7 @@
         "crates/nessa-model-egress/src/application/usage_query.rs",
         "crates/nessa-model-egress/src/application/reconcile.rs",
         "crates/nessa-model-egress/src/infrastructure/usage_reports/",
-        "crates/nessa-gateway/src/product/usage.rs",
+        "crates/nessa-gateway-machines/src/usage_summary/mod.rs",
         "packages/nessa-client/src/presentation/usage-api.ts",
         "src/desktop/usage/",
         "src/desktop/settings/adapters/usage-gateway.ts",

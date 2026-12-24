@@ -13,7 +13,6 @@ test-support = [
     "nessa-conversation/test-support",
     "nessa-conversation-stores/test-support",
     "nessa-device-pairing/test-support",
-    "nessa-gateway-machines/test-support",
 ]
 
 [dependencies]
@@ -30,7 +29,6 @@ nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-github = { path = "../nessa-github" }
 nessa-github-access = { path = "../nessa-github-access" }
 nessa-gateway-follows = { path = "../nessa-gateway-follows" }
-nessa-gateway-machines = { path = "../nessa-gateway-machines" }
 tempfile = "3"
 nessa-vault = { path = "../nessa-vault" }
 nessa-builders = { path = "../nessa-builders" }

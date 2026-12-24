@@ -1,8 +1,12 @@
-use crate::product::VaultRoutes;
+use crate::product::AccountKeyRoutes;
 use crate::timer::clock;
-use crate::vault::infrastructure::{SecretDeviceKeys, ToldAudit};
+use nessa_gateway::nessa_cloud::application::CloudConnectionWatcher;
+use nessa_gateway::nessa_cloud::webhooks::application::NessaCloudWebhooks;
+use nessa_gateway_machines::local_vault::{
+    KeptVault, LegacyGithubMigration, OnVaultOpened, SecretDeviceKeys, ToldAudit,
+};
 use nessa_keychain::KeychainSecret;
-use nessa_vault::application::SecretStore;
+use nessa_vault::application::{Lease, SecretStore};
 use nessa_vault::{
     application::{Caller, Clock, DeviceKeyStore, ObservationClock, Session, Vault},
     domain::{Failure as VaultFailure, Passphrase, Status as VaultStatus},
@@ -27,10 +31,26 @@ impl Clock for Monotonic {
         clock::now().saturating_duration_since(self.0).as_secs()
     }
 }
-pub(super) fn compose(namespace: &Path) -> Arc<VaultRoutes> {
+pub(super) struct WaitForTheVault {
+    pub(super) webhooks: Option<Arc<NessaCloudWebhooks>>,
+    pub(super) account_key: Option<Arc<AccountKeyRoutes>>,
+}
+impl OnVaultOpened for WaitForTheVault {
+    fn opened(&self, lease: Lease) {
+        if let Some(webhooks) = &self.webhooks {
+            webhooks.connection_changed();
+        }
+        if let Some(account_key) = &self.account_key {
+            if account_key.codes.lend(lease) {
+                account_key.keeper.looks_soon();
+            }
+        }
+    }
+}
+pub(super) fn compose(namespace: &Path) -> KeptVault {
     compose_with(namespace, device_keys(namespace))
 }
-fn compose_with(namespace: &Path, device_keys: Arc<dyn DeviceKeyStore>) -> Arc<VaultRoutes> {
+fn compose_with(namespace: &Path, device_keys: Arc<dyn DeviceKeyStore>) -> KeptVault {
     let vault = Vault::new(
         Arc::new(
             EncryptedFileVault::new(namespace.join("vault"), Arc::new(OsEntropy))
@@ -42,17 +62,16 @@ fn compose_with(namespace: &Path, device_keys: Arc<dyn DeviceKeyStore>) -> Arc<V
         ))),
         Arc::new(Monotonic(clock::now())),
     );
-    Arc::new(VaultRoutes {
+    KeptVault {
         vault,
-        key_store: Default::default(),
-        migration: Arc::new(crate::vault::infrastructure::LegacyGithubMigration::new(
+        migration: Arc::new(LegacyGithubMigration::new(
             namespace.to_path_buf(),
             KeychainSecret::new(namespace, "github-sign-in")
                 .map(|entry| Arc::new(entry) as Arc<dyn SecretStore>),
             KeychainSecret::new(namespace, "github-inbox-key")
                 .map(|entry| Arc::new(entry) as Arc<dyn SecretStore>),
         )),
-    })
+    }
 }
 
 fn device_keys(namespace: &Path) -> Arc<dyn DeviceKeyStore> {

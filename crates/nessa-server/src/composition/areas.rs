@@ -179,7 +179,7 @@ struct ListedModels(ProductRouteState);
 
 impl OfferedModels for ListedModels {
     fn offers(&self, agent: AgentId, model: &str) -> Option<bool> {
-        let listed = self.0.agents_listing()?;
+        let listed = self.0.agents.listed().ok()?;
         let mut offered = listed.agents.iter();
         Some(offered.any(|option| {
             let mut models = option.models.iter();

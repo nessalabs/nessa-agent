@@ -161,7 +161,9 @@ pub(super) fn projects(
     defaults: ProjectDefaults,
 ) -> Option<ServiceAppProjects> {
     let agent = AgentId::parse(&defaults.agent)?;
-    state.agents.gateway_catalog.current().agents().get(agent)?;
+    if !state.agents.knows(agent) {
+        return None;
+    }
     Some(ServiceAppProjects {
         service: Arc::clone(state.conversation.service.as_ref()?),
         agent,

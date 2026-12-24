@@ -555,9 +555,7 @@ async fn forward_rule_changes_denies_owner_phone_without_passive_read() {
                 ),
             )),
             uptime_clock: clock,
-            agent_probe: Arc::new(nessa_gateway_machines::agents_test_support::StubAgentProbe::answering(
-                false, false,
-            )),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     )
     .with_conversations(Arc::clone(&service));

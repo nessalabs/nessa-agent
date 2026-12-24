@@ -5,6 +5,10 @@ const vaultStatus = (answer: unknown) =>
   createVaultApi({ request: async () => answer }).status()
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { NessaVaultError } from "../application/vault-error.js"
+import { longestWait } from "../domain/method-waits.js"
+
+const waits = (method: string) => ({ atLeastMs: longestWait(method, {}) })
+
 describe("local vault controls", () => {
   it("uses the authenticated requester without exposing entries", async () => {
     const request = vi.fn(async () => ({
@@ -17,8 +21,8 @@ describe("local vault controls", () => {
     await api.unlock("private phrase words")
     await api.lock()
     expect(request.mock.calls).toEqual([
-      ["vault.setup", { passphrase: "private phrase words" }],
-      ["vault.unlock", { passphrase: "private phrase words" }],
+      ["vault.setup", { passphrase: "private phrase words" }, waits("vault.setup")],
+      ["vault.unlock", { passphrase: "private phrase words" }, waits("vault.unlock")],
       ["vault.lock", {}],
     ])
   })
@@ -41,7 +45,11 @@ describe("local vault controls", () => {
     expect(request.mock.calls).toEqual([
       ["vault.makeRecoveryCode", {}],
       ["vault.confirmRecoveryCode", { code: "typed" }],
-      ["vault.unlockWithRecoveryCode", { code: "typed" }],
+      [
+        "vault.unlockWithRecoveryCode",
+        { code: "typed" },
+        waits("vault.unlockWithRecoveryCode"),
+      ],
     ])
   })
   it("sends change once and treats an unknown reply as an unconfirmed change", async () => {
@@ -53,7 +61,11 @@ describe("local vault controls", () => {
       api.changePassphrase("synthetic replacement phrase"),
     ).rejects.toMatchObject({ refusal: "vault_change_not_confirmed" })
     expect(request.mock.calls).toEqual([
-      ["vault.changePassphrase", { passphrase: "synthetic replacement phrase" }],
+      [
+        "vault.changePassphrase",
+        { passphrase: "synthetic replacement phrase" },
+        waits("vault.changePassphrase"),
+      ],
     ])
   })
   it("accepts only Locked as a confirmed passphrase-change success", async () => {
