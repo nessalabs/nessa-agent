@@ -7,7 +7,8 @@ use nessa_issues::domain::{Actor, Description, ProjectId, Title};
 use nessa_issues_wire::{external, issue_ref, labels, priority, wire_issue, Malformed};
 use nessa_product_values::Method;
 
-use super::refusals::{malformed, refused, unchanged, unsure};
+use super::leads::not_started;
+use super::refusals::{malformed, refused, unchanged};
 use super::{IssuesArea, Opened};
 
 fn author(caller: &Caller) -> Actor {
@@ -100,21 +101,11 @@ impl Handle<IssueCreate> for IssuesArea {
             .door
             .start_lead(caller, &create.project, start)
             .await
-            .map_err(|why| {
-                let refused = refused(why.code);
-                if why.may_have_started {
-                    unsure(refused)
-                } else {
-                    refused
-                }
-            })?;
+            .map_err(not_started)?;
         create.lead = Some(thread.clone());
         match self.land(&opened, create).await {
             Ok(issue) => Ok(IssueCreateResult { issue }),
-            Err(refused) => {
-                opened.door.abandon(caller, thread).await;
-                Err(if plugin { unsure(refused) } else { refused })
-            }
+            Err(refused) => Err(opened.without_a_lead(thread, refused).await),
         }
     }
 }

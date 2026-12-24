@@ -5,5 +5,7 @@ pub const MAX_LIBRARY_QUERY_CHARS: usize = 128;
 pub const LIBRARY_PAGE_BYTES: usize = 49152;
 pub const MAX_APP_TRANSFER_BYTES: u64 = 3145728;
 pub const MAX_APP_TRANSFER_PART_BYTES: usize = 32768;
+pub const MAX_APP_REQUEST_ID_BYTES: usize = 256;
+pub const MAX_APP_CREDENTIAL_REQUEST_ID_BYTES: usize = 128;
 pub const MAX_MCP_CONTEXT_BYTES: usize = 8192;
 pub const MIN_MCP_MESSAGE_CHARACTERS: usize = 1;

@@ -1,4 +1,5 @@
 mod changes;
+mod leads;
 mod linked;
 mod listing;
 mod opening;
@@ -76,7 +77,7 @@ pub trait IssueDoor: Send + Sync {
         start: &IssueStartLead,
     ) -> Result<ThreadId, LeadRefused>;
 
-    async fn abandon(&self, caller: &Caller, started: ThreadId);
+    async fn abandon(&self, caller: &Caller, started: ThreadId) -> bool;
 
     async fn unstopped(&self, caller: &Caller) -> Result<Held, IssueErrorCode>;
 

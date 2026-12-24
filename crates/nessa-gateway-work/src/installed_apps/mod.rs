@@ -11,6 +11,10 @@ mod wire;
 
 use std::sync::Arc;
 
+use nessa_contract_work::limits::{
+    MAX_APP_CREDENTIAL_REQUEST_ID_BYTES as LONGEST_CREDENTIAL_REQUEST,
+    MAX_APP_REQUEST_ID_BYTES as LONGEST_REQUEST,
+};
 use nessa_contract_work::methods::{
     AppsApproveVersion, AppsBlockSource, AppsCatalogue, AppsCatalogueRead, AppsInstall,
     AppsInstalled, AppsIssueCredential, AppsPermissions, AppsRead, AppsReview,
@@ -88,9 +92,6 @@ impl InstalledAppsArea {
         self.chats.is_some()
     }
 }
-
-const LONGEST_REQUEST: usize = 256;
-const LONGEST_CREDENTIAL_REQUEST: usize = 128;
 
 fn malformed<E>() -> Refused<E> {
     Refused::Shared(SharedRefusal::InvalidRequest)

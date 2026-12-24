@@ -319,6 +319,7 @@ async fn serve_authenticated<S>(
     let provider_work = state
         .provider_connections
         .keep(connection_id, ProviderConnection::default());
+    let browser = state.browsers.keep(connection_id, state.browser.clone());
     let docs = state.live_docs.as_ref().filter(|_| !is_guest(&session));
     let docs = docs.map(|hub| {
         let (desk, signals) = hub.connect(super::docs::owner(&session));
@@ -764,14 +765,14 @@ async fn serve_authenticated<S>(
                 if refreshing && refused_with(&message, super::session_refresh::UNCONFIRMED) {
                     return Err(SessionCloseReason::TemporaryUnavailable);
                 }
-                let delivers = if closes {
-                    let providers = request_state.provider_connections.find(connection_id);
-                    Delivers::Close(providers.and_then(|it| it.closed_under(&request)))
-                } else {
-                    Delivers::Board
-                };
                 let response = match (board, message) {
                     (Some(params), OutgoingMessage::Response(response)) if response.ok => {
+                        let delivers = if closes {
+                            let providers = request_state.provider_connections.find(connection_id);
+                            Delivers::Close(providers.and_then(|it| it.closed_under(&request)))
+                        } else {
+                            Delivers::Board
+                        };
                         WireResponse::Board(Box::new(super::provider_board::Ticket {
                             state: request_state.clone(),
                             session: request_session.clone(),
@@ -798,6 +799,7 @@ async fn serve_authenticated<S>(
         providers.end();
     }
     drop(provider_work);
+    drop(browser);
     // Dropping the slot unsent lets the writer finish once the lanes drain.
     match close {
         Some(reason) => {
@@ -864,11 +866,16 @@ pub(super) async fn dispatch(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
+    let connection = state.connection_work.next();
+    let _browser = state.browsers.keep(connection, state.browser.clone());
     dispatch_on(
         &super::chat_access::tests::with_sessions_area(state),
         session,
         Admitted::unmetered(Request::decode(frame)),
-        Places::default(),
+        Places {
+            connection: Some(connection),
+            ..Places::default()
+        },
     )
     .await
 }

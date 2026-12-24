@@ -32,6 +32,16 @@ pub enum NoRange {
     Shared(SharedRefusal),
 }
 
+fn shared(code: &str) -> SharedRefusal {
+    SharedRefusal::from_code(code).unwrap_or_else(|| {
+        tracing::warn!(
+            code,
+            "a file was not read for a reason artifact.read does not list"
+        );
+        SharedRefusal::Unavailable
+    })
+}
+
 impl NoRange {
     pub fn told(code: &str) -> Self {
         Self::Because(match code {
@@ -42,10 +52,7 @@ impl NoRange {
             "attachment_unavailable" => ArtifactReadError::AttachmentUnavailable,
             "artifact_not_found" => ArtifactReadError::ArtifactNotFound,
             "conversations_not_configured" => return Self::Shared(SharedRefusal::NotSupported),
-            "invalid_request" => return Self::Shared(SharedRefusal::InvalidRequest),
-            "forbidden" => return Self::Shared(SharedRefusal::NotAllowed),
-            "unauthorized" => return Self::Shared(SharedRefusal::NotSignedIn),
-            _ => return Self::Shared(SharedRefusal::Unavailable),
+            code => return Self::Shared(shared(code)),
         })
     }
 }

@@ -61,6 +61,7 @@ pub struct Door {
     pub held: Arc<AtomicBool>,
     pub asked: Mutex<Vec<Asked>>,
     pub abandoned: Mutex<Vec<ThreadId>>,
+    pub keeps_chats: AtomicBool,
     pub before_the_lead_starts: Mutex<Option<Issue>>,
     pub moves: OwnerMoves,
 }
@@ -176,8 +177,9 @@ impl IssueDoor for Door {
         Ok(ThreadId::new(STARTED).unwrap())
     }
 
-    async fn abandon(&self, _: &Caller, started: ThreadId) {
+    async fn abandon(&self, _: &Caller, started: ThreadId) -> bool {
         self.abandoned.lock().unwrap().push(started);
+        !self.keeps_chats.load(Ordering::SeqCst)
     }
 
     async fn unstopped(&self, _: &Caller) -> Result<Held, IssueErrorCode> {
@@ -258,6 +260,7 @@ impl Fixture {
             held: Arc::default(),
             asked: Mutex::default(),
             abandoned: Mutex::default(),
+            keeps_chats: AtomicBool::new(false),
             before_the_lead_starts: Mutex::default(),
             moves: moves.clone(),
         });

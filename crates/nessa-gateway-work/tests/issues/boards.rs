@@ -104,6 +104,19 @@ async fn spec_workarea_038_a_task_that_cannot_be_read_is_not_made() {
 async fn spec_workarea_038_a_lead_whose_task_did_not_land_is_taken_away() {
     let fixture = Fixture::new();
     let start = with(new_task(), json!({"startLead": {}}));
+    let abandoned = || std::mem::take(&mut *fixture.door.abandoned.lock().unwrap());
+    fixture.shut(Asked::Unstopped, IssueErrorCode::IssueNotPermitted);
+    for (keeps_chats, happened) in [(false, "no"), (true, "unknown")] {
+        let kept = &fixture.door.keeps_chats;
+        kept.store(keeps_chats, Ordering::SeqCst);
+        assert_eq!(
+            fixture.call("issue.create", start.clone()).await,
+            Err(("issue_not_permitted", happened))
+        );
+        assert_eq!(abandoned(), [ThreadId::new(STARTED).unwrap()]);
+    }
+    *fixture.door.shuts.lock().unwrap() = None;
+    fixture.door.asked();
     let made = fixture.call("issue.create", start.clone()).await.unwrap();
     assert_eq!(made["issue"]["lead"]["threadId"], STARTED);
     assert_eq!(
@@ -117,19 +130,12 @@ async fn spec_workarea_038_a_lead_whose_task_did_not_land_is_taken_away() {
         ]
     );
     fixture.shut(Asked::Unstopped, IssueErrorCode::IssueNotPermitted);
-    let abandoned = || std::mem::take(&mut *fixture.door.abandoned.lock().unwrap());
-    assert!(abandoned().is_empty());
+    fixture.door.keeps_chats.store(false, Ordering::SeqCst);
     assert_eq!(
         fixture.call("issue.create", start.clone()).await,
-        no("issue_not_permitted")
-    );
-    assert_eq!(abandoned(), [ThreadId::new(STARTED).unwrap()]);
-    let plugin = plugin(Some("default"));
-    assert_eq!(
-        call(&fixture.area, &plugin, "issue.create", start.clone()).await,
         Err(("issue_not_permitted", "unknown"))
     );
-    assert_eq!(abandoned().len(), 1);
+    assert!(abandoned().is_empty());
 
     fixture.shut(Asked::StartLead, IssueErrorCode::IssueThreadNotStarted);
     for (may_have_started, happened) in [(false, "no"), (true, "unknown")] {

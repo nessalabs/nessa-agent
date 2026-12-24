@@ -3098,7 +3098,7 @@ impl Method for AppsUpdate {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(243000));
     type Params = shapes::AppsUpdateParams;
     type Answer = shapes::AppsUpdateResult;
     type Error = AppsUpdateError;
@@ -3208,7 +3208,7 @@ impl Method for AppsSetPermission {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(243000));
     type Params = shapes::AppsSetPermissionParams;
     type Answer = shapes::AppsSetPermissionResult;
     type Error = AppsSetPermissionError;
@@ -3230,7 +3230,7 @@ impl Method for AppsRevokeCredentials {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(243000));
     type Params = shapes::AppsRevokeCredentialsParams;
     type Answer = shapes::AppsRevokeCredentialsResult;
     type Error = AppsRevokeCredentialsError;
@@ -3241,7 +3241,7 @@ impl Method for AppsStop {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(243000));
     type Params = shapes::AppsStopParams;
     type Answer = shapes::AppsStopResult;
     type Error = AppsStopError;

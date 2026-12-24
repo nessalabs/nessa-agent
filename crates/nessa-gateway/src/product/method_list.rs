@@ -5152,10 +5152,18 @@ impl ProductMethod {
             ProductMethod::McpServersRevoke => {
                 within::<nessa_contract_work::methods::McpServersRevoke>()
             }
+            ProductMethod::AppsUpdate => within::<nessa_contract_work::methods::AppsUpdate>(),
             ProductMethod::AppsUninstall => within::<nessa_contract_work::methods::AppsUninstall>(),
             ProductMethod::AppsBlockSource => {
                 within::<nessa_contract_work::methods::AppsBlockSource>()
             }
+            ProductMethod::AppsSetPermission => {
+                within::<nessa_contract_work::methods::AppsSetPermission>()
+            }
+            ProductMethod::AppsRevokeCredentials => {
+                within::<nessa_contract_work::methods::AppsRevokeCredentials>()
+            }
+            ProductMethod::AppsStop => within::<nessa_contract_work::methods::AppsStop>(),
             ProductMethod::GithubLiveEvents => {
                 within::<nessa_contract_work::methods::GithubLiveEvents>()
             }

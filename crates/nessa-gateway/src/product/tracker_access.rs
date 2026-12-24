@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use super::issue_access::{IssueAccess, IssueBoard};
 use super::issue_slots::Pages;
+use super::provider_board::NotDone;
 use super::provider_connection::ProviderConnection;
 use super::provider_probe::{self, Purpose};
 use super::state::ProductRouteState;
@@ -36,16 +37,19 @@ fn source_code(code: &str) -> Code {
     match code {
         "issue_source_stale" => Code::IssueSourceStale,
         "forbidden" | "unauthorized" => Code::IssueNotPermitted,
+        "invalid_request" => Code::InvalidRequest,
         _ => Code::IssuesUnavailable,
     }
 }
 
 fn shared(code: &str) -> SharedRefusal {
-    match code {
-        "forbidden" => SharedRefusal::NotAllowed,
-        "unauthorized" => SharedRefusal::NotSignedIn,
-        "invalid_request" => SharedRefusal::InvalidRequest,
-        _ => SharedRefusal::Unavailable,
+    SharedRefusal::from_code(code).unwrap_or(SharedRefusal::Unavailable)
+}
+
+fn not_done(refusal: NotDone, code: impl Into<TrackerCode>) -> TrackerRefused {
+    TrackerRefused {
+        code: code.into(),
+        may_have_happened: refusal.may_have_happened,
     }
 }
 
@@ -65,6 +69,10 @@ impl TrackerAccess {
         }
     }
 
+    fn on(&self, caller: &Caller) -> ProductRouteState {
+        self.state.on(caller)
+    }
+
     fn connection(&self, caller: &Caller) -> Option<Arc<ProviderConnection>> {
         self.state.provider_connections.find(caller.connection())
     }
@@ -75,8 +83,8 @@ impl TrackerAccess {
         project: &ProjectId,
         view: &SourceView,
     ) -> Option<String> {
-        let (state, session) = (&self.state, caller.session());
-        provider_probe::available(state, session, caller.frame(), project, view)
+        let (state, session) = (self.on(caller), caller.session());
+        provider_probe::available(&state, session, caller.frame(), project, view)
             .await
             .unwrap_or_default()
     }
@@ -97,14 +105,14 @@ impl TrackerAccess {
             .filter(|bound| bound.provider_id == provider && bound.project.as_str() == project)
             .ok_or_else(not_theirs)?;
         let (access, steady) = provider_probe::check(
-            &self.state,
+            &self.on(caller),
             session,
             caller.frame(),
             probe.clone(),
             Some(version),
         )
         .await
-        .map_err(|code| TrackerRefused::before(source_code(code)))?
+        .map_err(|refusal| TrackerRefused::before(source_code(refusal.code)))?
         .ok_or_else(|| TrackerRefused::before(Code::IssuesUnavailable))?;
         Ok(SelectedTracker {
             project: binding.project.clone(),
@@ -121,7 +129,7 @@ impl TrackerAccess {
         version: u64,
     ) -> Result<(AccessHold, OwnersSteady), TrackerRefused> {
         provider_probe::guarded(
-            &self.state,
+            &self.on(caller),
             caller.session(),
             caller.frame(),
             project,
@@ -137,9 +145,12 @@ impl TrackerAccess {
         caller: &Caller,
         params: &IssueSyncParams,
     ) -> Result<IssueSyncStatus, TrackerRefused> {
-        super::provider_board::sync(&self.state, caller.session(), caller.frame(), params)
+        super::provider_board::sync(&self.on(caller), caller.session(), caller.frame(), params)
             .await
-            .map_err(|code| TrackerRefused::during(source_code(code)))
+            .map_err(|refusal| {
+                let code = source_code(refusal.code);
+                not_done(refusal, code)
+            })
     }
 
     fn pages<'a>(
@@ -165,7 +176,8 @@ impl TrackerAccess {
         issue: &Issue,
         slot: IssueSlotName,
     ) -> Result<IssueSlotResult, TrackerRefused> {
-        let pages = self.pages(method, caller, board)?;
+        let here = Self::over(self.on(caller));
+        let pages = here.pages(method, caller, board)?;
         pages.open(issue, slot).await
     }
 
@@ -176,7 +188,9 @@ impl TrackerAccess {
         board: &IssueBoard,
         params: IssueSlotCallParams,
     ) -> Result<IssueSlotCallResult, TrackerRefused> {
-        self.pages(method, caller, board)?.call(params).await
+        let here = Self::over(self.on(caller));
+        let pages = here.pages(method, caller, board)?;
+        pages.call(params).await
     }
 
     pub fn end_page(&self, caller: &Caller, page: &str) {
@@ -200,12 +214,13 @@ impl TrackerAccess {
                     && bound.provider_id == named.provider_id => {}
             _ => return Err(unavailable),
         }
-        provider_probe::check(&self.state, session, caller.frame(), probe, None)
+        provider_probe::check(&self.on(caller), session, caller.frame(), probe, None)
             .await
             .map(drop)
-            .map_err(|code| match code {
+            .map_err(|refusal| match refusal.code {
                 "audit_unavailable" => ProbeRefused::NotRecorded,
-                code => ProbeRefused::Asked(shared(code)),
+                code if refusal.may_have_happened => ProbeRefused::Asked(shared(code)),
+                code => ProbeRefused::NotAsked(shared(code)),
             })
     }
 
@@ -215,23 +230,31 @@ impl TrackerAccess {
         params: ProviderCloseParams,
     ) -> Result<ProviderCloseOutcome, TrackerRefused> {
         let not_allowed = || TrackerRefused::before(SharedRefusal::NotAllowed);
-        let connection = self.connection(caller).ok_or_else(not_allowed)?;
-        let session = caller.session();
-        let snapshot = provider_probe::standing(&self.state, session)
+        let (state, session) = (self.on(caller), caller.session());
+        let snapshot = provider_probe::standing(&state, session)
             .await
             .ok_or_else(not_allowed)?;
         let revision = snapshot.revision;
-        connection.closes_under(caller.frame(), snapshot);
-        super::provider_board::close(
-            &self.state,
+        let closing = self
+            .connection(caller)
+            .ok_or_else(not_allowed)?
+            .closes_under(caller.frame(), snapshot)
+            .ok_or_else(|| TrackerRefused::before(SharedRefusal::Busy))?;
+        let outcome = super::provider_board::close(
+            &state,
             session,
             caller.frame(),
             &params,
-            Arc::downgrade(&connection),
+            closing.connection(),
             revision,
         )
         .await
-        .map_err(|code| TrackerRefused::during(close_code(code)))
+        .map_err(|refusal| {
+            let code = close_code(refusal.code);
+            not_done(refusal, code)
+        })?;
+        closing.answered();
+        Ok(outcome)
     }
 }
 

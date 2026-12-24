@@ -48,8 +48,12 @@ test("[CONTRACT-022|test|a-limit-with-an-owner-is-named] a limit somebody else o
       .map(([method]) => method)
   assert.deepEqual(named("chatDeletion"), [
     "conversation.delete",
+    "apps.update",
     "apps.uninstall",
     "apps.blockSource",
+    "apps.setPermission",
+    "apps.revokeCredentials",
+    "apps.stop",
   ])
   assert.deepEqual(named("workspaceStart"), [
     "conversation.create",

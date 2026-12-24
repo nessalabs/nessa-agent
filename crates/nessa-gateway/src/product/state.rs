@@ -115,6 +115,7 @@ pub struct ProductRouteState {
     pub(crate) provider_slots: Option<Arc<dyn crate::providers::slots::ProviderSlots>>,
     pub(super) provider_connections:
         Arc<nessa_gateway_frame::PerConnection<super::provider_connection::ProviderConnection>>,
+    pub(super) browsers: Arc<nessa_gateway_frame::PerConnection<BrowserRoutes>>,
     /// Issues (`issue.*`, nessa-agent#1540). Without it every method answers
     /// `issues_unavailable`.
     pub issues: Option<Arc<nessa_issues::application::IssuesService>>,
@@ -132,6 +133,15 @@ pub struct BrowserRoutes {
     /// people in, as `GET /.well-known/nessa-identity` publishes it.
     pub hosted_sign_in: Option<Arc<nessa_auth::application::identity_verifier::SignInDescriptor>>,
     pub served: crate::core::served_origin::ServedOrigin,
+}
+
+impl BrowserRoutes {
+    fn signed_out() -> Self {
+        Self {
+            session_id: Some(String::new()),
+            ..Self::default()
+        }
+    }
 }
 
 /// How the owner's own phone is told apart and what it may reach.
@@ -436,10 +446,23 @@ impl ProductRouteState {
             #[cfg(test)]
             provider_slots: None,
             provider_connections: Arc::default(),
+            browsers: Arc::default(),
             uptime_clock: dependencies.uptime_clock,
             view_clock: Arc::new(ProcessTimeline),
             agent_readiness: Arc::new(AgentReadinessCache::new(dependencies.agent_probe)),
         }
+    }
+
+    pub(super) fn on(&self, caller: &nessa_gateway_frame::Caller) -> Self {
+        let mut here = self.clone();
+        if let nessa_gateway_frame::AdmittedAs::App { .. } = caller.admitted_as() {
+            return here;
+        }
+        here.browser = match self.browsers.find(caller.connection()) {
+            Some(browser) => browser.as_ref().clone(),
+            None => BrowserRoutes::signed_out(),
+        };
+        here
     }
 
     pub fn with_github_provider(

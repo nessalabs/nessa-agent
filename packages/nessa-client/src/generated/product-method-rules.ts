@@ -1172,6 +1172,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "app_credentials_unavailable",
       "app_conversations_unavailable",
     ],
+    answeredWithin: { ms: 243000 },
   },
   "apps.installed": {
     changes: false,
@@ -1289,6 +1290,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "app_credentials_unavailable",
       "app_conversations_unavailable",
     ],
+    answeredWithin: { ms: 243000 },
   },
   "apps.issueCredential": {
     changes: true,
@@ -1318,6 +1320,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "app_credentials_unavailable",
       "app_conversations_unavailable",
     ],
+    answeredWithin: { ms: 243000 },
   },
   "apps.stop": {
     changes: true,
@@ -1331,6 +1334,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "app_credentials_unavailable",
       "app_conversations_unavailable",
     ],
+    answeredWithin: { ms: 243000 },
   },
   "apps.transferBegin": {
     changes: true,

@@ -14,13 +14,14 @@ use nessa_contract_work::shapes::{
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_issues::application::{CommentFrom, IssueRef, PersonChange};
 use nessa_issues::domain::{
-    Actor, CommentBody, Description, IssueEdit, IssueId, PersonMove, ThreadId, Title,
+    Actor, CommentBody, Description, IssueEdit, PersonMove, ThreadId, Title,
 };
 use nessa_issues_wire::{
     external, intent, issue_ref, labels, millis, priority, wire_issue, Malformed,
 };
 use nessa_product_values::Method;
 
+use super::leads::not_started;
 use super::refusals::{malformed, refused, unchanged, unread, Told};
 use super::{IssuesArea, Opened};
 
@@ -71,26 +72,12 @@ impl IssuesArea {
             .door
             .start_lead(opened.caller, &found.project, start)
             .await
-            .map_err(|why| match refused(why.code) {
-                Refused::Because(error) if why.may_have_started => Refused::Unknown(error),
-                refused => refused,
-            })?;
-        let answer = self
-            .change(opened, issue, version, PersonChange::HandTo(thread.clone()))
-            .await;
-        if answer.is_err() && !self.leads(opened, &found.id, &thread).await {
-            opened.door.abandon(opened.caller, thread).await;
+            .map_err(not_started)?;
+        let handed = PersonChange::HandTo(thread.clone());
+        match self.change(opened, issue, version, handed).await {
+            Ok(issue) => Ok(issue),
+            Err(refused) => Err(opened.without_a_lead(thread, refused).await),
         }
-        answer
-    }
-
-    async fn leads(&self, opened: &Opened<'_>, issue: &IssueId, thread: &ThreadId) -> bool {
-        let owner = opened.board.owner.clone();
-        let stored = opened
-            .issues
-            .issue(owner, IssueRef::Id(issue.clone()))
-            .await;
-        stored.is_ok_and(|issue| issue.lead.is_some_and(|lead| lead.thread == *thread))
     }
 }
 

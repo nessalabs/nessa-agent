@@ -323,8 +323,8 @@ impl IssueDoor for ToIssues {
         })
     }
 
-    async fn abandon(&self, caller: &Caller, started: ThreadId) {
-        self.0.abandon(caller, started).await;
+    async fn abandon(&self, caller: &Caller, started: ThreadId) -> bool {
+        self.0.abandon(caller, started).await
     }
 
     async fn unstopped(&self, caller: &Caller) -> Result<Held, IssueErrorCode> {

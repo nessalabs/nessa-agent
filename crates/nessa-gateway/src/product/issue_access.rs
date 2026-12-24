@@ -311,7 +311,7 @@ impl Threads<'_> {
         };
         let may_have_started = may_have_started(&failure);
         if may_have_started {
-            self.abandon(Some(thread)).await;
+            self.abandon(thread).await;
         }
         Err(LeadRefused {
             code: code(&lead_refused(failure)),
@@ -377,30 +377,27 @@ impl Threads<'_> {
         super::conversation::caller(self.session, format!("issue-lead-{step}-{thread}"))
     }
 
-    pub(super) async fn abandon(&self, started: Option<ThreadId>) {
-        let Some(thread) = started else {
-            return;
-        };
+    pub(super) async fn abandon(&self, thread: ThreadId) -> bool {
         if self.app {
-            return;
+            return false;
         }
         let (Some(conversations), Ok(id)) = (
             self.state.conversation.service.as_ref(),
             ConversationId::new(thread.as_str()),
         ) else {
-            return;
+            return false;
         };
         let caller = self.lead_caller("delete", &id);
-        if conversations
+        let deleted = conversations
             .delete_with(id, caller, ChatArtifacts::Delete)
-            .await
-            .is_err()
-        {
+            .await;
+        if deleted.is_err() {
             tracing::warn!(
                 thread = thread.as_str(),
                 "a thread started for an issue that was refused could not be deleted"
             );
         }
+        deleted.is_ok()
     }
 }
 
@@ -478,7 +475,6 @@ pub(super) async fn hold(
             | "issue.children"
             | "issue.readGithub"
             | "issue.slot"
-            | "issue.slotClose"
     );
     if reads {
         return Ok(None);
@@ -665,17 +661,18 @@ impl IssueAccess {
         project: &ProjectId,
         start: &nessa_contract_work::shapes::IssueStartLead,
     ) -> Result<ThreadId, LeadRefused> {
-        self.threads(caller).start_lead(project, start).await
+        let here = Self(self.0.on(caller));
+        here.threads(caller).start_lead(project, start).await
     }
 
-    pub async fn abandon(&self, caller: &Caller, started: ThreadId) {
-        self.threads(caller).abandon(Some(started)).await;
+    pub async fn abandon(&self, caller: &Caller, started: ThreadId) -> bool {
+        self.threads(caller).abandon(started).await
     }
 
     pub async fn may_use_github(&self, caller: &Caller) -> bool {
         self.0.accounts.github.is_some()
             && admit_now(
-                &self.0,
+                &self.0.on(caller),
                 caller.session(),
                 nessa_contract_work::methods::names::GITHUB_STATUS,
             )

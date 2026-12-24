@@ -22,6 +22,7 @@ use nessa_issues::application::{provider::Binding, Making, MirrorBinding};
 use nessa_issues_wire::sync_status;
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame};
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Weak;
 use uuid::Uuid;
 
@@ -46,6 +47,7 @@ async fn execute(
     method: &'static str,
     operation: Uuid,
     socket: Option<(&Weak<ProviderConnection>, u64)>,
+    begun: &AtomicBool,
 ) -> Result<ResultView, &'static str> {
     let probe = state.probe_for(session).ok_or(UNAVAILABLE)?;
     let bound = probe
@@ -119,6 +121,7 @@ async fn execute(
             binding: &binding,
             purpose,
             initial: &initial,
+            begun,
         };
         return run.execute(method, open, operation).await;
     }
@@ -154,9 +157,10 @@ async fn execute(
                 .upgrade()
                 .filter(|connection| connection.is_open())?;
         }
+        begun.store(true, Ordering::Release);
         Some(caller)
     };
-    let dispatched = std::sync::atomic::AtomicBool::new(false);
+    let dispatched = AtomicBool::new(false);
     let fence = |mutate: bool| {
         let (close, binding, initial, before, dispatched) =
             (&close, &binding, &initial, &before, &dispatched);
@@ -186,7 +190,7 @@ async fn execute(
                 .await
                 .ok()?;
             authorize().await?;
-            dispatched.store(true, std::sync::atomic::Ordering::Release);
+            dispatched.store(true, Ordering::Release);
             Some((access, steady, turn))
         }
     };
@@ -212,7 +216,7 @@ async fn execute(
             }),
         )
         .await;
-    if dispatched.load(std::sync::atomic::Ordering::Acquire) && !matches!(ran, Ok(Some(_))) {
+    if dispatched.load(Ordering::Acquire) && !matches!(ran, Ok(Some(_))) {
         return Ok(ResultView::Closed(ProviderCloseOutcome::Unknown));
     }
     let permit = ran.map_err(|_| UNAVAILABLE)?.ok_or(UNAVAILABLE)?;
@@ -271,6 +275,7 @@ struct McpRun<'a> {
     binding: &'a Binding,
     purpose: Purpose,
     initial: &'a AccessSnapshot,
+    begun: &'a AtomicBool,
 }
 
 const MIRROR_CARDS: usize = 100;
@@ -477,7 +482,11 @@ impl McpRun<'_> {
             )
             .await
             .ok()?;
-            (snapshot?.revision == self.initial.revision).then_some(caller)
+            if snapshot?.revision != self.initial.revision {
+                return None;
+            }
+            self.begun.store(true, Ordering::Release);
+            Some(caller)
         };
         let ran = self
             .probe
@@ -530,22 +539,47 @@ impl McpRun<'_> {
     }
 }
 
+pub(super) struct NotDone {
+    pub(super) code: &'static str,
+    pub(super) may_have_happened: bool,
+}
+
+impl NotDone {
+    pub(super) fn before(code: &'static str) -> Self {
+        Self {
+            code,
+            may_have_happened: false,
+        }
+    }
+
+    pub(super) fn during(code: &'static str) -> Self {
+        Self {
+            code,
+            may_have_happened: true,
+        }
+    }
+}
+
 pub(super) async fn sync(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     frame: &str,
     params: &IssueSyncParams,
-) -> Result<IssueSyncStatus, &'static str> {
+) -> Result<IssueSyncStatus, NotDone> {
     let state = state.clone();
     let session = session.clone();
     let id = frame.to_owned();
-    let params = serde_json::to_value(params).map_err(|_| UNAVAILABLE)?;
+    let params = serde_json::to_value(params).map_err(|_| NotDone::before(UNAVAILABLE))?;
     tokio::spawn(nessa_telemetry::Run::here().carry(async move {
-        let probe = state.probe_for(&session).ok_or(UNAVAILABLE)?;
+        let probe = state
+            .probe_for(&session)
+            .ok_or(NotDone::before(UNAVAILABLE))?;
         let operation = Uuid::new_v4();
         let journal =
             |phase| probe.note(operation, &session, Note::Sync(phase), state.clock.as_ref());
-        journal(SyncPhase::Started).await.map_err(|_| UNAVAILABLE)?;
+        let started = journal(SyncPhase::Started).await;
+        started.map_err(|_| NotDone::before(UNAVAILABLE))?;
+        let begun = AtomicBool::new(false);
         let result = execute(
             &state,
             &session,
@@ -554,21 +588,27 @@ pub(super) async fn sync(
             nessa_contract_work::methods::names::ISSUE_SYNC,
             operation,
             None,
+            &begun,
         )
         .await;
+        let not_done = |code| NotDone {
+            code,
+            may_have_happened: begun.load(Ordering::Acquire),
+        };
         let phase = if matches!(result, Ok(ResultView::Synced(_))) {
             SyncPhase::Committed
         } else {
             SyncPhase::Unconfirmed
         };
-        journal(phase).await.map_err(|_| UNAVAILABLE)?;
-        match result? {
+        let journaled = journal(phase).await;
+        journaled.map_err(|_| not_done(UNAVAILABLE))?;
+        match result.map_err(not_done)? {
             ResultView::Synced(status) => Ok(status),
-            _ => Err(UNAVAILABLE),
+            _ => Err(not_done(UNAVAILABLE)),
         }
     }))
     .await
-    .map_err(|_| UNAVAILABLE)?
+    .map_err(|_| NotDone::during(UNAVAILABLE))?
 }
 
 pub(super) enum Delivers {
@@ -647,6 +687,7 @@ impl Ticket {
                 nessa_contract_work::methods::names::ISSUE_LIST,
                 Uuid::new_v4(),
                 None,
+                &AtomicBool::new(false),
             )
             .await?
             else {
@@ -673,13 +714,15 @@ pub(super) async fn close(
     params: &ProviderCloseParams,
     connection: Weak<ProviderConnection>,
     revision: u64,
-) -> Result<ProviderCloseOutcome, &'static str> {
+) -> Result<ProviderCloseOutcome, NotDone> {
     let state = state.clone();
     let session = session.clone();
     let id = frame.to_owned();
-    let params = serde_json::to_value(params).map_err(|_| UNAVAILABLE)?;
+    let params = serde_json::to_value(params).map_err(|_| NotDone::before(UNAVAILABLE))?;
     tokio::spawn(async move {
-        let probe = state.probe_for(&session).ok_or(UNAVAILABLE)?;
+        let probe = state
+            .probe_for(&session)
+            .ok_or(NotDone::before(UNAVAILABLE))?;
         let operation = Uuid::new_v4();
         let record = |phase| {
             probe.note(
@@ -689,7 +732,8 @@ pub(super) async fn close(
                 state.clock.as_ref(),
             )
         };
-        record(ClosePhase::Started).await.map_err(|_| UNAVAILABLE)?;
+        let started = record(ClosePhase::Started).await;
+        started.map_err(|_| NotDone::before(UNAVAILABLE))?;
         let result = execute(
             &state,
             &session,
@@ -698,18 +742,23 @@ pub(super) async fn close(
             nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE,
             operation,
             Some((&connection, revision)),
+            &AtomicBool::new(false),
         )
         .await;
         let phase = match &result {
             Ok(ResultView::Closed(outcome)) => ClosePhase::Finished(*outcome),
             _ => ClosePhase::Denied,
         };
-        record(phase).await.map_err(|_| UNAVAILABLE)?;
-        match result? {
+        let recorded = record(phase).await;
+        recorded.map_err(|_| NotDone {
+            code: UNAVAILABLE,
+            may_have_happened: result.is_ok(),
+        })?;
+        match result.map_err(NotDone::before)? {
             ResultView::Closed(outcome) => Ok(outcome),
-            _ => Err(UNAVAILABLE),
+            _ => Err(NotDone::before(UNAVAILABLE)),
         }
     })
     .await
-    .map_err(|_| UNAVAILABLE)?
+    .map_err(|_| NotDone::during(UNAVAILABLE))?
 }

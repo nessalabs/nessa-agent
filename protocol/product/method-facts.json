@@ -1281,7 +1281,8 @@
         "app_credential_conflict",
         "app_credentials_unavailable",
         "app_conversations_unavailable"
-      ]
+      ],
+      "answeredWithin": "chatDeletion"
     },
     "apps.installed": {
       "changes": false,
@@ -1388,7 +1389,8 @@
         "app_credential_conflict",
         "app_credentials_unavailable",
         "app_conversations_unavailable"
-      ]
+      ],
+      "answeredWithin": "chatDeletion"
     },
     "apps.issueCredential": {
       "changes": true,
@@ -1415,7 +1417,8 @@
         "app_credential_conflict",
         "app_credentials_unavailable",
         "app_conversations_unavailable"
-      ]
+      ],
+      "answeredWithin": "chatDeletion"
     },
     "apps.stop": {
       "changes": true,
@@ -1427,7 +1430,8 @@
         "apps_audit_unavailable",
         "app_credentials_unavailable",
         "app_conversations_unavailable"
-      ]
+      ],
+      "answeredWithin": "chatDeletion"
     },
     "apps.transferBegin": {
       "changes": true,

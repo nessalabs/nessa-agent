@@ -138,6 +138,7 @@ async fn spec_provider_007_revoked_before_delivery() {
     fs::write(root.path().join("release"), "").unwrap();
     let (reply, _) = client.reply("held").await;
     assert_eq!(reply["error"]["code"], "forbidden", "{reply}");
+    assert_eq!(reply["error"]["applied"], "unknown", "{reply}");
     client.close().await;
 }
 
@@ -255,8 +256,11 @@ async fn dropping_the_waiter_keeps_the_child_owned_until_audited_cleanup() {
     let session = authenticate(&state).await;
     let state = state.with_provider_probe(probe);
     let mut client = connect(state.clone(), &session);
+    let caller = nessa_gateway_frame::testing::owner(session);
+    let _browser = state
+        .browsers
+        .keep(caller.connection(), state.browser.clone());
     let waiter = tokio::spawn(async move {
-        let caller = nessa_gateway_frame::testing::owner(session);
         let params = serde_json::from_value(json!({})).unwrap();
         crate::product::TrackerAccess::over(state)
             .probe(&caller, params)
@@ -363,12 +367,78 @@ async fn spec_provider_007_lost_admission_after_intent_never_launches() {
     let revoke = authority.clone();
     let (probe, launches) = probe.observe_first_intent(move || grants(&revoke, &["machines.read", "agents.read"]));
     let mut client = connect(state.with_provider_probe(probe), &session);
-    assert_eq!(call(&mut client).await["error"]["code"], "forbidden");
+    let refused = call(&mut client).await;
+    assert_eq!(refused["error"]["code"], "forbidden");
+    assert_eq!(refused["error"]["applied"], "no");
     assert_eq!(launches.load(Ordering::SeqCst), 0);
     let operation = failed_attempt(&root, "NotLaunched");
     grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
     recovered(&root, client, operation).await;
     assert_eq!(launches.load(Ordering::SeqCst), 1);
+}
+
+fn signed_in_browser(
+    mut state: ProductRouteState,
+    session: &AuthenticatedSession,
+) -> (ProductRouteState, Arc<AtomicBool>) {
+    let origin = "https://127.0.0.1:1443".to_owned();
+    let present = Arc::new(AtomicBool::new(true));
+    let store = Arc::new(PresenceStore {
+        present: present.clone(),
+        session: BrowserSessionState::new(
+            session.context().credential_id().clone(),
+            BrowserSessionOrigin::new(origin.clone()).unwrap(),
+            100,
+        )
+        .unwrap(),
+    });
+    state = state.with_browser_sessions(store);
+    state.browser.session_id = Some("a".repeat(64));
+    state.browser.session_origin = Some(origin);
+    (state, present)
+}
+
+#[tokio::test]
+async fn spec_workarea_043_a_browser_that_signs_out_meanwhile_launches_nothing() {
+    let (root, probe) = registration("read", "organization", "principal");
+    let (state, authority) = fixture(MembershipRole::Admin);
+    grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
+    let session = authenticate(&state).await;
+    let present: Arc<std::sync::OnceLock<Arc<AtomicBool>>> = Arc::default();
+    let leaving = present.clone();
+    let (probe, launches) = probe.observe_first_intent(move || {
+        leaving.get().unwrap().store(false, Ordering::SeqCst);
+    });
+    let composed = state.with_provider_probe(probe);
+    let trackers = crate::product::TrackerAccess::over(composed.clone());
+    let (state, signed_in) = signed_in_browser(composed, &session);
+    present.set(signed_in).unwrap();
+    let caller = nessa_gateway_frame::testing::owner(session);
+    let _browser = state
+        .browsers
+        .keep(caller.connection(), state.browser.clone());
+    let params = serde_json::from_value(json!({})).unwrap();
+    let refused = trackers.probe(&caller, params).await;
+    assert!(matches!(
+        refused,
+        Err(nessa_issues_wire::ProbeRefused::NotAsked(_))
+    ));
+    assert_eq!(launches.load(Ordering::SeqCst), 0);
+    failed_attempt(&root, "NotLaunched");
+}
+
+#[tokio::test]
+async fn spec_workarea_043_a_connection_that_ended_launches_nothing() {
+    let (root, probe) = registration("read", "organization", "principal");
+    let (state, authority) = fixture(MembershipRole::Admin);
+    grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
+    let session = authenticate(&state).await;
+    let state = state.with_provider_probe(probe);
+    let caller = nessa_gateway_frame::testing::owner(session);
+    let params = serde_json::from_value(json!({})).unwrap();
+    let areas = crate::product::TrackerAccess::over(state);
+    assert!(areas.probe(&caller, params).await.is_err());
+    assert!(!root.path().join("started").exists());
 }
 
 #[tokio::test]
