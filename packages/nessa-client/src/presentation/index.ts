@@ -15,7 +15,6 @@ export type { NessaPage, PageOpenOptions } from "./nessa-page.js"
 export type { AppRelayApi } from "./app-relay-api.js"
 export { createSubscriptionGate } from "./subscription-gate.js"
 export type {
-  ListSubscriptionHandlers,
   Subscription,
   SubscriptionApi,
   SubscriptionEnd,

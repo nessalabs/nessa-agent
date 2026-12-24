@@ -6,21 +6,22 @@ use crate::{
     conversation::application::ChannelStore,
     workspaces::{
         application::{
-            BoatAuthorization, BoatSignIn, CloudBoxBackend, CloudBoxes, Provider,
+            BoatAuthorization, BoatSignIn, BoxCloud, CloudBoxBackend, CloudBoxes,
             RenewedBoatSettings, Settings, Workspaces,
         },
         domain::Cloud,
         infrastructure::{
             agent37_template, boat_image, Agent37Provider, Agent37VaultSettings, BoatApp,
             BoatOAuthHttps, BoatProvider, BoxReleases, FileCloudBoxAudit, FileCloudBoxStore,
-            FileCloudChoice, GitHubBoxReleases, LocalBoxHost, LocalBoxSettings, LoopbackCallbacks,
-            ProviderBoxGateway, SdkAgent37Enrollment, VaultSettings, WorkspaceCloudBoxProvider,
+            FileCloudChoice, GitHubBoxReleases, HelperBoxSetup, LocalBoxCloud, LocalBoxHost,
+            LocalBoxSettings, LoopbackCallbacks, SdkAgent37Enrollment, VaultSettings,
         },
     },
 };
 #[cfg(unix)]
 use nessa_conversation_stores::infrastructure::{LocalChannelStore, ShepherdBackgroundTasks};
 use nessa_gateway::providers::Probe;
+use nessa_gateway_frame::OnConnections;
 
 #[cfg(unix)]
 use super::current_agent::{CurrentAgentResolver, CurrentAgentResolverInput};
@@ -53,7 +54,6 @@ use crate::{
         application::{AgentCredentialKind, AgentCredentialSource, AgentProbe},
         infrastructure::{LaunchedAgentCredentials, LocalAgentCredentials, LocalAgentProbe},
     },
-    browser_session::adapters::PersistentSessions,
     composition::backup::CommittedInventory,
     conversation::application::{
         AgentBilling, AgentBillings, ConversationAccessPolicyEvaluator, ConversationService,
@@ -88,6 +88,7 @@ use nessa_auth::{
     },
     domain::{AudienceId, OrganizationId, Owner, OwnerRef, Resource, ResourceId},
 };
+use nessa_browser_session_store::PersistentSessions;
 #[cfg(unix)]
 use nessa_contract_machines::shapes::{AgentModelOption, AgentOption, AgentsListResult};
 #[cfg(unix)]
@@ -161,7 +162,10 @@ impl Clock for SystemClock {
 /// has to own. The warm-up is started once the gateway is listening, so it
 /// cannot be started here.
 pub(super) struct LocalProduct {
+    pub(super) compute: Arc<nessa_gateway_machines::compute::application::ComputeDesk>,
+    pub(super) devices: Arc<nessa_gateway_machines::devices::application::Devices>,
     pub(super) routes: ProductRouteState,
+    pub(super) desk: super::desk_area::DeskAtWork,
     /// Prepared only; the root starts delivery after fallible startup settles.
     pub(super) webhook_delivery: Option<DeliveryDependencies>,
     pub(super) record_reader: Option<Arc<NessaRecordReadSource>>,
@@ -183,6 +187,7 @@ pub(super) struct LocalProduct {
     pub(super) sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     pub(super) deployment_secrets: Option<super::stores::secrets::DeploymentSecrets>,
     pub(super) github_app: Option<super::github_app::TeamGithubApp>,
+    pub(super) voice: Option<Arc<nessa_gateway_sessions::voice::application::VoiceCalls>>,
     pub(super) github_live: Option<Arc<crate::github_relay::application::LiveEvents>>,
 }
 
@@ -336,7 +341,7 @@ pub(super) async fn product_state(
     #[cfg(unix)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     #[cfg(unix)]
-    let (workspace_service, cloud_boxes_service, cloud_aws_service) = {
+    let (workspace_service, cloud_boxes_service, cloud_aws_service, boat_account) = {
         let boat_app = boat_app();
         let boat_oauth: Option<Arc<dyn BoatAuthorization>> = BoatOAuthHttps::new(boat_app.clone())
             .map(|oauth| Arc::new(oauth) as Arc<dyn BoatAuthorization>);
@@ -347,14 +352,42 @@ pub(super) async fn product_state(
             Some(oauth) => Arc::new(RenewedBoatSettings::new(vault_settings, oauth.clone())),
             None => vault_settings,
         };
+        let retired: Arc<dyn workspace_sdk::ports::IRetiredKeys> =
+            Arc::new(nessa_machine_keys::SqlRetiredKeys::new(
+                leader
+                    .sql(&super::leader::MACHINE_KEYS)
+                    .ok_or_else(|| setup_error("the record of machine keys is not open"))?
+                    .store,
+            ));
         let boat_provider = Arc::new(BoatProvider {
             api_base: boat_app.api_base(),
+            image: boat_image(),
+            retired: retired.clone(),
         });
         let agent37_settings = Arc::new(Agent37VaultSettings(vault.vault.clone()));
-        let agent37_provider = Arc::new(Agent37Provider { endpoints: None });
+        let agent37_provider = Arc::new(Agent37Provider {
+            endpoints: None,
+            retired: retired.clone(),
+        });
+        let (box_settings, box_machines, box_releases): (
+            Arc<dyn Settings>,
+            Arc<dyn BoxCloud>,
+            Arc<dyn BoxReleases>,
+        ) = match cloud_box_host() {
+            Some(host) => (
+                Arc::new(LocalBoxSettings),
+                Arc::new(LocalBoxCloud::new(host.clone(), retired)),
+                Arc::new(host),
+            ),
+            None => (
+                boat_settings.clone(),
+                boat_provider.clone(),
+                Arc::new(GitHubBoxReleases::default()),
+            ),
+        };
         let audit = Arc::new(FileCloudBoxAudit::new(namespace.join("cloud-boxes-audit")));
         let workspaces = Arc::new(
-            Workspaces::new(boat_settings.clone(), boat_provider.clone(), audit.clone())
+            Workspaces::new(box_settings.clone(), box_machines.clone(), audit.clone())
                 .with_image(boat_image())
                 .with_cloud(
                     Cloud::Agent37,
@@ -377,24 +410,6 @@ pub(super) async fn product_state(
             }
             None => workspaces,
         };
-        // Boat's machines make a Cloud Box's VM, unless a check stands in
-        // for them on this machine (`cloud_box_host`).
-        let (box_settings, box_provider, box_releases): (
-            Arc<dyn Settings>,
-            Arc<dyn Provider>,
-            Arc<dyn BoxReleases>,
-        ) = match cloud_box_host() {
-            Some(host) => (
-                Arc::new(LocalBoxSettings),
-                Arc::new(host.clone()),
-                Arc::new(host),
-            ),
-            None => (
-                boat_settings.clone(),
-                boat_provider.clone(),
-                Arc::new(GitHubBoxReleases::default()),
-            ),
-        };
         let cloud_aws = (config.hosted_identity().is_none()
             && config.served_origin() == crate::core::served_origin::ServedOrigin::Loopback)
             .then(|| {
@@ -406,38 +421,28 @@ pub(super) async fn product_state(
                 CloudBoxBackend {
                     cloud: Cloud::Boat,
                     settings: box_settings,
-                    // Each box is given Boat's own address for its gateway
-                    // (`<subdomain>-<port>.on.boat.dev`), which stays the same
-                    // across wakes, once its socket opens there (#1427).
-                    provider: Arc::new(
-                        WorkspaceCloudBoxProvider::new(
-                            box_provider.clone(),
-                            boat_image(),
-                            box_releases.clone(),
-                        )
-                        .with_stable_address(Arc::new(
-                            nessa_gateway_machines::cloud_boxes::infrastructure::WebSocketGatewayProbe,
-                        )),
-                    ),
+                    machines: box_machines,
                 },
                 CloudBoxBackend {
                     cloud: Cloud::Agent37,
                     settings: agent37_settings,
-                    provider: Arc::new(WorkspaceCloudBoxProvider::new(
-                        agent37_provider.clone(),
-                        agent37_template(),
-                        box_releases,
-                    )),
+                    machines: agent37_provider,
                 },
             ],
-            Arc::new(FileCloudBoxStore::new(namespace.join("cloud-boxes"))),
-            Arc::new(ProviderBoxGateway::new(vec![
-                (Cloud::Boat, box_provider, boat_image()),
-                (Cloud::Agent37, agent37_provider, agent37_template()),
-            ])),
+            Arc::new(FileCloudBoxStore::new(namespace.join("cloud-box-records"))),
+            Arc::new(HelperBoxSetup::new(box_releases)),
+            Arc::new(nessa_gateway_machines::cloud_boxes::infrastructure::WebSocketGatewayProbe),
             audit,
         ));
-        (workspaces, cloud_boxes, cloud_aws)
+        leader.scheduler().spawn(
+            "cloud_box_sweep",
+            Box::pin(cloud_boxes.clone().sweep_from_time_to_time()),
+        );
+        let boat_account = super::compute::BoatAccount {
+            settings: boat_settings,
+            api: boat_app.api_base(),
+        };
+        (workspaces, cloud_boxes, cloud_aws, boat_account)
     };
     let inventory =
         Arc::new(CommittedInventory::open(namespace, Arc::new(SystemClock)).map_err(setup_error)?);
@@ -625,7 +630,13 @@ pub(super) async fn product_state(
     );
     // Voice calls, with their key in the same vault.
     let voice = super::voice::compose(namespace, vault.vault.clone());
-    let compute = super::compute::compose(namespace, &vault.vault, host_environment.clone());
+    let compute = super::compute::compose(
+        namespace,
+        &vault.vault,
+        host_environment.clone(),
+        #[cfg(unix)]
+        boat_account,
+    );
     let nessa_cloud = super::nessa_cloud::compose(super::nessa_cloud::Inputs {
         namespace,
         vault: vault.vault.clone(),
@@ -641,6 +652,7 @@ pub(super) async fn product_state(
     let remote_gateways = super::remote_gateways::compose(namespace, vault.vault.clone());
     let apps = super::installed_apps::compose(namespace);
     let record_tools = super::record_tools::RecordTools::new();
+    let machine_tools = super::machine_tools::MachineTools::new(compute.clone());
     // A leftover plaintext sign-in is removed before agents start, whether or
     // not the vault is unlocked. A failed delete stops startup; the file is
     // not left in place and treated as signed out.
@@ -756,6 +768,7 @@ pub(super) async fn product_state(
                         telemetry: telemetry.clone(),
                         issues: issues.clone(),
                         record_tools: record_tools.clone(),
+                        machine_tools: machine_tools.clone(),
                         sandboxes: sandboxes.clone(),
                         #[cfg(unix)]
                         local_team: local_team.clone(),
@@ -958,11 +971,7 @@ pub(super) async fn product_state(
             agent_probe: agent_probe.0,
         },
     )
-    .with_preview_connections(Arc::new(
-        nessa_gateway::product::preview::GatewayPreviewConnections,
-    ))
     .with_vault(vault)
-    .with_caller_kinds(caller_kinds)
     .with_windows(admin.clone())
     .with_admin(admin)
     .with_groups(groups, group_admission)
@@ -976,7 +985,7 @@ pub(super) async fn product_state(
             .sql(&super::leader::BROWSER_SESSIONS)
             .ok_or_else(|| RunError::Authentication("set NESSA_DATA_DIR or HOME".into()))?;
         PersistentSessions::open(journal.store, SystemClock.unix_seconds())
-            .map_err(|cause| RunError::opening_browser_sessions(&journal.place, cause))?
+            .map_err(|cause| super::browser_sessions::not_opened(&journal.place, cause))?
     }));
     product = product.with_store_incarnation(leader.store_incarnation());
     if let Some(owner) = catalogue_owner {
@@ -1012,9 +1021,8 @@ pub(super) async fn product_state(
     }
     product = product.with_gateway_catalog(gateway_catalog.clone());
     let standard_changes = agent_probe.1.as_ref().map(|sign_ins| sign_ins.changes());
-    if let Some(sign_ins) = agent_probe.1 {
-        product = product.with_standard_sign_ins(sign_ins);
-    }
+    let standard_sign_ins = agent_probe.1;
+    let mut enablements = None;
     #[cfg(unix)]
     {
         product = product.with_host_runtimes(host_launch.runtimes().clone());
@@ -1039,12 +1047,12 @@ pub(super) async fn product_state(
     #[cfg(unix)]
     {
         product = product
-            .with_workspaces(workspace_service)
-            .with_cloud_boxes(cloud_boxes_service);
-        if let Some(desk) = cloud_aws_service {
-            product = product.with_cloud_aws(desk);
-        }
+            .with_cloud_boxes(cloud_boxes_service)
+            .with_areas(super::machines_area::cloud_accounts(&workspace_service));
     }
+    #[cfg(not(unix))]
+    let cloud_aws_service = None;
+    product = product.with_areas(super::machines_area::aws_setup(cloud_aws_service));
     #[cfg(unix)]
     let github_live = github.as_ref().and_then(|github| github.live.clone());
     #[cfg(unix)]
@@ -1057,10 +1065,7 @@ pub(super) async fn product_state(
     if let Some(github) = github {
         product = product.with_github(github.connections);
     }
-    product = product.with_compute(compute);
-    if let Some(voice) = voice {
-        product = product.with_voice(voice);
-    }
+    product = product.with_areas(super::machines_area::rented_machines(compute.clone()));
     let publishing = nessa_cloud
         .as_ref()
         .map(|cloud| (cloud.accounts.clone(), cloud.pages_url.clone()));
@@ -1094,9 +1099,8 @@ pub(super) async fn product_state(
                 .ok()
                 .map(|path| path.with_file_name("nessa-terminal-helper"))
         });
-    if let Some((hub, host)) = prepare_terminal_runtime(namespace, helper) {
-        product = product.with_terminals(hub, host);
-    }
+    let terminal_host = Arc::new(crate::terminal::SystemTerminalHost);
+    let terminals = prepare_terminal_runtime(namespace, helper, &terminal_host);
     let mirrors = issues.as_ref().map(|issues| {
         (
             issues.store.clone() as Arc<dyn nessa_issues::application::MirrorStore>,
@@ -1156,11 +1160,12 @@ pub(super) async fn product_state(
     }
     // The hub's devices: this machine. Every other computer runs a gateway
     // of its own (ADR 1417).
-    product = product.with_devices(Arc::new(crate::devices::application::Devices::new(
-        Arc::new(crate::devices::infrastructure::SystemMachine::new(
-            namespace.to_path_buf(),
-        )),
+    let devices = Arc::new(crate::devices::application::Devices::new(Arc::new(
+        crate::devices::infrastructure::SystemMachine::new(namespace.to_path_buf()),
     )));
+    product = product.with_areas(super::machines_area::this_computer(devices.clone()));
+    let accounts = super::machines_area::agent_accounts(&product, agent_accounts.clone());
+    product = product.with_areas(accounts);
     let organization_name = std::env::var("NESSA_ORGANIZATION_NAME")
         .ok()
         .filter(|name| !name.is_empty());
@@ -1293,6 +1298,11 @@ pub(super) async fn product_state(
     let visitor_policy: Arc<dyn nessa_enterprise::application::VisitorPolicyEvaluator> = Arc::new(
         nessa_enterprise::infrastructure::cedar::CedarVisitorPolicy::new().map_err(setup_error)?,
     );
+    let offers = Arc::new(nessa_gateway_people::EnterpriseOffers::new(
+        linked.clone(),
+        visitor_offers.clone(),
+        visitor_policy.clone(),
+    ));
     let visitor_roster = Arc::new(nessa_enterprise::link::visitor::VisitorRoster::new(
         nessa_enterprise::link::visitor::VisitorRosterConfig {
             view_cache: enterprise.link.cache().clone(),
@@ -1329,8 +1339,6 @@ pub(super) async fn product_state(
         policy: visitor_policy,
         origin: visitor_origin,
         statement_signer,
-        offer_sync: tokio::sync::Mutex::new(()),
-        offer_reconcile_wake: tokio::sync::Notify::new(),
     }));
     product = product.with_people(Arc::new(
         nessa_enterprise::link::application::ViewCachePersonNames::new(
@@ -1425,6 +1433,7 @@ pub(super) async fn product_state(
         if let Some(by_principal) = apps_by_principal {
             shared_service.bind_app_holdings(by_principal.clone());
             record_tools.attach((*shared_service).clone(), by_principal);
+            machine_tools.attach((*shared_service).clone());
         }
         if let Some(((copied, copies), store)) =
             copied_artifacts.zip(shared_service.artifact_store().cloned())
@@ -1529,86 +1538,32 @@ pub(super) async fn product_state(
             .with_attachments(attachments.0, attachments.1)
             .with_agents_listing(agents_catalog)
             .with_native_hooks(native_hooks)
-            .with_launch_sources(launch_sources)
-            .with_agent_enablements(Arc::new(
-                nessa_gateway_machines::agents::application::EnablementCommands::new(
-                    Arc::new(super::catalog::CatalogEnabler(catalog_service.clone())),
-                    Arc::new(
-                        nessa_gateway_machines::agents::infrastructure::DurableEnablementAudit::new(
-                            super::catalog::namespace(directory)?,
-                            Arc::new(SystemClock),
-                        )
-                        .map_err(|_| setup_error("agent enablement audit could not be opened"))?,
-                    ),
+            .with_launch_sources(launch_sources);
+        enablements = Some(Arc::new(
+            nessa_gateway_machines::agents::application::EnablementCommands::new(
+                Arc::new(super::catalog::CatalogEnabler(catalog_service.clone())),
+                Arc::new(
+                    nessa_gateway_machines::agents::infrastructure::DurableEnablementAudit::new(
+                        super::catalog::namespace(directory)?,
+                        Arc::new(SystemClock),
+                    )
+                    .map_err(|_| setup_error("agent enablement audit could not be opened"))?,
                 ),
-            ))
-            .with_agent_accounts(
-                agent_accounts
-                    .clone()
-                    .expect("opened for a gateway that composes agents"),
-            );
-        #[cfg(unix)]
-        {
-            product = product.with_self_restart(restart.clone());
-        }
+            ),
+        ));
         // The route redeems on the store the conversation service issues on.
         if let Some((tickets, audit)) = resource_route {
             product = product.with_resource_tickets(tickets, audit);
         }
-        if let (Some(service), Some(enterprise), Some(visitor_rt)) = (
-            product.conversation.service.as_ref(),
-            product.accounts.enterprise.as_ref(),
-            product.accounts.visitor.as_ref(),
-        ) {
-            let mut views = enterprise.link.cache().subscribe_views();
-            let mut pending = nessa_gateway::product::restore_enterprise_offers(
-                service,
-                &organization,
-                enterprise,
-                visitor_rt,
-                product.clock.unix_milliseconds(),
-            )
-            .await;
-            let service = service.clone();
-            let organization = organization.clone();
-            let enterprise = enterprise.clone();
-            let visitor_rt = visitor_rt.clone();
+        if let Some(service) = product.conversation.service.clone() {
             let clock = product.clock.clone();
-            leader.scheduler().spawn(
-                "enterprise_offer_reconcile",
-                Box::pin(async move {
-                    loop {
-                        if pending {
-                            tokio::select! {
-                                res = views.changed() => {
-                                    if res.is_err() {
-                                        break;
-                                    }
-                                }
-                                () = visitor_rt.offer_reconcile_wake.notified() => {}
-                                () = nessa_timer::clock::sleep(std::time::Duration::from_secs(5)) => {}
-                            }
-                        } else {
-                            tokio::select! {
-                                res = views.changed() => {
-                                    if res.is_err() {
-                                        break;
-                                    }
-                                }
-                                () = visitor_rt.offer_reconcile_wake.notified() => {}
-                            }
-                        }
-                        pending = nessa_gateway::product::restore_enterprise_offers(
-                            &service,
-                            &organization,
-                            &enterprise,
-                            &visitor_rt,
-                            clock.unix_milliseconds(),
-                        )
-                        .await;
-                    }
-                }),
-            );
+            let following = offers
+                .clone()
+                .restore_and_follow(service, organization.clone(), clock);
+            let following = Box::pin(following.await);
+            leader
+                .scheduler()
+                .spawn("enterprise_offer_reconcile", following);
         }
         if let Some(settings) = mcp_server_settings {
             product = product.with_mcp_server_settings(settings);
@@ -1625,13 +1580,32 @@ pub(super) async fn product_state(
         org_registry.clone(),
         attest,
         prover,
+        offers,
     ) {
         product = product.with_areas(people);
     }
-    let sessions = super::sessions_area::sessions(&product);
+    let sessions = super::sessions_area::sessions(&product, voice.clone());
     product = product.with_areas(sessions);
+    #[cfg(unix)]
+    let run_restart = Some(super::machines_area::run_restart(restart.clone()));
+    #[cfg(not(unix))]
+    let run_restart = None;
+    let programs = super::machines_area::agent_programs(
+        &product,
+        standard_sign_ins,
+        enablements,
+        run_restart,
+        caller_kinds,
+    );
+    product = product.with_areas(programs);
     let work = super::work_area::work(&product, github_answered);
     product = product.with_areas(work);
+    let desk = super::desk_area::desk(&product, terminals, terminal_host);
+    product = product.with_areas(desk.routes).with_connection_work(
+        OnConnections::default()
+            .and("terminals", desk.terminals)
+            .and("windows", desk.windows),
+    );
     // The auth directory's parent is the stage namespace. Timings sit in its
     // logs folder, the same place `nessa doctor` reads, and stay on this machine.
     if let Some(namespace) = directory.parent() {
@@ -1645,6 +1619,9 @@ pub(super) async fn product_state(
     }
     Ok(LocalProduct {
         routes: product,
+        compute,
+        devices,
+        desk: desk.at_work,
         webhook_delivery,
         record_reader,
         catalogue_reader,
@@ -1656,6 +1633,7 @@ pub(super) async fn product_state(
         sandboxes,
         deployment_secrets,
         github_app,
+        voice,
         github_live,
     })
 }
@@ -1809,7 +1787,7 @@ struct BuiltConversations {
     metadata: Arc<LocalConversationStore>,
     share_grants: Arc<dyn ShareGrants>,
     attachments: (AttachmentService, HeldReads),
-    agents_catalog: Arc<dyn crate::product::agents_listing::AgentsListing>,
+    agents_catalog: Arc<dyn nessa_gateway_machines::agent_programs::AgentsListing>,
     native_hooks: Arc<crate::agents::infrastructure::NativeHooksPreferences>,
     launch_sources: Arc<crate::agents::infrastructure::LaunchSourcePreferences>,
     /// Which configured agents this run cannot start even though they are
@@ -1871,6 +1849,7 @@ struct ConversationSettings {
     /// The issues a thread works, when their store opened.
     issues: Option<super::issues::ComposedIssues>,
     record_tools: Arc<super::record_tools::RecordTools>,
+    machine_tools: Arc<super::machine_tools::MachineTools>,
     sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     /// Team chats here run their agents through the in-process egress.
     #[cfg(unix)]
@@ -2233,6 +2212,7 @@ async fn conversations(
         telemetry,
         issues,
         record_tools,
+        machine_tools,
         record_origin,
         sandboxes,
         local_team,
@@ -2261,6 +2241,7 @@ async fn conversations(
         conversation_tools.clone(),
         background_tools.clone(),
         record_tools,
+        machine_tools,
     ];
     let issue_notes = issues.as_ref().map(|issues| {
         super::issue_notes::IssueNotes::new(issues.outbox.clone(), issues.service.clone())
@@ -2627,9 +2608,9 @@ async fn conversations(
         built.started_sources.clone(),
     )?
     .compiled_defaults(&start_catalog)?;
-    crate::product::agents_listing::AgentsListing::list(&agents_catalog, &start_catalog)
+    nessa_gateway_machines::agent_programs::AgentsListing::list(&agents_catalog, &start_catalog)
         .map_err(RunError::Agent)?;
-    let agents_catalog: Arc<dyn crate::product::agents_listing::AgentsListing> =
+    let agents_catalog: Arc<dyn nessa_gateway_machines::agent_programs::AgentsListing> =
         Arc::new(agents_catalog);
     // The one registry of how each agent deletes its own record of a session:
     // the fixed agents' bindings, built above, and OpenCode's, whose binding
@@ -3096,7 +3077,7 @@ impl ComposedAgentsListing {
 }
 
 #[cfg(unix)]
-impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
+impl nessa_gateway_machines::agent_programs::AgentsListing for ComposedAgentsListing {
     fn list(
         &self,
         snapshot: &nessa_catalog::application::CatalogSnapshot,
@@ -3186,7 +3167,7 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
             .map_err(|error| error.to_string())?,
             launch_sources: Vec::new(),
             runtimes: Vec::new(),
-            catalog: nessa_gateway::product::catalog_status(&wire),
+            catalog: nessa_gateway_machines::agent_programs::catalog_status(&wire),
             snapshot_id: wire.snapshot_id,
             gateway_epoch: wire.gateway_epoch,
         })
@@ -3476,10 +3457,8 @@ fn agent_accounts(
 fn prepare_terminal_runtime(
     namespace: &Path,
     helper: Option<PathBuf>,
-) -> Option<(
-    Arc<crate::terminal::TerminalHub>,
-    Arc<crate::terminal::SystemTerminalHost>,
-)> {
+    host: &Arc<crate::terminal::SystemTerminalHost>,
+) -> Option<Arc<crate::terminal::TerminalHub>> {
     match crate::terminal::prepared_engine(namespace, helper) {
         Ok(engine) => {
             let hub = crate::terminal::TerminalHub::with_resume(
@@ -3492,39 +3471,29 @@ fn prepare_terminal_runtime(
                     processes: Arc::new(crate::terminal::SystemProcesses),
                 }),
             );
-            let host = Arc::new(crate::terminal::SystemTerminalHost);
             if hub.restore_when_ready(std::time::Duration::from_secs(2)) {
                 let resumed = hub.resume_saved(host.as_ref());
                 if resumed > 0 {
-                    tracing::info!(
-                        target: "nessa::terminal",
-                        resumed,
-                        "terminal programs resumed after restart"
-                    );
+                    tracing::info!(resumed, "terminal programs resumed after restart");
                 }
             } else {
                 let later = Arc::clone(&hub);
-                let later_host = Arc::clone(&host);
+                let later_host = Arc::clone(host);
                 let _ = std::thread::Builder::new()
                     .name("terminal-restore".into())
                     .spawn(move || {
                         if later.restore_when_ready(std::time::Duration::from_secs(24 * 60 * 60)) {
                             let resumed = later.resume_saved(later_host.as_ref());
                             if resumed > 0 {
-                                tracing::info!(
-                                    target: "nessa::terminal",
-                                    resumed,
-                                    "terminal programs resumed after restart"
-                                );
+                                tracing::info!(resumed, "terminal programs resumed after restart");
                             }
                         }
                     });
             }
-            Some((hub, host))
+            Some(hub)
         }
         Err(unavailable) => {
             tracing::warn!(
-                target: "nessa::terminal",
                 reason = unavailable.reason(),
                 detail = %unavailable,
                 "terminals unavailable at startup"

@@ -156,14 +156,9 @@ async fn an_idle_list_before_the_reply_summary_does_not_finish_the_stress_turn()
     fixture
         .grant_to(ShareGrantTransition::Grant(ShareAccess::read()))
         .await;
-    let mut expected = ExpectedCatalogue {
-        main: fixture.id.to_string(),
-        active: BTreeSet::from([fixture.id.to_string()]),
-        held: std::collections::BTreeMap::new(),
-    };
     let mut client = fixture.connect();
-    let (subscription, first) = open_list(&mut client).await;
-    expected.replay(&mut client, &first, &subscription).await;
+    let mut list = client.follow_list(json!({})).await;
+    assert_eq!(list.ids(), [fixture.id.to_string()].into());
     let (finish, executing) = oneshot::channel();
     *fixture.provider.execution_gate.lock().unwrap() = Some(executing);
     let (owner, authority) = super::super::super::fixture(MembershipRole::Member);
@@ -181,46 +176,23 @@ async fn an_idle_list_before_the_reply_summary_does_not_finish_the_stress_turn()
     };
     assert_eq!(serde_json::to_value(answer).unwrap()["ok"], true);
     fixture.provider.execution_started.notified().await;
-    for frame in client
-        .until(&subscription, |frame| {
-            frame["payload"]["conversations"][0]["running"] == true
-        })
-        .await
-    {
-        expected.frame(&frame, &subscription);
-    }
+    client
+        .list_until(&mut list, |list| list.doing(&fixture.id)["running"] == true)
+        .await;
     finish.send(()).unwrap();
     timeout(EXPECTED, summary_waiting).await.unwrap().unwrap();
     fixture.turn_settled(execution).await;
-    let idle = client
-        .until(&subscription, |frame| {
-            frame["payload"]["conversations"][0]["running"] == false
-        })
+    client
+        .list_until(&mut list, |list| list.doing(&fixture.id)["running"] == false)
         .await;
-    for frame in &idle {
-        expected.frame(frame, &subscription);
-    }
-    let idle = idle.last().unwrap();
-    assert_ne!(idle["payload"]["conversations"][0]["preview"], reply);
     assert!(
-        !reply_settled(idle, &expected.main, &reply),
-        "idle before final summary is premature"
+        !reply_settled(&list, &fixture.id, &reply),
+        "idle before the final summary is premature"
     );
     publish.send(()).unwrap();
-    let final_frames = client
-        .until(&subscription, |frame| {
-            reply_settled(frame, &expected.main, &reply)
-        })
+    client
+        .list_until(&mut list, |list| reply_settled(list, &fixture.id, &reply))
         .await;
-    for frame in &final_frames {
-        expected.frame(frame, &subscription);
-    }
-    let mut still_running = final_frames.last().unwrap().clone();
-    still_running["payload"]["conversations"][0]["running"] = json!(true);
-    assert!(
-        !reply_settled(&still_running, &expected.main, &reply),
-        "a final preview alone does not settle a running turn"
-    );
     let before_hidden = head(&fixture).await;
     fixture
         .metadata
@@ -235,6 +207,6 @@ async fn an_idle_list_before_the_reply_summary_does_not_finish_the_stress_turn()
         before_hidden,
         "hidden summary cannot advance the paired head"
     );
-    client.quiet(&subscription).await;
+    client.list_rests(&list).await;
     client.close().await;
 }

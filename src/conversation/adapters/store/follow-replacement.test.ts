@@ -3,12 +3,11 @@ import {
   createSubscriptionGate,
   type ConversationView,
   type ViewSubscriptionHandlers,
-  type WindowClient,
 } from "@nessa/client/internal"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
 import { scenarioEffects } from "../scenario/effects"
-import { gatewayEffects } from "../gateway/effects"
+import { gatewayEffects, type ChatConnection } from "../gateway/effects"
 import { bindConversation, controlConversation, followConversation } from "./slice"
 
 // The rows are the panel rows of `docs/design/record-subscriptions.md`.
@@ -83,7 +82,7 @@ it("P8: a tab followed while its after-command single read is opening still sett
           return { id: `s${opens.length}`, close: vi.fn(async () => {}) }
         }),
     },
-  } as unknown as WindowClient
+  } as unknown as ChatConnection
   const effects = scenarioEffects("echo")
   const gateway = gatewayEffects(
     () => client,

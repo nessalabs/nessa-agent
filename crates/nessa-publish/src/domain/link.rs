@@ -1,15 +1,24 @@
-use nessa_cloud_contract::{Mode, Page};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use nessa_cloud_contract::PageReach;
 use url::Url;
 
+use super::Page;
+
 pub fn link(page: &Page, title: Option<&str>) -> String {
-    match (page.mode, title, Url::parse(&page.url)) {
-        (Mode::Private, Some(title), Ok(mut url)) if !title.trim().is_empty() => {
+    match (page.reach, title, Url::parse(&page.url)) {
+        (PageReach::Private, Some(title), Ok(mut url)) if !title.trim().is_empty() => {
             let words: Vec<&str> = title.split_whitespace().collect();
             url.set_fragment(Some(&words.join("-").replace('\\', "%5C")));
             url.into()
         }
         _ => page.url.clone(),
     }
+}
+
+pub fn whole_link(url: &str, key: &[u8]) -> Option<String> {
+    let mut url = Url::parse(url).ok()?;
+    url.set_fragment(Some(&format!("key={}", URL_SAFE_NO_PAD.encode(key))));
+    Some(url.into())
 }
 
 pub fn public_address(service: &Url, name: &str, username: &str) -> Option<String> {

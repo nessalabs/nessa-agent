@@ -223,7 +223,7 @@ request permits outlive disconnected sockets, and controls have reserved capacit
 One application-owned `AgentCredentialSource` is injected into Claude readiness
 and provider opening, so both consumers observe the same stage/instance keychain
 namespace; tests substitute that port without changing composition policy.
-The panel's ConversationEffects calls the existing authenticated NessaClient and
+The panel's ConversationEffects calls the existing authenticated client and
 reads bounded replacement views. See [gateway chat](../guides/gateway-chat.md).
 
 ### Browser authentication composition
@@ -231,7 +231,7 @@ reads bounded replacement views. See [gateway chat](../guides/gateway-chat.md).
 `src/composition/browser.tsx` creates a dependency scope and store after the
 same-origin browser session API confirms sign-in. The HTTP adapter is injected
 with `fetch`; the SDK's explicit browser-cookie authentication uses WSS (or numeric-loopback WS in dev/CI) without
-loading a native credential source. The server's `browser_session` context owns
+loading a native credential source. `nessa-browser-sessions` owns
 session records and a storage port, with the private persistent journal adapter
 selected in composition. The domain owns idle deadlines; the injected browser
 renewal lifecycle checks visible sessions and tolerates temporary outages. HTTP adapters translate cookies to session IDs; verified identity

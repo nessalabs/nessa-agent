@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use nessa_account_key::application as account_key;
 use nessa_builders::application::{Caller, Handed, KeyTurn, Locked, PageKeys};
 use nessa_builders::domain::{BuildersProblem, PagesProblem};
-use nessa_cloud_contract::{KeyRef, Page};
+use nessa_cloud_contract::{KeyRef, PageRecord as Page};
 use nessa_publish::application::{open_part, Part};
 use nessa_shared_docs::application::{KeyKeeper, KeyProblem};
 

@@ -5,9 +5,9 @@ use nessa_account_key::application::{
     AccountKeeper, Caller as KeyCaller, Initiator, KeySecret as AccountKeySecret, Order,
 };
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
-use nessa_cloud_contract::KeyUse;
+use nessa_cloud_contract::{KeyRef, KeyUse};
 use nessa_publish::application::{Caller, KeyProblem, KeySecret, PageKeys};
-use nessa_shared_docs::domain::key_for_room;
+use nessa_shared_docs::domain::{is_link_key, key_for_link, key_for_room};
 
 pub struct AccountPageKeys {
     keeper: Option<Arc<AccountKeeper>>,
@@ -47,12 +47,11 @@ impl AccountPageKeys {
         &self,
         caller: &Caller,
         account: &str,
-        room: &str,
+        name: &str,
     ) -> Result<AccountKeySecret, AccountKeyProblem> {
         let order = self.order(caller, account).await?;
         let keys = self.keeper()?.keys();
-        keys.artifact_key_for(order, &key_for_room(room), KeyUse::Page)
-            .await
+        keys.artifact_key_for(order, name, KeyUse::Page).await
     }
 
     async fn shared_key(
@@ -60,11 +59,11 @@ impl AccountPageKeys {
         caller: &Caller,
         account: &str,
         owner: &str,
-        room: &str,
+        (name, version): (&str, Option<u32>),
     ) -> Result<AccountKeySecret, AccountKeyProblem> {
         self.order(caller, account).await?;
         let keys = self.keeper()?.keys();
-        keys.open_artifact_key(owner, &key_for_room(room), KeyUse::Page, None)
+        keys.open_artifact_key(owner, name, KeyUse::Page, version)
             .await
     }
 }
@@ -99,6 +98,11 @@ fn problem(problem: AccountKeyProblem) -> KeyProblem {
     }
 }
 
+fn held(found: Result<AccountKeySecret, AccountKeyProblem>) -> Result<KeySecret, KeyProblem> {
+    let AccountKeySecret { key, secret } = found.map_err(problem)?;
+    Ok(KeySecret { key, secret })
+}
+
 #[async_trait]
 impl PageKeys for AccountPageKeys {
     async fn ready(&self, caller: &Caller, account: &str) -> Result<(), KeyProblem> {
@@ -111,9 +115,8 @@ impl PageKeys for AccountPageKeys {
         account: &str,
         room: &str,
     ) -> Result<KeySecret, KeyProblem> {
-        let AccountKeySecret { key, secret } =
-            self.key(caller, account, room).await.map_err(problem)?;
-        Ok(KeySecret { key, secret })
+        let made = self.key(caller, account, &key_for_room(room)).await;
+        held(made)
     }
 
     async fn shared_key_for_room(
@@ -123,10 +126,34 @@ impl PageKeys for AccountPageKeys {
         owner: &str,
         room: &str,
     ) -> Result<KeySecret, KeyProblem> {
-        let AccountKeySecret { key, secret } = self
-            .shared_key(caller, account, owner, room)
-            .await
-            .map_err(problem)?;
-        Ok(KeySecret { key, secret })
+        let name = key_for_room(room);
+        let named = (name.as_str(), None);
+        held(self.shared_key(caller, account, owner, named).await)
+    }
+
+    async fn key_for_link(
+        &self,
+        caller: &Caller,
+        account: &str,
+        page: &str,
+        revision: u64,
+    ) -> Result<KeySecret, KeyProblem> {
+        let name = key_for_link(page, revision);
+        held(self.key(caller, account, &name).await)
+    }
+
+    async fn key_in_link(
+        &self,
+        caller: &Caller,
+        account: &str,
+        owner: &str,
+        page: &str,
+        key: &KeyRef,
+    ) -> Result<KeySecret, KeyProblem> {
+        if !is_link_key(page, &key.key) {
+            return held(Err(AccountKeyProblem::NotTrusted));
+        }
+        let named = (key.key.as_str(), Some(key.version));
+        held(self.shared_key(caller, account, owner, named).await)
     }
 }

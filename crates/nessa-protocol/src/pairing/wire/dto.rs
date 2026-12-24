@@ -154,19 +154,6 @@ pub(super) enum WireRequest<'a> {
         public: WirePublic<'a>,
         credential: Cow<'a, str>,
     },
-    Introduce {
-        attempt: [u8; AttemptId::LENGTH],
-        #[serde(rename = "phoneToken")]
-        phone_token: Cow<'a, str>,
-        #[serde(rename = "phoneKey")]
-        phone_key: [u8; 32],
-        #[serde(rename = "deviceName")]
-        device_name: Cow<'a, str>,
-        platform: Cow<'a, str>,
-        #[serde(rename = "issuedAtMs")]
-        issued_at_ms: u64,
-        signature: Cow<'a, [u8]>,
-    },
     #[serde(rename_all = "camelCase")]
     IntroduceDevice {
         attempt: [u8; AttemptId::LENGTH],

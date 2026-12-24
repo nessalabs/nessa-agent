@@ -76,7 +76,11 @@ export async function chatsAndHelper(
     transfer: await sentPackage(owner, pkg),
   })
   await owner.plugins.install(
-    { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
+    {
+      transfer: await sentPackage(owner, pkg),
+      reviewedDigest: review.digest,
+      turnedOff: [],
+    },
     { requestId: randomUUID() },
   )
   const [first, second] = chats

@@ -100,6 +100,16 @@ pub enum DirectoryCapability {
     Exec,
 }
 
+impl DirectoryCapability {
+    fn bit(self) -> u8 {
+        match self {
+            Self::Read => 1,
+            Self::Write => 2,
+            Self::Exec => 4,
+        }
+    }
+}
+
 /// A validated nonempty subset of directory capabilities.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DirectoryCapabilities(u8);
@@ -107,13 +117,7 @@ pub struct DirectoryCapabilities(u8);
 impl DirectoryCapabilities {
     /// Construct a nonempty set.
     pub fn new(values: &[DirectoryCapability]) -> Result<Self, InvalidDirectoryGrant> {
-        let bits = values.iter().fold(0, |bits, capability| {
-            bits | match capability {
-                DirectoryCapability::Read => 1,
-                DirectoryCapability::Write => 2,
-                DirectoryCapability::Exec => 4,
-            }
-        });
+        let bits = values.iter().fold(0, |bits, one| bits | one.bit());
         Self::from_bits(bits)
     }
 
@@ -123,6 +127,10 @@ impl DirectoryCapabilities {
         } else {
             Err(InvalidDirectoryGrant)
         }
+    }
+
+    pub fn contains(self, one: DirectoryCapability) -> bool {
+        self.0 & one.bit() != 0
     }
 
     /// The read (1), write (2) and exec (4) bits.

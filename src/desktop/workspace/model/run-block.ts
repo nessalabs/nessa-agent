@@ -84,3 +84,18 @@ export function runEndWords(terminal: TerminalEntry): string | undefined {
   if (terminal.endedAtMs === undefined) return status
   return `${status} · ${durationWords(terminal.endedAtMs - terminal.startedAtMs)}`
 }
+
+export type RunBox = "whole" | "printed"
+
+export function nextRunBox(
+  box: RunBox,
+  now: {
+    readonly running: boolean
+    readonly shut: boolean
+    readonly pointerInside: boolean
+  },
+): RunBox {
+  if (now.shut) return "printed"
+  if (now.running) return "whole"
+  return box === "whole" && now.pointerInside ? "whole" : "printed"
+}

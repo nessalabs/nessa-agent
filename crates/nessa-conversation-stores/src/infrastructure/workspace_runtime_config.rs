@@ -61,10 +61,6 @@ impl BoatRuntimeConfig {
     pub fn default_lifetime(&self) -> VmLifetime {
         crate::settings::resolve_inherited(VmLifetime::default(), [self.default])
     }
-    #[cfg(unix)]
-    pub fn default_override(&self) -> Option<VmLifetime> {
-        self.default
-    }
     #[cfg(any(unix, test, feature = "test-support"))]
     pub fn channel_override(&self, channel: &ChannelId) -> Option<VmLifetime> {
         self.channels.get(channel).copied()

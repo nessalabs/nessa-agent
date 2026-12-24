@@ -23,6 +23,7 @@ use nessa_auth::{
         AudienceId, CredentialId, OrganizationId, Resource, ResourceId,
     },
 };
+use nessa_contract_desk::shapes::WebhookStatus;
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::{
     application::PairingReceivers,
@@ -32,6 +33,9 @@ use nessa_device_pairing::{
         TcpEnrollmentAccept,
     },
 };
+use nessa_gateway_desk::terminal::{SystemTerminalClock, TerminalHub};
+use nessa_gateway_desk::{AboutThisGateway, ChatWork, GatewayArea, RunningChats};
+use nessa_gateway_frame::Routes;
 use nessa_server::app::dependencies::RuntimeDependencies;
 use nessa_server::composition::conversation_receivers::ConversationReceivers;
 use std::{
@@ -90,7 +94,7 @@ pub fn pending(parent: &Path, name: &str) -> (PathBuf, Arc<FilePairingState>) {
 }
 
 /// What the fixture's owner holds unless a constructor says otherwise.
-const OWNER_GRANTS: &[&str] = &["credential.manage", "sessions.history", "artifacts.read"];
+const OWNER_GRANTS: &[&str] = &["machines.manage", "sessions.history", "artifacts.read"];
 pub struct Fixture {
     pub directory: TempDir,
     pub registry: Arc<LocalCredentialStore>,
@@ -112,7 +116,7 @@ impl Fixture {
         let grants: &[&str] = if read {
             OWNER_GRANTS
         } else {
-            &["credential.manage"]
+            &nessa_types::permissions::MANAGE
         };
         Self::build(grants, OWNER_EXPIRES_S, |registry| registry, real_receivers).await
     }
@@ -120,7 +124,7 @@ impl Fixture {
     /// it to their own phone.
     pub async fn phone_owner() -> Self {
         Self::build(
-            &nessa_types::permissions::person_and(&["credential.manage"]),
+            &nessa_types::permissions::owner(),
             OWNER_EXPIRES_S,
             |registry| registry,
             real_receivers,
@@ -629,4 +633,42 @@ impl PairingStore for FaultyStore {
         self.call();
         self.inner.finish_cleanup(id, outcome, clock)
     }
+}
+
+struct JustThis;
+
+impl AboutThisGateway for JustThis {
+    fn up_for_ms(&self) -> u64 {
+        1
+    }
+
+    fn webhooks(&self) -> Option<WebhookStatus> {
+        None
+    }
+
+    fn tunnel(&self) -> Option<String> {
+        None
+    }
+
+    fn relay(&self) -> Option<String> {
+        None
+    }
+}
+
+#[async_trait::async_trait]
+impl RunningChats for JustThis {
+    async fn work(&self) -> ChatWork {
+        ChatWork::default()
+    }
+
+    async fn close_if_idle(&self, _: Duration) -> bool {
+        true
+    }
+
+    fn reopen(&self) {}
+}
+
+pub fn this_gateway() -> Routes {
+    let terminals = TerminalHub::new(None, Arc::new(SystemTerminalClock));
+    GatewayArea::new(Arc::new(JustThis), Arc::new(JustThis), terminals).routes()
 }

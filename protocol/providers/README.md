@@ -180,7 +180,7 @@ the registration. Other platforms decline registration until supervised
 process-tree cleanup is available.
 
 With a current administrator session authorized by Cedar for
-`credential.manage`, send this Product request on `/session`.
+`issues.manage`, send this Product request on `/session`.
 
 ```json
 {"type":"req","id":"probe-1","method":"providers.probe","params":{}}

@@ -9,7 +9,7 @@ use nessa_product_values::SharedRefusal;
 use nessa_timer::clock::{self, Instant};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::{future::Future, sync::Arc, time::Duration};
+use std::{collections::HashSet, future::Future, sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
 
 const SOONEST_LOOK: Duration = Duration::from_secs(1);
@@ -45,7 +45,7 @@ struct Caller {
     level: bool,
     place: Option<Place>,
     whole: Option<Fingerprint>,
-    facts: Option<Fingerprint>,
+    facts: HashSet<Fingerprint>,
     asked_at: Instant,
     behind_since: Option<Instant>,
 }
@@ -75,7 +75,7 @@ where
             level: false,
             place: None,
             whole: None,
-            facts: None,
+            facts: HashSet::new(),
             asked_at: clock::now(),
             behind_since: None,
         };
@@ -241,18 +241,17 @@ impl Found {
         } = self;
         if start {
             caller.place = None;
-            caller.facts = None;
+            caller.facts.clear();
         }
         let facts = if reads_on {
             Vec::new()
         } else {
-            let known = caller.facts.replace(fingerprint(&facts));
-            let news = caller.facts != known;
-            if news {
-                facts
-            } else {
-                Vec::new()
-            }
+            let now: HashSet<_> = facts.iter().map(|fact| fingerprint([fact])).collect();
+            let known = std::mem::replace(&mut caller.facts, now);
+            facts
+                .into_iter()
+                .filter(|fact| !known.contains(&fingerprint([fact])))
+                .collect()
         };
         if place.is_none() {
             let all = fingerprint(rows.iter().map(|(change, _)| change).chain(&facts));
@@ -262,10 +261,10 @@ impl Found {
         } else {
             caller.whole = None;
         }
-        let mut parts: Vec<_> = rows
-            .into_iter()
+        let facts = facts.into_iter().map(|fact| (fact, None));
+        let mut parts: Vec<_> = facts
+            .chain(rows)
             .map(|(change, place)| (Some(change), place))
-            .chain(facts.into_iter().map(|fact| (Some(fact), None)))
             .collect();
         match parts.last_mut() {
             Some((_, last)) => *last = place,

@@ -12,6 +12,7 @@ export async function pretendAccountCloud(directory: string) {
   return {
     config: cloud.writeConfig(directory),
     bodies: keys.bodies,
+    devices: cloud.devices,
     token: () => cloud.devices.newestToken,
     close: cloud.close,
   }

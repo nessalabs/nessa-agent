@@ -104,9 +104,15 @@ export const answerTips: Readonly<
   message: { deny: "Don’t send it", once: "Send it once" },
 }
 
+const askedFor: Readonly<Record<PublishAsk["access"], string>> = {
+  public: "everyone",
+  link: "anyone with the link",
+  private: "people you add",
+}
+
 export function publishAskLine(ask: PublishAsk): Said {
   const { act } = publishAskWords(ask)
-  const who = ask.access === "public" ? "anyone with the link" : "people you add"
+  const who = askedFor[ask.access]
   const at = ask.url === undefined ? [] : [" at ", named(linkText(ask.url))]
   return [`${act} for ${who}: `, named(ask.title), ...at]
 }
@@ -190,12 +196,6 @@ function commandParts(command: string, name: string | undefined) {
       : undefined
   const rest = lead === undefined ? shownCommand(command) : command.slice(lead.length)
   return { lead, rest }
-}
-
-/** The text `ApprovalCommand` draws for a command, after the prompt. */
-export function drawnCommand(command: string, name?: string): string {
-  const { lead, rest } = commandParts(command, name)
-  return lead === undefined ? rest : shownName(lead) + rest
 }
 
 /**

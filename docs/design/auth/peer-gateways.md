@@ -77,11 +77,11 @@ handed a peer's code does not become a gateway principal.
   port. Each policy permits one list of grants for some kinds: `hold.peer`
   lets a gateway hold `sessions.history` and `artifacts.read` and, since slice I,
   `environment.serve`, and nothing else; `hold.person` lets a person, agent
-  or integration hold `credential.manage`, and the
-  permissions of a person's own reading and work, never `environment.serve`. A
+  or integration hold the permissions of
+  administration and of a person's own reading and work, never `environment.serve`. A
   grant no permit lists is refused, so a gateway can never hold
   `sessions.change` (admitting commands into a conversation and answering
-  its approvals) or `credential.manage` (holding credentials and pairing,
+  its approvals) or a permission of administration (holding credentials and pairing,
   which also admits every grant-management method). Those are the
   conversation authority's, and the gateway that owns a conversation keeps
   them. Widening the peer's list means editing `hold.peer` and naming each
@@ -89,7 +89,7 @@ handed a peer's code does not become a gateway principal.
   by mistake. A person or an agent never serves. Whatever a peer is later
   allowed to run for a conversation, it therefore cannot also be that
   conversation's authority. The `hold.administration` forbid adds one rule
-  over the issuing path: `credential.manage` is never handed out by an
+  over the issuing path: administration is never handed out by an
   issue over the product protocol, only by the local operator's paths.
 - **That the registry agrees** is `validate_principal_kind` and
   `validate_grants`, run by `validate_registry` on open and before every
@@ -175,7 +175,7 @@ sequenceDiagram
     GW-->>Peer: the granted rows only
     Peer->>GW: conversation.recordsHead / recordsPage (a granted conversation)
     GW-->>Peer: records (an ungranted one: wrong_owner)
-    Peer->>GW: conversation.subscribeList
+    Peer->>GW: conversation.followList
     GW-->>Peer: forbidden (owner surfaces only, until #724)
     Owner->>GW: conversation.unshare
     GW-->>Peer: head moves forward, the row leaves its catalogue
@@ -199,7 +199,7 @@ pairing.create {"enrollee":"environment"} -> a gateway that serves as an environ
 |---|---|---|
 | Grants asked for | `sessions.history` and `artifacts.read` on this gateway | `environment.serve` on this gateway |
 | Credential names | `gateway:<key in hex>` | The same principal |
-| Owner must hold | `credential.manage` and the read | `credential.manage` only |
+| Owner must hold | `machines.manage` and the read | `machines.manage` only |
 
 - **Why a grant and not a setting.** Whether a machine may serve this gateway
   is a credential fact, so the registry is its one authority, revoked the way
@@ -1077,13 +1077,13 @@ Each row has at least one test.
 | H1 | The owner creates a peer invitation; a peer claims it; the owner approves its key | Same enrollment and listener; the credential names `gateway:<key hex>`, kind `gateway`, an active member, holding only `sessions.history` and `artifacts.read`, bound to that key; the record and the client's file keep the class | `owner_route_creates_a_peer_gateway_invitation`; `a_peer_enrollment_issues_a_gateway_principal_bound_to_its_key`; `an_enrollment_record_keeps_its_class`; `the_class_decides_which_principal_a_credential_names` |
 | H2 | A client given an invitation for the other kind of party, or a client that relabels the class | Refused `OtherEnrollee` at the first reply, no attempt charged, nothing saved, the invitation still open; a relabelled class does not complete the PAKE; the wire carries the class as sent | `a_client_refuses_an_invitation_for_another_kind_of_party`; `a_relabelled_enrollment_class_does_not_complete_the_pake`; `the_enrollment_class_is_carried_and_never_changes_in_transit` |
 | H3 | A paired peer authenticates and reads before anything is shared with it | `ready` as its own principal; its catalogue head is zero, so it has nothing to page; `conversation.list` is `forbidden` | `a_peer_gateway_pairs_as_its_own_principal_and_reads_nothing_ungranted` |
-| H4 | A gateway principal with a work permission or `credential.manage`, an admin membership, a bearer credential, a credential naming another principal, or a peer record that lost its class | Refused on open and never written | `which_grants_each_kind_may_hold`; `a_gateway_principal_holds_only_what_pairing_issued_it` |
+| H4 | A gateway principal with a work permission or one of administration, an admin membership, a bearer credential, a credential naming another principal, or a peer record that lost its class | Refused on open and never written | `which_grants_each_kind_may_hold`; `a_gateway_principal_holds_only_what_pairing_issued_it` |
 | H5 | The owner revokes a paired peer's credential | Its next connection is refused at `openProduct` | `a_revoked_peer_gateway_is_refused_its_next_connection` |
 | H6 | `credential.issue` for a principal of kind `gateway` | Refused `Conflict`, nothing written: no second way to make a peer. The registry refuses the reserved `gateway:` id and a kind that does not match its id before it asks; the policy's refusal (`credential.issue` has no permit for a gateway) is tested at the adapter | `a_gateway_principal_holds_only_what_pairing_issued_it`; `who_may_be_issued_a_credential_on_each_path` |
 | H7 | A gateway that pairs no peer | Every device enrollment, registry and client file reads and writes as before | the existing device pairing suites |
 | H8 | The owner shares one of two conversations with a paired peer, then unshares it | The share applies (an access answer about another credential, or one that contradicts itself, is still refused); the peer's record head on the granted one reaches the source and on the other is `wrong_owner`, as is a record page on it; resolving the other answers as an id that does not exist; a manifest boundary one past the peer's head is `invalid_request` though the owner's head is past it; its manifest lists the granted one alone; the owner's work on the other conversation does not move the peer's head; the unshare moves the head forward and takes the row away. On the socket, a binding whose owner is not the session principal reads only what it was granted, and its lists are refused | `a_peer_reads_only_what_it_was_granted`; `a_binding_owned_by_another_principal_reads_only_its_grantors_grants` |
 | H9 | A paired reader's catalogue head as the owner works, grants and revokes | An ungranted change and a grant to another receiver leave it; a grant, a change to a granted row and a revoke each move it; a revoke moves it forward, never back to an older granted row | `a_paired_readers_head_moves_only_with_what_it_was_granted` |
-| I1 | The owner creates an environment invitation; a gateway claims it; the owner approves its key | Same enrollment and listener; the credential names the same `gateway:<key hex>` a reading enrollment of that key would, an active member, holding only `environment.serve`, bound to that key; the owner needs `credential.manage` and never holds the grant; the record keeps `class: "environment"`. A registry in which that credential also or instead reads, or a person's credential serves, is refused on open; `credential.issue` of `environment.serve` to anyone is refused `Conflict`, nothing written; a share to its credential is refused `share_target_not_paired`, nothing granted; Cedar allows the action only to an active member holding it | `owner_route_creates_an_environment_invitation`; `owner_route_without_the_consent_grant_is_forbidden`; `owner_route_refuses_a_member_before_disclosure`; `an_environment_enrollment_issues_the_peer_principal_holding_only_serve`; `an_environment_is_paired_but_never_shared_with`; `cedar_allows_serving_only_to_a_member_holding_the_grant`; `each_class_discloses_only_its_own_grant`; `an_enrollment_record_keeps_its_class`; `the_enrollment_class_is_carried_and_never_changes_in_transit` |
+| I1 | The owner creates an environment invitation; a gateway claims it; the owner approves its key | Same enrollment and listener; the credential names the same `gateway:<key hex>` a reading enrollment of that key would, an active member, holding only `environment.serve`, bound to that key; the owner needs `machines.manage` and never holds the grant; the record keeps `class: "environment"`. A registry in which that credential also or instead reads, or a person's credential serves, is refused on open; `credential.issue` of `environment.serve` to anyone is refused `Conflict`, nothing written; a share to its credential is refused `share_target_not_paired`, nothing granted; Cedar allows the action only to an active member holding it | `owner_route_creates_an_environment_invitation`; `owner_route_without_the_consent_grant_is_forbidden`; `owner_route_refuses_a_member_before_disclosure`; `an_environment_enrollment_issues_the_peer_principal_holding_only_serve`; `an_environment_is_paired_but_never_shared_with`; `cedar_allows_serving_only_to_a_member_holding_the_grant`; `each_class_discloses_only_its_own_grant`; `an_enrollment_record_keeps_its_class`; `the_enrollment_class_is_carried_and_never_changes_in_transit` |
 | I2 | A paired environment dials the native listener and asks for `openEnvironment`; the gateway runs a command there; the environment dials again; then its credential is revoked | Admitted only for a key whose credential is allowed `environment.serve` now: a key paired to read is refused before it takes a permit. The command runs on the environment over its own connection and answers its exit, output and cleanup; a second connection takes the place of the first, whose serving ends; once revoked, the next command is refused unreachable, the connection is closed, and the next dial is refused | `a_paired_environment_dials_in_serves_and_stops_at_revocation`; `a_key_paired_to_read_is_refused_at_open_environment` |
 | I3 | A machine pairs with `env enroll`'s pairing and waits as `env dial` does; the owner approves it, or denies it; one host serves what it dials; its first connection is cut, and it is stopped later | It waits while the pairing is pending and gets its key and the gateway's pin once approved; a denied pairing, or a machine never paired, stops waiting with that reason; a cut connection is dialed again and served by the same host; failed dials wait twice as long each time up to the most, a connection served at least that long starts the wait over, and a failure no dial can change stops it (a pin that is not a key is `InvalidInput`, a key that is not the gateway's is dialed again); stop closes the connection being served, which the gateway sees disconnected | `an_enrolled_environment_waits_for_approval_then_stays_dialed_in`; `waiting_for_approval_ends_when_denied_or_never_paired`; `a_pin_that_is_not_a_key_is_invalid_input_and_another_key_is_not`; `failed_dials_wait_twice_as_long_each_time_up_to_the_most`; `each_connection_is_served_and_a_long_one_starts_the_wait_over`; `a_setup_dialing_again_cannot_change_stops_it`; `stop_closes_the_connection_being_served_and_dials_no_more`; `stop_asked_while_waiting_ends_the_wait` |
 | I4 | A gateway asks a lease of an agent, or a command, that the environment's owner did not grant it, or a sandbox the host cannot enforce; the owner changes the grant | A dialed gateway with no entry, or one leaving the agent or commands out, is refused `NotGranted`, recorded as refused, nothing run, before anything about what the host runs is said, and the gateway answers `EnvironmentNotGranted` as the environment's refusal; `ssh` with no file or no entry keeps everything the host runs; grants that cannot be read refuse every lease; a sandbox the host cannot enforce is refused `SandboxUnavailable`, mapped as such; a change applies from the next lease, the running ones go on | `i4_a_dialed_gateway_without_a_grant_is_refused_and_nothing_runs`; `ssh_without_grants_keeps_everything_the_host_runs`; `grants_that_cannot_be_read_refuse_every_lease`; `a_sandbox_the_host_cannot_enforce_is_refused`; `a_sandbox_the_host_cannot_enforce_is_refused_as_such`; `what_the_hosts_owner_did_not_grant_is_refused_and_a_narrowed_timeout_is_answered`; `a_dialed_gateway_runs_only_what_the_environment_granted_it`; `an_entry_allows_its_named_agents_only`; `an_entry_allows_commands_only_when_it_grants_them`; `ssh_without_an_entry_is_allowed_every_agent_and_commands`; `a_gateway_without_an_entry_is_not_permitted`; `whether_an_entry_was_written_does_not_decide`; `a_forbid_is_named_in_the_refusal`; `unreadable_grants_refuse_without_asking`; `an_ungranted_gateway_learns_nothing_of_what_the_host_runs`; `grants_and_refusals_name_their_peer_and_old_lines_still_read` |
@@ -1114,7 +1114,7 @@ sequenceDiagram
     participant K as B's gateway key store
     participant A as Gateway A (native listener)
     participant U as B's peer audit
-    O->>B: peer.enroll {address, code, relay?} (Cedar: credential.manage)
+    O->>B: peer.enroll {address, code, relay?} (Cedar: machines.manage)
     B->>U: intent {operation, address, owner} (not kept: peer_audit_unavailable, nothing checked or dialed)
     B->>B: take the turn (a poller cycle: stop it and take it, another command: peer_busy, outcome audited)
     B->>A: TCP connect via PeerConnector, bounded by the deadline clock (passed: peer_unreachable)
@@ -1161,7 +1161,7 @@ sequenceDiagram
   its old shape on disk.
 - **It dials what the owner names.** `peer.enroll` connects from this
   gateway's host to whatever IP address and port the owner gives, which is
-  why it is owner-only (`credential.manage`) and why every failure that is
+  why it is owner-only (`machines.manage`) and why every failure that is
   not the peer protocol's own answer is `peer_unreachable`: an open port and
   a closed one answer alike. The client keeps a failed TLS handshake
   (`NativeClientError::Handshake`) apart from a failed PAKE proof, so a
@@ -1220,7 +1220,7 @@ sequenceDiagram
   peer record says what it came to. Logs carry the same fields; never the
   code or key material.
 - **Forgetting is local.** A gateway principal can never hold
-  `credential.manage`, so B cannot revoke what A issued it. A's owner revokes
+  `organization.manage`, so B cannot revoke what A issued it. A's owner revokes
   it on A (`credential.revoke`), which is what stops B reading.
 
 | Row | Situation | Result | Test |
@@ -1713,7 +1713,7 @@ the client and gives the head an access path by receiver
   peer record on disk says what it came to.
 
 - **The grantor's liveness is not a read check.** The grantor of a pairing
-  is its initiator: an active admin holding `credential.manage` when it
+  is its initiator: an active admin holding `machines.manage` when it
   paired. No runtime operation disables a membership or takes that role away,
   and the registry refuses a state where its owner is not an active admin
   (row H10). A device stops with its owner because it signs in as them; a peer

@@ -10,11 +10,10 @@ sources:
   - "packages/nessa-client/src/transport/wire-session.ts"
   - "crates/nessa-agent-engine/src/agent_execution/commands/mutation.rs"
   - "crates/nessa-conversation/tests/conversation/mutation_commands.rs"
-  - "packages/nessa-client/src/application/conversation-mutation-error.ts"
+  - "packages/nessa-client/src/application/requests-in-doubt.ts"
   - "packages/nessa-client/src/application/conversation-refusals.ts"
-  - "packages/nessa-client/src/presentation/conversation-api.ts"
   - "packages/nessa-client/src/application/client-chat.ts"
-  - "packages/nessa-client/src/presentation/conversation-api.test.ts"
+  - "packages/nessa-client/src/application/client-chat.test.ts"
   - "packages/nessa-client/src/transport/wire-session-lifecycle.test.ts"
 diagramLinks: {}
 model:
@@ -39,7 +38,7 @@ modelCheck:
 
 The client sends a request and waits for a reply. If the connection closes first, Nessa may already have accepted or acted on the request. The client reports that the outcome is unknown. A refusal is certain only when the gateway says so (`applied: "no"`), and speaks of its own try: after a try that may have happened, a later "no" leaves the outcome unknown ([CALL-011](../../../../design/features/client/calls.md)).
 
-An explicit retry of conversation creation or a queued message keeps the original ID and content. It can recover the original answer instead of doing the work twice. The durable Stop command also has an exact request/turn binding and read-only receipt lookup. A settled retry returns its original outcome; an attempted Stop without a terminal receipt remains interrupted and is not cancelled again. Reorder, approval answers, app tool calls and one-use downloads need different recovery: read the current state before taking another action. An API object does not replay these commands when it reconnects. [Typed requests](call.md) repeat by the contract instead, and the API objects move to them group by group. `client.chat` makes typed requests for a chat: one still waiting when the connection drops is asked again under its own ID when the contract allows it, and an earlier try of a message, a model or agent choice or a note keeps its doubt. The desktop's chats use `client.chat` and typed requests for all their commands.
+An explicit retry of conversation creation or a queued message keeps the original ID and content. It can recover the original answer instead of doing the work twice. The durable Stop command also has an exact request/turn binding and read-only receipt lookup. A settled retry returns its original outcome; an attempted Stop without a terminal receipt remains interrupted and is not cancelled again. Reorder, approval answers, app tool calls and one-use downloads need different recovery: read the current state before taking another action. [Typed requests](call.md) repeat by the contract. `client.chat` makes them for a chat: one still waiting when the connection drops is asked again under its own ID when the contract allows it, and an earlier try of a message, a model or agent choice or a note keeps its doubt.
 
 ```mermaid
 stateDiagram-v2
@@ -60,7 +59,7 @@ stateDiagram-v2
 
 ## Further reading
 
-[Source](../../../../packages/nessa-client/src/transport/wire-session.ts) · [Related source](../../../../packages/nessa-client/src/application/conversation-mutation-error.ts) · [Related tests](../../../../packages/nessa-client/src/presentation/conversation-api.test.ts) · [Access-change sentences](../../../design/pre-save-revoked-refusal-860.md)
+[Source](../../../../packages/nessa-client/src/transport/wire-session.ts) · [Related source](../../../../packages/nessa-client/src/application/requests-in-doubt.ts) · [Related tests](../../../../packages/nessa-client/src/application/client-chat.test.ts) · [Access-change sentences](../../../design/pre-save-revoked-refusal-860.md)
 
 ## Model coverage
 

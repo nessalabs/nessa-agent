@@ -11,8 +11,6 @@ import type {
   AgentRuntimeStatus,
   AgentsDescribeResult,
   AgentsListResult,
-  AgentsApplyLaunchSourcesResult,
-  AgentsSetLaunchSourceResult,
   AgentsRecheckRuntimesResult,
   AgentsRuntimeStatusResult,
   AgentsSetExecutablePathResult,
@@ -118,44 +116,6 @@ function launchSourceChoices(value: unknown): void {
       throw new Error("Invalid launch source")
     seen.add(agent)
   }
-}
-
-/** Validate a launch source answer. */
-export function agentsApplyLaunchSources(value: unknown): AgentsApplyLaunchSourcesResult {
-  const result = object(value)
-  if (typeof result.restarting !== "boolean")
-    throw new Error("Invalid launch sources restart result")
-  return value as AgentsApplyLaunchSourcesResult
-}
-
-export function agentsSetLaunchSource(value: unknown): AgentsSetLaunchSourceResult {
-  const result = object(value)
-  if (typeof result.applied !== "boolean") throw new Error("Invalid launch source result")
-  return value as AgentsSetLaunchSourceResult
-}
-
-/** Validate the schema-owned bound before sending a launch source command. */
-export function launchSourceRequestId(value: string): string {
-  if (
-    typeof value !== "string" ||
-    !wellFormedText(value) ||
-    Array.from(value).length < bounds.minLaunchSourceRequestIdCharacters ||
-    utf8.encode(value).byteLength > bounds.maxLaunchSourceRequestIdBytes
-  )
-    throw new Error("Invalid launch source request ID")
-  return value
-}
-
-/** Validate the schema-owned invocation bound before sending a hooks command. */
-export function nativeHooksRequestId(value: string): string {
-  if (
-    typeof value !== "string" ||
-    !wellFormedText(value) ||
-    Array.from(value).length < bounds.minNativeHooksRequestIdCharacters ||
-    utf8.encode(value).byteLength > bounds.maxNativeHooksRequestIdBytes
-  )
-    throw new Error("Invalid native hooks request ID")
-  return value
 }
 
 const accountKinds = new Set<string>(Object.values(AgentAccountKind))
@@ -296,17 +256,6 @@ export function agentsSetExecutablePath(
   if (runtimeStatus(result.status).agent !== sent.agent)
     throw new Error("Executable path result answers a different agent")
   return result as unknown as AgentsSetExecutablePathResult
-}
-
-export function runtimeRequestId(value: string): string {
-  if (
-    typeof value !== "string" ||
-    !wellFormedText(value) ||
-    !value.length ||
-    utf8.encode(value).byteLength > bounds.maxRuntimeRequestIdBytes
-  )
-    throw new Error("Invalid runtime request ID")
-  return value
 }
 
 export function executablePath(value: string | null): string | null {

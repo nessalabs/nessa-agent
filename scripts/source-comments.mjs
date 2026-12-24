@@ -47,6 +47,8 @@ export const cleanRust = [
   "crates/nessa-https-archives/",
   "crates/nessa-gateway-desk/src/lib.rs",
   "crates/nessa-gateway-desk/src/host_client/",
+  "crates/nessa-gateway-desk/src/previews/",
+  "crates/nessa-gateway/src/cli/entrypoint/host.rs",
   "crates/nessa-gateway-desk/tests/host_client/",
   "crates/nessa-gateway-follows/",
   "crates/nessa-gateway-frame-core/",
@@ -64,9 +66,11 @@ export const cleanRust = [
   "crates/nessa-conversation/src/mcp_servers/owner_ask.rs",
   "crates/nessa-gateway/src/product/docs.rs",
   "crates/nessa-gateway/src/product/issue_source.rs",
+  "crates/nessa-gateway/src/product/issue_access.rs",
   "crates/nessa-gateway/src/product/issues.rs",
   "crates/nessa-gateway/tests/product/issue_source.rs",
   "crates/nessa-gateway/tests/product/socket/live_docs.rs",
+  "crates/nessa-gateway/tests/product/issue_access.rs",
   "crates/nessa-gateway/tests/product/issues.rs",
   "crates/nessa-gateway/tests/product/socket/subscriptions/issues.rs",
   "crates/nessa-server/src/composition/issue_notes.rs",
@@ -781,8 +785,7 @@ function rustModuleChain(normalized) {
 }
 
 export const documentedByGate = [
-  "packages/nessa-client/src/presentation/gateway-client.ts",
-  "packages/nessa-client/src/entrances/nessa-client.ts",
+  "packages/nessa-client/src/entrances/connected-client.ts",
   "packages/nessa-client/src/entrances/node.ts",
 ]
 

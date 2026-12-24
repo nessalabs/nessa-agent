@@ -1,8 +1,8 @@
-use nessa_cloud_contract::{Page, Refusal, ReleaseSummary, SwitchPageRequest};
+use nessa_cloud_contract::{Refusal, ReleaseSummary, SwitchPageRequest};
 use nessa_publish_core::{moved, Request, Verdict};
 
 use super::{Pages, Session};
-use crate::domain::{request_id, PageProblem, RequestRecord, SwitchCall};
+use crate::domain::{request_id, Page, PageProblem, RequestRecord, SwitchCall};
 
 const MOST_RELEASE_PAGES: usize = 20;
 

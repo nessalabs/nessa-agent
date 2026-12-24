@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest"
 import {
+  CallFailed,
   fromBase64,
   NessaConnectionClosedError,
   NessaRpcError,
+  Refusal,
   terminalInputLimit,
 } from "@nessa/client/internal"
 import type { TerminalProtocolMessage } from "../../application/ports"
@@ -10,6 +12,9 @@ import type { TerminalEntry } from "../../model/terminal"
 import { settle } from "../../testing"
 import { deferred, fakeGateway } from "./fake-gateway"
 import { terminalGateway, type TerminalClient } from "./terminal-gateway"
+
+const refusedStart = (code: string, applied: "no" | "unknown") =>
+  new Refusal("terminal.open", code, applied, { message: code, listed: true })
 
 /** Past every queued send: they wait in line, so a few microtasks are not enough. */
 const drained = () => new Promise((resolve) => setTimeout(resolve, 30))
@@ -47,6 +52,22 @@ describe("the gateway's terminals", () => {
     await source.close(opened.id)
     await settle()
     expect(lists.at(-1)).toEqual([])
+  })
+
+  it("keep a newer list that arrives before the answer to an older question", async () => {
+    const { gateway, source } = setup()
+    const { window } = gateway.client
+    const answer = deferred<Awaited<ReturnType<typeof window.listTerminals>>>()
+    const older = await window.listTerminals()
+    vi.spyOn(window, "listTerminals").mockReturnValue(answer.promise)
+    const lists: (readonly TerminalEntry[])[] = []
+    source.follow((list) => lists.push(list))
+    const opened = await source.open({ kind: "shell" }, "r1", { cols: 80, rows: 24 })
+    await settle()
+    answer.resolve(older)
+    await settle()
+    expect(older.terminals).toEqual([])
+    expect(lists.at(-1)?.map((terminal) => terminal.id)).toEqual([opened.id])
   })
 
   it("show a view only once it is measured, and route its output to it alone", async () => {
@@ -307,7 +328,6 @@ describe("the gateway's terminals", () => {
     const cases: readonly [string, string][] = [
       ["terminal_unavailable", "unavailable"],
       ["terminal_limit", "limit"],
-      ["terminal_place_unsupported", "elsewhere"],
       ["terminal_folder_missing", "folder-missing"],
       ["terminal_start_failed", "start-failed"],
       ["channel_not_found", "not-found"],
@@ -320,8 +340,19 @@ describe("the gateway's terminals", () => {
     for (const [code, reason] of cases) {
       const { gateway, source } = setup()
       vi.spyOn(gateway.client.window, "openTerminal").mockRejectedValue(
-        new NessaRpcError(code, code),
+        refusedStart(code, "no"),
       )
+      await expect(
+        source.open({ kind: "shell" }, "r", { cols: 1, rows: 1 }),
+      ).rejects.toMatchObject({ reason })
+    }
+    for (const [unsure, reason] of [
+      [refusedStart("terminal_start_failed", "unknown"), "start-unsure"],
+      [new CallFailed("terminal.open", "lost", "unknown"), "start-unsure"],
+      [new CallFailed("terminal.open", "not_connected", "no"), "unavailable"],
+    ] as const) {
+      const { gateway, source } = setup()
+      vi.spyOn(gateway.client.window, "openTerminal").mockRejectedValue(unsure)
       await expect(
         source.open({ kind: "shell" }, "r", { cols: 1, rows: 1 }),
       ).rejects.toMatchObject({ reason })

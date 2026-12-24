@@ -1,4 +1,6 @@
 import {
+  CallFailed,
+  Refusal,
   refusalCode,
   terminalInputLimit,
   toBase64,
@@ -47,11 +49,20 @@ export interface TerminalClient {
 const openFailures: Readonly<Record<string, TerminalOpenFailure>> = {
   terminal_unavailable: "unavailable",
   terminal_limit: "limit",
-  terminal_place_unsupported: "elsewhere",
   terminal_folder_missing: "folder-missing",
   terminal_start_failed: "start-failed",
   channel_not_found: "not-found",
   conversation_not_found: "not-found",
+}
+
+function openFailure(error: unknown): TerminalOpenFailure {
+  const maybeHappened =
+    (error instanceof Refusal || error instanceof CallFailed) && error.applied !== "no"
+  if (maybeHappened && error instanceof CallFailed) return "start-unsure"
+  const code = refusalCode(error)
+  if (code === undefined || !Object.hasOwn(openFailures, code)) return "unavailable"
+  const failure = openFailures[code]
+  return failure === "start-failed" && maybeHappened ? "start-unsure" : failure
 }
 
 export function terminalEntry(summary: TerminalSummary): TerminalEntry {
@@ -107,6 +118,7 @@ export function terminalGateway(options: {
   let pendingRestore: TerminalClient | null = null
   let stopFollowingClient: (() => void) | undefined
   let connectionRevision = 0
+  let listChanges = 0
   let connectionEnd = new AbortController()
 
   const route = (terminalId: string, viewId: string) => `${terminalId} ${viewId}`
@@ -118,14 +130,17 @@ export function terminalGateway(options: {
     console.warn(`A terminal ${what} was not taken`, error)
   const list = (client: TerminalClient) => {
     const revision = connectionRevision
+    const changes = listChanges
+    const newest = () =>
+      bound === client && revision === connectionRevision && changes === listChanges
     void client.window.listTerminals().then(
       ({ terminals }) => {
-        if (bound === client && revision === connectionRevision) tell(terminals)
+        if (newest()) tell(terminals)
       },
       (error: unknown) => {
         const code = refusalCode(error)
         if (code === "terminal_unavailable" || code === "method_not_found") {
-          if (bound === client && revision === connectionRevision) tell([])
+          if (newest()) tell([])
           return
         }
         warn("list")(error)
@@ -189,7 +204,10 @@ export function terminalGateway(options: {
         }
         for (const listener of view.listeners) listener(message)
       }),
-      next.on("terminal.listed", (listed) => tell(listed.terminals)),
+      next.on("terminal.listed", (listed) => {
+        listChanges++
+        tell(listed.terminals)
+      }),
       next.onConnectionStateChange((state) => {
         // The client recovered its socket: the gateway's side is new.
         if (state.status === "connected" && lastStatus !== "connected") {
@@ -293,10 +311,7 @@ export function terminalGateway(options: {
         )
         return terminalEntry(terminal)
       } catch (error) {
-        const code = refusalCode(error)
-        throw new TerminalOpenError(
-          code && Object.hasOwn(openFailures, code) ? openFailures[code] : "unavailable",
-        )
+        throw new TerminalOpenError(openFailure(error))
       }
     },
     view(terminalId): TerminalView {

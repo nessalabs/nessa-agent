@@ -257,7 +257,18 @@ async fn spec_gwcall_009_the_sockets_place_stays_with_the_work() {
         .state
         .runs
         .begin(None, StartedBy::Request("group.list"));
-    let answering = answer(&world.state, &world.session, admitted, None, run);
+    let answering = answer(
+        &world.state,
+        world.state.connection_work.connected(
+            &world.session,
+            None,
+            None,
+            standing_of(&world.state),
+        ),
+        admitted,
+        None,
+        run,
+    );
     assert!(
         nessa_timer::clock::timeout(Duration::from_millis(200), answering)
             .await

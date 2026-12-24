@@ -42,7 +42,7 @@ export default story(
             resource: { organizationId: "personal", id: "gateway" },
           },
           {
-            action: "credential.manage",
+            action: "machines.manage",
             resource: { organizationId: "personal", id: "gateway" },
           },
         ],

@@ -44,19 +44,6 @@ pub enum DeskError {
     Unrecorded(String),
 }
 
-impl DeskError {
-    pub fn code(&self) -> &'static str {
-        match self {
-            Self::NoSetup => "aws_setup_not_open",
-            Self::Stale => "aws_setup_moved_on",
-            Self::UnknownProfile => "aws_profile_unknown",
-            Self::NoRegion => "aws_region_needed",
-            Self::Trouble(error) => error.code(),
-            Self::Unrecorded(_) => "aws_audit_unavailable",
-        }
-    }
-}
-
 type Session = SetupSession<Arc<dyn Stacks>, Arc<dyn Releases>>;
 
 struct Open {
@@ -185,7 +172,7 @@ impl Desk {
             held.open = Some(open);
             (view, session, work)
         };
-        tokio::spawn(async move { session.finish(work).await });
+        nessa_telemetry::spawn(async move { session.finish(work).await });
         Ok(view)
     }
 
@@ -228,7 +215,7 @@ impl Desk {
             let work = open.session.take(run, press, by).ok_or(DeskError::Stale)?;
             (open.view(), Arc::clone(&open.session), work)
         };
-        tokio::spawn(async move { session.finish(work).await });
+        nessa_telemetry::spawn(async move { session.finish(work).await });
         Ok(view)
     }
 

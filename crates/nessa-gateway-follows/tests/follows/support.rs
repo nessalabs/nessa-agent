@@ -21,6 +21,7 @@ pub struct Shelf {
     pub changes: Vec<u32>,
     pub untold: Vec<u32>,
     pub running: Option<Vec<u32>>,
+    pub shared: Option<u32>,
     pub long_places: bool,
     pub hides_its_start: bool,
     pub places_end_with_the_follow: bool,
@@ -60,6 +61,7 @@ impl FakeLog {
                 changes: (1..=changes).collect(),
                 untold: Vec::new(),
                 running: None,
+                shared: None,
                 long_places: false,
                 hides_its_start: false,
                 places_end_with_the_follow: false,
@@ -186,10 +188,14 @@ impl Followed for LogSource {
         let then = if last < shelf.changes.len() {
             Then::ReadOn(place(last))
         } else {
-            let running = shelf.running.iter();
+            let running = shelf
+                .running
+                .iter()
+                .map(|chats| json!({ "running": chats }));
+            let shared = shelf.shared.iter().map(|chats| json!({ "shared": chats }));
             Then::Rest {
                 place: Some(place(last)),
-                facts: running.map(|chats| json!({ "running": chats })).collect(),
+                facts: running.chain(shared).collect(),
                 look_again: shelf.look_again,
             }
         };

@@ -38,7 +38,7 @@ publishContract("the publishing stand-in", (artifact) => ({
 describe("the publishing stand-in", () => {
   it("[CLOUDUI-008|test|page-limit] publishes up to the limit, and says what the limit is", async () => {
     const { source } = worldOf("limits-reached")
-    const stopped = { kind: "limit_reached", limit: "published_pages", most: 10 }
+    const stopped = { kind: "limit_reached", limit: "pages", most: 10, tierHelps: true }
     const standing = await source.standing(trip)
     if (standing.kind !== "no_page") throw new Error("Already published")
     expect(standing.stopped).toEqual(stopped)

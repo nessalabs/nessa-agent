@@ -1,16 +1,8 @@
 import { hasUniqueObjectKeys } from "./unique-json.js"
 import { bounds } from "../generated/product.js"
-import {
-  WebhookNativeMutations,
-  WebhookPendingOutcome,
-  WebhookRefusal,
-  frameScalars,
-  responsePresence,
-} from "../generated/protocol.js"
+import { frameScalars, responsePresence } from "../generated/protocol.js"
 import type { EventFrame, Frame, ResFrame } from "./types.js"
 import type { ProductSessionReady, SessionChallenge } from "./product-types.js"
-
-const RUNTIME_STATUSES = new Set(["ready", "starting", "unavailable", "error"])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -94,12 +86,6 @@ export function assertProductSessionReady(value: unknown): ProductSessionReady {
   return value as unknown as ProductSessionReady
 }
 
-function isRuntimeStatus(
-  value: unknown,
-): value is import("./types.js").HealthResult["runtimeStatus"] {
-  return typeof value === "string" && RUNTIME_STATUSES.has(value)
-}
-
 function hasOnlyKeys(
   value: Record<string, unknown>,
   allowed: readonly string[],
@@ -171,38 +157,4 @@ export function parseWireMessage(raw: string): Frame | null {
   }
 
   return parseResponseFrame(value) ?? parseEventFrame(value)
-}
-
-/** Validate a server.health result payload. */
-export function assertHealthResult(value: unknown): import("./types.js").HealthResult {
-  if (!isRecord(value) || typeof value.ok !== "boolean") {
-    throw new Error("health response is not a valid HealthResult")
-  }
-  if (!isRuntimeStatus(value.runtimeStatus)) {
-    throw new Error("health response has invalid runtimeStatus")
-  }
-  if (
-    typeof value.uptimeMs !== "number" ||
-    value.uptimeMs < 0 ||
-    !Number.isInteger(value.uptimeMs)
-  ) {
-    throw new Error("health response has invalid uptimeMs")
-  }
-  if (Object.hasOwn(value, "webhook")) {
-    const status = value.webhook
-    if (
-      !isRecord(status) ||
-      !Object.values(WebhookPendingOutcome).some(
-        (item) => item === status.pendingOutcome,
-      ) ||
-      !Object.values(WebhookNativeMutations).some(
-        (item) => item === status.nativeMutations,
-      ) ||
-      (Object.hasOwn(status, "lastRefusal") &&
-        !Object.values(WebhookRefusal).some((item) => item === status.lastRefusal))
-    ) {
-      throw new Error("health response has invalid webhook status")
-    }
-  }
-  return value as unknown as import("./types.js").HealthResult
 }

@@ -15,7 +15,7 @@ sources:
   - crates/nessa-installed-apps/src/application.rs
   - crates/nessa-gateway/src/product/installed_apps.rs
   - crates/nessa-app-package/src/infrastructure/inline.rs
-  - packages/nessa-client/src/presentation/apps-api.ts
+  - packages/nessa-client/src/presentation/app-packages.ts
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AppPackageTransfer.tla
@@ -69,7 +69,7 @@ stateDiagram-v2
   that never existed. So there is no question of who may reach a transfer,
   and no policy decision to make or audit: the decisions that matter are
   the methods that make a transfer (the apps methods, admitted as
-  `credential.manage`, and `issue.slot`, admitted as `issues.change`)
+  `plugins.manage`, and `issue.slot`, admitted as `issues.change`)
   and the install, which is audited. Reading back a transfer the
   connection was answered is `plugins.read`.
 - **Whole or nothing.** Parts are taken in order; a part at any other

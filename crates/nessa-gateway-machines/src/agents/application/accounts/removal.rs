@@ -172,7 +172,7 @@ impl AgentAccounts {
                 Ok(account)
             }
             MarkedRemoving::NotFound => Err(AccountCommandError::NotFound),
-            MarkedRemoving::RevisionMoved => Err(AccountCommandError::RevisionMoved),
+            MarkedRemoving::RevisionMoved(now) => Err(AccountCommandError::RevisionMoved(now)),
         }
     }
 

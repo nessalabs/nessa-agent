@@ -91,7 +91,7 @@ describe("launchSourcesGateway", () => {
         return { applied: true }
       },
       "agents.applyLaunchSources": () => {
-        if (refuse) throw refusing("unsupported")
+        if (refuse) throw refusing("gateway_cannot_restart")
         return { restarting: true }
       },
     })

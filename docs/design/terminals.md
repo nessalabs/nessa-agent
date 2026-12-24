@@ -37,6 +37,11 @@ A fenced block in an agent reply whose language is `bash`, `sh`, `shell`,
   pane, where the person can type into it.
 - When it ends, the header shows the exit status and duration and offers
   **Run again**, which starts a new session.
+- The output box keeps its running height until the pointer leaves the block,
+  then stops at the last printed row. The stop icon sits before the terminal
+  icon, so the terminal icon keeps its place when stop goes. A block's own
+  buttons therefore stay under the pointer as its run ends. Another block's
+  buttons can still move when this one's box shrinks.
 - A `console` block runs only the lines that start with `$ `, without the
   prompt; other lines are output from the agent's example and are not run.
 
@@ -74,7 +79,7 @@ emulator of its own, so both always show the same screen.
 ```mermaid
 sequenceDiagram
     participant Pane as Desktop pane
-    participant Gateway as Gateway (product/terminal.rs)
+    participant Gateway as Gateway (terminal_methods in nessa-gateway-desk)
     participant Cedar
     participant Helper as nessa-terminal-helper
     Pane->>Gateway: terminal.open {requestId, channelId | conversationId+command, cols, rows}
@@ -115,8 +120,8 @@ sequenceDiagram
   the prepared Ghostty library automatically, build the helper and enable
   `nessa-server/terminals`, and print how to run `scripts/terminal/ghostty.sh`
   when Ghostty is not yet prepared. When a gateway starts without terminals
-  enabled or without its helper, it logs the typed reason on
-  `nessa::terminal` at startup and answers `terminal_unavailable`.
+  enabled or without its helper, it logs the typed reason as
+  a warning at startup and answers `terminal_unavailable`.
   `ghostty.sh --pin` prints only that rev. CI keys its `.vendor/pty-runtime`
   cache on it, because the build depends on the rev alone: a key that also
   hashed the gateway's Cargo.toml was thrown away by unrelated dependency
@@ -175,7 +180,7 @@ The state page with the TLA+ model is
   (`adapters/gateway/terminal-gateway.ts`).
 - Each gateway runs terminals locally in `pty-runtime` for channels and
   conversations placed on its own machine (`Here`); non-local places are
-  refused with `terminal_place_unsupported` because remote machines run their
+  refused with `terminal_unavailable` because remote machines run their
   own `nessa-server` (ADR 1417).
 - A Run starts `$SHELL -l -i -c <command>` in the conversation's folder. The
   block finds its runs again by their open request id (`run <message> <part>
@@ -187,7 +192,7 @@ The state page with the TLA+ model is
   server restart does not end those shells and does not start their commands
   again. A program kept by OSC 7577 (below) is a command the helper starts
   again only after that session has actually ended.
-- Audit is the `nessa::terminal` tracing target (open, exit, close, refusals);
+- Audit is what `nessa_gateway_desk` logs (open, exit, close, refusals);
   input and output are never logged.
 
 ## Session lifecycle
@@ -306,9 +311,14 @@ sequenceDiagram
   (Run): only a person principal who may use that channel or conversation can
   open one. Agent principals are refused, so no agent tool can start a
   terminal.
+- An installed plugin the person allowed is let in on that person's terminals, never
+  another's: Cedar `app_call.right` admits each method, and `app.terminal_*` where a
+  new one opens. It reads through `terminal.read`, which takes a view that never
+  owns the size, asks for history and answers the lines as text
+  ([plugin rights](../../design/features/gateway/plugin-rights.md), APPRIGHT-017).
 - `terminal.input`, `terminal.focus`, `terminal.subscribe` and
   `terminal.close` are admitted only for the principal that opened the
-  terminal (or the owner).
+  terminal (or the owner), and the first and last also for that person's plugins.
 - Every open, close and exit is audited under `terminals/` with the place,
   folder, who started it and, for Run, the conversation and block. Input bytes
   and output are never written to the audit log or to conversation history.

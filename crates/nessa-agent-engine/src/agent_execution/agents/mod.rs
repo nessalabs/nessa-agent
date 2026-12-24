@@ -50,8 +50,10 @@ pub(crate) mod lifecycle;
 mod live_events;
 mod resumption;
 mod scheduling;
+mod stopping;
 mod submissions;
 
+pub(crate) use agent::WeakAgent;
 pub use agent::{Agent, AgentEvents};
 pub use attachment::{
     AttachmentAuthorization, AttachmentCancellation, AttachmentRequest, AttachmentWait,
@@ -76,6 +78,7 @@ pub use scheduling::{
     AdmissionEvidence, AdmissionEvidenceFailure, QueueAdmission, QueueRemoval, QueueReorder,
     SteeringDelivery, SteeringEvidence,
 };
+pub(crate) use stopping::StopFailure;
 pub(crate) use submissions::Settlement;
 
 mod models;

@@ -182,7 +182,8 @@ pub mod mcp {
 #[cfg(feature = "sessions")]
 pub mod session_storage {
     pub use nessa_session_records::{
-        physical_record_schema, RecordReadStatus, RecordStreamIdentity, TranscriptCheckpoint,
+        physical_record_schema, CommittedChanges, OpenRecordStream, RecordReadStatus,
+        RecordStreamFuture, RecordStreamIdentity, RecordStreams, TranscriptCheckpoint,
         TranscriptError, TranscriptFold, TranscriptTransaction, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
         MAX_TRANSCRIPT_CHECKPOINT_CHUNK_BYTES,
     };

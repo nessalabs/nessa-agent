@@ -10,18 +10,12 @@ const summary = (node) =>
   normalize((node?.comment?.summary ?? []).map((part) => part.text).join(""))
 const nodes = api.children.flatMap((entrance) => entrance.children ?? [])
 const exported = (name) => nodes.find((node) => node.name === name && node.kind === 256)
-const classes = {
-  GatewayClient: 1,
-  connect: 2,
-  NessaClientConfig: 1,
-}
+const classes = { NessaClientConfig: 1 }
 
 let interfaces = 0
 for (const path of [
   "protocol/product/v1.json",
-  ...["common", "frames", "server", "shortcuts"].map(
-    (name) => `protocol/schemas/v1/${name}.json`,
-  ),
+  ...["common", "frames", "shortcuts"].map((name) => `protocol/schemas/v1/${name}.json`),
 ]) {
   for (const [name, definition] of Object.entries(read(path).$defs)) {
     const reflection = exported(name)
@@ -63,4 +57,8 @@ for (const reflection of documented) {
     )
   }
 }
+const connects = nodes.filter((node) => node.name === "connect" && node.signatures)
+assert.equal(connects.length, 2, "connect is missing from the reference")
+for (const { signatures } of connects)
+  assert(signatures.every(summary), "connect needs an explanation")
 console.log("Public protocol descriptions and SDK class documentation survive generation")

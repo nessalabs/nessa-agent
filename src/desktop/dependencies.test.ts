@@ -660,7 +660,7 @@ describe("the window's workspace", () => {
     expect(connects).toBe(0)
     await workspace.index()
     expect(connects).toBe(1)
-    expect(gateway.count("subscribeList")).toBe(1)
+    expect(gateway.count("followList")).toBe(1)
   })
 
   it("learns the gateway's agents from the client it connected, without setup asking", async () => {

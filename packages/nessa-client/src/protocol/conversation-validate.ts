@@ -1,5 +1,6 @@
 import type {
   ConversationPeekResult,
+  ConversationListFollowed,
   ConversationListResult,
   ConversationPlanProgress,
   ConversationMessageReceipt,
@@ -11,7 +12,6 @@ import type {
   DecisionChangeNote,
   DecisionDayBucket,
   DecisionExplainResult,
-  DecisionForgetNoteResult,
   DecisionHelperFlags,
   DecisionHelperNote,
   DecisionHelperSettingsState,
@@ -23,7 +23,6 @@ import type {
   DecisionRecentActor,
   DecisionRecentRow,
   DecisionRuleQuestion,
-  DecisionSetHelperResult,
   DecisionShowAnywayResult,
   OwnerAsk,
   OwnerAskRuleRef,
@@ -34,7 +33,6 @@ import type {
   ProjectRuleRecord,
   ProjectRuleSource,
   ProjectRulesResult,
-  RuleChanged,
   ConversationView,
   ConversationEarlier,
   ConversationPermission,
@@ -62,7 +60,6 @@ import {
   PolicyCloseSessionSupport,
   PolicyEndTurnSupport,
   PreToolPolicySupport,
-  ProductEvent,
   transcriptStates,
 } from "../generated/product.js"
 import {
@@ -76,7 +73,7 @@ import {
 } from "./attachment-validate.js"
 import { approvalModeChoices } from "./agents-validate.js"
 import type { ProductShapeName } from "../generated/product-shapes.js"
-import { checkedEvent, mismatch, productShape } from "./product-shape.js"
+import { checkedChange, mismatch, productShape } from "./product-shape.js"
 import { boundedName } from "./mcp-app-validate.js"
 import { canonicalBase64, decimal } from "./passive-read-validate.js"
 
@@ -335,15 +332,6 @@ export function conversationPeek(
     throw new Error("Invalid active execution ID")
   return { conversationId: expected, executionId }
 }
-
-/**
- * The largest policy revision the schema carries: `expectedPolicyRevision`
- * on a share or revoke and `policyRevision` on a share's answer, a JSON safe
- * integer (tied to the schema in `conversation-validate.test.ts`).
- */
-export const maxPolicyRevision = Number.MAX_SAFE_INTEGER
-/** The least revision a change may name: 0, which names no grant held. */
-export const minExpectedPolicyRevision = 0
 /**
  * The least policy revision a share answers or a grant is listed at: a
  * revision is the gateway's journal sequence, which starts at 1, so 0 only
@@ -1607,13 +1595,6 @@ function lines(
   })
 }
 
-/** Whether `conversation.pauseAutoPick` changed anything. */
-export function pauseAutoPickApplied(value: unknown): boolean {
-  const item = record(value)
-  flag(item, "applied")
-  return item.applied as boolean
-}
-
 /**
  * A conversation's decisions as `conversation.decisions` listed them, newest
  * first: each ask held to `ownerAsk`'s bounds, and its outcome to the
@@ -2146,37 +2127,10 @@ export function projectRules(value: unknown): ProjectRulesResult {
   return { projectId, rules, proposals, truncated: item.truncated as boolean }
 }
 
-export function decisionSetHelper(value: unknown): DecisionSetHelperResult {
-  const item = record(value)
-  return {
-    helper: decisionHelperSettingsState(item.helper),
-  }
-}
-
 export function decisionShowAnyway(value: unknown): DecisionShowAnywayResult {
   const item = record(value)
   return {
     ask: ownerAsk(item.ask),
-  }
-}
-
-export function decisionForgetNote(value: unknown): DecisionForgetNoteResult {
-  const item = record(value)
-  flag(item, "deleted")
-  return {
-    deleted: item.deleted as boolean,
-  }
-}
-
-export function ruleChanged(value: unknown): RuleChanged {
-  const item = record(checkedEvent(ProductEvent.RuleChanged, value))
-  const projectId = schemaText(item, "projectId", "RuleChanged")
-  const ruleId = optionalSchemaText(item, "ruleId", "RuleChanged")
-  const rev = count(item, "rev")
-  return {
-    projectId,
-    ...(ruleId === undefined ? {} : { ruleId }),
-    rev,
   }
 }
 
@@ -2225,50 +2179,37 @@ export function conversationList(
   }
 }
 
-export type ConversationListChange = {
-  replace: boolean
-  conversations: ConversationSummary[]
-  removed: string[]
-  complete: boolean
-  serverNowMs: number
-}
-
-export function conversationListChange(
+export function conversationListFollowed(
   value: unknown,
   archived: boolean,
-): ConversationListChange {
-  const item = record(value)
-  flag(item, "replace")
-  flag(item, "complete")
-  const serverNowMs = time(item, "serverNowMs")
+): ConversationListFollowed {
+  const change = checkedChange(
+    "conversation.followList",
+    value,
+  ) as ConversationListFollowed
+  const { rows, removed, live, shared } = change
+  const told = [rows, removed, live, shared].filter((one) => one !== undefined)
+  if (told.length !== 1) throw new Error("Invalid conversation list change")
+  const mixed = "Conversation list row contradicts the archived filter"
   const seen = new Set<string>()
-  const conversations = items(item, "conversations", bounds.maxListedConversations).map(
-    (row) =>
-      summaryRow(
-        row,
-        archived,
-        seen,
-        "Conversation list row contradicts the archived filter",
-      ),
-  )
-  const removedIds = item.removed
-  if (!Array.isArray(removedIds) || removedIds.length > LIST_REMOVALS)
-    throw new Error("Invalid conversation removed")
-  const removed = removedIds.map((id) => {
-    if (typeof id !== "string" || !conversationIdPattern.test(id) || seen.has(id))
-      throw new Error("Invalid conversation removed")
-    seen.add(id)
-    return id
-  })
-  return {
-    replace: item.replace as boolean,
-    conversations,
-    removed,
-    complete: item.complete as boolean,
-    serverNowMs,
+  for (const row of rows ?? [])
+    summaryRow({ ...row, running: false }, archived, seen, mixed)
+  for (const row of shared?.conversations ?? [])
+    summaryRow({ ...row }, archived, seen, mixed)
+  for (const one of live?.conversations ?? []) {
+    if (
+      seen.has(one.conversationId) ||
+      (one.runningSinceMs !== undefined && !one.running)
+    )
+      throw new Error("Invalid conversation live")
+    seen.add(one.conversationId)
+    if (one.plan) planProgress(one.plan)
+    if (one.questions) questionEntries({ ...one })
   }
+  const part = live ?? shared
+  if (part && part.part >= part.of) throw new Error("Invalid conversation part")
+  return change
 }
-const LIST_REMOVALS = 1500
 
 /**
  * One page of `conversation.observe`. The row checks are the list's. A page

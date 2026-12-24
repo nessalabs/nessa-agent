@@ -26,7 +26,8 @@ impl Error for InvocationCancellationError {}
 
 impl InvocationCancellation {
     /// Validate the lifecycle `cause` and responsible `initiator`.
-    /// Explicit session close requires a caller; a stopped runner is automatic.
+    /// Explicit session close requires a caller; a stopped runner is automatic. A
+    /// stop of one turn names its caller when it knows one.
     /// Other combinations return an error. No effects are performed.
     pub fn new(
         cause: SchedulingCause,
@@ -36,6 +37,7 @@ impl InvocationCancellation {
             (cause, initiator),
             (SchedulingCause::SessionClosed, SchedulingInitiator::Caller)
                 | (SchedulingCause::Suspended, SchedulingInitiator::Caller)
+                | (SchedulingCause::TurnStopped, SchedulingInitiator::Caller)
                 | (
                     SchedulingCause::RunnerStopped | SchedulingCause::TurnStopped,
                     SchedulingInitiator::Automatic

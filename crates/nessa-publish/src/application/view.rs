@@ -1,6 +1,6 @@
-use nessa_cloud_contract::{LivePage, Page, PageRole};
+use nessa_cloud_contract::{LivePage, PageRole};
 
-use crate::domain::PageRecord;
+use crate::domain::{Page, PageRecord};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageView {
@@ -9,6 +9,7 @@ pub struct PageView {
     pub record: Option<PageRecord>,
     pub title: Option<String>,
     pub url: String,
+    pub link: Option<String>,
     pub artifact_version: Option<u32>,
     pub draft: Option<DraftView>,
     pub badge: bool,

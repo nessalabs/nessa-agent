@@ -83,7 +83,7 @@ export default story(
             const { conversations } = await follower.sessions.list()
             const shown = conversations
               .map((row) => row.conversationId)
-              .filter((id) => chats.includes(id))
+              .filter((id) => chats.some((chat) => chat === id))
               .sort()
             return {
               sync: (await follower.machines.listPeerGateways()).items[0]?.sync,

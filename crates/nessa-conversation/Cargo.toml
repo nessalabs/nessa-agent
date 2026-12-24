@@ -34,6 +34,7 @@ nessa-docs-core = { path = "../nessa-docs-core" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-types = { path = "../nessa-types" }
+nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
 nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
 nessa-projection = { path = "../nessa-projection" }

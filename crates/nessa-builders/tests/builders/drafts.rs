@@ -3,7 +3,7 @@ use std::sync::Arc;
 use nessa_builders::application::DraftAsk;
 use nessa_builders::domain::{BuildersProblem, PagesProblem};
 use nessa_builders::infrastructure::stand_in::Fault;
-use nessa_cloud_contract::{Mode, Page};
+use nessa_cloud_contract::{PageReach, PageRecord as Page};
 use tokio::sync::Barrier;
 
 use super::support::{caller, two_builders, BOTH};
@@ -61,7 +61,7 @@ async fn spec_pagebuild_013_a_draft_without_the_live_version_does_not_go_live() 
         let hers = both
             .maya
             .builders
-            .take_in(&caller(), "take", &both.page, Mode::Public, None)
+            .take_in(&caller(), "take", &both.page, PageReach::Public, None)
             .await
             .unwrap()
             .filed

@@ -89,7 +89,8 @@ pub async fn handle_http_described(
         BearerOrigin::Refused => return StatusCode::FORBIDDEN.into_response(),
         allowed => allowed,
     };
-    let mut response = Json(crate::product::agents_describe::describe(&catalog)).into_response();
+    let mut response =
+        Json(nessa_gateway_machines::agent_programs::describe(&catalog)).into_response();
     if let BearerOrigin::Cross(origin) = allowed {
         response
             .headers_mut()

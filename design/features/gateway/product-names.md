@@ -327,7 +327,7 @@ Three differences between a credential and a plugin stay as they are:
 No credential can do more after the rename. Each new permission stands for one
 decision of today's policy: the same grant, the same conditions, the same
 exceptions. Where a permission stands for less than the word it replaced, or a holder
-gained by it, the [access policy](../enterprise/access-policy.md#one-permission-for-each-thing-in-place-of-three)
+gained by it, the [access policy](../enterprise/access-policy.md#one-permission-for-each-thing-in-place-of-four)
 says so.
 
 Two rules stay beside the permissions, because they decide more than a name can:
@@ -376,7 +376,7 @@ the place. `moving` in `names.json` lists them.
 ## What the rename script can't do alone
 
 - **Permissions** need new policy text and new rows in the policy's own tests.
-  The words for a person's own reading and work are already in use; the admin ones follow.
+  All of them are already in use.
 - **Rights that are already stored.** An installed plugin's package, what the person
   turned off, and credentials in use hold today's words. A credential with an old
   word still loads and admits nothing, as any word the gateway does not know
@@ -388,9 +388,9 @@ the place. `moving` in `names.json` lists them.
 - **Shared refusals** merge codes. A screen that tells two of them apart needs
   the detail that says which. `temporarily_unavailable` becomes `busy`; where it
   is said for something that is down, the code has to say `unavailable` first.
-- **Codes and one event the contract doesn't declare.** The gateway pushes
-  `browser.agent`, and answers codes such as `terminal_limit`, which no list in
-  the schema has. They get a row here when the contract declares them.
+- **Codes the contract doesn't declare.** The gateway answers codes such as
+  `terminal_limit`, which no list in the schema has. They get a row here when
+  the contract declares them.
 - **After the rename** today's names are gone, so the tables of old names go
   too. The nouns, verbs, permissions and their checks stay, for the next method.
 
@@ -402,7 +402,7 @@ the place. `moving` in `names.json` lists them.
   Required scenarios: one-name-twice, listed-merge
 - **NAMES-003**: A new name is a listed noun and a listed verb. Its area and its client call follow from it. What is called `list` answers `items`. No retired word is left, and a guard, a page and a moment are spelled one way.
   Required scenarios: unknown-words, area-and-client, client-calls, list-answers-items, retired-words, one-spelling, earlier-request
-- **NAMES-004**: A method has one permission, about the thing it touches and what it does to it. Each permission stands for one decision of today's policy, so no credential can do more, except where the table says a holder loses it. The policy's other actions, what a paired gateway reaches and every second question to the policy are listed.
+- **NAMES-004**: A method has one permission, about the thing it touches and what it does to it. Each permission stands for one decision of today's policy, so no credential can do more, except where the table says a holder loses it. The policy's other actions, what a paired gateway reaches and every second question to the policy are listed. A place outside the manifest that names the administration permission of a method again is listed by hand (`namedAgain`, a file or one statement of a policy), and the check holds each listed place to the permission that method asks for. It does not find a place nobody listed.
   Required scenarios: right-fits, no-wider-holder, policy-actions, reading-policies
 - **NAMES-005**: A plugin's right for a method is the one the manifest declares, with the group's new word, once the manifest declares rights. A right and the method's permission name one group. Every method our own plugins and examples call is marked with who calls it, and a plugin page calls only what plugins may.
   Required scenarios: plugin-rights, own-callers, reading-sources

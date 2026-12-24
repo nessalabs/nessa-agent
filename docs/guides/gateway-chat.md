@@ -1,7 +1,7 @@
 # Chat through the local gateway
 
 The gateway owns one SDK Agent per conversation. The floating panel uses
-`NessaClient.conversation` over the existing authenticated `/session` connection.
+`client.sessions` and `client.chat` over the existing authenticated `/session` connection.
 Each request checks current membership and the permission the method asks for, such as
 `sessions.change`;
 conversation metadata further limits access to its organization and creator.
@@ -192,7 +192,7 @@ variables of its own. A server's name is 1–64 ASCII letters, digits, `-` and
 `_`, without `__` and — stricter than before — not starting or ending with
 `_`, since a harness names its tools `mcp__<server>__<tool>`; a configuration
 with such a name now fails startup, naming the server. A caller holding
-`credential.manage` can list and change
+`plugins.manage` can list and change
 the servers on a running gateway with `mcpServers.list`, `mcpServers.save` and
 `mcpServers.remove`: each change rewrites the whole of `config.json` under
 `config.json.lock` — the gateway owns the file, so its layout and key order
@@ -514,7 +514,7 @@ reconnecting never resubmits prompts to reconstruct a transcript.
 
 The desktop workspace reads nothing on a timer either. It follows the same
 bounded views through `conversation.subscribe` and the list through
-`conversation.subscribeList` ([record subscriptions](../design/record-subscriptions.md)).
+`conversation.followList` ([the list's page](../state/services/gateway/follow-list.md)).
 A view that left history out, or has not confirmed it, says so above the
 messages; the workspace does not fold records to fill that in.
 The gateway sends a view again whenever its committed records or its live facts
@@ -759,7 +759,7 @@ until the same file is uploaded again or its conversation closes.
 ## Reorder waiting messages
 
 Drag a waiting message using its queue handle, or focus the handle and use
-Space, Arrow Up/Down, then Space. `NessaClient.conversation.reorder` sends the
+Space, Arrow Up/Down, then Space. `client.sessions.reorderTurns` sends the
 complete desired list of pending execution IDs. The gateway calls the SDK's
 `Agent::reorder_queued`; it never removes and resubmits messages. The SDK preserves
 IDs, content, receipts and steering priority and serializes the move with dispatch

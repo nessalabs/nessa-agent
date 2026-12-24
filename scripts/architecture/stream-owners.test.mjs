@@ -39,7 +39,7 @@ test("a second conversation client in the window is refused", () => {
 test("each way of opening a conversation is caught on its own", () => {
   for (const line of [
     "connected.subscriptions.view(id, handlers)",
-    "connected().subscriptions.list(handlers)",
+    "connected().sessions.followList({ archived })",
     "await conversation.readEarlier(id, before, after)",
     "let stream: ThreadSubscription",
     "const sub = await nessa.subscribe(id)",
@@ -171,7 +171,7 @@ test("store subscriptions and code outside src are not gateway streams", () => {
     ["src/desktop/voice/adapters/calls.ts", "for (const s of this.subscriptions) s()"],
     ["src/desktop/voice/adapters/calls.ts", "return this.subscriptions\n"],
     [
-      "packages/nessa-client/src/presentation/gateway-client.ts",
+      "packages/nessa-client/src/entrances/connected-client.ts",
       "openThreadSubscription(s, id)",
     ],
   ])

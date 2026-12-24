@@ -1007,6 +1007,25 @@ fn immediate_cancellation_and_local_outcome_must_agree_in_both_orders() {
 }
 
 #[test]
+fn a_stop_of_one_turn_keeps_whether_a_caller_asked() {
+    for initiator in [SchedulingInitiator::Caller, SchedulingInitiator::Automatic] {
+        let stop = InvocationCancellation::new(SchedulingCause::TurnStopped, initiator).unwrap();
+        assert_eq!(stop.initiator(), initiator);
+        for before in [InvocationStage::Queued, InvocationStage::Running] {
+            SchedulingTransition::new(
+                InvocationKind::Queued,
+                None,
+                Some(before),
+                InvocationStage::Cancelled,
+                SchedulingCause::TurnStopped,
+                initiator,
+            )
+            .unwrap();
+        }
+    }
+}
+
+#[test]
 fn local_failure_blocks_every_native_steering_delivery_stage_without_mutation() {
     for (stage, cause) in [
         (InvocationStage::Running, SchedulingCause::Dispatched),

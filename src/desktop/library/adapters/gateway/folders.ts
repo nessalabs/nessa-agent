@@ -2,6 +2,7 @@ import {
   LibraryErrorCode,
   failedRun,
   refusalAmong,
+  refusalCode,
   type ArtifactFolder,
   type ArtifactPlace,
   type ClientGroups,
@@ -187,7 +188,6 @@ function placeOf({ folderId, channelId }: ArtifactPlace): ArtifactPlace {
 const libraryRefusal = refusalAmong(LibraryErrorCode)
 
 const refusals: Readonly<Record<LibraryErrorCode, CloudRefusal>> = {
-  [LibraryErrorCode.NotAvailableYet]: { kind: "not_available" },
   [LibraryErrorCode.InvalidRequest]: { kind: "not_allowed" },
   [LibraryErrorCode.ArtifactNotFound]: { kind: "gone" },
   [LibraryErrorCode.FolderNotFound]: { kind: "gone" },
@@ -203,19 +203,24 @@ const refusals: Readonly<Record<LibraryErrorCode, CloudRefusal>> = {
     limit: "artifact_storage",
   },
   [LibraryErrorCode.LinksFull]: { kind: "limit_reached", limit: "library" },
-  [LibraryErrorCode.SubscriptionCapacity]: { kind: "unavailable" },
-  [LibraryErrorCode.SubscriptionDuplicate]: { kind: "not_allowed" },
-  [LibraryErrorCode.UnknownSubscription]: { kind: "gone" },
   [LibraryErrorCode.RequestConflict]: { kind: "not_allowed" },
-  [LibraryErrorCode.AttachmentCleanupUnavailable]: { kind: "unavailable" },
   [LibraryErrorCode.LibraryStorageUnavailable]: { kind: "unavailable" },
-  [LibraryErrorCode.LibraryAuditUnavailable]: { kind: "unavailable" },
 }
+
+const beforeTheLibrary: ReadonlyMap<string | undefined, CloudRefusal> = new Map([
+  ["forbidden", { kind: "not_allowed" }],
+  ["unknown_method", { kind: "not_available" }],
+  ["temporarily_unavailable", { kind: "unavailable" }],
+])
 
 function refusalFrom(cause: unknown): CloudRefusal {
   if (cause instanceof CloudRefused) return cause.refusal
   const code = libraryRefusal(cause)
-  return inRun(code === undefined ? notAnswered(cause) : refusals[code], failedRun(cause))
+  const refusal =
+    code === undefined
+      ? (beforeTheLibrary.get(refusalCode(cause)) ?? notAnswered(cause))
+      : refusals[code]
+  return inRun(refusal, failedRun(cause))
 }
 
 async function answered<Answer>(ask: () => Promise<Answer>): Promise<Answer> {

@@ -45,7 +45,7 @@ pub(super) fn registration(
 
 async fn start_client(role: MembershipRole, probe: Probe) -> (Client, Arc<Authority>) {
     let (state, authority) = fixture(role);
-    grants(&authority, &["machines.read", "agents.read", "credential.manage"]);
+    grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
     let session = authenticate(&state).await;
     (
         connect(state.with_provider_probe(probe), &session),
@@ -145,7 +145,7 @@ async fn spec_provider_007_revoked_before_delivery() {
 #[tokio::test]
 async fn an_unconfigured_probe_is_unavailable() {
     let (state, authority) = fixture(MembershipRole::Admin);
-    grants(&authority, &["machines.read", "agents.read", "credential.manage"]);
+    grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
     let session = authenticate(&state).await;
     let mut client = connect(state, &session);
     assert_eq!(
@@ -252,7 +252,7 @@ async fn failed_final_audit_suppresses_the_readable_reply() {
 async fn dropping_the_waiter_keeps_the_child_owned_until_audited_cleanup() {
     let (root, probe) = registration("held", "organization", "principal");
     let (state, authority) = fixture(MembershipRole::Admin);
-    grants(&authority, &["machines.read", "agents.read", "credential.manage"]);
+    grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
     let session = authenticate(&state).await;
     let state = state.with_provider_probe(probe);
     let mut client = connect(state.clone(), &session);
@@ -356,7 +356,7 @@ async fn recovered(root: &TempDir, mut client: Client, previous: Uuid) {
 async fn spec_provider_007_lost_admission_after_intent_never_launches() {
     let (root, probe) = registration("read", "organization", "principal");
     let (state, authority) = fixture(MembershipRole::Admin);
-    grants(&authority, &["machines.read", "agents.read", "credential.manage"]);
+    grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
     let session = authenticate(&state).await;
     let revoke = authority.clone();
     let (probe, launches) = probe.observe_first_intent(move || grants(&revoke, &["machines.read", "agents.read"]));
@@ -364,7 +364,7 @@ async fn spec_provider_007_lost_admission_after_intent_never_launches() {
     assert_eq!(call(&mut client).await["error"]["code"], "forbidden");
     assert_eq!(launches.load(Ordering::SeqCst), 0);
     let operation = failed_attempt(&root, "NotLaunched");
-    grants(&authority, &["machines.read", "agents.read", "credential.manage"]);
+    grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
     recovered(&root, client, operation).await;
     assert_eq!(launches.load(Ordering::SeqCst), 1);
 }
@@ -392,7 +392,7 @@ async fn spec_provider_007_missing_executable_releases_registration_for_retry() 
 async fn spec_provider_010_process_only() {
     let (_root, probe) = registration("local", "organization", "principal");
     let (state, authority) = fixture(MembershipRole::Admin);
-    grants(&authority, &["machines.read", "agents.read", "credential.manage"]);
+    grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
     let session = authenticate(&state).await;
     let current = || async { admit_now(&state, &session, "providers.probe").await.ok() };
     assert!(

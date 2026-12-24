@@ -9,7 +9,7 @@ summary: A list too large for one frame is sent in parts. A cut goes on from the
   it is here.
 sources:
   - design/features/gateway/following.md
-  - crates/nessa-gateway/src/product/subscription/list_feed.rs
+  - crates/nessa-gateway/src/product/following/list.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/FollowStart.tla

@@ -139,11 +139,10 @@ pub(super) async fn owned(
             credential_id: uuid(),
             issued_at: SystemClock.unix_seconds(),
             expires_at: None,
-            grants: nessa_types::permissions::work_and(&[
+            grants: nessa_types::permissions::work_and(&nessa_types::permissions::manage_and(&[
                 "sessions.history",
                 "artifacts.read",
-                "credential.manage",
-            ])
+            ]))
             .into_iter()
             .map(grant)
             .collect(),

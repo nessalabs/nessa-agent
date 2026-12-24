@@ -3758,6 +3758,28 @@ async fn a_retried_share_replays_its_answer_and_never_undoes_a_later_unshare() {
     assert_eq!(journaled, 2);
 }
 
+#[tokio::test]
+async fn a_retried_unshare_replays_its_answer_and_never_undoes_a_later_share() {
+    use crate::application::{ShareGrantTransition, ShareGrants};
+    let opened = opened();
+    let id = new_id();
+    opened.store.create(owned(&id)).await.unwrap();
+    assert!(grant(&opened.store, &id, "phone").await);
+    let unshare = || {
+        grant_change(
+            ShareGrantTransition::Revoke,
+            &id,
+            None,
+            "phone-credential",
+            "unshare-1",
+        )
+    };
+    assert!(opened.store.change(unshare()).await.unwrap().applied);
+    assert!(grant(&opened.store, &id, "phone").await);
+    assert!(opened.store.change(unshare()).await.unwrap().applied);
+    assert!(opened.store.is_granted(&id, "phone").await.unwrap());
+}
+
 /// Row G17: a conversation holds at most
 /// `MAX_SHARE_GRANTS_PER_CONVERSATION` grants, so its shares answer fits one
 /// frame; one more is refused and writes nothing.
@@ -5812,6 +5834,67 @@ async fn an_owner_transfer_moves_one_conversation_between_catalogues_and_both_he
     assert!(reopened.transfer(&newest, &back, &moving).await.unwrap());
     assert_eq!(head_of(&reopened, &team).await, 4);
     assert_eq!(head_of(&reopened, &mine).await, 8);
+}
+
+#[tokio::test]
+async fn a_chat_that_moves_away_is_a_change_only_its_readers_are_told() {
+    use crate::application::{ChangeCursor, Changed, ConversationListing, OwnerTransfer};
+    use nessa_auth::domain::{GroupId, Owner, OwnerRef};
+    let opened = opened();
+    let store = &opened.store;
+    let mine = Owner::person(org(), alice());
+    let [private, shared, other, newest] = [(); 4].map(|()| new_id());
+    for id in [&private, &shared, &other, &newest] {
+        store.create(owned(id)).await.unwrap();
+    }
+    for id in [&shared, &other, &newest] {
+        assert!(grant(store, id, "phone").await);
+    }
+    let transfer = OwnerTransfer {
+        from: mine.clone(),
+        to: Owner::new(org(), OwnerRef::Group(GroupId::new("team").unwrap())),
+        initiator: alice(),
+        surface: "panel".into(),
+        action: "give".into(),
+        at_ms: 5,
+    };
+    let moving = OwnerMoves::default().moving().await;
+    let phone = device("phone");
+    let head = async |reader: &Reader| store.head(&mine, reader).await.unwrap().revision;
+    let (seen, seen_by_phone) = (head(&Reader::Owner).await, head(&phone).await);
+
+    assert!(store.transfer(&private, &transfer, &moving).await.unwrap());
+    assert_eq!(head(&phone).await, seen_by_phone, "not one of the phone's");
+    for id in [&shared, &other] {
+        assert!(store.transfer(id, &transfer, &moving).await.unwrap());
+    }
+    assert!(head(&phone).await > seen_by_phone);
+
+    let left = async |reader: &Reader, since: u64| {
+        let mut ids = Vec::new();
+        let mut after: Option<ChangeCursor> = None;
+        let mut revision = since;
+        loop {
+            let changes = store.changes(&mine, false, since, after, 1, reader);
+            let changes = changes.await.unwrap();
+            for (cursor, changed) in changes.rows {
+                assert!(cursor.revision > revision, "each has its own place");
+                revision = cursor.revision;
+                match changed {
+                    Changed::Removed(id) => ids.push(id),
+                    Changed::Listed(row) => panic!("{row:?} has no summary"),
+                }
+            }
+            after = changes.next;
+            if after.is_none() {
+                assert_eq!(changes.head.revision, revision);
+                return ids;
+            }
+        }
+    };
+    let gone = [private, shared, other];
+    assert_eq!(left(&Reader::Owner, seen).await, gone);
+    assert_eq!(left(&phone, seen_by_phone).await, gone[1..]);
 }
 
 #[test]

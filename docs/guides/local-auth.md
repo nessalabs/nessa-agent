@@ -123,7 +123,7 @@ The gateway serves authenticated WebSocket sessions at `/session`. The panel use
 this protocol and automatically loads its own credential through the native host.
 `auth init` assigns it a distinct principal and private file at
 `auth/surfaces/nessa-panel.token`, with all currently implemented permissions:
-`credential.manage`, and every permission of a person's own reading and
+every one of administration, and of a person's own reading and
 work (below). The owner credential `auth init` writes carries the same; `sessions.history`
 and `artifacts.read` are what let it pair a device, whose consent is to read
 conversations. Credentials issued before keep the grants they were issued with. A
@@ -159,7 +159,7 @@ come with `sessions.change`.
 | The gateway and where it can be reached | `machines.read` |
 | Signing the statement a visitor shows to another gateway | `organization.visit` |
 
-`credential.manage` is for admins.
+The permissions of administration, such as `organization.manage`, are for admins.
 A command that takes `--grants` refuses a name it does not know.
 
 ## Mint a restricted token
@@ -202,7 +202,7 @@ pnpm auth:cli issue --url ws://127.0.0.1:7421 --credential-file "$HOME/nessa-own
 
 The output path must be new. The CLI writes the secret privately and prints its
 credential metadata. This token can read server health; it cannot administer
-credentials. Connect through `NessaClient.connect` with `profile: "product"` and
+credentials. Connect through `connect` with `profile: "product"` and
 `auth: { credential }`, reading the credential from its protected file.
 
 A retry with the same request returns `secretUnavailable: true` and the original
@@ -260,7 +260,7 @@ target/debug/nessa auth provision-surface --local --surface-id nessa-mcp
 Each surface has a distinct principal, membership, and token. Reprovisioning revokes
 only that surface's prior credentials. Other surface names default to `machines.read` and `agents.read`;
 `nessa-panel` defaults to the owner set, and `nessa-mcp` defaults to the same without
-`credential.manage`.
+administration.
 `nessa server --provision-local` creates the MCP file when it is absent.
 `nessa mcp` signs in with it. Add `--expires-at` for temporary access. This is an offline OS-authorized operation, never a capability
 selected by remote `client.id` or `surface` metadata.
@@ -276,7 +276,7 @@ loading. Remote connections require `wss:` in every stage, including development
 URLs containing user information are rejected.
 
 Surface principals have kind `integration`. Provisioning assigns `member` unless the
-selected grants include `credential.manage`, which requires `admin`. Reprovisioning
+selected grants include one of administration, which requires `admin`. Reprovisioning
 replaces the surface membership role and revokes its previous credentials in one
 commit. Owner recovery uses the registry's explicit `ownerMembershipId`, independent
 of record order. The current registry contract requires this field; there is no
@@ -289,8 +289,8 @@ request still checks its exact grants and current membership.
 Credential RPC failures distinguish `credential_conflict` (changed payload or
 conflicting identity), `credential_capacity` (configured limit),
 `credential_not_found`, and `credential_store_unavailable`. The first three are
-command rejections and are not automatically retried. Mutations retain their
-`requestId` in `NessaMutationError`; inspect its `cause` for the RPC error. Raise
+command rejections and are not automatically retried. Each is a `Refusal` with that
+`code`; pass your own `requestId` to repeat the same command. Raise
 capacity or change a conflicting command deliberately rather than blindly retrying.
 
 ## Configure limits without rebuilding
@@ -310,7 +310,7 @@ The following values are the defaults:
 {
   "registry": {
     "maxCredentials": 1000,
-    "maxRegistryBytes": 4194304,
+    "maxRegistryBytes": 8388608,
     "maxReceipts": 2000
   },
   "session": {

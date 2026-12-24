@@ -142,7 +142,7 @@ async function main() {
       auth: { credential },
     })
 
-    const { organization } = client.calls
+    const { organization } = client
     try {
       if (command === "list") {
         console.log(JSON.stringify(await everyCredential(organization), null, 2))

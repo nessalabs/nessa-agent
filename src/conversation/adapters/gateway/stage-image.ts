@@ -14,7 +14,7 @@ import {
   storedAttachment,
   type ClientFiles,
   type ClientGroups,
-  type AttachmentBeginRefusal,
+  type ConversationErrorCode,
   type UploadRefusalCode,
   type StoredAttachment,
   type UploadedFileAttachment,
@@ -38,9 +38,10 @@ export type UploadingClient = {
 
 type StagingFailure = AttachmentStagingError["reason"]
 
-type RefusalCode = UploadRefusalCode | Exclude<AttachmentBeginRefusal, "unexpected">
-
-const refusals: Readonly<Record<RefusalCode, StagingFailure>> = {
+const refusals: Readonly<
+  Record<UploadRefusalCode, StagingFailure> &
+    Partial<Record<ConversationErrorCode, StagingFailure>>
+> = {
   attachment_capacity: "busy",
   temporarily_unavailable: "busy",
   attachment_storage_unavailable: "unavailable",
@@ -75,7 +76,9 @@ function stagingFailure(error: unknown): AttachmentStagingError {
   const code = refusalCode(error)
   if (code !== undefined)
     return new AttachmentStagingError(
-      Object.hasOwn(refusals, code) ? refusals[code as RefusalCode] : "rejected",
+      Object.hasOwn(refusals, code)
+        ? (refusals[code as keyof typeof refusals] ?? "rejected")
+        : "rejected",
       error,
     )
   if (

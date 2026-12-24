@@ -155,12 +155,14 @@ describe("sharing over the gateway client", () => {
       { "share.grant": refuse, "share.revoke": refuse },
       { changed },
     )
-    for (const access of ["read", null] as const) {
+    const onlyWhenSharing = ["share_subject_not_found", "share_capacity"].includes(code)
+    const changes = onlyWhenSharing ? (["read"] as const) : (["read", null] as const)
+    for (const access of changes) {
       const error = await refusal(gateway.change({ work, subject: kai, access }))
       expect(shareRefusalText(error)).toBe(text)
       expect(shareChanged(error)).toBe(code === "share_changed")
     }
-    expect(changed).toHaveBeenCalledTimes(2)
+    expect(changed).toHaveBeenCalledTimes(changes.length)
   })
 
   it("asks to try again when a change's answer was lost, and tells the keeper", async () => {

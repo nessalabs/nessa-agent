@@ -209,8 +209,22 @@ export type {
   SshRegistration,
 } from "./model/ssh-hosts"
 export {
+  cloudBoxActions,
+  cloudBoxNote,
+  connectedBoxDetail,
+  cloudBoxRefusalWords,
+  hasNoCloudBoxes,
+  recordedStateOf,
+  type CloudBox,
+  type CloudBoxAction,
+  type CloudBoxListing,
+  type CloudMachine,
+} from "./model/cloud-box"
+export type { CloudBoxesPort } from "./application/gateway-registry"
+export {
   createGatewayRegistry,
   type DesktopGatewayRegistry,
+  type FoundCloudBox,
   type RemoteClient,
   type RemoteClientConnector,
 } from "./adapters/gateway/gateway-registry-adapter"

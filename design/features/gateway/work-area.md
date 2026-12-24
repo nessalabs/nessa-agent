@@ -57,6 +57,32 @@ owns which crate may name which.
   Required scenarios: joined, no-repositories-named, nothing-read, a-long-feed
 - **WORKAREA-020**: Only a plugin reaches `record.*`, and only its own records, whoever else the gate admits. A write or a delete that the store or the audit failed is unknown.
   Required scenarios: only-a-plugin, no-plugins-here, a-full-store, who-is-audited, own-records, a-failed-audit, a-failed-write
+- **WORKAREA-021**: Listing, opening, making, renaming, moving, deleting and linking an artifact are the area's. They ask the conversation service through the port `Artifacts`, behind the same door as the folders.
+  Required scenarios: each-method, link-and-unlink, opened-in-a-chat
+- **WORKAREA-022**: Each of these methods says why it was refused in its own codes, and that nothing happened. A change whose end the store didn't tell may have happened; a read never says so.
+  Required scenarios: every-rule-on-every-method, a-lost-change, a-bad-request
+- **WORKAREA-023**: A caller who may not see the Library, or a gateway without chats, is refused before anything is asked.
+  Required scenarios: a-closed-door, no-chats
+- **WORKAREA-024**: Reading an artifact's versions and comments, commenting on it and revising it are the area's, through the port `Contents`. A chat that is named is asked for first, through `ArtifactDoor`, and a share then opens it as its owner does. Only a person on their own gateway leaves the chat out, or names `null`. A comment is signed by whoever wrote it.
+  Required scenarios: without-a-chat, in-a-chat, who-leaves-the-chat-out
+- **WORKAREA-025**: Each of these methods says why it was refused in its own codes. A change that failed before it began did not happen; one whose end the store didn't tell, or whose answer could not be read back, may have. What the code leaves out is in the log.
+  Required scenarios: every-rule-on-every-method, a-lost-change, saved-but-not-read-back, a-bad-request
+- **WORKAREA-026**: A closed door lets nothing be asked of the port, and a gateway without chats has none of these methods.
+  Required scenarios: a-closed-door, no-chats, a-door-told-by-its-code
+- **WORKAREA-027**: What a person does with one issue is the area's: editing it, moving its status, giving its lead and helpers, commenting, linking, and reading its long text, its sub-issues and its linked GitHub work. An edit changes only what it names. `null` takes the parent or the lead away, and is refused for everything else that can be left out here.
+  Required scenarios: an-edit, null-where-it-takes-away, every-status, threads-and-links, reads, the-lead
+- **WORKAREA-028**: The gateway says whose issues a caller reaches, through the port `IssueDoor`, before anything is read or changed, and what it holds lasts until the answer. A share comments as a share, so the lead isn't sent it. A plugin or a visitor reaches none of these methods.
+  Required scenarios: a-share-and-the-owner, plugins-and-visitors, a-closed-door
+- **WORKAREA-029**: Each of these methods says why it was refused in its own codes. A save whose end the store didn't tell may have happened. A change waits while its project moves to another owner.
+  Required scenarios: every-method, a-lost-save, a-moving-project
+- **WORKAREA-030**: Handing an issue to a new thread starts one only when the issue can still take it, and deletes the thread when the hand-off fails, unless the issue turns out to be led by it. When it isn't known whether a thread was started, the answer says so.
+  Required scenarios: stale-and-closed, refused-after-the-start, a-lost-save, a-thread-that-may-exist
+- **WORKAREA-035**: What a plugin's window asks of its own MCP server and of its chat (calling a tool, reading a resource, sending a message, giving the model context, and letting the window go) is the area's, through the port `AppCalls`. The way in ends a call when its caller leaves. A request past the schema's bounds reaches no chat.
+  Required scenarios: each-method, past-the-bounds, a-refused-caller, no-chats, the-largest-resource
+- **WORKAREA-036**: Each of these methods says why it was refused in its own codes, and whether anything may have happened, as `refused_command` in `nessa-conversation` decides. A server's own error keeps its number and its message.
+  Required scenarios: every-method, a-server-s-own-error, an-unlisted-code
+- **WORKAREA-037**: A plugin that saves a file gets a chat of its own for each request, through the port `AppSaves`: the same request names the same chat again. Only a plugin saves this way. A refused save says that it may have begun, because its chat may be there already. It names an agent that did not start and a project that is gone, and it waits as long as starting an agent may take.
+  Required scenarios: a-saved-file, a-retried-save, only-a-plugin, refused-after-it-began, an-agent-that-did-not-start
 
 ## Plan
 
@@ -66,9 +92,16 @@ owns which crate may name which.
 | The plugins' store and audit | `nessa-gateway-work` | adapters |
 | GitHub sign-in, the team's app and its tokens, and the ports `GithubTokenStore`, `GithubAccess`, `GithubAudit`, `GithubAppRegistry`, `AppJwtSigner`, `Tasks` | `nessa-github-access` | use cases |
 | The sign-in in the vault, its audit, the app's RSA signature and background work | `nessa-gateway-work/src/github` | adapters |
+| Handlers of the Library's nine `artifact.*` methods, and their port `Artifacts` | `nessa-gateway-work/src/artifacts` | adapters |
+| Handlers of an artifact's versions, comments and revisions, and their ports `Contents` and `ArtifactDoor` | `nessa-gateway-work/src/artifacts/contents` | adapters |
+| Handler of `artifact.save`, a plugin's own file, and its port `AppSaves` | `nessa-gateway-work/src/artifacts/saved.rs` | adapters |
+| Why a method that opens a chat was refused | `nessa-gateway-work/src/chat_refusals.rs` | adapters |
+| Handlers of what a person does with one issue, and their port `IssueDoor` | `nessa-gateway-work/src/issues` | adapters |
+| How issues are sent | `nessa-issues-wire` | use cases |
 | Handlers of `record.*` | `nessa-gateway-work/src/records.rs` | adapters |
 | Handlers of `github.*`, and their port `LiveEvents` | `nessa-gateway-work/src/github` | adapters |
 | Handlers of `folder.*`, and their port `Library` | `nessa-gateway-work/src/folders` | adapters |
+| Handlers of `mcp.*`, what a plugin's window asks, and their port `AppCalls` | `nessa-gateway-work/src/mcp_apps` | adapters |
 | Handlers of `mcpServers.*`, and their ports `StoredServers` and `SignIns` | `nessa-gateway-work/src/mcp_servers` | adapters |
 | Putting them together | `nessa-server/src/composition/installed_apps.rs` and `work_area.rs` | composition |
 
@@ -83,7 +116,11 @@ transaction or rolls it back. Any other error counts as lost. The wire's form of
 place is in `nessa-conversation/src/library_wire.rs`, because the methods of
 artifacts, still in the gateway, need it too.
 
-The door is a port of its own, because the way in admits a paired device to a
+`issues` calls `IssuesService` itself: it is a use case already, and its tests run
+over a store in a temporary folder. `IssueDoor` is the area's only port. The gateway
+answers it with `IssueAccess`, the same check its own issue methods ask.
+
+The Library's door is a port of its own, because the way in admits a paired device to a
 read as its owner. That it is paired is known to the gateway's receiver bindings.
 `WhoseLibrary` in `nessa-gateway/src/product/library_door.rs` asks them, with the
 same check the methods of artifacts use, and `nessa-server` hands it to the area.
@@ -96,8 +133,9 @@ answers `unknown_method`: this gateway does not offer it. The methods of artifac
 owners: `McpServerSettings` for the list, its changes and an inspection, and
 `AuthorizationOwner` for signing in and out. An app's CSP and permissions and a
 server's own error have their wire form in
-`nessa-product-codecs/src/mcp_apps.rs`, because the methods of MCP Apps, still
-in the gateway, need it too.
+`nessa-product-codecs/src/mcp_apps.rs`, because the methods of a plugin's window
+need it too. How such a window is named is there as well (`names_an_app`): the gateway
+counts the calls of each window in its socket and reads the name the same way.
 
 The `github.*` handlers share one lock for what changes the sign-in, so a sign-out
 that waited for a connect still knows which unlock admitted it. The live events of
@@ -110,8 +148,11 @@ What still sits in `nessa-gateway`, and why:
   switch rewrites that relay, so its files stay as they are until then.
 - The handlers of `apps.*`. They read and end transfers that belong to one
   connection, and the way in doesn't know the connection yet.
-- Issues and artifacts, which a plugin and a visitor call as well. They move next,
-  with the refusals each of them gives.
+- Making, listing and reading issues, which a plugin calls as well: each issue it
+  is shown is asked of its rights again. The pages of a tracker, which end with the
+  connection, and choosing a project's tracker, which its provider checks.
+- An artifact's file, what a plugin saves and following an artifact, which a plugin
+  and a visitor call as well.
 - The words of `nessa-apps-core` in the `apps.*` handlers. The gateway reads them
   through `nessa-installed-apps`, and stops when the handlers move.
 - The tests of the use cases in `crates/nessa-gateway/tests/installed_apps`.
@@ -129,6 +170,16 @@ What still sits in `nessa-gateway`, and why:
   `spec_devrun_010_a_sign_in_is_saved_in_the_run_that_asked_for_it`,
   `unauthorized_read_refreshes_once_persists_and_retries` and
   `spec_workarea_012_a_registration_is_finished_in_the_run_that_asked`.
+- WORKAREA-027 to 030: tests named `spec_workarea_<number>_…` in
+  `crates/nessa-gateway-work/tests/issues.rs`, over the real issues service and its
+  store, and in `src/issues/refusals.rs`. That the gateway's own door lets the right
+  callers in: `crates/nessa-gateway/tests/conversation/owner_phone_tasks.rs`,
+  `tests/product/issue_access.rs` and the guest and follow tests of its socket.
+- WORKAREA-024 to 026: tests named `spec_workarea_<number>_…` in
+  `crates/nessa-gateway-work/tests/artifact_contents.rs`.
+- WORKAREA-021 to 023: tests named `spec_workarea_<number>_…` in
+  `crates/nessa-gateway-work/tests/library_methods.rs`, and of the port's refusals in
+  `src/artifacts/service.rs`. What a page of the Library holds: `tests/artifacts/library.rs`.
 - WORKAREA-020: `spec_workarea_020_…`, `spec_plugrec_003_…` and `spec_plugrec_007_…` in
   `crates/nessa-gateway-work/tests/records.rs`.
 - WORKAREA-013 to 019: tests named `spec_workarea_<number>_…` in

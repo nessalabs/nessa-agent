@@ -14,6 +14,8 @@ const SKIPPED_FOLDERS = new Set([
   "target",
   "dist",
   "tests",
+  "contract_tests",
+  "stand_ins",
   "examples",
   "fixtures",
   "fixture",

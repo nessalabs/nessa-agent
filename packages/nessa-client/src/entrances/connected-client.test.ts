@@ -121,7 +121,7 @@ describe("connectWindow", () => {
                 expiresAt: 2_000_000_000,
                 grants: [
                   {
-                    action: "credential.manage",
+                    action: "organization.manage",
                     resource: { organizationId: "organization-1", id: "gateway-1" },
                   },
                 ],

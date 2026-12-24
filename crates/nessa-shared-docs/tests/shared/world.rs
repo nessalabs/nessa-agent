@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use nessa_auth::domain::{AppNamespace, OrganizationId};
-use nessa_cloud_contract::Mode;
+use nessa_cloud_contract::{KeyRef, Mode};
 use nessa_docs::application::{
     AccessAsk, DocMerge, DocPorts, JoinedDoc, LiveDocs, LiveEvent, MergedDoc, Piece,
 };
@@ -12,6 +12,7 @@ use nessa_shared_docs::application::{
     Carried, LiveService, LocalNames, PageKeys, SettleProblem, SharedDoc, SharedDocPorts,
     SharedDocs,
 };
+use nessa_shared_docs::domain::{key_for_link, PageLock};
 use nessa_shared_docs::infrastructure::{MovingLimits, ProcessAppMoving};
 use nessa_shared_docs::stand_ins::{StandInEntropy, StandInKeys, StandInLive};
 use nessa_timer::clock;
@@ -61,6 +62,13 @@ pub struct World {
     doc_ports: DocPorts,
 }
 
+pub fn lock_of(mode: Mode) -> PageLock {
+    match mode {
+        Mode::Public => PageLock::Open,
+        Mode::Private => PageLock::RoomKey,
+    }
+}
+
 impl World {
     pub fn new(mode: Mode, text: &str) -> Self {
         let doc = DocId::new("doc-1");
@@ -85,7 +93,7 @@ impl World {
             page: PAGE.into(),
             doc,
             owner: ana(),
-            mode,
+            lock: lock_of(mode),
             was_public: mode == Mode::Public,
         };
         let entropy = Arc::default();
@@ -133,8 +141,19 @@ impl World {
 
     pub fn switch(&mut self, mode: Mode) {
         self.room = self.live.change_mode(PAGE, mode);
-        self.shared.mode = mode;
+        self.shared.lock = lock_of(mode);
         self.shared.was_public |= mode == Mode::Public;
+    }
+
+    pub async fn open_by_link(&mut self) -> KeyRef {
+        let key = KeyRef {
+            key: key_for_link(PAGE, 7),
+            version: 1,
+        };
+        self.keys.key_for(&key.key).await.unwrap();
+        self.room = self.live.open_by_link(PAGE, key.clone());
+        self.shared.lock = PageLock::LinkKey;
+        key
     }
 
     pub async fn settle(&self) -> Result<(), SettleProblem> {

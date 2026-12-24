@@ -1,7 +1,5 @@
 import type { OpenedImage } from "../../../conversation"
 
-export type ChatViewKind = "decisions" | "outputs" | "changes" | "artifact" | "image"
-
 export type ArtifactMode = "viewing" | "editing"
 
 export interface ArtifactChoices {

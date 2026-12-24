@@ -7,6 +7,7 @@ import described from "../../protocol/defaults/agents-described.json"
 import { answeringClient } from "@nessa/client/testing"
 import type { NessaClientConnectOptions } from "@nessa/client/internal"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import type { PanelSession } from "../session/adapters/client/handle"
 import { createDependencies } from "./dependencies"
 import { scenarioEffects } from "../conversation/adapters/scenario/effects"
 import { makeStore } from "../store"
@@ -148,7 +149,7 @@ describe("the agent every conversation is created on", () => {
       conversationId,
     }))
     const dependencies = createDependencies()
-    dependencies.session.set(answering(create) as unknown as WindowClient)
+    dependencies.session.set(answering(create) as unknown as PanelSession)
 
     // The same answer `chosen_agent` gives before `finish_setup` has run, and
     // the one an unreadable `settings.json` gives too.
@@ -178,7 +179,7 @@ describe("the agent every conversation is created on", () => {
       conversationId,
     }))
     const dependencies = createDependencies()
-    dependencies.session.set(answering(create) as unknown as WindowClient)
+    dependencies.session.set(answering(create) as unknown as PanelSession)
 
     dependencies.rememberChosenAgent("codex")
     await dependencies.conversation.create(chats.inPlace)
@@ -199,7 +200,7 @@ describe("the agent every conversation is created on", () => {
       conversationId,
     }))
     const dependencies = createDependencies()
-    dependencies.session.set(answering(create) as unknown as WindowClient)
+    dependencies.session.set(answering(create) as unknown as PanelSession)
 
     let answer!: (value: null) => void
     invoke.mockReturnValueOnce(
@@ -232,7 +233,7 @@ describe("the agent every conversation is created on", () => {
       conversationId,
     }))
     const dependencies = createDependencies()
-    dependencies.session.set(answering(create) as unknown as WindowClient)
+    dependencies.session.set(answering(create) as unknown as PanelSession)
 
     invoke.mockRejectedValueOnce(new Error("the host is not up yet"))
     await dependencies.conversation.create(chats.first)

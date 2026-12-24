@@ -1,8 +1,9 @@
 //! Validated connection values and durable allocation facts. No IO or clocks.
-use super::{AdmissionRejection, Admitted, Agent37Account, Agent37Connection};
+use super::Agent37Connection;
 use nessa_vault::domain::Secret;
+use sha2::{Digest, Sha256};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
     Locked,
     NotConfigured,
@@ -10,36 +11,8 @@ pub enum Failure {
     Storage,
     Provider,
     EnvironmentUnavailable,
-    AdmissionRejected(AdmissionRejection),
-    RefusedWorkspace {
-        vm: String,
-        rejection: AdmissionRejection,
-        disposition: RefusalDisposition,
-    },
-    UnverifiedWorkspace {
-        vm: String,
-    },
-    AdmissionRecovery {
-        vm: String,
-        rejection: AdmissionRejection,
-        receipt_failed: bool,
-        audit_failed: bool,
-        cleanup: CleanupOutcome,
-        cleanup_audit_failed: bool,
-    },
     WorkerUnavailable,
-    ProvisioningUncertain,
     Missing,
-    CleanupUncertain,
-    ReceiptRecovery {
-        vm: String,
-        receipt_audit_failed: bool,
-        cleanup: CleanupOutcome,
-        cleanup_audit_failed: bool,
-    },
-    /// An opening failed with the failure inside, and the record of why
-    /// could not be saved.
-    OpeningUnrecorded(Box<Failure>),
 }
 
 /// Who Nessa is on Boat: the user's infrastructure token. Transient,
@@ -49,40 +22,46 @@ pub struct BoatAccount {
     pub token: Secret,
 }
 
-/// What one VM is made from and how long Boat lets it run unattended. A new
-/// VM takes it from the saved connection ([`BoatConnection::new_vm`]); an
-/// existing VM takes it from its receipt ([`VmSpec::of_receipt`]). The two
-/// are never mixed.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct VmSpec {
-    pub image: String,
+pub struct MadeFrom {
+    pub template: String,
     pub environment: String,
-    pub auto_stop: nessa_conversation::domain::VmLifetime,
 }
-impl VmSpec {
-    /// The spec of a VM already made: the image and environment it was
-    /// admitted with, whatever the saved connection says now.
-    pub fn of_receipt(
-        image: String,
-        admission: &Admitted,
-        auto_stop: nessa_conversation::domain::VmLifetime,
-    ) -> Self {
-        Self {
-            image,
-            environment: admission.environment().into(),
-            auto_stop,
-        }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountName(String);
+
+impl AccountName {
+    pub fn parse(name: impl Into<String>) -> Option<Self> {
+        let name = name.into();
+        let (kind, rest) = name.split_once(':')?;
+        (matches!(kind, SIGNED_IN | BY_KEY) && !rest.is_empty()).then_some(Self(name))
+    }
+
+    fn signed_in(login: &str) -> Self {
+        Self(format!("{SIGNED_IN}:{login}"))
+    }
+
+    fn by_key(key: &Secret) -> Self {
+        let digest = Sha256::digest(key.as_slice());
+        let short: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
+        Self(format!("{BY_KEY}:{short}"))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub fn could_be(&self, other: &Self) -> bool {
+        let named = |name: &Self| name.0.starts_with(SIGNED_IN);
+        self == other || !named(self) || !named(other)
     }
 }
 
-pub use nessa_conversation::domain::Cloud;
+const SIGNED_IN: &str = "login";
+const BY_KEY: &str = "key";
 
-/// Who Nessa is on the cloud a connection names.
-#[derive(Clone)]
-pub enum CloudAccount {
-    Boat(BoatAccount),
-    Agent37(Agent37Account),
-}
+pub use nessa_conversation::domain::Cloud;
 
 /// A saved cloud connection: its account, and what new VMs are made from.
 #[derive(Clone)]
@@ -97,26 +76,25 @@ impl CloudConnection {
             Self::Agent37(_) => Cloud::Agent37,
         }
     }
-    pub fn account(&self) -> CloudAccount {
+    pub fn account_name(&self) -> AccountName {
         match self {
-            Self::Boat(connection) => CloudAccount::Boat(connection.account.clone()),
-            Self::Agent37(connection) => CloudAccount::Agent37(connection.account.clone()),
+            Self::Boat(connection) => match &connection.grant {
+                Some(grant) => AccountName::signed_in(&grant.login),
+                None => AccountName::by_key(&connection.account.token),
+            },
+            Self::Agent37(connection) => AccountName::by_key(&connection.account.key),
         }
     }
-    /// The spec a new VM is made with. On Boat, `pinned` (the image this
-    /// build pins) or else the saved image, in the saved environment; on
-    /// Agent37, the saved template release, which is its own pin.
-    pub fn new_vm(
-        &self,
-        pinned: Option<&str>,
-        auto_stop: nessa_conversation::domain::VmLifetime,
-    ) -> VmSpec {
+
+    pub fn new_box(&self, pinned: Option<&str>) -> MadeFrom {
         match self {
-            Self::Boat(connection) => connection.new_vm(pinned, auto_stop),
-            Self::Agent37(connection) => VmSpec {
-                image: connection.template.clone(),
+            Self::Boat(connection) => MadeFrom {
+                template: pinned.unwrap_or(&connection.image).to_owned(),
+                environment: connection.environment.clone(),
+            },
+            Self::Agent37(connection) => MadeFrom {
+                template: connection.template.clone(),
                 environment: connection.template.clone(),
-                auto_stop,
             },
         }
     }
@@ -199,198 +177,6 @@ impl BoatConnection {
         self.grant = Some(grant);
         self
     }
-    /// The spec a new VM is made with: this connection's environment, and
-    /// `pinned` (the image this build pins) or else the image saved here.
-    pub fn new_vm(
-        &self,
-        pinned: Option<&str>,
-        auto_stop: nessa_conversation::domain::VmLifetime,
-    ) -> VmSpec {
-        VmSpec {
-            image: pinned.unwrap_or(&self.image).to_owned(),
-            environment: self.environment.clone(),
-            auto_stop,
-        }
-    }
-}
-
-/// A saved fact, never a guess reconstructed from a missing provider resource.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Assignment {
-    /// Intent is durable before create; a restart with only intent cannot create again.
-    Provisioning { thread: String },
-    Assigned {
-        thread: String,
-        vm: String,
-        image: String,
-        admission: Admitted,
-    },
-    /// No authority may ever be granted after a recorded admission refusal.
-    Refused {
-        thread: String,
-        vm: String,
-        image: String,
-        admission: Admitted,
-        rejection: AdmissionRejection,
-        disposition: RefusalDisposition,
-    },
-    /// Reader-only old receipt; never upgraded or executed.
-    Unverified {
-        thread: String,
-        vm: String,
-        image: String,
-        environment: String,
-    },
-}
-/// What a caller can do about a failed opening: the few cases a failure
-/// comes down to. Each [`Failure`] is exactly one of them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OpenFailure {
-    /// No Boat connection is saved, it was not valid, or its environment
-    /// cannot run Nessa's agents: connect Boat again.
-    NotConnected,
-    /// The vault is locked: unlock it.
-    Locked,
-    /// Boat, or the gateway's own storage, failed: try again.
-    ProviderFailed,
-    /// The VM was refused by admission, or is gone, and never will be used:
-    /// start the thread again.
-    Refused,
-    /// A VM may or may not exist or be cleaned up; nothing is created again
-    /// on its own.
-    Uncertain,
-}
-impl OpenFailure {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::NotConnected => "not_connected",
-            Self::Locked => "locked",
-            Self::ProviderFailed => "provider_failed",
-            Self::Refused => "refused",
-            Self::Uncertain => "uncertain",
-        }
-    }
-}
-
-impl Failure {
-    /// Which of the few cases a caller acts on this failure is.
-    pub fn cause(&self) -> OpenFailure {
-        match self {
-            Self::Locked => OpenFailure::Locked,
-            Self::NotConfigured
-            | Self::InvalidInput
-            | Self::WorkerUnavailable
-            | Self::EnvironmentUnavailable => OpenFailure::NotConnected,
-            Self::Storage | Self::Provider => OpenFailure::ProviderFailed,
-            // A thread with no VM to reopen, or one Boat no longer has, is
-            // never fixed by trying again.
-            Self::Missing
-            | Self::AdmissionRejected(_)
-            | Self::RefusedWorkspace { .. }
-            | Self::UnverifiedWorkspace { .. } => OpenFailure::Refused,
-            // A refusal is only settled once it is saved, recorded, and its
-            // VM kept or confirmed gone.
-            Self::AdmissionRecovery {
-                receipt_failed: false,
-                audit_failed: false,
-                cleanup: CleanupOutcome::Retained | CleanupOutcome::Confirmed,
-                cleanup_audit_failed: false,
-                ..
-            } => OpenFailure::Refused,
-            Self::AdmissionRecovery { .. }
-            | Self::ProvisioningUncertain
-            | Self::CleanupUncertain
-            | Self::ReceiptRecovery { .. } => OpenFailure::Uncertain,
-            // What the caller can do is still what the opening's own
-            // failure says.
-            Self::OpeningUnrecorded(failure) => failure.cause(),
-        }
-    }
-    /// Its kind in a record: never what it carries.
-    pub fn kind(&self) -> &'static str {
-        match self {
-            Self::Locked => "locked",
-            Self::NotConfigured => "not_configured",
-            Self::InvalidInput => "invalid_input",
-            Self::Storage => "storage",
-            Self::Provider => "provider",
-            Self::EnvironmentUnavailable => "environment_unavailable",
-            Self::AdmissionRejected(_) => "admission_rejected",
-            Self::RefusedWorkspace { .. } => "refused_workspace",
-            Self::UnverifiedWorkspace { .. } => "unverified_workspace",
-            Self::AdmissionRecovery { .. } => "admission_recovery",
-            Self::WorkerUnavailable => "worker_unavailable",
-            Self::ProvisioningUncertain => "provisioning_uncertain",
-            Self::Missing => "missing",
-            Self::CleanupUncertain => "cleanup_uncertain",
-            Self::ReceiptRecovery { .. } => "receipt_recovery",
-            Self::OpeningUnrecorded(_) => "opening_unrecorded",
-        }
-    }
-}
-
-impl Assignment {
-    pub fn thread(&self) -> &str {
-        match self {
-            Self::Provisioning { thread }
-            | Self::Assigned { thread, .. }
-            | Self::Refused { thread, .. }
-            | Self::Unverified { thread, .. } => thread,
-        }
-    }
-}
-
-impl Assignment {
-    /// Receipt histories never change target or reopen a durably refused VM.
-    pub fn validate_history(thread: &str, transitions: &[&Self]) -> Result<(), Failure> {
-        let legal = match transitions {
-            [Self::Provisioning { .. }] => true,
-            [Self::Provisioning { .. }, Self::Assigned { .. } | Self::Refused { .. } | Self::Unverified { .. }] => {
-                true
-            }
-            [Self::Provisioning { .. }, Self::Assigned {
-                vm,
-                image,
-                admission,
-                ..
-            }, Self::Refused {
-                vm: refused_vm,
-                image: refused_image,
-                admission: refused_admission,
-                ..
-            }] => vm == refused_vm && image == refused_image && admission == refused_admission,
-            _ => false,
-        };
-        if !legal || transitions.iter().any(|a| a.thread() != thread) {
-            return Err(Failure::Storage);
-        }
-        Ok(())
-    }
-}
-
-#[cfg(test)]
-#[path = "../../../tests/workspaces/assignment_history.rs"]
-mod tests;
-
-/// Failed creation owns rollback; an existing workspace's data is retained.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RefusalDisposition {
-    RollbackNewVm,
-    RetainTarget,
-}
-impl RefusalDisposition {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::RollbackNewVm => "rollback_new_vm",
-            Self::RetainTarget => "retain_target",
-        }
-    }
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CleanupOutcome {
-    Retained,
-    Unconfirmed,
-    Confirmed,
 }
 
 /// Where a cloud serves one port of a VM at an address of its own, as a

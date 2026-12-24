@@ -1,6 +1,6 @@
 use nessa_builders_core::{decide_take, Here, TakeAsk, TakeDecision};
 use nessa_cloud_contract::{
-    Mode, Page, PageKind, PrivateIndex, PublicFile, Release, ReleaseContent,
+    PageKind, PageReach, PageRecord as Page, PrivateIndex, PublicFile, Release, ReleaseContent,
 };
 use serde::{Deserialize, Serialize};
 
@@ -55,7 +55,7 @@ impl Step {
 #[derive(Serialize, Deserialize)]
 struct TakePlan {
     release: String,
-    access: Mode,
+    access: PageReach,
     step: Step,
 }
 
@@ -111,7 +111,7 @@ impl PageBuilders {
         caller: &Caller,
         request: &str,
         page_id: &str,
-        access: Mode,
+        access: PageReach,
         over: Option<u32>,
     ) -> Result<Taken, BuildersProblem> {
         let action = Action::TakeIn {
@@ -132,7 +132,7 @@ impl PageBuilders {
         caller: &Caller,
         asked: &Asked,
         page_id: &str,
-        access: Mode,
+        access: PageReach,
         over: Option<u32>,
     ) -> Result<Taken, BuildersProblem> {
         for _ in 0..MOST_TAKES {
@@ -169,11 +169,11 @@ impl PageBuilders {
         &self,
         caller: &Caller,
         page_id: &str,
-        access: Mode,
+        access: PageReach,
         over: Option<u32>,
     ) -> Result<(TakePlan, NewFile), BuildersProblem> {
         let page = self.parts.pages.page(page_id).await.map_err(of_page)?;
-        if page.mode != access {
+        if page.reach != access {
             return Err(PagesProblem::Changed.into());
         }
         let release = self

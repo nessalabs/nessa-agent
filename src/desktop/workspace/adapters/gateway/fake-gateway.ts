@@ -25,11 +25,11 @@ import {
   type ConnectionState,
   CallFailed,
   Refusal,
+  type ConversationListFollowed,
   type ClientGroups,
   type ChannelCreateParams,
   type ProfileListResult,
   type ClientChat,
-  type ConversationListResult,
   type ConversationPermission,
   type ConversationQuestion,
   type ConversationQuestionEntry,
@@ -37,7 +37,6 @@ import {
   type ConversationSummary,
   type ConversationView,
   type ConversationViewCursor,
-  type ListSubscriptionHandlers,
   type Subscription,
   type SubscriptionEnd,
   fromBase64,
@@ -47,6 +46,10 @@ import {
   type WorkspaceWindow,
 } from "@nessa/client/internal"
 import type { GatewayClient } from "./gateway-source"
+import type {
+  Ending,
+  Part,
+} from "../../../../../packages/nessa-client/src/domain/model/follow"
 import { FakeFollowGateway } from "../../../../../packages/nessa-client/src/ports/follow-link-fake"
 import type { WindowPublishClient } from "./window-publisher"
 import type { WindowCommandClient } from "./window-commands"
@@ -96,7 +99,7 @@ export const gatewayConversationIds = {
 
 type Method =
   | "subscribe"
-  | "subscribeList"
+  | "followList"
   | "followAgents"
   | "unsubscribe"
   | "create"
@@ -136,7 +139,7 @@ type Method =
  */
 export const fakeCallMethods = {
   subscribe: "conversation.subscribe",
-  subscribeList: "conversation.subscribeList",
+  followList: "conversation.followList",
   unsubscribe: "conversation.unsubscribe",
   create: "conversation.create",
   attachmentBegin: "attachment.begin",
@@ -477,12 +480,8 @@ export interface FakeGateway {
   }[]
   /** The stored history's incarnation: every cursor names it. */
   incarnation: string
-  /**
-   * Shared membership on the list frame. `null` omits the field. An array is
-   * the whole set, and a chat that leaves it is taken out of an incomplete
-   * frame.
-   */
   sharedConversationIds: string[] | null
+  sharedCanBeRead: boolean
   firstListParts: number | null
   firstListRest: Promise<void> | null
   channelsPerPage: number | null
@@ -496,13 +495,13 @@ export interface FakeGateway {
    * and each live subscription to it is sent its view at that cursor.
    */
   publish(conversationId: string): void
-  /** The list changed: each live list subscription is sent the list. */
   publishList(): void
-  /** Ends every live subscription to `target` (a conversation id, or `"list"`) with `end`. */
   end(target: string, end: SubscriptionEnd): void
+  tellList(...parts: Part<ConversationListFollowed>[]): void
+  endList(end: Ending<unknown>): void
+  followedLists(): number
   endAgents(again: boolean): void
   followedAgents(): number
-  /** The live subscriptions to `target` (a conversation id, or `"list"`). */
   live(target: string): number
   /** The cursor a frame of the conversation would carry now. */
   cursor(conversationId: string): ConversationViewCursor
@@ -523,17 +522,10 @@ export interface FakeGateway {
 type TeamProfile = ProfileListResult["profiles"][number]
 
 /** One live subscription: its target, and how its frames and end are told. */
-type Live =
-  | {
-      readonly target: string
-      readonly kind: "view"
-      readonly handlers: ViewSubscriptionHandlers
-    }
-  | {
-      readonly target: "list"
-      readonly kind: "list"
-      readonly handlers: ListSubscriptionHandlers
-    }
+type Live = {
+  readonly target: string
+  readonly handlers: ViewSubscriptionHandlers
+}
 
 export function fakeGateway(
   options: {
@@ -579,6 +571,7 @@ export function fakeGateway(
     // `null` omits the field. An array, including an empty one, is the
     // shared membership the list claims.
     sharedConversationIds: null as string[] | null,
+    sharedCanBeRead: true,
     firstListParts: null as number | null,
     firstListRest: null as Promise<void> | null,
     channelsPerPage: null as number | null,
@@ -609,14 +602,29 @@ export function fakeGateway(
     snapshotId: 1,
     gatewayEpoch: "0123456789abcdef0123456789abcdef",
   } as AgentsListResult
-  const listed = (): ConversationListResult => ({
-    conversations: [...rows.values()],
-    serverNowMs: options.now ? options.now() : GATEWAY_NOW_MS,
-    complete: true,
-    ...(fake.sharedConversationIds === null
-      ? {}
-      : { sharedConversationIds: fake.sharedConversationIds }),
-  })
+  const listed = (): ConversationListFollowed[] => {
+    const all = [...rows.values()]
+    const shared = new Set(fake.sharedConversationIds)
+    return [
+      {
+        live: {
+          part: 0,
+          of: 1,
+          serverNowMs: options.now ? options.now() : GATEWAY_NOW_MS,
+          conversations: all.map(doing).filter(busy),
+        },
+      },
+      {
+        shared: {
+          part: 0,
+          of: 1,
+          complete: fake.sharedCanBeRead,
+          conversations: all.filter((row) => shared.has(row.conversationId)),
+        },
+      },
+      { rows: all.filter((row) => !shared.has(row.conversationId)).map(stored) },
+    ]
+  }
 
   const answer = <T>(
     method: Exclude<Method, "answer" | "answerQuestion">,
@@ -668,37 +676,12 @@ export function fakeGateway(
   }
   const sendView = (id: string) =>
     deliver(id, (live) => {
-      if (live.kind !== "view") return
       const held = views.get(live.target)
       if (held)
         live.handlers.view({
           cursor: cursor(live.target),
           view: options.now ? { ...held, serverNowMs: options.now() } : held,
         })
-    })
-  const firstListSent = new Set<string>()
-  const sendList = (id: string) =>
-    deliver(id, (live) => {
-      if (live.kind !== "list") return
-      const size = fake.firstListParts
-      if (size === null || firstListSent.has(id)) {
-        live.handlers.list(listed())
-        return
-      }
-      firstListSent.add(id)
-      const whole = listed()
-      const newest = [...whole.conversations].sort(
-        (left, right) => right.updatedAtMs - left.updatedAtMs,
-      )
-      for (let count = size; count < newest.length; count += size)
-        live.handlers.firstRows?.({
-          ...whole,
-          conversations: newest.slice(0, count),
-          complete: false,
-        })
-      void (fake.firstListRest ?? Promise.resolve()).then(() => {
-        if (subscriptions.get(id) === live) live.handlers.list(listed())
-      })
     })
   /** Takes `live` as a new subscription, and returns its handle. */
   const opened = (live: Live) => {
@@ -713,24 +696,6 @@ export function fakeGateway(
       },
     }
   }
-  type AgentsLink = FakeFollowGateway<AgentsListResult, unknown>
-  const agentLinks = new Set<AgentsLink>()
-  const tellAgents = (link: AgentsLink) =>
-    void Promise.resolve()
-      .then(() => undefined)
-      .then(() => link.tell({ whole: true, change: agentsCatalog }))
-  const agentsLink = (): AgentsLink => {
-    const link: AgentsLink = new FakeFollowGateway(state.status === "connected")
-    if (state.status === "closed") link.giveUp(state.error)
-    link.whenOpened = () => {
-      const open = link.newest()
-      answer("followAgents", [], () => tellAgents(link)).catch((refusal: unknown) => {
-        if (link.newest() === open) link.end({ again: false, refusal })
-      })
-    }
-    agentLinks.add(link)
-    return link
-  }
   const soon = (run: () => void) => {
     let over = false
     void Promise.resolve().then(() => {
@@ -740,6 +705,65 @@ export function fakeGateway(
       over = true
     }
   }
+  const followTiming = {
+    after: (_ms: number, run: () => void) => soon(run),
+    chance: () => 0,
+  }
+  const linkTo = <Change>(
+    links: Set<FakeFollowGateway<Change, unknown>>,
+    method: "followAgents" | "followList",
+    args: readonly unknown[],
+    told: (link: FakeFollowGateway<Change, unknown>) => void,
+  ): FakeFollowGateway<Change, unknown> => {
+    const link = new FakeFollowGateway<Change, unknown>(state.status === "connected")
+    if (state.status === "closed") link.giveUp(state.error)
+    link.whenOpened = () => {
+      const open = link.newest()
+      answer(method, args, () => told(link)).catch((refusal: unknown) => {
+        if (link.newest() === open) link.end({ again: false, refusal })
+      })
+    }
+    links.add(link)
+    return link
+  }
+  const later = (run: () => void) =>
+    void Promise.resolve()
+      .then(() => undefined)
+      .then(run)
+  const agentLinks = new Set<FakeFollowGateway<AgentsListResult, unknown>>()
+  const tellAgents = (link: FakeFollowGateway<AgentsListResult, unknown>) =>
+    later(() => link.tell({ whole: true, change: agentsCatalog }))
+  type ListLink = FakeFollowGateway<ConversationListFollowed, unknown>
+  const listLinks = new Set<ListLink>()
+  const tellWhole = (link: ListLink) => {
+    const changes = listed()
+    link.tell(
+      ...changes.map((change, at) => ({
+        ...(at === 0 ? { whole: true } : {}),
+        change,
+        ...(at < changes.length - 1 ? { more: true } : {}),
+      })),
+    )
+  }
+  const tellList = (link: ListLink) => later(() => tellWhole(link))
+  const tellFirstList = (link: ListLink) =>
+    later(() => {
+      const size = fake.firstListParts
+      if (size === null) return tellWhole(link)
+      const newest = [...rows.values()].sort(
+        (left, right) => right.updatedAtMs - left.updatedAtMs,
+      )
+      link.tell({ whole: true, more: true, change: listed()[0] })
+      for (let from = 0; from + size < newest.length; from += size)
+        link.tell({
+          more: true,
+          change: { rows: newest.slice(from, from + size).map(stored) },
+        })
+      const open = link.newest()
+      void (fake.firstListRest ?? Promise.resolve()).then(() => {
+        if (link.newest() === open) tellWhole(link)
+      })
+    })
   const endAll = (target: string | undefined, end: SubscriptionEnd) => {
     for (const [id, live] of [...subscriptions])
       if (target === undefined || live.target === target) {
@@ -930,8 +954,8 @@ export function fakeGateway(
     agents: {
       follow: (options) =>
         following(
-          agentsLink(),
-          { after: (_ms, run) => soon(run), chance: () => 0 },
+          linkTo(agentLinks, "followAgents", [], tellAgents),
+          followTiming,
           options,
         ),
       list: () => asked("listAgents", [], () => fake.agentsCatalog),
@@ -970,6 +994,12 @@ export function fakeGateway(
         })),
     },
     sessions: {
+      followList: (what = {}, options) =>
+        following(
+          linkTo(listLinks, "followList", [what], tellFirstList),
+          followTiming,
+          options,
+        ),
       beginAttachmentUpload: ({ conversationId, ...file }) =>
         answer("attachmentBegin", [conversationId, file], () => {
           if (!views.has(conversationId)) notFound()
@@ -1150,9 +1180,7 @@ export function fakeGateway(
         gated(`view:${conversationId}`, signal, () => {
           // As the gateway counts: a subscribe on its way holds its place
           // until it is answered, and one past the limit is refused.
-          const inUse =
-            openingViews +
-            [...subscriptions.values()].filter((live) => live.kind === "view").length
+          const inUse = openingViews + subscriptions.size
           if (inUse >= subscriptionLimits.conversationTargets) {
             calls.push({ method: "subscribe", args: [conversationId, options] })
             return Promise.reject(
@@ -1170,7 +1198,7 @@ export function fakeGateway(
                 BigInt(after.position) > BigInt(cursor(conversationId).position)
               )
                 throw new NessaRpcError("cursor_ahead", "after names a later position")
-              const handle = opened({ target: conversationId, kind: "view", handlers })
+              const handle = opened({ target: conversationId, handlers })
               sendView(handle.id)
               return handle
             }) as Promise<Subscription>
@@ -1178,17 +1206,6 @@ export function fakeGateway(
             openingViews -= 1
           })
         }) as never,
-      list: (handlers, { signal, ...options } = {}) =>
-        gated(
-          `list:${options.archived ?? false}`,
-          signal,
-          () =>
-            answer("subscribeList", [options], () => {
-              const handle = opened({ target: "list", kind: "list", handlers })
-              sendList(handle.id)
-              return handle
-            }) as Promise<Subscription>,
-        ) as never,
     },
     get connectionState() {
       return state
@@ -1209,7 +1226,7 @@ export function fakeGateway(
       closed = true
       endAll(undefined, { reason: "disconnected" })
       const error = new Error("The client was closed")
-      for (const link of agentLinks) link.giveUp(error)
+      for (const link of [...agentLinks, ...listLinks]) link.giveUp(error)
     },
   }
   return Object.assign(fake, {
@@ -1235,14 +1252,22 @@ export function fakeGateway(
     publish(conversationId: string) {
       positions.set(conversationId, (positions.get(conversationId) ?? 1) + 1)
       for (const [id, live] of subscriptions)
-        if (live.kind === "view" && live.target === conversationId) sendView(id)
+        if (live.target === conversationId) sendView(id)
     },
     publishList() {
-      for (const [id, live] of subscriptions) if (live.kind === "list") sendList(id)
+      for (const link of listLinks) tellList(link)
     },
     end(target: string, end: SubscriptionEnd) {
       endAll(target, end)
     },
+    tellList(...parts: Part<ConversationListFollowed>[]) {
+      for (const link of listLinks) link.tell(...parts)
+    },
+    endList(end: Ending<unknown>) {
+      for (const link of listLinks) link.end(end)
+    },
+    followedLists: () =>
+      [...listLinks].reduce((held, link) => held + link.served.size, 0),
     endAgents(again: boolean) {
       const refusal = new NessaRpcError("forbidden", "Not permitted")
       for (const link of agentLinks) link.end(again ? { again } : { again, refusal })
@@ -1261,7 +1286,7 @@ export function fakeGateway(
       if (next.status !== "connected") {
         endAll(undefined, { reason: "disconnected" })
       }
-      for (const link of agentLinks)
+      for (const link of [...agentLinks, ...listLinks])
         if (next.status === "closed") link.giveUp(next.error)
         else link.connect(next.status === "connected")
       for (const observer of [...observers]) observer(next)
@@ -1396,3 +1421,28 @@ function fakeTerminals(
     },
   }
 }
+
+const stored = ({
+  running: _running,
+  runningSinceMs: _runningSinceMs,
+  plan: _plan,
+  questions: _questions,
+  ...row
+}: ConversationSummary) => row
+
+const doing = ({
+  conversationId,
+  running,
+  runningSinceMs,
+  plan,
+  questions,
+}: ConversationSummary) => ({
+  conversationId,
+  running,
+  ...(runningSinceMs === undefined ? {} : { runningSinceMs }),
+  ...(plan === undefined ? {} : { plan }),
+  ...(questions === undefined ? {} : { questions }),
+})
+
+const busy = (one: ReturnType<typeof doing>) =>
+  one.running || one.plan !== undefined || one.questions !== undefined

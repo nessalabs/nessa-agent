@@ -6,11 +6,13 @@ use nessa_agent_ports::agent_execution::{
 use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::Applied;
 
-const CHAT_COMMANDS: [ChatCommand; 6] = [
+const CHAT_COMMANDS: [ChatCommand; 8] = [
     ChatCommand::Answer,
     ChatCommand::ChooseAgentOrModel,
     ChatCommand::Close,
     ChatCommand::Delete,
+    ChatCommand::ResetSandbox,
+    ChatCommand::ShowAnyway,
     ChatCommand::Submit,
     ChatCommand::Other,
 ];
@@ -45,6 +47,23 @@ fn spec_sessarea_016_refused_before_the_work() {
         all_but(&[ChatCommand::Delete])
     );
     assert_eq!(certain(&ConversationError::NotFound), CHAT_COMMANDS);
+    for error in [
+        ConversationError::AskNotSettled,
+        ConversationError::ExplainWindowExpired,
+        ConversationError::AskNotReturned,
+        ConversationError::RuleNotFound,
+        ConversationError::RuleStale,
+        ConversationError::RuleLimitReached,
+        ConversationError::RuleQuestionNotAllowed,
+        ConversationError::ChannelNotFound,
+        ConversationError::ModelUnavailable,
+    ] {
+        assert_eq!(certain(&error), not_those, "{error:?}");
+    }
+    assert_eq!(
+        certain(&ConversationError::AskChanged),
+        [ChatCommand::ShowAnyway, ChatCommand::Submit]
+    );
 }
 
 #[test]

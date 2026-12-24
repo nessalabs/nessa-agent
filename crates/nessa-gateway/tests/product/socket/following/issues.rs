@@ -471,8 +471,9 @@ async fn spec_follow_025_the_owner_is_told_the_projects_source_and_its_github_wo
     let moved = github_moves(&fixture.service, &linked, &owner, &author, "Linked").await;
     fixture.open("Wake").await;
     let shown = client
-        .shown_until("tasks", |shown, _| {
-            facts_named(shown, "github").iter().any(|fact| fact["github"]["reads"] != json!([]))
+        .shown_until("tasks", |shown, payload| {
+            let mut told = facts_named(shown, "github").into_iter();
+            payload["more"] != true && told.any(|fact| fact["github"]["reads"] != json!([]))
         })
         .await;
     let reads = facts_named(&shown, "github").last().unwrap()["github"]["reads"].clone();

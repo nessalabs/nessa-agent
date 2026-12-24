@@ -16,7 +16,7 @@ use crate::{
     },
     handles::{Agent, CloseReport, Turn},
 };
-use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
+use nessa_agent_domain::agent_execution::executions::{ExecutionOutcome, SchedulingCause};
 use std::{error::Error, fmt};
 
 /// Why an agent did not start.
@@ -277,6 +277,11 @@ pub enum TurnFault {
     AfterEnd(ExecutionOutcome),
 }
 
+/// Whether `cause` is what ended the message's last turn.
+pub(in crate::handles) fn ended_by(record: Option<MessageRecord>, cause: SchedulingCause) -> bool {
+    record.is_some_and(|record| record.ending == Some(cause))
+}
+
 impl TurnError {
     pub(in crate::handles) fn new(error: &AgentError, record: Option<MessageRecord>) -> Self {
         let Failure {
@@ -289,7 +294,7 @@ impl TurnError {
                 also = also.after(&first);
                 TurnFault::AfterEnd(outcome)
             }
-            (None, Fault::Closed) if record.is_some_and(|record| record.stopped_itself) => {
+            (None, Fault::Closed) if ended_by(record, SchedulingCause::RunnerStopped) => {
                 TurnFault::Stopped
             }
             (None, Fault::Closed) => TurnFault::Closed,

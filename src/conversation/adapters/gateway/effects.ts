@@ -7,15 +7,17 @@ import {
   conversationControlUnanswered,
   conversationRefusalText,
   endedCall,
+  heldConversationList,
   NessaRpcError,
-  type Refusal,
   refusalCode,
   reviewSelection,
   questionDetails,
+  Refusal,
   reviewDetails,
   type ConversationErrorCode,
   type ConversationView as GatewayConversationView,
   type ConversationViewCursor,
+  type FollowState,
   type QuestionDetail,
   type ReviewDetail,
   type WindowClient,
@@ -41,6 +43,13 @@ import { shownNote } from "./notes"
 import { sharedListFollows } from "./shared-list-follow"
 
 export { BUSY_RETRY_DELAYS_MS } from "./stage-image"
+
+export type ChatConnection = Pick<
+  WindowClient,
+  "sessions" | "connection" | "chat" | "files" | "connectionState"
+> & {
+  readonly subscriptions: Pick<WindowClient["subscriptions"], "view">
+}
 
 /**
  * The gateway's view as the panel's own, received at `receivedAtMs` on the
@@ -486,7 +495,7 @@ export const FOLLOW_RETRY_MS = 2000
 
 /** One application-scoped adapter; a disconnected transport never becomes a fake conversation. */
 export function gatewayEffects(
-  client: () => WindowClient | null,
+  client: () => ChatConnection | null,
   /** Resolves after `ms`. Composition supplies the real clock; tests resolve it by hand. */
   wait: (ms: number) => Promise<void>,
   /** The panel's wall clock, the one its countdowns are read against: a
@@ -598,57 +607,41 @@ export function gatewayEffects(
         })
     },
     followList: sharedListFollows((archived, follower) => {
-      let stopped = false
-      let token = {}
-      let giveUp: AbortController | undefined
+      const stop = new AbortController()
+      const { signal } = stop
       const failed = (error: unknown) => {
-        if (stopped) return
         const failure = readFailure(error)
         follower.failed(failure.reason, failure)
-        if (!stopped) void wait(FOLLOW_RETRY_MS).then(open)
+      }
+      const held = heldConversationList()
+      const follow = async () => {
+        const show = () =>
+          follower.list({ conversations: [...held.rows()], complete: true })
+        const onState = (state: FollowState, code?: string) => {
+          if (state === "waiting")
+            failed(
+              code === undefined
+                ? new Error("The list is not followed now")
+                : new NessaRpcError(code, code),
+            )
+          if (state === "live") show()
+        }
+        const steps = sessions().followList({ archived }, { signal, onState })
+        for await (const step of steps) {
+          held.take(step)
+          if (!step.more) show()
+        }
       }
       const open = (): void => {
-        if (stopped) return
-        const mine = (token = {})
-        giveUp?.abort()
-        const { signal } = (giveUp = new AbortController())
-        const current = () => !stopped && token === mine
-        void Promise.resolve()
-          .then(() =>
-            connected().subscriptions.list(
-              {
-                list: (list) => {
-                  if (current()) follower.list(list)
-                },
-                ended: (end) => {
-                  if (!current()) return
-                  // Lagging is a fresh replacement, not a failed catalogue read.
-                  if (end.reason === "lagging") return open()
-                  token = {}
-                  failed(
-                    end.reason === "refused" && end.code
-                      ? new NessaRpcError(end.code, end.code)
-                      : new Error(`The list's subscription ended: ${end.reason}`),
-                  )
-                },
-              },
-              { archived, signal },
-            ),
-          )
-          .then(
-            (opened) => {
-              if (!current()) void opened.close().catch(() => undefined)
-            },
-            (error: unknown) => {
-              if (current()) failed(error)
-            },
-          )
+        if (signal.aborted) return
+        follow().catch((error: unknown) => {
+          if (signal.aborted) return
+          failed(error)
+          if (!signal.aborted) void wait(FOLLOW_RETRY_MS).then(open)
+        })
       }
       open()
-      return () => {
-        stopped = true
-        giveUp?.abort()
-      }
+      return () => stop.abort()
     }),
     follow(conversationId, follower) {
       let stopped = false

@@ -1,6 +1,7 @@
 use crate::application::{Answer, Evidence, SetupAudit, StackError, Stage, Write};
 use crate::domain::{ChangeSetId, ExecuteAnswer, Lifetime, Offer, Settled};
 use nessa_local_storage::{create_directory, OpenMode, PrivateDirectory};
+use nessa_telemetry::{Fact, Run};
 use std::ffi::OsStr;
 use std::io::{Seek, SeekFrom, Write as _};
 use std::path::PathBuf;
@@ -77,6 +78,54 @@ fn stage_words(stage: &Stage) -> (&'static str, serde_json::Value) {
     }
 }
 
+const fn step(write: &Write) -> &'static str {
+    match write {
+        Write::Plan(_) => "plan",
+        Write::Discard(_) => "discard",
+        Write::Execute(_) => "apply",
+        Write::Protect => "protect",
+        Write::Remove => "remove",
+    }
+}
+
+const fn failure_word(error: &StackError) -> &'static str {
+    match error {
+        StackError::Denied(_) => "denied",
+        StackError::Unavailable(_) => "unavailable",
+        StackError::Stuck(_) => "stuck",
+    }
+}
+
+fn fact(evidence: &Evidence) -> Fact {
+    let undoing = evidence.write == Write::Remove;
+    let failed = |failure| {
+        let name = if undoing {
+            "aws_setup.undo_failed"
+        } else {
+            "aws_setup.step_failed"
+        };
+        Fact::new(name).word("failure", failure)
+    };
+    let fact = match &evidence.stage {
+        Stage::Asked if undoing => Fact::new("aws_setup.undo_requested"),
+        Stage::Asked => Fact::new("aws_setup.requested"),
+        Stage::Answered(Err(error)) => failed(failure_word(error)),
+        Stage::Answered(Ok(Answer::Executed(ExecuteAnswer::Lost))) => failed("answer_lost"),
+        Stage::Answered(Ok(Answer::Executed(ExecuteAnswer::NoLongerFits))) => {
+            failed("no_longer_fits")
+        }
+        Stage::Answered(Ok(_)) if undoing => Fact::new("aws_setup.undone"),
+        Stage::Answered(Ok(_)) => Fact::new("aws_setup.step_done"),
+        Stage::Settled(Settled::Applied(_)) => Fact::new("aws_setup.finished"),
+        Stage::Settled(Settled::Undone(_)) => {
+            Fact::new("aws_setup.failed").word("failure", "rolled_back")
+        }
+        Stage::Unfollowed => Fact::new("aws_setup.left_behind").word("cause", "not_followed"),
+        Stage::Left => Fact::new("aws_setup.left_behind").word("cause", "closed"),
+    };
+    fact.word("step", step(&evidence.write))
+}
+
 pub fn lifetime() -> Result<Lifetime, String> {
     let mut bytes = [0u8; 4];
     getrandom::fill(&mut bytes).map_err(|error| error.to_string())?;
@@ -125,7 +174,9 @@ impl SetupAudit for FileSetupAudit {
         file.seek(SeekFrom::End(0))
             .map_err(|error| error.to_string())?;
         file.write_all(&line).map_err(|error| error.to_string())?;
-        file.sync_all().map_err(|error| error.to_string())
+        file.sync_all().map_err(|error| error.to_string())?;
+        Run::here().raise(fact(evidence));
+        Ok(())
     }
 }
 
@@ -193,5 +244,96 @@ mod tests {
             stage: Stage::Asked,
         });
         assert!(refused.is_err());
+    }
+
+    #[tokio::test]
+    async fn each_kept_record_is_told_as_an_event_without_the_account_or_the_region() {
+        let folder = tempfile::tempdir().unwrap();
+        let audit = FileSetupAudit::new(folder.path().join("audit"));
+        let set = ChangeSetId::new("arn:aws:cloudformation:eu-west-1:123456789012:changeSet/n/a");
+        let denied = || StackError::Denied("arn:aws:iam::123456789012:role/r".to_owned());
+        let told = nessa_telemetry::testing::told_lines_in(async {
+            for (write, stage) in [
+                (Write::Plan(Offer::Create), Stage::Asked),
+                (
+                    Write::Plan(Offer::Create),
+                    Stage::Answered(Ok(Answer::Planned(Some(set.clone())))),
+                ),
+                (Write::Protect, Stage::Answered(Err(denied()))),
+                (
+                    Write::Execute(set.clone()),
+                    Stage::Answered(Ok(Answer::Executed(ExecuteAnswer::Lost))),
+                ),
+                (
+                    Write::Execute(set.clone()),
+                    Stage::Settled(Settled::Applied(Some(set.clone()))),
+                ),
+                (
+                    Write::Execute(set.clone()),
+                    Stage::Settled(Settled::Undone(None)),
+                ),
+                (Write::Remove, Stage::Asked),
+                (Write::Remove, Stage::Answered(Ok(Answer::Done))),
+                (Write::Remove, Stage::Answered(Err(denied()))),
+                (Write::Execute(set.clone()), Stage::Left),
+            ] {
+                let evidence = Evidence {
+                    subject: Subject {
+                        setup: 3,
+                        profile: "team".to_owned(),
+                        region: "eu-west-1".to_owned(),
+                    },
+                    run: 2,
+                    by: "person-1".to_owned(),
+                    write,
+                    stage,
+                };
+                audit.record(&evidence).unwrap();
+            }
+        })
+        .await;
+        let expected = [
+            ("aws_setup.requested", "plan"),
+            ("aws_setup.step_done", "plan"),
+            ("aws_setup.step_failed", "protect"),
+            ("aws_setup.step_failed", "apply"),
+            ("aws_setup.finished", "apply"),
+            ("aws_setup.failed", "apply"),
+            ("aws_setup.undo_requested", "remove"),
+            ("aws_setup.undone", "remove"),
+            ("aws_setup.undo_failed", "remove"),
+            ("aws_setup.left_behind", "apply"),
+        ];
+        assert_eq!(told.len(), expected.len(), "{told:#?}");
+        for (line, (name, step)) in told.iter().zip(expected) {
+            assert!(line.contains(name) && line.contains(step), "{line}");
+            for private in ["1234", "arn", "eu-west", "team", "person"] {
+                assert!(!line.contains(private), "{line}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_record_that_was_not_kept_tells_nothing() {
+        let folder = tempfile::tempdir().unwrap();
+        let blocked = folder.path().join("audit");
+        std::fs::write(&blocked, "a file").unwrap();
+        let audit = FileSetupAudit::new(blocked);
+        let told = nessa_telemetry::testing::told_in(async {
+            let kept = audit.record(&Evidence {
+                subject: Subject {
+                    setup: 1,
+                    profile: "team".to_owned(),
+                    region: "eu-west-1".to_owned(),
+                },
+                run: 1,
+                by: "person-1".to_owned(),
+                write: Write::Protect,
+                stage: Stage::Asked,
+            });
+            assert!(kept.is_err());
+        })
+        .await;
+        assert_eq!(told, Vec::<String>::new());
     }
 }

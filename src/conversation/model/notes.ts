@@ -20,7 +20,7 @@ export type Note = {
   deliveryState: "recorded" | "pending" | "assigned" | "retired"
   /**
    * Why no turn will take it. The view carries it exactly when the note is
-   * `retired`: the client refuses one that does not (`conversation-api.test.ts`).
+   * `retired`: the client refuses one that does not (`conversation-validate.test.ts`).
    */
   retiredReason?: "expired" | "permission_lost" | "withdrawn"
   /**

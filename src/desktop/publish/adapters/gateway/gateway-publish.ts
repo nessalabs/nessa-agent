@@ -5,20 +5,17 @@ import {
   mayHaveHappened,
   type CloudRefusalKind,
 } from "../../../cloud/model/refusal"
-import {
-  LOCAL_GATEWAY_ID,
-  parseQualifiedId,
-  qualifyEntityId,
-} from "../../../workspace/model/gateway-id"
+import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../../workspace/model/gateway-id"
 import { everyRow } from "../../application/every-row"
 import type { ArtifactSource } from "../../../workspace/application/ports"
 import type { PublishSource } from "../../application/ports"
 import type { BringFrom } from "../../model/bring"
-import type {
-  PageLink,
-  PublishedPage,
-  PublishStanding,
-  PublishStop,
+import {
+  pageLink,
+  type PageLink,
+  type PublishedPage,
+  type PublishStanding,
+  type PublishStop,
 } from "../../model/page"
 import type { PageChange } from "../../model/page-change"
 import { heldPresses } from "./held-presses"
@@ -31,7 +28,7 @@ import {
   type PageCalls,
   type PublishClient,
 } from "./page-calls"
-import { dayLimit, firstPublishLimit, isRefusedAs, refusalFrom } from "./page-refusals"
+import { firstPublishLimit, isRefusedAs, refusalFrom } from "./page-refusals"
 import {
   addressFor,
   clashOf,
@@ -224,7 +221,7 @@ export function gatewayPublish({
             if (mayHaveHappened(refusalFrom(cause))) asked?.set(requestId, now())
             else if (before === undefined) asked?.delete(requestId)
             else asked?.set(requestId, before)
-            throw await sharper(client, change, cause)
+            throw sharper(change, cause)
           }
         }),
       ),
@@ -255,19 +252,11 @@ function broughtBy(asked: BringFrom): string {
     : parseQualifiedId(asked.pageId).gatewayId
 }
 
-async function sharper(
-  { cloud }: PublishClient,
-  change: PageChange,
-  cause: unknown,
-): Promise<unknown> {
+function sharper(change: PageChange, cause: unknown): unknown {
   const isAddress = change.kind === "publish" || change.kind === "make_public"
-  if (isAddress && isRefusedAs(cause, PageErrorCode.InvalidRequest))
-    return new CloudRefused({ kind: "address_not_allowed" })
-  if (!isRefusedAs(cause, PageErrorCode.PageLimitReached)) return cause
-  const usage = await cloud.getUsage().catch(() => undefined)
-  const limit =
-    usage && (change.kind === "publish" ? firstPublishLimit(usage) : dayLimit(usage))
-  return limit ? new CloudRefused(limit) : cause
+  return isAddress && isRefusedAs(cause, PageErrorCode.InvalidRequest)
+    ? new CloudRefused({ kind: "address_not_allowed" })
+    : cause
 }
 
 async function standingOf(
@@ -375,11 +364,12 @@ async function liveLinks(
     const listed = await cloud.listPages(from(after))
     return { rows: listed.pages, next: listed.next }
   })
-  return every.flatMap(({ artifactId, state, pageId, url }) => {
+  return every.flatMap((summary) => {
+    const { artifactId, state } = summary
     if (artifactId === undefined || state !== "live") return []
     const key = artifactRefKey({ gatewayId, artifactId })
     return wanted.has(key)
-      ? [[key, { pageId: qualifyEntityId(gatewayId, pageId), url }] as const]
+      ? [[key, pageLink(summaryOf(gatewayId, summary))] as const]
       : []
   })
 }

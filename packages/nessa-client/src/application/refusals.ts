@@ -15,7 +15,7 @@ import {
   ProfileErrorCode,
   VoiceErrorCode,
 } from "../generated/product.js"
-import { refusalAmong } from "./refusal-code.js"
+import { refusalAmong, refusalDetails } from "./refusal-code.js"
 
 const AnyMethodRefusalCode = {
   Forbidden: "forbidden",
@@ -31,6 +31,12 @@ export const ComputeRefusalCode = {
 } as const
 export type ComputeRefusalCode =
   (typeof ComputeRefusalCode)[keyof typeof ComputeRefusalCode]
+
+export function computeReason(cause: unknown): string | undefined {
+  const details = refusalDetails(cause)
+  if (typeof details !== "object" || details === null || !("reason" in details)) return
+  return typeof details.reason === "string" && details.reason ? details.reason : undefined
+}
 
 export const GithubRefusalCode = { ...GithubErrorCode, ...AnyMethodRefusalCode } as const
 export type GithubRefusalCode = (typeof GithubRefusalCode)[keyof typeof GithubRefusalCode]

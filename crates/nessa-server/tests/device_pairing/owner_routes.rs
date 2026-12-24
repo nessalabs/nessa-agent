@@ -506,7 +506,7 @@ async fn owner_route_hides_another_owners_invitation() {
             "second-owner-request".into(),
             "second-owner-credential".into(),
             vec![
-                "credential.manage".into(),
+                "machines.manage".into(),
                 "sessions.history".into(),
                 "artifacts.read".into(),
             ],
@@ -887,7 +887,7 @@ async fn same_person_choice_requires_an_authoritative_human_not_an_admin_surface
             "pairing-admin-request".into(),
             "pairing-admin-credential".into(),
             vec![
-                "credential.manage".into(),
+                "machines.manage".into(),
                 "sessions.history".into(),
                 "artifacts.read".into(),
             ],

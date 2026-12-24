@@ -38,7 +38,7 @@ layer may import `nessa_protocol::product_contract::…` but not
 
 | Path | Responsibility |
 | --- | --- |
-| `src/protocol/` | Wire frames (`frames.rs`), unique-key JSON (`json.rs`), the health response and payload bound (`encode.rs`), default shortcuts, and the generated payload types and method/event catalogue. |
+| `src/protocol/` | Wire frames (`frames.rs`), unique-key JSON (`json.rs`), the payload bound (`encode.rs`), default shortcuts, and the generated payload types. |
 | `src/product_contract/` | The product contract's close policy. `outcome.rs` is the one projection of a close reason. |
 | `src/product/handshake.rs` | Version overlap and the refusal-to-close rule both handshake directions apply. |
 | `src/product/passive_read.rs` | Passive read transport conversion and the capped response encoder. |

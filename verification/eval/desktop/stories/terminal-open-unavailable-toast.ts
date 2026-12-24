@@ -1,8 +1,11 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
+import { openWindowOnRefusedTerminals, toastWords } from "../pages/refused-terminal.ts"
 
-const TOAST = "[data-toasts] [data-toast]"
+const refused = {
+  ok: false,
+  error: { code: "terminal_unavailable", message: "Terminals are not available" },
+} as const
 
 export default story(
   {
@@ -13,67 +16,23 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const baseWindow = await people.owner.window("chromium", { host: "desktop" })
-    const now = () => world.clock.wallNow()
-    const consoleWarnings: string[] = []
     let openAttempts = 0
-
-    const scripted = await openScriptedGatewayPage(baseWindow.page, {
-      now,
-      desktopHost: true,
-      methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.subscribeList",
-        "conversation.unsubscribe",
-        "channel.list",
-        "mcpServers.list",
-        "agents.describe",
-        "agents.list",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
-      ],
-      beforeGoto: async (page) => {
-        page.on("console", (msg) => {
-          if (msg.type() === "warning") consoleWarnings.push(msg.text())
-        })
+    const { scripted, toast, consoleWarnings } = await openWindowOnRefusedTerminals(
+      baseWindow.page,
+      {
+        now: () => world.clock.wallNow(),
+        handle: (method) => {
+          if (method === "terminal.open") openAttempts += 1
+          return method === "terminal.list" || method === "terminal.open"
+            ? refused
+            : undefined
+        },
       },
-      handle: (method) => {
-        if (method === "terminal.list")
-          return {
-            ok: false,
-            error: {
-              code: "terminal_unavailable",
-              message: "Terminals are not available",
-            },
-          }
-        if (method === "terminal.open") {
-          openAttempts += 1
-          return {
-            ok: false,
-            error: {
-              code: "terminal_unavailable",
-              message: "Terminals are not available",
-            },
-          }
-        }
-        return undefined
-      },
-    })
+      abort,
+    )
 
     try {
       const { page } = scripted
-      await waitFor(
-        () => page.locator("[data-workspace]").count(),
-        (count) => count > 0,
-        abort,
-        "workspace to mount",
-      )
-      const toast = page.locator(TOAST)
       assert.equal(await toast.count(), 0)
 
       await page.keyboard.press("ControlOrMeta+KeyJ")
@@ -84,10 +43,10 @@ export default story(
         "ControlOrMeta+KeyJ against a gateway without terminals to raise a failure toast",
       )
       assert.equal(openAttempts, 1)
-      const title = (await toast.locator(".desktop-notice-title").innerText()).trim()
-      const body = (await toast.locator(".desktop-notice-body").innerText()).trim()
-      assert.equal(title, "Couldn’t open a terminal")
-      assert.equal(body, "Terminals aren't available on this computer.")
+      assert.deepEqual(await toastWords(page), {
+        title: "Couldn’t open a terminal",
+        body: "Terminals aren't available on this computer.",
+      })
 
       await page.keyboard.press("ControlOrMeta+KeyJ")
       await waitFor(

@@ -217,7 +217,7 @@ pub enum Command {
         credential_file: Option<PathBuf>,
     },
     Service(crate::host_install::entrypoint::arguments::ServiceInvocation),
-    Host(crate::host_client::entrypoint::arguments::HostInvocation),
+    Host(super::host::HostInvocation),
     WebLink {
         credential_file: Option<PathBuf>,
     },
@@ -268,7 +268,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             return crate::host_install::entrypoint::arguments::parse(rest).map(Command::Service);
         }
         if service == "host" {
-            return crate::host_client::entrypoint::arguments::parse(rest).map(Command::Host);
+            return super::host::parse(rest).map(Command::Host);
         }
     }
     if let [helper, provider] = args {

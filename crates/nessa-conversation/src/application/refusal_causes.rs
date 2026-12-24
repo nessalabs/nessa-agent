@@ -25,6 +25,15 @@ pub fn refusal_causes(error: &ConversationError) -> String {
     out
 }
 
+pub fn trace_refusal_causes(method: &str, error: &ConversationError) {
+    tracing::warn!(
+        method,
+        code = super::error_code(error).as_str(),
+        causes = %refusal_causes(error),
+        "conversation command refusal causes",
+    );
+}
+
 /// A name, then the nested causes that failed as `(label: cause, ...)`;
 /// just the name when none did.
 struct Group<'a> {

@@ -3,6 +3,7 @@ use super::{
     socket::{failure, success},
     state::ProductRouteState,
 };
+use crate::nessa_cloud::application::CloudConnectionWatcher;
 use crate::vault::application::{verify_and_retire, Migration, MigrationSnapshot};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_machines::shapes::{
@@ -128,6 +129,9 @@ pub(super) async fn dispatch(
         Ok(Reply::Code(made)) => success(&frame.id, &made),
         Ok(Reply::Standing(standing)) => {
             if opens {
+                if let Some(hooks) = &state.accounts.nessa_cloud_hooks {
+                    hooks.connection_changed();
+                }
                 if let Some(github) = &state.accounts.github {
                     if github.restore().await.is_err() {
                         tracing::warn!(

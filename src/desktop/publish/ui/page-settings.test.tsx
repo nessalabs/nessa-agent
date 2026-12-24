@@ -61,6 +61,11 @@ describe("a page's settings", () => {
     ])
   })
 
+  it("[PAGEUI-008|test|settings-tabs] has no opens for a page that opens by its link", async () => {
+    await opened("page-by-link")
+    expect(tabs()).toEqual(["General", "People", "Versions", "Builders"])
+  })
+
   it("[PAGEUI-008|test|visits-chart] adds up the opens of the days shown", async () => {
     await opened("page-visits")
     await press("tab", "Visits")

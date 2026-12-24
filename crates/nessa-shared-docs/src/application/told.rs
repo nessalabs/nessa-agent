@@ -101,8 +101,8 @@ const fn rest_text(rest: Rest) -> &'static str {
     match rest {
         Rest::Stopped => "stopped",
         Rest::Removed => "removed",
-        Rest::Paused => "paused",
-        Rest::LimitReached => "limit_reached",
+        Rest::Paused { .. } => "paused",
+        Rest::LimitReached(_) => "limit_reached",
         Rest::NotAllowed => "not_allowed",
         Rest::NotFound => "not_found",
         Rest::TooLarge => "too_large",

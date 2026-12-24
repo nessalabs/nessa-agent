@@ -1,10 +1,10 @@
 import { answeringClient, refusing } from "@nessa/client/testing"
-import { prepareSubmission, type WindowClient } from "@nessa/client/internal"
+import { prepareSubmission } from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
 import { scenarioEffects } from "../scenario/effects"
-import { gatewayEffects } from "../gateway/effects"
+import { gatewayEffects, type ChatConnection } from "../gateway/effects"
 import { textContent } from "../../model"
 import {
   bindConversation,
@@ -60,7 +60,7 @@ function refusingCreation(code: string) {
     "conversation.create": () => {
       throw refusing(code)
     },
-  }).client as unknown as WindowClient
+  }).client as unknown as ChatConnection
   return makeStore(
     createDependencies({
       conversation: gatewayEffects(
@@ -120,9 +120,9 @@ it("leaves a rejection this build has no word for untyped, and its sentence alon
   })
 })
 it("client loss after cached creation is known unsent rather than an uncertain admission", async () => {
-  let client: WindowClient | null = answeringClient({
+  let client: ChatConnection | null = answeringClient({
     "conversation.create": ({ conversationId }) => ({ conversationId }),
-  }).client as unknown as WindowClient
+  }).client as unknown as ChatConnection
   const effects = gatewayEffects(
     () => client,
     () => Promise.reject(new Error("no wait expected")),
@@ -231,7 +231,7 @@ it("a reconnecting client rejects locally without attempting a message RPC", asy
     connectionState: { status: "reconnecting" },
     ...calls,
     chat,
-  } as unknown as WindowClient
+  } as unknown as ChatConnection
   const effects = gatewayEffects(
     () => client,
     () => Promise.reject(new Error("no wait expected")),
@@ -448,7 +448,7 @@ it("retains the default agent actually requested and the original diagnostic for
       throw refusing(ConversationErrorCode.AgentNotConfigured)
     },
   })
-  const client = { ...calls } as unknown as WindowClient
+  const client = { ...calls } as unknown as ChatConnection
   const effects = gatewayEffects(
     () => client,
     async () => {},

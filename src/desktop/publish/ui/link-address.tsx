@@ -1,7 +1,7 @@
 import "./link-address.css"
 
 export function linkText(url: string): string {
-  return url.replace(/^https:\/\//, "")
+  return url.replace(/^https:\/\//, "").replace(/#key=.*$/, "…")
 }
 
 export function LinkAddress({ url }: { url: string }) {

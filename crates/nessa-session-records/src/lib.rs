@@ -29,6 +29,7 @@ extern crate self as nessa_session_records;
 #[cfg(any(test, feature = "test-support"))]
 mod fixtures;
 mod physical_record;
+mod record_streams;
 #[doc(hidden)]
 pub mod save_group;
 #[doc(hidden)]
@@ -46,6 +47,7 @@ pub use physical_record::{
     frame_payload, incarnation_id, physical_record_schema, RecordReadStatus, RecordStreamIdentity,
     MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
 };
+pub use record_streams::{CommittedChanges, OpenRecordStream, RecordStreamFuture, RecordStreams};
 #[doc(hidden)]
 pub use stream_incarnation::stream_incarnation;
 pub use transcript::{

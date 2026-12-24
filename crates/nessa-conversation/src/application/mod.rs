@@ -162,9 +162,12 @@ pub use agent_tools::{
     MAX_AGENT_TOOL_ADMISSIONS, MAX_EVENT_READERS,
 };
 mod app_call_policy;
-mod app_records;
-pub(crate) use app_records::is_record_tool;
-pub use app_records::{AppHoldings, LIST_RECORDS_TOOL, READ_RECORD_TOOL, WRITE_RECORD_TOOL};
+mod app_tools;
+pub(crate) use app_tools::is_app_tool;
+pub use app_tools::{
+    AppHoldings, LIST_RECORDS_TOOL, READ_MACHINES_TOOL, READ_RECORD_TOOL, USE_MACHINES_TOOL,
+    WRITE_RECORD_TOOL,
+};
 mod browser_policy;
 mod browser_reads;
 pub(crate) use browser_reads::{
@@ -278,8 +281,8 @@ pub use owner_phone_policy::{
     OwnerPhonePolicyFacts, OwnerPhoneReader, OwnerPhoneReceiverAuthority,
 };
 pub use workspace_windows::{
-    CommandRefusal, FocusedConversation, PublishedWindow, WindowAnswer, WindowCommand, WindowFocus,
-    WindowFocusHold, WindowPublished, WindowSlot, WorkspaceWindows, MAX_WINDOW_COMMANDS,
+    CommandRefusal, FocusedConversation, WindowFocus, WindowFocusHold, WindowSlot,
+    WorkspaceWindows, MAX_WINDOW_COMMANDS,
 };
 // Input resolution holds a lease on every host, independently of composition.
 pub use environment::LeaseHold;
@@ -289,7 +292,7 @@ pub use environment::{
 pub use error::{
     ConversationError, DeletionFailures, LibraryRefusal, RuleBasisRefusal, StopFailure,
 };
-pub use error_code::error_code;
+pub use error_code::{agent_exit, error_code};
 pub use error_timing::comes_before_the_work;
 pub use live_changes::{LiveChangePublisher, LiveChanges};
 pub use mcp_apps::{
@@ -301,7 +304,7 @@ pub use mcp_apps::{
 };
 pub use passive_read::access_refusal;
 pub use passive_read::{AdmitPassiveRead, PassiveRead, PassiveReadGrants, ReceiverAuthority};
-pub use refusal_causes::refusal_causes;
+pub use refusal_causes::{refusal_causes, trace_refusal_causes};
 pub use setup_steps::{Sending as SetupSending, SetupEnd, SetupOpening, SetupStep, SetupSteps};
 // Composed only by the Unix gateway (`composition/local_auth.rs`).
 pub use app_call_policy::{
@@ -445,7 +448,7 @@ pub use service::{
     LIBRARY_KINDS_ARTIFACTS, LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS,
     OWNER_ARTIFACT_READ, SHARE_READ,
 };
-pub use service::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
+pub use service::{ChangePage, ListChange, ListChanges, ListScope};
 pub use service::{ChangesFailure, ConversationChanges};
 pub use service::{CommandStanding, LinkOrgError, SharedRefusal, SharedUse, SharedWork};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
@@ -455,7 +458,7 @@ pub use service::{
 };
 pub use service::{DecisionForCall, VoiceRead, VoiceReadAnswer, VoiceReadFailure};
 pub use service::{
-    DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,
+    DirectoryToolAnswer, DirectoryToolRequest, FolderGrantError, MAX_DIRECTORY_LIST_ENTRIES,
     MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
 };
 pub use service::{ExportAdmission, ExportHoldFailure, OpenPreparation, FENCE_LEASE_MS};
@@ -470,11 +473,11 @@ pub use service::{SubmissionSettled, SubmittedCommand, CREATE_STEP};
 pub(crate) use service::{MAX_DECISION_CURSOR_CHARS, MAX_DECISION_PROJECT_ID_CHARS};
 pub use session_key::{conversation_session, session_conversation};
 pub use share_grants::{
-    binding_of, note_candidates, paired_facts, GrantHeld, GrantLogEntry, GrantLogPlace,
-    GrantLogRead, GrantUse, GrantedShare, HeldGrant, Reader, ResourceKind, RevisionHold,
-    ShareConversation, ShareGrant, ShareGrantChange, ShareGrantList, ShareGrantReceipt,
-    ShareGrantTransition, ShareGrants, GRANT_LOG_RETAINED, MAX_DRIVE_GRANTS_PER_CONVERSATION,
-    MAX_POLICY_REVISION, MAX_SHARE_GRANTS_PER_CONVERSATION,
+    binding_of, note_candidates, paired_facts, paired_owner_may, GrantHeld, GrantLogEntry,
+    GrantLogPlace, GrantLogRead, GrantUse, GrantedShare, HeldGrant, Reader, ResourceKind,
+    RevisionHold, ShareConversation, ShareGrant, ShareGrantChange, ShareGrantList,
+    ShareGrantReceipt, ShareGrantTransition, ShareGrants, GRANT_LOG_RETAINED,
+    MAX_DRIVE_GRANTS_PER_CONVERSATION, MAX_POLICY_REVISION, MAX_SHARE_GRANTS_PER_CONVERSATION,
 };
 mod sign_in_reports;
 pub use sign_in_reports::{AgentSignInReports, TurnSignIn};

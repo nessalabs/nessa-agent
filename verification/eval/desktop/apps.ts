@@ -65,7 +65,11 @@ export async function installPackage(
     runtime,
   )
   await owner.plugins.install(
-    { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
+    {
+      transfer: await sentPackage(owner, pkg),
+      reviewedDigest: review.digest,
+      turnedOff: [],
+    },
     { requestId: randomUUID() },
   )
   return review
@@ -170,7 +174,11 @@ export async function openPagePlugin(
     transfer: await sentPackage(owner, pkg),
   })
   await owner.plugins.install(
-    { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
+    {
+      transfer: await sentPackage(owner, pkg),
+      reviewedDigest: review.digest,
+      turnedOff: [],
+    },
     { requestId: randomUUID() },
   )
   await owner.plugins.setPinned({ appId, sidebar: true }, { requestId: randomUUID() })

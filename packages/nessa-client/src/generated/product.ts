@@ -498,7 +498,7 @@ export interface ShareCandidateTeam {
   /** How many people reach it. */
   people: number
 }
-/** Why the gateway refused a share method; nothing changed. invalid_request: a malformed resource, subject, access or end time, or an end time not after now. share_not_found: the work does not exist or the caller is not in its owner. share_subject_not_found: no active person or live team of the organization has that id. share_changed: the share is no longer at expectedRevision. share_capacity: the work already holds 64 shares. share_store_unavailable: the shares could not be read or saved. */
+/** Why the gateway refused a share method. invalid_request: a malformed resource, subject, access or end time, or an end time not after now. share_not_found: the work does not exist or the caller is not in its owner. share_subject_not_found: no active person or live team of the organization has that id. share_changed: the share is no longer at expectedRevision. share_capacity: the work already holds 64 shares. share_store_unavailable: the shares could not be read or saved; when the answer says so, a change may have been saved. */
 export const ShareErrorCode = {
   InvalidRequest: "invalid_request",
   ShareNotFound: "share_not_found",
@@ -508,7 +508,7 @@ export const ShareErrorCode = {
   ShareStoreUnavailable: "share_store_unavailable",
 } as const
 export type ShareErrorCode = (typeof ShareErrorCode)[keyof typeof ShareErrorCode]
-/** Server challenge received before authentication. The SDK checks version overlap, then returns the nonce with credential evidence; callers normally use NessaClient.connect instead of building this payload. */
+/** Server challenge received before authentication. The SDK checks version overlap, then returns the nonce with credential evidence; callers normally use connect instead of building this payload. */
 export interface SessionChallenge {
   /** Lowest protocol version accepted by the gateway. */
   minVersion: number
@@ -540,7 +540,7 @@ export interface ProductSurface {
   /** Identifier distinguishing instances of this surface. */
   instance: string
 }
-/** Wire request for session.authenticate. NessaClient.connect builds this after validating the server challenge; a successful response is ProductSessionReady. */
+/** Wire request for session.authenticate. connect builds this after validating the server challenge; a successful response is ProductSessionReady. */
 export interface SessionAuthenticateParams {
   /** Lowest protocol version supported by this client. */
   minVersion: number
@@ -641,7 +641,7 @@ export interface ProductCredentialMetadata {
   /** All action/resource restrictions evaluated along with current server policy. */
   grants: ProductGrant[]
 }
-/** Wire input for issuing a scoped credential. Prefer client.credentials.issue, whose IssueCredentialParams allows the SDK to generate requestId. Reuse the same ID and inputs when explicitly retrying an uncertain result. */
+/** Wire input for issuing a scoped credential. Prefer client.organization.issueCredential, which makes the request ID. Reuse the same ID and inputs when explicitly retrying an uncertain result. */
 export interface CredentialIssueParams {
   /** Idempotency key identifying this issuance operation. */
   requestId: string
@@ -659,7 +659,7 @@ export interface CredentialListParams {
   /** The previous page's next cursor. Omit for the first page. */
   after?: string
 }
-/** Wire input for credential.revoke. Prefer client.credentials.revoke to generate and preserve the request ID. */
+/** Wire input for credential.revoke. Prefer client.organization.revokeCredential, which makes the request ID. */
 export interface CredentialRevokeParams {
   /** Idempotency key to reuse for retries of this revocation. */
   requestId: string
@@ -701,7 +701,7 @@ export interface CredentialRevokeResult {
   /** Authorization-state revision returned by the mutation. */
   revision: number
 }
-/** The caller's organization's groups, read at one registry revision. Only an organization admin may list them or their members (Cedar group.manage). */
+/** The caller's organization's groups, read at one registry revision. Only an organization admin may list them or their members (Cedar organization.manage). */
 export interface GroupListResult {
   /** The registry revision this list was read at. Every group change names it. */
   revision: number
@@ -894,7 +894,7 @@ export interface GroupRevisionConflictDetails {
   /** The registry revision now. List again before making the change again. */
   revision: number
 }
-/** Why the gateway refused a group method; nothing changed. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted, and holds every person, so no one is added to or removed from it. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_has_shares: a share names the group; remove those shares first. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved. */
+/** Why the gateway refused a group method. Nothing changed, except that group_store_unavailable may come after the change was saved: the refusal's `applied` says which. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted, and holds every person, so no one is added to or removed from it. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_has_shares: a share names the group; remove those shares first. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved. */
 export const GroupErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
@@ -3451,6 +3451,11 @@ export interface ConversationReceiptResult {
   /** Present when the saved stage is settled. */
   outcome?: ConversationCommandOutcome
 }
+/** Attached to conversation.share refused capabilities_refused. */
+export interface ConversationCapabilitiesRefusedDetails {
+  /** The ids of the policies that refused; empty when no permit matched. */
+  policies: string[]
+}
 /** A settled refusal of conversation.setModel or conversation.switchAgent, independent of the diagnostic error code. An unresolved selection carries no such evidence. */
 export interface ConversationSelectionErrorDetails {
   /** The outcome saved against this selection request. */
@@ -4247,6 +4252,14 @@ export const AppRight = {
   WorkspaceChangeEverywhere: "workspace.change.everywhere",
   DevicesReadEverywhere: "devices.read.everywhere",
   DevicesChangeEverywhere: "devices.change.everywhere",
+  TerminalsReadEverywhere: "terminals.read.everywhere",
+  TerminalsChangeEverywhere: "terminals.change.everywhere",
+  SharingRead: "sharing.read",
+  SharingChange: "sharing.change",
+  SharingReadEverywhere: "sharing.read.everywhere",
+  SharingChangeEverywhere: "sharing.change.everywhere",
+  VoiceReadEverywhere: "voice.read.everywhere",
+  VoiceChangeEverywhere: "voice.change.everywhere",
   UsageReadEverywhere: "usage.read.everywhere",
   UsageChangeEverywhere: "usage.change.everywhere",
   AgentsRead: "agents.read",
@@ -4255,6 +4268,8 @@ export const AppRight = {
   ProjectsChange: "projects.change",
   ProjectsReadEverywhere: "projects.read.everywhere",
   ProjectsChangeEverywhere: "projects.change.everywhere",
+  ComputeReadEverywhere: "compute.read.everywhere",
+  ComputeChangeEverywhere: "compute.change.everywhere",
   Everything: "everything",
 } as const
 export type AppRight = (typeof AppRight)[keyof typeof AppRight]
@@ -4330,6 +4345,10 @@ export interface AppRecordDeleteResult {
   /** Whether this call deleted a record. False when the key held none. */
   deleted: boolean
 }
+/** Why nothing is opened. not_found: no such chat, or not one the app may read. */
+export const ReferenceErrorCode = { NotFound: "not_found" } as const
+export type ReferenceErrorCode =
+  (typeof ReferenceErrorCode)[keyof typeof ReferenceErrorCode]
 /** What an app's reference may name. chat: a conversation, by conversationId. */
 export const ReferenceKind = { Chat: "chat" } as const
 export type ReferenceKind = (typeof ReferenceKind)[keyof typeof ReferenceKind]
@@ -4393,7 +4412,7 @@ export interface AppsInstallParams {
   transfer?: string
   /** The digest the owner was shown and approved. A package whose digest differs is refused app_review_stale. */
   reviewedDigest: string
-  /** What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off. */
+  /** What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts, and what is not listed is on. Absent leaves off everything it requests that reaches everywhere. */
   turnedOff?: AppRight[]
   /** The person left the sheet's Show in the sidebar on: the app is pinned in the same write as the installed row. Counts only for a package with a view that asks for the sidebar. Absent pins nothing. */
   mountedSidebar?: boolean
@@ -4490,16 +4509,16 @@ export interface AppsUpdateParams {
   transfer?: string
   /** The digest the person was shown on the setup sheet and approved. Absent asks the gateway whether the version installs on its check alone. A package whose digest differs is refused app_review_stale. */
   reviewedDigest?: string
-  /** With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off. */
+  /** With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts, and what is not listed is on. Absent keeps what was off, and leaves off what the version newly requests that reaches everywhere, unless a right that stays on already gives it. Without reviewedDigest it is refused as invalid_request: what was off stays off. */
   turnedOff?: AppRight[]
 }
-/** What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what the person has off now that the version still asks for, so the setup sheet opens with them off, and added names what it asks for the first time. */
+/** What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what is off unless the person says otherwise, so the setup sheet opens with them off, and added names what it asks for the first time. */
 export interface AppsUpdateResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   review: AppReview
   app?: InstalledApp
-  /** When the version asks again, what the person has turned off now that it still requests. */
+  /** When the version asks again, what is off unless the person says otherwise: what they turned off that it still requests, and what it newly requests that reaches everywhere, unless a right that stays on already gives it. */
   turnedOff?: AppRight[]
   /** When the version asks again, what it requests that the installed version did not. */
   added?: AppRight[]
@@ -5173,7 +5192,7 @@ export interface AgentLaunchSourceChoice {
   /** The program the next start of the gateway builds this agent from. */
   source: AgentLaunchSource
 }
-/** Store which program an agent starts from. The gateway reads it once when it starts, so the change applies after the gateway restarts; agents.list shows the source the running gateway started with beside the choice stored now. Refused invalid_request for mock on an agent that has no mock, and for a requestId already used for another choice or whose first attempt's choice has since moved. Each change is recorded with its caller before the stored choice moves and again after; audit_unavailable means a record was not written: when the first one was not, nothing changed, and when the second was not, the change stands and agents.list shows it. */
+/** Store which program an agent starts from. The gateway reads it once when it starts, so the change applies after the gateway restarts; agents.list shows the source the running gateway started with beside the choice stored now. Refused invalid_request for mock on an agent that has no mock, and request_reused for a requestId already used for another choice or whose first attempt's choice has since moved. Each change is recorded with its caller before the stored choice moves and again after; agent_runtime_audit_failed means a record was not written: when the first one was not, nothing changed, and when the second was not, the change stands and agents.list shows it. */
 export interface AgentsSetLaunchSourceParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -5187,7 +5206,7 @@ export interface AgentsSetLaunchSourceResult {
   /** False when the agent already had that source stored. */
   applied: boolean
 }
-/** Restart the gateway so each configured agent starts from its stored launch source, when one started from another. The gateway answers first and then drains and starts itself again as one process, so running turns end the way a restart ends them. A retry of the same request id before the restart begins answers restarting true; a retry after it finds nothing owed and answers restarting false. Refused temporarily_unavailable while a restart is already held or the gateway is stopping, unsupported where the gateway cannot start itself again, and audit_unavailable when the restart could not be recorded with its caller and the agents it changes, in which case nothing restarts. */
+/** Restart the gateway so each configured agent starts from its stored launch source, when one started from another. The gateway answers first and then drains and starts itself again as one process, so running turns end the way a restart ends them. A retry of the same request id before the restart begins answers restarting true; a retry after it finds nothing owed and answers restarting false. Refused temporarily_unavailable while a restart is already held or the gateway is stopping, gateway_cannot_restart where the gateway cannot start itself again, and agent_runtime_audit_failed when the restart could not be recorded with its caller and the agents it changes, in which case nothing restarts. */
 export interface AgentsApplyLaunchSourcesParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -5401,7 +5420,7 @@ export interface AgentsSetEnabledResult {
   /** The gateway process this enablement was applied in (on a retry after a restart, the earlier process, so the answer names the snapshot of that process; read agents.describe for this process's state). A client orders answers by (gatewayEpoch, snapshotId). */
   gatewayEpoch: GatewayEpoch
 }
-/** Why the gateway refused agents.recheckRuntimes, agents.setExecutablePath or agents.setEnabled. For agents.setEnabled (keyed by principal and requestId), request_reused is another agent, choice or launch, or an earlier attempt with that requestId that never finished because the gateway stopped (read agents.describe, then send a new requestId); a refused attempt may be sent again with the same requestId; launch_changed: the catalog's launch for the agent is no longer the one launchDigest names, and nothing was stored (enabled true without a launchDigest is invalid_request), so read agents.describe and ask the admin again; agent_runtime_storage_failed and agent_runtime_audit_failed mean the change may still be in effect, so read agents.describe again; not_a_catalog_agent: the agent is not a standard-acp agent the catalog lists now (and, for disabling, has no enablement stored), and nothing was stored. request_reused: nothing was done because the requestId was used before for another command. For agents.recheckRuntimes, that is the same principal's requestId among the gateway's last x-recheckBudget.remembered Re-checks, asked for another agent. For agents.setExecutablePath (keyed by agent, principal and requestId), it is another path, a launch-source choice, or an unfinished first attempt whose pin has since been changed by another command. A retry of the same command with the same requestId is answered as the first one was. agent_executable_invalid: the path is not a program this gateway would start, and nothing was stored (details: AgentExecutableInvalidDetails). rate_limited: the Re-check budget is spent, and nothing was started (details: AgentRuntimeRateLimitedDetails). agent_runtime_managed: the agent's program belongs to the image this gateway runs in, so it is neither pinned nor looked for again. agent_runtime_storage_failed: the pin could not be made durable; it may still be in effect, so read the status again. agent_runtime_audit_failed: the pin's record could not be written; the pin may still be in effect, so read the status again. conversations_not_configured: this gateway runs no agents, so it keeps no pins. temporarily_unavailable: the gateway could not look at its own computer right now; nothing was stored, and the same request may be sent again. */
+/** Why the gateway refused a method of the agents group. For agents.setEnabled (keyed by principal and requestId), request_reused is another agent, choice or launch, or an earlier attempt with that requestId that never finished because the gateway stopped (read agents.describe, then send a new requestId); a refused attempt may be sent again with the same requestId; launch_changed: the catalog's launch for the agent is no longer the one launchDigest names, and nothing was stored (enabled true without a launchDigest is invalid_request), so read agents.describe and ask the admin again; agent_runtime_storage_failed and agent_runtime_audit_failed mean the change may still be in effect, so read agents.describe again; not_a_catalog_agent: the agent is not a standard-acp agent the catalog lists now (and, for disabling, has no enablement stored), and nothing was stored. request_reused: nothing was done because the requestId was used before for another command. For agents.recheckRuntimes, that is the same principal's requestId among the gateway's last x-recheckBudget.remembered Re-checks, asked for another agent. For agents.setExecutablePath (keyed by agent, principal and requestId), it is another path, a launch-source choice, or an unfinished first attempt whose pin has since been changed by another command. A retry of the same command with the same requestId is answered as the first one was. agent_executable_invalid: the path is not a program this gateway would start, and nothing was stored (details: AgentExecutableInvalidDetails). rate_limited: the Re-check budget is spent, and nothing was started (details: AgentRuntimeRateLimitedDetails). agent_runtime_managed: the agent's program belongs to the image this gateway runs in, so it is neither pinned nor looked for again. agent_runtime_storage_failed: the pin could not be made durable; it may still be in effect, so read the status again. agent_runtime_audit_failed: the pin's record could not be written; the pin may still be in effect, so read the status again. conversations_not_configured: this gateway runs no agents, so it has none to list, pin or change. temporarily_unavailable: the gateway could not do it right now, and the same request may be sent again; the refusal's `applied` says whether something may have changed. For agents.setNativeHooks and agents.setLaunchSource, agent_runtime_storage_failed and agent_runtime_audit_failed mean the choice may still be in effect, so read agents.list again, and request_reused is another choice sent with a requestId that was used before. For agents.applyLaunchSources, agent_runtime_audit_failed means the restart could not be recorded, so it does not happen, and gateway_cannot_restart means this gateway cannot start itself again, so a stored choice takes effect the next time somebody starts it. */
 export const AgentRuntimeCommandErrorCode = {
   RequestReused: "request_reused",
   AgentExecutableInvalid: "agent_executable_invalid",
@@ -5413,6 +5432,7 @@ export const AgentRuntimeCommandErrorCode = {
   TemporarilyUnavailable: "temporarily_unavailable",
   NotACatalogAgent: "not_a_catalog_agent",
   LaunchChanged: "launch_changed",
+  GatewayCannotRestart: "gateway_cannot_restart",
 } as const
 export type AgentRuntimeCommandErrorCode =
   (typeof AgentRuntimeCommandErrorCode)[keyof typeof AgentRuntimeCommandErrorCode]
@@ -5549,6 +5569,19 @@ export interface AgentAccount {
   /** Whether an apiKey account has its key, as its last answered agentAccount.setKey left it. Always false for other kinds. */
   keySet: boolean
 }
+/** Why an agent account was refused. */
+export const AgentAccountErrorCode = {
+  AccountStoreUnavailable: "account_store_unavailable",
+  AccountNotFound: "account_not_found",
+  AccountNotActive: "account_not_active",
+  AccountLimitReached: "account_limit_reached",
+  LabelTaken: "label_taken",
+  AgentNotInstalled: "agent_not_installed",
+  AgentUnavailable: "agent_unavailable",
+  AgentSignsInWithItsProvider: "agent_signs_in_with_its_provider",
+} as const
+export type AgentAccountErrorCode =
+  (typeof AgentAccountErrorCode)[keyof typeof AgentAccountErrorCode]
 /** Every account the calling person may run chats on, per agent, in listing order: default first, then their own accounts in the order they were added. */
 export interface AgentAccountListResult {
   /** The accounts. */
@@ -6091,7 +6124,7 @@ export interface PairingIntroduction {
   deviceName: string
   /** The phone's platform. */
   platform: "ios"
-  /** The phone's Nessa Cloud key, as its bytes: the one its phone token names, or the signing key the account's device list names for it. Approval names claimedDeviceKey, never this key. */
+  /** The phone's Nessa Cloud key, as its bytes: the signing key the account's device list names for it. Approval names claimedDeviceKey, never this key. */
   phoneKey: number[]
 }
 /** Phones waiting for the owner's Allow. A later event replaces this one; an empty list means none are waiting. */
@@ -6315,6 +6348,64 @@ export interface BrowserLoginCodeResult {
   credentialId: string
   /** Exclusive Unix seconds after which the code is refused. */
   expiresAt: number
+}
+/** Result of server.health: whether this gateway is ready to work, and since when. */
+export interface ServerHealthResult {
+  /** Whether the health probe succeeded. */
+  ok: boolean
+  /** Current runtime availability reported by the gateway. */
+  runtimeStatus: GatewayRuntimeStatus
+  /** Time since server startup in milliseconds. */
+  uptimeMs: number
+  /** Read-only namespace webhook status when configured. No recipient, credential or conversation identifiers are disclosed. */
+  webhook?: WebhookStatus
+}
+/** Server-reported runtime availability states. */
+export const GatewayRuntimeStatus = {
+  Ready: "ready",
+  Starting: "starting",
+  Unavailable: "unavailable",
+  Error: "error",
+} as const
+export type GatewayRuntimeStatus =
+  (typeof GatewayRuntimeStatus)[keyof typeof GatewayRuntimeStatus]
+/** What a gateway's one configured webhook is doing. */
+export interface WebhookStatus {
+  pendingOutcome: WebhookPendingOutcome
+  nativeMutations: WebhookNativeMutations
+  /** Most recent non-attempt refusal in this process; it can remain after progress and is not current authority or a delivery outcome. */
+  lastRefusal?: WebhookRefusal
+}
+/** Retained local settlement work; response does not itself confirm durable publication. */
+export const WebhookPendingOutcome = {
+  None: "none",
+  Unposted: "unposted",
+  Response: "response",
+} as const
+export type WebhookPendingOutcome =
+  (typeof WebhookPendingOutcome)[keyof typeof WebhookPendingOutcome]
+/** Native webhook mutation admission. A retained attempt excludes native mutations through consumed settlement acknowledgement; canonical revoke and unshare are independent. */
+export const WebhookNativeMutations = {
+  Available: "available",
+  TemporarilyUnavailable: "temporarily-unavailable",
+  Stopped: "stopped",
+} as const
+export type WebhookNativeMutations =
+  (typeof WebhookNativeMutations)[keyof typeof WebhookNativeMutations]
+/** A refusal before a transport attempt; it neither consumes an attempt nor means revocation. */
+export const WebhookRefusal = {
+  PreparationBusy: "preparation-busy",
+  PreparationUnavailable: "preparation-unavailable",
+  PreparationTimedOut: "preparation-timed-out",
+  DestinationRefused: "destination-refused",
+  AdmissionUnavailable: "admission-unavailable",
+  SourceUnavailable: "source-unavailable",
+} as const
+export type WebhookRefusal = (typeof WebhookRefusal)[keyof typeof WebhookRefusal]
+/** Result of preview.open: the ticket a preview connection opens with. It is taken once and soon ends. */
+export interface PreviewOpenResult {
+  /** The ticket, sent in the address of the preview connection. */
+  ticket: string
 }
 /** Result of server.reach: the addresses this gateway can be reached at beyond the local network, for a paired device to keep. */
 export interface ServerReachResult {
@@ -6741,8 +6832,11 @@ export interface ConversationSubscribeParams {
   /** The cursor of the last view this client applied. No frame behind it in the same incarnation is sent; at least one frame at or past it is. */
   after?: ConversationViewCursor
 }
-/** Follow the caller's conversation list: the reply comes after the first list, then a conversation.listed frame whenever the list changes. */
-export interface ConversationSubscribeListParams {
+/** Follow the caller's list of conversations. A fresh start has every row, last changed first; then each row that changes or leaves. What runs and what other gateways share is told beside the rows, whole on every open and again where it differs. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface ConversationFollowListParams {
+  followId: FollowId
+  /** The place of the last change taken. Without it, or when it no longer counts, the follow begins with a fresh start. */
+  after?: FollowPlace
   /** Follow only archived conversations when true; only unarchived ones when false or absent. */
   archived?: boolean
 }
@@ -6750,7 +6844,7 @@ export interface ConversationSubscribeListParams {
 export interface ConversationSubscribeResult {
   subscriptionId: ConversationSubscriptionId
 }
-/** Stop one subscription of this connection: conversation.unsubscribe stops one made by conversation.subscribe or conversation.subscribeList and answers unknown_subscription for another kind's. A frame already being written may arrive before the reply; none arrives after it. */
+/** Stop one subscription of this connection: conversation.unsubscribe stops one made by conversation.subscribe and answers unknown_subscription for another kind's. A frame already being written may arrive before the reply; none arrives after it. */
 export interface ConversationUnsubscribeParams {
   subscriptionId: ConversationSubscriptionId
 }
@@ -6761,19 +6855,67 @@ export interface ConversationViewed {
   /** The same bounded replacement conversation.read returns. */
   view: ConversationView
 }
-/** A change to the caller's conversation list. A replay comes first, its first frame marked replace; after it, each frame carries only the rows that changed and the ids that left. Apply frames in order. */
-export interface ConversationListed {
-  subscriptionId: ConversationSubscriptionId
-  /** True on the first frame of a replay: drop every row held before applying this frame. A subscription replays when it opens, and again when the gateway can no longer say what changed: its store was reset, the caller's groups changed, or the caller is a paired device. False on every other frame. */
-  replace: boolean
-  /** Rows to put in place by conversationId: new ones, and ones whose summary, running turn, plan, ask or questions changed. After the replay only changed rows are sent. */
-  conversations: ConversationSummary[]
-  /** Conversations to take out of the list: deleted, archived the other way, moved to an owner the caller does not reach, or no longer shared with the caller. An id not held is ignored. */
-  removed: string[]
-  /** True on the last frame of a pass: once it is applied, the rows held are the caller's list under this filter, so a client shows the rows from here. False on the frames before it when a pass is too large for one frame. */
-  complete: boolean
-  /** The gateway's clock when the frame was read, in Unix milliseconds. Pair it with when the frame arrived to move `runningSinceMs` onto the reader's clock. */
+/** One conversation of this gateway as a list keeps it: what it is called, the last thing said in it, and when. What runs in it is told beside the rows. */
+export interface ConversationRow {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** Name the gateway derived from the conversation's first message, or the one a person renamed it to, the same one its view carries; null when none is on record. */
+  title: string | null
+  /** The last thing said in the conversation, as one line of plain text, or null when there is none on record. */
+  preview: string | null
+  /** When the conversation was created, in Unix milliseconds, as its creator requested it. */
+  createdAtMs: number
+  /** When something was last said in the conversation, in Unix milliseconds; the creation time until then. */
+  updatedAtMs: number
+  /** Somebody archived the conversation and nothing has been said in it since. */
+  archived: boolean
+  /** The channel the conversation was created in, one channel.list returns. Absent for a conversation in the default channel. */
+  channelId?: string
+  /** The question an agent in the conversation asked its owner with ask_owner, waiting for an answer. A person's next message in the conversation is the answer and removes it; a later ask replaces it. Absent when nothing is asked. */
+  ask?: OwnerAsk
+}
+/** What an open conversation of the list is doing. */
+export interface ConversationLive {
+  conversationId: string
+  /** The conversation is open on this gateway and an invocation is in progress. */
+  running: boolean
+  /** When the running turn started, in Unix milliseconds on the gateway's clock. Present exactly while `running` is true; read from the same scheduling edge. Move it onto the reader's clock with the list's `serverNowMs`. */
+  runningSinceMs?: number
+  /** How far the agent is through the plan it published for its newest turn. Absent until it publishes one for that turn, and while the conversation is not open on this gateway. */
+  plan?: ConversationPlanProgress
+  /** The questions the conversation's live agent waits on its owner to answer, oldest first: the same entries its view lists. Read what each asks with conversation.questionReview. Absent or empty while the conversation is not open on this gateway, and for a reader who is not its owner. */
+  questions?: ConversationQuestionEntry[]
+}
+/** Every listed conversation that runs, has a plan for its newest turn or waits for an answer, in parts. One that no part names does none of these. */
+export interface ConversationsLive {
+  /** Which part this is, from 0. */
+  part: number
+  /** How many parts what is live come in now. Another number than before drops every part held. */
+  of: number
+  /** The gateway's clock when this part was told, in Unix milliseconds. Pair it with when the frame arrived to move `runningSinceMs` onto the reader's clock. */
   serverNowMs: number
+  conversations: ConversationLive[]
+}
+/** The conversations other gateways share with the caller, in parts. A row of this gateway goes before a shared one of the same id. */
+export interface ConversationsShared {
+  /** Which part this is, from 0. */
+  part: number
+  /** How many parts the shared conversations come in now. Another number than before drops every part held. */
+  of: number
+  /** False while another gateway could not be read: keep what was held of the shared conversations and add these. The gateway looks again. */
+  complete: boolean
+  conversations: ConversationSummary[]
+}
+/** One change of the conversation list: rows, one that left, or a part of what is live or shared. */
+export interface ConversationListFollowed {
+  /** Rows to put in place by conversationId. Many in a fresh start, then one for each change. */
+  rows?: ConversationRow[]
+  /** A conversation to take out of the rows: deleted, archived the other way, moved to an owner the caller does not reach, or no longer the caller's to see. One not held is ignored. */
+  removed?: string
+  /** What the listed conversations are doing. */
+  live?: ConversationsLive
+  /** The conversations other gateways share with the caller. */
+  shared?: ConversationsShared
 }
 /** Why a subscription ended. lagging: a frame waited longer than x-subscriptionLimits.deliveryTimeoutMs to be written; subscribe again from lastDelivered. refused: a read or its access check was refused, with code. source_closed: the change source closed; subscribe again. too_large: a frame would not fit the frame bound. */
 export const ConversationSubscriptionEndReason = {
@@ -6792,7 +6934,7 @@ export interface ConversationSubscriptionEnded {
   code?: string
   /** Last semantic event cursor written, or the supplied after cursor if no batch was written. A written cursor records socket delivery, not application processing. Resume from your application's own last-applied batch cursor. */
   lastEventCursor?: ConversationEventCursor
-  /** Where a view subscription resumes from: the cursor of the last view frame written or, when none was, the after it was opened with. Absent for a list, and for a view subscription opened without after that wrote no frame. */
+  /** Where a view subscription resumes from: the cursor of the last view frame written or, when none was, the after it was opened with. Absent for a view subscription opened without after that wrote no frame. */
   lastDelivered?: ConversationViewCursor
 }
 /** Follow what is shared with this paired gateway. A fresh start has each session shared with it now; then each grant that is given, changed or taken away. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
@@ -7276,7 +7418,7 @@ export interface WorkspaceWindow {
   /** The panes' columns, left to right. */
   columns: WorkspaceColumn[]
 }
-/** Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made. place_changed: channel.setHome named an expectedVersion that is not the channel's place version now; nothing changed, read the channel again. box_not_found: channel.setHome named a box this gateway's Cloud Box store does not hold, or holds refused or deleted; nothing changed. channel_folder_too_large: channel.folderPack packed the folder past x-channelRules.maxCopyBytes, even without its .git, or channel.folderSeed found the copy would unpack past sixteen times that; nothing was kept or written. channel_copy_gone: channel.folderRead named a digest that is not the channel's last pack; pack it again. channel_copy_mismatch: the bytes channel.folderSeed staged do not have the digest named; they were let go, send the copy again from offset 0. channel_holds_issues: owner.transfer named a channel whose project still has issues or an issue source under its owner; issues do not move with a channel yet, so nothing moved. owner_required: on a hosted organization gateway work cannot be owned by a person; channel.create and owner.transfer must name a team or the organization. profile_not_usable: owner.transfer would move a conversation bound to a profile the new owner may not use, or names a profileId the new owner may not use. */
+/** Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept, except that owner.transfer may have moved a part: ask again to finish it. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made. place_changed: channel.setHome named an expectedVersion that is not the channel's place version now; nothing changed, read the channel again. box_not_found: channel.setHome named a box this gateway's Cloud Box store does not hold, or holds refused or deleted; nothing changed. channel_folder_too_large: channel.folderPack packed the folder past x-channelRules.maxCopyBytes, even without its .git, or channel.folderSeed found the copy would unpack past sixteen times that; nothing was kept or written. channel_copy_gone: channel.folderRead named a digest that is not the channel's last pack; pack it again. channel_copy_mismatch: the bytes channel.folderSeed staged do not have the digest named; they were let go, send the copy again from offset 0. channel_holds_issues: owner.transfer named a channel whose project still has issues or an issue source under its owner; issues do not move with a channel yet, so nothing moved. owner_required: on a hosted organization gateway work cannot be owned by a person; channel.create and owner.transfer must name a team or the organization. profile_not_usable: owner.transfer would move a conversation bound to a profile the new owner may not use, or names a profileId the new owner may not use. */
 export const ChannelErrorCode = {
   InvalidRequest: "invalid_request",
   Forbidden: "forbidden",
@@ -7823,18 +7965,15 @@ export interface BoatSaveParams {
   /** Boat infrastructure token. Never returned or logged. */
   token: string
 }
-/** Typed Boat connection refusals. boat_sign_in_unavailable: this build names no Boat OAuth app, so boat.signIn is not offered; a pasted token still is. Worker unavailable requires a matching Nessa release image; environment blocks credentials requires allowing connected agents in the dedicated Boat environment. Provisioning and cleanup uncertainty require reconciliation, not automatic replacement. No code or diagnostic contains credential values. */
+/** Typed Boat connection refusals. boat_sign_in_unavailable: this build names no Boat OAuth app, so boat.signIn is not offered; a pasted token still is. Worker unavailable requires a matching Nessa release image; environment blocks credentials requires allowing connected agents in the dedicated Boat environment. No code or diagnostic contains credential values. */
 export const BoatErrorCode = {
   VaultLocked: "vault_locked",
-  BoatNotConfigured: "boat_not_configured",
   InvalidRequest: "invalid_request",
   BoatStorageUnavailable: "boat_storage_unavailable",
   BoatResourceMissing: "boat_resource_missing",
   BoatUnreachable: "boat_unreachable",
   BoatWorkerUnavailable: "boat_worker_unavailable",
   BoatEnvironmentBlocksCredentials: "boat_environment_blocks_credentials",
-  BoatProvisioningUncertain: "boat_provisioning_uncertain",
-  BoatCleanupUncertain: "boat_cleanup_uncertain",
   BoatSignInUnavailable: "boat_sign_in_unavailable",
 } as const
 export type BoatErrorCode = (typeof BoatErrorCode)[keyof typeof BoatErrorCode]
@@ -7869,7 +8008,7 @@ export interface Agent37SaveParams {
   /** Agent37 workspace API key (sk_live_...). Never returned or logged. */
   key: string
 }
-/** Typed Agent37 connection refusals. Not configured: no workspace is saved. Unavailable: the key was refused, the wallet or instance limit does not allow it, or the release's runtime template is not published there. Provisioning and cleanup uncertainty require reconciliation, not automatic replacement. No code or diagnostic contains credential values. */
+/** Typed Agent37 connection refusals. Not configured: no workspace is saved. Unavailable: the key was refused, the wallet or instance limit does not allow it, or the release's runtime template is not published there. No code or diagnostic contains credential values. */
 export const Agent37ErrorCode = {
   VaultLocked: "vault_locked",
   Agent37NotConfigured: "agent37_not_configured",
@@ -7878,8 +8017,6 @@ export const Agent37ErrorCode = {
   Agent37ResourceMissing: "agent37_resource_missing",
   Agent37Unreachable: "agent37_unreachable",
   Agent37Unavailable: "agent37_unavailable",
-  Agent37ProvisioningUncertain: "agent37_provisioning_uncertain",
-  Agent37CleanupUncertain: "agent37_cleanup_uncertain",
 } as const
 export type Agent37ErrorCode = (typeof Agent37ErrorCode)[keyof typeof Agent37ErrorCode]
 /** Secret-free saved Agent37 connection state. Connected means validation succeeded when saved. */
@@ -7896,7 +8033,7 @@ export type Cloud = (typeof Cloud)[keyof typeof Cloud]
 export interface CloudChooseParams {
   cloud: Cloud
 }
-/** Typed refusals of the cloud choice. Not configured: the cloud chosen has no saved connection. Storage unavailable: the choice, or its record, could not be read or kept; nothing changed. */
+/** Typed refusals of the cloud choice. Not configured: the cloud chosen has no saved connection. Storage unavailable: the choice, or its record, could not be read or kept. */
 export const CloudErrorCode = {
   VaultLocked: "vault_locked",
   CloudNotConfigured: "cloud_not_configured",
@@ -8072,13 +8209,16 @@ export interface AwsSetupGatewayResult {
   /** Whether the stack made the name's DNS record. When false, the name must be pointed at pointAt by hand. */
   recorded: boolean
 }
-/** Lifecycle state of a persistent cloud gateway VM. */
+/** Where a Cloud Box stands. asking: its cloud was asked for a machine and has not given a clear answer. setting_up: its machine is there and Nessa is installed on it. stopping: its cloud was asked to stop it and has not said that it did. refused: its machine is gone or is not what Nessa asked for (refusedFor says which). removing: it is being removed, and is asked for again until its cloud has nothing left of it. failed: it has no machine, and asking for the box again gets it one. */
 export const CloudBoxState = {
-  Provisioning: "provisioning",
+  Asking: "asking",
+  SettingUp: "setting_up",
   Running: "running",
+  Stopping: "stopping",
   Sleeping: "sleeping",
   Refused: "refused",
-  Deleted: "deleted",
+  Removing: "removing",
+  Failed: "failed",
 } as const
 export type CloudBoxState = (typeof CloudBoxState)[keyof typeof CloudBoxState]
 /** Secret-free summary of a persistent cloud gateway VM. */
@@ -8089,16 +8229,42 @@ export interface CloudBoxSummary {
   name: string
   /** Cloud provider hosting this persistent gateway VM. */
   cloud: Cloud
-  /** Provider-assigned VM identifier. */
-  vm: string
-  /** Current wss:// endpoint URL for connecting to the cloud box gateway. */
-  url: string
-  /** Current lifecycle state of the cloud box VM. */
+  /** The cloud's own id for the box's machine, once the cloud gave one. */
+  machine?: string
+  /** Where the box's gateway was last reached (wss://), once it was set up. */
+  url?: string
+  /** Where the box stands. */
   state: CloudBoxState
+  /** The box may have a machine that runs, and so may cost money. False only when its cloud said that it rests, or that it has none. */
+  mayRun: boolean
+  /** Why the box's machine is not used. Given only while the box is refused. */
+  refusedFor?: CloudBoxRefusedFor
+  /** Other machines the cloud has under this box's key, by the cloud's id for them. Each may cost money. Deleting the box deletes them too. */
+  extraMachines: string[]
+  /** The machine lost the label that names it, so Nessa cannot delete it. It has to be deleted on the cloud's own site. */
+  lostItsLabel: boolean
+  /** The box was made with a cloud account other than the one connected now, or none is connected. Nothing is asked about it until its own account is connected again. */
+  onAnotherAccount: boolean
   /** Unix epoch timestamp in milliseconds when provisioning was requested. */
   createdAtMs: number
   /** Unix epoch timestamp in milliseconds of the latest state transition. */
   updatedAtMs: number
+}
+/** Why a Cloud Box's machine is not used. gone: its cloud no longer has it. another_machine: its own machine is gone and another one carries its key. not_as_agreed: the machine is not what Nessa asked for; it is kept, because it may hold work. lost_its_label: the machine exists and no longer carries its key, so Nessa can neither use nor delete it. */
+export const CloudBoxRefusedFor = {
+  Gone: "gone",
+  AnotherMachine: "another_machine",
+  NotAsAgreed: "not_as_agreed",
+  LostItsLabel: "lost_its_label",
+} as const
+export type CloudBoxRefusedFor =
+  (typeof CloudBoxRefusedFor)[keyof typeof CloudBoxRefusedFor]
+/** A machine on the person's cloud account that Nessa can't tell whose it is. Nessa never deletes one. */
+export interface CloudMachine {
+  /** The cloud that has it. */
+  cloud: Cloud
+  /** The cloud's own id for it. */
+  id: string
 }
 /** Create and bootstrap a persistent cloud gateway VM, or finish the creation of the one the caller already named. */
 export interface CloudBoxCreateParams {
@@ -8126,12 +8292,16 @@ export interface CloudBoxRenameParams {
   /** New display name for the cloud box. */
   name: string
 }
-/** All active persistent cloud gateway VMs. */
+/** Every Cloud Box, and what else the connected cloud accounts have. */
 export interface CloudBoxesListResult {
-  /** All active boxes are included. */
+  /** Every box, machine and unread cloud is included. */
   complete: true
-  /** Active persistent cloud gateway VMs ordered by creation time. */
+  /** Every box that has not been removed, whatever became of its machine, ordered by creation time. */
   boxes: CloudBoxSummary[]
+  /** Machines on the connected accounts that belong to nothing Nessa knows, as the last list of each account had them. */
+  otherMachines: CloudMachine[]
+  /** The connected clouds whose machines could not be listed the last time, or were not listed yet. otherMachines and extraMachines may be old or missing for them. */
+  unread: Cloud[]
 }
 /** Newly created cloud gateway VM summary and one-time enrollment credential. */
 export interface CloudBoxCreateResult {
@@ -8152,14 +8322,28 @@ export interface CloudBoxResult {
   /** Updated cloud box summary. */
   cloudBox: CloudBoxSummary
 }
-/** Confirmation that a persistent cloud gateway VM was deleted. */
+/** What became of a Cloud Box that was asked to be deleted. */
 export interface CloudBoxDeleteResult {
   /** UUID of the deleted cloud box. */
   boxId: string
-  /** True once the cloud box VM has been destroyed and marked deleted. */
+  /** True once the box's cloud answered that it has nothing left of the box. False while the box is still being removed: it stays on the list as removing, and Nessa asks again by itself. */
   deleted: boolean
 }
-/** Typed refusal codes for persistent cloud gateway VM lifecycle operations. cloud_box_in_use: cloud.boxes.delete named a box some channel's new sessions start on (channel.setHome); nothing was deleted. cloud_box_stopping: the box was asked to stop and its cloud does not yet say whether it did; nothing was changed, and asking again shortly settles it. */
+/** Take a box off the list without touching its machine. Only for a box whose own cloud account is not the one connected (cloud_box_on_this_account otherwise). */
+export interface CloudBoxRemoveParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** UUID of the box to take off the list. */
+  boxId: string
+}
+/** The box is off the list. Its machine was not touched and may still cost money on the account it was made with. */
+export interface CloudBoxRemoveResult {
+  /** The requestId that was sent. */
+  requestId: string
+  /** UUID of the box. */
+  boxId: string
+}
+/** Typed refusal codes for persistent cloud gateway VM lifecycle operations. cloud_box_in_use: cloud.boxes.delete named a box some channel's new sessions start on (channel.setHome); nothing was deleted. cloud_box_stopping: the box was asked to stop and its cloud does not yet say whether it did; asking again shortly settles it. cloud_box_still_running: its cloud did not stop it. cloud_box_being_removed: the box is being removed and can only go. cloud_box_on_another_account: the box was made with another account of its cloud; nothing was asked about it. cloud_box_on_this_account: cloud.boxes.remove named a box whose own account is connected; cloud.boxes.delete removes it. cloud_box_not_offered: the cloud cannot make such a box. cloud_box_not_running: the box's machine does not run yet. cloud_box_held: the machine is being moved. cloud_box_sign_in_refused: the cloud no longer accepts the saved sign-in. cloud_box_no_funds: the cloud account has no money or room left for this. cloud_box_account_not_ready: the cloud account is not ready to make boxes. cloud_box_no_clear_answer: the cloud did not answer clearly, so a machine may exist; asking again with the same box id never makes a second one. cloud_box_several_machines: the cloud has more than one machine for this box. cloud_box_still_being_set_up: the machine is not finished yet. cloud_box_admission_refused: the machine is not what Nessa asked for. cloud_box_machine_gone: the cloud no longer has the machine. cloud_box_another_machine: the box's own machine is gone and another one carries its key. cloud_box_lost_its_label: the box's machine exists and no longer carries its key. cloud_box_image_missing: the cloud no longer has the system Nessa starts boxes from. Whether anything changed is said by the refusal's applied field, never by its code. */
 export const CloudBoxErrorCode = {
   InvalidRequest: "invalid_request",
   VaultLocked: "vault_locked",
@@ -8170,9 +8354,25 @@ export const CloudBoxErrorCode = {
   CloudBoxActiveWork: "cloud_box_active_work",
   CloudBoxInUse: "cloud_box_in_use",
   CloudBoxStopping: "cloud_box_stopping",
+  CloudBoxStillRunning: "cloud_box_still_running",
+  CloudBoxBeingRemoved: "cloud_box_being_removed",
+  CloudBoxOnAnotherAccount: "cloud_box_on_another_account",
+  CloudBoxOnThisAccount: "cloud_box_on_this_account",
+  CloudBoxNotOffered: "cloud_box_not_offered",
+  CloudBoxNotRunning: "cloud_box_not_running",
+  CloudBoxHeld: "cloud_box_held",
+  CloudBoxSignInRefused: "cloud_box_sign_in_refused",
+  CloudBoxNoFunds: "cloud_box_no_funds",
+  CloudBoxAccountNotReady: "cloud_box_account_not_ready",
+  CloudBoxNoClearAnswer: "cloud_box_no_clear_answer",
+  CloudBoxSeveralMachines: "cloud_box_several_machines",
+  CloudBoxStillBeingSetUp: "cloud_box_still_being_set_up",
   CloudBoxAdmissionRefused: "cloud_box_admission_refused",
+  CloudBoxMachineGone: "cloud_box_machine_gone",
+  CloudBoxAnotherMachine: "cloud_box_another_machine",
+  CloudBoxLostItsLabel: "cloud_box_lost_its_label",
+  CloudBoxImageMissing: "cloud_box_image_missing",
   CloudBoxBootstrapFailed: "cloud_box_bootstrap_failed",
-  CloudBoxProviderFailed: "cloud_box_provider_failed",
   CloudBoxStorageUnavailable: "cloud_box_storage_unavailable",
 } as const
 export type CloudBoxErrorCode = (typeof CloudBoxErrorCode)[keyof typeof CloudBoxErrorCode]
@@ -8497,6 +8697,17 @@ export interface TerminalListResult {
   /** The person's terminals, oldest first. */
   terminals: TerminalSummary[]
 }
+/** Which browser tabs an agent is acting in (browser.agent). A reset is the whole list; any other is one tab starting or ending. */
+export interface BrowserAgentChanged {
+  /** The tab that changed; empty in a reset. */
+  tab: string
+  /** Whether an agent is acting in `tab` now. */
+  active: boolean
+  /** Forget every tab heard of before and take `tabs`. */
+  reset: boolean
+  /** Every tab an agent is acting in, in a reset; otherwise empty. */
+  tabs: string[]
+}
 /** The person's terminals, whole, after a change (terminal.listed). Sent to a connection that has called terminal.list. */
 export interface TerminalListed {
   /** The whole list after the change, oldest first. */
@@ -8537,6 +8748,24 @@ export interface TerminalHistoryParams {
   start: number
   /** How many rows to read. */
   count: number
+}
+/** Read a terminal's lines as text (terminal.read), without showing it anywhere. Nothing about the terminal changes. */
+export interface TerminalReadParams {
+  /** The terminal. */
+  terminalId: TerminalId
+  /** The first line to read, counted from the oldest kept. Omitted, the newest lines are read, ending at the last one with text. */
+  start?: number
+  /** How many lines to read. */
+  count: number
+}
+/** A terminal's lines as text, without colours or trailing spaces. Fewer lines than asked for come back when they do not fit one message: read on from start plus the lines received. A terminal printing fast may drop its oldest lines while it is read. */
+export interface TerminalReadResult {
+  /** The first line answered, counted from the oldest kept. */
+  start: number
+  /** The lines, oldest first, one per row of the terminal: a long line wraps into several. */
+  lines: string[]
+  /** How many lines the terminal keeps now, its screen included. */
+  total: number
 }
 /** End a terminal and remove it from the list (terminal.close): its program is hung up, then killed after 5 s. */
 export interface TerminalCloseParams {
@@ -8585,6 +8814,50 @@ export interface TerminalSavedProgram {
   /** Whether its terminal is running now. */
   open: boolean
 }
+/** Why the gateway did not get a window to change, or cannot say it did: the change could not be written down; the conversation is gone or not the person's to read; no such window is open; the window still owes too many answers; or it did not answer in time. */
+export const WindowErrorCode = {
+  ConversationNotFound: "conversation_not_found",
+  WindowUnavailable: "window_unavailable",
+  WindowBusy: "window_busy",
+  WindowNotAnswering: "window_not_answering",
+  AuditUnavailable: "audit_unavailable",
+} as const
+export type WindowErrorCode = (typeof WindowErrorCode)[keyof typeof WindowErrorCode]
+export const PreviewErrorCode = {
+  PreviewUnavailable: "preview_unavailable",
+  PreviewServiceUnavailable: "preview_service_unavailable",
+  PreviewLimit: "preview_limit",
+} as const
+export type PreviewErrorCode = (typeof PreviewErrorCode)[keyof typeof PreviewErrorCode]
+/** Why the gateway refused a terminal method. invalid_request: a size, title, origin or view the method does not take. terminal_unavailable: this gateway runs no terminals, its terminal helper did not answer, or it is stopping. terminal_not_found: the caller has no such terminal, or this connection no such view of it; a terminal that ended takes no input. channel_not_found and conversation_not_found: the place the terminal was to open in. terminal_folder_missing: that place's folder is not on this machine. terminal_limit: the caller holds as many terminals, or the terminal as many views, as it may. terminal_start_failed: the program did not start, or the helper did not say in time that it did. terminal_closing: a close of this terminal waits for its answer. terminal_resume_storage_unavailable: the programs that come back could not be read or saved. terminal_resume_rules_limit: too many rules. terminal_resume_rule_invalid: a rule names no program, folder or arguments it could match (details: TerminalResumeRuleDetails). */
+export const TerminalErrorCode = {
+  InvalidRequest: "invalid_request",
+  TerminalUnavailable: "terminal_unavailable",
+  ChannelNotFound: "channel_not_found",
+  ConversationNotFound: "conversation_not_found",
+  TerminalFolderMissing: "terminal_folder_missing",
+  TerminalLimit: "terminal_limit",
+  TerminalStartFailed: "terminal_start_failed",
+  TerminalNotFound: "terminal_not_found",
+  TerminalClosing: "terminal_closing",
+  TerminalResumeStorageUnavailable: "terminal_resume_storage_unavailable",
+  TerminalResumeRulesLimit: "terminal_resume_rules_limit",
+  TerminalResumeRuleInvalid: "terminal_resume_rule_invalid",
+} as const
+export type TerminalErrorCode = (typeof TerminalErrorCode)[keyof typeof TerminalErrorCode]
+/** Attached to a refusal coded terminal_resume_rule_invalid. */
+export interface TerminalResumeRuleDetails {
+  /** The part of the rule that was refused. */
+  field: TerminalResumeRulePart
+}
+/** A part of a resume rule. */
+export const TerminalResumeRulePart = {
+  Program: "program",
+  Folder: "folder",
+  Args: "args",
+} as const
+export type TerminalResumeRulePart =
+  (typeof TerminalResumeRulePart)[keyof typeof TerminalResumeRulePart]
 /** The person's terminal resume settings and the programs kept under them. */
 export interface TerminalResumeState {
   /** The settings as kept. */
@@ -9721,6 +9994,7 @@ export interface ShareOfferParams {
   gatewayKey: string
   /** A relay's host:port. */
   relay?: string
+  /** The person or team the work is shared with. */
   subject: OfferSubject
   /** What the sender calls the work. */
   title?: string
@@ -9806,6 +10080,7 @@ export interface OrgLinkView {
 }
 /** Result of org.link and org.linkStatus. */
 export interface OrgLinkStatusResult {
+  /** The organization this gateway is linked to; absent when it is not linked. */
   link?: OrgLinkView
   /** org.linkStatus only: this gateway's Ed25519 public key, the one its offers name, linked or not. */
   gatewayKey?: string
@@ -9883,7 +10158,7 @@ export interface VisitorStatementResult {
   statement: string
   /** When the statement expires, Unix milliseconds. */
   untilMs: number
-  /** The home organization's origin. */
+  /** The origin of the organization being visited. */
   origin: string
 }
 /** Keep the caller's dial to a teammate's personal gateway with a guest session statement the organization signed for this gateway's guest key. The dial belongs to the person behind the caller; their windows share it. An older statement than the held one is kept out, not refused. */
@@ -9922,7 +10197,7 @@ export const GuestDialErrorCode = {
 } as const
 export type GuestDialErrorCode =
   (typeof GuestDialErrorCode)[keyof typeof GuestDialErrorCode]
-/** Why the gateway refused guest.refresh; the held session is unchanged. not_a_guest: the caller is not a guest session. guest_session_ended: the held session was replaced, released or has ended. statement_*: the statement failed that check (statement_older: not newer than the held one; statement_other_key: for another key or person). */
+/** Why the gateway refused guest.refresh; the held session is unchanged. temporarily_unavailable (shared by every method): the link could not be read or the change not written down. not_a_guest: the caller is not a guest session. guest_session_ended: the held session was replaced, released or has ended. statement_*: the statement failed that check (statement_older: not newer than the held one; statement_other_key: for another key or person). */
 export const GuestErrorCode = {
   InvalidRequest: "invalid_request",
   NotAGuest: "not_a_guest",
@@ -10009,13 +10284,17 @@ export interface BudgetScopeRef {
   /** The team's group id or the person's principal id; absent for organization. */
   id?: string
 }
+/** Set how much one scope may spend in each period, in place of the limit it had. */
 export interface BudgetSetParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The revision budget.list last read; any other is refused revision_conflict. */
   revision: number
+  /** Whose spend the limit caps. */
   scope: BudgetScopeRef
+  /** How often the spend counts from zero again. */
   period: BudgetPeriod
+  /** The most the scope may spend in one period. */
   limitMicros: CostMicros
 }
 /** No parameters. */
@@ -10089,7 +10368,7 @@ export interface ConnectorCreateParams {
   /** github_app: the installation id. */
   installationId?: number
 }
-/** Why the gateway refused a connector method; nothing changed. github_app_not_registered: a github_app connector needs the organization's GitHub App (githubApp.register). github_installation_unknown: GitHub has no installation of the organization's App with that id. github_app_unavailable: the App's key or GitHub could not be reached. connector_in_use: a profile still attaches it (remove). connector_busy: a refresh or revoke of it is in flight. Others as their mcpServers counterparts. revision_conflict: the connector.list revision moved (details: ConnectorRevisionConflictDetails). connector_forbidden: the caller may see the connector or its owner but may not change it (an organization-owned connector is changed only by an admin). */
+/** Why the gateway refused a connector method. github_app_not_registered: a github_app connector needs the organization's GitHub App (githubApp.register). github_installation_unknown: GitHub has no installation of the organization's App with that id. github_app_unavailable: the App's key or GitHub could not be reached. connector_in_use: a profile still attaches it (remove). connector_store_unavailable: connectors or their sign-ins could not be read or saved; when a save got no answer, the refusal says that the change may have happened. connector_url_invalid, connector_registration_unsupported and connector_discovery_failed as their mcpServers counterparts. revision_conflict: the connector.list revision moved (details: ConnectorRevisionConflictDetails). connector_forbidden: the caller may see the connector or its owner but may not change it (an organization-owned connector is changed only by an admin). */
 export const ConnectorErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
@@ -10099,10 +10378,8 @@ export const ConnectorErrorCode = {
   ConnectorUrlInvalid: "connector_url_invalid",
   ConnectorRegistrationUnsupported: "connector_registration_unsupported",
   ConnectorDiscoveryFailed: "connector_discovery_failed",
-  ConnectorBusy: "connector_busy",
   ConnectorCapacity: "connector_capacity",
   ConnectorStoreUnavailable: "connector_store_unavailable",
-  AuditUnavailable: "audit_unavailable",
   ConnectorForbidden: "connector_forbidden",
   GithubAppNotRegistered: "github_app_not_registered",
   GithubAppUnavailable: "github_app_unavailable",
@@ -10403,7 +10680,7 @@ export interface ProfileConnectorParams {
   /** A team or org connector id. */
   connectorId: string
 }
-/** Why the gateway refused a profile method; nothing changed. invalid_request: a malformed id, name or field. revision_conflict: the organization's profiles moved past the revision the change named (details: ProfileRevisionConflictDetails). profile_not_found: no profile has that id in the caller's organization, or the caller may not see it. profile_owner_not_found: the owner is not a live group of the organization. profile_agent_unsupported: the agent cannot run a team chat on an API key (OpenCode and Kiro until their egress path exists). profile_model_unknown: the model is not in the catalogue for that agent. connector_not_found: no team or org connector has that id. connector_not_attachable: the connector is owned by a person, or by a team other than the profile's owner, and only the profile's team or the organization may own a connector it uses. profile_in_use: conversations are still bound to the profile. profile_capacity: the organization already holds 256 profiles, or the profile 32 connectors. profile_store_unavailable: profiles could not be read or saved. profile_forbidden: the caller may see the profile or its owner but may not change it (an organization-owned profile is changed only by an admin). */
+/** Why the gateway refused a profile method. invalid_request: a malformed id, name or field. revision_conflict: the organization's profiles moved past the revision the change named (details: ProfileRevisionConflictDetails). profile_not_found: no profile has that id in the caller's organization, or the caller may not see it. profile_owner_not_found: the owner is not a live group of the organization. profile_agent_unsupported: the agent cannot run a team chat on an API key (OpenCode and Kiro until their egress path exists). profile_model_unknown: the model is not in the catalogue for that agent. connector_not_found: no team or org connector has that id. connector_not_attachable: the connector is owned by a person, or by a team other than the profile's owner, and only the profile's team or the organization may own a connector it uses. profile_in_use: conversations are still bound to the profile. profile_capacity: the organization already holds 256 profiles, or the profile 32 connectors. profile_store_unavailable: profiles could not be read or saved; when a save got no answer, the refusal says that the change may have happened. profile_forbidden: the caller may see the profile or its owner but may not change it (an organization-owned profile is changed only by an admin). */
 export const ProfileErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
@@ -10432,6 +10709,7 @@ export interface ProfileListParams {
 export interface ProfileListResult {
   /** The organization's profiles revision this list was read at. The next change names it. */
   revision: number
+  /** The agent profiles the caller may see. */
   profiles: AgentProfile[]
   /** With conversationId: the profile the conversation is bound to now, which its next turn runs on. Absent when it is bound to none. */
   conversationProfileId?: string
@@ -10501,18 +10779,24 @@ export interface UsageRow {
   /** Moves to done or canceled in the window. */
   issuesClosed: number
 }
+/** Ask what model requests cost in a span of days, for each organization, team or person. */
 export interface UsageSummaryParams {
+  /** The first UTC day counted. */
   from: string
   /** Exclusive. At most 366 days after from. */
   to: string
+  /** What each row stands for. */
   by: "organization" | "team" | "person"
   /** With by=person: only turns of chats this team owns. */
   teamId?: string
   /** The next value of the previous page; absent for the first page. */
   cursor?: string
 }
+/** What model requests cost in the days asked for, one page of rows at a time. */
 export interface UsageSummaryResult {
+  /** The first UTC day counted, as asked for. */
   from: string
+  /** The first UTC day after those counted, as asked for. */
   to: string
   /** Every request settled by this instant is counted; requests still in flight are not. */
   asOfMs: number
@@ -10520,7 +10804,9 @@ export interface UsageSummaryResult {
   reconciledThrough: string | null
   /** Provider-reported spend no ledger row explains, organization level only. */
   unattributedMicros?: CostMicros
+  /** One row for each subject with something to count. */
   rows: UsageRow[]
+  /** Everything counted, on every page. */
   total: UsageRow
   /** Present when more rows follow: pass it as cursor to read them. Absent on the last page. */
   next?: string
@@ -10608,7 +10894,7 @@ export const NessaCloudHookProvider = {
 } as const
 export type NessaCloudHookProvider =
   (typeof NessaCloudHookProvider)[keyof typeof NessaCloudHookProvider]
-/** Current lifecycle state of the gateway's outbound encrypted webhook inbox WebSocket stream. */
+/** Whether the gateway follows its webhook inbox at Nessa Cloud over a live connection. */
 export const NessaCloudHooksStreamState = {
   Idle: "idle",
   Connecting: "connecting",
@@ -10617,12 +10903,13 @@ export const NessaCloudHooksStreamState = {
 } as const
 export type NessaCloudHooksStreamState =
   (typeof NessaCloudHooksStreamState)[keyof typeof NessaCloudHooksStreamState]
-/** Why an encrypted incoming webhook delivery was rejected locally without starting a conversation turn. */
+/** Why a webhook was set aside. given_up: Nessa Cloud no longer had it, so nobody read it. no_signing_secret: it came before the sending service's signing secret was given. turn_unconfirmed: a turn may have started, so look in the chat before sending it again. */
 export const NessaCloudDeadLetterReason = {
+  GivenUp: "given_up",
   UnknownHook: "unknown_hook",
-  UnknownKey: "unknown_key",
-  DecryptionFailed: "decryption_failed",
-  InvalidEnvelope: "invalid_envelope",
+  CannotBeOpened: "cannot_be_opened",
+  Unreadable: "unreadable",
+  NoSigningSecret: "no_signing_secret",
   MissingSignature: "missing_signature",
   DuplicateSignature: "duplicate_signature",
   InvalidSignature: "invalid_signature",
@@ -10630,6 +10917,9 @@ export const NessaCloudDeadLetterReason = {
   BudgetExceeded: "budget_exceeded",
   UnauthorizedCreator: "unauthorized_creator",
   ConversationUnavailable: "conversation_unavailable",
+  TurnRefused: "turn_refused",
+  TurnUnconfirmed: "turn_unconfirmed",
+  EventIdReused: "event_id_reused",
 } as const
 export type NessaCloudDeadLetterReason =
   (typeof NessaCloudDeadLetterReason)[keyof typeof NessaCloudDeadLetterReason]
@@ -10638,14 +10928,13 @@ export const NessaCloudHooksErrorCode = {
   VaultLocked: "vault_locked",
   NessaCloudNotConfigured: "nessa_cloud_not_configured",
   NessaCloudNotConnected: "nessa_cloud_not_connected",
-  NessaCloudTokenExpired: "nessa_cloud_token_expired",
   InvalidRequest: "invalid_request",
   HookLimitReached: "hook_limit_reached",
   HookNotFound: "hook_not_found",
   DeadLetterNotFound: "dead_letter_not_found",
   ConversationNotFound: "conversation_not_found",
   ConversationForbidden: "conversation_forbidden",
-  NessaCloudQuotaExceeded: "nessa_cloud_quota_exceeded",
+  WebhooksPaused: "webhooks_paused",
   NessaCloudUpstreamUnavailable: "nessa_cloud_upstream_unavailable",
   NessaCloudStorageUnavailable: "nessa_cloud_storage_unavailable",
   NessaCloudAuditUnavailable: "nessa_cloud_audit_unavailable",
@@ -10654,7 +10943,7 @@ export type NessaCloudHooksErrorCode =
   (typeof NessaCloudHooksErrorCode)[keyof typeof NessaCloudHooksErrorCode]
 /** Secret-free summary of a registered encrypted incoming webhook. */
 export interface NessaCloudHookSummary {
-  /** Opaque Nessa Cloud webhook identifier (whk_...). */
+  /** Nessa Cloud's identifier of the webhook address (hook_...). */
   hookId: string
   /** Human-readable webhook label shown in Settings. */
   label: string
@@ -10662,7 +10951,7 @@ export interface NessaCloudHookSummary {
   provider: NessaCloudHookProvider
   /** Target Nessa conversation receiving verified turns from this webhook. */
   conversationId: string
-  /** Public HTTPS webhook ingest endpoint URL on the Nessa Cloud inbox cell. */
+  /** Address at Nessa Cloud that another service sends to. Whoever knows it can send, so it is a secret. */
   url: string
   /** Unix timestamp in seconds when this webhook was registered. */
   createdAt: number
@@ -10670,6 +10959,8 @@ export interface NessaCloudHookSummary {
   lastDeliveredAt?: number
   /** Total count of verified turns admitted into the target conversation by this webhook. */
   deliveredCount: number
+  /** True until the signing secret that the sending service made is given with nessaCloudHooks.setSigningSecret. Webhooks that arrive before that are set aside. */
+  needsSigningSecret: boolean
 }
 /** Current Nessa Cloud webhook connection, stream state, and registered hooks. */
 export interface NessaCloudHooksListResult {
@@ -10680,7 +10971,7 @@ export interface NessaCloudHooksListResult {
   /** All encrypted incoming webhooks stored on this gateway. */
   hooks: NessaCloudHookSummary[]
 }
-/** Register a new HPKE encrypted incoming webhook bound to a target conversation. */
+/** Make a webhook address at Nessa Cloud bound to a target conversation. */
 export interface NessaCloudHookCreateParams {
   /** Human-readable name for the new webhook. */
   label: string
@@ -10689,61 +10980,49 @@ export interface NessaCloudHookCreateParams {
   /** Existing writable conversation that will receive verified webhook turns. */
   conversationId: string
 }
-/** Newly created encrypted incoming webhook and its one-time HMAC signing secret. */
+/** New webhook address, and its signing secret when the gateway made it. */
 export interface NessaCloudHookCreateResult {
   /** Secret-free summary of the newly created webhook. */
   hook: NessaCloudHookSummary
-  /** One-time 32-byte hex HMAC signing secret to paste into the external webhook sender. Never returned again. */
-  signingSecret: string
-  /** Required HTTP signature header name enforced at the inbox edge and verified locally. */
+  /** The signing secret the gateway made, to paste into the sending service. Never returned again. Left out for services that make their own (stripe, linear, sentry) and for github_app, which Nessa Cloud signs. */
+  signingSecret?: string
+  /** HTTP header that carries the sender's signature, checked on this gateway. */
   signatureHeader: string
 }
-/** Revoke an encrypted incoming webhook. */
+/** Remove a webhook address. */
 export interface NessaCloudHookRevokeParams {
-  /** Identifier of the webhook to revoke remotely and delete locally. */
+  /** Webhook address to remove. It leaves the list at once. */
   hookId: string
 }
-/** Account-wide encrypted webhook inbox usage and tier limits. */
-export interface NessaCloudHooksQuotaResult {
-  /** Active Nessa Cloud plan tier governing account-wide webhook limits. */
-  tier: NessaCloudTier
-  /** Webhook events accepted today across the signed-in Nessa Cloud account. */
-  dailyIngestUsed: number
-  /** Maximum webhook events accepted per UTC day for this account tier. */
-  dailyIngestLimit: number
-  /** Sealed bytes delivered today across the signed-in Nessa Cloud account. */
-  dailyEgressUsedBytes: number
-  /** Maximum sealed bytes delivered per UTC day for this account tier. */
-  dailyEgressLimitBytes: number
-  /** Unacknowledged sealed events currently queued in the remote inbox. */
-  queuedEvents: number
-  /** Maximum queued events retained while gateways are offline. */
-  queuedEventsLimit: number
-  /** Unacknowledged sealed ciphertext bytes currently queued in the remote inbox. */
-  queuedBytes: number
-  /** Maximum queued ciphertext bytes retained while gateways are offline. */
-  queuedBytesLimit: number
+/** Give the signing secret that the sending service made. Refused for github_app, which Nessa Cloud signs. */
+export interface NessaCloudHookSetSigningSecretParams {
+  /** Webhook address whose signing secret this is. */
+  hookId: string
+  /** The signing secret as the sending service shows it. Never returned by any method. */
+  signingSecret: string
 }
-/** Secret-free summary of a rejected incoming webhook delivery. */
+/** One webhook that was set aside, or a number of them that Nessa Cloud gave up on. */
 export interface NessaCloudDeadLetter {
-  /** Local dead-letter record identifier. */
+  /** Identifier of this entry on this gateway. */
   id: string
-  /** Webhook identifier carried on the rejected delivery. */
-  hookId: string
-  /** Saved webhook label when the hook matched a local registration. */
+  /** Webhook address it came to. Absent for given_up, and for an entry about several addresses. */
+  hookId?: string
+  /** Label of that address, when this gateway still has it. */
   hookLabel?: string
-  /** Saved provider preset when the hook matched a local registration. */
+  /** Sending service of that address, when this gateway still has it. */
   provider?: NessaCloudHookProvider
-  /** Inbox delivery sequence number acknowledged after dead-lettering. */
-  seq: number
-  /** Unix timestamp in seconds authenticated in the HPKE AAD when the inbox received the event. */
-  receivedAt: number
-  /** Typed local rejection reason. */
+  /** Chat it was sent to, where a turn may have started. */
+  conversationId?: string
+  /** How many webhooks this entry is about, at most. Webhooks set aside for the same reason share one entry when the same address sent them or when room is short. */
+  count: number
+  /** Unix timestamp in seconds when the newest of them arrived, or for given_up when this gateway found out. */
+  at: number
+  /** Why it was set aside. */
   reason: NessaCloudDeadLetterReason
 }
-/** Recent rejected incoming webhook deliveries recorded in the local dead-letter ring. */
+/** Webhooks that were set aside, newest last. */
 export interface NessaCloudDeadLettersResult {
-  /** Bounded ring of recent rejected incoming webhook deliveries. */
+  /** The newest webhooks that were set aside. */
   items: NessaCloudDeadLetter[]
 }
 /** Dismiss one local webhook dead-letter entry. */
@@ -10777,6 +11056,40 @@ export const DirectoryErrorCode = {
 } as const
 export type DirectoryErrorCode =
   (typeof DirectoryErrorCode)[keyof typeof DirectoryErrorCode]
+/** Why this gateway vouches for nobody in visitor.statement; nothing was sealed, and the refusal is recorded when the journal can be written. not_active_member: the caller is no active member of this organization in the enterprise. not_person_session: only a person's own window may ask. sharing_in_off: this organization takes nothing shared from others. target_has_no_origin: the organization has no address to visit. target_not_joined: toward is not another organization of this enterprise. view_too_old: this gateway holds no enterprise view, or one past its maximum age; ask again. */
+export const VisitorStatementErrorCode = {
+  NotActiveMember: "not_active_member",
+  NotPersonSession: "not_person_session",
+  SharingInOff: "sharing_in_off",
+  TargetHasNoOrigin: "target_has_no_origin",
+  TargetNotJoined: "target_not_joined",
+  ViewTooOld: "view_too_old",
+} as const
+export type VisitorStatementErrorCode =
+  (typeof VisitorStatementErrorCode)[keyof typeof VisitorStatementErrorCode]
+/** Why a chat's grants were not changed or read. capabilities_refused: the policy does not let this party comment or drive; details.policies are the ids of the policies that refused. conversation_deleted: a deleted chat takes no new grant; one can still be taken away. conversation_not_found: the caller has no such chat. conversation_storage_unavailable: the grants could not be read or saved; try again. conversations_not_configured: this gateway runs no chats. share_grant_changed: the grant is no longer at expectedPolicyRevision. share_target_not_paired: the credential is no active paired device, peer gateway or registered webhook of the chat's owner that may read. */
+export const DeviceGrantErrorCode = {
+  CapabilitiesRefused: "capabilities_refused",
+  ConversationDeleted: "conversation_deleted",
+  ConversationNotFound: "conversation_not_found",
+  ConversationStorageUnavailable: "conversation_storage_unavailable",
+  ConversationsNotConfigured: "conversations_not_configured",
+  ShareGrantChanged: "share_grant_changed",
+  ShareTargetNotPaired: "share_target_not_paired",
+} as const
+export type DeviceGrantErrorCode =
+  (typeof DeviceGrantErrorCode)[keyof typeof DeviceGrantErrorCode]
+/** Why the gateway refused directory.share, directory.revoke or directory.grants. directory_unavailable: the grants or the pairing could not be read or saved, or the decision could not be recorded; when the answer says so, a change may have been saved. not_found: there is no such folder. not_a_file: the path is not a folder. unsupported: the folder's path is not text. request_conflict: the request id was used for something else. share_target_not_paired: no device is paired with that credential. */
+export const FolderGrantErrorCode = {
+  DirectoryUnavailable: "directory_unavailable",
+  NotAFile: "not_a_file",
+  NotFound: "not_found",
+  RequestConflict: "request_conflict",
+  ShareTargetNotPaired: "share_target_not_paired",
+  Unsupported: "unsupported",
+} as const
+export type FolderGrantErrorCode =
+  (typeof FolderGrantErrorCode)[keyof typeof FolderGrantErrorCode]
 /** Find people across the enterprise by name or email, a page at a time. */
 export interface DirectorySearchParams {
   /** Text to find in a person's name or verified email, case ignored, surrounding spaces ignored; empty finds everyone. */
@@ -10836,9 +11149,24 @@ export interface DirectoryTeamsResult {
 export type ListCursor = string
 /** One folder of artifacts: 128 random bits as 32 lowercase hexadecimal digits. Never reused. */
 export type ArtifactFolderId = string
-/** Why the gateway refused to change or list artifacts and folders. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found, folder_not_found, project_not_found and conversation_not_found also answer for one the caller may not reach. stale_change: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. different_owner: a folder holds only what its own owner, a person or a team, has. type_changed: a new name keeps the artifact's type, which its extension says. library_limit_reached: the owner has as many folders, or folders inside each other, as the gateway keeps. artifact_storage_full: the artifacts hold as many bytes as the gateway keeps. links_full: the chat links as many artifacts as it may. subscription_capacity, subscription_duplicate and unknown_subscription mean what they mean for conversation.subscribe. attachment_cleanup_unavailable: the artifact is gone, and its bytes are still to be erased; the same request again finishes it. request_conflict: the request id was already used for something else. library_storage_unavailable: the store did not answer, so a change may have been made; the same request again answers what became of it. library_audit_unavailable: the change's record could not be written, so it was not made. */
+/** Why the gateway refused to read what an artifact holds, or to comment on it or record a new version. artifact_not_found and conversation_not_found also answer for one the caller may not reach, and conversation_not_found for a chat that was deleted. capabilities_refused: the chat is one another gateway shares, and it can't be changed from here. comment_target_gone: the artifact, or the comment that was answered, is no longer there. quota: the artifact holds as many comments, or the gateway as many bytes, as it keeps. rate_limited: the person wrote too many comments in a minute. idempotency_conflict: the request id was already used for something else. stale_version: a newer version came after baseVersion. replace_required: someone else changed the same text since baseVersion. not_a_document: only a markdown or HTML artifact can be revised. version_cap: the artifact has as many versions as the gateway keeps. attachment_not_found: the uploaded bytes are not held. */
+export const ArtifactErrorCode = {
+  ArtifactNotFound: "artifact_not_found",
+  ConversationNotFound: "conversation_not_found",
+  CapabilitiesRefused: "capabilities_refused",
+  CommentTargetGone: "comment_target_gone",
+  Quota: "quota",
+  RateLimited: "rate_limited",
+  IdempotencyConflict: "idempotency_conflict",
+  StaleVersion: "stale_version",
+  ReplaceRequired: "replace_required",
+  NotADocument: "not_a_document",
+  VersionCap: "version_cap",
+  AttachmentNotFound: "attachment_not_found",
+} as const
+export type ArtifactErrorCode = (typeof ArtifactErrorCode)[keyof typeof ArtifactErrorCode]
+/** Why the gateway refused to change or list artifacts and folders. artifact_not_found, folder_not_found, project_not_found and conversation_not_found also answer for one the caller may not reach. stale_change: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. different_owner: a folder holds only what its own owner, a person or a team, has. type_changed: a new name keeps the artifact's type, which its extension says. library_limit_reached: the owner has as many folders, or folders inside each other, as the gateway keeps. artifact_storage_full: the artifacts hold as many bytes as the gateway keeps. links_full: the chat links as many artifacts as it may. request_conflict: the request id was already used for something else. library_storage_unavailable: the store did not answer, so a change may have been made; the same request again answers what became of it. */
 export const LibraryErrorCode = {
-  NotAvailableYet: "not_available_yet",
   InvalidRequest: "invalid_request",
   ArtifactNotFound: "artifact_not_found",
   FolderNotFound: "folder_not_found",
@@ -10851,13 +11179,8 @@ export const LibraryErrorCode = {
   LibraryLimitReached: "library_limit_reached",
   ArtifactStorageFull: "artifact_storage_full",
   LinksFull: "links_full",
-  SubscriptionCapacity: "subscription_capacity",
-  SubscriptionDuplicate: "subscription_duplicate",
-  UnknownSubscription: "unknown_subscription",
   RequestConflict: "request_conflict",
-  AttachmentCleanupUnavailable: "attachment_cleanup_unavailable",
   LibraryStorageUnavailable: "library_storage_unavailable",
-  LibraryAuditUnavailable: "library_audit_unavailable",
 } as const
 export type LibraryErrorCode = (typeof LibraryErrorCode)[keyof typeof LibraryErrorCode]
 /** Where an artifact or folder is: in a folder, or at the top of a project, or, with neither, at the top of the Library outside any project. Naming both is refused invalid_request, since a folder is already in one place. */
@@ -11225,7 +11548,7 @@ export interface DocEnded {
 export type CloudPageId = string
 /** One whole version of a page, as Nessa pages names it. */
 export type CloudReleaseId = string
-/** Why a page was not published, read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing people see was changed. account_key_missing: this computer has not been approved for the account's key, which private pages need. username_needed: the account has no username yet, so it has no addresses. folder_not_found, project_not_found and library_limit_reached: the Library here can't take the artifact a page would make. version_cap: the artifact here holds as many versions as it may. unpublished_versions: the artifact here has versions that were never published, and checking out would hide them. page_not_found also answers for a page the account may not see. release_not_found and save_not_found: that release or earlier copy is gone. stale_change: what the request names changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails when it was the page. access_changed: another computer made the page public or private, or a move to private from here was never confirmed, and nothing is sent until page.setAccess says here which it should be. shared_content_stays: the page is an app with shared content, and this gateway can't move that between public and private; nothing was changed, and Page says so in accessFixed. address_taken: another page holds that address, or once did. not_publishable: this kind of artifact can't be a page. copies_off: the page's owner does not let people copy it. page_too_large and page_limit_reached: one of the plan's limits, on pages, publishes a day or saved content, does not allow it; nessaCloud.usage says what they are, and how much is left of pages and today's publishes. publishing_paused: Nessa paused publishing for this account; what is published stays. page_stopped: Nessa stopped this page, and nothing can be published to it. not_live: the page is not up, so it can't be taken down. not_allowed: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. already_invited: that email is on the page's list; change that person instead. not_confirmed: letting Nessa's servers unlock it needs confirmed. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. When others changed the page since, it may stay unknown: read the page. request_conflict: the request id was already used for something else. page_storage_unavailable: this gateway could not keep its own record, and nothing was changed. page_audit_unavailable: the change's record could not be written, so it was not made. */
+/** Why a page was not published, read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing people see was changed. account_key_missing: this computer has not been approved for the account's key, which private pages need. username_needed: the account has no username yet, so it has no addresses. folder_not_found, project_not_found and library_limit_reached: the Library here can't take the artifact a page would make. version_cap: the artifact here holds as many versions as it may. unpublished_versions: the artifact here has versions that were never published, and checking out would hide them. page_not_found also answers for a page the account may not see. release_not_found and save_not_found: that release or earlier copy is gone. stale_change: what the request names changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails when it was the page. access_changed: another computer made the page public or private, or a move to private from here was never confirmed, and nothing is sent until page.setAccess says here which it should be. shared_content_stays: the page is an app with shared content, and this gateway can't move that between public and private; nothing was changed, and Page says so in accessFixed. address_taken: another page holds that address, or once did. not_publishable: this kind of artifact can't be a page. copies_off: the page's owner does not let people copy it. page_too_large: the version is bigger than one page may be. page_limit_reached: one of the account's limits does not allow it; details is a CloudLimitDetails when Nessa Cloud said which, and nessaCloud.usage says how much is left. publishing_paused: Nessa paused publishing, and details is a PublishingPausedDetails that says for whom; what is published stays. page_stopped: Nessa stopped this page, and nothing can be published to it. not_live: the page is not up, so it can't be taken down. not_allowed: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. already_invited: that email is on the page's list; change that person instead. not_confirmed: letting Nessa's servers unlock it needs confirmed. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. When others changed the page since, it may stay unknown: read the page. request_conflict: the request id was already used for something else. page_storage_unavailable: this gateway could not keep its own record, and nothing was changed. page_audit_unavailable: the change's record could not be written, so it was not made. */
 export const PageErrorCode = {
   NotAvailableYet: "not_available_yet",
   InvalidRequest: "invalid_request",
@@ -11267,8 +11590,8 @@ export const PageErrorCode = {
   PageAuditUnavailable: "page_audit_unavailable",
 } as const
 export type PageErrorCode = (typeof PageErrorCode)[keyof typeof PageErrorCode]
-/** public: anyone with the address can open it, and there is no key. private: only the people on its list, encrypted end to end unless its owner lets Nessa's servers unlock it. */
-export const PageAccess = { Public: "public", Private: "private" } as const
+/** public: anyone with the address can open it, and there is no key. link: anyone with its link can open it, and nobody finds it any other way; it is encrypted, and its key is only in the link. private: only the people on its list, encrypted end to end unless its owner lets Nessa's servers unlock it. */
+export const PageAccess = { Public: "public", Link: "link", Private: "private" } as const
 export type PageAccess = (typeof PageAccess)[keyof typeof PageAccess]
 /** app: HTML, served as a website at its own address. doc: a Markdown document. */
 export const PageKind = { App: "app", Doc: "doc" } as const
@@ -11300,8 +11623,10 @@ export interface PageSummary {
   kind: PageKind
   /** Its title: the artifact's name here, or its address when this gateway holds none. */
   title: string
-  /** The whole link to copy. A private page's has a random address and its title after #, which this gateway adds and Nessa pages is never told; the link opens the page whatever follows #. */
+  /** Its address. For a public or private page it is the whole link to copy: a private page's has a random address and its title after #, which this gateway adds and Nessa pages is never told; the link opens the page whatever follows #. For a page that opens by its link it lets in only the people on its list; link is the one to copy. */
   url: string
+  /** The whole link to copy, with the key that opens the page after #. Whoever has it can open the page. Present while access is link and this gateway could read it. */
+  link?: string
   /** Whether it opens. */
   state: PageState
   /** Who can open it. */
@@ -11323,10 +11648,10 @@ export interface PageSummary {
 export interface PageOptions {
   /** Whether people may make their own copy of it. */
   copies: boolean
-  /** Whether search engines may list it. True is refused invalid_request while private, and going private turns it off. */
+  /** Whether search engines may list it. True is refused invalid_request unless the page is public, and any other access turns it off. */
   searchable: boolean
 }
-/** What people who are not on the list may do on a public page. A public doc only has view. */
+/** What people who are not on the list may do on a public page, or on one they opened by its link. On such a doc they can only view. */
 export const PageAnyoneRole = { Edit: "edit", Comment: "comment", View: "view" } as const
 export type PageAnyoneRole = (typeof PageAnyoneRole)[keyof typeof PageAnyoneRole]
 /** Why a page can't be switched between public and private. */
@@ -11416,6 +11741,39 @@ export interface PageChangeResult {
   /** The page as the change left it. */
   page: Page
 }
+/** A limit of the Nessa Cloud account. stored_bytes: everything it keeps, so pages, live content and synced copies together. pages: pages that are not deleted. live_bytes: the live content of one page. people_at_once: in one page. publishes_per_day and page_opens_per_day: in one UTC day. live_seconds_per_month: in one UTC month. devices: signed in at once. webhook_addresses: of one computer. */
+export const CloudLimitName = {
+  StoredBytes: "stored_bytes",
+  Pages: "pages",
+  LiveBytes: "live_bytes",
+  PeopleAtOnce: "people_at_once",
+  PublishesPerDay: "publishes_per_day",
+  PageOpensPerDay: "page_opens_per_day",
+  LiveSecondsPerMonth: "live_seconds_per_month",
+  Devices: "devices",
+  WebhookAddresses: "webhook_addresses",
+} as const
+export type CloudLimitName = (typeof CloudLimitName)[keyof typeof CloudLimitName]
+/** The limit that one more would pass, as Nessa Cloud said it. Nothing already kept is removed. */
+export interface CloudLimitDetails {
+  /** Which limit. */
+  limit: CloudLimitName
+  /** How much is allowed. */
+  allowed: number
+  /** How much was used. */
+  used: number
+  /** Whether a paid tier would allow more of it for this account. */
+  tierHelps: boolean
+  /** Whether it is this low only because the account is new. */
+  whileNew: boolean
+  /** When used starts again at 0, in milliseconds since the Unix epoch. Present for limits per day or month. */
+  resetsAt?: number
+}
+/** Whose publishing is paused. */
+export interface PublishingPausedDetails {
+  /** true: for everyone, for a while. false: for this account. */
+  forEveryone: boolean
+}
 /** The page as it is after someone else changed it. */
 export interface PageChangedDetails {
   /** This gateway's own count of what it learned about the page, whatever changed. It never goes down, also over a restart. Of two answers about one page, show the one with the higher number. */
@@ -11433,7 +11791,7 @@ export interface PageChangedDetails {
 }
 /** What a first release needs besides the artifact. */
 export interface PageFirst {
-  /** The person's own part of its address; Nessa pages adds a dash and their username. Required when public. Refused invalid_request when private: a private page gets a random one, so its address gives no name away. */
+  /** The person's own part of its address; Nessa pages adds a dash and their username. Required when public. Refused invalid_request otherwise: any other page gets a random one, so its address gives no name away. */
   name?: string
   /** Who can open it. */
   access: PageAccess
@@ -11505,7 +11863,7 @@ export interface PageRestoreParams {
   /** The release goes live because it is the page's draft. When someone closed or replaced that draft, the call is refused stale_change and changes nothing. */
   fromDraft?: boolean
 }
-/** Make a page public or private and publish its live release again for the new access. Its list of people stays and earlier releases go. Its address changes: a private page gets a new random one, and a public one the name given. Private closes it at once for everyone who is not on the list. Remove anyone who should not keep it before calling this. Until it is up again only the owner can open it. */
+/** Choose who can open a page and publish its live release again for the new access. Its list of people stays and earlier releases go. Its address changes: a public page gets the name given, and any other a new random one. Private closes it at once for everyone who is not on the list. Remove anyone who should not keep it before calling this. Until it is up again only the owner can open it. */
 export interface PageSetAccessParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -11515,8 +11873,17 @@ export interface PageSetAccessParams {
   expectedChange: number
   /** Who can open it. */
   access: PageAccess
-  /** As PageFirst.name: required when public, and may be refused address_taken; refused invalid_request when private. */
+  /** As PageFirst.name: required when public, and may be refused address_taken; refused invalid_request otherwise. */
   name?: string
+}
+/** Give a page that opens by its link a new link. The earlier one stops at once, also for people who have the page open and are not on its list. The page stays up and its key stays the same. Refused invalid_request when the page doesn't open by a link. The owner only. */
+export interface PageReplaceLinkParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+  /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
+  expectedChange: number
 }
 /** Change what the owner allows on a page. */
 export interface PageSetOptionsParams {
@@ -12084,11 +12451,11 @@ export interface AccountKeyRecoverParams {
   /** The code. Case, spaces and dashes do not matter. */
   recoveryCode: string
 }
-/** computer: a person's computer. server: a server the person runs; whoever hosts it could reach what is on it. phone: a phone. */
+/** computer: a computer or server that runs Nessa. phone: a phone. browser: a browser that signed in on Nessa's website. */
 export const AccountDeviceKind = {
   Computer: "computer",
-  Server: "server",
   Phone: "phone",
+  Browser: "browser",
 } as const
 export type AccountDeviceKind = (typeof AccountDeviceKind)[keyof typeof AccountDeviceKind]
 /** A device asking for the account key. */
@@ -12145,7 +12512,7 @@ export interface AccountKeyDenyParams {
   /** The request. */
   approvalId: AccountApprovalId
 }
-/** One device that holds the account key. */
+/** One device that is signed in to the account, or that may hold its key. */
 export interface AccountDevice {
   /** The device. */
   deviceId: CloudDeviceId
@@ -12155,20 +12522,29 @@ export interface AccountDevice {
   kind: AccountDeviceKind
   /** Whether it is this one. */
   thisDevice: boolean
-  /** When it got the key. Absent when Nessa Cloud does not say, in milliseconds since the Unix epoch. */
-  addedAt?: number
+  /** Whether it holds the account key, or may get it soon from a yes that is still under way. Removing it takes accountKey.removeDevice. Absent while this device does not hold the key: then it cannot tell. */
+  opens?: boolean
+  /** Whether it is signed in now. A device that opens and is not signed in gets nothing new until it signs in again. */
+  signedIn: boolean
 }
-/** List the devices that hold the account key. */
+/** List the account's devices: the ones that may hold its key first, then the others that are signed in. */
 export interface AccountKeyDevicesParams {
   /** The previous page's next; absent for the first page. */
   cursor?: ListCursor
 }
-/** One page of devices, the oldest first. */
+/** One page of devices: the ones that may hold the account key, the oldest first, and then the others, the newest sign-in first. */
 export interface AccountKeyDevicesResult {
   /** These devices. */
   devices: AccountDevice[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
+}
+/** Sign another device out for good. It keeps an account key it already holds: accountKey.removeDevice takes that away. A device that is not signed in is answered like one that was. */
+export interface AccountKeySignOutDeviceParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The device. This one is refused with invalid_request: nessaCloud.disconnect signs it out. */
+  deviceId: CloudDeviceId
 }
 /** Stop a device from getting the account key again. What it already read can't be taken back. */
 export interface AccountKeyRemoveDeviceParams {
@@ -12295,9 +12671,14 @@ export const TabErrorCode = {
   TemporarilyUnavailable: "temporarily_unavailable",
 } as const
 export type TabErrorCode = (typeof TabErrorCode)[keyof typeof TabErrorCode]
-/** A provider that rents GPU machines. */
-export const ComputeCloud = { Modal: "modal", Lambda: "lambda" } as const
+/** A provider that rents machines. boat is the account signed in for cloud boxes and has no GPUs. */
+export const ComputeCloud = { Boat: "boat", Modal: "modal", Lambda: "lambda" } as const
 export type ComputeCloud = (typeof ComputeCloud)[keyof typeof ComputeCloud]
+/** Attached to a refusal coded compute_account_refused, compute_rejected, compute_unavailable, compute_uncertain or compute_left_running. */
+export interface ComputeReasonDetails {
+  /** Why, in the provider's own words where it gave any; for compute_left_running, why the start failed and why its machines may still run. At most 600 characters. */
+  reason: string
+}
 /** Why a compute method did not do what was asked. compute_not_configured: this gateway rents no machines. compute_not_connected: no account of that provider is saved. compute_already_connected: disconnect the saved account first. compute_in_use: the account still has machines of Nessa's, or something is starting there, so it cannot be disconnected yet. compute_key_refused, compute_account_refused, compute_quota, compute_no_room, compute_rejected: the provider said no, and nothing was changed. compute_shape_not_offered: the provider has no such machine. compute_out_of_bounds: a size, time or script outside the limits. compute_group_differs, compute_job_differs: the name is in use for something else. compute_not_found: no such group, machine or job. compute_unavailable: nothing was changed; ask again. compute_uncertain: it may have happened; asking the same again is safe for every method but compute.run. compute_left_running: the start failed and machines of it may still run; stop the group. compute_unrecorded: the record could not be kept. Nothing new was started; what was asked to end may have ended. compute_storage_unavailable: the vault could not save or delete the account; compute.accounts says whether it is saved. vault_locked: unlock Nessa first. */
 export const ComputeErrorCode = {
   ComputeNotConfigured: "compute_not_configured",
@@ -12326,7 +12707,7 @@ export type ComputeErrorCode = (typeof ComputeErrorCode)[keyof typeof ComputeErr
 export interface ComputeAccount {
   /** The provider. */
   cloud: ComputeCloud
-  /** Whether an account is saved in the gateway's vault. */
+  /** Whether an account is saved in the gateway's vault. For boat, whether the person is signed in to Boat. */
   connected: boolean
   /** Why Nessa could not end machines whose time is up when it last tried, a minute ago or less. They may still run and cost money. Left out when it could, and when the provider does it itself. */
   sweepProblem?: string
@@ -12378,6 +12759,32 @@ export interface ComputeOffer {
 export interface ComputeOffers {
   /** The shapes. */
   offers: ComputeOffer[]
+  /** False when some were left out because the answer would not fit one frame. */
+  complete: boolean
+}
+/** What a provider publicly asks for one machine of a shape. An estimate: it leaves out taxes, plans and, at modal, the CPU and memory beside a GPU. */
+export interface ComputePrice {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** The name compute.start takes. */
+  shape: string
+  /** The GPU. Left out for a machine without one. */
+  gpu?: string
+  /** How many GPUs one machine has. */
+  gpus: number
+  /** Its virtual CPUs, when the provider says. */
+  cpus?: number
+  /** Its memory in GiB, when the provider says. */
+  memoryGib?: number
+  /** Millionths of a US dollar an hour for the whole machine. */
+  microsPerHour: number
+}
+/** The public prices Nessa last downloaded, for an estimate before an account is connected (compute.prices). */
+export interface ComputePrices {
+  /** The day someone last compared the list with the providers' pages, as YYYY-MM-DD. Left out when there is no list yet. */
+  checkedOn?: string
+  /** One for each shape. Empty when there is no list yet. */
+  prices: ComputePrice[]
   /** False when some were left out because the answer would not fit one frame. */
   complete: boolean
 }
@@ -12455,7 +12862,7 @@ export interface ComputeStartParams {
   region?: string
   /** What the machine starts with: a container image at Modal, an image family at Lambda. Left out, the provider's usual one. */
   image?: string
-  /** How long the machines may run. Modal allows a day, Lambda 30 days. */
+  /** How long the machines may run. Modal allows a day, Boat and Lambda 30 days. */
   seconds: number
 }
 /** A stopped group (compute.stop). */
@@ -12564,7 +12971,6 @@ export const maxIssueCountsProjects = 1024 as const
 export const nessaRelay = "relay.nessalabs.ai:443" as const
 export const subscriptionLimits = {
   conversationTargets: 8,
-  listTargets: 2,
   deliveryTimeoutMs: 10000,
 } as const
 export const conversationSubscriptionIdPattern = "^[1-9][0-9]{0,19}$" as const
@@ -13052,7 +13458,7 @@ export const ProductMethod = {
   RemoteCredential: "remote.credential",
   GrantsFollow: "grants.follow",
   ConversationSubscribe: "conversation.subscribe",
-  ConversationSubscribeList: "conversation.subscribeList",
+  ConversationFollowList: "conversation.followList",
   ConversationUnsubscribe: "conversation.unsubscribe",
   ConversationShare: "conversation.share",
   ConversationUnshare: "conversation.unshare",
@@ -13128,6 +13534,7 @@ export const ProductMethod = {
   CloudBoxesSleep: "cloud.boxes.sleep",
   CloudBoxesRename: "cloud.boxes.rename",
   CloudBoxesDelete: "cloud.boxes.delete",
+  CloudBoxesRemove: "cloud.boxes.remove",
   ConversationWebhookCursor: "conversation.webhook.cursor",
   ConversationWebhookReset: "conversation.webhook.reset",
   ConversationResetSandbox: "conversation.resetSandbox",
@@ -13146,6 +13553,7 @@ export const ProductMethod = {
   TerminalDetach: "terminal.detach",
   TerminalInput: "terminal.input",
   TerminalHistory: "terminal.history",
+  TerminalRead: "terminal.read",
   TerminalClose: "terminal.close",
   TerminalRename: "terminal.rename",
   TerminalResumeSettings: "terminal.resumeSettings",
@@ -13244,8 +13652,8 @@ export const ProductMethod = {
   NessaCloudDisconnect: "nessaCloud.disconnect",
   NessaCloudHooksList: "nessaCloudHooks.list",
   NessaCloudHooksCreate: "nessaCloudHooks.create",
+  NessaCloudHooksSetSigningSecret: "nessaCloudHooks.setSigningSecret",
   NessaCloudHooksRevoke: "nessaCloudHooks.revoke",
-  NessaCloudHooksQuota: "nessaCloudHooks.quota",
   NessaCloudHooksDeadLetters: "nessaCloudHooks.deadLetters",
   NessaCloudHooksDismissDeadLetter: "nessaCloudHooks.dismissDeadLetter",
   ArtifactCreate: "artifact.create",
@@ -13279,6 +13687,7 @@ export const ProductMethod = {
   PageRestore: "page.restore",
   PageRestoreSave: "page.restoreSave",
   PageSetAccess: "page.setAccess",
+  PageReplaceLink: "page.replaceLink",
   PageSetOptions: "page.setOptions",
   PageSetLive: "page.setLive",
   PageSetServerUnlock: "page.setServerUnlock",
@@ -13311,6 +13720,7 @@ export const ProductMethod = {
   AccountKeyRecover: "accountKey.recover",
   AccountKeyDevices: "accountKey.devices",
   AccountKeyRemoveDevice: "accountKey.removeDevice",
+  AccountKeySignOutDevice: "accountKey.signOutDevice",
   AccountKeyReplaceCode: "accountKey.replaceCode",
   AccountKeyAcceptReplaced: "accountKey.acceptReplaced",
   AccountKeySetServerAccess: "accountKey.setServerAccess",
@@ -13319,6 +13729,7 @@ export const ProductMethod = {
   ComputeAccounts: "compute.accounts",
   ComputeConnect: "compute.connect",
   ComputeDisconnect: "compute.disconnect",
+  ComputePrices: "compute.prices",
   ComputeOffers: "compute.offers",
   ComputeGroups: "compute.groups",
   ComputeGroup: "compute.group",
@@ -13334,7 +13745,6 @@ export const ProductEvent = {
   SessionChallenge: "session.challenge",
   SessionTerminated: "session.terminated",
   ConversationView: "conversation.view",
-  ConversationListed: "conversation.listed",
   FollowsChanged: "follows.changed",
   FollowsEnded: "follows.ended",
   ConversationSubscriptionEnded: "conversation.subscriptionEnded",
@@ -13344,6 +13754,7 @@ export const ProductEvent = {
   ConversationEvents: "conversation.events",
   ArtifactChanged: "artifact.changed",
   TerminalOutput: "terminal.output",
+  BrowserAgent: "browser.agent",
   TerminalListed: "terminal.listed",
   RuleChanged: "rule.changed",
   DocChanged: "doc.changed",
@@ -13390,6 +13801,22 @@ export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> 
   ],
   "devices.read.everywhere": ["devices.read.everywhere"],
   "devices.change.everywhere": ["devices.read.everywhere", "devices.change.everywhere"],
+  "terminals.read.everywhere": ["terminals.read.everywhere"],
+  "terminals.change.everywhere": [
+    "terminals.read.everywhere",
+    "terminals.change.everywhere",
+  ],
+  "sharing.read": ["sharing.read"],
+  "sharing.change": ["sharing.read", "sharing.change"],
+  "sharing.read.everywhere": ["sharing.read", "sharing.read.everywhere"],
+  "sharing.change.everywhere": [
+    "sharing.read",
+    "sharing.change",
+    "sharing.read.everywhere",
+    "sharing.change.everywhere",
+  ],
+  "voice.read.everywhere": ["voice.read.everywhere"],
+  "voice.change.everywhere": ["voice.read.everywhere", "voice.change.everywhere"],
   "usage.read.everywhere": ["usage.read.everywhere"],
   "usage.change.everywhere": ["usage.read.everywhere", "usage.change.everywhere"],
   "agents.read": ["agents.read"],
@@ -13403,6 +13830,8 @@ export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> 
     "projects.read.everywhere",
     "projects.change.everywhere",
   ],
+  "compute.read.everywhere": ["compute.read.everywhere"],
+  "compute.change.everywhere": ["compute.read.everywhere", "compute.change.everywhere"],
   everything: [
     "chats.read",
     "chats.change",
@@ -13423,6 +13852,14 @@ export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> 
     "workspace.change.everywhere",
     "devices.read.everywhere",
     "devices.change.everywhere",
+    "terminals.read.everywhere",
+    "terminals.change.everywhere",
+    "sharing.read",
+    "sharing.change",
+    "sharing.read.everywhere",
+    "sharing.change.everywhere",
+    "voice.read.everywhere",
+    "voice.change.everywhere",
     "usage.read.everywhere",
     "usage.change.everywhere",
     "agents.read",
@@ -13431,9 +13868,38 @@ export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> 
     "projects.change",
     "projects.read.everywhere",
     "projects.change.everywhere",
+    "compute.read.everywhere",
+    "compute.change.everywhere",
     "everything",
   ],
 }
+/** The rights that are off until the person turns them on. */
+export const appRightsStartOff: readonly AppRight[] = [
+  "chats.read.everywhere",
+  "chats.change.everywhere",
+  "issues.read.everywhere",
+  "issues.change.everywhere",
+  "artifacts.read.everywhere",
+  "artifacts.change.everywhere",
+  "workspace.read.everywhere",
+  "workspace.change.everywhere",
+  "devices.read.everywhere",
+  "devices.change.everywhere",
+  "terminals.read.everywhere",
+  "terminals.change.everywhere",
+  "sharing.read.everywhere",
+  "sharing.change.everywhere",
+  "voice.read.everywhere",
+  "voice.change.everywhere",
+  "usage.read.everywhere",
+  "usage.change.everywhere",
+  "agents.change.everywhere",
+  "projects.read.everywhere",
+  "projects.change.everywhere",
+  "compute.read.everywhere",
+  "compute.change.everywhere",
+  "everything",
+]
 /** What a person's own work asks for, one permission for each thing and what is done to it. */
 export const workPermissions = [
   "agents.change",
@@ -13466,6 +13932,30 @@ export const readPermissions = [
   "records.read",
   "sessions.history",
   "voice.read",
+] as const
+/** What administering the gateway asks for. */
+export const managePermissions = [
+  "account.manage",
+  "accountKey.change",
+  "accountKey.read",
+  "agents.manage",
+  "cloud.manage",
+  "compute.manage",
+  "copies.change",
+  "copies.read",
+  "issues.manage",
+  "machines.manage",
+  "organization.manage",
+  "pages.publish",
+  "pages.read",
+  "pages.share",
+  "plugins.manage",
+  "sessions.manage",
+  "sharing.manage",
+  "terminals.manage",
+  "usage.manage",
+  "voice.manage",
+  "window.manage",
 ] as const
 /** What seeing whether the gateway and its agents are well asks for. */
 export const gatewayReaderPermissions = ["machines.read", "agents.read"] as const
@@ -13663,7 +14153,7 @@ export const productReadyMethods = [
   "remote.credential",
   "grants.follow",
   "conversation.subscribe",
-  "conversation.subscribeList",
+  "conversation.followList",
   "conversation.unsubscribe",
   "conversation.share",
   "conversation.unshare",
@@ -13739,6 +14229,7 @@ export const productReadyMethods = [
   "cloud.boxes.sleep",
   "cloud.boxes.rename",
   "cloud.boxes.delete",
+  "cloud.boxes.remove",
   "conversation.webhook.cursor",
   "conversation.webhook.reset",
   "conversation.resetSandbox",
@@ -13757,6 +14248,7 @@ export const productReadyMethods = [
   "terminal.detach",
   "terminal.input",
   "terminal.history",
+  "terminal.read",
   "terminal.close",
   "terminal.rename",
   "terminal.resumeSettings",
@@ -13855,8 +14347,8 @@ export const productReadyMethods = [
   "nessaCloud.disconnect",
   "nessaCloudHooks.list",
   "nessaCloudHooks.create",
+  "nessaCloudHooks.setSigningSecret",
   "nessaCloudHooks.revoke",
-  "nessaCloudHooks.quota",
   "nessaCloudHooks.deadLetters",
   "nessaCloudHooks.dismissDeadLetter",
   "artifact.create",
@@ -13890,6 +14382,7 @@ export const productReadyMethods = [
   "page.restore",
   "page.restoreSave",
   "page.setAccess",
+  "page.replaceLink",
   "page.setOptions",
   "page.setLive",
   "page.setServerUnlock",
@@ -13922,6 +14415,7 @@ export const productReadyMethods = [
   "accountKey.recover",
   "accountKey.devices",
   "accountKey.removeDevice",
+  "accountKey.signOutDevice",
   "accountKey.replaceCode",
   "accountKey.acceptReplaced",
   "accountKey.setServerAccess",
@@ -13930,6 +14424,7 @@ export const productReadyMethods = [
   "compute.accounts",
   "compute.connect",
   "compute.disconnect",
+  "compute.prices",
   "compute.offers",
   "compute.groups",
   "compute.group",
@@ -13941,7 +14436,7 @@ export const productReadyMethods = [
   "compute.readJob",
   "compute.stopJob",
 ] as const
-/** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. What a person works with has a permission for each thing, such as sessions.change or issues.read; reading a chat's records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
+/** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. What a person works with has a permission for each thing, such as sessions.change or issues.read; reading what is stored of a chat asks for sessions.history; administration has its own permission for each thing too, such as plugins.manage or machines.manage. */
 export const productMethodGrants = {
   "session.authenticate": null,
   "auth.session": null,
@@ -13949,31 +14444,31 @@ export const productMethodGrants = {
   "server.health": "machines.read",
   "server.reach": "machines.read",
   "providers.closeIssue": "issues.change",
-  "providers.probe": "credential.manage",
-  "server.activity": "credential.manage",
-  "server.drain": "credential.manage",
-  "server.reopen": "credential.manage",
-  "credential.issue": "credential.manage",
-  "credential.issueWindow": "credential.manage",
-  "credential.list": "credential.manage",
-  "credential.revoke": "credential.manage",
-  "group.list": "group.manage",
-  "group.members": "group.manage",
-  "group.create": "group.manage",
-  "person.rename": "person.manage",
-  "person.membership": "person.manage",
-  "person.invite": "person.manage",
-  "person.invites": "person.manage",
-  "person.withdrawInvite": "person.manage",
-  "person.remove": "person.manage",
-  "person.restore": "person.manage",
-  "person.setRole": "person.manage",
-  "group.rename": "group.manage",
-  "group.move": "group.manage",
-  "group.delete": "group.manage",
-  "group.addMember": "group.manage",
-  "group.removeMember": "group.manage",
-  "browser.loginCode": "credential.manage",
+  "providers.probe": "issues.manage",
+  "server.activity": "machines.manage",
+  "server.drain": "machines.manage",
+  "server.reopen": "machines.manage",
+  "credential.issue": "organization.manage",
+  "credential.issueWindow": "organization.manage",
+  "credential.list": "organization.manage",
+  "credential.revoke": "organization.manage",
+  "group.list": "organization.manage",
+  "group.members": "organization.manage",
+  "group.create": "organization.manage",
+  "person.rename": "organization.manage",
+  "person.membership": "organization.manage",
+  "person.invite": "organization.manage",
+  "person.invites": "organization.manage",
+  "person.withdrawInvite": "organization.manage",
+  "person.remove": "organization.manage",
+  "person.restore": "organization.manage",
+  "person.setRole": "organization.manage",
+  "group.rename": "organization.manage",
+  "group.move": "organization.manage",
+  "group.delete": "organization.manage",
+  "group.addMember": "organization.manage",
+  "group.removeMember": "organization.manage",
+  "browser.loginCode": "organization.manage",
   "conversation.create": "sessions.change",
   "conversation.read": "sessions.read",
   "conversation.recordsHead": "sessions.history",
@@ -14039,17 +14534,17 @@ export const productMethodGrants = {
   "agentAccount.signInCommand": "agents.change",
   "agents.list": "agents.read",
   "agents.describe": "agents.read",
-  "agents.applyLaunchSources": "credential.manage",
-  "agents.setLaunchSource": "credential.manage",
-  "agents.setNativeHooks": "credential.manage",
+  "agents.applyLaunchSources": "agents.manage",
+  "agents.setLaunchSource": "agents.manage",
+  "agents.setNativeHooks": "agents.manage",
   "agents.follow": "agents.read",
   "follows.stop": null,
   "agents.runtimeStatus": "agents.read",
-  "agents.recheckRuntimes": "runtime.manage",
-  "agents.setExecutablePath": "runtime.manage",
-  "agents.setEnabled": "runtime.manage",
+  "agents.recheckRuntimes": "agents.manage",
+  "agents.setExecutablePath": "agents.manage",
+  "agents.setEnabled": "agents.manage",
   "conversation.setApprovalMode": "sessions.change",
-  "conversation.setUsageLimitAutoContinue": "credential.manage",
+  "conversation.setUsageLimitAutoContinue": "machines.manage",
   "conversation.catalogueHead": "sessions.history",
   "conversation.catalogueManifest": "sessions.history",
   "conversation.catalogueResolve": "sessions.history",
@@ -14058,77 +14553,77 @@ export const productMethodGrants = {
   "mcp.releaseApp": "plugins.change",
   "mcp.sendMessage": "plugins.change",
   "mcp.updateModelContext": "plugins.change",
-  "mcpServers.list": "credential.manage",
-  "mcpServers.save": "credential.manage",
-  "mcpServers.remove": "credential.manage",
-  "mcpServers.inspect": "credential.manage",
-  "mcpServers.authorize": "credential.manage",
-  "mcpServers.revoke": "credential.manage",
-  "apps.trusted": "credential.manage",
-  "apps.untrust": "credential.manage",
-  "apps.starter": "credential.manage",
-  "apps.review": "credential.manage",
-  "apps.install": "credential.manage",
-  "apps.update": "credential.manage",
-  "apps.installed": "credential.manage",
-  "apps.read": "credential.manage",
-  "apps.catalogue": "credential.manage",
-  "apps.catalogueRead": "credential.manage",
-  "apps.uninstall": "credential.manage",
-  "apps.approveVersion": "org.policy.set",
-  "apps.blockSource": "org.policy.set",
-  "apps.setMounted": "credential.manage",
-  "apps.permissions": "credential.manage",
-  "apps.setPermission": "credential.manage",
-  "apps.issueCredential": "credential.manage",
-  "apps.revokeCredentials": "credential.manage",
-  "apps.stop": "credential.manage",
-  "apps.transferBegin": "credential.manage",
-  "apps.transferWrite": "credential.manage",
+  "mcpServers.list": "plugins.manage",
+  "mcpServers.save": "plugins.manage",
+  "mcpServers.remove": "plugins.manage",
+  "mcpServers.inspect": "plugins.manage",
+  "mcpServers.authorize": "plugins.manage",
+  "mcpServers.revoke": "plugins.manage",
+  "apps.trusted": "plugins.manage",
+  "apps.untrust": "plugins.manage",
+  "apps.starter": "plugins.manage",
+  "apps.review": "plugins.manage",
+  "apps.install": "plugins.manage",
+  "apps.update": "plugins.manage",
+  "apps.installed": "plugins.manage",
+  "apps.read": "plugins.manage",
+  "apps.catalogue": "plugins.manage",
+  "apps.catalogueRead": "plugins.manage",
+  "apps.uninstall": "plugins.manage",
+  "apps.approveVersion": "plugins.manage",
+  "apps.blockSource": "plugins.manage",
+  "apps.setMounted": "plugins.manage",
+  "apps.permissions": "plugins.manage",
+  "apps.setPermission": "plugins.manage",
+  "apps.issueCredential": "plugins.manage",
+  "apps.revokeCredentials": "plugins.manage",
+  "apps.stop": "plugins.manage",
+  "apps.transferBegin": "plugins.manage",
+  "apps.transferWrite": "plugins.manage",
   "apps.transferRead": "plugins.read",
   "phone.endpoint": "machines.read",
-  "phone.authorize": "credential.manage",
-  "phone.status": "credential.manage",
-  "pairing.create": "credential.manage",
-  "pairing.pending": "credential.manage",
-  "pairing.status": "credential.manage",
-  "pairing.approve": "credential.manage",
-  "pairing.deny": "credential.manage",
-  "pairing.cancel": "credential.manage",
-  "pairing.setLinking": "credential.manage",
-  "pairing.setTunnel": "credential.manage",
-  "pairing.tunnel": "credential.manage",
-  "github.liveEvents": "credential.manage",
-  "github.status": "credential.manage",
-  "github.connect": "credential.manage",
+  "phone.authorize": "machines.manage",
+  "phone.status": "machines.manage",
+  "pairing.create": "machines.manage",
+  "pairing.pending": "machines.manage",
+  "pairing.status": "machines.manage",
+  "pairing.approve": "machines.manage",
+  "pairing.deny": "machines.manage",
+  "pairing.cancel": "machines.manage",
+  "pairing.setLinking": "machines.manage",
+  "pairing.setTunnel": "machines.manage",
+  "pairing.tunnel": "machines.manage",
+  "github.liveEvents": "issues.manage",
+  "github.status": "issues.manage",
+  "github.connect": "issues.manage",
   "devices.list": "machines.read",
-  "github.cancel": "credential.manage",
-  "github.disconnect": "credential.manage",
-  "github.repositories": "credential.manage",
-  "github.feed": "credential.manage",
-  "github.comments": "credential.manage",
-  "github.addComment": "credential.manage",
-  "github.reactComment": "credential.manage",
-  "github.unreactComment": "credential.manage",
-  "peer.enroll": "credential.manage",
-  "peer.list": "credential.manage",
-  "peer.forget": "credential.manage",
-  "peer.relay": "credential.manage",
-  "peer.follow": "credential.manage",
+  "github.cancel": "issues.manage",
+  "github.disconnect": "issues.manage",
+  "github.repositories": "issues.manage",
+  "github.feed": "issues.manage",
+  "github.comments": "issues.manage",
+  "github.addComment": "issues.manage",
+  "github.reactComment": "issues.manage",
+  "github.unreactComment": "issues.manage",
+  "peer.enroll": "machines.manage",
+  "peer.list": "machines.manage",
+  "peer.forget": "machines.manage",
+  "peer.relay": "machines.manage",
+  "peer.follow": "machines.manage",
   "remote.list": "machines.read",
-  "remote.add": "credential.manage",
-  "remote.remove": "credential.manage",
-  "remote.credential": "credential.manage",
+  "remote.add": "machines.manage",
+  "remote.remove": "machines.manage",
+  "remote.credential": "machines.manage",
   "grants.follow": "sharing.read",
   "conversation.subscribe": "sessions.read",
-  "conversation.subscribeList": "sessions.read",
+  "conversation.followList": "sessions.read",
   "conversation.unsubscribe": "sessions.read",
-  "conversation.share": "credential.manage",
-  "conversation.unshare": "credential.manage",
-  "conversation.shares": "credential.manage",
-  "directory.share": "credential.manage",
-  "directory.revoke": "credential.manage",
-  "directory.grants": "credential.manage",
+  "conversation.share": "sharing.manage",
+  "conversation.unshare": "sharing.manage",
+  "conversation.shares": "sharing.manage",
+  "directory.share": "sharing.manage",
+  "directory.revoke": "sharing.manage",
+  "directory.grants": "sharing.manage",
   "conversation.permissionRules": "sessions.read",
   "conversation.revokePermissionRule": "sessions.change",
   "workspace.publish": "window.change",
@@ -14161,65 +14656,67 @@ export const productMethodGrants = {
   "conversation.switchAgent": "sessions.change",
   "conversation.startFresh": "sessions.change",
   "conversation.fork": "sessions.change",
-  "vault.status": "credential.manage",
-  "vault.setup": "credential.manage",
-  "vault.unlock": "credential.manage",
-  "vault.changePassphrase": "credential.manage",
-  "vault.makeRecoveryCode": "credential.manage",
-  "vault.confirmRecoveryCode": "credential.manage",
-  "vault.unlockWithRecoveryCode": "credential.manage",
-  "vault.lock": "credential.manage",
-  "boat.status": "credential.manage",
-  "boat.save": "credential.manage",
-  "boat.signIn": "credential.manage",
-  "boat.cancelSignIn": "credential.manage",
-  "boat.disconnect": "credential.manage",
-  "agent37.status": "credential.manage",
-  "agent37.save": "credential.manage",
-  "agent37.disconnect": "credential.manage",
-  "cloud.read": "credential.manage",
-  "cloud.choose": "credential.manage",
-  "preview.open": "credential.manage",
-  "cloud.aws.profiles": "credential.manage",
-  "cloud.aws.begin": "credential.manage",
-  "cloud.aws.read": "credential.manage",
-  "cloud.aws.plan": "credential.manage",
-  "cloud.aws.back": "credential.manage",
-  "cloud.aws.approve": "credential.manage",
-  "cloud.aws.remove": "credential.manage",
-  "cloud.aws.again": "credential.manage",
-  "cloud.aws.close": "credential.manage",
-  "cloud.aws.gateway": "credential.manage",
-  "cloud.boxes.list": "credential.manage",
-  "cloud.boxes.create": "credential.manage",
-  "cloud.boxes.ensure": "credential.manage",
-  "cloud.boxes.wake": "credential.manage",
-  "cloud.boxes.sleep": "credential.manage",
-  "cloud.boxes.rename": "credential.manage",
-  "cloud.boxes.delete": "credential.manage",
-  "conversation.webhook.cursor": "credential.manage",
-  "conversation.webhook.reset": "credential.manage",
+  "vault.status": "account.manage",
+  "vault.setup": "account.manage",
+  "vault.unlock": "account.manage",
+  "vault.changePassphrase": "account.manage",
+  "vault.makeRecoveryCode": "account.manage",
+  "vault.confirmRecoveryCode": "account.manage",
+  "vault.unlockWithRecoveryCode": "account.manage",
+  "vault.lock": "account.manage",
+  "boat.status": "machines.manage",
+  "boat.save": "machines.manage",
+  "boat.signIn": "machines.manage",
+  "boat.cancelSignIn": "machines.manage",
+  "boat.disconnect": "machines.manage",
+  "agent37.status": "machines.manage",
+  "agent37.save": "machines.manage",
+  "agent37.disconnect": "machines.manage",
+  "cloud.read": "machines.manage",
+  "cloud.choose": "machines.manage",
+  "preview.open": "window.manage",
+  "cloud.aws.profiles": "machines.manage",
+  "cloud.aws.begin": "machines.manage",
+  "cloud.aws.read": "machines.manage",
+  "cloud.aws.plan": "machines.manage",
+  "cloud.aws.back": "machines.manage",
+  "cloud.aws.approve": "machines.manage",
+  "cloud.aws.remove": "machines.manage",
+  "cloud.aws.again": "machines.manage",
+  "cloud.aws.close": "machines.manage",
+  "cloud.aws.gateway": "machines.manage",
+  "cloud.boxes.list": "machines.manage",
+  "cloud.boxes.create": "machines.manage",
+  "cloud.boxes.ensure": "machines.manage",
+  "cloud.boxes.wake": "machines.manage",
+  "cloud.boxes.sleep": "machines.manage",
+  "cloud.boxes.rename": "machines.manage",
+  "cloud.boxes.delete": "machines.manage",
+  "cloud.boxes.remove": "machines.manage",
+  "conversation.webhook.cursor": "sessions.manage",
+  "conversation.webhook.reset": "sessions.manage",
   "conversation.resetSandbox": "sessions.change",
-  "voice.status": "credential.manage",
-  "voice.saveKey": "credential.manage",
-  "voice.forgetKey": "credential.manage",
+  "voice.status": "voice.manage",
+  "voice.saveKey": "voice.manage",
+  "voice.forgetKey": "voice.manage",
   "voice.startCall": "voice.change",
   "voice.read": "voice.read",
   "voice.renewCall": "voice.change",
   "voice.endCall": "voice.change",
-  "terminal.open": "credential.manage",
-  "terminal.list": "credential.manage",
-  "terminal.attach": "credential.manage",
-  "terminal.focus": "credential.manage",
-  "terminal.fit": "credential.manage",
-  "terminal.detach": "credential.manage",
-  "terminal.input": "credential.manage",
-  "terminal.history": "credential.manage",
-  "terminal.close": "credential.manage",
-  "terminal.rename": "credential.manage",
-  "terminal.resumeSettings": "credential.manage",
-  "terminal.setResumeSettings": "credential.manage",
-  "terminal.forgetSaved": "credential.manage",
+  "terminal.open": "terminals.manage",
+  "terminal.list": "terminals.manage",
+  "terminal.attach": "terminals.manage",
+  "terminal.focus": "terminals.manage",
+  "terminal.fit": "terminals.manage",
+  "terminal.detach": "terminals.manage",
+  "terminal.input": "terminals.manage",
+  "terminal.history": "terminals.manage",
+  "terminal.read": "terminals.manage",
+  "terminal.close": "terminals.manage",
+  "terminal.rename": "terminals.manage",
+  "terminal.resumeSettings": "terminals.manage",
+  "terminal.setResumeSettings": "terminals.manage",
+  "terminal.forgetSaved": "terminals.manage",
   "issue.create": "issues.change",
   "issue.list": "issues.read",
   "issue.read": "issues.read",
@@ -14255,14 +14752,14 @@ export const productMethodGrants = {
   "share.offer": "sharing.change",
   "share.offerRevoke": "sharing.change",
   "share.offers": "sharing.read",
-  "org.link": "credential.manage",
-  "org.gatewayProof": "credential.manage",
-  "org.unlink": "credential.manage",
+  "org.link": "organization.manage",
+  "org.gatewayProof": "organization.manage",
+  "org.unlink": "organization.manage",
   "enterprise.status": "organization.read",
-  "enterprise.leave": "credential.manage",
-  "enterprise.inspectInvite": "credential.manage",
-  "enterprise.join": "credential.manage",
-  "enterprise.repin": "credential.manage",
+  "enterprise.leave": "organization.manage",
+  "enterprise.inspectInvite": "organization.manage",
+  "enterprise.join": "organization.manage",
+  "enterprise.repin": "organization.manage",
   "enterprise.invites": "organization.read",
   "enterprise.prepareAdmin": "organization.read",
   "enterprise.invite": "organization.change",
@@ -14277,23 +14774,23 @@ export const productMethodGrants = {
   "enterprise.person.restore": "organization.change",
   "enterprise.people": "organization.read",
   "org.policy.get": "organization.read",
-  "org.policy.set": "org.policy.set",
+  "org.policy.set": "organization.manage",
   "directory.search": "organization.read",
   "directory.teams": "organization.read",
   "org.linkStatus": "organization.read",
   "guest.refresh": "sharing.change",
-  "guest.key": "credential.manage",
-  "guest.dial": "credential.manage",
-  "guest.hangUp": "credential.manage",
+  "guest.key": "sharing.manage",
+  "guest.dial": "sharing.manage",
+  "guest.hangUp": "sharing.manage",
   "visitor.statement": "organization.visit",
-  "budget.list": "budget.manage",
-  "budget.set": "budget.manage",
-  "budget.remove": "budget.manage",
-  "modelUsage.list": "usage.read",
-  "usage.summary": "usage.read",
-  "modelAccount.get": "credential.manage",
-  "modelAccount.setKey": "credential.manage",
-  "modelAccount.clearKey": "credential.manage",
+  "budget.list": "usage.manage",
+  "budget.set": "usage.manage",
+  "budget.remove": "usage.manage",
+  "modelUsage.list": "usage.manage",
+  "usage.summary": "usage.manage",
+  "modelAccount.get": "account.manage",
+  "modelAccount.setKey": "account.manage",
+  "modelAccount.clearKey": "account.manage",
   "profile.list": "organization.read",
   "profile.save": "organization.change",
   "profile.remove": "organization.change",
@@ -14307,16 +14804,16 @@ export const productMethodGrants = {
   "connector.revoke": "organization.change",
   "githubApp.read": "organization.read",
   "githubApp.register": "organization.change",
-  "nessaCloud.status": "credential.manage",
-  "nessaCloud.signIn": "credential.manage",
-  "nessaCloud.cancelSignIn": "credential.manage",
-  "nessaCloud.disconnect": "credential.manage",
-  "nessaCloudHooks.list": "credential.manage",
-  "nessaCloudHooks.create": "credential.manage",
-  "nessaCloudHooks.revoke": "credential.manage",
-  "nessaCloudHooks.quota": "credential.manage",
-  "nessaCloudHooks.deadLetters": "credential.manage",
-  "nessaCloudHooks.dismissDeadLetter": "credential.manage",
+  "nessaCloud.status": "cloud.manage",
+  "nessaCloud.signIn": "cloud.manage",
+  "nessaCloud.cancelSignIn": "cloud.manage",
+  "nessaCloud.disconnect": "cloud.manage",
+  "nessaCloudHooks.list": "cloud.manage",
+  "nessaCloudHooks.create": "cloud.manage",
+  "nessaCloudHooks.setSigningSecret": "cloud.manage",
+  "nessaCloudHooks.revoke": "cloud.manage",
+  "nessaCloudHooks.deadLetters": "cloud.manage",
+  "nessaCloudHooks.dismissDeadLetter": "cloud.manage",
   "artifact.create": "artifacts.change",
   "artifact.rename": "artifacts.change",
   "artifact.move": "artifacts.change",
@@ -14338,64 +14835,67 @@ export const productMethodGrants = {
   "doc.presence": "docs.read",
   "doc.done": "docs.change",
   "doc.leave": "docs.read",
-  "page.list": "page.read",
-  "page.find": "page.read",
-  "page.read": "page.read",
-  "page.releases": "page.read",
-  "page.saves": "page.read",
-  "page.visits": "page.read",
-  "page.publish": "page.publish",
-  "page.restore": "page.publish",
-  "page.restoreSave": "page.publish",
-  "page.setAccess": "page.share",
-  "page.setOptions": "page.share",
-  "page.setLive": "page.share",
-  "page.setServerUnlock": "page.share",
-  "page.takeDown": "page.publish",
-  "page.delete": "page.publish",
-  "page.invite": "page.share",
-  "page.setRole": "page.share",
-  "page.removePerson": "page.share",
-  "page.publishDraft": "page.publish",
-  "page.closeDraft": "page.publish",
-  "page.people": "page.read",
-  "page.copy": "page.publish",
-  "page.checkOut": "page.publish",
-  "page.standing": "page.read",
+  "page.list": "pages.read",
+  "page.find": "pages.read",
+  "page.read": "pages.read",
+  "page.releases": "pages.read",
+  "page.saves": "pages.read",
+  "page.visits": "pages.read",
+  "page.publish": "pages.publish",
+  "page.restore": "pages.publish",
+  "page.restoreSave": "pages.publish",
+  "page.setAccess": "pages.share",
+  "page.replaceLink": "pages.share",
+  "page.setOptions": "pages.share",
+  "page.setLive": "pages.share",
+  "page.setServerUnlock": "pages.share",
+  "page.takeDown": "pages.publish",
+  "page.delete": "pages.publish",
+  "page.invite": "pages.share",
+  "page.setRole": "pages.share",
+  "page.removePerson": "pages.share",
+  "page.publishDraft": "pages.publish",
+  "page.closeDraft": "pages.publish",
+  "page.people": "pages.read",
+  "page.copy": "pages.publish",
+  "page.checkOut": "pages.publish",
+  "page.standing": "pages.read",
   "copies.status": "copies.read",
-  "copies.set": "copies.manage",
-  "copies.setArtifact": "copies.manage",
+  "copies.set": "copies.change",
+  "copies.setArtifact": "copies.change",
   "copies.computers": "copies.read",
   "copies.list": "copies.read",
   "copies.find": "copies.read",
   "copies.read": "copies.read",
   "accountKey.status": "accountKey.read",
-  "accountKey.create": "accountKey.manage",
-  "accountKey.requestApproval": "accountKey.manage",
-  "accountKey.confirmRequest": "accountKey.manage",
-  "accountKey.cancelRequest": "accountKey.manage",
+  "accountKey.create": "accountKey.change",
+  "accountKey.requestApproval": "accountKey.change",
+  "accountKey.confirmRequest": "accountKey.change",
+  "accountKey.cancelRequest": "accountKey.change",
   "accountKey.approvals": "accountKey.read",
-  "accountKey.approve": "accountKey.manage",
-  "accountKey.deny": "accountKey.manage",
-  "accountKey.recover": "accountKey.manage",
+  "accountKey.approve": "accountKey.change",
+  "accountKey.deny": "accountKey.change",
+  "accountKey.recover": "accountKey.change",
   "accountKey.devices": "accountKey.read",
-  "accountKey.removeDevice": "accountKey.manage",
-  "accountKey.replaceCode": "accountKey.manage",
-  "accountKey.acceptReplaced": "accountKey.manage",
-  "accountKey.setServerAccess": "accountKey.manage",
+  "accountKey.removeDevice": "accountKey.change",
+  "accountKey.signOutDevice": "accountKey.change",
+  "accountKey.replaceCode": "accountKey.change",
+  "accountKey.acceptReplaced": "accountKey.change",
+  "accountKey.setServerAccess": "accountKey.change",
   "accountKey.unlocks": "accountKey.read",
-  "nessaCloud.usage": "credential.manage",
-  "compute.accounts": "credential.manage",
-  "compute.connect": "credential.manage",
-  "compute.disconnect": "credential.manage",
-  "compute.offers": "credential.manage",
-  "compute.groups": "credential.manage",
-  "compute.group": "credential.manage",
-  "compute.start": "credential.manage",
-  "compute.stop": "credential.manage",
-  "compute.addresses": "credential.manage",
-  "compute.run": "credential.manage",
-  "compute.startJob": "credential.manage",
-  "compute.readJob": "credential.manage",
-  "compute.stopJob": "credential.manage",
+  "nessaCloud.usage": "cloud.manage",
+  "compute.accounts": "compute.manage",
+  "compute.connect": "compute.manage",
+  "compute.disconnect": "compute.manage",
+  "compute.prices": "compute.manage",
+  "compute.offers": "compute.manage",
+  "compute.groups": "compute.manage",
+  "compute.group": "compute.manage",
+  "compute.start": "compute.manage",
+  "compute.stop": "compute.manage",
+  "compute.addresses": "compute.manage",
+  "compute.run": "compute.manage",
+  "compute.startJob": "compute.manage",
+  "compute.readJob": "compute.manage",
+  "compute.stopJob": "compute.manage",
 } as const

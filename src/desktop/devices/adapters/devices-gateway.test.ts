@@ -6,7 +6,7 @@ import {
 } from "@nessa/client/internal"
 import { answeringClient, losing, type Answers } from "@nessa/client/testing"
 import { describe, expect, it, vi } from "vitest"
-import vectors from "../../../../protocol/fixtures/nessa-cloud-devices-vectors.json"
+import vectors from "../../../../protocol/fixtures/device-fingerprint-vectors.json"
 import { hexToBytes } from "../../settings/model/device-key"
 import { devicesGateway, type PairingNews } from "./devices-gateway"
 
@@ -127,7 +127,7 @@ describe("devicesGateway list", () => {
   })
 })
 
-const phoneKey = hexToBytes(vectors.publicKeys.phoneDeviceKey) ?? []
+const phoneKey = hexToBytes(vectors.deviceKey) ?? []
 const invitationId = Array.from({ length: 16 }, (_, index) => index)
 
 function waitingStatus(overrides: Partial<PairingOwnerStatus> = {}): PairingOwnerStatus {
@@ -169,11 +169,11 @@ describe("devicesGateway introduced phones", () => {
       value: [
         {
           invitationId: "000102030405060708090a0b0c0d0e0f",
-          deviceKey: vectors.publicKeys.phoneDeviceKey,
+          deviceKey: vectors.deviceKey,
           deviceName: "Saurav’s iPhone",
           platform: "iPhone",
-          fingerprint: vectors.fingerprint.phoneDeviceFingerprint,
-          shortFingerprint: vectors.fingerprint.phoneDeviceShortFingerprint,
+          fingerprint: vectors.fingerprint,
+          shortFingerprint: vectors.shortFingerprint,
           requestedAtMs: 1_000,
           expiresAtMs: 901_000,
         },
@@ -204,9 +204,7 @@ describe("devicesGateway introduced phones", () => {
     const read = await gateway.introduced()
     if (!read.ok || !read.value[0]) throw new Error("no phone")
     expect((await gateway.allow(read.value[0])).ok).toBe(true)
-    expect(asked).toEqual([
-      ["000102030405060708090a0b0c0d0e0f", vectors.publicKeys.phoneDeviceKey],
-    ])
+    expect(asked).toEqual([["000102030405060708090a0b0c0d0e0f", vectors.deviceKey]])
   })
 
   it("[NINTRO-003|test|decline-denies] Decline denies the request", async () => {

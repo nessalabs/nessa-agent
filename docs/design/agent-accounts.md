@@ -536,7 +536,7 @@ Phase 1, fourth part (an API key account's key), as built
   `aacct-stale-rename-refused` (a key change at a stale revision is refused
   before any key is read or written, and leaves the row's revision and
   `keySet` unchanged), registry tests with every refusal, the retry, a reused
-  id, a key that cannot be written and the put-back, store tests and socket
+  id, a key that cannot be written and the put-back, store tests and handler
   tests (a key set is never answered back). A key that is set is checked only
   there, because the eval world's key store is the host's keychain.
 
@@ -573,8 +573,8 @@ Phase 1, fifth part (signing a folder account in), as built:
   desktop runs the command in its own terminal. The sign-in is the person's
   own process and takes no lease; a removal racing it is the case described
   under "Remove" above.
-- Checked by registry tests (the command, every refusal), a socket test (the
-  wire answer and its refusals) and the eval story
+- Checked by registry tests (the command, every refusal), a handler test (the
+  answer and its refusals) and the eval story
   `aacct-add-two-folder-accounts` (an API key account is refused). The
   `default` answer and the third-party refusal (HOSTRT-010) are checked by
   the eval story `hostrt-terminal-sign-in`. The answer for a folder account, the installed program with
@@ -618,7 +618,7 @@ steps of `AgentAccounts.tla` and `Locking` of `AgentAccountKeys.tla`):
   a running lease, one removal per account, the sign-out command, a key
   account's key deleted, a failed sign-out recorded, a removal carried on
   after a restart), a store test (both change records, the label freed, the
-  id not reused), a socket test (answered `removing`, then not listed), the
+  id not reused), a handler test (answered `removing`, then not listed), the
   sign-out runner's own tests, and the eval story
   `aacct-default-not-removable` (a folder account and an API key account with
   no key are removed and the folder is gone; default and a stale revision are

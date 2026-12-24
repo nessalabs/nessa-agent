@@ -90,6 +90,12 @@ function parts({
   }
 }
 
+/** Connect and authenticate, then answer with every call by topic. Needs a credential, or a
+ * source for one, and a URL outside the `dev` stage.
+ * @param options - Caller metadata, credentials, and optional connection tuning.
+ * @returns The groups, such as `sessions` and `projects`, and the connection's state.
+ * @throws StageConfigError for invalid options, NessaProtocolCompatibilityError for
+ * incompatible versions, or an RPC/transport error when setup fails. */
 export async function connectClient(
   options: NessaClientConnectOptions,
 ): Promise<ConnectedClient> {

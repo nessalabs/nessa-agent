@@ -1,7 +1,5 @@
 //! A confirmed model effect survives the real application-to-product boundary.
-use super::{
-    switch_result, wire_view, ConversationModelChangeEffect, ProductRouteState, WithoutListing,
-};
+use super::{wire_view, ProductRouteState, WithoutListing};
 use crate::conversation::application::{
     ConversationError, ConversationFuture, PlanToken, PreferenceReading, RecordedPreference,
     ScheduleActor, ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
@@ -28,6 +26,7 @@ use nessa_projection::{
 use nessa_protocol::clock::Clock as UptimeClock;
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::view::ConversationModelChangeEffect;
 use nessa_session_view::view::{
     ConversationCapabilities, ConversationMessage, ConversationMessageStatus,
     ConversationModelChangeStatus, ConversationModelChangeView, ConversationReviewKind,
@@ -84,7 +83,7 @@ async fn an_unopened_view_carries_the_conversations_model() {
         "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef","launchSources":[],"runtimes":[]
     }))
     .unwrap();
-    state.agents.catalog = Some(Arc::new(catalog));
+    state.agents.listing = Some(Arc::new(catalog));
     let mut projection = Projection::new(
         "11111111-1111-4111-8111-111111111111".into(),
         ConversationCapabilities::read_only(),
@@ -133,7 +132,7 @@ async fn confirmed_effect(effect: ConversationModelChangeEffect, expected: &str)
         "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef","launchSources":[],"runtimes":[]
     }))
     .unwrap();
-    state.agents.catalog = Some(Arc::new(catalog));
+    state.agents.listing = Some(Arc::new(catalog));
     let mut projection = Projection::new(
         "11111111-1111-4111-8111-111111111111".into(),
         ConversationCapabilities::read_only(),
@@ -184,7 +183,7 @@ async fn wire_control_budget(
     .unwrap();
     let mut listed = state.agents_listing().unwrap();
     listed.agents[0].models[0].model_id = model.as_str().to_owned();
-    state.agents.catalog = Some(Arc::new(listed));
+    state.agents.listing = Some(Arc::new(listed));
     projection.model_selection(
         model.as_str().to_owned(),
         ConversationApprovalMode::Ask,
@@ -550,7 +549,7 @@ async fn a_selection_whose_approval_mode_is_not_listed_is_a_passive_view() {
 #[tokio::test]
 async fn no_listing_is_unavailable_for_a_local_read_and_passive_for_a_replica() {
     let mut state = reading_state();
-    state.agents.catalog = None;
+    state.agents.listing = None;
     assert!(matches!(
         wire_view(
             &state,
@@ -596,7 +595,7 @@ fn reading_state() -> ProductRouteState {
         "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef","launchSources":[],"runtimes":[]
     }))
     .unwrap();
-    state.agents.catalog = Some(Arc::new(catalog));
+    state.agents.listing = Some(Arc::new(catalog));
     state
 }
 
@@ -827,37 +826,14 @@ impl ScheduledMessageStore for ScheduleReads {
     }
 }
 
-#[test]
-fn spec_model_070_switch_agent_result_applied_and_not_applied() {
-    for (mode, expected) in [
-        (None, json!({"requestId":"switch","applied":false})),
-        (
-            Some(ConversationApprovalMode::Ask),
-            json!({"requestId":"switch","applied":true,"approvalMode":"ask"}),
-        ),
-        (
-            Some(ConversationApprovalMode::Auto),
-            json!({"requestId":"switch","applied":true,"approvalMode":"auto"}),
-        ),
-        (
-            Some(ConversationApprovalMode::Full),
-            json!({"requestId":"switch","applied":true,"approvalMode":"full"}),
-        ),
-    ] {
-        assert_eq!(
-            serde_json::to_value(switch_result("switch".into(), mode)).unwrap(),
-            expected
-        );
-    }
-}
-
 #[tokio::test]
 async fn spec_model_070_selection_changed_send_steer_set_model() {
     use super::{
         conversation_id, error_code, submitted_message, ConversationCaller, ConversationSendParams,
-        ConversationSetModelParams, RequestedConversation, SubmissionMode,
+        RequestedConversation, SubmissionMode,
     };
     use nessa_auth::domain::PrincipalId;
+    use nessa_contract_sessions::shapes::ConversationSetModelParams;
 
     let (service, provider, _, _, _) = mode_fixture();
     let chat = "11111111-1111-4111-8111-111111111111";

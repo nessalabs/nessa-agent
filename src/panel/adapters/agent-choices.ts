@@ -1,5 +1,7 @@
 import type { AgentsListResult, WindowClient } from "@nessa/client/internal"
 
+export type FollowsAgents = { readonly agents: Pick<WindowClient["agents"], "follow"> }
+
 /** What the panel's pickers offer: the gateway's agent catalog, and the agent
  * setup chose, when somebody has. */
 export type ConversationChoices = {
@@ -17,7 +19,7 @@ export type FollowConversationChoices = (
 ) => () => void
 
 export function followAgentChoices(
-  client: () => WindowClient | null,
+  client: () => FollowsAgents | null,
   retry: () => Promise<void>,
   /** The agent setup chose, asked again for each catalog until somebody has
    * chosen. */

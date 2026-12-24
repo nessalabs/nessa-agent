@@ -134,11 +134,6 @@ impl LaunchedProvider {
         }
     }
 
-    /// The identity every opening of this provider is admitted under.
-    pub fn launch_identity(&self) -> &LaunchIdentity {
-        &self.identity
-    }
-
     /// A binding launched with the credential current now, configured as
     /// this provider is, and the kind of credential it carries.
     async fn current(

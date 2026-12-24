@@ -4,10 +4,12 @@ import {
   ProductMethod,
   type AgentsListResult,
   type ArtifactFollowed,
+  type ConversationListFollowed,
   type IssueFollowed,
   type IssueFollowParams,
 } from "../generated/product.js"
 import { agentsList } from "../protocol/agents-validate.js"
+import { conversationListFollowed } from "../protocol/conversation-validate.js"
 import { issueFollowed } from "../protocol/issue-validate.js"
 import { checkedChange } from "../protocol/product-shape.js"
 
@@ -25,6 +27,12 @@ export type ClientFollows = {
   }
   readonly issues: {
     follow(what?: IssuesFollowed, options?: FollowOptions): Following<IssueFollowed>
+  }
+  readonly sessions: {
+    followList(
+      what?: { readonly archived?: boolean },
+      options?: FollowOptions,
+    ): Following<ConversationListFollowed>
   }
 }
 
@@ -58,6 +66,17 @@ export const clientFollows = (follower: Follower): ClientFollows => ({
           method: ProductMethod.IssueFollow,
           params: what,
           read: issueFollowed,
+        },
+        options,
+      ),
+  },
+  sessions: {
+    followList: ({ archived } = {}, options) =>
+      follower.follow(
+        {
+          method: ProductMethod.ConversationFollowList,
+          params: archived === undefined ? {} : { archived },
+          read: (change) => conversationListFollowed(change, archived ?? false),
         },
         options,
       ),

@@ -1,8 +1,8 @@
 use crate::outsider::{all_the_same, Outsider};
 use crate::world::{World, PAGE};
-use nessa_cloud_contract::Mode;
+use nessa_cloud_contract::{KeyRef, Mode};
 use nessa_shared_docs::application::{Carried, KeyProblem, LiveService, SettleProblem};
-use nessa_shared_docs::domain::{key_for_room, Rest};
+use nessa_shared_docs::domain::{key_for_link, key_for_room, Rest};
 use nessa_shared_docs::stand_ins::Fault;
 
 fn other(mode: Mode) -> Mode {
@@ -46,7 +46,7 @@ async fn spec_shareddoc_009_both_ways() {
         world.switch(other(mode));
         assert_eq!(world.settle().await, Ok(()));
         has_everything(&world, &mut zoe).await;
-        if world.shared.mode == Mode::Private {
+        if world.shared.lock.mode() == Mode::Private {
             nothing_in_the_clear(&world);
         }
         let page = zoe.page().await;
@@ -72,7 +72,7 @@ async fn spec_shareddoc_009_stopped_at_every_step() {
                 world.live.clear_faults();
                 assert_eq!(world.settle().await, Ok(()), "step {at}");
                 has_everything(&world, &mut zoe).await;
-                if world.shared.mode == Mode::Private {
+                if world.shared.lock.mode() == Mode::Private {
                     nothing_in_the_clear(&world);
                 }
             }
@@ -161,4 +161,50 @@ async fn spec_shareddoc_009_asked_twice_at_once() {
     let (first, second) = tokio::join!(world.settle(), world.settle());
     assert_eq!((first, second), (Ok(()), Ok(())));
     has_everything(&world, &mut zoe).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_021_a_document_goes_on_behind_a_link_and_back() {
+    for mode in [Mode::Public, Mode::Private] {
+        let (mut world, mut zoe) = typed_while_away(mode).await;
+        let key = world.open_by_link().await;
+        assert_eq!(world.settle().await, Ok(()));
+        has_everything(&world, &mut zoe).await;
+        nothing_in_the_clear(&world);
+        world.keys.renew(&key.key);
+        world.carrying.keys_replaced();
+        zoe.adds(" later").await;
+        all_the_same(&world, &mut [&mut zoe]).await;
+        assert_eq!(zoe.page().await.key, Some(key));
+        world.switch(mode);
+        assert_eq!(world.settle().await, Ok(()));
+        has_everything(&world, &mut zoe).await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_021_nothing_goes_behind_a_link_the_person_did_not_choose() {
+    let (mut world, _zoe) = typed_while_away(Mode::Private).await;
+    let private = world.shared.clone();
+    world.open_by_link().await;
+    world.shared = private;
+    let not_allowed = Err(SettleProblem::Stopped(Rest::NotAllowed));
+    assert_eq!(world.settle().await, not_allowed);
+    assert!(world.live.stored_in(&world.room).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_021_a_link_is_never_locked_with_another_key() {
+    let (mut world, _zoe) = typed_while_away(Mode::Private).await;
+    world.open_by_link().await;
+    let other = KeyRef {
+        key: key_for_link("page_other", 7),
+        version: 1,
+    };
+    world.room = world.live.open_by_link(PAGE, other);
+    let not_allowed = Err(SettleProblem::Stopped(Rest::NotAllowed));
+    assert_eq!(world.settle().await, not_allowed);
+    world.room = world.live.change_mode(PAGE, Mode::Private);
+    assert_eq!(world.settle().await, not_allowed);
+    assert!(world.live.stored_in(&world.room).is_empty());
 }

@@ -1,6 +1,6 @@
 use super::page_side::is_not_found;
 use super::ports::{KeyProblem, LiveService, PageKeys, PagePeople};
-use crate::domain::key_for_room;
+use crate::domain::{is_link_key, key_for_room};
 use nessa_account_key::application::{Caller, Initiator, KeySecret};
 use nessa_cloud_contract::{KeyRef, LivePage, Mode};
 use nessa_shared_docs_core::readers::{next_key_step, KeyStep};
@@ -31,8 +31,29 @@ pub struct KeyKeeper {
     changes: watch::Sender<u64>,
 }
 
-fn key_of(page: &LivePage) -> Option<String> {
-    (page.mode == Mode::Private).then(|| key_for_room(&page.room))
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum PageKey {
+    OfRoom(String),
+    InLink(String),
+}
+
+impl PageKey {
+    fn name(&self) -> &str {
+        match self {
+            Self::OfRoom(name) | Self::InLink(name) => name,
+        }
+    }
+}
+
+fn key_of(page: &LivePage) -> Option<PageKey> {
+    if page.mode != Mode::Private {
+        return None;
+    }
+    let key = page.key.as_ref().map(|key| &key.key);
+    Some(match key.filter(|key| is_link_key(&page.page, key)) {
+        Some(key) => PageKey::InLink(key.clone()),
+        None => PageKey::OfRoom(key_for_room(&page.room)),
+    })
 }
 
 impl KeyKeeper {
@@ -62,7 +83,7 @@ impl KeyKeeper {
         }
     }
 
-    async fn key(&self, page: &str) -> Result<Option<String>, KeyProblem> {
+    async fn key(&self, page: &str) -> Result<Option<PageKey>, KeyProblem> {
         let page = self.live.page(page).await.map_err(|_| KeyProblem::Later)?;
         Ok(key_of(&page))
     }
@@ -123,8 +144,12 @@ impl KeyKeeper {
         };
         let people = self.people.joined(&turn.page).await;
         let people = people.map_err(|_| KeyProblem::Later)?;
-        let mut readers = self.keys.readers(&key).await?;
+        let mut readers = self.keys.readers(key.name()).await?;
         let mut joined = people.accounts;
+        if matches!(key, PageKey::InLink(_)) {
+            readers.retain(|person| joined.contains(person));
+        }
+        let key = key.name();
         let mut failed = BTreeMap::new();
         loop {
             let (person, done) = match next_key_step(&joined, &readers) {
@@ -134,11 +159,9 @@ impl KeyKeeper {
                 {
                     (person.clone(), Err(not_yet[person]))
                 }
-                Some(KeyStep::Give(person)) => {
-                    (person.clone(), self.keys.share(&key, person).await)
-                }
+                Some(KeyStep::Give(person)) => (person.clone(), self.keys.share(key, person).await),
                 Some(KeyStep::TakeBack(person)) => {
-                    let stopped = self.keys.stop_sharing(Initiator::Upkeep, &key, person);
+                    let stopped = self.keys.stop_sharing(Initiator::Upkeep, key, person);
                     (person.clone(), stopped.await)
                 }
             };
@@ -164,11 +187,11 @@ impl KeyKeeper {
         account: &str,
     ) -> Result<(), KeyProblem> {
         let taken = match self.key(&turn.page).await {
-            Ok(Some(key)) => {
+            Ok(Some(PageKey::OfRoom(key))) => {
                 let by = Initiator::Person(by);
                 self.keys.stop_sharing(by, &key, account).await
             }
-            Ok(None) => Ok(()),
+            Ok(Some(PageKey::InLink(_)) | None) => Ok(()),
             Err(problem) => Err(problem),
         };
         let mut failed = self.failed(&turn.page);
@@ -202,7 +225,8 @@ impl KeyKeeper {
             if is_not_found(&page_view) {
                 continue;
             }
-            if key_of(&page_view.map_err(|_| KeyProblem::Later)?).as_deref() == Some(key) {
+            let now = key_of(&page_view.map_err(|_| KeyProblem::Later)?);
+            if now.is_some_and(|now| now.name() == key) {
                 let joined = self.people.joined(page).await;
                 let joined = joined.map_err(|_| KeyProblem::Later)?;
                 return Ok(Some(joined.accounts.contains(account)));
@@ -235,7 +259,9 @@ impl KeyKeeper {
 
     pub async fn has_key(&self, page: &str) -> Result<Option<Vec<String>>, KeyProblem> {
         match self.key(page).await? {
-            Some(key) => Ok(Some(self.keys.readers(&key).await?.into_iter().collect())),
+            Some(key) => Ok(Some(
+                self.keys.readers(key.name()).await?.into_iter().collect(),
+            )),
             None => Ok(None),
         }
     }

@@ -1,3 +1,4 @@
+import { flatShape } from "./error-details.mjs"
 import { rustTimeLimit } from "./time-limits.mjs"
 
 export function methodTypeName(method) {
@@ -8,16 +9,17 @@ export function methodTypeName(method) {
 }
 
 export function rustMethodTypes({ methods, facts, enums, errorDetails, path }) {
+  const beside = (shape, error) =>
+    shape === undefined ? error : `WithDetails<${error}, ${path(shape)}>`
   const names = Object.keys(methods)
   const listed = names.filter((method) => facts[method].errors !== undefined)
   let unions = ""
   const markers = names.map((method) => {
     const { params, result, lane, grant } = methods[method]
     const name = methodTypeName(method)
-    let answer = "Value"
+    let answer = `${name}Answer`
     if (typeof result === "string") answer = path(result)
     if (Array.isArray(result)) {
-      answer = `${name}Answer`
       unions += `#[derive(Serialize)]
 #[serde(untagged)]
 pub enum ${answer} { ${result.map((option) => `${option}(${path(option)})`).join(",")} }
@@ -35,7 +37,7 @@ impl Method for ${name} {
     const ANSWERED_WITHIN: TimeLimit = ${rustTimeLimit(facts[method].answeredWithin)};
     type Params = ${params === null ? "NoParams" : path(params)};
     type Answer = ${answer};
-    type Error = ${listed.includes(method) ? `${name}Error` : error === undefined ? "UnlistedCode" : path(error)};
+    type Error = ${beside(facts[method].anyErrorDetails, listed.includes(method) ? `${name}Error` : error === undefined ? "UnlistedCode" : path(error))};
 }
 `
   })
@@ -45,6 +47,7 @@ impl Method for ${name} {
       facts[method].errors,
       detailsOf(facts[method].errors, enums[method], errorDetails),
       path,
+      enums[method].some((name) => READ_BACK.has(name)),
     ),
   )
   return `pub mod names { ${names.map((method) => `pub const ${constantName(method)}: &str = ${JSON.stringify(method)};`).join("\n")}
@@ -59,6 +62,8 @@ export function constantName(name) {
     .toUpperCase()
 }
 
+const READ_BACK = new Set(["ConversationErrorCode"])
+
 const variantName = (code) => methodTypeName(code.replaceAll("_", "."))
 
 export function ownErrorDetails(details, defs, enums) {
@@ -71,19 +76,18 @@ export function ownErrorDetails(details, defs, enums) {
     const { shape, always, ...rest } = said
     if (typeof always !== "boolean" || Object.keys(rest).length > 0)
       throw new Error(`Details of ${code} must be { shape, always }`)
-    if (!Object.hasOwn(defs, shape) || !defs[shape].properties)
-      throw new Error(`Details of ${code}: ${shape} is not a shape of the schema`)
-    for (const [, inner] of JSON.stringify(defs[shape].properties).matchAll(
-      /"#\/\$defs\/([^"]+)"/g,
-    ))
-      if (defs[inner].properties)
-        throw new Error(`Details of ${code}: ${shape} holds ${inner}, so it is not flat`)
+    flatShape(shape, defs, (reason) => {
+      throw new Error(`Details of ${code}: ${reason}`)
+    })
   }
   return details
 }
 
-export function errorDetailShapes(details) {
-  return new Set(Object.values(details).map(({ shape }) => shape))
+export function errorDetailShapes(details, facts) {
+  return new Set([
+    ...Object.values(details).map(({ shape }) => shape),
+    ...Object.values(facts).flatMap(({ anyErrorDetails }) => anyErrorDetails ?? []),
+  ])
 }
 
 function detailsOf(codes, enums, details) {
@@ -99,7 +103,7 @@ function detailsOf(codes, enums, details) {
   )
 }
 
-function methodErrorType(name, codes, details, path) {
+function methodErrorType(name, codes, details, path, readBack) {
   if (new Set(codes.map(variantName)).size !== codes.length)
     throw new Error(`Two codes of ${name} have the same Rust name`)
   const variant = (code) => {
@@ -121,10 +125,21 @@ function methodErrorType(name, codes, details, path) {
     ? `
 fn details(&self) -> Option<Value> { match self { ${said.join(",")} } }`
     : ""
+  const again = (code) => {
+    if (!details.has(code)) return `Some(Self::${variantName(code)})`
+    const read = "details.and_then(|details| serde_json::from_value(details).ok())"
+    return details.get(code).always
+      ? `${read}.map(Self::${variantName(code)})`
+      : `Some(Self::${variantName(code)}(${read}))`
+  }
+  const read = readBack
+    ? `impl ReadBack for ${name} { fn from_wire(code: &str, ${said.length ? "" : "_"}details: Option<Value>) -> Option<Self> { match code { ${codes.map((code) => `${JSON.stringify(code)} => ${again(code)}`).join(",")}, _ => None } } }
+`
+    : ""
   return `#[derive(Debug, Clone, ${said.length ? "" : "Copy, "}PartialEq, Eq)]
 pub enum ${name} { ${codes.map(variant).join(",")} }
 impl ErrorCode for ${name} { fn code(&self) -> &'static str { match ${self} { ${arms.join(",")} } }${detailed} }
-`
+${read}`
 }
 
 export function typescriptMethodMap(methods, facts) {
@@ -144,7 +159,7 @@ export function typescriptMethodMap(methods, facts) {
   }
   const rows = Object.entries(methods).map(
     ([method, { params, result, change }]) =>
-      `  ${JSON.stringify(method)}: { params: ${paramsOf(method, params)}; result: ${result === null ? "unknown" : [result].flat().join(" | ")}${change ? `; change: ${change}` : ""}${facts[method].requestId ? "; requestId: true" : ""}${errorsOf(facts[method].errors)} }`,
+      `  ${JSON.stringify(method)}: { params: ${paramsOf(method, params)}; result: ${[result].flat().join(" | ")}${change ? `; change: ${change}` : ""}${facts[method].requestId ? "; requestId: true" : ""}${errorsOf(facts[method].errors)} }`,
   )
   return `import type { ${[...imports].sort().join(", ")} } from "./product.js"
 

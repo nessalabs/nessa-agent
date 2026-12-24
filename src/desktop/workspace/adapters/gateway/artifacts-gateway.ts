@@ -61,6 +61,7 @@ const refusals: Readonly<Record<string, ArtifactRefusal>> = {
   comment_target_gone: "comment-target-gone",
   rate_limited: "rate-limited",
   method_unavailable: "unavailable",
+  unknown_method: "unavailable",
 }
 
 function refusalOf(error: unknown): ArtifactRefusal | undefined {
@@ -85,6 +86,7 @@ const libraryRefusals: Readonly<Record<string, LibraryRefusal>> = {
   forbidden: "forbidden",
   temporarily_unavailable: "unavailable",
   method_unavailable: "unavailable",
+  unknown_method: "unavailable",
 }
 
 function libraryRefusalOf(error: unknown, ask: LibraryAsk): LibraryRefusal {

@@ -6,7 +6,8 @@ use nessa_product_values::Applied;
 use nessa_session_view::domain::{ConversationId, ConversationTitle};
 
 use crate::door::Opened;
-use crate::upkeep::{ChatUpkeep, Failed};
+use crate::failed::Failed;
+use crate::upkeep::ChatUpkeep;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listed {

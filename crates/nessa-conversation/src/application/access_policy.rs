@@ -200,6 +200,8 @@ pub enum AccessAction {
     PlanWrite,
     AppRecordsRead,
     AppRecordsChange,
+    AppMachinesRead,
+    AppMachinesUse,
     /// Move a conversation or channel to another owner: asked on the work
     /// itself and on the catalogue of the owner it goes to.
     OwnerTransfer,
@@ -211,8 +213,8 @@ pub enum AccessAction {
     DecisionFollowUp,
     /// Share a conversation or channel with a person or a team.
     ShareGrant,
-    /// Change, revoke or list the shares of a conversation or channel.
     ShareManage,
+    ShareList,
     ProfileRead,
     ProfileManage,
     ConnectorAttach,
@@ -235,7 +237,7 @@ pub enum AccessAction {
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 69] = [
+    pub const ALL: [Self; 72] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -282,6 +284,8 @@ impl AccessAction {
         Self::PlanWrite,
         Self::AppRecordsRead,
         Self::AppRecordsChange,
+        Self::AppMachinesRead,
+        Self::AppMachinesUse,
         Self::OwnerTransfer,
         Self::Settle,
         Self::Explain,
@@ -289,6 +293,7 @@ impl AccessAction {
         Self::DecisionFollowUp,
         Self::ShareGrant,
         Self::ShareManage,
+        Self::ShareList,
         Self::ProfileRead,
         Self::ProfileManage,
         Self::ConnectorAttach,
@@ -356,6 +361,8 @@ impl AccessAction {
             Self::PlanWrite => "plan.write",
             Self::AppRecordsRead => "app.records.read",
             Self::AppRecordsChange => "app.records.change",
+            Self::AppMachinesRead => "app.machines.read",
+            Self::AppMachinesUse => "app.machines.use",
             Self::OwnerTransfer => "owner.transfer",
             Self::Settle => "decision.settle",
             Self::Explain => "decision.explain",
@@ -363,6 +370,7 @@ impl AccessAction {
             Self::DecisionFollowUp => "decision.follow_up",
             Self::ShareGrant => "share.grant",
             Self::ShareManage => "share.manage",
+            Self::ShareList => "share.list",
             Self::ProfileRead => "profile.read",
             Self::ProfileManage => "profile.manage",
             Self::ConnectorAttach => "connector.attach",
@@ -827,6 +835,10 @@ pub trait ConversationAccessPolicyEvaluator: Send + Sync {
     /// The decision for `ask`. Never an error: an evaluator that cannot
     /// decide logs why and answers [`AccessDenial::Unavailable`].
     fn evaluate(&self, ask: &AccessAsk<'_>) -> AccessDecision;
+
+    fn built_from(&self) -> &str {
+        ""
+    }
 }
 
 pub const HOSTED_REFUSALS: [&str; 2] = ["hosted.no_person_owner", "hosted.no_person_conversation"];

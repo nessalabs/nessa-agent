@@ -1,5 +1,5 @@
 use super::*;
-use crate::product::library_door::tests::with_folders_area;
+use crate::product::library_door::tests::with_library_areas;
 
 pub(super) async fn library() -> SubscriptionFixture {
     without_folders().await.with_folders()
@@ -15,7 +15,7 @@ async fn without_folders() -> SubscriptionFixture {
 
 impl SubscriptionFixture {
     fn with_folders(mut self) -> Self {
-        self.state = with_folders_area(self.state.clone());
+        self.state = with_library_areas(self.state.clone());
         self
     }
 

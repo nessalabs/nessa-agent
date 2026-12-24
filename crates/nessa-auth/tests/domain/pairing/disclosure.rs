@@ -349,10 +349,7 @@ fn owner_phone_disclosure_requires_full_same_resource_ordered_capabilities() {
         );
     }
     let mut extra = grants.clone();
-    extra.push(Grant::new(
-        Action::new("credential.manage").unwrap(),
-        gateway,
-    ));
+    extra.push(Grant::new(Action::new("machines.manage").unwrap(), gateway));
     let mut reordered = grants.clone();
     reordered.swap(1, 2);
     let mut foreign = grants.clone();
