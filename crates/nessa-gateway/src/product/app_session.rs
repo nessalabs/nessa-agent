@@ -603,7 +603,6 @@ async fn dispatch(
     else {
         return nothing_done(&frame.id, "forbidden");
     };
-    let app = session.app_identity();
     match right.group {
         AppRightGroup::Agents
         | AppRightGroup::Artifacts
@@ -611,7 +610,6 @@ async fn dispatch(
         | AppRightGroup::Devices
         | AppRightGroup::Projects
         | AppRightGroup::Usage => nothing_done(&frame.id, "unknown_method"),
-        },
         AppRightGroup::Workspace if method == ProductMethod::TabOpen => {
             app_tabs::answer(state, session, &frame.id).await
         }

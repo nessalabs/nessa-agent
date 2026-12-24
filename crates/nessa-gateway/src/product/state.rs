@@ -219,9 +219,6 @@ pub struct McpRoutes {
 /// Pairing devices and peers, native linking, and the web tunnel.
 #[derive(Clone, Default)]
 pub struct LinkingRoutes {
-    /// Owner pairing commands, composed only when `config.json` names a native
-    /// listen address. `None` answers every pairing method
-    /// `pairing_not_configured`.
     pub commands: Option<Arc<PairingOwnerCommands>>,
     /// The web tunnel this run serves (`pairing.tunnel`, `server.reach`).
     /// `None` when it runs none.
@@ -230,9 +227,6 @@ pub struct LinkingRoutes {
     /// Paired devices' tunnel secrets. `None` when this gateway does not pair devices.
     pub tunnel_secrets:
         Option<std::sync::Arc<dyn nessa_device_pairing::tunnel::application::DeviceTunnelSecrets>>,
-    /// This gateway's peer commands, composed with native pairing: a peer is
-    /// enrolled with the native key. `None` answers every peer method
-    /// `peer_not_configured`.
     pub peers: Option<Arc<PeerCommands>>,
     /// Granted chats, read from the peer cache. Composition injects the
     /// adapter. `None` shows no shared chats.
@@ -711,8 +705,6 @@ impl ProductRouteState {
         self
     }
 
-    /// Register the owner pairing commands of this gateway's native enrollment
-    /// runtime. Without them the pairing methods answer `pairing_not_configured`.
     pub fn with_pairing(mut self, pairing: Arc<PairingOwnerCommands>) -> Self {
         self.linking.commands = Some(pairing);
         self
@@ -787,11 +779,6 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_vault_opened(mut self, opened: Arc<dyn super::OnVaultOpened>) -> Self {
-        self.accounts.vault_opened = Some(opened);
-        self
-    }
-
     /// Register the installed-app store the apps methods answer for.
     pub fn with_apps(
         mut self,
@@ -801,8 +788,6 @@ impl ProductRouteState {
         self
     }
 
-    /// Register this gateway's peer commands. Without them the peer methods
-    /// answer `peer_not_configured`.
     pub fn with_peers(mut self, peers: Arc<PeerCommands>) -> Self {
         self.linking.peers = Some(peers);
         self

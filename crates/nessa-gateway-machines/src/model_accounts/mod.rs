@@ -16,8 +16,8 @@ use nessa_conversation::application::model_accounts::{ModelAccountChange, ModelA
 use nessa_deployment::application::Revision;
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_model_egress::application::{KeyProbe, ModelGateway, ModelKeyWriter, ProviderKey};
-use nessa_product_values::{MAX_REQUEST_ID_BYTES, MAX_WIRE_INTEGER};
 use nessa_product_values::SharedRefusal;
+use nessa_product_values::{MAX_REQUEST_ID_BYTES, MAX_WIRE_INTEGER};
 
 mod command;
 mod refusals;

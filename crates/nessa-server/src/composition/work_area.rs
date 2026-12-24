@@ -166,7 +166,7 @@ struct DefaultAgent(ProductRouteState);
 
 impl ProjectDefaults for DefaultAgent {
     fn now(&self) -> Option<StartsWith> {
-        let listing = self.0.agents_listing()?;
+        let listing = self.0.agents.listed().ok()?;
         let listed = listing
             .agents
             .iter()
@@ -175,12 +175,9 @@ impl ProjectDefaults for DefaultAgent {
             .chain(listed.models.iter().map(|model| &model.model_id))
             .find(|id| listed.models.iter().any(|model| &model.model_id == *id))?;
         let agent = AgentId::parse(&listed.agent)?;
-        self.0
-            .agents
-            .gateway_catalog
-            .current()
-            .agents()
-            .get(agent)?;
+        if !self.0.agents.knows(agent) {
+            return None;
+        }
         Some(StartsWith {
             agent,
             model: ConversationModelId::new(model.clone()).ok()?,

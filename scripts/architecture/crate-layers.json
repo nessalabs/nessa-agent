@@ -700,11 +700,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-catalog",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-changes",
       "piece": "P"
     },

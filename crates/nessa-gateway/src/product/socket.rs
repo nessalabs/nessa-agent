@@ -197,7 +197,7 @@ where
 /// named, until it closes.
 async fn serve_authenticated<S>(
     socket: S,
-    mut state: ProductRouteState,
+    state: ProductRouteState,
     session: AuthenticatedSession,
     client: Arc<str>,
     journal: Arc<SocketJournal>,
@@ -306,12 +306,9 @@ async fn serve_authenticated<S>(
                 session.clone(),
             ))
         });
-    let area_work = state.connection_work.open(
-        connection_id,
-        &session,
-        ordinary_send.downgrade(),
-        Arc::clone(&ordinary_slots),
-    );
+    let area_work = state
+        .connection_work
+        .open(connection_id, &session, ordinary_send.downgrade());
     let provider_work = state
         .provider_connections
         .keep(connection_id, ProviderConnection::default());
@@ -876,7 +873,7 @@ async fn dispatch_on(
         );
         return super::areas::answer(state, connected, admitted, journal.cloned(), run).await;
     }
-    let answering = answer_request(state, session, admitted, places);
+    let answering = answer_request(state, session, admitted);
     let answered =
         super::request_runs::answered(&run, &method, answering, |answer| Some(answer)).await;
     let response = from_handler(&method, answered);
@@ -894,7 +891,6 @@ async fn answer_request(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     admitted: Admitted,
-    places: Places<'_>,
 ) -> OutgoingMessage {
     let (request, _place) = admitted.into_parts();
     let frame = request.frame();
@@ -928,7 +924,7 @@ async fn answer_request(
         Ok(_) => {
             let id = frame.id.clone();
             match Authorized::new(request) {
-                Some(authorized) => dispatch_authorized(state, &session, authorized, places).await,
+                Some(authorized) => dispatch_authorized(authorized),
                 // Authorization refuses a method the manifest lacks first.
                 None => nothing_done(&id, "unknown_method"),
             }
@@ -937,12 +933,7 @@ async fn answer_request(
     }
 }
 
-fn dispatch_authorized<'a>(
-    state: &'a ProductRouteState,
-    session: &'a AuthenticatedSession,
-    authorized: Authorized,
-    places: Places<'a>,
-) -> Pin<Box<dyn Future<Output = OutgoingMessage> + Send + 'a>> {
+fn dispatch_authorized(authorized: Authorized) -> OutgoingMessage {
     let method = authorized.method();
     let frame = authorized.into_frame();
     match method {
@@ -954,10 +945,8 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ConversationCatalogueResolve
         | ProductMethod::ConversationSubscribe
         | ProductMethod::ConversationSubscribeEvents
-        | ProductMethod::ConversationUnsubscribe => {
-            Box::pin(async move { failure(&frame.id, "unknown_method") })
-        }
-        ProductMethod::TabOpen => Box::pin(async move { nothing_done(&frame.id, "forbidden") }),
+        | ProductMethod::ConversationUnsubscribe => failure(&frame.id, "unknown_method"),
+        ProductMethod::TabOpen => nothing_done(&frame.id, "forbidden"),
         ProductMethod::SessionAuthenticate
         | ProductMethod::AuthSession
         | ProductMethod::SessionRefresh
@@ -966,10 +955,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::FollowsStop
         | ProductMethod::GrantsFollow
         | ProductMethod::IssueFollow
-        | ProductMethod::ArtifactFollow => Box::pin(std::future::ready(nothing_done(
-            &frame.id,
-            "unknown_method",
-        ))),
+        | ProductMethod::ArtifactFollow => nothing_done(&frame.id, "unknown_method"),
     }
 }
 

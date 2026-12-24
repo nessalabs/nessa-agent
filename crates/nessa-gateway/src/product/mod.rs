@@ -82,6 +82,9 @@ mod conversation;
 #[cfg(test)]
 #[path = "../../tests/product/groups.rs"]
 mod groups;
+mod guest;
+mod guest_bridge_route;
+mod hook_chats;
 mod issue_access;
 mod issue_slots;
 #[cfg(test)]
@@ -96,9 +99,6 @@ mod people;
 #[cfg(test)]
 #[path = "../../tests/product/usage.rs"]
 mod usage;
-mod guest;
-mod guest_bridge_route;
-mod hook_chats;
 pub use hook_chats::{ChatClosed, ChatsForHooks};
 mod mcp_apps;
 pub(crate) mod method_list;
