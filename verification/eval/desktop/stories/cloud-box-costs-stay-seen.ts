@@ -36,8 +36,10 @@ export default story(
       const row = page.locator("[data-cloud-box]")
       const other = page.locator(`[data-other-machine="${OLD_MACHINE}"]`)
       const soon = () => AbortSignal.any([abort, AbortSignal.timeout(LONG_MS)])
-      const state = async () =>
-        (await row.count()) > 0 ? row.getAttribute("data-cloud-box-state") : "none"
+      const state = () =>
+        row.evaluateAll((rows) =>
+          rows[0] ? rows[0].getAttribute("data-cloud-box-state") : "none",
+        )
       const reads = (wanted: string) =>
         waitFor(state, (now) => now === wanted, soon(), `the row to be ${wanted}`)
 
