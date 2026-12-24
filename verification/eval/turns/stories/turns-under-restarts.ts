@@ -135,10 +135,12 @@ const steerTurn: Action = {
       (message) => message.status === "unresolved" && !cutOffInsideTurn(message),
     )
     if (resuming) return
-    const running = view.messages.some((message) => message.status === "running")
+    const busy = view.messages.some(
+      (message) => message.status === "running" || message.status === "queued",
+    )
     const prepared = await preparedMessage(
       conversationId,
-      `${running ? INTO_TURN : INTO_IDLE}${token}`,
+      `${busy ? INTO_TURN : INTO_IDLE}${token}`,
       { mode: "steering" },
     )
     await client.chat.send(prepared).catch(() => undefined)

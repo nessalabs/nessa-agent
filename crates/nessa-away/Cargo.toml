@@ -28,7 +28,7 @@ tokio = { version = "1", features = ["io-std", "macros", "process", "rt", "sync"
 tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
 zeroize = "=1.9.0"
-workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "4750690924067c6509b23cd696c2ebc0ef46cd84", features = ["portability"] }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "c87847b4110b38c59eae314a10969868dae8dcf5", features = ["portability"] }
 
 [target.'cfg(unix)'.dev-dependencies]
 nessa-contract-machines = { path = "../nessa-contract-machines" }

@@ -101,7 +101,8 @@ export default story(
       ],
     })
     await press("Write the plan")
-    await app.getByRole("radio", { name: "Both" }).click()
+    await app.getByRole("combobox", { name: "Answer: Which set?" }).click()
+    await app.getByRole("option", { name: "Both" }).click()
     await next([end])
     await press("Answer")
     await app.getByText("More right answers.").waitFor()

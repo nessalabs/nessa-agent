@@ -1,0 +1,117 @@
+import assert from "node:assert/strict"
+import { DatabaseSync } from "node:sqlite"
+import type { AgentFrame, CheckContext, World } from "../src/api.ts"
+import { waitFor } from "../src/index.ts"
+import { sessionRecords } from "../desktop/stores.ts"
+import { sendText } from "../src/client-steps.ts"
+import { isEnded, seedConversation, type TurnMessage } from "./turns.ts"
+
+const BUSY = 5
+
+export interface Saves {
+  killAfter(
+    reached: (saved: string) => boolean,
+    world: World,
+    abort: AbortSignal,
+  ): Promise<void>
+  close(): void
+}
+
+export function savesFrom(directory: string): Saves {
+  const database = new DatabaseSync(sessionRecords(directory), {
+    readOnly: true,
+    timeout: 0,
+  })
+  const newest = Number(
+    database.prepare("SELECT max(rowid) AS newest FROM event_records").get()?.newest ?? 0,
+  )
+  const after = database.prepare(
+    "SELECT payload FROM event_records WHERE rowid > ? ORDER BY rowid",
+  )
+  const text = () =>
+    after
+      .all(newest)
+      .map((row) => Buffer.from(row.payload as Uint8Array).toString("utf8"))
+      .join("\n")
+  return {
+    async killAfter(reached, world, abort) {
+      while (true) {
+        abort.throwIfAborted()
+        try {
+          database.exec("BEGIN")
+          const saved = text()
+          if (reached(saved)) {
+            await world.faults.kill("gateway", "SIGKILL")
+            return
+          }
+          if (ENDING.test(saved)) throw new Error("the turn ended before the kill")
+        } catch (error) {
+          if ((error as { errcode?: number }).errcode !== BUSY) throw error
+        } finally {
+          if (database.isTransaction) database.exec("COMMIT")
+        }
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+    },
+    close: () => database.close(),
+  }
+}
+
+export const AGENT_FINISHED = '"Finished"'
+export const RESULT_SAVED = '"LocalSettlement"'
+const ENDING = /"stage":"(Settled|Cancelled)"/
+
+export function timesAsked(frames: readonly AgentFrame[], prompt: string): number {
+  return frames.filter(({ frame }) => {
+    const { method, params } = frame as {
+      readonly method?: string
+      readonly params?: { readonly prompt?: unknown }
+    }
+    return method === "session/prompt" && JSON.stringify(params?.prompt).includes(prompt)
+  }).length
+}
+
+export async function sendThenKill(
+  { world, people, abort }: CheckContext,
+  prompt: string,
+  steps: readonly unknown[],
+  reached: (saved: string) => boolean,
+  underway: (conversationId: string) => Promise<void> = async () => {},
+): Promise<TurnMessage> {
+  const directory = world.gateway?.directory
+  assert.ok(directory, "the world runs a gateway")
+  const codex = world.agent("codex")
+  const before = await people.owner.app()
+  const { conversationId } = await seedConversation(
+    before,
+    (turn) => codex.queueTurn(turn),
+    "codex",
+    "Seed.",
+    abort,
+  )
+  await codex.queueTurn({ steps })
+  const saves = savesFrom(directory)
+  try {
+    const killed = saves.killAfter(reached, world, abort)
+    await sendText(before, conversationId, prompt).catch(() => undefined)
+    await underway(conversationId)
+    await killed
+  } finally {
+    saves.close()
+  }
+  await world.faults.restart("gateway")
+  const client = await people.owner.app()
+  const turn = await waitFor(
+    async () => {
+      const view = await client.sessions
+        .get({ sessionId: conversationId })
+        .catch(() => undefined)
+      return view?.messages.filter(({ userText }) => userText === prompt).at(-1)
+    },
+    (last) => isEnded(last?.status) && last?.retryOwed !== true,
+    abort,
+    "the turn to end after the gateway started again",
+  )
+  assert.ok(turn)
+  return turn
+}

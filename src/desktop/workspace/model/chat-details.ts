@@ -90,7 +90,7 @@ export type ChatDetailsEvent =
   | {
       readonly kind: "keep"
       readonly panes: readonly number[]
-      readonly sessions: readonly string[] | null
+      readonly left: readonly string[]
     }
 
 export function chatViewOf(request: ChatViewRequest): ChatView {
@@ -193,10 +193,7 @@ export function stepChatDetails(
     }
     case "keep": {
       const cardGone = state.card !== null && !event.panes.includes(state.card.pane)
-      const viewGone =
-        state.view !== null &&
-        event.sessions !== null &&
-        !event.sessions.includes(state.view.sessionId)
+      const viewGone = state.view !== null && event.left.includes(state.view.sessionId)
       if (!cardGone && !viewGone) return state
       return {
         card: cardGone ? null : state.card,

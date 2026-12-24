@@ -153,4 +153,4 @@ Reconciled this owner narrative against `719dfce93892e09dcb95e86a060b6d2f42c8f3c
 
 [Native context admission](../context-admission.md) models the manager's captured watermark and acknowledged publication. [Retained context validation](../context-validation.md) separately checks terminal-prefix and prior net namespace evidence. Neither model proves native provider restoration, byte codecs or credential acceptance.
 
-[Captured Stop recovery](../stop-recovery.md) models the missing final edge without a successor and the scheduler decision that lets a persisted decline win before successor admission. It does not replace gateway command-receipt recovery or physical cleanup.
+[Unfinished turn recovery](../stop-recovery.md) models the missing final edge, what the saves before it say about the turn, and the scheduler decision that lets a persisted decline win before successor admission. It does not replace gateway command-receipt recovery or physical cleanup.

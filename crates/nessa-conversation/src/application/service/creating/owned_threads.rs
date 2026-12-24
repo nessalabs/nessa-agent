@@ -1149,6 +1149,7 @@ impl Resources {
         // This writer has acknowledged its own history. The existing Resources
         // adapter, not a redundant storage lease, retains the other obligations.
         *history = None;
+        service.turns_ended(&self.id);
         if !self.sdk_cleanup_acknowledged(service, acquisition).await? {
             return Ok(false);
         }
