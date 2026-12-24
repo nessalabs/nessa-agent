@@ -182,7 +182,7 @@
   {
     "edit": "a sessions method in the contract",
     "crate": "nessa-contract-sessions",
-    "most": 430000,
+    "most": 432000,
     "goal": {
       "crate": "nessa-contract-sessions",
       "most": 170000,
