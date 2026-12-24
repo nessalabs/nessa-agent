@@ -52,8 +52,15 @@ type Cloud = {
 
 const timer = realTimer()
 const started = timer.now()
-const say = (line: string) =>
-  process.stdout.write(`${Math.round((timer.now() - started) / 1000)}s  ${line}\n`)
+const said: string[] = []
+const say = (line: string) => {
+  said.push(`${Math.round((timer.now() - started) / 1000)}s  ${line}\n`)
+  process.stdout.write(said.at(-1) ?? "")
+}
+const outliveTheTerminal = () => {
+  for (const stream of [process.stdout, process.stderr])
+    stream.on("error", () => undefined)
+}
 
 const within = (abort: AbortSignal, minutes: number) =>
   AbortSignal.any([abort, AbortSignal.timeout(minutes * MINUTE)])
@@ -158,7 +165,7 @@ async function machinesOfThisRun(client: PersonClient, cloud: Cloud) {
   const before = new Set((await cloud.machines()).map(({ id }) => id))
   const mine = new Set<string>()
   const boxes = async () => {
-    const listed = (await client.machines.listBoxes()).boxes
+    const listed = (await client.machines.listBoxes()).items
     for (const { boxId, machine, extraMachines } of listed)
       for (const id of [boxId, machine, ...extraMachines])
         if (id !== undefined) mine.add(id)
@@ -237,6 +244,7 @@ function keepWhatNessaWrote({ world }: CheckContext, kept: string, key: string) 
   const directory = world.gateway.directory
   const keep = (name: string, text: string) =>
     writeFileSync(join(kept, name), text.replaceAll(key, "[the key]"), { mode: 0o600 })
+  keep("run.log", said.join(""))
   keep("server.log", world.server.output())
   for (const entry of readdirSync(directory, { recursive: true, withFileTypes: true })) {
     const file = join(entry.parentPath, entry.name)
@@ -250,9 +258,8 @@ function keepWhatNessaWrote({ world }: CheckContext, kept: string, key: string) 
 type MachinesOfThisRun = Awaited<ReturnType<typeof machinesOfThisRun>>
 
 async function askNessaToDelete(client: PersonClient, made: MachinesOfThisRun) {
-  const { conversations } = await client.sessions.list()
-  for (const { conversationId } of conversations)
-    await client.sessions.delete({ conversationId })
+  const { items: sessions } = await client.sessions.list()
+  for (const { sessionId } of sessions) await client.sessions.delete({ sessionId })
   for (const { boxId } of await made.boxes()) await client.machines.deleteBox({ boxId })
 }
 
@@ -438,6 +445,7 @@ async function runOnce(
 }
 
 async function main() {
+  outliveTheTerminal()
   const { values } = parseArgs({
     options: { pretend: { type: "boolean" }, "spend-money": { type: "boolean" } },
   })

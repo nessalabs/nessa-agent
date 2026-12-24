@@ -43,8 +43,8 @@ Nobody has an older version of Nessa to keep working (Saurav, 2026-12-22).
   Required scenarios: the-account-is-listed-again-after-a-removal-and-from-time-to-time, a-failed-list-is-never-an-empty-account, the-list-of-another-account-is-not-shown, a-look-in-between-keeps-the-one-after-a-removal, a-locked-vault-hides-no-machine
 - **BOXMACHINE-014**: Each machine on an account gets one row of [the state page's table](../../../docs/state/services/gateway/cloud-box-machine.md#each-machine-on-the-account-is-somebodys). An extra machine is told on its box.
   Required scenarios: an-extra-machine-is-told-on-its-box
-- **BOXMACHINE-015**: A Nessa built for development can be given a file, `NESSA_TEST_BOXES`, that names a build which isn't published and how long a machine may run. That build is carried to each new machine over its connection, and the cloud itself stops the machine after that time, also when Nessa is gone. Its disk stays until someone deletes the machine, and a wake starts the time again. A file without that time, or one that can't be read, stops the start. A released Nessa never reads it.
-  Required scenarios: a-test-build-is-carried-to-the-machine, the-cloud-is-asked-to-stop-a-test-machine, a-test-file-names-the-release-and-the-age
+- **BOXMACHINE-015**: A Nessa built for development can be given a file, `NESSA_TEST_BOXES`, that names a build which isn't published and how long a machine may run. That build is carried to each new machine over its connection, and the cloud itself stops the machine after that time, also when Nessa is gone. Its disk stays until someone deletes the machine, and a wake starts the time again. A file without that time, one that can't be read, or one that names a missing build stops the start. A released Nessa never reads it, and a computer on the person's AWS account never gets that build.
+  Required scenarios: a-test-build-is-carried-to-the-machine, the-cloud-is-asked-to-stop-a-test-machine, a-test-file-names-the-release-and-the-age, only-a-development-build-reads-the-test-file
 
 ## What the person reads
 
@@ -120,7 +120,7 @@ deletes one.
 
 ## Left out
 
-- Making a real machine. It costs money and is Saurav's decision.
+- Making a real machine in the checks. It costs money and is Saurav's decision: [how it is run](../agents/away-threads.md#left-out).
 - Moving a box between clouds.
 - A second attempt with a new key without asking. The person taps "Try again",
   so one tap never pays for two machines.

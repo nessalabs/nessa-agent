@@ -377,14 +377,17 @@ pub(super) async fn product_state(
             ),
             ..BoxTiming::default()
         };
-        let (box_settings, box_machines, box_releases): (
+        let published: Arc<dyn BoxReleases> = Arc::new(GitHubBoxReleases::default());
+        let (box_settings, box_machines, box_releases, aws_releases): (
             Arc<dyn Settings>,
             Arc<dyn BoxCloud>,
+            Arc<dyn BoxReleases>,
             Arc<dyn BoxReleases>,
         ) = match cloud_box_host() {
             Some(host) => (
                 Arc::new(LocalBoxSettings),
                 Arc::new(LocalBoxCloud::new(host.clone(), retired)),
+                Arc::new(host.clone()),
                 Arc::new(host),
             ),
             None => (
@@ -392,8 +395,9 @@ pub(super) async fn product_state(
                 boat_provider.clone(),
                 match test_boxes {
                     Some(boxes) => Arc::new(boxes),
-                    None => Arc::new(GitHubBoxReleases::default()),
+                    None => published.clone(),
                 },
+                published,
             ),
         };
         let audit = Arc::new(FileCloudBoxAudit::new(namespace.join("cloud-boxes-audit")));
@@ -423,9 +427,7 @@ pub(super) async fn product_state(
         };
         let cloud_aws = (config.hosted_identity().is_none()
             && config.served_origin() == crate::core::served_origin::ServedOrigin::Loopback)
-            .then(|| {
-                super::cloud_aws::compose(box_releases.clone(), namespace.join("aws-setup-audit"))
-            })
+            .then(|| super::cloud_aws::compose(aws_releases, namespace.join("aws-setup-audit")))
             .flatten();
         let cloud_boxes = Arc::new(
             CloudBoxes::new(
@@ -3380,14 +3382,8 @@ fn cloud_box_host() -> Option<LocalBoxHost> {
 
 #[cfg(unix)]
 fn test_boxes() -> Result<Option<TestBoxes>, RunError> {
-    if !cfg!(debug_assertions) {
-        return Ok(None);
-    }
-    let Some(at) = std::env::var_os("NESSA_TEST_BOXES") else {
-        return Ok(None);
-    };
-    TestBoxes::read(at.as_ref())
-        .map(Some)
+    let at = std::env::var_os("NESSA_TEST_BOXES");
+    TestBoxes::of(cfg!(debug_assertions), at.as_deref())
         .map_err(|error| setup_error(format!("NESSA_TEST_BOXES can't be read: {error}")))
 }
 
