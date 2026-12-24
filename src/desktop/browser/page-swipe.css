@@ -81,7 +81,7 @@
   height: 30px;
   overflow: hidden;
   border-radius: 9px;
-  background: var(--desktop-material-highlight);
+  background: var(--desktop-selected);
 }
 
 .page-swipe-light > span {
