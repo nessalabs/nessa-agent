@@ -68,8 +68,10 @@ interface Step {
   store: (state: ChatDetails) => ChatDetails
 }
 
-const keep = (alive: readonly number[]) => (state: ChatDetails) =>
-  stepChatDetails(state, { kind: "keep", panes: alive, sessions: alive.map(String) })
+const keep =
+  (alive: readonly number[], left: PaneId) =>
+  (state: ChatDetails): ChatDetails =>
+    stepChatDetails(state, { kind: "keep", panes: alive, left: [String(left)] })
 
 function enabled(m: Model): Step[] {
   const steps: Step[] = []
@@ -106,7 +108,7 @@ function enabled(m: Model): Step[] {
       add(`FocusPane(${p})`, { ...m, focus: p }, (s) => s)
     if (m.alive.includes(p)) {
       const gone = leave(m, p)
-      add(`SessionGone(${p})`, gone, keep(gone.alive))
+      add(`SessionGone(${p})`, gone, keep(gone.alive, p))
     }
     for (const kind of ["decisions", "changes"] as const)
       if (!m.view && phase === "open")
@@ -139,7 +141,7 @@ function enabled(m: Model): Step[] {
     )
   if (focus && !m.view) {
     const gone = leave(m, focus)
-    add("Key(closePane)", gone, keep(gone.alive))
+    add("Key(closePane)", gone, keep(gone.alive, focus))
   }
   const view = m.view
   if (view) {
@@ -333,11 +335,15 @@ describe("chat details (card and focus view, one per window)", () => {
     expect(state).toEqual(noChatDetails)
   })
 
-  it("keeps a view while the index is unread", () => {
+  it("keeps a view until its own chat leaves", () => {
     const open = stepChatDetails(noChatDetails, {
       kind: "openView",
       view: { kind: "decisions", sessionId: "s1" },
     })
-    expect(stepChatDetails(open, { kind: "keep", panes: [], sessions: null })).toBe(open)
+    expect(stepChatDetails(open, { kind: "keep", panes: [], left: [] })).toBe(open)
+    expect(stepChatDetails(open, { kind: "keep", panes: [], left: ["s2"] })).toBe(open)
+    expect(stepChatDetails(open, { kind: "keep", panes: [], left: ["s1"] })).toEqual(
+      noChatDetails,
+    )
   })
 })
