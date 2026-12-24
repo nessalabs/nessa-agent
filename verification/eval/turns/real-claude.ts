@@ -1,5 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { pointClaudeAt } from "../src/agents.ts"
 import { SIGNED_OUT_KEY } from "../src/gateway-env.ts"
 import type { World } from "../src/index.ts"
 
@@ -41,15 +40,10 @@ export async function withScriptedModel(
   }
   const provider = await startFakeModelProvider({ reply: (_, request) => reply(request) })
   provider.key("eval", SIGNED_OUT_KEY)
-  const account = join(world.server.directory, "home", ".claude")
   try {
     await world.server.restart({
       whileStopped: () => {
-        mkdirSync(account, { recursive: true })
-        writeFileSync(
-          join(account, "settings.json"),
-          JSON.stringify({ env: { ANTHROPIC_BASE_URL: provider.anthropicBaseUrl } }),
-        )
+        pointClaudeAt(world.server.directory, provider.anthropicBaseUrl)
         whileStopped()
       },
     })

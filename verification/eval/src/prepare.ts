@@ -13,7 +13,11 @@ const STEPS: readonly (readonly [name: string, folder: string, command: string])
         "npm ci --no-audit --no-fund",
       ] as const,
   ),
-  ["the gateway", repoRoot, "cargo build -p nessa-server"],
+  [
+    "the gateway",
+    repoRoot,
+    "cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp",
+  ],
   ["the gateway with stand-ins", repoRoot, EVAL_BUILD_COMMAND],
   ["the window", repoRoot, "pnpm eval:web"],
 ]
@@ -22,9 +26,17 @@ const env: Record<string, string> = {}
 for (const [name, value] of Object.entries(process.env))
   if (value !== undefined) env[name] = value
 
+const processes = systemProcesses()
+let running: number | undefined
+for (const signal of ["SIGINT", "SIGTERM"] as const)
+  process.once(signal, () => {
+    if (running !== undefined) processes.signalGroup(running, "SIGTERM")
+    process.exit(1)
+  })
+
 for (const [name, cwd, command] of STEPS) {
   process.stdout.write(`eval: preparing ${name}\n`)
-  const { code, signal } = await systemProcesses().spawn({
+  const child = processes.spawn({
     command: "/bin/sh",
     args: ["-c", command],
     env,
@@ -32,7 +44,10 @@ for (const [name, cwd, command] of STEPS) {
     tag: `eval-prepare-${process.pid}`,
     onStdout: (chunk) => process.stdout.write(chunk),
     onStderr: (chunk) => process.stderr.write(chunk),
-  }).exited
+  })
+  running = child.pid
+  const { code, signal } = await child.exited
+  running = undefined
   if (code !== 0) {
     process.stderr.write(
       `eval: ${name} was not prepared: ${command} ended with ${code ?? signal}\n`,

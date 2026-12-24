@@ -25,9 +25,11 @@ more checks; the rest fail as over budget.
 `pnpm eval:prepare` installs the pinned Claude and Codex programs and builds the
 gateway, the gateway with stand-ins (agent catalog, model choices, key store,
 login shell, clock) and the window. Without it those checks are not reached.
+Terminal panes also need the terminal helper, which CI builds with Ghostty
+(`.github/actions/eval-world`).
 The real Claude program talks to a scripted model on this computer
-(`turns/real-claude.ts`), so no check spends a plan. WebKit checks also need
-`pnpm exec playwright install webkit`.
+(`turns/real-claude.ts`), so no check spends a plan. Window checks also need their browser:
+`pnpm exec playwright install chromium webkit`.
 
 Stories that need `world.local` start the gateway built by
 `cargo build -p nessa-server` (or the binary `MCP_LIVE_NESSA` names).

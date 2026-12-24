@@ -246,6 +246,11 @@ describe("capability registry", () => {
     }
     assert.equal(detect(fakeEnv({}, { gateway: true }))("agent.realCli"), false)
     assert.equal(detect(fakeEnv(harnessFiles, { gateway: true }))("agent.realCli"), true)
+    const managed = {
+      ...harnessFiles,
+      "/Library/Application Support/ClaudeCode/managed-settings.json": "{}",
+    }
+    assert.equal(detect(fakeEnv(managed, { gateway: true }))("agent.realCli"), false)
   })
 
   test("agent capabilities need the mock-agents manifest and the world's agent handles", () => {

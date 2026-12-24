@@ -55,9 +55,11 @@ export default story(
       }),
     )
 
+    let toolAnswers = 0
     await withScriptedModel(
       world,
       (request) => {
+        toolAnswers += toolResults(request)
         const probe = /List files for the [a-z-]+ probe/.test(request.text)
         return !probe || !isTurn(request) || toolResults(request) > 0
           ? { text: "done" }
@@ -71,6 +73,7 @@ export default story(
               agent: "claude",
               approvalMode: "full",
             })
+            const answersBefore = toolAnswers
             await sendText(client, conversationId, prompt)
             const turn = await waitFor(
               async () => {
@@ -89,6 +92,7 @@ export default story(
             )
             assert.ok(turn)
             assert.ok(replyText(turn).trim().length > 0)
+            assert.ok(toolAnswers > answersBefore, "the turn ran its tool")
           }
 
           await runClaudeTurn("List files for the first-start probe and reply done.")
