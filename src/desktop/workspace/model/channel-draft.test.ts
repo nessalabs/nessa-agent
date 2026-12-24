@@ -65,6 +65,7 @@ describe("a channel being made", () => {
   it("writes paths the way a row shows them", () => {
     expect(pathName("/Users/me/Design/brand-kit/")).toBe("brand-kit")
     expect(pathName("C:\\Users\\me\\tokens.json")).toBe("tokens.json")
+    expect(pathName("/")).toBe("/")
     expect(homeShort("/Users/me/Design", "/Users/me")).toBe("~/Design")
     expect(homeShort("/Users/meg/Design", "/Users/me")).toBe("/Users/meg/Design")
   })

@@ -175,6 +175,10 @@ async function removesOne(page: Page, abort: AbortSignal) {
   await page.getByRole("alert").waitFor({ timeout: STEP_MS })
   await page.getByRole("dialog").getByRole("textbox").fill("7KQM-4TXD-91RA-VH3E")
   await page.keyboard.press("Enter")
+  await page
+    .getByRole("dialog", { name: "Sign Mac mini out too?" })
+    .waitFor({ timeout: STEP_MS })
+  await press(page, "Sign out")
   await waitFor(
     () => computers.count(),
     (count) => count === 2,

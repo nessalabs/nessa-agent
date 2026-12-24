@@ -12,7 +12,7 @@ contract-tests = []
 [dependencies]
 async-trait = "0.1"
 base64 = "0.22"
-boat_client = { git = "https://github.com/nessalabs/workspace-sdk", rev = "f665dbf2972efed3d6f34518c8bd1d14554a4de4" }
+boat_client = { git = "https://github.com/nessalabs/workspace-sdk", rev = "c87847b4110b38c59eae314a10969868dae8dcf5" }
 nessa-lambda-client = { path = "../nessa-lambda-client" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-ssh-forward = { path = "../nessa-ssh-forward" }

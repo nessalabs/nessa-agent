@@ -717,9 +717,21 @@ impl Agent {
             .ok_or(AgentError::SubmissionConflict)?;
         let manager = &self.inner.manager;
         let settled = async {
-            if let (None, Some(outcome)) = (&record.result, record.agent_outcome()) {
-                let report = record.provider_report.clone();
-                let settled = report.map_or(Ok(outcome), ExecutionReport::into_result);
+            let told = record.agent_outcome();
+            let by_policy = record.local_cancellation.is_none() && record.stopped_by_policy();
+            let answer = record
+                .provider_report
+                .clone()
+                .filter(|_| told.is_some() || by_policy)
+                .map(ExecutionReport::into_result)
+                .or(told.map(Ok));
+            if record.result.is_none() && answer.is_none() {
+                let (ending, _) = owed_edge(record).map_err(|error| {
+                    StorageError::Corrupt(format!("a refused turn has no ending: {error}"))
+                })?;
+                return manager.record_scheduling(index, ending).await;
+            }
+            if let (None, Some(settled)) = (&record.result, answer) {
                 let reported = record.events.iter().find_map(|event| match event.update() {
                     ExecutionUpdate::Finished(reported) => Some(*reported),
                     _ => None,

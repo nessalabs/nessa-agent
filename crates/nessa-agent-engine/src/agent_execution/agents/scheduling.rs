@@ -1341,7 +1341,13 @@ impl Agent {
         let finish_failure = self
             .inner
             .manager
-            .finish(pending.index, result.clone())
+            .finish_stopped(
+                pending.index,
+                result.clone(),
+                stop.as_ref()
+                    .filter(|ending| ending.ended)
+                    .map(|ending| ending.stop.clone()),
+            )
             .await
             .err();
         let turn = (
@@ -1429,6 +1435,15 @@ impl Agent {
                 *ended || (failed && stop.cause == SchedulingCause::TurnStopped)
             })
             .map(|ending| ending.stop);
+        let saved_with_the_result = self
+            .inner
+            .manager
+            .scheduling_event(index)
+            .await
+            .is_some_and(|last| last.stage == InvocationStage::Cancelled);
+        if saved_with_the_result {
+            return (Ok(()), stop);
+        }
         let (stage, cause) = match &stop {
             Some(stop) => (InvocationStage::Cancelled, Ok(stop.cause)),
             None => (InvocationStage::Settled, settled),

@@ -348,8 +348,8 @@ supervised operation without receipt recovery.
 The SDK never replays a turn by itself; the host decides what to continue.
 `owed_turns()` lists every turn whose work is owed:
 
-- one still Queued or Running with no result and nothing in this process
-  running it (a crash cut it off);
+- one still Queued or Running with no result and nothing in this process running
+  it (a crash cut it off);
 - one cancelled with a cause that leaves work owed (`Suspended`, `Interrupted`);
 - one a failure ended (`ExecutionFailed`, `DispatchFailed`, or `RunnerStopped`
   behind another turn's failure) whose retained error is one a retry can fix
@@ -369,13 +369,19 @@ until its ending is saved, but `resume_turn` and
 all of them at once and decides nothing, so a host calls it before it asks about stops,
 permission or the provider.
 
+A turn a policy stopped by refusing a tool counts as finished once that refusal is
+saved, whatever ending or failure came with it: it is never carried on, and only what is
+missing of its result and ending is written down. The messages queued behind it are still owed.
+
 `suspend(actor)` is the host's own shutdown: it stops the Agent like `close`,
 but records the stopped turns as `Cancelled(Suspended)` instead of
 `SessionClosed`, so they are owed. A person's close and a withdrawal stay final;
 a suspend after a close keeps the close's cause.
 
-`resume_turn(turn, actor)` first records a cut-off turn `Cancelled(Interrupted)`,
-then queues a successor turn: a notice that says why the turn stopped (a
+The ending of a stopped turn is saved together with its result.
+
+`resume_turn(turn, actor)` first gives a cut-off turn its missing ending, which is
+`Cancelled(Interrupted)` when nothing saved says more, then queues a successor turn: a notice that says why the turn stopped (a
 restart or a failure, and whether the provider had it), then the original
 request (a successor's own notice is replaced, never stacked), under the
 original caller and initiation. Nessa never re-runs a tool

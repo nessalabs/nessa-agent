@@ -59,13 +59,13 @@ describe("plan and usage", () => {
   it("[CLOUDPLAN-002|property|never-full-early] never reads as its limit before reaching it, for every limit up to 200 and every distance to it", () => {
     for (let most = 1; most <= 200; most += 1) {
       for (let short = 1; short < most * 3600; short *= 2) {
-        const [, live, synced] = usageFigures(
+        const [, live, stored] = usageFigures(
           usage({
             liveSeconds: { used: most * 3600 - short, most: most * 3600 },
             storedBytes: { used: most * gib - short, most: most * gib },
           }),
         )
-        for (const each of [live, synced]) {
+        for (const each of [live, stored]) {
           expect(each?.full).toBe(false)
           expect(each?.usedText).not.toBe(each?.limitText)
         }
@@ -92,13 +92,13 @@ describe("plan and usage", () => {
     for (let most = 1; most <= 4000; most += 7) {
       for (const used of [1, most >> 1, most - 1]) {
         if (used <= 0 || used >= most) continue
-        const [, live, synced] = usageFigures(
+        const [, live, stored] = usageFigures(
           usage({
             liveSeconds: { used, most },
             storedBytes: { used: used * 61_037, most: most * 61_037 },
           }),
         )
-        for (const each of [live, synced]) {
+        for (const each of [live, stored]) {
           expect(each?.full).toBe(false)
           expect(each?.usedText).not.toBe(each?.limitText)
         }
