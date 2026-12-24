@@ -3315,49 +3315,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn spec_contract_020_a_change_that_reached_its_handler_may_have_happened() {
+    async fn spec_contract_020_a_call_refused_before_any_work_did_nothing() {
         let (state, authority) = fixture(MembershipRole::Admin);
         let session = authenticate(&state).await;
-        let (mut reads, mut changes) = (0, 0);
+        let mut refused = 0;
         for method in ProductMethod::ALL {
             let Some((code, applied)) = refusal_of(&state, &session, method.as_str()).await else {
                 continue;
             };
-            let stopped_before = [
-                "unknown_method",
-                "already_authenticated",
-                "not_available_yet",
-            ];
-            let refused_by_its_area = code == "invalid_request"
-                && matches!(method, crate::product::areas::answered_by_an_area!());
-            let only_for_apps = matches!(
-                method,
-                ProductMethod::ArtifactSave
-                    | ProductMethod::TabOpen
-                    | ProductMethod::RecordWrite
-                    | ProductMethod::RecordDelete
-                    | ProductMethod::ProvidersCloseIssue
-            );
-            let no_chats_here = code == "conversations_not_configured"
-                && (method.as_str().starts_with("conversation.")
-                    || method.as_str().starts_with("mcp."));
-            if !method.changes()
-                || only_for_apps
-                || no_chats_here
-                || refused_by_its_area
-                || stopped_before.contains(&code.as_str())
-            {
-                reads += 1;
-                assert_eq!(applied, Applied::No, "{} {code}", method.as_str());
-            } else if code != "forbidden" {
-                changes += 1;
-                assert_eq!(applied, Applied::Unknown, "{} {code}", method.as_str());
-            }
+            refused += 1;
+            assert_eq!(applied, Applied::No, "{} {code}", method.as_str());
         }
-        assert!(
-            reads > 100 && changes > 25,
-            "{reads} reads, {changes} changes"
-        );
+        assert!(refused > 400, "{refused}");
 
         let unknown = refusal_of(&state, &session, "nobody.knows").await.unwrap();
         assert_eq!(unknown, ("unknown_method".into(), Applied::No));
