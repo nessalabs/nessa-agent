@@ -136,6 +136,9 @@ Sources, each quoted where a rule below rests on it:
 - **LIBRARY-026**: The Type menu offers "Any type" and only the kinds the gateways' first pages name for the question (LIBRARY-011), each beside its own icon, in the catalog's order: the union over every computer asked, once every one has answered its first page; a computer that refused it offers none. When one answered without `kinds`, every kind is offered. Until every computer has answered a new question, the menu keeps what it offered for the last one, and before the first answers it offers only "Any type". The type chosen is always offered.
   Model rules: desktop-workspace-library-feed#MenuFresh
   Required scenarios: library-type-menu-offers-what-exists, the-menu-offers-only-kinds-that-exist, the-menu-offers-the-union-once-every-computer-answered, a-computer-that-does-not-know-offers-every-kind, a-new-question-keeps-the-last-kinds-until-answered, only-a-first-page-names-kinds
+- **LIBRARY-027**: Opening an artifact from the Library shows it even when the window does not hold its chat: one its chat list has not brought yet, or an archived one. The chat beside it with its button, "Ask agent", "Show in Outputs" and "Refresh" need the chat, so they show only while the window holds it, and appear when it arrives. The view closes when its chat leaves while it is open.
+  Model rules: desktop-workspace-chat-details-card#ViewOpensWithoutChat, desktop-workspace-chat-details-card#ViewLeavesWithChat
+  Required scenarios: opens-before-its-chat-is-listed, opens-when-its-chat-is-archived
 
 ## Plan
 
@@ -177,6 +180,9 @@ Sources, each quoted where a rule below rests on it:
 - [x] `property` `library-feed.property.test.ts` adds a Recents question whose `recordedAt` order differs from its `recentAt` order.
 - [x] `unit` `library-row.test.ts` (opened or published), `use-mark-opened.test.tsx` (the hook the focus view uses marks each artifact once; the focus view's wiring is covered by the eval story), gateway `artifact_library.rs` (`recentAt` only on recent rows).
 - [x] `eval` `verification/eval/desktop/stories/library-recents-tab.ts`.
+- [x] `model` `docs/state/tla/services/desktop/workspace/ChatDetailsCard.tla`: a view opens without its chat and closes when that chat leaves; 2 negative controls.
+- [x] `unit` `src/desktop/workspace/adapters/store/artifact-commands.test.ts`, `src/desktop/workspace/model/chat-details.test.ts`, `src/desktop/workspace/ui/chat-views/chat-views.test.tsx`.
+- [x] `eval` `verification/eval/desktop/stories/library-opens-before-chat-listed.ts`, `library-opens-archived-chat.ts`.
 
 ## Verification
 
@@ -207,3 +213,5 @@ Sources, each quoted where a rule below rests on it:
 - `src/desktop/library/model/library-row.test.ts`
 - `src/desktop/workspace/ui/artifacts/use-mark-opened.test.tsx`
 - `verification/eval/desktop/stories/library-recents-tab.ts`
+- `verification/eval/desktop/stories/library-opens-before-chat-listed.ts`
+- `verification/eval/desktop/stories/library-opens-archived-chat.ts`

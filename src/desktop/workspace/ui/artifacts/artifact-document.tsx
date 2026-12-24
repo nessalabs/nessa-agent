@@ -185,6 +185,7 @@ export function ArtifactDocument({
     (state) => selectSession(state, sessionId)?.title,
   )
   const agent = spokenAgent(model)
+  const askable = model !== undefined
   const messages = useWorkspaceSelector(
     (state) => selectTranscript(state, sessionId)?.messages,
   )
@@ -542,6 +543,7 @@ export function ArtifactDocument({
           onLoaded={rememberLoaded}
           onComment={openComments}
           commentsOffered={commentsOffered && unchanged}
+          askable={askable}
           comments={visibleComments}
           rangesOf={rangesOf}
           activeThread={hovered ?? commentDraft?.thread}
@@ -590,6 +592,7 @@ export function ArtifactDocument({
           onResolve={resolve}
           quotable={kind === "document"}
           offered={!gone}
+          askable={askable}
         />
       ) : null}
     </div>
@@ -681,6 +684,7 @@ function MarkdownArtifact({
   onLoaded,
   onComment,
   commentsOffered,
+  askable,
   comments,
   rangesOf,
   activeThread,
@@ -702,6 +706,7 @@ function MarkdownArtifact({
   onLoaded: (text: string) => void
   onComment: (draft: CommentDraft) => void
   commentsOffered: boolean
+  askable: boolean
   comments: readonly ArtifactComment[]
   rangesOf: (comment: ArtifactComment) => readonly Range[]
   activeThread: string | undefined
@@ -806,19 +811,21 @@ function MarkdownArtifact({
           }}
           label="Artifact text"
           toolbarEnd={
-            <DocumentToolButton
-              wide
-              label="Ask agent"
-              className="artifact-ask-tool"
-              onClick={() => onComment({ ask: true })}
-            >
-              <Sparkle />
-              Ask agent
-            </DocumentToolButton>
+            askable ? (
+              <DocumentToolButton
+                wide
+                label="Ask agent"
+                className="artifact-ask-tool"
+                onClick={() => onComment({ ask: true })}
+              >
+                <Sparkle />
+                Ask agent
+              </DocumentToolButton>
+            ) : null
           }
         />
         {commentsOffered ? (
-          <SelectionActions surface={scroller} onComment={onComment} />
+          <SelectionActions surface={scroller} askable={askable} onComment={onComment} />
         ) : null}
       </div>
     </div>

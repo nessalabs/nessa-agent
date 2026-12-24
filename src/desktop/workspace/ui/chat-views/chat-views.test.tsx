@@ -23,6 +23,7 @@ import {
   fakeSource,
   flushAnimationFrames,
   settle,
+  summary,
   testStore,
   type AnimationFrames,
 } from "../../testing"
@@ -128,6 +129,29 @@ it("shows the chat beside a view with one draft, one read and focus kept in the 
   await frames()
   expect(sideChat()).toBeNull()
   expect(paneField()?.value).toBe("from the side")
+})
+
+it("shows an artifact without a chat beside it until its chat reaches the window", async () => {
+  const { store, fake } = await render()
+  await act(
+    async () =>
+      void store.dispatch(
+        openView({ kind: "artifact", sessionId: "late", artifactId: "a1" }),
+      ),
+  )
+  await settle()
+  await frames()
+  expect(view()).not.toBeNull()
+  expect(view()?.getAttribute("data-side-chat")).toBeNull()
+  expect(sideField()).toBeNull()
+  await act(
+    async () =>
+      void fake.emit({ kind: "session", session: summary("late", "desktop", 500) }),
+  )
+  await settle()
+  await frames()
+  expect(view()).not.toBeNull()
+  expect(sideField()).not.toBeNull()
 })
 
 it("closes the card when a view opens, and pauses the window's keys until it closes", async () => {

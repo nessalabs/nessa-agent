@@ -14,9 +14,28 @@ const PANE_HOME = ".workspace-pane-home"
 const PANE_EDGE = ".split-panes-pane-edge"
 const TITLEBAR = ".workspace-titlebar"
 
-async function assertOneHeaderPerChat(page: Page, when: string): Promise<void> {
-  const state = await page.evaluate(
+const AT_REST = 1
+
+function headersNow(page: Page) {
+  return page.evaluate(
     ({ titlebarSel, paneSel, headerSel }) => {
+      const laidOutLeft = (el: HTMLElement) => {
+        let left = el.offsetLeft
+        for (
+          let parent = el.offsetParent as HTMLElement | null;
+          parent;
+          parent = parent.offsetParent as HTMLElement | null
+        )
+          left += parent.offsetLeft + parent.clientLeft
+        return left
+      }
+      const awayFromLayout = (el: HTMLElement) => {
+        const drawn = el.getBoundingClientRect()
+        return Math.max(
+          Math.abs(drawn.left - laidOutLeft(el)),
+          Math.abs(drawn.width - el.offsetWidth),
+        )
+      }
       const box = (el: Element) => {
         const b = el.getBoundingClientRect()
         return { left: b.left, top: b.top, right: b.right, bottom: b.bottom }
@@ -25,6 +44,15 @@ async function assertOneHeaderPerChat(page: Page, when: string): Promise<void> {
       const barEl = document.querySelector(titlebarSel)
       const barStyle = barEl ? getComputedStyle(barEl) : null
       return {
+        away: Math.max(
+          ...Array.from(
+            document.querySelectorAll<HTMLElement>(
+              `${paneSel}, ${paneSel} ${headerSel} :is(button, .workspace-pane-name)`,
+            ),
+          )
+            .filter(shown)
+            .map(awayFromLayout),
+        ),
         barHeight: barEl?.getBoundingClientRect().height ?? 0,
         barFill: barStyle?.backgroundColor ?? "",
         barRule: barStyle?.boxShadow ?? "",
@@ -51,6 +79,19 @@ async function assertOneHeaderPerChat(page: Page, when: string): Promise<void> {
       }
     },
     { titlebarSel: TITLEBAR, paneSel: PANE, headerSel: PANE_HEADER },
+  )
+}
+
+async function assertOneHeaderPerChat(
+  page: Page,
+  when: string,
+  abort: AbortSignal,
+): Promise<void> {
+  const state = await waitFor(
+    () => headersNow(page),
+    ({ panes, away }) => panes.length > 0 && away < AT_REST,
+    abort,
+    `${when}: panes and headers to be drawn where they are laid out`,
   )
   assert.equal(state.tabStrips, 0, `${when}: no tab strip drawn for chats`)
   assert.equal(state.barFill, "rgba(0, 0, 0, 0)", `${when}: titlebar transparent`)
@@ -142,6 +183,8 @@ export default story(
       "vertical hairline edge between two side-by-side panes",
     )
 
+    await assertOneHeaderPerChat(page, "beside the session list", abort)
+
     const gutters = await waitFor(
       () =>
         page.evaluate(
@@ -168,8 +211,6 @@ export default story(
         `pane composer right gutter ${String(gutter)}px >= 16px`,
       )
     }
-
-    await assertOneHeaderPerChat(page, "beside the session list")
 
     const home = page.locator(FOCUSED_PANE)
     await waitFor(
@@ -198,7 +239,7 @@ export default story(
       abort,
       "session list to hide so panes stand alone",
     )
-    await assertOneHeaderPerChat(page, "with the panes alone")
+    await assertOneHeaderPerChat(page, "with the panes alone", abort)
 
     await page.keyboard.press("ControlOrMeta+KeyW")
     await waitFor(
