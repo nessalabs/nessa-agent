@@ -12,10 +12,14 @@ import { answerSetup, hostWindow, openAppsSettings, settledApps } from "../pages
 import { MAC_USER_AGENT } from "../pages/workspace.ts"
 
 const PLUGIN = "quick-ask"
+const FROM_FOLDER = "App from a folder…"
+const SHOWN = "Show in the sidebar"
 const GUIDE = resolve(import.meta.dirname, "../../../../docs/guides/your-first-plugin.md")
 
 async function guide() {
   const page = await readFile(GUIDE, "utf8")
+  for (const label of ["Add", FROM_FOLDER, SHOWN, "Set up", "Update"])
+    assert.ok(page.includes(`**${label}**`), `the guide names ${label}`)
   const blocks = [...page.matchAll(/^```(\w+) ?(.*)\n([\s\S]*?)^```$/gm)]
   const block = (kind: string, name: string) => {
     const [found, ...more] = blocks.filter(
@@ -45,8 +49,8 @@ async function packed(folder: string, command: string) {
 }
 
 async function addFolder(page: Page) {
-  await page.locator("[data-plugins-add]").click()
-  await page.getByRole("menuitem", { name: "App from a folder…" }).click()
+  await page.getByRole("button", { name: "Add", exact: true }).click()
+  await page.getByRole("menuitem", { name: FROM_FOLDER }).click()
 }
 
 export default story(
@@ -75,9 +79,10 @@ export default story(
       const app = page
         .frameLocator(`iframe[data-mounted-app-frame="${PLUGIN}"]`)
         .frameLocator("iframe")
-      const setUp = async (version: string) => {
+      const setUp = async (version: string, button: string) => {
         await host.queuePicks({ appFolders: [await packed(folder, pack)] })
         await addFolder(page)
+        await page.getByRole("button", { name: button, exact: true }).waitFor()
         await answerSetup(page, abort, PLUGIN, true)
         await waitFor(
           () => activity(owner, PLUGIN),
@@ -106,7 +111,7 @@ export default story(
         )
       }
 
-      await setUp("0.1.0")
+      await setUp("0.1.0", "Set up")
       await ask("What is a plugin?", "A page inside Nessa.")
       const project = (await activity(owner, PLUGIN))?.setup?.projectId
       const chats = async () =>
@@ -122,17 +127,13 @@ export default story(
         index,
         written.replace("</body>", () => `${added}</body>`),
       )
-      const manifest = join(folder, "manifest.json")
       await writeFile(
-        manifest,
-        JSON.stringify({
-          ...(JSON.parse(await readFile(manifest, "utf8")) as object),
-          ...(JSON.parse(block("json", "manifest.json changes")) as object),
-        }),
+        join(folder, "manifest.json"),
+        block("json", "manifest.json after the change"),
       )
       await page.getByRole("button", { name: "Library", exact: true }).click()
       await openAppsSettings(page, abort)
-      await setUp("0.2.0")
+      await setUp("0.2.0", "Update")
       assert.equal(await chats(), 1, "the update keeps the chats")
       await ask("What does it remember?", "Your last question.")
       await page.reload()

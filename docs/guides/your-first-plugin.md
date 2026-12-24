@@ -55,10 +55,15 @@ no network, so its script and style are inside it.
       const send = document.getElementById("send")
       const answer = document.getElementById("answer")
       let projectId
+      let asking = false
+
+      function show() {
+        send.disabled = asking || projectId === undefined
+      }
 
       nessa.onContext((context) => {
         projectId = context.projectId
-        send.disabled = projectId === undefined
+        show()
       })
 
       async function ask(text) {
@@ -67,25 +72,31 @@ no network, so its script and style are inside it.
         await sessions.create({ sessionId, projectId })
         await sessions.send({ sessionId, turnId, text, attachments: [], files: [] })
         for (;;) {
-          const { messages } = await sessions.get({ sessionId })
-          const turn = messages.find((message) => message.turnId === turnId)
+          const chat = await sessions.get({ sessionId })
+          const turn = chat.messages.at(-1)
           const said = turn?.parts.filter((part) => part.kind === "text") ?? []
           answer.textContent = said.map((part) => part.text).join("") || "Thinking…"
+          if (chat.permissions.length > 0 || chat.questions.length > 0)
+            answer.textContent = "The agent is waiting for you in its chat."
           if (turn?.status === "completed") return
-          if (turn?.status === "failed" || turn?.status === "cancelled")
-            throw new Error(turn.error ?? "The agent stopped.")
+          const goesOn = ["queued", "running"].includes(turn?.status) || turn?.retryOwed
+          if (turn && !goesOn) throw new Error(turn.error ?? "The agent stopped.")
           await new Promise((resolve) => setTimeout(resolve, 500))
         }
       }
 
       send.addEventListener("click", async () => {
-        send.disabled = true
+        const text = question.value.trim()
+        if (text === "") return
+        asking = true
+        show()
         try {
-          await ask(question.value)
+          await ask(text)
         } catch (error) {
           answer.textContent = `No answer: ${nessa.refusal(error) ?? error.message}`
         }
-        send.disabled = false
+        asking = false
+        show()
       })
     </script>
   </body>
@@ -161,18 +172,24 @@ this second script right before `</body>`:
 </script>
 ```
 
-Records are another permission, and a changed plugin is another version. Change these
-two lines of the manifest:
+Records are another permission, and a changed plugin is another version. So the
+manifest changes too:
 
-```json manifest.json changes
+```json manifest.json after the change
 {
+  "schemaVersion": 1,
+  "appId": "quick-ask",
   "packageVersion": "0.2.0",
-  "requestedCapabilities": ["sessions.change", "records.change"]
+  "entrypoint": "index.html",
+  "icon": null,
+  "requestedCapabilities": ["sessions.change", "records.change"],
+  "views": [{ "id": "home", "title": "Quick ask", "places": ["sidebar"] }],
+  "assets": []
 }
 ```
 
-Run `node pack.mjs` and add the folder again. Nessa sees that the plugin is there,
-shows what is new and updates it. Its chats and records stay.
+Run `node pack.mjs` and add the folder again. Nessa sees that the plugin is there and
+shows what it asks for now. Press **Update**. Its chats and records stay.
 
 ## When something doesn't work
 
@@ -181,7 +198,7 @@ shows what is new and updates it. Its chats and records stay.
 | Nessa says that a file was changed | The page was edited after it was packed | Run `node pack.mjs` |
 | `No answer: not_allowed` | The plugin doesn't have that permission, or it was turned off | Ask for it in the manifest, or turn it on in Settings › Plugins |
 | Nothing happens when a form is sent | A plugin's page runs in a sandbox that sends no forms | Use a button with a `click` listener, as above |
-| The **Ask** button stays grey | Setup did not finish, so the plugin has no project yet | Look at the plugin's page in Settings › Plugins |
+| **Quick ask** isn't in the sidebar | **Show in the sidebar** is off, or setup did not finish | Look at the plugin's page in Settings › Plugins. If setup did not finish, uninstall it there and add it again |
 
 ## Go on from here
 
@@ -195,4 +212,4 @@ shows what is new and updates it. Its chats and records stay.
   itself, which also work in other programs.
 
 The evaluation story `verification/eval/desktop/stories/plugin-guide.ts` follows this
-page: it copies these files into an empty folder and runs each step.
+page: it copies these files into an empty folder and does steps 1 to 3.
