@@ -15,6 +15,7 @@ sources:
   - "crates/nessa-projection/src/projection.rs"
   - "crates/nessa-session-view/src/view.rs"
   - "crates/nessa-gateway/src/product/conversation.rs"
+  - "crates/nessa-gateway-sessions/src/reading/handlers.rs"
   - "crates/nessa-gateway/src/product/subscription/target.rs"
   - "src/conversation/adapters/agent-stream/transcript.ts"
   - "src/conversation/ui/transcript.tsx"
