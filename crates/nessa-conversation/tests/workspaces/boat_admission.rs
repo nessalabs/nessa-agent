@@ -38,7 +38,7 @@ async fn cold_receipt_diagnostics_distinguish_stages_without_values_or_unknown_k
         (0, "create_decode", "memoryGB", "string"),
         (1, "info_validation", "setupStatus", "string"),
         (2, "info_decode", "giftLimitNotice", "object"),
-        (3, "info_validation", "unknown", "not_collected"),
+        (3, "info_validation", "network", "object"),
         (4, "create_validation", "status", "string"),
         (5, "create_validation", "state", "string"),
         (6, "info_validation", "state", "string"),
@@ -55,16 +55,14 @@ async fn cold_receipt_diagnostics_distinguish_stages_without_values_or_unknown_k
                 0 => cold["sandbox"]["memoryGB"] = json!("SENTINEL_CREATE_VALUE"),
                 1 => state.receipt["sandbox"]["setupStatus"] = json!("SENTINEL_SETUP_VALUE"),
                 2 => state.receipt["giftLimitNotice"] = json!({"value":"SENTINEL_NOTICE_VALUE"}),
-                3 => {
-                    state.receipt["sandbox"]["UNTRUSTED_FIELD_SECRET"] =
-                        json!("SENTINEL_UNKNOWN_VALUE")
-                }
+                3 => state.receipt["sandbox"]["network"]["mode"] = json!("SENTINEL_NETWORK"),
                 4 => state.creation_ack["status"] = json!("SENTINEL_ACK_VALUE"),
                 5 => cold["sandbox"]["state"] = json!("SENTINEL_CREATE_STATE"),
                 6 => state.receipt["sandbox"]["state"] = json!("SENTINEL_INFO_STATE"),
                 7 => cold["sandbox"]["environment"] = json!("SENTINEL_BAD_\u{80}"),
                 _ => state.receipt["sandbox"]["environment"] = json!("SENTINEL_BAD_\u{80}"),
             }
+            state.receipt["sandbox"]["UNTRUSTED_FIELD_SECRET"] = json!("SENTINEL_UNKNOWN_VALUE");
             state.creation_receipt = Some(cold);
         }
         let output = Arc::new(Mutex::new(Vec::new()));
@@ -637,8 +635,13 @@ async fn mismatched_vm_receipts_retain_targets_without_extending_workspace_autho
         ),
         ("state", json!("unknown"), AdmissionRefusal::InvalidReceipt),
         (
-            "futureCredentialSource",
-            json!(true),
+            "network",
+            json!({"mode":"deny","allow":[],"inbound":"open","source":"default"}),
+            AdmissionRefusal::InvalidReceipt,
+        ),
+        (
+            "network",
+            json!({"mode":"open","allow":[],"inbound":"closed","source":"default"}),
             AdmissionRefusal::InvalidReceipt,
         ),
         (
@@ -669,6 +672,19 @@ async fn mismatched_vm_receipts_retain_targets_without_extending_workspace_autho
         assert_eq!(receipt.refusal.map(|r| r.cause()), Some(cause), "{field}");
     }
     assert_eq!(server.state.lock().unwrap().commands, 0);
+}
+
+#[tokio::test]
+async fn a_detail_boat_adds_later_refuses_no_vm() {
+    let server = server().await;
+    server.state.lock().unwrap().receipt["sandbox"]["futureDetail"] = json!({"on": true});
+    let receipt = server
+        .provider
+        .create(&account(), &spec(), "fixture-thread")
+        .await
+        .unwrap();
+    assert_eq!(receipt.vm, VM);
+    assert_eq!(receipt.refusal, None);
 }
 
 #[tokio::test]
