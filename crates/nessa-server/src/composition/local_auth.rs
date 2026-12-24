@@ -377,17 +377,19 @@ pub(super) async fn product_state(
             ),
             ..BoxTiming::default()
         };
-        let published: Arc<dyn BoxReleases> = Arc::new(GitHubBoxReleases::default());
-        let (box_settings, box_machines, box_releases, aws_releases): (
+        let box_host = cloud_box_host();
+        let aws_releases: Arc<dyn BoxReleases> = match &box_host {
+            Some(host) => Arc::new(host.clone()),
+            None => Arc::new(GitHubBoxReleases::default()),
+        };
+        let (box_settings, box_machines, box_releases): (
             Arc<dyn Settings>,
             Arc<dyn BoxCloud>,
             Arc<dyn BoxReleases>,
-            Arc<dyn BoxReleases>,
-        ) = match cloud_box_host() {
+        ) = match box_host {
             Some(host) => (
                 Arc::new(LocalBoxSettings),
                 Arc::new(LocalBoxCloud::new(host.clone(), retired)),
-                Arc::new(host.clone()),
                 Arc::new(host),
             ),
             None => (
@@ -395,9 +397,8 @@ pub(super) async fn product_state(
                 boat_provider.clone(),
                 match test_boxes {
                     Some(boxes) => Arc::new(boxes),
-                    None => published.clone(),
+                    None => aws_releases.clone(),
                 },
-                published,
             ),
         };
         let audit = Arc::new(FileCloudBoxAudit::new(namespace.join("cloud-boxes-audit")));
