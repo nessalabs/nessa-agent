@@ -15,7 +15,7 @@ sources:
   - crates/nessa-installed-apps/src/application.rs
   - crates/nessa-gateway/src/product/installed_apps.rs
   - crates/nessa-app-package/src/infrastructure/inline.rs
-  - packages/nessa-client/src/presentation/apps-api.ts
+  - packages/nessa-client/src/presentation/app-packages.ts
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AppPackageTransfer.tla

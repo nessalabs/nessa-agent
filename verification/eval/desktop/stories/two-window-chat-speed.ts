@@ -42,7 +42,7 @@ export default story(
       let answered = ""
       const nextAnswer = async () => {
         const { messages } = await waitFor(
-          () => client.calls.sessions.get({ conversationId }),
+          () => client.sessions.get({ conversationId }),
           (view) => {
             const last = view.messages.at(-1)
             return last?.status === "completed" && last.executionId !== answered

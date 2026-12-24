@@ -59,7 +59,7 @@ export default story(
       "Sent by Week helper, a plugin",
       "APPCHATS-005 sender-is-the-plugin: the chat names the plugin above its message",
     )
-    const seen = await owner.calls.sessions.get({ conversationId })
+    const seen = await owner.sessions.get({ conversationId })
     const writers = [
       ...seen.messages.map((message) => [message.userText, message.plugin]),
       ...seen.pending.map((message) => [message.text, message.plugin]),
@@ -73,7 +73,7 @@ export default story(
       writers.some(([text, plugin]) => text === "Ship on Friday" && plugin === undefined),
     )
 
-    await owner.calls.plugins.setPermission(
+    await owner.plugins.setPermission(
       { appId: WEEK_HELPER, permission: "chats.change.everywhere", on: false },
       { requestId: randomUUID() },
     )
@@ -82,7 +82,7 @@ export default story(
       .locator("#said")
       .filter({ hasText: /^(?!sent$).+/ })
       .waitFor()
-    const { messages, pending } = await owner.calls.sessions.get({ conversationId })
+    const { messages, pending } = await owner.sessions.get({ conversationId })
     assert.equal(
       [
         ...messages.map((message) => message.userText),

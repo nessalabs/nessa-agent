@@ -28,7 +28,7 @@ import {
   assignedAgentReadiness,
   refreshedAgentReadiness,
 } from "../onboarding/adapters/agents"
-import type { NessaClient } from "@nessa/client/internal"
+import type { WindowClient } from "@nessa/client/internal"
 import type { SignInAgent } from "../provider-authentication/model/recovery"
 import * as React from "react"
 import { Provider } from "react-redux"
@@ -207,7 +207,7 @@ function startWindow(
 
   function windowGateway(
     backend: WorkspaceBackend,
-  ): (() => Promise<NessaClient>) | undefined {
+  ): (() => Promise<WindowClient>) | undefined {
     switch (backend) {
       case "host":
         return hostGateway(environment)

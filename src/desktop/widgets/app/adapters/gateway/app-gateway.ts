@@ -11,13 +11,14 @@ export type AppGateway = Pick<
   Pick<ClientFiles, "readAppResource">
 
 export function appGateway(
-  connected: () => Promise<{
-    readonly calls: Pick<ClientGroups, "plugins">
-    readonly files: Pick<ClientFiles, "readAppResource">
-  }>,
+  connected: () => Promise<
+    Pick<ClientGroups, "plugins"> & {
+      readonly files: Pick<ClientFiles, "readAppResource">
+    }
+  >,
   whileReviewed: <T>(conversationId: string, act: () => Promise<T>) => Promise<T>,
 ): AppGateway {
-  const plugins = () => connected().then(({ calls }) => calls.plugins)
+  const plugins = () => connected().then((calls) => calls.plugins)
   return {
     callMcpAppTool: (params, options) =>
       whileReviewed(params.conversationId, async () =>

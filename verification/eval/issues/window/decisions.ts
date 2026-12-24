@@ -75,7 +75,7 @@ export async function createLedIssueWithAsk(
     abort,
   )
   const created = (
-    await client.calls.issues.create({
+    await client.issues.create({
       projectId: "default",
       title: options.title,
       leadThreadId: leadId,

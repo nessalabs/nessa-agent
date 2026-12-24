@@ -1538,7 +1538,7 @@
         }
       },
       "required": ["minVersion", "maxVersion", "nonce", "expiresAt"],
-      "description": "Server challenge received before authentication. The SDK checks version overlap, then returns the nonce with credential evidence; callers normally use NessaClient.connect instead of building this payload."
+      "description": "Server challenge received before authentication. The SDK checks version overlap, then returns the nonce with credential evidence; callers normally use connect instead of building this payload."
     },
     "ProductClientMetadata": {
       "type": "object",
@@ -1622,7 +1622,7 @@
         "client",
         "surface"
       ],
-      "description": "Wire request for session.authenticate. NessaClient.connect builds this after validating the server challenge; a successful response is ProductSessionReady."
+      "description": "Wire request for session.authenticate. connect builds this after validating the server challenge; a successful response is ProductSessionReady."
     },
     "ProductSessionReady": {
       "type": "object",
@@ -1922,7 +1922,7 @@
         }
       },
       "required": ["requestId", "principal", "membership", "grants"],
-      "description": "Wire input for issuing a scoped credential. Prefer client.credentials.issue, whose IssueCredentialParams allows the SDK to generate requestId. Reuse the same ID and inputs when explicitly retrying an uncertain result."
+      "description": "Wire input for issuing a scoped credential. Prefer client.organization.issueCredential, which makes the request ID. Reuse the same ID and inputs when explicitly retrying an uncertain result."
     },
     "CredentialListParams": {
       "type": "object",
@@ -1956,7 +1956,7 @@
         }
       },
       "required": ["requestId", "credentialId"],
-      "description": "Wire input for credential.revoke. Prefer client.credentials.revoke to generate and preserve the request ID."
+      "description": "Wire input for credential.revoke. Prefer client.organization.revokeCredential, which makes the request ID."
     },
     "CredentialIssueWindowParams": {
       "type": "object",
@@ -18876,11 +18876,11 @@
         },
         "live": {
           "$ref": "#/$defs/ConversationsLive",
-          "description": "A part of what is live now: which conversations run, plan or wait for an answer."
+          "description": "What the listed conversations are doing."
         },
         "shared": {
           "$ref": "#/$defs/ConversationsShared",
-          "description": "A part of the conversations that other gateways share with the caller."
+          "description": "The conversations other gateways share with the caller."
         }
       },
       "description": "One change of the conversation list: rows, one that left, or a part of what is live or shared."
@@ -28909,6 +28909,7 @@
           "description": "The organization's profiles revision this list was read at. The next change names it."
         },
         "profiles": {
+          "description": "The agent profiles the caller may see.",
           "x-whole": "crates/nessa-conversation/src/application/agent_profiles.rs#MAX_PROFILES",
           "type": "array",
           "maxItems": 256,

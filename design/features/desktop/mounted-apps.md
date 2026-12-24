@@ -41,7 +41,7 @@ Sources:
 - `crates/nessa-gateway/tests/installed_apps/mod.rs`
 - `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
 - `src/desktop/installed-apps/ui/mounted-app-page.test.tsx`
-- `packages/nessa-client/src/presentation/apps-api.test.ts`
+- `packages/nessa-client/src/protocol/answer-rules.test.ts`
 - `packages/nessa-client/examples/student-workspace/workspace.test.ts`
 - `packages/nessa-client/examples/student-workspace/app/model.test.ts`
 - `packages/nessa-client/examples/student-workspace/app/focus.test.ts`

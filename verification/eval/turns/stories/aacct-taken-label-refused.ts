@@ -14,7 +14,7 @@ export default story(
   },
   async ({ people }) => {
     const client = await people.owner.app()
-    const accounts = client.calls.agents
+    const accounts = client.agents
     await accounts.addAccount(
       { agent: "codex", label: "Work", kind: "folder" },
       { requestId: randomUUID() },

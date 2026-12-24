@@ -12,7 +12,6 @@ import type {
   DecisionChangeNote,
   DecisionDayBucket,
   DecisionExplainResult,
-  DecisionForgetNoteResult,
   DecisionHelperFlags,
   DecisionHelperNote,
   DecisionHelperSettingsState,
@@ -24,7 +23,6 @@ import type {
   DecisionRecentActor,
   DecisionRecentRow,
   DecisionRuleQuestion,
-  DecisionSetHelperResult,
   DecisionShowAnywayResult,
   OwnerAsk,
   OwnerAskRuleRef,
@@ -35,7 +33,6 @@ import type {
   ProjectRuleRecord,
   ProjectRuleSource,
   ProjectRulesResult,
-  RuleChanged,
   ConversationView,
   ConversationEarlier,
   ConversationPermission,
@@ -63,7 +60,6 @@ import {
   PolicyCloseSessionSupport,
   PolicyEndTurnSupport,
   PreToolPolicySupport,
-  ProductEvent,
   transcriptStates,
 } from "../generated/product.js"
 import {
@@ -77,7 +73,7 @@ import {
 } from "./attachment-validate.js"
 import { approvalModeChoices } from "./agents-validate.js"
 import type { ProductShapeName } from "../generated/product-shapes.js"
-import { checkedChange, checkedEvent, mismatch, productShape } from "./product-shape.js"
+import { checkedChange, mismatch, productShape } from "./product-shape.js"
 import { boundedName } from "./mcp-app-validate.js"
 import { canonicalBase64, decimal } from "./passive-read-validate.js"
 
@@ -336,15 +332,6 @@ export function conversationPeek(
     throw new Error("Invalid active execution ID")
   return { conversationId: expected, executionId }
 }
-
-/**
- * The largest policy revision the schema carries: `expectedPolicyRevision`
- * on a share or revoke and `policyRevision` on a share's answer, a JSON safe
- * integer (tied to the schema in `conversation-validate.test.ts`).
- */
-export const maxPolicyRevision = Number.MAX_SAFE_INTEGER
-/** The least revision a change may name: 0, which names no grant held. */
-export const minExpectedPolicyRevision = 0
 /**
  * The least policy revision a share answers or a grant is listed at: a
  * revision is the gateway's journal sequence, which starts at 1, so 0 only
@@ -1608,13 +1595,6 @@ function lines(
   })
 }
 
-/** Whether `conversation.pauseAutoPick` changed anything. */
-export function pauseAutoPickApplied(value: unknown): boolean {
-  const item = record(value)
-  flag(item, "applied")
-  return item.applied as boolean
-}
-
 /**
  * A conversation's decisions as `conversation.decisions` listed them, newest
  * first: each ask held to `ownerAsk`'s bounds, and its outcome to the
@@ -2147,37 +2127,10 @@ export function projectRules(value: unknown): ProjectRulesResult {
   return { projectId, rules, proposals, truncated: item.truncated as boolean }
 }
 
-export function decisionSetHelper(value: unknown): DecisionSetHelperResult {
-  const item = record(value)
-  return {
-    helper: decisionHelperSettingsState(item.helper),
-  }
-}
-
 export function decisionShowAnyway(value: unknown): DecisionShowAnywayResult {
   const item = record(value)
   return {
     ask: ownerAsk(item.ask),
-  }
-}
-
-export function decisionForgetNote(value: unknown): DecisionForgetNoteResult {
-  const item = record(value)
-  flag(item, "deleted")
-  return {
-    deleted: item.deleted as boolean,
-  }
-}
-
-export function ruleChanged(value: unknown): RuleChanged {
-  const item = record(checkedEvent(ProductEvent.RuleChanged, value))
-  const projectId = schemaText(item, "projectId", "RuleChanged")
-  const ruleId = optionalSchemaText(item, "ruleId", "RuleChanged")
-  const rev = count(item, "rev")
-  return {
-    projectId,
-    ...(ruleId === undefined ? {} : { ruleId }),
-    rev,
   }
 }
 

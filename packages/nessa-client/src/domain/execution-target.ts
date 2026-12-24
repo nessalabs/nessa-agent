@@ -39,7 +39,7 @@ export function executionTargetConversation(target: ExecutionTarget): string {
 }
 
 /** @internal Reject copied targets even when TypeScript was bypassed. */
-export function executionFields(target: ExecutionTarget) {
+function executionFields(target: ExecutionTarget) {
   if (!issued.has(target))
     throw new TypeError("Use an execution target from a view or prepared submission")
   return { conversationId: target.conversationId, executionId: target.executionId }

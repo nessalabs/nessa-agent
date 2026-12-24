@@ -111,7 +111,7 @@ export default story(
       writeFileSync(join(repository, "new.txt"), "new\n")
       const gitBefore = treeBytes(join(repository, ".git"))
 
-      const listedAgent = (await client.calls.agents.list()).agents.find(
+      const listedAgent = (await client.agents.list()).agents.find(
         (each) => each.agent === "codex",
       )
       assert.ok(
@@ -119,7 +119,7 @@ export default story(
         "gateway must offer codex with a default model",
       )
       const channel = (
-        await client.calls.projects.create(
+        await client.projects.create(
           {
             name: "Changes eval",
             folder: repository,
@@ -136,7 +136,7 @@ export default story(
         channelId: channel.channelId,
       })
 
-      const listed = await client.calls.sessions.listChanges({ conversationId })
+      const listed = await client.sessions.listChanges({ conversationId })
       assert.equal(listed.state, "ready")
       const version = listed.version
       assert.ok(version, "ready changes.read must return a version")
@@ -150,7 +150,7 @@ export default story(
         const found = findRow(path)
         let bytes = Buffer.alloc(0)
         for (;;) {
-          const range = await client.calls.sessions.readChangeFile({
+          const range = await client.sessions.readChangeFile({
             conversationId,
             version,
             path,
@@ -212,13 +212,13 @@ export default story(
       assert.equal(turn.status, "completed")
       assert.ok(replyText(turn).includes('"stored":true'))
 
-      const kept = await client.calls.sessions.getChangeGuide({ conversationId })
+      const kept = await client.sessions.getChangeGuide({ conversationId })
       assert.equal(kept.root, listed.root)
       assert.equal(kept.version, version)
       assert.equal(kept.guide?.overview?.title, CHANGE_GUIDE.overview.title)
 
       writeFileSync(join(repository, "a.txt"), "one\ntwo\nthree\n")
-      const stale = await client.calls.sessions
+      const stale = await client.sessions
         .setChangeGuide({ conversationId, version, guide: CHANGE_GUIDE })
         .then(
           () => "stored",

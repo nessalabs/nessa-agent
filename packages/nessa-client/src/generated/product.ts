@@ -508,7 +508,7 @@ export const ShareErrorCode = {
   ShareStoreUnavailable: "share_store_unavailable",
 } as const
 export type ShareErrorCode = (typeof ShareErrorCode)[keyof typeof ShareErrorCode]
-/** Server challenge received before authentication. The SDK checks version overlap, then returns the nonce with credential evidence; callers normally use NessaClient.connect instead of building this payload. */
+/** Server challenge received before authentication. The SDK checks version overlap, then returns the nonce with credential evidence; callers normally use connect instead of building this payload. */
 export interface SessionChallenge {
   /** Lowest protocol version accepted by the gateway. */
   minVersion: number
@@ -540,7 +540,7 @@ export interface ProductSurface {
   /** Identifier distinguishing instances of this surface. */
   instance: string
 }
-/** Wire request for session.authenticate. NessaClient.connect builds this after validating the server challenge; a successful response is ProductSessionReady. */
+/** Wire request for session.authenticate. connect builds this after validating the server challenge; a successful response is ProductSessionReady. */
 export interface SessionAuthenticateParams {
   /** Lowest protocol version supported by this client. */
   minVersion: number
@@ -641,7 +641,7 @@ export interface ProductCredentialMetadata {
   /** All action/resource restrictions evaluated along with current server policy. */
   grants: ProductGrant[]
 }
-/** Wire input for issuing a scoped credential. Prefer client.credentials.issue, whose IssueCredentialParams allows the SDK to generate requestId. Reuse the same ID and inputs when explicitly retrying an uncertain result. */
+/** Wire input for issuing a scoped credential. Prefer client.organization.issueCredential, which makes the request ID. Reuse the same ID and inputs when explicitly retrying an uncertain result. */
 export interface CredentialIssueParams {
   /** Idempotency key identifying this issuance operation. */
   requestId: string
@@ -659,7 +659,7 @@ export interface CredentialListParams {
   /** The previous page's next cursor. Omit for the first page. */
   after?: string
 }
-/** Wire input for credential.revoke. Prefer client.credentials.revoke to generate and preserve the request ID. */
+/** Wire input for credential.revoke. Prefer client.organization.revokeCredential, which makes the request ID. */
 export interface CredentialRevokeParams {
   /** Idempotency key to reuse for retries of this revocation. */
   requestId: string
@@ -6917,9 +6917,9 @@ export interface ConversationListFollowed {
   rows?: ConversationRow[]
   /** A conversation to take out of the rows: deleted, archived the other way, moved to an owner the caller does not reach, or no longer the caller's to see. One not held is ignored. */
   removed?: string
-  /** A part of what is live now: which conversations run, plan or wait for an answer. */
+  /** What the listed conversations are doing. */
   live?: ConversationsLive
-  /** A part of the conversations that other gateways share with the caller. */
+  /** The conversations other gateways share with the caller. */
   shared?: ConversationsShared
 }
 /** Why a subscription ended. lagging: a frame waited longer than x-subscriptionLimits.deliveryTimeoutMs to be written; subscribe again from lastDelivered. refused: a read or its access check was refused, with code. source_closed: the change source closed; subscribe again. too_large: a frame would not fit the frame bound. */

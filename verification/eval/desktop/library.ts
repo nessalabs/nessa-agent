@@ -5,10 +5,10 @@ import type { PersonClient } from "../src/api.ts"
 import { namespaceOf } from "./namespace.ts"
 
 export type LibraryRow = Awaited<
-  ReturnType<PersonClient["artifacts"]["library"]>
+  ReturnType<PersonClient["artifacts"]["list"]>
 >["rows"][number]
 
-type LibraryParams = Parameters<PersonClient["artifacts"]["library"]>[0]
+type LibraryParams = Parameters<PersonClient["artifacts"]["list"]>[0]
 
 export type LibraryAsk = Omit<LibraryParams, "sort" | "cursor"> & {
   readonly sort?: LibraryParams["sort"]
@@ -17,8 +17,8 @@ export type LibraryAsk = Omit<LibraryParams, "sort" | "cursor"> & {
 export async function libraryPage(
   person: PersonClient,
   ask: LibraryAsk = {},
-): ReturnType<PersonClient["artifacts"]["library"]> {
-  return person.calls.artifacts.list({ ...ask, sort: ask.sort ?? "newest" })
+): ReturnType<PersonClient["artifacts"]["list"]> {
+  return person.artifacts.list({ ...ask, sort: ask.sort ?? "newest" })
 }
 
 export async function libraryRows(
@@ -30,7 +30,7 @@ export async function libraryRows(
   let whole = page.whole
   rows.push(...page.rows)
   while (page.next) {
-    page = await person.calls.artifacts.list({
+    page = await person.artifacts.list({
       ...ask,
       sort: ask.sort ?? "newest",
       cursor: page.next,

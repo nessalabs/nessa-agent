@@ -90,7 +90,7 @@ export default story(
         await stack.typeInChat(conversationId, promptText, abort)
         const settled = await stack.waitTurnSettled(conversationId, promptText, abort)
         assert.equal(settled.status, "completed", `traced turn ${label} completed`)
-        const view = await stack.client.calls.sessions.get({ conversationId })
+        const view = await stack.client.sessions.get({ conversationId })
         const tools = view.tools.filter(
           (tool) => tool.executionId === settled.executionId,
         )
@@ -144,7 +144,7 @@ export default story(
       })
       const task = await waitFor(
         async () => {
-          const view = await stack.client.calls.sessions.get({ conversationId })
+          const view = await stack.client.sessions.get({ conversationId })
           const turn = view.messages.find((each) => each.userText === bgPrompt)
           const found = view.tools.find(
             (tool) => tool.executionId === turn?.executionId && tool.backgroundTaskId,

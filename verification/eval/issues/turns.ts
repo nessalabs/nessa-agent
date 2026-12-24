@@ -3,14 +3,12 @@ import type {
   ConversationMessage,
   Issue,
   IssueEntry,
-  NessaClient,
+  WindowClient,
 } from "@nessa/client/internal"
 import { waitFor } from "../src/index.ts"
 import { sendText } from "../src/client-steps.ts"
 
-export type ConversationRead = Awaited<
-  ReturnType<NessaClient["calls"]["sessions"]["get"]>
->
+export type ConversationRead = Awaited<ReturnType<WindowClient["sessions"]["get"]>>
 
 export const ISSUE_BRIEF_HEAD = "You lead issue #"
 
@@ -93,7 +91,7 @@ export function parseTagged(
 }
 
 export async function waitForSettledTurn(
-  client: NessaClient,
+  client: WindowClient,
   conversationId: string,
   seen: ReadonlySet<string>,
   match: (turn: ConversationMessage) => boolean,
@@ -101,7 +99,7 @@ export async function waitForSettledTurn(
   what: string,
 ): Promise<{ readonly view: ConversationRead; readonly turn: ConversationMessage }> {
   const view = await waitFor(
-    () => client.calls.sessions.get({ conversationId }),
+    () => client.sessions.get({ conversationId }),
     (current) =>
       current.messages.some(
         (each) => !seen.has(each.executionId) && match(each) && isSettled(each),
@@ -117,7 +115,7 @@ export async function waitForSettledTurn(
 }
 
 export async function waitForBrief(
-  client: NessaClient,
+  client: WindowClient,
   conversationId: string,
   issue: Pick<Issue, "issueId" | "number" | "title">,
   abort: AbortSignal,
@@ -139,7 +137,7 @@ export async function waitForBrief(
 }
 
 export async function sendAndSettle(
-  client: NessaClient,
+  client: WindowClient,
   conversationId: string,
   prompt: string,
   seen: ReadonlySet<string>,
@@ -163,12 +161,12 @@ export async function sendAndSettle(
 }
 
 export async function wholeBody(
-  client: NessaClient,
+  client: WindowClient,
   issueId: string,
   entry: IssueEntry,
 ): Promise<string | undefined> {
   if (!entry.bodyCut) return entry.body
-  const read = await client.calls.issues.getText({
+  const read = await client.issues.getText({
     issue: issueId,
     entryId: entry.entryId,
     field: "body",

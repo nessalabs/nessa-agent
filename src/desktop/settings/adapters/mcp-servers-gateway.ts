@@ -31,8 +31,7 @@ import type {
   WriteResult,
 } from "../model/mcp-servers"
 
-export interface McpServersClient {
-  readonly calls: Pick<ClientGroups, "plugins">
+export interface McpServersClient extends Pick<ClientGroups, "plugins"> {
   readonly connectionState: ConnectionState
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
 }
@@ -272,7 +271,7 @@ export function mcpServersGateway(options: {
 }): McpServersGateway {
   const { connected, after } = options
   const retryMs = options.retryMs ?? 2_000
-  const api = () => connected().then((client) => client.calls.plugins)
+  const api = () => connected().then((client) => client.plugins)
   return {
     limits: { inspectDeadlineMs: mcpServerInspect.deadlineMs },
     follow(handler) {

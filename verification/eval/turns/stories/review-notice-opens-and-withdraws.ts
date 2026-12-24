@@ -40,7 +40,7 @@ export default story(
       abort,
       "ask",
     )
-    const listed = (await client.calls.sessions.list()).conversations.find(
+    const listed = (await client.sessions.list()).conversations.find(
       (each) => each.conversationId === otherId,
     )
     const title = listed?.title
@@ -53,7 +53,7 @@ export default story(
       const waitForNotice = async (exclude?: HostNotice) => {
         const found = await waitFor(
           async () => {
-            const view = await client.calls.sessions
+            const view = await client.sessions
               .get({ conversationId: otherId })
               .catch(() => null)
             const review = view?.permissions?.[0]
@@ -99,7 +99,7 @@ export default story(
         ],
       })
       const firstSeen = new Set(
-        (await client.calls.sessions.get({ conversationId: otherId })).messages.map(
+        (await client.sessions.get({ conversationId: otherId })).messages.map(
           (each) => each.executionId,
         ),
       )

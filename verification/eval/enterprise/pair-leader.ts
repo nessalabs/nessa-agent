@@ -83,7 +83,7 @@ export async function roleOf(world: World, slot: string): Promise<string | undef
 }
 
 export async function lastMessage(client: PersonClient, conversationId: string) {
-  return (await client.calls.sessions.get({ conversationId })).messages.at(-1)
+  return (await client.sessions.get({ conversationId })).messages.at(-1)
 }
 
 export function sentPrompt(frame: unknown): string[] {

@@ -28,7 +28,7 @@ export default story(
         let named = 0
         const name = () => `plan ${named}.md`
         const made = { requestId: randomUUID(), name: name(), place: {} }
-        const { artifactId, change: first } = await client.calls.artifacts.createBlank(
+        const { artifactId, change: first } = await client.artifacts.createBlank(
           ...sameAsk(made),
         )
         const following = (async () => {
@@ -57,7 +57,7 @@ export default story(
           named += 1
           const ask = { requestId: randomUUID(), artifactId, expectedName, name: name() }
           const placed = await answered(
-            () => client.calls.artifacts.rename(...sameAsk(ask)),
+            () => client.artifacts.rename(...sameAsk(ask)),
             "a rename",
           )
           assert.ok(placed.change > newest)
@@ -98,7 +98,7 @@ export default story(
         assert.equal(states.at(-1), "live")
         const gone = { requestId: randomUUID(), artifactId }
         await answered(
-          () => client.calls.artifacts.delete(...sameAsk(gone)),
+          () => client.artifacts.delete(...sameAsk(gone)),
           "the artifact's removal",
         )
         await assert.rejects(following, { code: "artifact_not_found" })

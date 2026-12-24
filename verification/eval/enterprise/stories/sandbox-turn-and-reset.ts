@@ -76,7 +76,7 @@ export default story(
       const assertParked = async (label: string) => {
         await waitFor(
           async () =>
-            (await stack.client.calls.sessions.get({ conversationId })).lease?.state ===
+            (await stack.client.sessions.get({ conversationId })).lease?.state ===
             "ended",
           (ended) => ended,
           AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
@@ -115,7 +115,7 @@ export default story(
 
       const runningBeforeReset = stack.runnerPids()
       assert.ok(runningBeforeReset.length > 0, "runner PID seen before reset")
-      const { lease } = await stack.client.calls.sessions.get({ conversationId })
+      const { lease } = await stack.client.sessions.get({ conversationId })
       const reset = await resetSandbox(stack.client, {
         conversationId,
         requestId: randomUUID(),

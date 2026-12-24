@@ -48,7 +48,7 @@ it("AR5: answer callbacks retain their SDK arguments when later calls arrive", a
   })
   const first = gateway.client.chat.answerReview(target, "allow")
   await gateway.client.chat.answerReview(other, "deny")
-  await gateway.client.calls.sessions.create({ conversationId })
+  await gateway.client.sessions.create({ conversationId })
   wait.resolve()
   expect(await first).toEqual({ requestId: "answer", applied: true })
   expect(captured).toEqual([target, "allow"])

@@ -42,7 +42,7 @@ export default story(
   async ({ world, people }) => {
     assert.ok(world.gateway)
     const client = await people.owner.app()
-    const codex = (await client.calls.agents.list()).agents.find(
+    const codex = (await client.agents.list()).agents.find(
       (agent) => agent.agent === "codex",
     )
     const ids = codex?.models.map((model) => model.modelId) ?? []

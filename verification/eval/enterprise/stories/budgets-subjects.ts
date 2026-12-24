@@ -12,11 +12,11 @@ export default story(
   async ({ people }) => {
     const { budgetRefusal } = await nessaClient()
     const admin = await people.owner.client()
-    const { revision } = await admin.calls.account.listBudgets()
-    const groups = await admin.calls.organization.listGroups()
+    const { revision } = await admin.account.listBudgets()
+    const groups = await admin.organization.listGroups()
     const root = groups.groups.find((group) => group.parentId === null)
     assert.ok(root, "the organization's groups have a root")
-    const team = await admin.calls.organization.createGroup({
+    const team = await admin.organization.createGroup({
       revision: groups.revision,
       parentId: root.id,
       name: "team",
@@ -29,7 +29,7 @@ export default story(
     for (const scope of cases)
       assert.equal(
         await refused(
-          admin.calls.account.setBudget(
+          admin.account.setBudget(
             { revision, scope, period: "day", limitMicros: 1 },
             { requestId: `set-${scope.id}` },
           ),
@@ -40,14 +40,14 @@ export default story(
       )
     assert.equal(
       await refused(
-        admin.calls.account.listUsageModelRequests({ groupId: "grp-nobody" }),
+        admin.account.listUsageModelRequests({ groupId: "grp-nobody" }),
         budgetRefusal,
       ),
       "budget_subject_not_found",
     )
-    const kept = await admin.calls.account.listBudgets()
+    const kept = await admin.account.listBudgets()
     assert.equal(kept.revision, revision, "a refused limit changes nothing")
-    const teamLimit = await admin.calls.account.setBudget(
+    const teamLimit = await admin.account.setBudget(
       {
         revision,
         scope: { kind: "team", id: team.groupId },

@@ -41,9 +41,9 @@ export default story(
       await world.server.restart({ env: { NESSA_VOICE_REALTIME: file } })
       const owner = await people.owner.app()
       await openVault(owner)
-      await owner.voice.saveKey(KEY)
+      await owner.voice.setKey({ key: KEY })
       const id = randomUUID()
-      await owner.conversation.create({ conversationId: id, agent: AGENT })
+      await owner.sessions.create({ conversationId: id, agent: AGENT })
 
       const { app: seer } = await installedApp(world, owner, "seer", [
         "voice.read.everywhere",
@@ -60,28 +60,37 @@ export default story(
         "chats.change.everywhere",
       ])
       try {
-        assert.equal((await seer.voice.status()).keySaved, true)
-        assert.equal(await refusal(seer.voice.startCall(id)), "forbidden")
+        assert.equal((await seer.voice.getStatus()).keySaved, true)
         assert.equal(
-          await refusal(chatless.voice.startCall(id)),
+          await refusal(seer.voice.startCall({ conversationId: id })),
+          "forbidden",
+        )
+        assert.equal(
+          await refusal(chatless.voice.startCall({ conversationId: id })),
           "forbidden",
           "a call needs a right to change chats",
         )
         const mine = randomUUID()
-        await talker.conversation.create({ conversationId: mine, agent: AGENT })
+        await talker.sessions.create({ conversationId: mine, agent: AGENT })
         assert.equal(
-          await refusal(talker.voice.startCall(id)),
+          await refusal(talker.voice.startCall({ conversationId: id })),
           "conversation_not_found",
           "a call needs the chat it is about",
         )
-        assert.equal(await refusal(caller.voice.startDecisionsCall()), "forbidden")
-        assert.equal(await refusal(caller.voice.forgetKey()), "forbidden")
+        assert.equal(
+          await refusal(caller.voice.startCall({ place: "decisions" })),
+          "forbidden",
+        )
+        assert.equal(await refusal(caller.voice.deleteKey()), "forbidden")
         assert.deepEqual(minted, [])
 
-        const call = await caller.voice.startCall(id)
+        const call = await caller.voice.startCall({ conversationId: id })
         assert.equal(call.clientSecret, "ek_eval")
         assert.ok(!JSON.stringify(call).includes(KEY))
-        assert.equal((await talker.voice.startCall(mine)).clientSecret, "ek_eval")
+        assert.equal(
+          (await talker.voice.startCall({ conversationId: mine })).clientSecret,
+          "ek_eval",
+        )
         assert.deepEqual(minted, [`Bearer ${KEY}`, `Bearer ${KEY}`])
       } finally {
         seer.close()

@@ -10,14 +10,14 @@ export default story(
   },
   async ({ people }) => {
     const client = await people.owner.client()
-    const readResult = await client.calls.organization.getGithubApp()
+    const readResult = await client.organization.getGithubApp()
     assert.equal(readResult.registered, false)
 
-    const { organizationId } = await client.calls.connection.get()
-    const { revision } = await client.calls.organization.listConnectors()
+    const { organizationId } = await client.connection.get()
+    const { revision } = await client.organization.listConnectors()
     await assert.rejects(
       () =>
-        client.calls.organization.createConnector({
+        client.organization.createConnector({
           revision,
           ownerId: organizationId,
           kind: "github_app",

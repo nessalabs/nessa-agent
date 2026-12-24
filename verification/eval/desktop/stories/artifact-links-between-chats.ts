@@ -33,23 +33,20 @@ export default story(
     await runTurn(owner, agent, other, "hello", [], "hello", abort)
 
     const link = { requestId: randomUUID(), artifactId, conversationId: other }
+    assert.equal((await owner.artifacts.linkSession(...sameAsk(link))).applied, true)
     assert.equal(
-      (await owner.calls.artifacts.linkSession(...sameAsk(link))).applied,
-      true,
-    )
-    assert.equal(
-      (await owner.calls.artifacts.linkSession(...sameAsk(link))).applied,
+      (await owner.artifacts.linkSession(...sameAsk(link))).applied,
       true,
       "a lost answer",
     )
     assert.equal(
-      (await owner.calls.artifacts.linkSession({ ...link }, { requestId: randomUUID() }))
+      (await owner.artifacts.linkSession({ ...link }, { requestId: randomUUID() }))
         .applied,
       false,
       "it was linked already",
     )
     assert.deepEqual(
-      (await owner.calls.artifacts.listSessions({ artifactId })).chats.map((each) => [
+      (await owner.artifacts.listSessions({ artifactId })).chats.map((each) => [
         each.conversationId,
         each.made,
       ]),
@@ -70,16 +67,13 @@ export default story(
     assert.equal(read, "read version 1", "the linked chat's agent reads it")
 
     const unlink = { requestId: randomUUID(), artifactId, conversationId: other }
+    assert.equal((await owner.artifacts.unlinkSession(...sameAsk(unlink))).applied, true)
     assert.equal(
-      (await owner.calls.artifacts.unlinkSession(...sameAsk(unlink))).applied,
-      true,
-    )
-    assert.equal(
-      (await owner.calls.artifacts.linkSession({ ...link }, { requestId: randomUUID() }))
+      (await owner.artifacts.linkSession({ ...link }, { requestId: randomUUID() }))
         .applied,
       true,
     )
-    await owner.calls.artifacts.unlinkSession(...sameAsk(unlink))
+    await owner.artifacts.unlinkSession(...sameAsk(unlink))
     assert.equal(
       (await artifactsNamed(owner, other, "plan.md")).length,
       1,
@@ -88,7 +82,7 @@ export default story(
     assert.equal((await artifactsNamed(owner, made, "plan.md")).length, 1)
     assert.equal(
       await refusal(
-        owner.calls.artifacts.linkSession(
+        owner.artifacts.linkSession(
           { artifactId, conversationId: randomUUID() },
           { requestId: randomUUID() },
         ),

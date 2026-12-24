@@ -1017,7 +1017,7 @@ Checks that have landed:
   an update on its check shows no sheet and keeps the computer's grants);
   `settings-view.test.tsx` (an update answered after its window went asks
   nothing and settles);
-  `apps-api.test.ts`; and the eval story
+  and the eval story
   `verification/eval/desktop/stories/app-update-asks-again.ts` (a page made
   into an app is local and asks for no permission: each new version asks
   again, saying so, and installs
@@ -1163,9 +1163,7 @@ Checks that have landed:
   said there; no button where apps cannot be installed); and the eval story
   `verification/eval/desktop/stories/plugins-shipped-update.ts`.
 - PLUGIN-018 (`catalogue-unread-said`, `add-through-setup-sheet`, the
-  desktop): `apps-api.test.ts` (approving carries the bytes and withdrawing
-  does not; `apps.catalogue`; `apps.catalogueRead` inline and by transfer,
-  another app or version refused); `plugins.test.ts` (`InstalledNeverOffered`,
+  desktop): `answer-rules.test.ts` (another app or version refused); `plugins.test.ts` (`InstalledNeverOffered`,
   `EveryOfferedVersionListedOnce` and `ReplacedCatalogueDrawsNothing` over
   every reachable state, each with a negative control; sections split by
   trust; what a version asks for in the setup sheet's words; who vouched for

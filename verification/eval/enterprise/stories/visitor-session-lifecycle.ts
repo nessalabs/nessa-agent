@@ -195,7 +195,7 @@ export default story(
       const ownerB = await harness.secondOrg.owner()
 
       const statusA = await waitFor(
-        () => ownerA.calls.organization.getEnterprise(),
+        () => ownerA.organization.getEnterprise(),
         (status) =>
           status.organizations.filter((org) => org.state === "joined").length >= 2,
         abort,
@@ -205,7 +205,7 @@ export default story(
       assert.ok(orgA, "org A identifies itself")
 
       const statusB = await waitFor(
-        () => ownerB.calls.organization.getEnterprise(),
+        () => ownerB.organization.getEnterprise(),
         (status) =>
           status.organizations.filter((org) => org.state === "joined").length >= 2,
         abort,
@@ -215,7 +215,7 @@ export default story(
       assert.ok(orgB, "org B identifies itself")
 
       const directory = await waitFor(
-        () => ownerB.calls.organization.searchEnterprisePeople({ query: "" }),
+        () => ownerB.organization.searchEnterprisePeople({ query: "" }),
         (page) =>
           page.people.some((entry) =>
             entry.organizations.some((org) => org.organization === orgA.organizationId),
@@ -237,13 +237,13 @@ export default story(
         organizationId: orgA.organizationId,
       }
 
-      const granted = await ownerB.calls.sharing.setShare(
+      const granted = await ownerB.sharing.setShare(
         { resource, subject, access: "use" },
         { requestId: `${conversationId}-grant` },
       )
       assert.equal(granted.applied, true, "cross-org enterprise share grant commits")
 
-      const listed = await ownerB.calls.sharing.listShares({ resource })
+      const listed = await ownerB.sharing.listShares({ resource })
       assert.ok(
         listed.shares.some(
           (share) =>
@@ -257,13 +257,13 @@ export default story(
       await world.clock.warp("monotonic", ROSTER_WARM_UP_ADVANCE_MS)
 
       await waitFor(
-        () => ownerA.calls.organization.getEnterprise(),
+        () => ownerA.organization.getEnterprise(),
         (status) => status.view.fresh && status.view.issuedAtMs > statusA.view.issuedAtMs,
         abort,
         "org A refreshes enterprise view past warm-up",
       )
       await waitFor(
-        () => ownerB.calls.organization.getEnterprise(),
+        () => ownerB.organization.getEnterprise(),
         (status) => status.view.fresh && status.view.issuedAtMs > statusB.view.issuedAtMs,
         abort,
         "org B refreshes enterprise view past warm-up",
@@ -366,7 +366,7 @@ export default story(
       })
       assert.equal(sendRes.ok, true, "visitor sends message in shared conversation")
 
-      const revoked = await ownerB.calls.sharing.revokeShare(
+      const revoked = await ownerB.sharing.revokeShare(
         { resource, subject },
         { requestId: `${conversationId}-revoke` },
       )

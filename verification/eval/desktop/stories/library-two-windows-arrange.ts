@@ -26,12 +26,8 @@ export default story(
     const owner = await people.owner.app()
     const requestId = () => randomUUID()
     const make = async (name: string, place = {}) =>
-      (
-        await owner.calls.artifacts.createFolder(
-          { name, place },
-          { requestId: requestId() },
-        )
-      ).folder
+      (await owner.artifacts.createFolder({ name, place }, { requestId: requestId() }))
+        .folder
     const outer = await make("Outer")
     const inner = await make("Inner", { folderId: outer.folderId })
     const loop = {
@@ -40,12 +36,12 @@ export default story(
       place: { folderId: inner.folderId },
     }
     assert.equal(
-      await refusal(owner.calls.artifacts.moveFolder(...sameAsk(loop))),
+      await refusal(owner.artifacts.moveFolder(...sameAsk(loop))),
       "folder_cycle",
     )
     assert.equal(
       await refusal(
-        owner.calls.artifacts.moveFolder(
+        owner.artifacts.moveFolder(
           { ...loop, place: { folderId: outer.folderId } },
           { requestId: requestId() },
         ),
@@ -55,9 +51,9 @@ export default story(
     )
 
     const made = { requestId: requestId(), name: "plan.md", place: {} }
-    const { artifactId } = await owner.calls.artifacts.createBlank(...sameAsk(made))
+    const { artifactId } = await owner.artifacts.createBlank(...sameAsk(made))
     assert.equal(
-      (await owner.calls.artifacts.createBlank(...sameAsk(made))).artifactId,
+      (await owner.artifacts.createBlank(...sameAsk(made))).artifactId,
       artifactId,
       "the same press makes one artifact",
     )
@@ -73,7 +69,7 @@ export default story(
 
     await Promise.all(
       [outer, inner].map(({ folderId }) =>
-        owner.calls.artifacts.move(
+        owner.artifacts.move(
           { artifactId, place: { folderId } },
           { requestId: requestId() },
         ),
@@ -89,13 +85,13 @@ export default story(
       await card(page, "plan.md").waitFor()
     }
 
-    await owner.calls.artifacts.deleteFolder(
+    await owner.artifacts.deleteFolder(
       { folderId: outer.folderId },
       { requestId: requestId() },
     )
     const kept = (await libraryRows(owner)).rows.map((row) => row.artifactId)
     assert.deepEqual(kept, [artifactId], "a deleted folder deletes no artifact")
-    const { folders } = await owner.calls.artifacts.listFolders()
+    const { folders } = await owner.artifacts.listFolders()
     assert.deepEqual(
       folders.map(({ name, place }) => ({ name, place })),
       [{ name: "Inner", place: {} }],

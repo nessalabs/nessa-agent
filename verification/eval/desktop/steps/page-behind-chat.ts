@@ -40,7 +40,7 @@ export async function pageOverDeletedChat(
     )
   assert.equal(await shown(), "library")
 
-  await client.calls.sessions.delete({ conversationId: chat })
+  await client.sessions.delete({ conversationId: chat })
   await waitFor(
     () => chatRow(page, chat).count(),
     (count) => count === 0,

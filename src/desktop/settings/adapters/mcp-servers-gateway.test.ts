@@ -132,7 +132,7 @@ function client(answers: Answers = {}) {
   let state: ConnectionState = { status: "connected" }
   const handlers = new Set<(state: ConnectionState) => void>()
   const value: McpServersClient = {
-    calls,
+    ...calls,
     get connectionState() {
       return state
     },

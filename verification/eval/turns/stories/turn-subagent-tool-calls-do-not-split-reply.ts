@@ -165,7 +165,7 @@ export default story(
       )
       assert.equal(turn.status, "completed")
 
-      const view = await client.calls.sessions.get({ conversationId })
+      const view = await client.sessions.get({ conversationId })
       const turnTools = (view.tools ?? []).filter(
         (tool) => tool.executionId === turn.executionId,
       )

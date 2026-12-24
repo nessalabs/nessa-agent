@@ -9,8 +9,8 @@ export const conversationRecords: RecordSourceFactory = (gateway) => ({
   records: [CONVERSATION_VIEWS],
   async rows(record) {
     if (record !== CONVERSATION_VIEWS) return []
-    const { NessaClient } = await nessaClient()
-    const client = await NessaClient.connect({
+    const { connectWindow } = await nessaClient()
+    const client = await connectWindow({
       stage: "ci",
       url: gateway.url.replace(/^http/, "ws"),
       role: "surface",
@@ -20,12 +20,10 @@ export const conversationRecords: RecordSourceFactory = (gateway) => ({
       auth: { credential: readFileSync(gateway.appTokenFile, "utf8").trim() },
     })
     try {
-      const listed = await client.calls.sessions.list()
+      const listed = await client.sessions.list()
       const views: ConversationView[] = []
       for (const item of listed.conversations) {
-        views.push(
-          await client.calls.sessions.get({ conversationId: item.conversationId }),
-        )
+        views.push(await client.sessions.get({ conversationId: item.conversationId }))
       }
       return views.map((view) => ({
         record,

@@ -28,7 +28,7 @@ export default story(
     const long = (mark: string) => mark.repeat(4096)
     const threads: string[] = []
     for (let n = 0; n < 9; n += 1) {
-      const { comment } = await owner.calls.artifacts.addComment(
+      const { comment } = await owner.artifacts.addComment(
         {
           conversationId: chat,
           artifactId: plan.artifactId,
@@ -41,7 +41,7 @@ export default story(
     }
     const replies: string[] = []
     for (let n = 0; n < 10; n += 1) {
-      const answer = await owner.calls.artifacts.addReply(
+      const answer = await owner.artifacts.addReply(
         {
           conversationId: chat,
           artifactId: plan.artifactId,
@@ -61,9 +61,9 @@ export default story(
     const seen: string[] = []
     let cursor: string | undefined
     let pages = 0
-    let first: Awaited<ReturnType<typeof owner.calls.artifacts.listComments>> | undefined
+    let first: Awaited<ReturnType<typeof owner.artifacts.listComments>> | undefined
     do {
-      const page = await owner.calls.artifacts.listComments({
+      const page = await owner.artifacts.listComments({
         conversationId: chat,
         artifactId: plan.artifactId,
         ...(cursor === undefined ? {} : { cursor }),
@@ -83,7 +83,7 @@ export default story(
     const older: string[] = []
     let before: string | undefined = busy.earlier
     while (before !== undefined) {
-      const page = await owner.calls.artifacts.listReplies({
+      const page = await owner.artifacts.listReplies({
         conversationId: chat,
         artifactId: plan.artifactId,
         commentId: busy.commentId,

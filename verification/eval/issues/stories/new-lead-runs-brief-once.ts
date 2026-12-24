@@ -30,7 +30,7 @@ export default story(
         ],
       })
       const created = (
-        await client.calls.issues.create({
+        await client.issues.create({
           projectId: "default",
           title: "Brief the new lead once",
           startLead: { agent: LEAD_AGENT },
@@ -54,14 +54,14 @@ export default story(
       )
       const helperId = randomUUID()
       await newChat(client, { conversationId: helperId, agent: LEAD_AGENT })
-      const current = await client.calls.issues.get({ issue: created.issueId })
-      await client.calls.issues.setHelper({
+      const current = await client.issues.get({ issue: created.issueId })
+      await client.issues.setHelper({
         issue: created.issueId,
         version: current.issue.version,
         threadId: helperId,
         helping: true,
       })
-      const helperView = await client.calls.sessions.get({ conversationId: helperId })
+      const helperView = await client.sessions.get({ conversationId: helperId })
       assert.equal(
         helperView.messages.filter((each) => each.userText.includes(ISSUE_BRIEF_HEAD))
           .length,

@@ -15,10 +15,10 @@ export default story(
   async ({ world, people }) => {
     const owner = await people.owner.app()
     const model =
-      (await owner.calls.agents.list()).agents.find(({ agent }) => agent === AGENT)
+      (await owner.agents.list()).agents.find(({ agent }) => agent === AGENT)
         ?.defaultModel ?? "default"
     const channel = (
-      await owner.calls.projects.create(
+      await owner.projects.create(
         { name: "The person's own", agent: AGENT, model, coordinator: false },
         { requestId: randomUUID() },
       )
@@ -51,19 +51,17 @@ export default story(
       for (const app of [reader, watcher]) {
         assert.equal(
           await refusal(
-            app.calls.projects
-              .setCoordinator(...sameAsk(on()))
-              .then(({ channel }) => channel),
+            app.projects.setCoordinator(...sameAsk(on())).then(({ channel }) => channel),
           ),
           "forbidden",
         )
       }
       assert.equal(await coordinated(), false)
-      await changer.calls.projects.setCoordinator(...sameAsk(on()))
+      await changer.projects.setCoordinator(...sameAsk(on()))
       assert.equal(await coordinated(), true)
 
       const made = (
-        await changer.calls.projects.create(
+        await changer.projects.create(
           { name: "Made by a plugin", agent: AGENT, model },
           { requestId: randomUUID() },
         )

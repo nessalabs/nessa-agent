@@ -48,7 +48,7 @@ export default story(
       )
     await chooseLayout(page, "Issues")
     const rename = (artifactId: string, expectedName: string, name: string) =>
-      owner.calls.artifacts.rename(
+      owner.artifacts.rename(
         { artifactId, expectedName, name },
         { requestId: randomUUID() },
       )

@@ -34,7 +34,7 @@ export default story(
       abort,
     )
 
-    const beforeView = await client.calls.sessions.get({ conversationId: chatId })
+    const beforeView = await client.sessions.get({ conversationId: chatId })
     const seen = new Set(beforeView.messages.map((message) => message.executionId))
     await agent.queueTurn({
       steps: [
@@ -56,7 +56,7 @@ export default story(
     await page.getByRole("button", { name: "Send", exact: true }).first().click()
 
     await waitFor(
-      () => client.calls.sessions.get({ conversationId: chatId }),
+      () => client.sessions.get({ conversationId: chatId }),
       (view) =>
         view.messages.some(
           (message) => !seen.has(message.executionId) && message.status === "completed",

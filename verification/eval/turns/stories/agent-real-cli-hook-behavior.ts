@@ -64,7 +64,7 @@ export default story(
         await sendText(client, conversationId, prompt)
         const turn = await waitFor(
           async () => {
-            const view = await client.calls.sessions.get({ conversationId })
+            const view = await client.sessions.get({ conversationId })
             const match = view.messages.find((each) => each.userText === prompt)
             if (match?.status === "failed" || match?.status === "cancelled") {
               throw new Error(
@@ -87,7 +87,7 @@ export default story(
         "a first start, with no saved choice, runs project hooks",
       )
 
-      await client.calls.agents.setNativeHooks(
+      await client.agents.setNativeHooks(
         { agent: "claude", enabled: false },
         { requestId: "eval-native-hooks-off" },
       )
@@ -99,7 +99,7 @@ export default story(
         "with native hooks off the launch must suppress project PreToolUse hooks",
       )
 
-      await client.calls.agents.setNativeHooks(
+      await client.agents.setNativeHooks(
         { agent: "claude", enabled: true },
         { requestId: "eval-native-hooks-on" },
       )

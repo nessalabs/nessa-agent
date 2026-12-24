@@ -183,7 +183,7 @@ export default story(
 
     const kiroState = sessions.get("kiro")
     assert.ok(kiroState)
-    const kiroView = await client.calls.sessions.get({
+    const kiroView = await client.sessions.get({
       conversationId: kiroState.conversationId,
     })
     const listed = await listedModels(client)
@@ -201,7 +201,7 @@ export default story(
     const handoffsBefore = kiroView.handoffs.length
     writeFileSync(modeElsewhere, "")
     try {
-      await client.calls.sessions
+      await client.sessions
         .setModel({ conversationId: kiroState.conversationId, model: kiroOther.modelId })
         .then(
           () => undefined,
@@ -214,7 +214,7 @@ export default story(
     }
 
     const kiroAfter = await waitFor(
-      () => client.calls.sessions.get({ conversationId: kiroState.conversationId }),
+      () => client.sessions.get({ conversationId: kiroState.conversationId }),
       (view) =>
         view.modelChange === undefined && view.runtime?.model === kiroOther.modelId,
       abort,

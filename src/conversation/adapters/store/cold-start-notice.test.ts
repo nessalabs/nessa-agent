@@ -78,7 +78,7 @@ it("uses the configured ordinary deadline when an admitted command never answers
     readAnswer: checkedAnswer,
   })
   const client = {
-    calls: clientGroups(requester),
+    ...clientGroups(requester),
     chat: clientChat(requester, timeoutMs),
   } as unknown as ChatConnection
   const store = makeStore(

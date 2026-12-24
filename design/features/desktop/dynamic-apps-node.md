@@ -19,7 +19,7 @@ Sources:
 
 ## Plan
 
-- [x] `spec-test` Eval story adding a Node-runtime dynamic app via Settings › Plugins, verifying what the host was told and `client.apps.read` review metadata, and uninstalling cleanly.
+- [x] `spec-test` Eval story adding a Node-runtime dynamic app via Settings › Plugins, verifying what the host was told and `client.plugins.getPackage` review metadata, and uninstalling cleanly.
 
 ## Verification
 

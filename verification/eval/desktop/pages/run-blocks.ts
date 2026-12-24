@@ -34,7 +34,7 @@ export async function replyWithRunBlocks(
     "run blocks check ready",
     abort,
   )
-  const before = await client.calls.sessions.get({ conversationId: chatId })
+  const before = await client.sessions.get({ conversationId: chatId })
   const seen = new Set(before.messages.map((message) => message.executionId))
   const marker = "runnable shell and console blocks"
   await agent.queueTurn({
@@ -46,7 +46,7 @@ export async function replyWithRunBlocks(
   await page.getByRole("textbox", { name: "Message" }).first().fill(marker)
   await page.getByRole("button", { name: "Send" }).first().click()
   await waitFor(
-    () => client.calls.sessions.get({ conversationId: chatId }),
+    () => client.sessions.get({ conversationId: chatId }),
     (view) =>
       view.messages.some(
         (message) => !seen.has(message.executionId) && message.status === "completed",
@@ -160,7 +160,7 @@ export async function runBlockButtonsStay(
       abort,
       "the run to print",
     )
-    const terminal = (await client.terminals.list()).find(
+    const terminal = (await client.window.listTerminals()).terminals.find(
       (each) =>
         each.kind === "run" && each.conversationId === chatId && each.state === "running",
     )
@@ -175,7 +175,10 @@ export async function runBlockButtonsStay(
       "the run to end",
     )
   const interrupt = (terminalId: string) =>
-    client.terminals.input(terminalId, new Uint8Array([3]))
+    client.window.writeTerminal({
+      terminalId,
+      data: Buffer.from([3]).toString("base64"),
+    })
 
   const runUnderPointer = async (
     on: Locator,
@@ -247,6 +250,6 @@ export async function runBlockButtonsStay(
   )
 
   for (const terminalId of [first.terminalId, leftRunning, second.terminalId])
-    await client.terminals.close(terminalId).catch(() => undefined)
+    await client.window.closeTerminal({ terminalId }).catch(() => undefined)
   assert.deepEqual(opened.errors(), [])
 }

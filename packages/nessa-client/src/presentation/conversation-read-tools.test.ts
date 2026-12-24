@@ -8,7 +8,7 @@ import {
   type ConversationListResult,
   type ConversationView,
 } from "../index.js"
-import type { ConversationApi } from "./conversation-api.js"
+import type { ClientGroups } from "./client-groups.js"
 import { conversationIdPattern } from "../protocol/conversation-validate.js"
 
 const conversationId = "00000000-0000-4000-8000-000000000001"
@@ -19,12 +19,12 @@ const listed: ConversationListResult = {
 }
 
 function setup() {
-  const list = vi.fn<ConversationApi["list"]>().mockResolvedValue(listed)
-  const read = vi.fn<ConversationApi["read"]>().mockResolvedValue(view)
+  const list = vi.fn<ClientGroups["sessions"]["list"]>().mockResolvedValue(listed)
+  const read = vi.fn<ClientGroups["sessions"]["get"]>().mockResolvedValue(view)
   return {
     list,
     read,
-    adapter: createConversationReadTools({ conversation: { list, read } }),
+    adapter: createConversationReadTools({ sessions: { list, get: read } }),
   }
 }
 
@@ -73,7 +73,7 @@ it("dispatches both reads once and preserves results including incomplete eviden
     [{}],
   ])
   expect(await adapter.call("nessa_conversation_read", { conversationId })).toBe(view)
-  expect(read.mock.calls).toEqual([[conversationId]])
+  expect(read.mock.calls).toEqual([[{ conversationId }]])
   expect(await adapter.call("nessa_conversation_read", { conversationId })).toBe(view)
   expect(read).toHaveBeenCalledTimes(2)
 })

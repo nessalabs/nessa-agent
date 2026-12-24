@@ -35,9 +35,7 @@ async function isolated(first: PersonClient, lister: PersonClient, abort: AbortS
   await sendText(first, own, "the first app's turn")
   assert.equal(await settled(first, own, "the first app's turn", abort), "completed")
   assert.ok(
-    (await first.calls.sessions.list()).conversations.some(
-      (row) => row.conversationId === own,
-    ),
+    (await first.sessions.list()).conversations.some((row) => row.conversationId === own),
     "the first app lists its own chat",
   )
   assert.equal(
@@ -46,7 +44,7 @@ async function isolated(first: PersonClient, lister: PersonClient, abort: AbortS
     "a list-only app cannot create",
   )
   assert.ok(
-    !(await lister.calls.sessions.list()).conversations.some(
+    !(await lister.sessions.list()).conversations.some(
       (row) => row.conversationId === own,
     ),
     "one app does not list another app's chat",

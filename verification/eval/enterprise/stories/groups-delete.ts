@@ -12,22 +12,22 @@ export default story(
   async ({ people }) => {
     const { groupRefusal } = await nessaClient()
     const owner = await people.owner.client()
-    const before = await owner.calls.organization.listGroups()
+    const before = await owner.organization.listGroups()
     const root = before.groups.find((group) => group.parentId === null)
     assert.ok(root, "the organization's groups have a root")
-    const parent = await owner.calls.organization.createGroup({
+    const parent = await owner.organization.createGroup({
       revision: before.revision,
       parentId: root.id,
       name: "parent",
     })
-    const child = await owner.calls.organization.createGroup({
+    const child = await owner.organization.createGroup({
       revision: parent.revision,
       parentId: parent.groupId,
       name: "child",
     })
     assert.equal(
       await refused(
-        owner.calls.organization.deleteGroup({
+        owner.organization.deleteGroup({
           revision: child.revision,
           groupId: parent.groupId,
         }),
@@ -37,7 +37,7 @@ export default story(
     )
     assert.equal(
       await refused(
-        owner.calls.organization.deleteGroup({
+        owner.organization.deleteGroup({
           revision: child.revision,
           groupId: root.id,
         }),
@@ -45,7 +45,7 @@ export default story(
       ),
       "group_root_fixed",
     )
-    const kept = await owner.calls.organization.listGroups()
+    const kept = await owner.organization.listGroups()
     assert.equal(kept.revision, child.revision, "a refused delete changes nothing")
     assert.deepEqual(
       kept.groups.map((group) => group.id).sort(),

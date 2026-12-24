@@ -60,7 +60,7 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const { projects, sessions } = client.calls
+    const { projects, sessions } = client
     const kiro = world.agent("kiro")
     const processes = systemProcesses()
     const folder = mkdtempSync(join(tmpdir(), "nessa-eval-project-"))
@@ -89,7 +89,7 @@ export default story(
       git("commit", "-qm", "base")
       writeFileSync(join(folder, "a.txt"), "one\ntwo\n")
 
-      const { agents } = await client.calls.agents.list()
+      const { agents } = await client.agents.list()
       const modelOf = (agent: string) => {
         const model = agents.find((each) => each.agent === agent)?.defaultModel
         assert.ok(model, `the gateway offers ${agent} with a model`)
@@ -213,7 +213,7 @@ export default story(
       let stored
       for (let offset = 0; offset < PICTURE.length; offset += PIECE) {
         const by = (offset / PIECE) % 2 === 0 ? client : other
-        stored = await by.calls.sessions.writeAttachmentUpload(pieceAt(ticket, offset))
+        stored = await by.sessions.writeAttachmentUpload(pieceAt(ticket, offset))
         assert.equal(stored.received, Math.min(offset + PIECE, PICTURE.length))
       }
       assert.equal(stored?.digest, file.digest)

@@ -62,7 +62,7 @@ export default story(
 
     const resource = { kind: "conversation" as const, id: shared }
     const subject = { kind: "person" as const, id: people.reader.principalId }
-    const granted = await owner.calls.sharing.setShare(
+    const granted = await owner.sharing.setShare(
       { resource, subject, access: "read" },
       { requestId: `${shared}-library` },
     )
@@ -84,7 +84,7 @@ export default story(
       "the name query is case folded",
     )
 
-    await owner.calls.sharing.revokeShare(
+    await owner.sharing.revokeShare(
       { resource, subject, expectedRevision: granted.revision },
       { requestId: `${shared}-library-stop` },
     )

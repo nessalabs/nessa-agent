@@ -22,24 +22,21 @@ export default story(
         (await everyProject(client)).channels.map(({ channelId }) => channelId).sort()
       assert.deepEqual(await names(app), await names(owner))
       assert.equal(
-        (await app.calls.sessions.get({ conversationId: chat })).conversationId,
+        (await app.sessions.get({ conversationId: chat })).conversationId,
         chat,
       )
       assert.deepEqual(
-        (await app.calls.agents.list()).agents.map(({ agent }) => agent),
-        (await owner.calls.agents.list()).agents.map(({ agent }) => agent),
+        (await app.agents.list()).agents.map(({ agent }) => agent),
+        (await owner.agents.list()).agents.map(({ agent }) => agent),
       )
-      assert.equal(await refusal(app.calls.agents.listAccounts()), "forbidden")
+      assert.equal(await refusal(app.agents.listAccounts()), "forbidden")
       assert.equal(
-        await refusal(app.calls.plugins.list().then(({ apps }) => apps)),
+        await refusal(app.plugins.list().then(({ apps }) => apps)),
         "forbidden",
       )
       assert.equal(
         await refusal(
-          app.calls.plugins.issueCredential(
-            { appId: "helper" },
-            { requestId: randomUUID() },
-          ),
+          app.plugins.issueCredential({ appId: "helper" }, { requestId: randomUUID() }),
         ),
         "forbidden",
       )

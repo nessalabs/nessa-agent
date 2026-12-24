@@ -77,14 +77,14 @@ export default story(
       await sendText(client, conversationId, text)
       await waitFor(
         async () => {
-          const view = await client.calls.sessions.get({ conversationId })
+          const view = await client.sessions.get({ conversationId })
           return view.messages.some((message) => message.status === "completed")
         },
         (done) => done,
         abort,
         `wide chat ${title} to settle`,
       )
-      await client.calls.sessions.rename({ conversationId, title })
+      await client.sessions.rename({ conversationId, title })
     }
 
     const sockets: PlaywrightWebSocket[] = []
@@ -170,7 +170,7 @@ export default story(
     const renamed = chats[1]
     const updatedTitle = `${renamed.title} renamed`
     const before = listed.length
-    await client.calls.sessions.rename({
+    await client.sessions.rename({
       conversationId: renamed.conversationId,
       title: updatedTitle,
     })

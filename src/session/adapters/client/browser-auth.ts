@@ -1,9 +1,9 @@
 import {
   isLoopbackWebSocketUrl,
   NessaRpcError,
-  type NessaClient,
   type Stage,
   type SurfaceKind,
+  type connectWindow,
 } from "@nessa/client/internal"
 import { connectDevSession, type EstablishedDevSession } from "./dev-session"
 const pendingKey = "nessa.browser.logout-pending"
@@ -136,7 +136,7 @@ export async function connectBrowserSession(deps: {
   /** The page's own URL: the session is this origin's. */
   pageUrl: string
   surfaceKind?: SurfaceKind
-  connect?: typeof NessaClient.connect
+  connect?: typeof connectWindow
 }): Promise<EstablishedDevSession> {
   if (!(await deps.auth.restore()))
     throw new NessaRpcError("unauthorized", "Please sign in again.")

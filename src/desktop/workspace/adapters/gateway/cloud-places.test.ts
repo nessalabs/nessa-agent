@@ -34,9 +34,7 @@ function setup(options: {
   const opened: string[] = []
   const places = cloudPlaces({
     connected: async () => ({
-      calls: {
-        machines: { getBoatStatus: boat.status, signInBoat: boat.signIn },
-      } as never,
+      machines: { getBoatStatus: boat.status, signInBoat: boat.signIn } as never,
       productSession: { gatewayId: "mac-id" },
     }),
     registry,

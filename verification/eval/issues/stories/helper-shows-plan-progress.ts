@@ -24,15 +24,15 @@ export default story(
       await newChat(client, { conversationId: leadId, agent: LEAD_AGENT })
       await newChat(client, { conversationId: helperId, agent: LEAD_AGENT })
       const created = (
-        await client.calls.issues.create({
+        await client.issues.create({
           projectId: "default",
           title,
           leadThreadId: leadId,
         })
       ).issue
       await waitForBrief(client, leadId, created, abort)
-      const current = await client.calls.issues.get({ issue: created.issueId })
-      await client.calls.issues.setHelper({
+      const current = await client.issues.get({ issue: created.issueId })
+      await client.issues.setHelper({
         issue: created.issueId,
         version: current.issue.version,
         threadId: helperId,
@@ -55,7 +55,7 @@ export default story(
       await sendText(client, helperId, "Run helper plan")
       const listed = await waitFor(
         async () =>
-          (await client.calls.sessions.list()).conversations.find(
+          (await client.sessions.list()).conversations.find(
             (each) => each.conversationId === helperId,
           ),
         (found) => found?.plan !== undefined,
@@ -87,7 +87,7 @@ export default story(
       assert.deepEqual(window.errors(), [])
     } finally {
       await asApp(people, async (client) => {
-        const view = await client.calls.sessions.get({ conversationId: helperId })
+        const view = await client.sessions.get({ conversationId: helperId })
         const running = view.messages.find((turn) => turn.status === "running")
         const target = executionTargets(view).find(
           (candidate) => candidate.executionId === running?.executionId,

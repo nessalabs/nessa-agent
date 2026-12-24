@@ -163,8 +163,8 @@ Lambda the next start or a stop finds both.
 - **COMPUTE-016**: Lambda's client makes the calls Lambda documents for machines, images, SSH keys and filesystems, reads their answers, and names why a call was refused. A detail nobody needs, missing or odd, never hides a machine. An ID that could change the address of a call is not sent.
   Required scenarios: every-call-is-the-one-lambda-documents, every-refusal-has-its-reason, a-clear-no-is-a-no-whatever-the-status, what-nessa-can-do-without-never-hides-a-machine, an-odd-id-is-not-sent
 
-- **COMPUTE-017**: Connecting asks the provider first and saves the key in the vault only when it was taken and recorded. The client names each call and keeps why it was refused.
-  Required scenarios: a-key-is-saved-only-when-the-provider-takes-it, an-account-that-cannot-be-recorded-or-saved-is-not-kept, every-call-carries-its-params, a-refusal-keeps-its-code-and-reason
+- **COMPUTE-017**: Connecting asks the provider first and saves the key in the vault only when it was taken and recorded. The client keeps why a call was refused.
+  Required scenarios: a-key-is-saved-only-when-the-provider-takes-it, an-account-that-cannot-be-recorded-or-saved-is-not-kept, a-refusal-keeps-its-code-and-reason
 - **COMPUTE-018**: An account is disconnected only when it has no machines and nothing is starting there, or when the provider refuses its key and the caller says to leave what may run there.
   Required scenarios: an-account-with-machines-is-not-disconnected, a-key-the-provider-refuses-can-be-replaced, an-account-is-not-taken-from-a-start
 - **COMPUTE-019**: While the gateway runs unlocked, machines whose time is up are ended within about a minute at a provider that does not do it, and a failure is told and tried again.

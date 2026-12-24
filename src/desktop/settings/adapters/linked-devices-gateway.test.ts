@@ -80,7 +80,7 @@ function over(answers: Answers) {
     ...answers,
   })
   const client: LinkedDevicesClient = {
-    calls,
+    ...calls,
     connectionState: { status: "connected" } as ConnectionState,
     onConnectionStateChange: () => () => {},
   }

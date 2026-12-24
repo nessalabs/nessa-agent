@@ -20,11 +20,11 @@ export default story(
       await openVault(owner)
 
       const cloud = "lambda" as const
-      const refused = await owner.calls.machines
+      const refused = await owner.machines
         .connectComputeAccount({ cloud, key: "wrong" })
         .catch((error: { code?: string }) => error.code)
       assert.equal(refused, "compute_key_refused")
-      const connected = await owner.calls.machines.connectComputeAccount({
+      const connected = await owner.machines.connectComputeAccount({
         cloud,
         key: KEY,
       })
@@ -44,24 +44,21 @@ export default story(
         "a machine whose time was up before to be ended",
       )
 
-      const [offer] = (await owner.calls.machines.listComputeOffers({ cloud })).offers
+      const [offer] = (await owner.machines.listComputeOffers({ cloud })).offers
       assert.equal(offer?.centsPerHour, 75)
       const ask = { cloud, group: "sweep", size: 1, shape: "gpu_1x_a10", seconds: 3600 }
-      const started = await owner.calls.machines.startComputeGroup(ask)
+      const started = await owner.machines.startComputeGroup(ask)
       assert.equal(started.machines.length, 1)
-      const again = await owner.calls.machines.startComputeGroup(ask)
+      const again = await owner.machines.startComputeGroup(ask)
       assert.deepEqual(again.machines[0]?.id, started.machines[0]?.id)
       assert.equal(lambda.running(), 1)
 
       assert.equal(
-        (await owner.calls.machines.stopComputeGroup({ cloud, group: "sweep" })).stopped,
+        (await owner.machines.stopComputeGroup({ cloud, group: "sweep" })).stopped,
         1,
       )
       assert.equal(lambda.running(), 0)
-      assert.deepEqual(
-        (await owner.calls.machines.listComputeGroups({ cloud })).groups,
-        [],
-      )
+      assert.deepEqual((await owner.machines.listComputeGroups({ cloud })).groups, [])
 
       const records = (await world.records.read<AuditRecord>(COMPUTE_AUDIT)).map(
         ({ value }) => value,

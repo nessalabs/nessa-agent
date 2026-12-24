@@ -24,13 +24,13 @@ const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10)
 
 async function allUsageRows(
   admin: PersonClient,
-  params: Parameters<PersonClient["usage"]["summary"]>[0],
+  params: Parameters<PersonClient["account"]["getUsageSummary"]>[0],
 ) {
-  const rows: Awaited<ReturnType<PersonClient["usage"]["summary"]>>["rows"] = []
+  const rows: Awaited<ReturnType<PersonClient["account"]["getUsageSummary"]>>["rows"] = []
   let cursor: string | undefined
-  let first: Awaited<ReturnType<PersonClient["usage"]["summary"]>> | undefined
+  let first: Awaited<ReturnType<PersonClient["account"]["getUsageSummary"]>> | undefined
   do {
-    const page = await admin.calls.account.getUsageSummary({
+    const page = await admin.account.getUsageSummary({
       ...params,
       ...(cursor ? { cursor } : {}),
     })
@@ -69,50 +69,50 @@ export default story(
       const base = `share-use-${seed}`
       const teamAccount = `${base}-alpha-key`
 
-      const listed = await admin.calls.organization.listGroups()
+      const listed = await admin.organization.listGroups()
       const root = listed.groups.find((each) => each.parentId === null)
       assert.ok(root, "organization root group exists")
       await setOrgOpenAiKey(admin, root.id, `${base}-org-key`)
 
-      const teamA = await admin.calls.organization.createGroup({
-        revision: (await admin.calls.organization.listGroups()).revision,
+      const teamA = await admin.organization.createGroup({
+        revision: (await admin.organization.listGroups()).revision,
         parentId: root.id,
         name: `${base} alpha`,
       })
-      const teamB = await admin.calls.organization.createGroup({
-        revision: (await admin.calls.organization.listGroups()).revision,
+      const teamB = await admin.organization.createGroup({
+        revision: (await admin.organization.listGroups()).revision,
         parentId: root.id,
         name: `${base} beta`,
       })
-      const ownerSession = await admin.calls.connection.get()
+      const ownerSession = await admin.connection.get()
       assert.ok(ownerSession.membershipId, "owner has a membership id")
       assert.ok(people.recipient.membershipId, "recipient has a membership id")
-      await admin.calls.organization.addGroupMember({
-        revision: (await admin.calls.organization.listGroups()).revision,
+      await admin.organization.addGroupMember({
+        revision: (await admin.organization.listGroups()).revision,
         groupId: teamA.groupId,
         membershipId: ownerSession.membershipId,
       })
-      await admin.calls.organization.addGroupMember({
-        revision: (await admin.calls.organization.listGroups()).revision,
+      await admin.organization.addGroupMember({
+        revision: (await admin.organization.listGroups()).revision,
         groupId: teamB.groupId,
         membershipId: people.recipient.membershipId,
       })
 
       const model = await defaultModelOf(admin, agents.codex)
-      const profiles = await admin.calls.organization.listAgentProfiles({
+      const profiles = await admin.organization.listAgentProfiles({
         ownerId: teamA.groupId,
       })
-      const savedProfile = await admin.calls.organization.saveAgentProfile({
+      const savedProfile = await admin.organization.saveAgentProfile({
         revision: profiles.revision,
         ownerId: teamA.groupId,
         name: `${base} profile`,
         agent: "codex",
         model,
       })
-      const modelAccount = await admin.calls.account.listModelKeys({
+      const modelAccount = await admin.account.listModelKeys({
         groupId: teamA.groupId,
       })
-      await admin.calls.account.setModelKey(
+      await admin.account.setModelKey(
         {
           revision: modelAccount.revision,
           groupId: teamA.groupId,
@@ -123,7 +123,7 @@ export default story(
       )
 
       const channel = (
-        await admin.calls.projects.create(
+        await admin.projects.create(
           {
             name: `${base} project`,
             agent: agents.codex.kind,
@@ -133,7 +133,7 @@ export default story(
           { requestId: `${base}-channel` },
         )
       ).channel
-      await admin.calls.organization.setOwner(
+      await admin.organization.setOwner(
         {
           channelId: channel.channelId,
           to: { kind: "group", id: teamA.groupId },
@@ -148,7 +148,7 @@ export default story(
         agent: agents.codex.kind,
         channelId: channel.channelId,
       })
-      await admin.calls.sessions.setProfile({
+      await admin.sessions.setProfile({
         conversationId: teamChat,
         profileId: savedProfile.profileId,
       })
@@ -168,12 +168,12 @@ export default story(
       }
 
       assert.equal(
-        await refusalCode(recipient.calls.sessions.get({ conversationId: teamChat })),
+        await refusalCode(recipient.sessions.get({ conversationId: teamChat })),
         "conversation_not_found",
         "non-member cannot read team chat before sharing",
       )
 
-      const commentShare = await admin.calls.sharing.setShare(
+      const commentShare = await admin.sharing.setShare(
         { resource, subject: recipientSubject, access: "comment" },
         { requestId: `${base}-grant-comment` },
       )
@@ -184,7 +184,7 @@ export default story(
         "comment share refuses driving a team chat with share_comment_only",
       )
 
-      const useShare = await admin.calls.sharing.setShare(
+      const useShare = await admin.sharing.setShare(
         {
           resource,
           subject: recipientSubject,
@@ -221,7 +221,7 @@ export default story(
         await recipientWindow.close()
       }
 
-      const afterTurn = await admin.calls.sessions.get({ conversationId: teamChat })
+      const afterTurn = await admin.sessions.get({ conversationId: teamChat })
       const sharedTurn = afterTurn.messages.find((each) => each.userText === sharedPrompt)
       assert.ok(sharedTurn, "recipient turn recorded in team chat")
       const answer = assertSmokeAnswer(
@@ -248,7 +248,7 @@ export default story(
       const fromMs = Date.parse(`${range.from}T00:00:00Z`)
       const ledgerRow = await waitFor(
         async () => {
-          const ledger = await admin.calls.account.listUsageModelRequests({
+          const ledger = await admin.account.listUsageModelRequests({
             sinceMs: fromMs,
             limit: 200,
           })
@@ -311,7 +311,7 @@ export default story(
         conversationId: personalChat,
         agent: agents.codex.kind,
       })
-      await admin.calls.sharing.setShare(
+      await admin.sharing.setShare(
         {
           resource: { kind: "conversation", id: personalChat },
           subject: recipientSubject,
@@ -325,7 +325,7 @@ export default story(
         "personal subscription chat still refuses use-share driving",
       )
 
-      await admin.calls.sharing.revokeShare(
+      await admin.sharing.revokeShare(
         { resource, subject: recipientSubject, expectedRevision: useShare.revision },
         { requestId: `${base}-revoke-use` },
       )

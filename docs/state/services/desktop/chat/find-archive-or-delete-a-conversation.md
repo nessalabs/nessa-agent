@@ -11,7 +11,7 @@ sources:
   - "src/conversation/application/queries/roster.ts"
   - "src/conversation/adapters/store/history.ts"
   - "src/conversation/adapters/gateway/effects.ts"
-  - "packages/nessa-client/src/presentation/conversation-api.ts"
+  - "packages/nessa-client/src/application/client-chat.ts"
   - "crates/nessa-conversation/src/application/service.rs"
   - "crates/nessa-conversation/src/application/service/reading/listing.rs"
   - "crates/nessa-conversation/src/application/service/reading/summaries.rs"

@@ -3,7 +3,6 @@ import {
   type McpCallToolResult,
   type McpReadResourceResult,
   type McpRemoteErrorDetails,
-  type McpAppReference,
 } from "../generated/product.js"
 import { fitsProductShape } from "./product-shape.js"
 import { wellFormedText } from "./unicode.js"
@@ -14,8 +13,6 @@ import { wellFormedText } from "./unicode.js"
  */
 /** `McpCallToolParams.argumentsJson` maximum, in UTF-8 bytes: the most a review shows. */
 export const MAX_MCP_ARGUMENTS_BYTES = bounds.maxMcpArgumentsBytes
-/** `McpCallToolResult.resultJson` maximum, in UTF-8 bytes. */
-export const MAX_MCP_RESULT_BYTES = bounds.maxMcpResultBytes
 /** `McpReadResourceResult.size` maximum: the most one app resource holds. */
 export const MAX_MCP_RESOURCE_BYTES = bounds.maxMcpResourceBytes
 /** `McpSendMessageParams.text` maximum, in UTF-8 bytes: the most a message an app sends may take. */
@@ -29,23 +26,6 @@ export const MAX_MCP_CONTEXT_BYTES = bounds.maxMcpContextBytes
 
 const utf8 = new TextEncoder()
 
-/**
- * What an MCP App may send its server, held to the schema's bounds: the one
- * statement of them. `McpAppsApi` refuses a request past them before sending
- * anything, and a host may ask first, so it can refuse the app's request
- * itself rather than read a `TypeError` whose cause it cannot tell. Each
- * must also be Unicode text (`wellFormedText`): this client refuses a lone
- * surrogate before send. If one still reaches the gateway, the frame is
- * answered `invalid_request` when the envelope parser reads one JSON object,
- * no decoded envelope name appears twice, `type` is `req`, and `id` is one
- * Unicode string of 1 to 256 bytes. An envelope name that is not Unicode is
- * not a second name, a repeated name inside a nested value still leaves that
- * id, and a frame deeper than 127 containers is not read (#403). What the
- * arguments decode to — an object, its strings — is the gateway's to judge,
- * and it answers `invalid_request`.
- *
- * Each answers the problem in words, or `undefined` within bounds.
- */
 export const mcpAppRequestProblem = {
   /** A tool's name: 1 to `maxMcpNameBytes` UTF-8 bytes of Unicode. */
   tool: (tool: string): string | undefined =>
@@ -101,10 +81,7 @@ export const mcpAppRequestProblem = {
    * fit together, and whether the structure is one JSON object, are the
    * gateway's to judge (`mcp_request_too_large`, `invalid_request`).
    */
-  context: (context: unknown): string | undefined => {
-    const read = mcpAppModelContext(context)
-    return typeof read === "string" ? read : undefined
-  },
+  context: contextProblem,
 } as const
 
 /**
@@ -124,14 +101,6 @@ function atLeastCodePoints(text: string, min: number): boolean {
   return false
 }
 
-/** What an app gives the model: either part, both, or neither, which clears what its mount gave. */
-export interface McpAppModelContext {
-  /** The context as text. Empty is none. */
-  readonly text?: string
-  /** The context's structured content: one JSON object, encoded. */
-  readonly structuredContentJson?: string
-}
-
 const contextParts = ["text", "structuredContentJson"] as const
 
 /** An object made as `{}` or `Object.create(null)` is: no array, class instance or other built-in. */
@@ -141,14 +110,7 @@ function plainObject(value: unknown): value is object {
   return prototype === Object.prototype || prototype === null
 }
 
-/**
- * A context as the wire carries it — each part given, neither for a clear —
- * or, outside the bounds {@link mcpAppRequestProblem}`.context` states, the
- * problem in words. Each part is read once, from the object's own keys only
- * (`Object.hasOwn`): one it would only inherit is not part of it, and what is
- * checked is what is sent.
- */
-export function mcpAppModelContext(context: unknown): McpAppModelContext | string {
+function contextProblem(context: unknown): string | undefined {
   if (!plainObject(context))
     return "Context must be an object of text and structuredContentJson"
   if (
@@ -157,7 +119,6 @@ export function mcpAppModelContext(context: unknown): McpAppModelContext | strin
     )
   )
     return "Context may hold only text and structuredContentJson"
-  const parts: { text?: string; structuredContentJson?: string } = {}
   for (const part of contextParts) {
     const value: unknown = Object.hasOwn(context, part)
       ? (context as Record<string, unknown>)[part]
@@ -167,12 +128,10 @@ export function mcpAppModelContext(context: unknown): McpAppModelContext | strin
     if (!withinUtf8Bytes(value, MAX_MCP_CONTEXT_BYTES))
       return `Context ${part} must contain at most ${MAX_MCP_CONTEXT_BYTES} UTF-8 bytes`
     if (!wellFormedText(value)) return `Context ${part} must be Unicode text`
-    parts[part] = value
   }
-  return parts
+  return undefined
 }
 
-const instanceIdPattern = new RegExp(bounds.mcpAppInstanceIdPattern)
 const digestPattern = new RegExp(bounds.mcpResourceDigestPattern)
 const ticketPattern = new RegExp(bounds.mcpResourceTicketPattern)
 /**
@@ -199,40 +158,6 @@ export function validResourceSize(value: unknown): value is number {
     (value as number) >= 0 &&
     (value as number) <= MAX_MCP_RESOURCE_BYTES
   )
-}
-
-const appFields = ["executionId", "toolId", "instanceId"] as const
-
-/**
- * An app reference as the wire carries it, or the problem in words. Each
- * field is read once, from the object's own keys only (`Object.hasOwn`): one
- * it would only inherit is not part of it, and what is checked is what is
- * sent. A field must be Unicode; the byte bound is checked first, so a text
- * far past it is refused without being encoded.
- */
-export function mcpAppReference(app: unknown): McpAppReference | string {
-  if (!app || typeof app !== "object" || Array.isArray(app))
-    return "an app must be an object"
-  if (
-    Reflect.ownKeys(app).some(
-      (key) => !(appFields as readonly PropertyKey[]).includes(key),
-    )
-  )
-    return "an app has unknown fields"
-  const record = app as Record<string, unknown>
-  const executionId = Object.hasOwn(app, "executionId") ? record.executionId : undefined
-  const toolId = Object.hasOwn(app, "toolId") ? record.toolId : undefined
-  const instanceId = Object.hasOwn(app, "instanceId") ? record.instanceId : undefined
-  if (!boundedName(executionId, 256)) return "an app's execution ID must be 1-256 bytes"
-  if (!wellFormedText(executionId)) return "an app's execution ID must be Unicode text"
-  if (!boundedName(toolId, 256)) return "an app's tool call ID must be 1-256 bytes"
-  if (!wellFormedText(toolId)) return "an app's tool call ID must be Unicode text"
-  if (typeof instanceId !== "string")
-    return "an app's instance ID must be a canonical lowercase UUID"
-  if (!wellFormedText(instanceId)) return "an app's instance ID must be Unicode text"
-  if (!instanceIdPattern.test(instanceId))
-    return "an app's instance ID must be a canonical lowercase UUID"
-  return { executionId, toolId, instanceId }
 }
 
 /**

@@ -6,9 +6,8 @@ import { chooseOnRow, rowCount, rowTitled, sendInChat } from "../pages/rows.ts"
 import { newChat, sendText } from "../../src/client-steps.ts"
 
 const title = async (client: PersonClient, id: string) =>
-  (await client.calls.sessions.list()).conversations.find(
-    (row) => row.conversationId === id,
-  )?.title
+  (await client.sessions.list()).conversations.find((row) => row.conversationId === id)
+    ?.title
 
 export default story(
   {

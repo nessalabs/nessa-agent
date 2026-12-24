@@ -32,7 +32,7 @@ import type { WindowChange, WindowChangeOutcome } from "../../model/window-chang
 
 /** What the inbox asks of the window's gateway client. */
 export interface WindowCommandClient {
-  readonly calls: { readonly window: Pick<ClientGroups["window"], "answer"> }
+  readonly window: Pick<ClientGroups["window"], "answer">
   on(event: "workspace.command", handler: (command: WorkspaceCommand) => void): () => void
 }
 
@@ -90,7 +90,7 @@ export function windowCommandInbox(options: {
                 outcome: outcome.kind,
                 revision: await options.publisher.settled(),
               }
-        await client.calls.window.answer(said)
+        await client.window.answer(said)
       }
       const unfollow = options.clients((client) => {
         if (stopped) return

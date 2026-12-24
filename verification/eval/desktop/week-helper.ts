@@ -80,7 +80,7 @@ export async function addWeekHelper(
   says = WEEK_HELPER_SAYS,
 ): Promise<void> {
   const pkg = weekHelper(says)
-  const { digest } = await owner.calls.plugins.review({
+  const { digest } = await owner.plugins.review({
     transfer: await sentPackage(owner, pkg),
   })
   await approveVersion(owner, WEEK_HELPER, digest, pkg)
@@ -91,7 +91,7 @@ export async function addWeekHelper(
   await allow(ask)
   await answerSetup(page, abort, WEEK_HELPER, true)
   await waitFor(
-    () => owner.calls.plugins.list().then(({ apps }) => apps),
+    () => owner.plugins.list().then(({ apps }) => apps),
     (apps) => apps.some((app) => app.appId === WEEK_HELPER && app.setup?.step === "live"),
     abort,
     "the plugin to be set up",

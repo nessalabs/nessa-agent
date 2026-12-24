@@ -68,7 +68,7 @@ export default story(
         .first()
         .waitFor({ timeout: STEP_MS })
 
-      const running = await client.calls.sessions.get({ conversationId })
+      const running = await client.sessions.get({ conversationId })
       const task = (running.tools ?? []).find(
         (tool) => tool.executionId === turn.executionId && tool.backgroundTaskId,
       )
@@ -94,7 +94,7 @@ export default story(
 
       const completed = await waitFor(
         async () => {
-          const view = await client.calls.sessions.get({ conversationId })
+          const view = await client.sessions.get({ conversationId })
           const original = (view.tools ?? []).find(
             (tool) =>
               tool.toolId === task.toolId && tool.executionId === task.executionId,

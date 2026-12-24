@@ -50,7 +50,7 @@ async function openConversationRow(
 ) {
   return waitFor(
     async () => {
-      const view = await client.calls.sessions.get({ conversationId })
+      const view = await client.sessions.get({ conversationId })
       const turn = view.messages.find((each) => each.userText === userText)
       return turn && ["completed", "failed", "cancelled"].includes(turn.status)
         ? { view, turn }
@@ -79,36 +79,36 @@ export default story(
       const base = `eval-be-${seed}`
       const account = `${base}-team`
 
-      const listed = await owner.calls.organization.listGroups()
+      const listed = await owner.organization.listGroups()
       const root = listed.groups.find((each) => each.parentId === null)
       assert.ok(root, "organization root group exists")
       await setOrgOpenAiKey(owner, root.id, `${base}-org-key`)
 
-      const team = await owner.calls.organization.createGroup({
-        revision: (await owner.calls.organization.listGroups()).revision,
+      const team = await owner.organization.createGroup({
+        revision: (await owner.organization.listGroups()).revision,
         parentId: root.id,
         name: `${base} team`,
       })
-      const session = await owner.calls.connection.get()
-      await owner.calls.organization.addGroupMember({
-        revision: (await owner.calls.organization.listGroups()).revision,
+      const session = await owner.connection.get()
+      await owner.organization.addGroupMember({
+        revision: (await owner.organization.listGroups()).revision,
         groupId: team.groupId,
         membershipId: session.membershipId,
       })
 
       const model = await defaultModelOf(owner, agents.codex)
-      const profiles = await owner.calls.organization.listAgentProfiles({
+      const profiles = await owner.organization.listAgentProfiles({
         ownerId: team.groupId,
       })
-      const saved = await owner.calls.organization.saveAgentProfile({
+      const saved = await owner.organization.saveAgentProfile({
         revision: profiles.revision,
         ownerId: team.groupId,
         name: `${base} profile`,
         agent: "codex",
         model,
       })
-      const owned = await owner.calls.account.listModelKeys({ groupId: team.groupId })
-      await owner.calls.account.setModelKey(
+      const owned = await owner.account.listModelKeys({ groupId: team.groupId })
+      await owner.account.setModelKey(
         {
           revision: owned.revision,
           groupId: team.groupId,
@@ -119,7 +119,7 @@ export default story(
       )
 
       const channel = (
-        await owner.calls.projects.create(
+        await owner.projects.create(
           {
             name: `${base} project`,
             agent: agents.codex.kind,
@@ -129,7 +129,7 @@ export default story(
           { requestId: `${base}-channel` },
         )
       ).channel
-      await owner.calls.organization.setOwner(
+      await owner.organization.setOwner(
         {
           channelId: channel.channelId,
           to: { kind: "group", id: team.groupId },
@@ -144,7 +144,7 @@ export default story(
         agent: agents.codex.kind,
         channelId: channel.channelId,
       })
-      await owner.calls.sessions.setProfile({
+      await owner.sessions.setProfile({
         conversationId,
         profileId: saved.profileId,
       })
@@ -158,8 +158,8 @@ export default story(
       })
 
       const scope = { kind: "team" as const, id: team.groupId }
-      const limits = await owner.calls.account.listBudgets()
-      await owner.calls.account.setBudget(
+      const limits = await owner.account.listBudgets()
+      await owner.account.setBudget(
         { revision: limits.revision, scope, period: "day", limitMicros: 1 },
         { requestId: `${base}-limit` },
       )
@@ -241,8 +241,8 @@ export default story(
           "This team reached its cost limit.",
         )
 
-        const currentLimits = await owner.calls.account.listBudgets()
-        await owner.calls.account.deleteBudget(
+        const currentLimits = await owner.account.listBudgets()
+        await owner.account.deleteBudget(
           { revision: currentLimits.revision, scope, period: "day" },
           { requestId: `${base}-unlimit` },
         )
@@ -253,7 +253,7 @@ export default story(
         const status = await settleTurn(owner, conversationId, afterPrompt, abort)
         assert.equal(status, "completed")
 
-        const finalView = await owner.calls.sessions.get({ conversationId })
+        const finalView = await owner.sessions.get({ conversationId })
         const nextTurn = finalView.messages.find((each) => each.userText === afterPrompt)
         assert.ok(nextTurn)
         assert.equal(smokeStatus(nextTurn.parts), 200)

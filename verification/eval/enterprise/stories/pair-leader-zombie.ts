@@ -41,7 +41,7 @@ export default story(
     const next = await leader(world, abort, zombie)
     const successor = await people.owner.client({ replica: next.slot })
     const settled = await waitFor(
-      async () => (await successor.calls.sessions.get({ conversationId })).messages,
+      async () => (await successor.sessions.get({ conversationId })).messages,
       (messages) =>
         messages.at(-1)?.status === "completed" && messages.at(-1)?.retried === true,
       abort,
@@ -59,7 +59,7 @@ export default story(
       "the old leader said it lost the lease before it exited",
     )
     assert.deepEqual(
-      (await successor.calls.sessions.get({ conversationId })).messages,
+      (await successor.sessions.get({ conversationId })).messages,
       settled,
       "the woken old leader wrote nothing into the records",
     )
