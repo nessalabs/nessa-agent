@@ -69,6 +69,7 @@ import {
   mcpClientNameFailures,
   namesMcpClient,
 } from "./architecture/mcp-client-names.mjs"
+import { featureRuleFailures } from "./architecture/feature-rules.mjs"
 import { evalBuildFailures } from "./architecture/eval-build.mjs"
 import { coreCrateViolations } from "./architecture/core-crates.mjs"
 import { gitBase } from "./check-changed.mjs"
@@ -97,6 +98,13 @@ function walk(dir) {
     else if (/\.(ts|tsx|js|mjs)$/.test(name)) files.push(path)
   }
   return files
+}
+
+function featureFiles() {
+  return readdirSync(join(root, "design/features"), { recursive: true })
+    .filter((name) => name.endsWith(".md"))
+    .map((name) => join("design/features", name))
+    .map((file) => [file, readFileSync(join(root, file), "utf8")])
 }
 
 function rel(path) {
@@ -678,6 +686,7 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
   failures.push(...mcpClientNameFailures(mcpClientNames))
   failures.push(...engineRunnerNameFailures(engineRunnerNames))
   failures.push(...sdkRootFailures(rustProduct))
+  failures.push(...featureRuleFailures(featureFiles()))
   const show = (args) => {
     try {
       return execFileSync("git", args, {

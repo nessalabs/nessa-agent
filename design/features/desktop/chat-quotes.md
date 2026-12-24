@@ -35,31 +35,13 @@ its comment before the message; the sent bubble shows the same chips.
 
 ## Domain rules
 
-- **QUOTE-001**: A quoted message reads back exactly the passages, comments
-  and words it was written from, for every text, including text that looks
-  like the block itself; words with no quotes are sent as typed, except that a
-  first line that is the opening tag gets a backslash. A conversation's title
-  and preview are its words, else its first comment, else its first quote,
-  never the tags. A message sent again (a retry) is sent as its own text,
-  never written a second time.
+- **QUOTE-001**: A quoted message reads back exactly the passages, comments and words it was written from, for every text, including text that looks like the block itself; words with no quotes are sent as typed, except that a first line that is the opening tag gets a backslash. A conversation's title and preview are its words, else its first comment, else its first quote, never the tags. A message sent again (a retry) is sent as its own text, never written a second time.
   Required scenarios: format-round-trip, resend-keeps-quotes
-- **QUOTE-002**: Selecting words in a reply offers Comment; a
-  comment puts one chip on the composer; the chip opens a card that shows the
-  quote and edits the comment; Send gives the agent the quote, its comment,
-  then the words, clears the chips, and the sent bubble shows the chip and
-  never the raw block. A new chat's first message carries its chips too. A
-  comment refused for room stays in the field with a note saying why.
+- **QUOTE-002**: Selecting words in a reply offers Comment; a comment puts one chip on the composer; the chip opens a card that shows the quote and edits the comment; Send gives the agent the quote, its comment, then the words, clears the chips, and the sent bubble shows the chip and never the raw block. A new chat's first message carries its chips too. A comment refused for room stays in the field with a note saying why.
   Required scenarios: quote-comment-edit-send
-- **QUOTE-003**: In every interleaving of add, edit, remove, typing, Send
-  pressed, the message taken, and a refused message let go, each quote is in
-  the composer or in one message, never both and never lost; a press takes
-  nothing when the composer changed after it; a let-go message's quotes come
-  back before those held, none dropped.
+- **QUOTE-003**: In every interleaving of add, edit, remove, typing, Send pressed, the message taken, and a refused message let go, each quote is in the composer or in one message, never both and never lost; a press takes nothing when the composer changed after it; a let-go message's quotes come back before those held, none dropped.
   Required scenarios: composer-quote-states
-- **QUOTE-004**: The pill is offered only for words selected inside the chat
-  (not in a field), sits inside the transcript and scrolls with it, flips
-  below near the top, and goes on Escape, a press elsewhere, or once its
-  quote is on the composer.
+- **QUOTE-004**: The pill is offered only for words selected inside the chat (not in a field), sits inside the transcript and scrolls with it, flips below near the top, and goes on Escape, a press elsewhere, or once its quote is on the composer.
   Required scenarios: pill-chip-card
 
 ## Bounds

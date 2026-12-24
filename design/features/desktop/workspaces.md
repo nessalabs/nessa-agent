@@ -55,9 +55,9 @@ Each gateway a person works in — **This Mac** (local) or a joined organization
 
 ## Verification
 
-- **WORKSP-001** (`[WORKSP-001|property]`): `src/desktop/workspace/model/active-workspace.test.ts` (exhaustive state x event invariant and `workspaceConnectionLabel` coverage), plus `src/desktop/workspace/adapters/storage/active-workspace-store.test.ts`, `src/desktop/workspace/application/active-workspace.test.ts`, and `src/desktop/workspace/adapters/store/active-workspace-sync.test.ts`.
-- **WORKSP-002**: `src/desktop/workspace/ui/workspace-first-launch.test.tsx` and `src/desktop/devices/ui/add-organization.test.tsx` (first-launch choice between local and organization, invite-link parsing, and cover dismissal).
-- **WORKSP-003**: `src/desktop/workspace/ui/workspace-switcher.test.tsx` (active workspace indicator, connection status labels, switching between This Mac and joined organizations, Join an organization, and Sign out fallback to This Mac).
-- **WORKSP-004** (`[WORKSP-004|test|settings-device-vs-workspace-split]`, `[WORKSP-004|test|hosted-org-people-and-teams]`): `src/desktop/settings/model/settings-catalogue.test.ts` and `src/desktop/settings/ui/settings-workspace-split.test.tsx`.
-- **WORKSP-005** (`[WORKSP-005|test|local-workspace-no-invite-action]`): `src/desktop/settings/ui/settings-workspace-split.test.tsx` and `src/desktop/teams/ui/add-people-dialog.test.tsx`.
-- **WORKSP-006**: End-to-end desktop story `verification/eval/enterprise/stories/workspaces-first-launch-and-switch.ts` (first launch, join hosted organization, invite from People, switch to This Mac, switch back without signing in again).
+- WORKSP-001 (`[WORKSP-001|property]`): `src/desktop/workspace/model/active-workspace.test.ts` (exhaustive state x event invariant and `workspaceConnectionLabel` coverage), plus `src/desktop/workspace/adapters/storage/active-workspace-store.test.ts`, `src/desktop/workspace/application/active-workspace.test.ts`, and `src/desktop/workspace/adapters/store/active-workspace-sync.test.ts`.
+- WORKSP-002: `src/desktop/workspace/ui/workspace-first-launch.test.tsx` and `src/desktop/devices/ui/add-organization.test.tsx` (first-launch choice between local and organization, invite-link parsing, and cover dismissal).
+- WORKSP-003: `src/desktop/workspace/ui/workspace-switcher.test.tsx` (active workspace indicator, connection status labels, switching between This Mac and joined organizations, Join an organization, and Sign out fallback to This Mac).
+- WORKSP-004 (`[WORKSP-004|test|settings-device-vs-workspace-split]`, `[WORKSP-004|test|hosted-org-people-and-teams]`): `src/desktop/settings/model/settings-catalogue.test.ts` and `src/desktop/settings/ui/settings-workspace-split.test.tsx`.
+- WORKSP-005 (`[WORKSP-005|test|local-workspace-no-invite-action]`): `src/desktop/settings/ui/settings-workspace-split.test.tsx` and `src/desktop/teams/ui/add-people-dialog.test.tsx`.
+- WORKSP-006: End-to-end desktop story `verification/eval/enterprise/stories/workspaces-first-launch-and-switch.ts` (first launch, join hosted organization, invite from People, switch to This Mac, switch back without signing in again).

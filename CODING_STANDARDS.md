@@ -1187,7 +1187,8 @@ worked example.
   `src/desktop/model/check-reachable.ts`, and check bounded correspondence
   against TLA+ specs via live TLC trace replay + negative controls in
   `scripts/state-docs/replays/`.
-- **Behavior.** Plain rules with `Required scenarios:`. Name Rust tests
+- **Behavior.** Plain rules with `Required scenarios:`, each rule on one line
+  with its scenarios on the next. Name Rust tests
   `spec_<prefix>_<number>_<scenario>` and TypeScript/Playwright tests
   `[ID|test|scenario] title`. Conversation-facing behavior still requires its
   [evaluation check](#evaluation-checks).

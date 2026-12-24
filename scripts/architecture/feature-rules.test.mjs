@@ -1,0 +1,46 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { featureRuleFailures } from "./feature-rules.mjs"
+
+const failuresOf = (...texts) =>
+  featureRuleFailures(texts.map((text, index) => [`${index}.md`, text]))
+
+test("scenarios and model rules may follow a rule in either order", () => {
+  const text = [
+    "- **ONE-001** [model]: It holds.",
+    "  Model rules: one#Holds",
+    "  Required scenarios: it-holds",
+    "  Proof: `proof_one_001`",
+    "- **ONE-002**: It holds again.",
+    "",
+    "  Required scenarios: again",
+  ].join("\n")
+  assert.deepEqual(failuresOf(text), [])
+})
+
+test("a rule that runs over two lines loses its scenarios", () => {
+  const [failure, ...rest] = failuresOf(
+    "- **ONE-001**: It holds\n  always.\n  Required scenarios: always",
+  )
+  assert.match(failure, /^0\.md:3: "Required scenarios:" must follow its rule/)
+  assert.deepEqual(rest, [])
+})
+
+test("scenarios after a proof, twice, or with no rule are refused", () => {
+  for (const text of [
+    "- **ONE-001**: It holds.\n  Proof: `p`\n  Required scenarios: a",
+    "- **ONE-001**: It holds.\n  Required scenarios: a\n  Required scenarios: b",
+    "Required scenarios: a",
+  ])
+    assert.equal(failuresOf(text).length, 1, text)
+})
+
+test("two files cannot give one rule number twice", () => {
+  assert.deepEqual(failuresOf("- **ONE-001**: This.", "- **ONE-001**: That."), [
+    "1.md:1: 0.md:1 already has ONE-001",
+  ])
+})
+
+test("an example in a fence is no rule", () => {
+  assert.deepEqual(failuresOf("```\nRequired scenarios: a\n```"), [])
+})

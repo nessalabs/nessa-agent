@@ -55,34 +55,17 @@ decide that again.
 
 ## Requirements
 
-- **BENF-001** [property]: For the finite set of patterns and URLs, a published
-  `full` policy allows a navigation exactly when the URL is http or https, has
-  no userinfo, and the host-pattern matcher allows that host and port.
+- **BENF-001** [property]: For the finite set of patterns and URLs, a published `full` policy allows a navigation exactly when the URL is http or https, has no userinfo, and the host-pattern matcher allows that host and port.
   Required scenarios: finite-hosts
-- **BENF-002**: Punycode and Unicode names of one host match. An IPv4-mapped
-  address matches the IPv4 pattern. `*.localhost` is not installed. `localhost`,
-  `evil.localhost`, and `127.0.0.1` stay distinct. A redirect target is judged
-  on its own.
+- **BENF-002**: Punycode and Unicode names of one host match. An IPv4-mapped address matches the IPv4 pattern. `*.localhost` is not installed. `localhost`, `evil.localhost`, and `127.0.0.1` stay distinct. A redirect target is judged on its own.
   Required scenarios: names-and-redirects
-- **BENF-003**: `off` refuses navigation, frames, pop-ups, and downloads.
-  `read_only` allows an allowlisted navigation and frame and pop-up, and
-  refuses the download. `full` allows the download only for an allowlisted host.
+- **BENF-003**: `off` refuses navigation, frames, pop-ups, and downloads. `read_only` allows an allowlisted navigation and frame and pop-up, and refuses the download. `full` allows the download only for an allowlisted host.
   Required scenarios: access-modes
-- **BENF-004**: A lower or equal revision of the same source is refused and the
-  previous allowlist stays. A different source may install. An unreadable file
-  and a document that does not decode do not panic, do not replace a published
-  policy, and close the gate when nothing is published. A missing file does
-  not drop a published policy.
+- **BENF-004**: A lower or equal revision of the same source is refused and the previous allowlist stays. A different source may install. An unreadable file and a document that does not decode do not panic, do not replace a published policy, and close the gate when nothing is published. A missing file does not drop a published policy.
   Required scenarios: revisions-and-bad-files
-- **BENF-005**: A refusal and a published allow append a record with the
-  surface, the host, the port, the revision, and the cause. The record does
-  not contain the URL or a password. Reading the history twice returns the
-  same records. A full history refuses the next action and keeps the earlier
-  records.
+- **BENF-005**: A refusal and a published allow append a record with the surface, the host, the port, the revision, and the cause. The record does not contain the URL or a password. Reading the history twice returns the same records. A full history refuses the next action and keeps the earlier records.
   Required scenarios: audit-history
-- **BENF-006**: A refused navigation, pop-up, or download uses the fixed
-  sentence for that surface. The blocked document repeats the navigation
-  sentence and does not echo the address.
+- **BENF-006**: A refused navigation, pop-up, or download uses the fixed sentence for that surface. The blocked document repeats the navigation sentence and does not echo the address.
   Required scenarios: blocked-copy
 
 ## Plan
