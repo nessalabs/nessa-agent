@@ -18,17 +18,9 @@ function resetSandbox(
     readonly requestId: string
     readonly expectedLease: number
   },
-): Promise<{ readonly sandbox?: { readonly state?: string } }> {
-  const wire = (
-    client as unknown as {
-      readonly wire: {
-        request(method: string, payload: unknown): Promise<unknown>
-      }
-    }
-  ).wire
-  return wire.request("conversation.resetSandbox", params) as Promise<{
-    readonly sandbox?: { readonly state?: string }
-  }>
+) {
+  const { requestId, ...target } = params
+  return client.sessions.resetSandbox(target, { requestId })
 }
 
 export default story(
