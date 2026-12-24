@@ -17,7 +17,7 @@
 //! is still Queued or Running with nothing in this process running it, and what
 //! was saved of it says it was cut off or failed so. A turn the agent finished
 //! is not owed: [`Agent::prepare`] saves its result and ending. Nor is one a
-//! policy stopped by refusing a tool, whatever else ended with it. In each case no successor has been saved for it yet. A person's
+//! policy stopped by refusing a tool, once that refusal is saved. In each case no successor has been saved for it yet. A person's
 //! stop or a session close captured on that unfinished turn is owed only so
 //! the missing scheduling edge can be recorded; it is not continued. Nessa
 //! never re-runs a tool: the successor gives the model a notice and the
@@ -308,6 +308,9 @@ impl<'a, F: Fn(&ExecutionId) -> bool> OwedHistory<'a, F> {
     }
     fn at(&self, index: usize) -> Option<Stop> {
         let record = &self.history[index];
+        if record.stopped_by_policy() {
+            return None;
+        }
         let retry_moved_past = record.resumed_from.is_some() && self.newest_message > Some(index);
         owed(
             record,
@@ -545,14 +548,13 @@ fn recorded_resume_stop(
     edge: &InvocationSchedulingEvent,
     superseded: bool,
 ) -> bool {
-    let owed = (edge.stage == InvocationStage::Cancelled && edge.cause.leaves_work_owed())
+    (edge.stage == InvocationStage::Cancelled && edge.cause.leaves_work_owed())
         || (matches!(
             edge.stage,
             InvocationStage::Cancelled | InvocationStage::Settled
         ) && edge.cause.stopped_by_failure()
             && !superseded
-            && failure_owed(record));
-    owed && !record.stopped_by_policy()
+            && failure_owed(record))
 }
 
 /// Shared saved-history eligibility for an original decline preparation.

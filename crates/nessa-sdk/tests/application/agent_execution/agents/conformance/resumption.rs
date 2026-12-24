@@ -6,10 +6,14 @@ use nessa_sdk::application::agent_execution::{
         owed_turn_ids, resumed_turn_id, AttachmentFailureCode, AttachmentPhase, OwedTurn, Resumed,
     },
     executions::TurnResumption,
+    permissions::{ApprovalRuleReference, DeclinedReview},
     providers::{CleanupReport, CloseOutcome, ExecutionReport},
     sessions::InvocationCancellationEvent,
 };
 use nessa_sdk::domain::agent_execution::executions::Resumption;
+use nessa_sdk::domain::agent_execution::permissions::{
+    RefusalOutcome, ReviewDecline, ReviewDeclineId, ReviewDeclineReason,
+};
 
 mod canonical_admission;
 mod cleanup_proof_panics;
@@ -2525,7 +2529,7 @@ async fn a_turn_a_close_ends_keeps_its_caller_wherever_the_process_dies() {
 /// Runs one turn the provider answers with `report`, and reads the ending and
 /// the number of successors after a restart from each save since the report.
 async fn endings_after(
-    event: Option<ExecutionOutcome>,
+    events: Vec<ExecutionUpdate>,
     report: ExecutionReport,
     stop: bool,
 ) -> Vec<(bool, InvocationSchedulingEvent, usize)> {
@@ -2535,12 +2539,9 @@ async fn endings_after(
     *backend.execution_gate.lock().unwrap() = Some(gate);
     let running = Mode::Queued.start(agent.clone(), request("ended"));
     bounded(backend.dispatched.notified()).await;
-    if let Some(outcome) = event {
-        let finished = ExecutionEvent::new(
-            request("ended").execution_id,
-            ExecutionUpdate::Finished(outcome),
-        );
-        backend.output.lock().unwrap().send(Some(finished)).unwrap();
+    for update in events {
+        let event = ExecutionEvent::new(request("ended").execution_id, update);
+        backend.output.lock().unwrap().send(Some(event)).unwrap();
     }
     let saved = bounded(saved_prefixes(&storage, async move {
         if stop {
@@ -2570,7 +2571,7 @@ async fn a_turn_the_agent_cancelled_itself_does_not_go_on_once_its_result_is_sav
         None,
         ProviderSessionState::Usable,
     );
-    let endings = endings_after(None, report, false).await;
+    let endings = endings_after(Vec::new(), report, false).await;
     assert!(endings.iter().any(|(has_result, _, _)| *has_result));
     for (has_result, ending, continued) in endings {
         if has_result {
@@ -2587,7 +2588,7 @@ async fn a_shutdown_the_agent_acknowledged_is_saved_with_the_result() {
         None,
         ProviderSessionState::Usable,
     );
-    let endings = endings_after(None, report, true).await;
+    let endings = endings_after(Vec::new(), report, true).await;
     assert!(endings.iter().any(|(has_result, _, _)| *has_result));
     for (has_result, ending, continued) in endings {
         assert_eq!(continued, 1);
@@ -2599,9 +2600,12 @@ async fn a_shutdown_the_agent_acknowledged_is_saved_with_the_result() {
 
 #[tokio::test]
 async fn a_turn_a_refusal_stopped_does_not_go_on_wherever_the_process_dies() {
-    for event in [None, Some(ExecutionOutcome::Cancelled)] {
+    for event in [
+        None,
+        Some(ExecutionUpdate::Finished(ExecutionOutcome::Cancelled)),
+    ] {
         let report = ExecutionReport::stopped_by_policy(ProviderSessionState::Usable);
-        let endings = endings_after(event, report, false).await;
+        let endings = endings_after(event.into_iter().collect(), report, false).await;
         assert!(endings.iter().any(|(has_result, _, _)| !*has_result));
         for (_, ending, continued) in endings {
             assert_eq!(continued, 0);
@@ -2612,13 +2616,95 @@ async fn a_turn_a_refusal_stopped_does_not_go_on_wherever_the_process_dies() {
 
 #[tokio::test]
 async fn a_turn_a_refusal_stopped_with_its_session_does_not_go_on() {
-    for event in [None, Some(ExecutionOutcome::Cancelled)] {
+    for event in [
+        None,
+        Some(ExecutionUpdate::Finished(ExecutionOutcome::Cancelled)),
+    ] {
         let report = ExecutionReport::stopped_by_policy(ProviderSessionState::CleanupRequired);
-        let endings = endings_after(event, report, false).await;
+        let endings = endings_after(event.into_iter().collect(), report, false).await;
         assert!(endings.iter().any(|(has_result, _, _)| *has_result));
         for (has_result, ending, continued) in endings {
             assert_eq!(continued, 0, "{has_result} {ending:?}");
         }
+    }
+}
+
+fn stopping_refusal() -> ExecutionUpdate {
+    ExecutionUpdate::ReviewDeclined(
+        DeclinedReview::selected(
+            ReviewDeclineId::new("1").unwrap(),
+            ReviewDecline::new(
+                Some("Bash"),
+                ReviewDeclineReason::ToolNotReviewable,
+                RefusalOutcome::EndTurn,
+            ),
+            Some(ApprovalRuleReference::new("refuse-shell", "1", actor()).unwrap()),
+        )
+        .unwrap(),
+    )
+}
+
+#[tokio::test]
+async fn a_saved_refusal_ends_the_turn_whatever_the_agent_answers() {
+    for (result, failure, state) in [
+        (
+            Some(Ok(ExecutionOutcome::Cancelled)),
+            None,
+            ProviderSessionState::Usable,
+        ),
+        (
+            None,
+            Some(AgentError::Deadline),
+            ProviderSessionState::CleanupRequired,
+        ),
+    ] {
+        let report = ExecutionReport::new(result, failure, state);
+        for (has_result, ending, continued) in
+            endings_after(vec![stopping_refusal()], report.clone(), false).await
+        {
+            assert_eq!(continued, 0, "{report:?} {has_result} {ending:?}");
+            assert_ne!(ending.cause, SchedulingCause::Interrupted, "{report:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_history_that_went_on_with_a_refused_turn_still_opens() {
+    for declined in [false, true] {
+        let (agent, backend, storage) = workflow().await;
+        let (_release, gate) = oneshot::channel();
+        *backend.execution_gate.lock().unwrap() = Some(gate);
+        let running = Mode::Queued.start(agent.clone(), request("ended"));
+        bounded(backend.dispatched.notified()).await;
+        let saved = storage.snapshot();
+        let _ = bounded(agent.close(actor())).await;
+        let _ = running.await;
+
+        let restored = MemoryStorage::default();
+        restored.0.lock().unwrap().snapshot = Some(saved);
+        let (agent, _backend, storage, _hold) = restore_holding(restored).await;
+        let owed = agent.owed_turns().await.pop().unwrap();
+        if declined {
+            bounded(agent.decline_turn(&owed, resumer())).await.unwrap();
+        } else {
+            bounded(agent.resume_turn(&owed, resumer())).await.unwrap();
+        }
+        let mut history = storage.snapshot();
+        let _ = bounded(agent.close(actor())).await;
+        history.invocations[0].events.push(ExecutionEvent::new(
+            request("ended").execution_id,
+            stopping_refusal(),
+        ));
+
+        let restored = MemoryStorage::default();
+        restored.0.lock().unwrap().snapshot = Some(history);
+        let (agent, _backend, _storage, _hold) = restore_holding(restored).await;
+        assert!(agent
+            .owed_turns()
+            .await
+            .iter()
+            .all(|turn| turn.execution_id().as_str() != "ended"));
+        let _ = bounded(agent.close(actor())).await;
     }
 }
 
@@ -2629,7 +2715,12 @@ async fn a_turn_told_two_endings_does_not_go_on_wherever_the_process_dies() {
         None,
         ProviderSessionState::Usable,
     );
-    let endings = endings_after(Some(ExecutionOutcome::Completed), report, false).await;
+    let endings = endings_after(
+        vec![ExecutionUpdate::Finished(ExecutionOutcome::Completed)],
+        report,
+        false,
+    )
+    .await;
     assert!(endings.iter().any(|(has_result, _, _)| !*has_result));
     for (_, _, continued) in endings {
         assert_eq!(continued, 0);

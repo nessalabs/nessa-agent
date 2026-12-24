@@ -25,6 +25,7 @@ use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
+use tempfile::TempDir;
 use tokio::sync::oneshot;
 
 const BOUND: Duration = Duration::from_secs(5);
@@ -1212,18 +1213,13 @@ async fn a_close_before_recovery_leaves_a_finished_turn_completed() {
     third.shutdown().await.unwrap();
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_parent_hears_how_a_thread_ended_though_the_process_died_first() {
-    let durable = Durable::new();
-    let child = finished_as_the_process_died(&durable).await;
+async fn waited_on_by_a_parent(service: &ConversationService, child: &ConversationId) -> TempDir {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("reports");
     nessa_local_storage::create_directory(&private).unwrap();
     let reports = Arc::new(LocalThreadReports::open(&private.join("reports.sqlite3")).unwrap());
-
-    let second = durable.start();
     let parent = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
-    second
+    service
         .create(
             parent.clone(),
             caller("parent"),
@@ -1243,14 +1239,108 @@ async fn a_parent_hears_how_a_thread_ended_though_the_process_died_first() {
         })
         .await
         .unwrap();
-    second.bind_thread_reports(reports.clone());
-    second.resume_thread_reports().await.unwrap();
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(durable.texts().len(), 1);
+    service.bind_thread_reports(reports);
+    service.resume_thread_reports().await.unwrap();
+    directory
+}
 
-    second.read(child, caller("read")).await.unwrap();
+async fn reported(durable: &Durable, outcome: &str) {
     until(|| durable.texts().len() > 1).await;
     let report = durable.texts().pop().unwrap();
-    assert!(report.contains(": completed."), "{report}");
+    assert!(report.contains(outcome), "{report}");
+}
+
+async fn not_reported_yet(durable: &Durable) {
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(durable.texts().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_parent_hears_how_a_thread_ended_though_the_process_died_first() {
+    let durable = Durable::new();
+    let child = finished_as_the_process_died(&durable).await;
+
+    let second = durable.start();
+    let _reports = waited_on_by_a_parent(&second, &child).await;
+    not_reported_yet(&durable).await;
+
+    second.read(child, caller("read")).await.unwrap();
+    reported(&durable, ": completed.").await;
+    second.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_parent_hears_that_a_closed_thread_ended_once_a_start_ends_it() {
+    let durable = Durable::new();
+    let died = Arc::new(AtomicBool::new(false));
+    let first = durable.start_on(
+        Arc::new(DiesAfter {
+            last_save: |turn| turn.local_cancellation.is_some() && turn.result.is_none(),
+            died: died.clone(),
+            inner: durable.storage.clone(),
+        }),
+        FailureBackoff::default(),
+    );
+    let (child, release) = running_turn(&first, &durable).await;
+    let closing = {
+        let (first, child) = (first.clone(), child.clone());
+        tokio::spawn(async move { first.close(child, caller("close")).await })
+    };
+    detaching(&first, &child).await;
+    release.send(()).unwrap();
+    let _ = tokio::time::timeout(BOUND, closing).await.unwrap();
+    assert!(died.load(Ordering::SeqCst));
+    let _ = tokio::time::timeout(BOUND, first.shutdown()).await.unwrap();
+    drop(first);
+    durable.marks.clear(&child).await.unwrap();
+    durable.marks.mark(&child).await.unwrap();
+
+    let second = durable.start();
+    second.read(child.clone(), caller("read")).await.unwrap();
+    let _reports = waited_on_by_a_parent(&second, &child).await;
+    not_reported_yet(&durable).await;
+
+    second.resume_unfinished().await.unwrap();
+    reported(&durable, ": cancelled.").await;
+    second.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_parent_hears_that_a_thread_ended_when_its_agent_is_stopped_for_good() {
+    let durable = Durable::new();
+    let first = durable.start();
+    let (child, release) = running_turn(&first, &durable).await;
+    let stopping = {
+        let first = first.clone();
+        tokio::spawn(async move { first.shutdown().await })
+    };
+    detaching(&first, &child).await;
+    release.send(()).unwrap();
+    let _ = tokio::time::timeout(BOUND, stopping).await.unwrap();
+    drop(first);
+
+    let second = durable.start();
+    second.read(child.clone(), caller("read")).await.unwrap();
+    let _reports = waited_on_by_a_parent(&second, &child).await;
+    not_reported_yet(&durable).await;
+
+    let slot = second.inner.conversations.lock().await[&child].clone();
+    let actor = ActionContext::new("gateway", "stop", "stop").unwrap();
+    second
+        .stopping(
+            &child,
+            slot,
+            None,
+            StopBy {
+                actor: &actor,
+                ended_by: &McpAppInitiator::System,
+                cause: LeaseEndCause::Stopped,
+                end: AgentEnd::Close,
+            },
+            ConfirmedClose::ReleaseSlot,
+        )
+        .await
+        .unwrap();
+    reported(&durable, ": cancelled.").await;
     second.shutdown().await.unwrap();
 }

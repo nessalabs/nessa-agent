@@ -81,7 +81,6 @@ struct ScriptedBackend {
     closes: Arc<Mutex<Vec<SessionCloseRequest>>>,
     answers: Arc<Mutex<Vec<PermissionAnswer>>>,
     withdrawals: Arc<Mutex<Vec<PermissionCancellationRequest>>>,
-    withdrawn: Arc<Mutex<Vec<PermissionCancellation>>>,
     controller: Arc<Mutex<ExecutionController>>,
     authority: PermissionAuthoritySource,
     reviews: Arc<Vec<ExecutionEvent>>,
@@ -266,7 +265,6 @@ impl ProviderSessionBackend for ScriptedBackend {
     ) -> ProviderOperationFuture<'_, PermissionCancellation> {
         let cancelled = self.cancelled.clone();
         let withdrawals = self.withdrawals.clone();
-        let recorded = self.withdrawn.clone();
         let controller = self.controller.clone();
         let fail = self.fail_delivery;
         let failure_state = self.failure_state.lock().unwrap().clone();
@@ -300,9 +298,6 @@ impl ProviderSessionBackend for ScriptedBackend {
                 .map_err(|error| {
                     ProviderOperationFailure::new(error, ProviderSessionState::Usable)
                 });
-            if let Ok(withdrawn) = &withdrawn {
-                recorded.lock().unwrap().push(withdrawn.clone());
-            }
             if handshake.settles_execution.load(Ordering::SeqCst) {
                 release.notify_waiters();
             }
@@ -352,7 +347,6 @@ struct ScriptedProvider {
     closes: Arc<Mutex<Vec<SessionCloseRequest>>>,
     answers: Arc<Mutex<Vec<PermissionAnswer>>>,
     withdrawals: Arc<Mutex<Vec<PermissionCancellationRequest>>>,
-    withdrawn: Arc<Mutex<Vec<PermissionCancellation>>>,
     controller: Arc<Mutex<ExecutionController>>,
     authority: PermissionAuthoritySource,
     release: Arc<tokio::sync::Notify>,
@@ -395,7 +389,6 @@ impl AgentProvider for ScriptedProvider {
                         closes: self.closes.clone(),
                         answers: self.answers.clone(),
                         withdrawals: self.withdrawals.clone(),
-                        withdrawn: self.withdrawn.clone(),
                         controller: self.controller.clone(),
                         authority: self.authority.clone(),
                         reviews,
@@ -483,7 +476,6 @@ struct Fixture {
     closes: Arc<Mutex<Vec<SessionCloseRequest>>>,
     answers: Arc<Mutex<Vec<PermissionAnswer>>>,
     withdrawals: Arc<Mutex<Vec<PermissionCancellationRequest>>>,
-    withdrawn: Arc<Mutex<Vec<PermissionCancellation>>>,
     authority: PermissionAuthoritySource,
     /// Lets the scripted provider settle its execution.
     release: Arc<tokio::sync::Notify>,
@@ -533,7 +525,6 @@ async fn open_on_clock(
     let closes = Arc::new(Mutex::new(Vec::new()));
     let answers = Arc::new(Mutex::new(Vec::new()));
     let withdrawals = Arc::new(Mutex::new(Vec::new()));
-    let withdrawn = Arc::new(Mutex::new(Vec::new()));
     let controller = ExecutionController::new(ExecutionSessionId::new("context").unwrap());
     let authority = controller.permission_authority_source();
     let release = Arc::new(tokio::sync::Notify::new());
@@ -552,7 +543,6 @@ async fn open_on_clock(
             closes: closes.clone(),
             answers: answers.clone(),
             withdrawals: withdrawals.clone(),
-            withdrawn: withdrawn.clone(),
             controller: Arc::new(Mutex::new(controller)),
             authority: authority.clone(),
             release: release.clone(),
@@ -579,7 +569,6 @@ async fn open_on_clock(
         closes,
         answers,
         withdrawals,
-        withdrawn,
         authority,
         release,
         failure_state,
@@ -1186,7 +1175,7 @@ async fn close_session_is_a_policy_refusal() {
 }
 
 #[tokio::test]
-async fn a_turn_a_hook_stopped_is_not_owed_wherever_the_process_dies() {
+async fn a_turn_a_hook_stopped_is_not_owed_once_the_refusal_is_saved() {
     let mut owed = Vec::new();
     for outcome in [RefusalOutcome::EndTurn, RefusalOutcome::CloseSession] {
         let fixture = agent_with(
@@ -1206,11 +1195,6 @@ async fn a_turn_a_hook_stopped_is_not_owed_wherever_the_process_dies() {
             .await;
         assert_eq!(fixture.cancelled.load(Ordering::SeqCst), 1);
         let mut history = fixture.storage.snapshot().invocations;
-        let withdrawn = fixture.withdrawn.lock().unwrap()[0].clone();
-        history[0].events.push(ExecutionEvent::new(
-            request().execution_id,
-            ExecutionUpdate::PermissionCancelled(withdrawn),
-        ));
         owed.push((outcome, "ended", owed_turn_ids(&history).len()));
         history[0].scheduling.pop();
         owed.push((outcome, "no ending", owed_turn_ids(&history).len()));

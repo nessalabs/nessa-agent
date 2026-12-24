@@ -2633,6 +2633,21 @@ impl SessionManager {
         self.validate_observation_owner(&event)
             .map_err(|error| StorageError::Corrupt(error.to_string()))?;
         let mut evidence = self.evidence.lock().await;
+        // The Agent saves its own hook's withdrawal before the provider's
+        // stream repeats it.
+        if matches!(event.update(), ExecutionUpdate::PermissionCancelled(_))
+            && evidence
+                .invocation(event.execution_id())
+                .is_some_and(|(_, record)| {
+                    record
+                        .events
+                        .iter()
+                        .rev()
+                        .any(|saved| saved.update() == event.update())
+                })
+        {
+            return self.save_observed(&mut evidence).await;
+        }
         let usage = Self::usage_after(&mut evidence, &event)
             .map_err(|error| StorageError::Corrupt(error.to_string()))?;
         // Output from an abandoned caller wait still belongs to its original
