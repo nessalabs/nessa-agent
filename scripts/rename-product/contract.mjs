@@ -167,7 +167,7 @@ export function renameManifest(manifest, plan) {
     methods: mapObject(manifest.methods, (method, declared) => [
       rename.method(method),
       mapObject(declared, (key, value) => {
-        if (key === "params" || key === "result")
+        if (["params", "result", "change"].includes(key))
           return [key, Array.isArray(value) ? value.map(rename.type) : rename.type(value)]
         return [key, value]
       }),
@@ -180,21 +180,80 @@ export function renameManifest(manifest, plan) {
   }
 }
 
-export function renameFacts(facts, manifest, plan) {
+function saysTheSame(left, right) {
+  const said = ({ properties, required = [] }) =>
+    Object.entries(properties)
+      .map(([name, { description: _, ...value }]) =>
+        JSON.stringify([name, required.includes(name), value]),
+      )
+      .sort()
+      .join()
+  return said(left) === said(right)
+}
+
+export function renameFacts(facts, manifest, plan, schema, errorEnums) {
   const rename = renamer(plan)
-  const codes = new Map()
-  for (const map of plan.values.values())
-    for (const [from, to] of map) codes.set(from, (codes.get(from) ?? new Set()).add(to))
-  const codeOf = (method, code) => {
-    const targets = [...(codes.get(code) ?? [code])]
-    if (targets.length > 1)
+  const enumsOf = (methods) => [...new Set(methods.flatMap((name) => errorEnums[name]))]
+  const listing = (group) =>
+    Object.keys(facts.methods).filter((method) =>
+      facts.methods[method].errors?.some((entry) => entry.group === group),
+    )
+  const codeOf = (place, code, enums) => {
+    const holders = enums.filter((type) => schema.$defs[type].enum.includes(code))
+    const targets = [
+      ...new Set(holders.map((type) => rename.value(type, undefined, code))),
+    ]
+    if (targets.length !== 1)
       throw new Error(
-        `method facts of ${method}: ${code} could be ${targets.join(" or ")}`,
+        `method facts of ${place}: ${code} could be ${targets.join(" or ") || "nothing"}`,
       )
     return targets[0]
   }
+  const ownCodes = (place, listed, methods) =>
+    [
+      ...new Set(
+        listed.map((entry) =>
+          typeof entry === "string" ? codeOf(place, entry, enumsOf(methods)) : entry,
+        ),
+      ),
+    ].filter((entry) => !Object.hasOwn(plan.sharedErrors, entry))
+  const ownDetails = (details) => {
+    const renamed = Object.entries(details).map(([named, said]) => {
+      const [type, code] = named.split(".")
+      if (code === undefined)
+        return {
+          named,
+          said,
+          code: codeOf("errorDetails", named, enumsOf(Object.keys(errorEnums))),
+        }
+      return { named, said, type, code: rename.value(type, undefined, code) }
+    })
+    const own = renamed.filter(({ named, said, code }) => {
+      if (!Object.hasOwn(plan.sharedErrors, code)) return true
+      const shared = facts.sharedErrorDetails?.[code]
+      if (shared && saysTheSame(schema.$defs[shared], schema.$defs[said.shape]))
+        return false
+      throw new Error(
+        `${named} cannot become ${code}: every method shares ${code}, and it does not say what ${said.shape} says`,
+      )
+    })
+    return mapObject(
+      Object.fromEntries(own.map(({ named, ...entry }) => [named, entry])),
+      (_, { said, type, code }) => [
+        type === undefined ? code : `${rename.type(type)}.${code}`,
+        { ...said, shape: rename.type(said.shape) },
+      ],
+    )
+  }
   return {
     ...facts,
+    ...(facts.errorDetails && { errorDetails: ownDetails(facts.errorDetails) }),
+    ...(facts.errorGroups && {
+      errorGroups: mapObject(facts.errorGroups, (group, listed) => [
+        group,
+        ownCodes(group, listed, listing(group)),
+      ]),
+    }),
     ...(facts.sharedErrorDetails && {
       sharedErrorDetails: mapObject(facts.sharedErrorDetails, (code, type) => [
         code,
@@ -206,14 +265,33 @@ export function renameFacts(facts, manifest, plan) {
       mapObject(fact, (key, value) => {
         if (key === "guard" || key === "ends")
           return [key, rename.field(manifest.methods[method].params, value)]
-        if (key === "errors") {
-          const own = value.map((code) => codeOf(method, code))
-          const listed = [...new Set(own)]
-          return [key, listed.filter((code) => !Object.hasOwn(plan.sharedErrors, code))]
+        if (key === "answeredWithin" && isObject(value)) {
+          const param = (name) => rename.field(manifest.methods[method].params, name)
+          return [
+            key,
+            {
+              ...value,
+              ...(value.with && { with: value.with.map(param) }),
+              ...(value.plus && { plus: param(value.plus) }),
+            },
+          ]
         }
+        if (key === "errors") return [key, ownCodes(method, value, [method])]
+        if (key === "anyErrorDetails") return [key, rename.type(value)]
         return [key, value]
       }),
     ]),
+  }
+}
+
+export function renameAreas(areas, plan) {
+  const rename = renamer(plan)
+  const moved = (byArea, change) =>
+    mapObject(byArea, (area, names) => [area, [...new Set(names.map(change))]])
+  return {
+    ...areas,
+    shapes: moved(areas.shapes, rename.type),
+    events: moved(areas.events, rename.event),
   }
 }
 
@@ -223,9 +301,24 @@ export function renameContract(contract, wanted, { apart = false } = {}) {
   const present = new Map([...plan.types].map(([now, { original }]) => [original, now]))
   const byMethod = (rows) =>
     rows && mapObject(rows, (method, row) => [rename.method(method), row])
+  const manifest = renameManifest(contract.manifest, wanted)
+  const schema = renameSchema(contract.schema, plan)
+  const facts =
+    contract.facts &&
+    renameFacts(
+      contract.facts,
+      contract.manifest,
+      plan,
+      contract.schema,
+      contract.errorEnums,
+    )
+  const shapesOf = (details = {}) => Object.values(details).map(({ shape }) => shape)
+  const kept = shapesOf(facts?.errorDetails)
+  for (const shape of shapesOf(contract.facts?.errorDetails).map(rename.type))
+    if (!kept.includes(shape)) delete schema.$defs[shape]
   return {
-    manifest: renameManifest(contract.manifest, wanted),
-    schema: renameSchema(contract.schema, plan),
+    manifest,
+    schema,
     fixtures: mapObject(contract.fixtures, (type, sample) => [
       rename.type(type),
       contract.schema.$defs[type]
@@ -238,8 +331,7 @@ export function renameContract(contract, wanted, { apart = false } = {}) {
     ]),
     hints: byMethod(contract.hints),
     exclusions: byMethod(contract.exclusions),
-    ...(contract.facts && {
-      facts: renameFacts(contract.facts, contract.manifest, plan),
-    }),
+    ...(facts && { facts }),
+    ...(contract.areas && { areas: renameAreas(contract.areas, plan) }),
   }
 }

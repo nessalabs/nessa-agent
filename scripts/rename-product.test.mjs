@@ -333,6 +333,7 @@ test("[RENAME-002|test|method-facts] what is known of a method moves with it", (
   }
   const names = { ...table(), sharedErrors: { other: "Any method." } }
   names.types.Gone = "Missing"
+  from.errorEnums = { "chat.read": ["GoneCode"], "chat.list": [] }
   const run = () =>
     renameContract(from, planRename({ table: names, contract: from })).facts
   assert.deepEqual(run(), {
@@ -342,17 +343,103 @@ test("[RENAME-002|test|method-facts] what is known of a method moves with it", (
       "sessions.list": { changes: false },
     },
   })
-  names.values["Chat.state"].chat_open = "x"
-  from.facts.methods["chat.read"].errors = ["chat_open", "gone"]
-  names.values["Chat.state"].gone = "a"
-  names.errors.GoneCode.other = "a"
-  assert.deepEqual(run().methods["sessions.get"].errors, ["x", "a"])
+  from.schema.$defs.OtherCode = { type: "string", enum: ["other"] }
+  names.errors.OtherCode = { other: "a" }
+  names.types.OtherCode = "OtherCode"
   names.errors.GoneCode.other = "b"
   from.facts.methods["chat.read"].errors = ["other"]
-  names.values["Chat.state"] = {}
-  from.schema.$defs.Chat.properties.state.enum.push("other")
-  names.values["Chat.state"].other = "c"
-  assert.throws(run, /other could be c or b/)
+  assert.deepEqual(run().methods["sessions.get"].errors, ["b"])
+  from.errorEnums["chat.read"] = ["GoneCode", "OtherCode"]
+  assert.throws(run, /other could be b or a/)
+  from.facts.methods["chat.read"].errors = ["gone"]
+  assert.throws(run, /gone could be nothing/)
+})
+
+test("[RENAME-002|test|time-limit-params] the params a time limit reads get their new names", () => {
+  const from = contract()
+  const limited = (answeredWithin) => {
+    from.facts = { methods: { "chat.read": { answeredWithin } } }
+    return renamed(from).facts.methods["sessions.get"].answeredWithin
+  }
+  assert.deepEqual(limited({ limit: "start", with: ["chatId", "why"] }), {
+    limit: "start",
+    with: ["sessionId", "why"],
+  })
+  assert.deepEqual(limited({ limit: 60, plus: "revision" }), {
+    limit: 60,
+    plus: "ifRevision",
+  })
+  assert.equal(limited(60), 60)
+})
+
+test("[RENAME-002|test|refusal-details] what a refusal says beside its code moves with it", () => {
+  const from = contract()
+  const count = (description) => ({
+    type: "object",
+    description,
+    properties: { revision: { type: "integer", minimum: 0, description } },
+    required: ["revision"],
+  })
+  Object.assign(from.schema.$defs, {
+    Moved: count("Any."),
+    ChatMoved: count("A chat."),
+    Why: { type: "object", properties: { why: { type: "string" } } },
+  })
+  const details = { shape: "ChatMoved", always: true }
+  from.errorEnums = { "chat.read": ["GoneCode"], "chat.list": ["GoneCode"] }
+  from.facts = {
+    sharedErrorDetails: { moved: "Moved" },
+    errorDetails: {
+      chat_deleted: details,
+      "GoneCode.other": { shape: "Why", always: false },
+    },
+    errorGroups: { reading: ["chat_deleted", "other"] },
+    methods: {
+      "chat.read": { errors: [{ group: "reading" }, "chat_ended"] },
+      "chat.list": { errors: [{ group: "reading" }], anyErrorDetails: "Chat" },
+    },
+  }
+  const names = { ...table(), sharedErrors: { moved: "Read it again." } }
+  names.types.Why = "Reason"
+  names.types.GoneCode = "MissingCode"
+  names.errors.GoneCode = { chat_deleted: "moved", other: "unknown" }
+  const run = (options) =>
+    renameContract(from, planRename({ table: names, contract: from }), options)
+  const merged = run()
+  assert.deepEqual(merged.facts, {
+    sharedErrorDetails: { moved: "Moved" },
+    errorDetails: { "MissingCode.unknown": { shape: "Reason", always: false } },
+    errorGroups: { reading: ["unknown"] },
+    methods: {
+      "sessions.get": { errors: [{ group: "reading" }, "chat_ended"] },
+      "sessions.list": { errors: [{ group: "reading" }], anyErrorDetails: "SessionView" },
+    },
+  })
+  assert.ok(!Object.hasOwn(merged.schema.$defs, "ChatMoved"))
+  const apart = run({ apart: true })
+  assert.deepEqual(apart.facts.errorDetails.moved_merged1, details)
+  assert.deepEqual(apart.facts.errorGroups.reading, ["moved_merged1", "unknown"])
+  assert.ok(Object.hasOwn(apart.schema.$defs, "ChatMoved"))
+  from.facts.errorDetails.chat_deleted.shape = "Why"
+  assert.throws(run, /chat_deleted cannot become moved: every method shares moved/)
+})
+
+test("[RENAME-002|test|areas] shapes and events that a hand placed keep their place", () => {
+  const from = contract()
+  from.areas = {
+    shapes: { shared: ["Chat", "Gone"] },
+    events: { work: ["chat.changed"] },
+  }
+  assert.deepEqual(renamed(from).areas, {
+    shapes: { shared: ["SessionView", "Gone"] },
+    events: { work: ["sessions.changed"] },
+  })
+})
+
+test("[RENAME-002|test|follow-changes] the shape a follow sends gets its new name", () => {
+  const from = contract()
+  from.manifest.methods["chat.list"].change = "Chat"
+  assert.equal(renamed(from).manifest.methods["sessions.list"].change, "SessionView")
 })
 
 test("[RENAME-002|test|one-name-twice] two fields can't get one name", () => {
@@ -390,6 +477,7 @@ test("[RENAME-002|test|merged-codes] two codes that become one are listed once",
 test("[RENAME-002|test|merged-codes] a code that becomes a shared one is kept apart to compare", () => {
   const from = contract()
   from.facts = { methods: { "chat.read": { errors: ["other"] } } }
+  from.errorEnums = { "chat.read": ["GoneCode"] }
   const names = { ...table(), sharedErrors: { busy: "Later." } }
   names.errors.GoneCode = { other: "busy" }
   const errorsOf = (options) =>
