@@ -86,7 +86,7 @@ impl Here {
         let ledger = Arc::new(SqliteLedger::open(&private.join("pages.sqlite3")).unwrap());
         let pages = Arc::new(Pages::new(World {
             accounts: publishing.signed.clone(),
-            artifacts: Arc::new(Held),
+            artifacts: Arc::new(Held::default()),
             keys: Arc::new(OneKey),
             shared: Arc::new(AppsStay),
             ledger: ledger.clone(),

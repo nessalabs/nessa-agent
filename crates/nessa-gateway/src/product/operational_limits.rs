@@ -13,9 +13,9 @@ use std::time::Duration;
 /// panics; the value object refuses the count first.
 const MAX_ADMISSION: u64 = 65_536;
 
-/// The numbers a configuration file stated, before they are checked.
 pub(crate) const EVENT_SLOTS: usize = 2;
 
+/// The numbers a configuration file stated, before they are checked.
 #[derive(Clone, Copy, Debug)]
 pub struct ConfiguredLimits {
     pub requests: u64,

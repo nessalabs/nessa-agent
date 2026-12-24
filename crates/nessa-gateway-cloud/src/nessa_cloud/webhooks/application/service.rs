@@ -277,7 +277,7 @@ impl NessaCloudWebhooks {
                         Ok(())
                     })
                     .await;
-                return Err(("invalid_hook", WebhooksError::InvalidRequest));
+                return Err(("invalid_hook", WebhooksError::UpstreamUnavailable));
             }
         };
         let kept = record.clone();
@@ -289,7 +289,10 @@ impl NessaCloudWebhooks {
             }
         })
         .await
-        .map_err(|error| ("not_saved", error))?;
+        .map_err(|error| match error {
+            WebhooksError::InvalidRequest => ("not_saved", WebhooksError::StorageUnavailable),
+            error => ("not_saved", error),
+        })?;
         Ok(CreatedHookView {
             hook: record,
             new_secret,

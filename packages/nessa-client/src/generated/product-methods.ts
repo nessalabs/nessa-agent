@@ -3424,6 +3424,7 @@ export interface ProductMethods {
       | "invalid_change"
       | "too_large"
       | "live_full"
+      | "live_ended"
       | "version_cap"
   }
   "doc.keep": {
@@ -3435,6 +3436,7 @@ export interface ProductMethods {
       | "not_a_document"
       | "too_large"
       | "live_full"
+      | "live_ended"
       | "version_cap"
   }
   "doc.personKey": {
@@ -3641,6 +3643,7 @@ export interface ProductMethods {
       | "page_storage_unavailable"
       | "page_audit_unavailable"
       | "account_key_missing"
+      | "artifact_not_found"
       | "save_not_found"
   }
   "page.setAccess": {
@@ -3737,6 +3740,7 @@ export interface ProductMethods {
       | "publish_unconfirmed"
       | "page_storage_unavailable"
       | "page_audit_unavailable"
+      | "artifact_not_found"
   }
   "page.setServerUnlock": {
     params: Omit<PageSetServerUnlockParams, "requestId">
@@ -3808,6 +3812,7 @@ export interface ProductMethods {
       | "page_storage_unavailable"
       | "page_audit_unavailable"
       | "account_key_missing"
+      | "artifact_not_found"
       | "person_not_found"
       | "already_invited"
   }
@@ -3832,6 +3837,7 @@ export interface ProductMethods {
       | "page_storage_unavailable"
       | "page_audit_unavailable"
       | "account_key_missing"
+      | "artifact_not_found"
       | "person_not_found"
   }
   "page.removePerson": {

@@ -19,15 +19,14 @@ use nessa_model_egress::domain::{
     LimitPeriod,
 };
 use nessa_product_values::shapes::BudgetPeriod;
+use nessa_product_values::{MAX_CURSOR_BYTES, MAX_WIRE_INTEGER};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::de::DeserializeOwned;
 use serde_json::json;
 
 const DEFAULT_ROWS: u16 = 100;
 const MAX_ROWS: u64 = 500;
-pub(super) const MAX_CURSOR_BYTES: usize = 512;
 const MAX_REQUEST_ID_BYTES: usize = 256;
-pub(super) const MAX_WIRE_INTEGER: u64 = 9_007_199_254_740_991;
 
 pub struct BudgetRoutes {
     pub limits: Arc<dyn CostLimitStore>,

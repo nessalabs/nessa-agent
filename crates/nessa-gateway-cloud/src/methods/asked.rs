@@ -1,9 +1,7 @@
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_product_values::{MAX_CURSOR_BYTES, MAX_WIRE_INTEGER};
 
 use crate::nessa_cloud::application::CloudCaller;
-
-pub(super) const MAX_WIRE_INTEGER: u64 = 9_007_199_254_740_991;
-pub(super) const MOST_CURSOR_BYTES: usize = 512;
 
 pub(super) fn is_a_token(text: &str, most: usize) -> bool {
     (1..=most).contains(&text.len())
@@ -13,7 +11,7 @@ pub(super) fn is_a_token(text: &str, most: usize) -> bool {
 }
 
 pub(super) fn is_a_cursor(cursor: Option<&str>) -> bool {
-    cursor.is_none_or(|cursor| is_a_token(cursor, MOST_CURSOR_BYTES))
+    cursor.is_none_or(|cursor| is_a_token(cursor, MAX_CURSOR_BYTES))
 }
 
 pub(super) fn carried(number: u64) -> Option<u64> {

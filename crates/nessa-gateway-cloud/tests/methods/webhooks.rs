@@ -75,6 +75,19 @@ async fn a_hook_that_could_not_be_saved_may_have_been_made() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_hook_whose_address_cannot_be_used_was_made_all_the_same() {
+    let world = World::new();
+    let front = front_of(&world);
+    world.cloud.state().makes_bad_urls = true;
+    let refused = asks(&front, "nessaCloudHooks.create", a_hook()).await;
+    assert_eq!(world.cloud.state().names.len(), 1);
+    assert_eq!(
+        refused["error"],
+        json!({"code": "nessa_cloud_upstream_unavailable", "applied": "unknown"})
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn what_is_not_there_changes_nothing() {
     let world = World::new();
     let front = front_of(&world);

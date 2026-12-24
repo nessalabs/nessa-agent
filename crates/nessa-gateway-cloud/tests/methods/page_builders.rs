@@ -526,3 +526,36 @@ async fn an_id_that_is_none_is_refused_before_it_is_recorded() {
     }
     assert!(!dana.disk.path().join("audit").exists());
 }
+
+#[tokio::test]
+async fn a_page_whose_artifact_is_gone_is_not_opened_to_more_people() {
+    let (service, page, dana) = owned_page().await;
+    let save = service.add_save(&page);
+    service.join(&page, "user_maya", "Maya", CloudPageRole::View);
+    let listed = dana.ask("page.people", json!({"pageId": page})).await;
+    let listed = listed.unwrap()["people"].take();
+    let maya = listed.as_array().unwrap().iter();
+    let maya = maya
+        .filter(|person| person["name"] == "Maya")
+        .next()
+        .unwrap();
+    let live = Pages::live_page(dana.pages.as_ref(), &page).await.unwrap();
+    dana.shelf.close_to_everyone();
+    for (method, params) in [
+        (
+            "page.invite",
+            json!({"requestId": "invite", "pageId": page, "email": "ben@example.com", "role": "view"}),
+        ),
+        (
+            "page.setRole",
+            json!({"requestId": "role", "pageId": page, "personId": maya["personId"], "expectedPersonChange": maya["change"], "role": "build"}),
+        ),
+        (
+            "page.restoreSave",
+            json!({"requestId": "back", "pageId": page, "saveId": save, "expectedLiveChange": live.revision}),
+        ),
+    ] {
+        let refused = dana.ask(method, params).await.unwrap_err();
+        assert_eq!(refused, "artifact_not_found", "{method}");
+    }
+}

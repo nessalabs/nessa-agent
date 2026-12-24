@@ -63,7 +63,7 @@ how this moves and its TLA+ model. How one request is allowed and answered is
   of its queue. One area that tells much makes the others wait, and no answer.
 - An area keeps one thing for each connection. Keeping a second replaces the
   first, and the first one's end leaves the second alone.
-- Terminals moved first. Live documents and windows can follow.
+- Terminals moved first, then windows and live documents.
 
 - `Caller::connection()` gives a handler its connection's id. The socket sets it.
   One `ConnectionIds` for each gateway gives them out, and the terminals' own

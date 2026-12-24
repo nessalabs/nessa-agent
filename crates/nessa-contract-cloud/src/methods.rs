@@ -497,6 +497,7 @@ pub enum DocJoinError {
     InvalidChange,
     TooLarge,
     LiveFull,
+    LiveEnded,
     VersionCap,
 }
 impl ErrorCode for DocJoinError {
@@ -509,6 +510,7 @@ impl ErrorCode for DocJoinError {
             Self::InvalidChange => "invalid_change",
             Self::TooLarge => "too_large",
             Self::LiveFull => "live_full",
+            Self::LiveEnded => "live_ended",
             Self::VersionCap => "version_cap",
         }
     }
@@ -523,6 +525,7 @@ impl ReadBack for DocJoinError {
             "invalid_change" => Some(Self::InvalidChange),
             "too_large" => Some(Self::TooLarge),
             "live_full" => Some(Self::LiveFull),
+            "live_ended" => Some(Self::LiveEnded),
             "version_cap" => Some(Self::VersionCap),
             _ => None,
         }
@@ -536,6 +539,7 @@ pub enum DocKeepError {
     NotADocument,
     TooLarge,
     LiveFull,
+    LiveEnded,
     VersionCap,
 }
 impl ErrorCode for DocKeepError {
@@ -546,6 +550,7 @@ impl ErrorCode for DocKeepError {
             Self::NotADocument => "not_a_document",
             Self::TooLarge => "too_large",
             Self::LiveFull => "live_full",
+            Self::LiveEnded => "live_ended",
             Self::VersionCap => "version_cap",
         }
     }
@@ -558,6 +563,7 @@ impl ReadBack for DocKeepError {
             "not_a_document" => Some(Self::NotADocument),
             "too_large" => Some(Self::TooLarge),
             "live_full" => Some(Self::LiveFull),
+            "live_ended" => Some(Self::LiveEnded),
             "version_cap" => Some(Self::VersionCap),
             _ => None,
         }
@@ -1196,6 +1202,7 @@ pub enum PageRestoreSaveError {
     PageStorageUnavailable,
     PageAuditUnavailable,
     AccountKeyMissing,
+    ArtifactNotFound,
     SaveNotFound,
 }
 impl ErrorCode for PageRestoreSaveError {
@@ -1217,6 +1224,7 @@ impl ErrorCode for PageRestoreSaveError {
             Self::PageStorageUnavailable => "page_storage_unavailable",
             Self::PageAuditUnavailable => "page_audit_unavailable",
             Self::AccountKeyMissing => "account_key_missing",
+            Self::ArtifactNotFound => "artifact_not_found",
             Self::SaveNotFound => "save_not_found",
         }
     }
@@ -1254,6 +1262,7 @@ impl ReadBack for PageRestoreSaveError {
             "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
             "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
             "account_key_missing" => Some(Self::AccountKeyMissing),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
             "save_not_found" => Some(Self::SaveNotFound),
             _ => None,
         }
@@ -1538,6 +1547,7 @@ pub enum PageSetLiveError {
     PublishUnconfirmed,
     PageStorageUnavailable,
     PageAuditUnavailable,
+    ArtifactNotFound,
 }
 impl ErrorCode for PageSetLiveError {
     fn code(&self) -> &'static str {
@@ -1557,6 +1567,7 @@ impl ErrorCode for PageSetLiveError {
             Self::PublishUnconfirmed => "publish_unconfirmed",
             Self::PageStorageUnavailable => "page_storage_unavailable",
             Self::PageAuditUnavailable => "page_audit_unavailable",
+            Self::ArtifactNotFound => "artifact_not_found",
         }
     }
     fn details(&self) -> Option<Value> {
@@ -1592,6 +1603,7 @@ impl ReadBack for PageSetLiveError {
             "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
             "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
             "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
             _ => None,
         }
     }
@@ -1790,6 +1802,7 @@ pub enum PageInviteError {
     PageStorageUnavailable,
     PageAuditUnavailable,
     AccountKeyMissing,
+    ArtifactNotFound,
     PersonNotFound,
     AlreadyInvited,
 }
@@ -1812,6 +1825,7 @@ impl ErrorCode for PageInviteError {
             Self::PageStorageUnavailable => "page_storage_unavailable",
             Self::PageAuditUnavailable => "page_audit_unavailable",
             Self::AccountKeyMissing => "account_key_missing",
+            Self::ArtifactNotFound => "artifact_not_found",
             Self::PersonNotFound => "person_not_found",
             Self::AlreadyInvited => "already_invited",
         }
@@ -1850,6 +1864,7 @@ impl ReadBack for PageInviteError {
             "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
             "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
             "account_key_missing" => Some(Self::AccountKeyMissing),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
             "person_not_found" => Some(Self::PersonNotFound),
             "already_invited" => Some(Self::AlreadyInvited),
             _ => None,
@@ -1875,6 +1890,7 @@ pub enum PageSetRoleError {
     PageStorageUnavailable,
     PageAuditUnavailable,
     AccountKeyMissing,
+    ArtifactNotFound,
     PersonNotFound,
 }
 impl ErrorCode for PageSetRoleError {
@@ -1896,6 +1912,7 @@ impl ErrorCode for PageSetRoleError {
             Self::PageStorageUnavailable => "page_storage_unavailable",
             Self::PageAuditUnavailable => "page_audit_unavailable",
             Self::AccountKeyMissing => "account_key_missing",
+            Self::ArtifactNotFound => "artifact_not_found",
             Self::PersonNotFound => "person_not_found",
         }
     }
@@ -1933,6 +1950,7 @@ impl ReadBack for PageSetRoleError {
             "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
             "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
             "account_key_missing" => Some(Self::AccountKeyMissing),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
             "person_not_found" => Some(Self::PersonNotFound),
             _ => None,
         }

@@ -102,6 +102,7 @@ pub struct CloudState {
     pub taken: u32,
     pub make_problems: VecDeque<InboxProblem>,
     pub make_answers_lost: u32,
+    pub makes_bad_urls: bool,
     pub is_away: bool,
     contents: HashMap<String, Result<WebhookRequest, NotOpened>>,
 }
@@ -215,7 +216,12 @@ impl CloudInbox for FakeCloud {
                 state.make_answers_lost -= 1;
                 return Err(InboxProblem::Unconfirmed);
             }
-            made
+            let url = if state.makes_bad_urls {
+                "nowhere".to_owned()
+            } else {
+                made.url
+            };
+            MadeHook { url, ..made }
         };
         self.steps.step().await;
         Ok(made)
@@ -552,6 +558,7 @@ impl World {
                     taken: 0,
                     make_problems: VecDeque::new(),
                     make_answers_lost: 0,
+                    makes_bad_urls: false,
                     is_away: false,
                     contents: HashMap::new(),
                 }),

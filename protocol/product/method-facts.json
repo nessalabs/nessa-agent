@@ -3223,6 +3223,7 @@
         "invalid_change",
         "too_large",
         "live_full",
+        "live_ended",
         "version_cap"
       ]
     },
@@ -3235,6 +3236,7 @@
         "not_a_document",
         "too_large",
         "live_full",
+        "live_ended",
         "version_cap"
       ]
     },
@@ -3430,6 +3432,7 @@
           "group": "changingAPage"
         },
         "account_key_missing",
+        "artifact_not_found",
         "save_not_found"
       ]
     },
@@ -3494,7 +3497,8 @@
         },
         {
           "group": "changingAPage"
-        }
+        },
+        "artifact_not_found"
       ]
     },
     "page.setServerUnlock": {
@@ -3541,6 +3545,7 @@
           "group": "changingAPage"
         },
         "account_key_missing",
+        "artifact_not_found",
         "person_not_found",
         "already_invited"
       ]
@@ -3557,6 +3562,7 @@
           "group": "changingAPage"
         },
         "account_key_missing",
+        "artifact_not_found",
         "person_not_found"
       ]
     },

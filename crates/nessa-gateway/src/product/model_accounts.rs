@@ -16,6 +16,7 @@ use nessa_contract_machines::shapes::{
 use nessa_deployment::application::Revision;
 use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
 use nessa_model_egress::application::{KeyProbe, ModelGateway, ModelKeyWriter, ProviderKey};
+use nessa_product_values::MAX_WIRE_INTEGER;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::de::DeserializeOwned;
 use serde_json::json;
@@ -23,7 +24,6 @@ use sha2::{Digest, Sha256};
 
 const MAX_REQUEST_ID_BYTES: usize = 256;
 const MAX_KEY_BYTES: usize = 512;
-const MAX_WIRE_INTEGER: u64 = 9_007_199_254_740_991;
 const UNAVAILABLE: &str = "model_account_store_unavailable";
 
 pub struct ModelAccountRoutes {

@@ -39,7 +39,10 @@ impl Accounts for Signed {
     }
 }
 
-struct Held;
+#[derive(Default)]
+struct Held {
+    is_gone: std::sync::atomic::AtomicBool,
+}
 
 #[async_trait]
 impl ArtifactVersions for Held {
@@ -49,6 +52,9 @@ impl ArtifactVersions for Held {
         artifact: &str,
         version: u32,
     ) -> Result<ArtifactVersion, ArtifactProblem> {
+        if self.is_gone.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(ArtifactProblem::NotFound);
+        }
         let (title, media_type) = match artifact {
             APP => ("Trip planner", "text/html"),
             DOC => ("Secret plan", "text/markdown"),
@@ -162,6 +168,7 @@ struct Publishing {
     session: AuthenticatedSession,
     cloud: Arc<PagesStandIn>,
     signed: Arc<Signed>,
+    held: Arc<Held>,
     pages: Arc<Pages>,
     audit: Arc<Kept>,
     _folder: tempfile::TempDir,
@@ -184,9 +191,10 @@ impl Publishing {
             builders: Arc::new(JustMe::new("user_1")),
         }))));
         let audit = Arc::new(Kept::default());
+        let held = Arc::new(Held::default());
         let pages = Arc::new(Pages::new(World {
             accounts: signed.clone(),
-            artifacts: Arc::new(Held),
+            artifacts: held.clone(),
             keys: Arc::new(OneKey),
             shared: Arc::new(AppsStay),
             ledger: Arc::new(SqliteLedger::open(&private.join("pages.sqlite3")).unwrap()),
@@ -203,6 +211,7 @@ impl Publishing {
             session,
             cloud,
             signed,
+            held,
             pages,
             audit,
             _folder: folder,
@@ -375,6 +384,9 @@ async fn spec_cloudui_015_a_limit_reaches_the_app_and_an_agent_as_the_service_sa
     );
     let refused = publishing.answer("page.publish", first("one", APP)).await;
     assert_eq!(refused["error"]["code"], "page_limit_reached");
+    let made = publishing.told("page.list", json!({})).await;
+    assert_eq!(made["pages"].as_array().unwrap().len(), 1);
+    assert_eq!(refused["error"]["applied"], "unknown");
     assert_eq!(
         refused["error"]["details"],
         json!({
@@ -480,6 +492,23 @@ async fn access_and_live_settings_are_changed_on_the_page() {
         publishing.refused("page.setAccess", switch).await,
         "shared_content_stays"
     );
+}
+
+#[tokio::test]
+async fn a_page_whose_artifact_is_gone_is_not_opened_to_more_people() {
+    let publishing = Publishing::new().await;
+    let page = publishing.published().await;
+    let gone = &publishing.held.is_gone;
+    gone.store(true, std::sync::atomic::Ordering::SeqCst);
+    let together = json!({
+        "requestId": "request-2",
+        "pageId": page["summary"]["pageId"],
+        "expectedLiveChange": page["live"]["change"],
+        "together": true,
+        "anyone": "edit"
+    });
+    let refused = publishing.refused("page.setLive", together).await;
+    assert_eq!(refused, "artifact_not_found");
 }
 
 fn link_of(page: &Value) -> &str {

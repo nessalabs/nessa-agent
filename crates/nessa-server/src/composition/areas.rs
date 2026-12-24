@@ -439,3 +439,7 @@ impl TunnelSecrets for PairedSecrets {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/composition/areas.rs"]
+mod tests;

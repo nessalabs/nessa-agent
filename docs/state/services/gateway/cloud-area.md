@@ -3,12 +3,13 @@ id: gateway-cloud-area
 title: Answer a call about Nessa Cloud
 kind: statechart
 status: implemented
+sourceRevision: "a7c61d14adbd5598bbd6859c92c3ec2b7197b5a4"
 parent: gateway
 summary: The gateway's cloud area lets a person use only their own Nessa Cloud
   account, stops at the end of the sign-in it began with, and says "not done"
   only when that is certain.
 sources:
-  - crates/nessa-gateway-cloud/src/area.rs
+  - crates/nessa-gateway-cloud/src/methods/mod.rs
   - crates/nessa-gateway-cloud/src/methods/its_person.rs
   - crates/nessa-gateway-cloud/src/methods/refusal.rs
   - crates/nessa-server/src/composition/cloud_area.rs
@@ -67,14 +68,15 @@ stateDiagram-v2
 ```
 
 Three requests can open the vault, and each tells the same listener. Without
-that, the account key would wait for its next timed look after a recovery.
+that, the account key would wait for its next timed look.
 
 ## What the caller is told
 
 | End | Answer |
 |---|---|
 | Refused before Nessa Cloud was asked | The reason. Nothing changed |
-| Nessa Cloud refused | The reason. Nothing changed |
+| Nessa Cloud refused the one step there is | The reason. Nothing changed |
+| Nessa Cloud refused a step of several, as when publishing | The reason, and unknown |
 | No answer, or one that can't be read | Unknown |
 | The sign-in ended after it was asked | Unknown |
 | A step on this computer failed after the change was made | Unknown |

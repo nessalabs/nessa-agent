@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use super::budgets::{live_team, MAX_CURSOR_BYTES, MAX_WIRE_INTEGER};
+use super::budgets::live_team;
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use nessa_auth::application::group_admin::GroupsView;
@@ -15,6 +15,7 @@ use nessa_issues::application::{IssueActivity, IssueStore};
 use nessa_issues::domain::Actor;
 use nessa_model_egress::application::{UsageGrouping, UsageQuery, UsageTotal, UsageWindow};
 use nessa_model_egress::domain::UtcDay;
+use nessa_product_values::{MAX_CURSOR_BYTES, MAX_WIRE_INTEGER};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 pub const MAX_WINDOW_DAYS: u64 = 366;
