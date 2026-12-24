@@ -339,9 +339,9 @@ async fn a_skipped_credential_row_does_not_commit_fences() {
                 "principalId": "user:one",
                 "organizationId": "org",
                 "audienceId": "gateway",
-                "issuedAtSeconds": 1,
+                "issuedAt": 1,
                 "expiresAt": null,
-                "revokedAtSeconds": 9,
+                "revokedAt": 9,
                 "grants": [{"action": "machines.read", "resource": {"organizationId": "org", "id": "gateway"}}]
             }, "verifier": "SECRET-VERIFIER"},
             {"metadata": "not-a-credential"}

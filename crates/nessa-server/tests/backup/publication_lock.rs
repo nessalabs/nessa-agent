@@ -41,7 +41,7 @@ fn absent_receiver_parent_cut_excludes_first_publisher() {
         "metadata": {
             "id": "synthetic-device", "principalId": "user:synthetic",
             "organizationId": "synthetic-org", "audienceId": "synthetic-gateway",
-            "issuedAtSeconds": 1, "expiresAt": null, "revokedAtSeconds": null, "grants": []
+            "issuedAt": 1, "expiresAt": null, "revokedAt": null, "grants": []
         },
         "verifier": "SYNTHETIC-VERIFIER"
     }]});

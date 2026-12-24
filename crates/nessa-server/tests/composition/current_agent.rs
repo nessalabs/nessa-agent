@@ -2088,7 +2088,7 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
     assert_eq!(
         refusals
             .iter()
-            .filter(|record| record["target"]["sessionId"].is_null())
+            .filter(|record| record["target"]["conversationId"].is_null())
             .count(),
         4
     );
@@ -2148,7 +2148,7 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
         .collect();
     assert!(live_refusals.iter().any(|record| {
         record["target"]["model"] == "gpt-5.6-sol"
-            && record["target"]["sessionId"] == asked_in.to_string()
+            && record["target"]["conversationId"] == asked_in.to_string()
             && record["initiator"]
                 == serde_json::json!({
                     "principalId": "principal-2",

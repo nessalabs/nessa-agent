@@ -1028,13 +1028,13 @@ fn classified_name(name: &str, value: &serde_json::Value) -> Option<Classified> 
         });
     }
     if let Some(rest) = name.strip_prefix("summary-") {
-        return Some(match text(value, "sessionId") {
+        return Some(match text(value, "conversationId") {
             Some(id) if id == rest => Classified::Summary(id),
             _ => Classified::Ignore,
         });
     }
     if let Some(rest) = name.strip_prefix("tombstone-") {
-        return Some(match text(value, "sessionId") {
+        return Some(match text(value, "conversationId") {
             Some(id) if id == rest => Classified::Tombstone(id),
             _ => Classified::Ignore,
         });
@@ -1044,7 +1044,7 @@ fn classified_name(name: &str, value: &serde_json::Value) -> Option<Classified> 
 
 fn classified_body(value: &serde_json::Value) -> Classified {
     if value.get("erased").is_some() && value.get("agent").is_none() {
-        if let Some(id) = text(value, "sessionId") {
+        if let Some(id) = text(value, "conversationId") {
             return Classified::Tombstone(id);
         }
         return Classified::Ignore;
@@ -1055,7 +1055,7 @@ fn classified_body(value: &serde_json::Value) -> Classified {
         }
     }
     if value.get("id").is_none() {
-        if let Some(id) = text(value, "sessionId") {
+        if let Some(id) = text(value, "conversationId") {
             return Classified::Summary(id);
         }
     }

@@ -62,7 +62,7 @@ fn listed(
             copying = payload["more"] == true;
             let change = &payload["change"];
             if change.get("rows").is_some() {
-                held.extend(ids(&json!({"conversations": change["rows"]})));
+                held.extend(ids(&json!({"items": change["rows"]})));
             }
             if let Some(removed) = change["removed"].as_str() {
                 assert!(held.remove(removed), "{frame}");

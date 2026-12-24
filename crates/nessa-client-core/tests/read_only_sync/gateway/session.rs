@@ -884,7 +884,7 @@ fn challenge_scalar_refusal_happens_before_any_authentication_request() {
                 OutgoingMessage::Event(
                     EventFrame::push(
                         nessa_product_values::events::CONNECTION_CHALLENGED,
-                        &json!({"minVersion":1,"maxVersion":1,"nonce":nonce,"expiresAt":100}),
+                        &json!({"minVersion":1,"maxVersion":1,"nonce":nonce,"expiresAtSeconds":100}),
                         0,
                         0,
                     )

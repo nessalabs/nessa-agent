@@ -21,35 +21,37 @@ impl Drop for OwnedChild {
     }
 }
 const CHANGE: Asked = Asked {
-    operation: "setPassphrase",
+    operation: "changePassphrase",
+    method: "vault.setPassphrase",
     secret: Some(("passphrase", "disposable replacement bridge phrase")),
     lost: "vault_change_unconfirmed",
 };
 const CONFIRM: Asked = Asked {
     operation: "confirmRecoveryCode",
+    method: "vault.confirmRecoveryCode",
     secret: Some(("code", "disposable bridge code")),
     lost: "vault_recovery_code_not_confirmed",
 };
 const RECOVER: Asked = Asked {
     operation: "unlockWithRecoveryCode",
+    method: "vault.unlockWithRecoveryCode",
     secret: CONFIRM.secret,
     lost: "unavailable",
 };
 const MAKE: Asked = Asked {
-    operation: "createRecoveryCode",
+    operation: "makeRecoveryCode",
+    method: "vault.createRecoveryCode",
     secret: None,
     lost: "unavailable",
 };
 #[derive(Clone, Copy)]
 struct Asked {
     operation: &'static str,
+    method: &'static str,
     secret: Option<(&'static str, &'static str)>,
     lost: &'static str,
 }
 impl Asked {
-    fn method(&self) -> String {
-        format!("vault.{}", self.operation)
-    }
     fn params(&self) -> Value {
         self.secret
             .map_or_else(|| json!({}), |(name, typed)| json!({ name: typed }))
@@ -75,7 +77,7 @@ fn run(asked: Asked, reply: &'static str) {
             .set_write_timeout(Some(Duration::from_secs(5)))
             .unwrap();
         let mut socket = accept(stream).unwrap();
-        socket.send(Message::Text(json!({"type":"event","event":"connection.challenged","payload":{"minVersion":1,"maxVersion":1,"nonce":"synthetic-challenge","expiresAt":1},"seq":0,"stateVersion":0}).to_string().into())).unwrap();
+        socket.send(Message::Text(json!({"type":"event","event":"connection.challenged","payload":{"minVersion":1,"maxVersion":1,"nonce":"synthetic-challenge","expiresAtSeconds":1},"seq":0,"stateVersion":0}).to_string().into())).unwrap();
         let auth = socket.read().unwrap();
         let auth: Value = serde_json::from_str(auth.to_text().unwrap()).unwrap();
         assert_eq!(auth["method"], "connection.authenticate");
@@ -84,7 +86,7 @@ fn run(asked: Asked, reply: &'static str) {
         let request = socket.read().unwrap();
         let request: Value = serde_json::from_str(request.to_text().unwrap()).unwrap();
         observed.fetch_add(1, Ordering::SeqCst);
-        assert_eq!(request["method"], asked.method());
+        assert_eq!(request["method"], asked.method);
         assert_eq!(request["params"], asked.params());
         if reply == "lost" {
             return;

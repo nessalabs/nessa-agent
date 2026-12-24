@@ -94,10 +94,10 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 - **THREAD-011**: The chat's Subagents panel lists the threads its agent started in activity order, calls a closed one closed, and opens one's transcript, which follows new lines unless the person scrolled up.
   Required scenarios: subagents-listed-and-opened
   Tier: merge
-- **THREAD-012**: Every agent is told, in Nessa's own instructions at launch, to name a thread in its reply by its full sessionId in backticks, exactly as a Nessa tool gave it and never shortened, so the chat can show it as that thread's pill.
+- **THREAD-012**: Every agent is told, in Nessa's own instructions at launch, to name a thread in its reply by its full threadId in backticks, exactly as a Nessa tool gave it and never shortened, so the chat can show it as that thread's pill.
   Required scenarios: agent-told-to-name-threads
   Tier: pr
-- **THREAD-013**: A thread an agent names is that thread's pill, which opens it: a full sessionId the reply writes, in backticks or not, and the step of a call to Nessa's thread tools, from the `sessionId` it was given or, for `create_thread`, the `sessionId` it answered, so a thread the agent made shows even where the reply does not name it. An id the window has no chat for stays text.
+- **THREAD-013**: A thread an agent names is that thread's pill, which opens it: a full threadId the reply writes, in backticks or not, and the step of a call to Nessa's thread tools, from the `threadId` it was given or, for `create_thread`, the `threadId` it answered, so a thread the agent made shows even where the reply does not name it. An id the window has no chat for stays text.
   Required scenarios: started-thread-is-a-pill
   Tier: pr
 - **THREAD-014**: `create_thread` makes a thread and sends it its first message, whose turn names the calling turn; a retry with the same requestId answers the same thread and turn, and another message under it is refused.

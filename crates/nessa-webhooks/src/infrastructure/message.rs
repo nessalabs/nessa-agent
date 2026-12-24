@@ -30,13 +30,13 @@ pub fn record_message(
     #[derive(Serialize)]
     #[serde(rename_all = "camelCase")]
     struct Envelope<'a> {
-        conversation_id: &'a str,
+        session_id: &'a str,
         incarnation: &'a str,
         position: u64,
         record: &'a RawValue,
     }
     let body = serde_json::to_vec(&Envelope {
-        conversation_id: conversation,
+        session_id: conversation,
         incarnation,
         position,
         record,
