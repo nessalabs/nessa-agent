@@ -21,6 +21,8 @@ it("shows a late bounded startup failure from the replacement view", () => {
   value.remote = {
     artifacts: [],
     notes: [],
+    agent: "claude",
+    model: "claude-sonnet-5",
     approvalMode: "ask",
     approvalModes: [
       { id: "ask", name: "Provider asks", description: "Provider asks where required." },
@@ -60,6 +62,8 @@ it("shows late mandatory lifecycle evidence failure after attachment succeeds", 
   value.remote = {
     artifacts: [],
     notes: [],
+    agent: "claude",
+    model: "claude-sonnet-5",
     approvalMode: "ask",
     approvalModes: [
       { id: "ask", name: "Provider asks", description: "Provider asks where required." },

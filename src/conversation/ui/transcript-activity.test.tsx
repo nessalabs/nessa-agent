@@ -71,6 +71,8 @@ function workingConversation(id: string): Conversation {
     remote: {
       artifacts: [],
       notes: [],
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "ask",
       approvalModes: [
         {
@@ -197,6 +199,8 @@ function terminalConversation(
     remote: {
       artifacts: [],
       notes: [],
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "ask",
       approvalModes: [
         {
@@ -247,6 +251,8 @@ function queuedConversation(): Conversation {
     remote: {
       artifacts: [],
       notes: [],
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "ask",
       approvalModes: [
         {

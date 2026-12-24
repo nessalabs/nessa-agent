@@ -42,6 +42,8 @@ const view = (id: string, text = ""): ConversationView => ({
   notes: [],
   unreadable: [],
   unreadableTruncated: false,
+  agent: "claude",
+  model: "claude-sonnet-5",
   approvalMode: "ask",
   approvalModes: [
     { id: "ask", name: "Provider asks", description: "Provider asks where required." },

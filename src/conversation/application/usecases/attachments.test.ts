@@ -113,6 +113,8 @@ const capabilities: ConversationCapabilities = {
 const remote = {
   artifacts: [],
   notes: [],
+  agent: "claude",
+  model: "claude-sonnet-5",
   approvalMode: "ask" as const,
   approvalModes: [
     {

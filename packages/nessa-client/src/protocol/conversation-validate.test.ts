@@ -70,6 +70,7 @@ function view() {
     revision: "1",
     serverNowMs: 1_700_000_000_000,
     approvalMode: "ask",
+    agent: "claude",
     model: "claude-sonnet-5",
     approvalModes: [
       {

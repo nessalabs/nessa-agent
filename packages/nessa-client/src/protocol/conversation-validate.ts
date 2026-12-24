@@ -756,6 +756,7 @@ export function conversationView(value: unknown, expected: string): SessionView 
   }
   if (item.modelChangeEffect !== undefined)
     oneOf(text(item, "modelChangeEffect"), ["subsequentResponses", "nextTurn"])
+  text(item, "agent", 32, false)
   text(item, "model", 256, false)
   if (item.interactionViewError !== undefined)
     text(item, "interactionViewError", 2048, false)

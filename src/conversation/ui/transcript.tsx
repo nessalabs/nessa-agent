@@ -162,7 +162,7 @@ export const Transcript = React.memo(function Transcript({
       ? [{ observedInput: turn.observedInput }]
       : [],
   )
-  const provider = signInProvider(conversation.remote?.runtime?.agent)
+  const provider = signInProvider(conversation.remote?.agent)
   const sentTurns = users.size
   const published = publishedByRow(conversation, rows)
   const notes = notesByRow(conversation, rows, waitingUsers)

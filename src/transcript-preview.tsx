@@ -122,6 +122,8 @@ function chat(
     remote: {
       artifacts: [],
       notes: [],
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "ask",
       approvalModes: [],
       running: false,

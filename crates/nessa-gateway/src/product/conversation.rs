@@ -495,6 +495,7 @@ async fn wire_view(
         "approvalMode".into(),
         json!(selection.approval_mode.as_str()),
     );
+    fields.insert("agent".into(), json!(selection.agent.name()));
     fields.insert("model".into(), json!(selection.model));
     fields.insert(
         "approvalModes".into(),
@@ -611,6 +612,7 @@ fn passive_view_fields(
         "approvalMode".into(),
         json!(selection.approval_mode.as_str()),
     );
+    fields.insert("agent".into(), json!(selection.agent.name()));
     fields.insert("model".into(), json!(selection.model));
     fields.insert("approvalModes".into(), passive_approval_modes()?);
     // The catalog's context window and display name are not known here.

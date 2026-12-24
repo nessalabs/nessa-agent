@@ -44,7 +44,7 @@ including a retirement that lands between that check and the agent's start,
 which the next read then answers unopened. The
 gateway answers a view whose selection its agents listing does not describe
 as a passive view: no `runtime`, every approval mode offered, the saved
-selection kept. With no
+`agent` and `model` said as they are (MODEL-034). With no
 listing at all, a local read is `unavailable` and a shared transcript is still
 answered passive. A follow reads with
 `ReadOpening::LiveOnly` instead: when no agent is live or opening, the view is

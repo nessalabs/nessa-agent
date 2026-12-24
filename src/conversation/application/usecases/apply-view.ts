@@ -264,6 +264,8 @@ export function applyView(current: Conversation, view: ConversationView): Conver
     errorTurn: retainedError === undefined ? undefined : current.errorTurn,
     remote: {
       latestInputId: [...seen].at(-1),
+      agent: view.agent,
+      model: view.model,
       runtime: view.runtime,
       lease: view.lease,
       artifacts: view.artifacts,

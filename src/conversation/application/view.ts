@@ -17,6 +17,8 @@ import type { AgentPart } from "../model/types"
 import type { OwnerAskView } from "../model/owner-ask"
 /** Authorized bounded gateway projection. It does not own execution scheduling. */
 export type ConversationView = {
+  agent: string
+  model: string
   runtime?: ConversationRuntime
   /** The latest lease, absent before any was recorded. */
   lease?: ConversationLease

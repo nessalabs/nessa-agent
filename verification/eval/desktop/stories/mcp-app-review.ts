@@ -80,6 +80,7 @@ function makeConversationView(
     title: "Clean up the stale rows",
     approvalMode: "ask",
     approvalModes: [{ id: "ask", name: "Ask", description: "Ask before tools." }],
+    agent: "claude",
     model: "unselected",
   }
 }

@@ -143,6 +143,31 @@ describe("gateway selection requests", () => {
     },
   )
 
+  it("[MODEL-034|test|window-reads-view-agent] moves a closed chat off a model the gateway stopped listing", async () => {
+    const { gateway, source } = await ready()
+    gateway.views.set("a", view("a", { agent: "codex", model: "no-longer-offered" }))
+    gateway.publish("a")
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+    expect(await source.transcript("a")).toMatchObject({
+      agent: "codex",
+      model: { provider: "openai", modelId: "no-longer-offered" },
+    })
+    gateway.once("setModel", () =>
+      Promise.resolve({
+        requestId: "request",
+        model: astra.modelId,
+        approvalMode: "ask",
+        effect: "nextTurn",
+      }),
+    )
+    await expect(source.setModel("a", astra, attempt, "person")).resolves.toMatchObject({
+      model: astra.modelId,
+    })
+    expect(gateway.count("setModel")).toBe(1)
+    expect(gateway.count("switchAgent")).toBe(0)
+    source.dispose()
+  })
+
   it("CATALOG-020: moves a chat off a model the gateway stopped listing, by its open agent", async () => {
     const { gateway, source } = await ready()
     gateway.views.set(

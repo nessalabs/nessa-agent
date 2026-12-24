@@ -6222,6 +6222,13 @@
           "$ref": "#/$defs/ModelChangeEffect",
           "description": "Native effect boundary of the last confirmed model change."
         },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The session's agent, present whether or not one is open and whether or not `model` is still offered."
+        },
         "model": {
           "type": "string",
           "minLength": 1,
@@ -6265,6 +6272,7 @@
         "unreadableTruncated",
         "approvalMode",
         "approvalModes",
+        "agent",
         "model"
       ]
     },

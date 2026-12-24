@@ -57,6 +57,8 @@ function wireView(
     queueComplete: true,
     transcriptState: "complete",
     truncated: false,
+    agent: "claude",
+    model: "claude-sonnet-5",
     approvalMode: "ask",
     approvalModes: [],
     capabilities: {

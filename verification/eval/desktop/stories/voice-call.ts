@@ -81,6 +81,7 @@ export default story(
       title: "Voice eval chat",
       approvalMode: "ask",
       approvalModes: [{ id: "ask", name: "Ask", description: "Ask before tools." }],
+      agent: "claude",
       model: "claude-sonnet-5",
     }
 
