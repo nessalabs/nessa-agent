@@ -198,8 +198,8 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
       if (!views.has(conversationId))
         views.set(conversationId, {
           sessionId: conversationId,
-          agent: selection?.agent ?? "claude",
-          model: selection?.model ?? "claude-sonnet-5",
+          agent: selection?.agent ?? "scenario",
+          model: selection?.model ?? "scenario",
           approvalMode: "ask",
           approvalModes: [
             { id: "ask", name: "Provider asks", description: "Scenario mode." },
