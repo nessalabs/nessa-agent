@@ -994,8 +994,10 @@ async fn spec_away_003_a_persons_own_machine_they_deleted_holds_no_files() {
     let record = world.record();
     assert_eq!(record.away.work(), Work::Home);
     assert!(record.notices[0].contains("The other machine is gone"));
-    let (ended, _) = world.turn("two").await;
+    let (ended, heard) = world.turn("two").await;
     assert_eq!(ended, Err(AwayError::MachineGone));
+    assert!(heard.text().contains("The other machine is gone"));
+    assert!(world.record().notices.is_empty());
 }
 
 #[tokio::test]

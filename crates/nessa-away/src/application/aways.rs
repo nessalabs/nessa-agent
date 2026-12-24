@@ -349,7 +349,10 @@ impl Aways {
                         }
                         break;
                     }
-                    Err(error) => return Err(error),
+                    Err(error) => {
+                        ended = Some(Err(error));
+                        break;
+                    }
                 },
             };
             let step = hand.record.away.next(seen);
@@ -376,9 +379,10 @@ impl Aways {
                 Err(error) => {
                     steps.failed(step, &error);
                     if ended.is_none() && !*stop.borrow() {
-                        return Err(error);
+                        ended = Some(Err(error));
+                    } else {
+                        steps.still_there(&error);
                     }
-                    steps.still_there(&error);
                     break;
                 }
             }
