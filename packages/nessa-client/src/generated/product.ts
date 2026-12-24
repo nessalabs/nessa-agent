@@ -10251,7 +10251,7 @@ export interface AgentProfile {
 export interface BudgetChangeResult {
   revision: number
 }
-/** Why the gateway refused a budget or usage method; nothing changed. invalid_request: malformed scope, period, amount or date. revision_conflict: limits moved past the revision the change named (details: BudgetRevisionConflictDetails). budget_subject_not_found: no live team or active person of the organization has that id. budget_capacity: the organization already has 1024 limits. budget_store_unavailable: the ledger scope could not be read or written. usage_window_too_long: to is more than 366 days after from. */
+/** Why the gateway refused a budget or usage method. The refusal's outcome says whether anything may have changed. invalid_request: malformed scope, period, amount or date. revision_conflict: limits moved past the revision the change named (details: BudgetRevisionConflictDetails). budget_subject_not_found: no live team or active person of the organization has that id. budget_capacity: the organization already has 1024 limits. budget_store_unavailable: the ledger scope could not be read or written. usage_window_too_long: to is more than 366 days after from. */
 export const BudgetErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
@@ -10520,7 +10520,7 @@ export interface ModelAccountClearKeyParams {
   groupId: string
   provider: ModelProviderName
 }
-/** Why the gateway refused a model account method; nothing changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails). */
+/** Why the gateway refused a model account method. The refusal's outcome says whether anything may have changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails). */
 export const ModelAccountErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
