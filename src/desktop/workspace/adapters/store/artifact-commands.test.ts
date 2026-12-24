@@ -2,7 +2,7 @@ import { expect, it } from "vitest"
 import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
 import { fakeSource, keptFilter, roomyGrid, settle, summary } from "../../testing"
-import { followWorkspace, loadWorkspace } from "./commands"
+import { followWorkspace, loadWorkspace, openView } from "./commands"
 import { openArtifact } from "./artifact-commands"
 
 async function opened() {
@@ -50,4 +50,11 @@ it("closes an artifact whose chat is removed before it reaches the window, and o
   store.dispatch(openArtifact({ sessionId: "late", artifactId: "a1" }))
   await settle()
   expect(view()).toMatchObject({ kind: "artifact", sessionId: "late" })
+})
+
+it("opens no other view of a chat the window does not hold", async () => {
+  const { store, view } = await opened()
+
+  store.dispatch(openView({ kind: "outputs", sessionId: "late" }))
+  expect(view()).toBeNull()
 })

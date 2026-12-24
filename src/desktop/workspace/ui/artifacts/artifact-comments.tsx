@@ -192,7 +192,9 @@ export function CommentsRail({
             <p className="artifact-comments-empty">
               {quotable
                 ? "Select text to comment on it."
-                : "Ask the agent to change this page."}
+                : askable
+                  ? "Ask the agent to change this page."
+                  : "No comments yet."}
             </p>
           ) : (
             <>

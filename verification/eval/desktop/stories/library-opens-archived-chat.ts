@@ -58,6 +58,7 @@ export default story(
         0,
         `nor to show outputs the window does not hold ${when}`,
       )
+      assert.equal(await page.locator('[data-output-action="refresh"]').count(), 0)
       await page.keyboard.press("Escape")
       await view.getByRole("button", { name: "Close", exact: true }).last().click()
       await view.waitFor({ state: "detached" })

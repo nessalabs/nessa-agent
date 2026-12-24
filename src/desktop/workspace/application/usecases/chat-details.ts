@@ -2,6 +2,7 @@ import {
   stepChatDetails,
   type ChangesMode,
   type ChatDetailsEvent,
+  type ChatView,
   type ChatViewRequest,
   type ArtifactChoices,
   type FileTabs,
@@ -78,9 +79,11 @@ export function setChangesMode(
 function hasLeft(
   before: WorkspaceState | undefined,
   state: WorkspaceState,
-  sessionId: string,
+  { kind, sessionId }: ChatView,
 ): boolean {
-  if (!before || sessionOf(state, sessionId)) return false
+  if (sessionOf(state, sessionId)) return false
+  if (kind !== "artifact") return state.status === "ready"
+  if (!before) return false
   const removed = removedAt(state.removed, sessionId)
   return (
     sessionOf(before, sessionId) !== undefined ||
@@ -97,6 +100,6 @@ export function keepChatDetails(
   return step(state, {
     kind: "keep",
     panes: state.panes ? panesOf(state.panes).map((pane) => pane.key) : [],
-    left: view && hasLeft(before, state, view.sessionId) ? [view.sessionId] : [],
+    left: view && hasLeft(before, state, view) ? [view.sessionId] : [],
   })
 }

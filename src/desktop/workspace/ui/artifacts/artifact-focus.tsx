@@ -46,7 +46,7 @@ export function ArtifactFocus({
     (choices: Partial<ArtifactChoices>) => dispatch(setArtifactChoices(choices)),
     [dispatch],
   )
-  const { menu, dialogs } = useOutputsMenu({ sessionId, file })
+  const { menu, dialogs } = useOutputsMenu({ sessionId, file, refresh: held })
   return (
     <>
       <ArtifactDocument
@@ -71,52 +71,54 @@ export function ArtifactFocus({
             data-artifact-mode={view.artifact.mode}
             data-artifact-width={kind === "document" ? width : undefined}
             menu={
-              <>
-                {kind === "document" ? (
-                  <>
-                    <DropdownMenuLabel className="artifact-menu-label">
-                      Page width
-                    </DropdownMenuLabel>
-                    <DropdownMenuRadioGroup
-                      value={width}
-                      onValueChange={(value) =>
-                        setWidth(value === "wide" ? "wide" : "standard")
+              kind !== "document" && !held ? undefined : (
+                <>
+                  {kind === "document" ? (
+                    <>
+                      <DropdownMenuLabel className="artifact-menu-label">
+                        Page width
+                      </DropdownMenuLabel>
+                      <DropdownMenuRadioGroup
+                        value={width}
+                        onValueChange={(value) =>
+                          setWidth(value === "wide" ? "wide" : "standard")
+                        }
+                      >
+                        <DropdownMenuRadioItem
+                          value="standard"
+                          onSelect={(event) => event.preventDefault()}
+                        >
+                          Standard
+                        </DropdownMenuRadioItem>
+                        <DropdownMenuRadioItem
+                          value="wide"
+                          onSelect={(event) => event.preventDefault()}
+                        >
+                          Wide
+                        </DropdownMenuRadioItem>
+                      </DropdownMenuRadioGroup>
+                      {held ? <DropdownMenuSeparator /> : null}
+                    </>
+                  ) : null}
+                  {held ? (
+                    <DropdownMenuItem
+                      onSelect={() =>
+                        void dispatch(
+                          openView({
+                            kind: "outputs",
+                            sessionId,
+                            ...(file ? { file: file.artifactId } : {}),
+                          }),
+                        )
                       }
                     >
-                      <DropdownMenuRadioItem
-                        value="standard"
-                        onSelect={(event) => event.preventDefault()}
-                      >
-                        Standard
-                      </DropdownMenuRadioItem>
-                      <DropdownMenuRadioItem
-                        value="wide"
-                        onSelect={(event) => event.preventDefault()}
-                      >
-                        Wide
-                      </DropdownMenuRadioItem>
-                    </DropdownMenuRadioGroup>
-                    <DropdownMenuSeparator />
-                  </>
-                ) : null}
-                {held ? (
-                  <DropdownMenuItem
-                    onSelect={() =>
-                      void dispatch(
-                        openView({
-                          kind: "outputs",
-                          sessionId,
-                          ...(file ? { file: file.artifactId } : {}),
-                        }),
-                      )
-                    }
-                  >
-                    <FolderOpen />
-                    Show in Outputs
-                  </DropdownMenuItem>
-                ) : null}
-                {menu}
-              </>
+                      <FolderOpen />
+                      Show in Outputs
+                    </DropdownMenuItem>
+                  ) : null}
+                  {menu}
+                </>
+              )
             }
             sideChat={frame.sideChat}
             toolbar={

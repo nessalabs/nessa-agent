@@ -128,7 +128,8 @@ the same, without the chat beside it or the button for it, and gains both when
 the chat arrives. A view closes when its chat leaves while the view is open
 (`keepChatDetails`): the chat was in the window before the action and is not
 after it, or the action recorded its removal (`removed`), which can come
-before the chat was ever listed.
+before the chat was ever listed. The other kinds show what the window holds of
+the chat, so they stay open only while it holds it.
 
 The nested states are the changes view's modes. Only Diff has the sidebar and
 its toggle. The first time Diff shows in a view, the sidebar is hidden, so the
