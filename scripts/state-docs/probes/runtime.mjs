@@ -357,9 +357,13 @@ export const probes = [
     expectedRules: ["FinishedTurnNeverRunsAgain"],
     mutate: (spec) =>
       replaceExactlyOnce(
-        spec,
-        'cause \\notin Stops /\\ saved = "Nothing"',
-        'cause \\notin Stops /\\ saved # "Result"',
+        replaceExactlyOnce(
+          spec,
+          'cause \\notin Stops /\\ saved = "Nothing"',
+          'cause \\notin Stops /\\ saved # "Result"',
+        ),
+        '/\\ (cause \\in Reported => saved # "Outcome") ',
+        "",
       ),
   },
   {
@@ -369,7 +373,7 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        'SaveSourceEdge == phase = "Unfinished" /\\ (Read = "Finished" => saved = "Result")',
+        'SaveSourceEdge == phase = "Unfinished" /\\ (cause \\in Reported => saved # "Outcome")',
         'SaveSourceEdge == phase = "Unfinished" /\\ saved # "Result"',
       ),
   },
