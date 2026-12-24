@@ -12,7 +12,7 @@ export type AgentSettings = {
   readonly real: boolean
 }
 
-function makeRepository(folder: string): void {
+export function makeRepository(folder: string): void {
   if (existsSync(join(folder, ".git"))) return
   for (const args of [
     ["init", "-q", "-b", "main"],

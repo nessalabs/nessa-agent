@@ -44,7 +44,11 @@ async fn as_many_machines_run_as_the_folder_allows() {
     let host = host_in(folder.path());
     write(folder.path(), "most", "1");
     let one = made(&host, "machine-one").await.unwrap();
-    assert!(matches!(made(&host, "machine-two").await, Err(MachineError::Funds)));
+    assert_eq!(made(&host, "machine-one").await.unwrap(), one);
+    assert!(matches!(
+        made(&host, "machine-two").await,
+        Err(MachineError::Funds)
+    ));
     host.stop(&one, StopReason::Closed).await.unwrap();
     made(&host, "machine-two").await.unwrap();
 }

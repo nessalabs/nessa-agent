@@ -93,7 +93,7 @@ export default story(
         .filter((error) => !/failed at (box|twin)/.test(error))
       assert.deepEqual(unexpected, [])
     } finally {
-      cloud.close()
+      await cloud.close()
     }
   },
 )

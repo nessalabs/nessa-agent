@@ -1,6 +1,10 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { gateway, story, waitFor } from "../../src/index.ts"
+import { join } from "node:path"
+import { sendText } from "../../src/client-steps.ts"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { makeRepository, WORKS_ON_A_NEW_MACHINE } from "../../outside/agents.ts"
+import { replyText, seedConversation, waitForTurn } from "../../turns/turns.ts"
 import { openVault } from "../compute.ts"
 import { connectBoat, outsideFor } from "../outside.ts"
 
@@ -13,16 +17,44 @@ export default story(
   {
     rule: "STANDIN-009",
     scenario: "agents-live-on-pretend-machines",
-    needs: ["world.local"],
-    world: { gateway: gateway.local() },
+    needs: ["world.local", "agent.mock"],
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
-    const outside = await outsideFor(world.server.directory, () => world.clock.wallNow())
+    assert.ok(world.gateway)
+    makeRepository(join(world.gateway.directory, "workspace"))
+    const outside = await outsideFor(
+      world.server.directory,
+      () => world.clock.wallNow(),
+      false,
+    )
     try {
       await world.server.restart({ env: { ...outside.environment.gateway } })
       const owner = await people.owner.client()
       await openVault(owner)
       const { machines } = owner
+      const codex = world.agent("codex")
+      const { conversationId } = await seedConversation(
+        owner,
+        (turn) => codex.queueTurn(turn),
+        "codex",
+        "a chat whose agent uses other machines",
+        abort,
+        "auto",
+      )
+      const agentAsks = async (prompt: string) => {
+        await codex.queueTurn({ steps: WORKS_ON_A_NEW_MACHINE })
+        await sendText(owner, conversationId, prompt)
+        const { turn } = await waitForTurn(
+          owner,
+          conversationId,
+          new Set(),
+          prompt,
+          abort,
+          `${prompt} to complete`,
+        )
+        return replyText(turn)
+      }
       const soon = () => AbortSignal.any([abort, AbortSignal.timeout(BOX_MS)])
       const box = { boxId: randomUUID(), name: "Studio", cloud: "boat" } as const
       const boxIs = (wanted: string) =>
@@ -41,6 +73,7 @@ export default story(
         )
 
       assert.equal(await machines.createBox(box).catch(codeOf), "cloud_not_configured")
+      assert.match(await agentAsks("work elsewhere without a cloud"), /place_refused/)
       assert.deepEqual(await outside.machines(), [])
       await connectBoat(owner, abort)
 
@@ -65,6 +98,20 @@ export default story(
 
       await machines.deleteBox({ boxId: box.boxId })
       await machineIs(undefined)
+
+      const said = await agentAsks("work elsewhere")
+      const { threadId } = JSON.parse(said.slice(said.indexOf("{")))
+      assert.equal(typeof threadId, "string", said)
+      await machineIs("ready")
+      const { turn } = await waitForTurn(
+        owner,
+        threadId,
+        new Set(),
+        "Say where you are",
+        soon(),
+        "the agent on the machine to answer",
+      )
+      assert.match(replyText(turn), /Mock reply/)
     } finally {
       await outside.close()
     }

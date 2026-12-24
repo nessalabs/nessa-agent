@@ -9,9 +9,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { boxesIn, endBox, prepareBoxCloud } from "../outside/boxes.ts"
-import { repoRoot } from "../src/capabilities.ts"
-import { gatewayExecutable } from "../src/gateway-env.ts"
+import { endBoxes, prepareBoxCloud } from "../outside/boxes.ts"
 
 export type Trouble =
   "slow" | "away" | "lose-next-create" | "slow-stops" | "slow-removals" | "publishes"
@@ -25,18 +23,14 @@ export type PretendBoxCloud = {
   plant(id: string): void
   machines(): readonly string[]
   events(kind?: string): readonly string[]
-  close(): void
+  close(): Promise<void>
 }
 
 export function pretendBoxCloud(agentsOf?: string): PretendBoxCloud {
   const root = mkdtempSync(join(tmpdir(), "nessa-eval-box-cloud-"))
   const path = (name: string) => join(root, name)
   const put = (name: string, content: string) => writeFileSync(path(name), content)
-  prepareBoxCloud({
-    root,
-    nessa: gatewayExecutable(undefined, process.env, repoRoot, "eval"),
-    agentsOf,
-  })
+  prepareBoxCloud({ root, agentsOf })
 
   return {
     environment: { NESSA_CLOUD_BOX_HOST: root },
@@ -58,8 +52,8 @@ export function pretendBoxCloud(agentsOf?: string): PretendBoxCloud {
               (line) => line !== "" && (kind === undefined || line.startsWith(kind)),
             )
         : [],
-    close: () => {
-      for (const { id } of boxesIn(root)) endBox(root, id)
+    close: async () => {
+      await endBoxes(root)
       rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
     },
   }

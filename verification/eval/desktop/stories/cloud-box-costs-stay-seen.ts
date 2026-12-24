@@ -117,7 +117,7 @@ export default story(
       await page.locator('[data-row-action="confirm"]').click()
       await reads("none")
     } finally {
-      cloud.close()
+      await cloud.close()
     }
   },
 )

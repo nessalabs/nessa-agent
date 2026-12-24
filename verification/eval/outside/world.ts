@@ -1,11 +1,10 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { delimiter, join } from "node:path"
 import { startFakeBoat } from "../enterprise/fake-boat.ts"
 import { repoRoot } from "../src/capabilities.ts"
-import { gatewayExecutable } from "../src/gateway-env.ts"
 import { chosenAgents, WORKS_ON_A_NEW_MACHINE } from "./agents.ts"
 import { boatMachines } from "./boat.ts"
-import { boxesIn, endBox, prepareBoxCloud, setBoxes } from "./boxes.ts"
+import { boxesIn, endBox, endBoxes, prepareBoxCloud, setBoxes } from "./boxes.ts"
 import { GITHUB_EVENTS, pretendGithub, type GithubEvent } from "./github.ts"
 import { json, listens, objectOf, type Answer } from "./http.ts"
 import { LAMBDA_KEY, lambdaCloud } from "./lambda.ts"
@@ -99,10 +98,10 @@ export async function startOutside(plan: OutsidePlan, nowMs: () => number) {
     NESSA_COMPUTE_MODAL_NODE: modalProgram(folder, addresses.modal),
     NESSA_COMPUTE_PRICES_URL: `${addresses.prices}/prices.json`,
     NESSA_SSH_PROGRAM: sshProgram(folder, addresses.lambda),
+    GIT_CEILING_DIRECTORIES: [folder, plan.gatewayData].join(delimiter),
   }
   prepareBoxCloud({
     root: boxes,
-    nessa: gatewayExecutable(undefined, process.env, repoRoot),
     agentsOf: plan.realAgents ? undefined : join(plan.gatewayData, "dev"),
     environment: standIns,
   })
@@ -118,7 +117,6 @@ export async function startOutside(plan: OutsidePlan, nowMs: () => number) {
     gateway: {
       ...standIns,
       NESSA_CLOUD_BOX_HOST: boxes,
-      GIT_CEILING_DIRECTORIES: plan.gatewayData,
     },
     website: github.website,
   }
@@ -172,7 +170,7 @@ export async function startOutside(plan: OutsidePlan, nowMs: () => number) {
         return json(200, { calls: voice.says(String(wanted.words), toolIn(wanted.tool)) })
       case "stop-machine": {
         if (boxesIn(boxes).some(({ id }) => id === wanted.id)) {
-          endBox(boxes, String(wanted.id))
+          await endBox(boxes, String(wanted.id))
           return json(200, {})
         }
         const machine = machines.running().find(({ id }) => id === wanted.id)
@@ -216,13 +214,12 @@ export async function startOutside(plan: OutsidePlan, nowMs: () => number) {
     async close() {
       clearInterval(looking)
       machines.endAll()
-      for (const { id } of boxesIn(boxes)) endBox(boxes, id)
       voice.close()
       for (const server of [control, modal, lambda, priceList]) {
         server.closeAllConnections()
         server.close()
       }
-      await Promise.all([github.close(), boat.close()])
+      await Promise.all([github.close(), boat.close(), endBoxes(boxes)])
     },
   }
 }

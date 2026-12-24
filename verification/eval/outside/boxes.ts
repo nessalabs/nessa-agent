@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -50,18 +51,17 @@ exec /bin/mv "$@"
 `,
 }
 
-const nessaInABox = (config: string, control: string, nessa: string) => `#!/bin/sh
+const nessaInABox = (config: string, control: string) => `#!/bin/sh
 if [ "$1" = server ] && [ -f '${config}' ] && [ ! -f "$NESSA_DATA_DIR/config.json" ]; then
   cp '${config}' "$NESSA_DATA_DIR/config.json"
 fi
-NESSA_EVAL_CONTROL='${control}' exec '${nessa}' "$@"
+NESSA_EVAL_CONTROL='${control}' exec "$NESSA_BOX_PROGRAM" "$@"
 `
 
 const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
 
 export type BoxCloudPlan = {
   readonly root: string
-  readonly nessa: string
   readonly agentsOf?: string
   readonly environment?: Readonly<Record<string, string>>
   readonly platform?: NodeJS.Platform
@@ -69,7 +69,6 @@ export type BoxCloudPlan = {
 
 export function prepareBoxCloud({
   root,
-  nessa,
   agentsOf,
   environment = {},
   platform = process.platform,
@@ -81,6 +80,7 @@ export function prepareBoxCloud({
 
   for (const folder of ["vms", "bin", "bundle", "control"])
     mkdirSync(path(folder), { recursive: true, mode: 0o700 })
+  rmSync(path("away"), { force: true })
   put("package.json", JSON.stringify({ type: "commonjs" }))
   put("bin/zstd", UNPACK, 0o755)
   if (platform === "darwin")
@@ -102,7 +102,7 @@ export function prepareBoxCloud({
     const { agents } = JSON.parse(readFileSync(join(agentsOf, "config.json"), "utf8"))
     put("config.json", JSON.stringify({ agents }), 0o600)
   }
-  put("bundle/nessa", nessaInABox(path("config.json"), path("control"), nessa), 0o755)
+  put("bundle/nessa", nessaInABox(path("config.json"), path("control")), 0o755)
   const packed = systemProcesses().run(
     "tar",
     ["-cf", path("bundle.tar"), "-C", path("bundle"), "nessa"],
@@ -132,39 +132,64 @@ export type Box = {
 }
 
 export function boxesIn(root: string): readonly Box[] {
-  return readdirSync(join(root, "vms")).map((id) => {
+  return readdirSync(join(root, "vms")).flatMap((id) => {
+    const made = statSync(join(root, "vms", id), { throwIfNoEntry: false })
+    if (made === undefined) return []
     const has = (name: string) => existsSync(join(root, "vms", id, name))
-    return {
-      id,
-      state: has("stopped")
-        ? "stopped"
-        : has("stopping") || has("removing")
-          ? "stopping"
-          : "ready",
-      madeAtMs: statSync(join(root, "vms", id)).birthtimeMs,
-    }
+    const state =
+      has("removing") || has("stopping")
+        ? "stopping"
+        : has("stopped")
+          ? "stopped"
+          : "ready"
+    return [{ id, state, madeAtMs: made.birthtimeMs }]
   })
 }
 
-export function endBox(root: string, id: string): void {
+const STOPS_WITHIN_MS = 5000
+const LOOKS_AGAIN_MS = 50
+
+export async function endBox(root: string, id: string): Promise<void> {
   const home = join(root, "vms", id)
-  const running = join(home, ".nessa-box")
-  if (existsSync(running))
-    for (const name of readdirSync(running)) {
-      if (!name.endsWith(".pid")) continue
-      const leader = Number(readFileSync(join(running, name), "utf8").trim())
-      if (Number.isInteger(leader) && leader > 1)
-        systemProcesses().signalGroup(leader, "SIGKILL")
-      rmSync(join(running, name), { force: true })
-    }
+  if (!existsSync(home)) return
   writeFileSync(join(home, "stopped"), "")
+  const processes = systemProcesses()
+  const helper = join(home, ".nessa-box")
+  const pidFiles = existsSync(helper)
+    ? readdirSync(helper)
+        .filter((name) => name.endsWith(".pid"))
+        .map((name) => join(helper, name))
+    : []
+  const leaders = pidFiles.map((file) => Number(readFileSync(file, "utf8").trim()))
+  const ran = new Set([
+    ...leaders.flatMap((leader) => processes.groupMembers(leader)),
+    ...processes.left({ tag: home }).map(({ pid }) => pid),
+  ])
+  for (const file of pidFiles) rmSync(file, { force: true })
+  const left = () => [...ran].filter((pid) => processes.alive(pid))
+  for (const pid of left()) processes.signal(pid, "SIGTERM")
+  for (let waited = 0; waited < STOPS_WITHIN_MS; waited += LOOKS_AGAIN_MS) {
+    if (left().length === 0) return
+    await new Promise((done) => setTimeout(done, LOOKS_AGAIN_MS))
+  }
+  for (const pid of left()) processes.signal(pid, "SIGKILL")
+}
+
+export async function endBoxes(root: string): Promise<void> {
+  writeFileSync(join(root, "away"), "")
+  await Promise.all(boxesIn(root).map(({ id }) => endBox(root, id)))
+}
+
+function replaceFile(file: string, content: string): void {
+  writeFileSync(`${file}.new`, content)
+  renameSync(`${file}.new`, file)
 }
 
 export function setBoxes(root: string, { machines, boat }: OutsideSettings): void {
   const say = (name: string, value: number | null) =>
     value === null
       ? rmSync(join(root, name), { force: true })
-      : writeFileSync(join(root, name), String(value))
+      : replaceFile(join(root, name), String(value))
   const wait = (ms: number) => (ms > 0 ? ms : null)
   say("most", machines.most)
   say("slow-starts", wait(machines.startSeconds * 1000))

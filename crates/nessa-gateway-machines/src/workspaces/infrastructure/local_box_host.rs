@@ -246,6 +246,14 @@ fn not_here() -> workspace_sdk::Error {
     workspace_sdk::Error::Unsupported("the stand-in cloud only runs commands".into())
 }
 
+/// Marks what a VM runs, whatever session it runs in, so that all of it can
+/// be ended with the VM.
+const TAG: &str = "NESSA_EVAL_WORLD";
+/// The gateway's own program, which a VM's stand-in bundle runs.
+const PROGRAM: &str = "NESSA_BOX_PROGRAM";
+/// The Nessa Cloud the gateway uses; a VM's gateway uses the same one.
+const CLOUD_APP: &str = "NESSA_CLOUD_APP";
+
 struct LocalConnection {
     root: PathBuf,
     home: PathBuf,
@@ -261,6 +269,9 @@ impl LocalConnection {
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("HOME", &self.home)
+            .env(TAG, &self.home)
+            .envs(std::env::current_exe().map(|program| (PROGRAM, program)))
+            .envs(std::env::var_os(CLOUD_APP).map(|app| (CLOUD_APP, app)))
             .envs(read_env(&self.root.join("env")))
             .envs(read_env(&self.home.join("box.env")))
             .kill_on_drop(true);
@@ -447,7 +458,8 @@ impl IMachineCloud for LocalBoxHost {
     ) -> Result<Submitted<Made>, MachineError> {
         self.asked().await?;
         let refusal = self.refusal()?;
-        if self.full()? {
+        let made = self.vm_dir(&format!("vm-{key}"))?.exists();
+        if !made && self.full()? {
             return Err(MachineError::Funds);
         }
         let id = self.make(request, key).map_err(failed)?;
@@ -490,6 +502,9 @@ impl IMachineCloud for LocalBoxHost {
             nessa_timer::clock::sleep(wait).await;
         }
         let dir = self.vm_dir(id)?;
+        if dir.join(STOPPED).exists() && self.full()? {
+            return Err(MachineError::Funds);
+        }
         for _ in 0..END_WAIT_STEPS {
             if !dir.join(STOPPING).exists() {
                 let _ = std::fs::remove_file(dir.join(STOPPED));

@@ -484,10 +484,13 @@ test("[STANDIN-009|test|boxes-follow-the-settings] the machines for agents follo
       await outside.state()
       assert.deepEqual([...names, "away"].map(says), Array(6).fill(null))
 
-      mkdirSync(join(boxes, "vms", "one", ".nessa-box"), { recursive: true })
-      const running = spawnSync("sh", ["-c", "setsid sleep 60 >/dev/null 2>&1 & echo $!"])
+      mkdirSync(join(boxes, "vms", "one"))
+      const running = spawnSync("sh", ["-c", "sleep 60 >/dev/null 2>&1 & echo $!"], {
+        env: { ...process.env, NESSA_EVAL_WORLD: join(boxes, "vms", "one") },
+      })
       const pid = running.stdout.toString().trim()
-      writeFileSync(join(boxes, "vms", "one", ".nessa-box", "gateway.pid"), pid)
+      assert.match(pid, /^\d+$/)
+      process.kill(Number(pid), 0)
       const states = async () =>
         (await outside.state()).machines.map(({ state }) => state)
       assert.deepEqual(await states(), ["ready"])
@@ -502,7 +505,7 @@ test("[STANDIN-009|test|boxes-follow-the-settings] the machines for agents follo
 
 test("[STANDIN-009|test|boxes-stay-over-a-restart] what is on a machine for agents is there after a restart", () =>
   inFolder(async (folder) => {
-    const plan = { root: join(folder, "boxes"), nessa: "/usr/bin/true" }
+    const plan = { root: join(folder, "boxes") }
     writeFileSync(join(folder, "package.json"), JSON.stringify({ type: "module" }))
     prepareBoxCloud(plan)
     const unpacked = spawnSync(join(plan.root, "bin/zstd"), [
@@ -511,7 +514,7 @@ test("[STANDIN-009|test|boxes-stay-over-a-restart] what is on a machine for agen
     assert.deepEqual(unpacked.stdout, readFileSync(join(plan.root, "bundle.tar")))
     mkdirSync(join(plan.root, "vms", "one"))
     writeFileSync(join(plan.root, "vms", "one", "kept.txt"), "kept")
-    endBox(plan.root, "one")
+    await endBox(plan.root, "one")
     prepareBoxCloud(plan)
     assert.deepEqual(
       boxesIn(plan.root).map(({ id, state }) => [id, state]),
@@ -544,7 +547,10 @@ test("[STANDIN-009|test|an-agent-asks-for-a-machine] a mock agent is told to use
       assert.equal((await asks("nobody")).status, 400)
       const gateway = join(folder, "gateway")
       assert.equal(git(join(gateway, "workspace"), "rev-parse", "HEAD").status, 0)
-      assert.notEqual(git(join(gateway, "dev"), "rev-parse", "--git-dir").status, 0)
+      const machine = join(folder, "outside", "boxes", "vms", "one")
+      mkdirSync(machine)
+      for (const place of [join(gateway, "dev"), machine])
+        assert.notEqual(git(place, "rev-parse", "--git-dir").status, 0, place)
     } finally {
       await outside.close()
     }

@@ -18,7 +18,11 @@ async function freePorts(count: number): Promise<readonly number[]> {
 
 export type StoryOutside = Awaited<ReturnType<typeof outsideFor>>
 
-export async function outsideFor(directory: string, now: () => number) {
+export async function outsideFor(
+  directory: string,
+  now: () => number,
+  realAgents = true,
+) {
   const [control, ...ports] = await freePorts(SERVICES.length + 1)
   const each = <T>(value: (port: number) => T) =>
     Object.fromEntries(SERVICES.map((id, at) => [id, value(ports[at])])) as Record<
@@ -34,7 +38,7 @@ export async function outsideFor(directory: string, now: () => number) {
       folder,
       settings,
       gatewayData: folder,
-      realAgents: true,
+      realAgents,
       website: "http://127.0.0.1:1",
       control,
       ports: each((port) => port),

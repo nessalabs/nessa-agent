@@ -171,7 +171,7 @@ export default story(
         "made on the next one",
       )
     } finally {
-      cloud.close()
+      await cloud.close()
     }
   },
 )
