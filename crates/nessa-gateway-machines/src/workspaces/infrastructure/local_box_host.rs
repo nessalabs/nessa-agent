@@ -35,7 +35,7 @@ const BOX_DIR: &str = ".nessa-box";
 const STOPPED: &str = "stopped";
 /// Written in a VM's home while a slow stop has not taken effect.
 const STOPPING: &str = "stopping";
-/// How long a slow stop takes to take effect.
+/// How long a slow stop takes to take effect, unless its file says.
 const SLOW_STOP: Duration = Duration::from_secs(4);
 const REMOVING: &str = "removing";
 const LABELS: &str = "labels";
@@ -47,7 +47,18 @@ pub struct LocalBoxHost {
 }
 
 impl LocalBoxHost {
+    /// A stop or a removal that had not taken effect ended with the gateway
+    /// that waited for it, so its VM runs on until it is asked for again.
     pub fn new(root: PathBuf) -> Self {
+        for vm in std::fs::read_dir(root.join("vms"))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            for waiting in [STOPPING, REMOVING] {
+                let _ = std::fs::remove_file(vm.path().join(waiting));
+            }
+        }
         Self { root }
     }
 
@@ -282,9 +293,32 @@ impl LocalBoxHost {
         self.root.join(trouble).exists()
     }
 
+    /// What the file `trouble` says as a number; `usual` when it says none.
+    fn number(&self, trouble: &str, usual: u64) -> Option<u64> {
+        let text = std::fs::read_to_string(self.root.join(trouble)).ok()?;
+        Some(text.trim().parse().unwrap_or(usual))
+    }
+
+    fn wait(&self, trouble: &str, usual: Duration) -> Option<Duration> {
+        let usual = u64::try_from(usual.as_millis()).unwrap_or(u64::MAX);
+        self.number(trouble, usual).map(Duration::from_millis)
+    }
+
+    /// Whether as many VMs run as the file `most` allows.
+    fn full(&self) -> Result<bool, MachineError> {
+        let Some(most) = self.number("most", u64::MAX) else {
+            return Ok(false);
+        };
+        let running = self.every()?;
+        let running = running
+            .iter()
+            .filter(|vm| !matches!(vm.state, MachineState::Stopped | MachineState::Removing));
+        Ok(running.count() as u64 >= most)
+    }
+
     async fn asked(&self) -> Result<(), MachineError> {
-        if self.has("slow") {
-            nessa_timer::clock::sleep(SLOW_ANSWER).await;
+        if let Some(wait) = self.wait("slow", SLOW_ANSWER) {
+            nessa_timer::clock::sleep(wait).await;
         }
         if self.has("away") {
             return Err(MachineError::Provider);
@@ -413,6 +447,9 @@ impl IMachineCloud for LocalBoxHost {
     ) -> Result<Submitted<Made>, MachineError> {
         self.asked().await?;
         let refusal = self.refusal()?;
+        if self.full()? {
+            return Err(MachineError::Funds);
+        }
         let id = self.make(request, key).map_err(failed)?;
         if std::fs::remove_file(self.root.join("lose-next-create")).is_ok() {
             self.log(&format!("create {id} lost"));
@@ -449,6 +486,9 @@ impl IMachineCloud for LocalBoxHost {
         if let Some(refused) = self.refusal()? {
             return Err(MachineError::AdmissionRejected(refused));
         }
+        if let Some(wait) = self.wait("slow-starts", Duration::ZERO) {
+            nessa_timer::clock::sleep(wait).await;
+        }
         let dir = self.vm_dir(id)?;
         for _ in 0..END_WAIT_STEPS {
             if !dir.join(STOPPING).exists() {
@@ -464,13 +504,13 @@ impl IMachineCloud for LocalBoxHost {
     async fn stop(&self, id: &str, _reason: StopReason) -> Result<(), MachineError> {
         self.asked().await?;
         let dir = self.vm_dir(id)?;
-        if self.has("slow-stops") {
+        if let Some(wait) = self.wait("slow-stops", SLOW_STOP) {
             std::fs::write(dir.join(STOPPING), b"").map_err(failed)?;
             self.log(&format!("stop {id} asked"));
             let host = self.clone();
             let id = id.to_owned();
             nessa_telemetry::spawn(async move {
-                nessa_timer::clock::sleep(SLOW_STOP).await;
+                nessa_timer::clock::sleep(wait).await;
                 Self::end_processes(&dir).await;
                 let _ = std::fs::write(dir.join(STOPPED), b"");
                 let _ = std::fs::remove_file(dir.join(STOPPING));
@@ -487,14 +527,14 @@ impl IMachineCloud for LocalBoxHost {
     async fn delete(&self, id: &str) -> Result<(), MachineError> {
         self.asked().await?;
         let dir = self.vm_dir(id)?;
-        if self.has("slow-removals") {
+        if let Some(wait) = self.wait("slow-removals", SLOW_STOP) {
             if dir.is_dir() && !dir.join(REMOVING).exists() {
                 std::fs::write(dir.join(REMOVING), b"").map_err(failed)?;
                 self.log(&format!("remove {id} asked"));
                 let host = self.clone();
                 let id = id.to_owned();
                 nessa_telemetry::spawn(async move {
-                    nessa_timer::clock::sleep(SLOW_STOP).await;
+                    nessa_timer::clock::sleep(wait).await;
                     if let Err(error) = host.away_in(&id).await {
                         tracing::warn!(%error, "the local box host did not remove a VM");
                     }
@@ -583,7 +623,8 @@ impl BoxCloud for LocalBoxCloud {
     }
 }
 
-/// The stand-in cloud's connection: always there, never saved or cleared,
+/// The stand-in cloud's connection where no stand-in for Boat's sign-in runs
+/// (`NESSA_BOAT_APP`): always there, never saved or cleared,
 /// and its token reaches nothing but [`LocalBoxHost`].
 pub struct LocalBoxSettings;
 

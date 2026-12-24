@@ -39,11 +39,19 @@ cloud needs a face, not another pretend machine.
 - **STANDIN-008**: A real gateway started with this environment connects all three clouds, GitHub and voice with the keys the program shows and refuses others, talks to an agent in a voice call, runs a command on a machine of each cloud, is told when no machine is left, and gives every machine back.
   Required scenarios: gateway-uses-the-outside-world
   Tier: pr
+- **STANDIN-009**: The machines that run whole agents are Boat's too. Nessa makes one only after Boat is connected on the stand-in page, and is refused when the settings leave no room. The settings for the most at once, the time to start and to stop, and Boat's delay and "away" change them while everything runs. They are listed with the rented machines and can be stopped from here; Nessa starts a stopped one again with its files. The agents in them are the ones this program gives the gateway, and reach the same stand-ins. One click has a mock agent start a thread on a new machine, or say why Nessa refused. The mock agents' folder is a git project of its own, and a folder of this program is never taken for part of a git project around it.
+  Required scenarios: boxes-follow-the-settings, boxes-stay-over-a-restart, an-agent-asks-for-a-machine, agents-live-on-pretend-machines
+  Tier: pr
 
 ## Verification
 
-- `node --test verification/eval/outside/*.test.ts`: STANDIN-001 to STANDIN-007.
+- `node --test verification/eval/outside/*.test.ts`: STANDIN-001 to STANDIN-007,
+  and the settings and restarts of STANDIN-009.
 - `verification/eval/desktop/stories/gateway-uses-the-outside-world.ts`: STANDIN-008.
+- `verification/eval/desktop/stories/agents-live-on-pretend-machines.ts`:
+  STANDIN-009 against a real gateway.
+- `crates/nessa-gateway-machines/tests/local_box_host.rs`: the waits and the
+  limit the settings write for the machines that run agents.
 - The compute stories in `verification/eval/desktop/stories` rent from the same
   Lambda stand-in.
 
@@ -56,8 +64,15 @@ cloud needs a face, not another pretend machine.
 - A restart of the program forgets the sign-ins at Boat and GitHub, so both have
   to be connected again. The machines stay.
 - Voice carries text and no sound.
-- Boxes that run whole agents have their own stand-in, `LocalBoxHost`, which
-  this program does not start. Agent37 has none here, and connecting it with a
-  real key reaches the real service.
+- The machines that run whole agents are the gateway's `LocalBoxHost`, a folder
+  each. "Most at once" counts them apart from the rented ones. They have no
+  price here, and Boat's share of failed or lost answers does not reach them.
+  Their Mac replacements for Linux tools were not tried on a Mac.
+- The Nessa window in a browser cannot move a project to such a machine, as it
+  only connects to its own gateway. The desktop app can. A thread that an agent
+  starts there works in both.
+- With real agents, those machines have no agent signed in.
+- Agent37 has no stand-in here, and connecting it with a real key reaches the
+  real service.
 - What only a team's own server uses, such as AWS and a company's sign-in, has
   its stand-ins in `verification/eval/enterprise`.
