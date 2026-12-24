@@ -116,7 +116,7 @@ fn checked_release(
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TestBoxes {
     release: BoxRelease,
-    machine_ends_after_seconds: NonZeroU32,
+    machine_stops_after_seconds: NonZeroU32,
 }
 
 impl TestBoxes {
@@ -125,8 +125,8 @@ impl TestBoxes {
         serde_json::from_slice(&bytes).map_err(|error| error.to_string())
     }
 
-    pub fn machine_ends(&self) -> Lifetime {
-        let seconds = self.machine_ends_after_seconds.get();
+    pub fn machine_stops_after(&self) -> Lifetime {
+        let seconds = self.machine_stops_after_seconds.get();
         Lifetime::Hard(Duration::from_secs(seconds.into()))
     }
 }
@@ -337,7 +337,7 @@ mod tests {
     }
 
     #[test]
-    fn spec_boxmachine_015_a_test_file_names_the_release_and_the_end() {
+    fn spec_boxmachine_015_a_test_file_names_the_release_and_the_age() {
         let written = |ends: &str| {
             let file = tempfile::NamedTempFile::new().unwrap();
             let release = r#"{"version":"0","bundleUrl":"file:///b","bundleSha256":"a","cloudflaredUrl":"https://c","cloudflaredSha256":"d"}"#;
@@ -345,11 +345,11 @@ mod tests {
             std::fs::write(file.path(), content).unwrap();
             TestBoxes::read(file.path())
         };
-        let boxes = written(r#","machineEndsAfterSeconds":3600"#).unwrap();
+        let boxes = written(r#","machineStopsAfterSeconds":3600"#).unwrap();
         let hour = Lifetime::Hard(Duration::from_secs(3600));
-        assert_eq!(boxes.machine_ends(), hour);
-        for without_an_end in ["", r#","machineEndsAfterSeconds":0"#] {
-            assert!(written(without_an_end).is_err());
+        assert_eq!(boxes.machine_stops_after(), hour);
+        for without_an_age in ["", r#","machineStopsAfterSeconds":0"#] {
+            assert!(written(without_an_age).is_err());
         }
         assert!(TestBoxes::read(Path::new("/no/such/file")).is_err());
     }

@@ -39,7 +39,7 @@ pub struct BoxTiming {
     pub ask_again: Duration,
     pub after_removal: Duration,
     pub between_sweeps: Duration,
-    pub machine_ends: Lifetime,
+    pub machine_stops_after: Lifetime,
 }
 
 impl Default for BoxTiming {
@@ -50,7 +50,7 @@ impl Default for BoxTiming {
             ask_again: Duration::from_secs(3),
             after_removal: Duration::from_secs(120),
             between_sweeps: Duration::from_secs(30 * 60),
-            machine_ends: Lifetime::Unlimited,
+            machine_stops_after: Lifetime::Unlimited,
         }
     }
 }

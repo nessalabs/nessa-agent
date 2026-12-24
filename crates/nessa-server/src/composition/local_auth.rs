@@ -371,9 +371,9 @@ pub(super) async fn product_state(
         });
         let test_boxes = test_boxes()?;
         let timing = BoxTiming {
-            machine_ends: test_boxes
+            machine_stops_after: test_boxes
                 .as_ref()
-                .map_or(BoxTiming::default().machine_ends, TestBoxes::machine_ends),
+                .map_or(BoxTiming::default().machine_stops_after, TestBoxes::machine_stops_after),
             ..BoxTiming::default()
         };
         let (box_settings, box_machines, box_releases): (

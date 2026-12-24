@@ -396,11 +396,11 @@ fn nessa_first_key(
 }
 
 #[tokio::test]
-async fn spec_boxmachine_015_the_cloud_is_asked_to_end_a_test_machine() {
+async fn spec_boxmachine_015_the_cloud_is_asked_to_stop_a_test_machine() {
     let hour = Lifetime::Hard(std::time::Duration::from_secs(3600));
     for ends in [Lifetime::Unlimited, hour] {
         let mut world = World::new();
-        world.machine_ends = ends;
+        world.machine_stops_after = ends;
         world.restart();
         world.create(&box_id(1)).await.unwrap();
         let asked = world.clouds.boat.ends.lock().unwrap().clone();

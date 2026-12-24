@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { createHash } from "node:crypto"
+import { readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 import type { CheckContext, PersonClient } from "../src/api.ts"
 import { chaos, gateway, mock, systemProcesses, waitFor } from "../src/index.ts"
@@ -18,8 +20,9 @@ const USAGE = `Usage: node verification/eval/desktop/real-cloud-thread.ts --pret
 Runs one thread on one new machine, once, and deletes the machine.
 --pretend      the pretend cloud and mock agents, for free
 --spend-money  a real Boat machine and real Claude messages. It needs
-               ANTHROPIC_API_KEY, and NESSA_TEST_BOXES with the test build and
-               the age at which Boat itself ends the machine`
+               ANTHROPIC_API_KEY, the \`boat\` command signed in to the same
+               account, and NESSA_TEST_BOXES with the test build and the time
+               after which Boat itself stops the machine (an hour at most)`
 
 const MINUTE = 60_000
 const IDLE_SECONDS = 20
@@ -27,7 +30,11 @@ const FILE = "made-there.txt"
 const FIRST = `Create a file named ${FILE} in the current folder that holds exactly the word: hello. Then answer with only: first done`
 const SECOND = `Add a second line with the word: again to ${FILE}. Then answer with only: second done`
 
-type Boxes = Awaited<ReturnType<PersonClient["machines"]["listBoxes"]>>
+type CloudMachine = { readonly id: string }
+type Cloud = {
+  machines(): readonly CloudMachine[]
+  delete(id: string): void
+}
 
 const timer = realTimer()
 const started = timer.now()
@@ -57,57 +64,166 @@ async function signInToBoat(client: PersonClient, abort: AbortSignal) {
   say("signed in to Boat")
 }
 
-async function boxesOf(client: PersonClient): Promise<Boxes> {
-  const listed = await client.machines.listBoxes()
-  assert.deepEqual(listed.unread, [], "the cloud did not answer what it has")
-  return listed
+function boatItself(): Cloud {
+  const boat = (...args: string[]) => {
+    const ran = systemProcesses().run(
+      "boat",
+      [...args, "--json", "--no-update"],
+      { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" },
+      `eval-boat-${process.pid}`,
+    )
+    if (ran.status !== 0) throw new Error(`boat ${args[0]} failed: ${ran.stderr}`)
+    return ran.stdout
+  }
+  return {
+    machines: () => {
+      const listed = JSON.parse(boat("list", "--all")) as {
+        readonly pageInfo: { readonly hasMore: boolean }
+        readonly sandboxes: readonly CloudMachine[]
+      }
+      assert.equal(listed.pageInfo.hasMore, false, "Boat did not list every machine")
+      return listed.sandboxes
+    },
+    delete: (id) => {
+      assert.match(id, /^bx_[a-z0-9]+$/)
+      boat("delete", id, "--yes")
+    },
+  }
 }
 
-const machinesIn = ({ boxes, otherMachines }: Boxes) => [
-  ...boxes.flatMap(({ machine, extraMachines }) => [
-    ...(machine === undefined ? [] : [machine]),
-    ...extraMachines,
-  ]),
-  ...otherMachines.map(({ id }) => id),
-]
+function checkTestBoxes(path: string) {
+  const { release, machineStopsAfterSeconds } = JSON.parse(
+    readFileSync(path, "utf8"),
+  ) as {
+    readonly release: { readonly bundleUrl: string; readonly bundleSha256: string }
+    readonly machineStopsAfterSeconds: number
+  }
+  assert.ok(
+    machineStopsAfterSeconds > 0 && machineStopsAfterSeconds <= 3_600,
+    "a machine may run an hour at most",
+  )
+  const sha256 = createHash("sha256")
+    .update(readFileSync(fileURLToPath(release.bundleUrl)))
+    .digest("hex")
+  assert.equal(sha256, release.bundleSha256, "the test build is not the one named")
+}
+
+const inOneWorld = (body: (context: CheckContext) => Promise<void>) =>
+  withWorld({
+    needs: ["world.local", "agent.mock", "agent.mock.claude"],
+    shape: {
+      gateway: gateway.local(),
+      agents: { codex: mock.codex(), claude: mock.claude() },
+    },
+    chaos: chaos.quiet(),
+    seed: 1,
+    start: startWorld,
+    late: lateStops(),
+    body,
+  })
+
+async function checkReadsTestBoxes() {
+  const { result } = await inOneWorld(({ world }) =>
+    world.server.restart({ env: { NESSA_TEST_BOXES: "/there-is-no-such-file" } }),
+  )
+  assert.match(
+    JSON.stringify(result),
+    /NESSA_TEST_BOXES can't be read/,
+    "this server ignores NESSA_TEST_BOXES: build it again",
+  )
+}
 
 const told = (error: unknown): undefined => {
   say(`trying again: ${String(error)}`)
 }
 
-async function deleteEverythingMade(client: PersonClient, before: ReadonlySet<string>) {
-  const left = async () => {
-    const { conversations } = await client.sessions.list()
-    for (const { conversationId } of conversations)
-      await client.sessions.delete({ conversationId }).catch(told)
-    const listed = await boxesOf(client)
-    for (const { boxId, state } of listed.boxes)
-      if (state !== "removing") await client.machines.deleteBox({ boxId }).catch(told)
-    return {
-      boxes: listed.boxes.map(({ boxId, state }) => `${boxId} ${state}`),
-      machines: machinesIn(listed).filter((id) => !before.has(id)),
-    }
+function machinesOfThisRun(client: PersonClient, cloud: Cloud) {
+  const before = new Set(cloud.machines().map(({ id }) => id))
+  const mine = new Set<string>()
+  const boxes = async () => {
+    const listed = (await client.machines.listBoxes()).boxes
+    for (const { boxId, machine, extraMachines } of listed)
+      for (const id of [boxId, machine, ...extraMachines])
+        if (id !== undefined) mine.add(id)
+    return listed
   }
+  const inTheCloud = () => {
+    const added = cloud.machines().filter(({ id }) => !before.has(id))
+    const [ours, others] = [true, false].map((wanted) =>
+      added
+        .filter(
+          (machine) =>
+            [...mine].some((id) => JSON.stringify(machine).includes(id)) === wanted,
+        )
+        .map(({ id }) => id),
+    )
+    return { ours, others }
+  }
+  return { boxes, inTheCloud }
+}
+
+type MachinesOfThisRun = ReturnType<typeof machinesOfThisRun>
+
+async function askNessaToDelete(client: PersonClient, made: MachinesOfThisRun) {
+  const { conversations } = await client.sessions.list()
+  for (const { conversationId } of conversations)
+    await client.sessions.delete({ conversationId })
+  for (const { boxId } of await made.boxes()) await client.machines.deleteBox({ boxId })
+}
+
+async function deleteEverythingMade(
+  client: PersonClient,
+  cloud: Cloud,
+  made: MachinesOfThisRun,
+  lateMs: number,
+) {
+  await made.boxes().catch(told)
+  await Promise.race([
+    askNessaToDelete(client, made).catch(told),
+    timer.sleep(2 * MINUTE),
+  ])
   const last = { found: "nothing was read" }
-  await waitFor(
-    async () => {
-      const now = await left().catch(told)
-      if (now) last.found = JSON.stringify(now)
-      return now
-    },
-    (now) => now !== undefined && now.boxes.length + now.machines.length === 0,
-    AbortSignal.timeout(8 * MINUTE),
-    "the cloud to have none of this run's machines",
-  ).catch((error: unknown) => {
+  const gone = () =>
+    waitFor(
+      async () => {
+        try {
+          await Promise.race([made.boxes(), timer.sleep(10_000)])
+          const { ours } = made.inTheCloud()
+          last.found = JSON.stringify(ours)
+          for (const id of ours) {
+            say(`deleting ${id} in the cloud directly`)
+            cloud.delete(id)
+          }
+          if (ours.length === 0) return true
+        } catch (error) {
+          told(error)
+        }
+        await timer.sleep(5_000)
+        return false
+      },
+      (done) => done,
+      AbortSignal.timeout(20 * MINUTE),
+      "the cloud to have none of this run's machines",
+    )
+  try {
+    await gone()
+    say("the cloud has no machine of this run; looking once more in a while")
+    await timer.sleep(lateMs)
+    await gone()
+  } catch (error) {
     throw new Error(`DELETE BY HAND on the cloud's site: ${last.found}`, { cause: error })
-  })
-  say("the cloud itself lists no machine of this run")
+  }
+  const { others } = made.inTheCloud()
+  if (others.length > 0)
+    say(`not this run's by their names, but new: ${others.join(", ")}. Look at them`)
+  say("the cloud itself has no machine of this run")
 }
 
 async function runOnce(
   context: CheckContext,
   environment: Readonly<Record<string, string>>,
   key: string,
+  cloud: Cloud,
   real: boolean,
 ) {
   const { abort, world } = context
@@ -116,7 +232,7 @@ async function runOnce(
     maxMachines: 1,
   })
   if (real) await signInToBoat(client, abort)
-  const before = new Set(machinesIn(await boxesOf(client)))
+  const made = machinesOfThisRun(client, cloud)
   await client.agents.setAwayKey({ agent: "claude", key })
   const play = async (path: string, text: string, reply: string) => {
     if (real) return
@@ -162,12 +278,12 @@ async function runOnce(
     assert.equal(readFileSync(join(folder, FILE), "utf8").trim(), "hello")
     assert.equal(readFileSync(join(folder, "kept.txt"), "utf8"), "not committed\n")
     say("its file came home")
-    const { boxes } = await boxesOf(client)
-    assert.equal(boxes.length, 1)
+    assert.equal((await made.boxes()).length, 1)
+    assert.equal(made.inTheCloud().ours.length, 1)
 
     await waitFor(
-      () => boxesOf(client),
-      (now) => now.boxes.every(({ state }) => state === "sleeping"),
+      made.boxes,
+      (now) => now.every(({ state }) => state === "sleeping"),
       within(abort, 5),
       "the idle machine to be stopped",
     )
@@ -185,8 +301,8 @@ async function runOnce(
     ])
     assert.equal(closed, threadId)
     await waitFor(
-      () => boxesOf(client),
-      (now) => now.boxes.length === 0,
+      made.boxes,
+      (now) => now.length === 0,
       within(abort, 5),
       "the closed thread's machine to be deleted",
     )
@@ -199,9 +315,12 @@ async function runOnce(
     say(`failed, now deleting what was made: ${String(error)}`)
     throw error
   } finally {
-    await deleteEverythingMade(client, before)
-    await client.agents.deleteAwayKey({ agent: "claude" })
-    if (real) await client.machines.disconnectBoat()
+    try {
+      await deleteEverythingMade(client, cloud, made, real ? 130_000 : 2_000)
+    } finally {
+      await client.agents.deleteAwayKey({ agent: "claude" })
+      if (real) await client.machines.disconnectBoat()
+    }
   }
 }
 
@@ -215,31 +334,45 @@ async function main() {
   const testBoxes = process.env.NESSA_TEST_BOXES
   if (real && (!key || !testBoxes)) throw new Error(USAGE)
 
+  const boat = boatItself()
+  if (real) {
+    checkTestBoxes(testBoxes ?? "")
+    say(`Boat has ${boat.machines().length} machines, which stay as they are`)
+  }
+
   const stop = new AbortController()
-  for (const signal of ["SIGINT", "SIGTERM"] as const)
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
     process.on(signal, () => stop.abort(`stopped by ${signal}`))
 
-  const { result } = await withWorld({
-    needs: ["world.local", "agent.mock", "agent.mock.claude"],
-    shape: {
-      gateway: gateway.local(),
-      agents: { codex: mock.codex(), claude: mock.claude() },
-    },
-    chaos: chaos.quiet(),
-    seed: 1,
-    start: startWorld,
-    late: lateStops(),
-    body: async (context) => {
-      const stoppable = { ...context, abort: stop.signal }
-      if (real)
-        return runOnce(stoppable, { NESSA_TEST_BOXES: testBoxes ?? "" }, key ?? "", true)
-      const cloud = pretendBoxCloud(context.world.gateway?.namespace)
-      try {
-        await runOnce(stoppable, cloud.environment, key ?? "", false)
-      } finally {
-        cloud.close()
-      }
-    },
+  await checkReadsTestBoxes()
+  const { result } = await inOneWorld(async (context) => {
+    const stoppable = { ...context, abort: stop.signal }
+    if (real)
+      return runOnce(
+        stoppable,
+        { NESSA_TEST_BOXES: testBoxes ?? "" },
+        key ?? "",
+        boat,
+        true,
+      )
+    const cloud = pretendBoxCloud(context.world.gateway?.namespace)
+    try {
+      await runOnce(
+        stoppable,
+        cloud.environment,
+        key ?? "",
+        {
+          machines: () => cloud.machines().map((id) => ({ id })),
+          delete: (id) =>
+            rmSync(join(cloud.environment.NESSA_CLOUD_BOX_HOST, "vms", id), {
+              recursive: true,
+            }),
+        },
+        false,
+      )
+    } finally {
+      cloud.close()
+    }
   })
   if (result.status !== "passed") throw new Error(JSON.stringify(result, null, 2))
   say("passed")

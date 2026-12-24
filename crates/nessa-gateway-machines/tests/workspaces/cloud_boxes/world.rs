@@ -310,7 +310,7 @@ pub(crate) struct World {
     pub(crate) probe: Arc<Opens>,
     pub(crate) clouds: Arc<Clouds>,
     pub(crate) vault: Arc<Vault>,
-    pub(crate) machine_ends: Lifetime,
+    pub(crate) machine_stops_after: Lifetime,
 }
 
 impl World {
@@ -345,7 +345,7 @@ impl World {
             probe,
             clouds,
             vault,
-            machine_ends: Lifetime::Unlimited,
+            machine_stops_after: Lifetime::Unlimited,
         };
         world.restart();
         world
@@ -375,7 +375,7 @@ impl World {
                 ask_again: Duration::from_millis(1),
                 after_removal: Duration::from_millis(20),
                 between_sweeps,
-                machine_ends: self.machine_ends,
+                machine_stops_after: self.machine_stops_after,
             }),
         );
     }
