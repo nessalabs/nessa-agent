@@ -12,7 +12,9 @@ use nessa_model_egress::application::{UsageGrouping, UsageQuery, UsageWindow};
 use nessa_model_egress::domain::UtcDay;
 use nessa_product_values::SharedRefusal;
 
-use crate::budgets::{live_team, MAX_CURSOR_BYTES, MAX_WIRE_INTEGER};
+use nessa_product_values::wire_bounds::{MAX_CURSOR_BYTES, MAX_WIRE_INTEGER};
+
+use crate::budgets::live_team;
 
 mod counts;
 

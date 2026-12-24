@@ -48,7 +48,6 @@ use nessa_server::{
     product::{ProductDependencies, ProductRouteState},
     server::entrypoint::http,
 };
-use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
 use std::{
     net::{SocketAddr, TcpStream},

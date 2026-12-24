@@ -7,7 +7,7 @@ use nessa_issues::application::IssueActivity;
 use nessa_issues::domain::Actor;
 use nessa_model_egress::application::{UsageGrouping, UsageTotal};
 
-use crate::budgets::MAX_WIRE_INTEGER;
+use nessa_product_values::wire_bounds::MAX_WIRE_INTEGER;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(super) struct Counts {

@@ -507,7 +507,7 @@ async fn spec_budget_001_request_id_names_one_command() {
             )
             .await
         ),
-        "invalid_request"
+        "request_reused"
     );
     let absent = call(
         &state,

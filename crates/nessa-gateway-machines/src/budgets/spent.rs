@@ -11,7 +11,9 @@ use nessa_model_egress::domain::{CacheTtl, InputBucket, LedgerOutcome, LedgerRow
 use nessa_product_values::SharedRefusal;
 
 use super::refusals::Unread;
-use super::{unread, BudgetsArea, MAX_CURSOR_BYTES, MAX_WIRE_INTEGER};
+use nessa_product_values::wire_bounds::{MAX_CURSOR_BYTES, MAX_WIRE_INTEGER};
+
+use super::{unread, BudgetsArea};
 
 const DEFAULT_ROWS: u16 = 100;
 const MAX_ROWS: u16 = 500;

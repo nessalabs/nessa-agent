@@ -1,5 +1,4 @@
 use super::{
-    page_refusal::MAX_WIRE_INTEGER,
     socket::{failure, success},
     state::ProductRouteState,
 };
@@ -8,6 +7,7 @@ use nessa_cloud_contract::{Account, Plan};
 use nessa_contract_cloud::shapes::{
     CloudUsage, CloudUsageAmount, CloudUsageErrorCode, NessaCloudTier,
 };
+use nessa_product_values::wire_bounds::MAX_WIRE_INTEGER;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde_json::json;
 

@@ -16,6 +16,7 @@ use nessa_conversation::application::model_accounts::{ModelAccountChange, ModelA
 use nessa_deployment::application::Revision;
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_model_egress::application::{KeyProbe, ModelGateway, ModelKeyWriter, ProviderKey};
+use nessa_product_values::wire_bounds::{MAX_REQUEST_ID_BYTES, MAX_WIRE_INTEGER};
 use nessa_product_values::SharedRefusal;
 
 mod command;
@@ -25,9 +26,7 @@ mod told;
 use command::{kept_request, key_fingerprint, Command};
 use refusals::{unread, NotRead};
 
-const MAX_REQUEST_ID_BYTES: usize = 256;
 const MAX_KEY_BYTES: usize = 512;
-const MAX_WIRE_INTEGER: u64 = 9_007_199_254_740_991;
 
 pub struct ModelKeys {
     pub accounts: Arc<dyn ModelAccountStore>,

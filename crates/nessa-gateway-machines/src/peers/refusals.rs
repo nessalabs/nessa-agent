@@ -39,9 +39,9 @@ from_peer_error! {
     PeerEnrollError {
         Busy => Because PeerBusy,
         WrongInvitation => Because PeerWrongInvitation,
-        OwnGateway => Because PeerOwnGateway,
-        Exists => Because PeerExists,
-        Capacity => Because PeerCapacity,
+        OwnGateway => Unknown PeerOwnGateway,
+        Exists => Unknown PeerExists,
+        Capacity => Unknown PeerCapacity,
         Unreachable => Unknown PeerUnreachable,
         InvitationRefused => Unknown PeerInvitationRefused,
         Unavailable => Unknown PeerUnavailable,

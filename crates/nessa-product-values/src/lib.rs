@@ -24,6 +24,8 @@ mod present;
 pub mod shapes;
 mod time_limit;
 mod unlisted_code;
+#[allow(missing_docs)]
+pub mod wire_bounds;
 
 pub use applied::Applied;
 pub use error_code::{ErrorCode, ReadBack, Reason, WithDetails};

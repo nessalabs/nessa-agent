@@ -2,6 +2,9 @@
 pub(crate) mod biometrics;
 pub(crate) mod contract;
 use serde::Deserialize;
+
+pub(crate) const MAY_NOT_MANAGE: &str = "vault_forbidden";
+
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Operation {

@@ -1,3 +1,4 @@
+use nessa_product_values::wire_bounds::{MAX_CURSOR_BYTES, MAX_WIRE_INTEGER};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -30,7 +31,7 @@ use crate::nessa_cloud::builders::{not_done, person};
 use super::{
     cloud_params::cloud_params,
     page_builds::{cut, refusal_of, PageViews, MOST_NAME_BYTES},
-    page_refusal::{PageRefusal, MAX_CURSOR_BYTES, MAX_WIRE_INTEGER},
+    page_refusal::PageRefusal,
     socket::{failure, failure_with_details, success},
     state::ProductRouteState,
 };

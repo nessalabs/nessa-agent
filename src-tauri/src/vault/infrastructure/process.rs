@@ -6,7 +6,7 @@ use crate::{
     surface_credential::SurfaceCredentials,
     vault::application::{
         contract::{VAULT_ERROR_CODES, VAULT_PASSPHRASE_CHANGE_STATES, VAULT_STATES},
-        Command, Failure, VaultConnection,
+        Command, Failure, VaultConnection, MAY_NOT_MANAGE,
     },
 };
 use std::{
@@ -298,7 +298,9 @@ fn reply(pipe: &mut BufReader<ChildStdout>, operation: &str) -> Result<serde_jso
                 }
         }
         Reply::Refusal(refusal) => {
-            !refusal.ok && VAULT_ERROR_CODES.contains(&refusal.code.as_str())
+            !refusal.ok
+                && (refusal.code == MAY_NOT_MANAGE
+                    || VAULT_ERROR_CODES.contains(&refusal.code.as_str()))
         }
     };
     if !valid {

@@ -42,7 +42,6 @@ use nessa_server::{
     server::entrypoint::http,
 };
 use nessa_session_view::fence_capture::{FenceCapture, FenceCaptureError};
-use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
 use std::{
     net::{SocketAddr, TcpStream},

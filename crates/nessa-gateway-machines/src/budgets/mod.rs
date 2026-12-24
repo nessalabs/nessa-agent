@@ -12,9 +12,6 @@ mod spent;
 
 use refusals::Unread;
 
-pub(crate) const MAX_CURSOR_BYTES: usize = 512;
-pub(crate) const MAX_WIRE_INTEGER: u64 = 9_007_199_254_740_991;
-
 #[derive(Clone)]
 pub struct Ledger {
     pub limits: Arc<dyn CostLimitStore>,

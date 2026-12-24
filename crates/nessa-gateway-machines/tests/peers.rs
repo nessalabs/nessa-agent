@@ -152,9 +152,9 @@ async fn each_refusal_says_whether_the_change_may_have_happened() {
             unknown("peer_invitation_refused"),
         ),
         (PeerError::WrongInvitation, nothing("peer_wrong_invitation")),
-        (PeerError::OwnGateway, nothing("peer_own_gateway")),
-        (PeerError::Exists, nothing("peer_exists")),
-        (PeerError::Capacity, nothing("peer_capacity")),
+        (PeerError::OwnGateway, unknown("peer_own_gateway")),
+        (PeerError::Exists, unknown("peer_exists")),
+        (PeerError::Capacity, unknown("peer_capacity")),
     ] {
         assert_eq!(every_refusal_of_enrolling(error).await, said);
     }

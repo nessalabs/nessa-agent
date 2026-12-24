@@ -14,9 +14,9 @@ use nessa_product_values::shapes::BudgetPeriod;
 use nessa_product_values::{NoParams, SharedRefusal};
 
 use super::refusals::{Unread, Unsaved};
-use super::{live_team, unread, BudgetsArea, MAX_WIRE_INTEGER};
+use nessa_product_values::wire_bounds::{MAX_REQUEST_ID_BYTES, MAX_WIRE_INTEGER};
 
-const MAX_REQUEST_ID_BYTES: usize = 256;
+use super::{live_team, unread, BudgetsArea};
 
 fn invalid<E>() -> Refused<E> {
     Refused::Shared(SharedRefusal::InvalidRequest)

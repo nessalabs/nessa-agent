@@ -22,7 +22,6 @@ use nessa_auth::{
     domain::{AudienceId, OrganizationId, ResourceId},
 };
 use nessa_device_pairing::infrastructure::{GatewayIdentityError, PairingRuntimeError};
-use nessa_types::agents::AgentId;
 use std::{io::Read, time::Duration};
 use tempfile::TempDir;
 
