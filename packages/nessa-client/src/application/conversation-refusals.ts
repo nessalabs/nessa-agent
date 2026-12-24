@@ -43,8 +43,7 @@ const REFUSALS: Partial<Record<SessionErrorCode, string>> = {
   share_comment_only:
     "You can comment on this chat but not send to it. Ask the owner for use access.",
   rule_not_found: "That project rule or proposal could not be found.",
-  revision_moved:
-    "This changed since you last loaded it. Refresh and try again.",
+  revision_moved: "This changed since you last loaded it. Refresh and try again.",
   rule_basis_moved:
     "A cited project rule changed or was retired since this ask was prepared.",
   rule_limit_reached: "This project reached its rule or proposal limit.",
