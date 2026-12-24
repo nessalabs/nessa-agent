@@ -850,6 +850,14 @@ pub enum FollowErrorCode {
     ArtifactNotFound,
     #[serde(rename = "issue_not_permitted")]
     IssueNotPermitted,
+    #[serde(rename = "events_unsupported")]
+    EventsUnsupported,
+    #[serde(rename = "event_history_pruned")]
+    EventHistoryPruned,
+    #[serde(rename = "event_history_gap")]
+    EventHistoryGap,
+    #[serde(rename = "event_too_large")]
+    EventTooLarge,
 }
 impl FollowErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -857,6 +865,10 @@ impl FollowErrorCode {
             Self::FollowLimitReached => "follow_limit_reached",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::IssueNotPermitted => "issue_not_permitted",
+            Self::EventsUnsupported => "events_unsupported",
+            Self::EventHistoryPruned => "event_history_pruned",
+            Self::EventHistoryGap => "event_history_gap",
+            Self::EventTooLarge => "event_too_large",
         }
     }
 }
@@ -880,24 +892,6 @@ pub struct RecordScope {
 pub struct ConversationViewCursor {
     pub incarnation: String,
     pub position: String,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum ConversationSubscriptionErrorCode {
-    #[serde(rename = "subscription_capacity")]
-    SubscriptionCapacity,
-    #[serde(rename = "subscription_duplicate")]
-    SubscriptionDuplicate,
-    #[serde(rename = "unknown_subscription")]
-    UnknownSubscription,
-}
-impl ConversationSubscriptionErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::SubscriptionCapacity => "subscription_capacity",
-            Self::SubscriptionDuplicate => "subscription_duplicate",
-            Self::UnknownSubscription => "unknown_subscription",
-        }
-    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ChannelErrorCode {

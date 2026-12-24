@@ -2,6 +2,8 @@ use super::{
     access::{Also, SessionAccess},
     agents::Agents,
     artifact::OneArtifact,
+    delivery::Deliveries,
+    events::{ChatEvents, EventsAccess},
     grants::Grants,
     issues::Issues,
     list::ConversationList,
@@ -11,17 +13,18 @@ use super::{
 use crate::conversation::application::WindowFocus;
 use crate::product::{
     conversation::conversation_id,
+    event_sequence::EventSequence,
     passive_read::deadlines::PASSIVE_READ_TIMEOUT,
     refusals::nothing_done,
     socket::{success, valid_product_request},
     state::{note_limit, ProductRouteState},
-    subscription::SubscriptionDeliveries,
 };
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_desk::shapes::FollowsStopParams;
 use nessa_contract_machines::shapes::AgentsFollowParams;
 use nessa_contract_people::shapes::GrantsFollowParams;
+use nessa_contract_sessions::shapes::ConversationFollowEventsParams;
 use nessa_contract_sessions::shapes::ConversationFollowListParams;
 use nessa_contract_sessions::shapes::ConversationFollowViewParams;
 use nessa_contract_work::shapes::{ArtifactFollowParams, IssueFollowParams};
@@ -50,16 +53,17 @@ pub(in crate::product) struct NoRoom;
 
 pub(in crate::product) struct ConnectionFollows {
     follows: Follows<SocketWriter>,
-    deliveries: Arc<SubscriptionDeliveries>,
+    deliveries: Arc<Deliveries>,
     focus: Option<WindowFocus>,
 }
 
 impl ConnectionFollows {
     pub fn new(
         name: Arc<GatewayName>,
-        deliveries: Arc<SubscriptionDeliveries>,
+        sequence: Arc<EventSequence>,
         focus: Option<WindowFocus>,
     ) -> Self {
+        let deliveries = Arc::new(Deliveries::new(sequence));
         Self {
             follows: Follows::new(SocketWriter::new(deliveries.clone()), name, LIMITS),
             deliveries,
@@ -67,11 +71,16 @@ impl ConnectionFollows {
         }
     }
 
+    pub fn deliveries(&self) -> Arc<Deliveries> {
+        self.deliveries.clone()
+    }
+
     pub fn method(method: &str) -> bool {
         matches!(
             method,
             nessa_contract_machines::methods::names::AGENTS_FOLLOW
                 | nessa_contract_work::methods::names::ARTIFACT_FOLLOW
+                | nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_EVENTS
                 | nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_LIST
                 | nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_VIEW
                 | nessa_contract_people::methods::names::GRANTS_FOLLOW
@@ -99,8 +108,7 @@ impl ConnectionFollows {
     }
 
     fn say(&self, answer: OutgoingMessage) {
-        self.deliveries
-            .answer(answer, clock::now() + WRITE_TIMEOUT, None);
+        self.deliveries.answer(answer, clock::now() + WRITE_TIMEOUT);
     }
 
     fn handle(
@@ -163,6 +171,21 @@ impl ConnectionFollows {
             };
             return self.open(follow.follow_id, None, source, access);
         }
+        if frame.method == nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_EVENTS {
+            none_is_null(frame, &["after", "from", "kinds"])?;
+            let follow: ConversationFollowEventsParams = params(frame)?;
+            let conversation = conversation_id(&follow.conversation_id)
+                .map_err(|_| SharedRefusal::InvalidRequest.code())?;
+            let source = ChatEvents::new(state, conversation.clone(), &follow)
+                .ok_or_else(|| SharedRefusal::InvalidRequest.code())?;
+            let access = EventsAccess {
+                state: state.clone(),
+                session: session.clone(),
+                conversation,
+                follow_id: follow.follow_id.clone(),
+            };
+            return self.open(follow.follow_id, follow.after, source, access);
+        }
         if frame.method == nessa_contract_people::methods::names::GRANTS_FOLLOW {
             none_is_null(frame, &["after"])?;
             let follow: GrantsFollowParams = params(frame)?;
@@ -216,6 +239,12 @@ impl ConnectionFollows {
             }
             NotOpened::Closed => SharedRefusal::Unavailable.code(),
         })
+    }
+}
+
+impl Drop for ConnectionFollows {
+    fn drop(&mut self) {
+        self.deliveries.close();
     }
 }
 

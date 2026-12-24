@@ -14,7 +14,7 @@ const flatCalls = {
   createThread: ["conversation.create"],
   sendMessage: ["conversation.send"],
   stopThread: ["conversation.stop"],
-  subscribe: ["conversation.subscribeEvents", "conversation.unsubscribe"],
+  follow: ["conversation.followEvents"],
 }
 
 export function policyIn(policies) {

@@ -1775,7 +1775,7 @@
       "permission": "sessions.change",
       "right": null
     },
-    "conversation.subscribeEvents": {
+    "conversation.followEvents": {
       "name": "sessions.follow",
       "area": "sessions",
       "client": "sessions.follow",
@@ -2008,13 +2008,6 @@
       "area": "sessions",
       "client": "sessions.unarchive",
       "permission": "sessions.change",
-      "right": null
-    },
-    "conversation.unsubscribe": {
-      "name": "sessions.unfollow",
-      "area": "sessions",
-      "client": "sessions.unfollow",
-      "permission": "sessions.read",
       "right": null
     },
     "conversation.remove": {
@@ -3803,14 +3796,6 @@
       "name": "connection.ended",
       "area": "desk"
     },
-    "conversation.events": {
-      "name": "sessions.changed",
-      "area": "sessions"
-    },
-    "conversation.subscriptionEnded": {
-      "name": "sessions.followEnded",
-      "area": "sessions"
-    },
     "follows.changed": {
       "name": "follows.changed",
       "area": "desk"
@@ -3862,9 +3847,6 @@
   },
   "undeclaredEvents": {},
   "moving": {
-    "conversation.unsubscribe": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
-    "conversation.events": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
-    "conversation.subscriptionEnded": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "tab.open": "Gone from main: a page opens its own tabs through window.nessa.",
     "copies.computers": "The cloud area gets one noun, devices.",
     "accountKey.devices": "The cloud area gets one noun, devices.",
@@ -4142,11 +4124,10 @@
     "reads": [
       "conversation.peek",
       "conversation.readEarlier",
-      "conversation.subscribeEvents",
+      "conversation.followEvents",
       "conversation.list",
       "conversation.observe",
       "conversation.followList",
-      "conversation.unsubscribe",
       "grants.follow",
       "conversation.followView"
     ],
@@ -4552,7 +4533,6 @@
     "PeerFollowParams": "PeerGatewaysSetCopiedParams",
     "PeerFollowResult": "PeerGatewaysSetCopiedResult",
     "PeerListResult": "PeerGatewaysListResult",
-    "ConversationSubscriptionId": "SessionFollowId",
     "ConversationViewCursor": "SessionViewCursor",
     "ConversationFollowViewParams": "SessionsFollowViewParams",
     "ConversationFollowListParams": "SessionsFollowListParams",
@@ -4561,12 +4541,7 @@
     "ConversationsLive": "SessionsLive",
     "ConversationsShared": "SessionsShared",
     "ConversationListFollowed": "SessionsListFollowed",
-    "ConversationSubscribeResult": "SessionFollowResult",
-    "ConversationUnsubscribeParams": "SessionsUnfollowParams",
     "ConversationViewFollowed": "SessionViewFollowed",
-    "ConversationSubscriptionEndReason": "FollowEndReason",
-    "ConversationSubscriptionEnded": "FollowEnded",
-    "ConversationSubscriptionErrorCode": "SessionFollowErrorCode",
     "ConversationMessageDelivery": "SessionMessageDelivery",
     "ConversationMessageState": "SessionMessageState",
     "ConversationMessageRetiredReason": "SessionMessageRetiredReason",
@@ -4588,10 +4563,8 @@
     "ConversationRevokePermissionRuleParams": "PermissionRulesRevokeParams",
     "ConversationRevokePermissionRuleResult": "PermissionRulesRevokeResult",
     "ConversationEventKind": "SessionEventKind",
-    "ConversationEventCursor": "SessionEventCursor",
     "ConversationEvent": "SessionEvent",
-    "ConversationSubscribeEventsParams": "SessionsFollowParams",
-    "ConversationEvents": "SessionEvents",
+    "ConversationFollowEventsParams": "SessionsFollowParams",
     "ConversationSetModelParams": "SessionsSetModelParams",
     "ConversationStartFreshParams": "SessionsStartFreshParams",
     "ConversationSwitchAgentParams": "SessionsSetAgentParams",
@@ -5608,12 +5581,6 @@
     "ConversationFollowViewParams": {
       "conversationId": "sessionId"
     },
-    "ConversationSubscribeResult": {
-      "subscriptionId": "followId"
-    },
-    "ConversationUnsubscribeParams": {
-      "subscriptionId": "followId"
-    },
     "ConversationRow": {
       "conversationId": "sessionId",
       "channelId": "projectId"
@@ -5626,10 +5593,6 @@
     },
     "ConversationsShared": {
       "conversations": "sessions"
-    },
-    "ConversationSubscriptionEnded": {
-      "subscriptionId": "followId",
-      "lastEventCursor": "lastPlace"
     },
     "ConversationAgentPlan": {
       "executionId": "turnId"
@@ -5669,15 +5632,10 @@
       "executionId": "turnId"
     },
     "ConversationEvent": {
-      "executionId": "turnId",
-      "cursor": "place"
+      "executionId": "turnId"
     },
-    "ConversationSubscribeEventsParams": {
+    "ConversationFollowEventsParams": {
       "conversationId": "sessionId"
-    },
-    "ConversationEvents": {
-      "subscriptionId": "followId",
-      "cursor": "place"
     },
     "ConversationSetModelParams": {
       "conversationId": "sessionId"
@@ -6496,11 +6454,6 @@
       "peer_unavailable": "unavailable",
       "peer_audit_unavailable": "audit_unavailable"
     },
-    "ConversationSubscriptionErrorCode": {
-      "subscription_capacity": "follow_limit_reached",
-      "subscription_duplicate": "follow_duplicate",
-      "unknown_subscription": "follow_not_found"
-    },
     "ChannelErrorCode": {
       "forbidden": "not_allowed",
       "conversations_not_configured": "not_supported",
@@ -6741,7 +6694,6 @@
     }
   },
   "mergedErrors": {
-    "follow_limit_reached": ["follow_limit_reached", "subscription_capacity"],
     "audit_unavailable": [
       "account_key_audit_unavailable",
       "apps_audit_unavailable",

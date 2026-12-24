@@ -25,12 +25,11 @@ use nessa_gateway_follows::{Followed, NotRead, Place, Read, Row, Then, Woken};
 use nessa_product_values::limits::FOLLOW_ASK_AGAIN_MS;
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::{domain::ConversationId, view::ConversationListEntry};
-use nessa_timer::clock;
 use serde::Serialize;
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
-    future::{pending, Future},
+    future::pending,
     time::Duration,
 };
 use tokio::sync::watch;

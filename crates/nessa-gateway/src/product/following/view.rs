@@ -118,19 +118,23 @@ impl ChatView {
     }
 }
 
+pub(super) fn watched(
+    state: &ProductRouteState,
+    conversation: &ConversationId,
+) -> Result<CommittedChangeWatch, NotRead> {
+    let watches = state.reads.record_watches.as_ref();
+    watches
+        .and_then(|watches| watches.watch(conversation).ok())
+        .ok_or(NotRead::Again(Some(SharedRefusal::Unavailable.into())))
+}
+
 fn kept(state: &ProductRouteState, conversation: &ConversationId) -> Result<Kept, NotRead> {
     let not_offered =
         || NotRead::Refused(refusal(ConversationErrorCode::ConversationsNotConfigured));
-    let unavailable = || NotRead::Again(Some(SharedRefusal::Unavailable.into()));
     let service = state.conversation.service.clone().ok_or_else(not_offered)?;
-    let watches = state
-        .reads
-        .record_watches
-        .as_ref()
-        .ok_or_else(unavailable)?;
     let peers = state.linking.peers.as_ref();
     Ok(Kept {
-        records: watches.watch(conversation).map_err(|_| unavailable())?,
+        records: watched(state, conversation)?,
         live: service.live_changes(conversation),
         shared: peers.map(|peers| peers.shared_chat_changes()),
         service,
@@ -242,7 +246,7 @@ impl Followed for ChatView {
     }
 }
 
-fn not_read(error: &ConversationError) -> NotRead {
+pub(super) fn not_read(error: &ConversationError) -> NotRead {
     let code = error_code(error);
     match code {
         ConversationErrorCode::ConversationNotFound

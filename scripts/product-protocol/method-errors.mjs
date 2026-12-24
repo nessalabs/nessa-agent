@@ -115,6 +115,7 @@ export const methodErrorEnums = {
   FollowErrorCode: [
     "agents.follow",
     "artifact.follow",
+    "conversation.followEvents",
     "conversation.followList",
     "conversation.followView",
     "grants.follow",

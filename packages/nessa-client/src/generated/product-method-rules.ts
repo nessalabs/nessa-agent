@@ -1259,7 +1259,6 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     requestId: false,
     errors: ["follow_limit_reached"],
   },
-  "conversation.unsubscribe": { changes: false, repeat: "safe", requestId: false },
   "conversation.share": {
     changes: true,
     repeat: "remembered",
@@ -1390,11 +1389,11 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   "channel.icon": { changes: false, repeat: "safe", requestId: false },
   "channel.folderSeed": { changes: true, repeat: "once", requestId: true },
   "replyStyle.read": { changes: false, repeat: "safe", requestId: false },
-  "conversation.subscribeEvents": {
+  "conversation.followEvents": {
     changes: false,
     repeat: "safe",
     requestId: false,
-    answeredWithin: { ms: 40000 },
+    errors: ["follow_limit_reached"],
   },
   "conversation.readEarlier": { changes: false, repeat: "safe", requestId: false },
   "conversation.whoami": { changes: false, repeat: "safe", requestId: false },

@@ -49,7 +49,6 @@ mod session_refresh;
 pub mod shared_chat;
 mod socket;
 mod state;
-mod subscription;
 pub mod turn_timing;
 pub mod visitor;
 mod webhook_reset;

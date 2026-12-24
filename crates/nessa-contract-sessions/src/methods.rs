@@ -53,7 +53,6 @@ pub mod names {
     pub const CONVERSATION_CATALOGUE_RESOLVE: &str = "conversation.catalogueResolve";
     pub const CONVERSATION_FOLLOW_VIEW: &str = "conversation.followView";
     pub const CONVERSATION_FOLLOW_LIST: &str = "conversation.followList";
-    pub const CONVERSATION_UNSUBSCRIBE: &str = "conversation.unsubscribe";
     pub const CONVERSATION_PERMISSION_RULES: &str = "conversation.permissionRules";
     pub const CONVERSATION_REVOKE_PERMISSION_RULE: &str = "conversation.revokePermissionRule";
     pub const CHANNEL_CREATE: &str = "channel.create";
@@ -67,7 +66,7 @@ pub mod names {
     pub const CHANNEL_FOLDER_SEED: &str = "channel.folderSeed";
     pub const REPLY_STYLE_READ: &str = "replyStyle.read";
     pub const REPLY_STYLE_SET: &str = "replyStyle.set";
-    pub const CONVERSATION_SUBSCRIBE_EVENTS: &str = "conversation.subscribeEvents";
+    pub const CONVERSATION_FOLLOW_EVENTS: &str = "conversation.followEvents";
     pub const CONVERSATION_READ_EARLIER: &str = "conversation.readEarlier";
     pub const CONVERSATION_WHOAMI: &str = "conversation.whoami";
     pub const CONVERSATION_READ_TRANSCRIPT: &str = "conversation.readTranscript";
@@ -138,7 +137,6 @@ pub mod names {
         CONVERSATION_CATALOGUE_RESOLVE,
         CONVERSATION_FOLLOW_VIEW,
         CONVERSATION_FOLLOW_LIST,
-        CONVERSATION_UNSUBSCRIBE,
         CONVERSATION_PERMISSION_RULES,
         CONVERSATION_REVOKE_PERMISSION_RULE,
         CHANNEL_CREATE,
@@ -152,7 +150,7 @@ pub mod names {
         CHANNEL_FOLDER_SEED,
         REPLY_STYLE_READ,
         REPLY_STYLE_SET,
-        CONVERSATION_SUBSCRIBE_EVENTS,
+        CONVERSATION_FOLLOW_EVENTS,
         CONVERSATION_READ_EARLIER,
         CONVERSATION_WHOAMI,
         CONVERSATION_READ_TRANSCRIPT,
@@ -657,6 +655,18 @@ pub enum ConversationFollowListError {
     FollowLimitReached,
 }
 impl ErrorCode for ConversationFollowListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationFollowEventsError {
+    FollowLimitReached,
+}
+impl ErrorCode for ConversationFollowEventsError {
     fn code(&self) -> &'static str {
         match *self {
             Self::FollowLimitReached => "follow_limit_reached",
@@ -1728,17 +1738,6 @@ impl Method for ConversationFollowList {
     type Answer = nessa_product_values::shapes::EmptyResult;
     type Error = ConversationFollowListError;
 }
-pub struct ConversationUnsubscribe;
-impl Method for ConversationUnsubscribe {
-    const NAME: &'static str = names::CONVERSATION_UNSUBSCRIBE;
-    const CHANGES: bool = false;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("sessions.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ConversationUnsubscribeParams;
-    type Answer = shapes::ConversationSubscribeResult;
-    type Error = UnlistedCode;
-}
 pub struct ConversationPermissionRules;
 impl Method for ConversationPermissionRules {
     const NAME: &'static str = names::CONVERSATION_PERMISSION_RULES;
@@ -1882,16 +1881,16 @@ impl Method for ReplyStyleSet {
     type Answer = shapes::ReplyStyles;
     type Error = UnlistedCode;
 }
-pub struct ConversationSubscribeEvents;
-impl Method for ConversationSubscribeEvents {
-    const NAME: &'static str = names::CONVERSATION_SUBSCRIBE_EVENTS;
+pub struct ConversationFollowEvents;
+impl Method for ConversationFollowEvents {
+    const NAME: &'static str = names::CONVERSATION_FOLLOW_EVENTS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sessions.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
-    type Params = shapes::ConversationSubscribeEventsParams;
-    type Answer = shapes::ConversationSubscribeResult;
-    type Error = UnlistedCode;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationFollowEventsParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = ConversationFollowEventsError;
 }
 pub struct ConversationReadEarlier;
 impl Method for ConversationReadEarlier {

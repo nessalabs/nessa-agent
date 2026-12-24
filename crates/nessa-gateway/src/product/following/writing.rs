@@ -1,4 +1,4 @@
-use super::delivery::{SubscriptionDeliveries, SubscriptionFrame};
+use super::delivery::{Deliveries, FollowFrame};
 use crate::product::{
     socket::{send, within_deadline},
     state::note_limit,
@@ -8,12 +8,12 @@ use futures_util::Sink;
 use nessa_timer::clock::Instant;
 use std::time::Duration;
 
-impl SubscriptionFrame {
+impl FollowFrame {
     pub async fn write<S>(
         self,
         sink: &mut S,
         write_timeout: Duration,
-        deliveries: &SubscriptionDeliveries,
+        deliveries: &Deliveries,
     ) -> bool
     where
         S: Sink<Message> + Unpin,
@@ -32,10 +32,10 @@ impl SubscriptionFrame {
     }
 }
 
-impl SubscriptionDeliveries {
+impl Deliveries {
     pub fn note_elapsed(&self, now: Instant) {
         if self.deadline().is_some_and(|deadline| now >= deadline) {
-            note_limit("socket.subscription_delivery_deadline");
+            note_limit("socket.follow_write_deadline");
         }
     }
 }

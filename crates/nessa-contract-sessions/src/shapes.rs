@@ -2548,7 +2548,6 @@ impl nessa_product_values::ErrorCode for CatalogueReadErrorCode {
         self.as_str()
     }
 }
-pub type ConversationSubscriptionId = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationFollowViewParams {
@@ -2563,16 +2562,6 @@ pub struct ConversationFollowListParams {
     pub after: Option<FollowPlace>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived: Option<bool>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationSubscribeResult {
-    pub subscription_id: ConversationSubscriptionId,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationUnsubscribeParams {
-    pub subscription_id: ConversationSubscriptionId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2635,37 +2624,6 @@ pub struct ConversationListFollowed {
     pub live: Option<ConversationsLive>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared: Option<ConversationsShared>,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum ConversationSubscriptionEndReason {
-    #[serde(rename = "lagging")]
-    Lagging,
-    #[serde(rename = "refused")]
-    Refused,
-    #[serde(rename = "source_closed")]
-    SourceClosed,
-    #[serde(rename = "too_large")]
-    TooLarge,
-}
-impl ConversationSubscriptionEndReason {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Lagging => "lagging",
-            Self::Refused => "refused",
-            Self::SourceClosed => "source_closed",
-            Self::TooLarge => "too_large",
-        }
-    }
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationSubscriptionEnded {
-    pub subscription_id: ConversationSubscriptionId,
-    pub reason: ConversationSubscriptionEndReason,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub code: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_event_cursor: Option<ConversationEventCursor>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ConversationMessageDelivery {
@@ -2959,12 +2917,10 @@ impl ConversationEventKind {
         }
     }
 }
-pub type ConversationEventCursor = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationEvent {
-    pub id: ConversationEventCursor,
-    pub cursor: ConversationEventCursor,
+    pub id: String,
     pub kind: ConversationEventKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub execution_id: Option<String>,
@@ -2979,21 +2935,15 @@ pub struct ConversationEvent {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationSubscribeEventsParams {
+pub struct ConversationFollowEventsParams {
+    pub follow_id: FollowId,
     pub conversation_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub after: Option<ConversationEventCursor>,
+    pub after: Option<FollowPlace>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub replay: Option<bool>,
+    pub from: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kinds: Option<Vec<ConversationEventKind>>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationEvents {
-    pub subscription_id: ConversationSubscriptionId,
-    pub cursor: ConversationEventCursor,
-    pub events: Vec<ConversationEvent>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

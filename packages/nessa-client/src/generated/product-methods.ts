@@ -227,6 +227,8 @@ import type {
   ConversationDecisionsResult,
   ConversationDeleteParams,
   ConversationEarlier,
+  ConversationEvent,
+  ConversationFollowEventsParams,
   ConversationFollowListParams,
   ConversationFollowViewParams,
   ConversationForkParams,
@@ -283,12 +285,9 @@ import type {
   ConversationSharesResult,
   ConversationStartFreshParams,
   ConversationStopParams,
-  ConversationSubscribeEventsParams,
-  ConversationSubscribeResult,
   ConversationSwitchAgentParams,
   ConversationSwitchAgentResult,
   ConversationUnshareParams,
-  ConversationUnsubscribeParams,
   ConversationView,
   ConversationViewFollowed,
   ConversationWebhookCursorParams,
@@ -1953,10 +1952,6 @@ export interface ProductMethods {
     change: ConversationListFollowed
     errors: "follow_limit_reached"
   }
-  "conversation.unsubscribe": {
-    params: ConversationUnsubscribeParams
-    result: ConversationSubscribeResult
-  }
   "conversation.share": {
     params: Omit<ConversationShareParams, "requestId">
     result: ConversationShareResult
@@ -2127,9 +2122,11 @@ export interface ProductMethods {
   }
   "replyStyle.read": { params: ReplyStyleReadParams; result: ReplyStyles }
   "replyStyle.set": { params: ReplyStyleSetParams; result: ReplyStyles }
-  "conversation.subscribeEvents": {
-    params: ConversationSubscribeEventsParams
-    result: ConversationSubscribeResult
+  "conversation.followEvents": {
+    params: ConversationFollowEventsParams
+    result: EmptyResult
+    change: ConversationEvent
+    errors: "follow_limit_reached"
   }
   "conversation.readEarlier": {
     params: ConversationReadEarlierParams

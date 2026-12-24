@@ -615,8 +615,7 @@ export const internalMethods = {
   "grants.follow": "following",
   "conversation.followView": "following",
   "conversation.followList": "following",
-  "conversation.unsubscribe": "following",
-  "conversation.subscribeEvents": "following",
+  "conversation.followEvents": "following",
   "issue.follow": "following",
   "artifact.follow": "following",
 } as const

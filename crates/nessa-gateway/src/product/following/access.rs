@@ -1,8 +1,6 @@
-use super::issues::Board;
+use super::{issues::Board, trying::retry_after};
 use crate::conversation::application::ConversationError;
-use crate::product::{
-    artifacts::own_session, socket::admit_now, state::ProductRouteState, subscription::retry_after,
-};
+use crate::product::{artifacts::own_session, socket::admit_now, state::ProductRouteState};
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_follows::{Access, NotRead, Refusal};

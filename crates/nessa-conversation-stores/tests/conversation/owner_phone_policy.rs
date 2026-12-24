@@ -45,7 +45,7 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
         "conversation.rename",
         "conversation.followView",
         "conversation.followList",
-        "conversation.subscribeEvents",
+        "conversation.followEvents",
         "conversation.peek",
         "conversation.readEarlier",
         // A card shows what a review or question asks before it is answered.

@@ -1237,13 +1237,6 @@
       "result": "EmptyResult",
       "change": "ConversationListFollowed"
     },
-    "conversation.unsubscribe": {
-      "guest": true,
-      "params": "ConversationUnsubscribeParams",
-      "grant": "sessions.read",
-      "lane": "requests",
-      "result": "ConversationSubscribeResult"
-    },
     "conversation.share": {
       "params": "ConversationShareParams",
       "grant": "sharing.manage",
@@ -1416,12 +1409,13 @@
       "lane": "requests",
       "result": "ReplyStyles"
     },
-    "conversation.subscribeEvents": {
+    "conversation.followEvents": {
       "guest": true,
-      "params": "ConversationSubscribeEventsParams",
+      "params": "ConversationFollowEventsParams",
       "grant": "sessions.read",
       "lane": "requests",
-      "result": "ConversationSubscribeResult"
+      "result": "EmptyResult",
+      "change": "ConversationEvent"
     },
     "conversation.readEarlier": {
       "guest": true,
@@ -3003,11 +2997,9 @@
     "session.terminated": "SessionTermination",
     "follows.changed": "FollowsChanged",
     "follows.ended": "FollowsEnded",
-    "conversation.subscriptionEnded": "ConversationSubscriptionEnded",
     "permission.reviewWaiting": "PermissionReviewWaiting",
     "pairing.waiting": "PairingWaiting",
     "workspace.command": "WorkspaceCommand",
-    "conversation.events": "ConversationEvents",
     "terminal.output": "TerminalOutput",
     "browser.agent": "BrowserAgentChanged",
     "terminal.listed": "TerminalListed",
