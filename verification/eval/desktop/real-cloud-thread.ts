@@ -26,14 +26,16 @@ Runs one thread on one new machine, once, and deletes the machine.
 
 const MINUTE = 60_000
 const IDLE_SECONDS = 20
+const LOOK_AGAIN_MS = 1_000
+const TRIES_BEFORE_DEAD = 20
 const FILE = "made-there.txt"
 const FIRST = `Create a file named ${FILE} in the current folder that holds exactly the word: hello. Then answer with only: first done`
 const SECOND = `Add a second line with the word: again to ${FILE}. Then answer with only: second done`
 
 type CloudMachine = { readonly id: string }
 type Cloud = {
-  machines(): readonly CloudMachine[]
-  delete(id: string): void
+  machines(): Promise<readonly CloudMachine[]>
+  delete(id: string): Promise<void>
 }
 
 const timer = realTimer()
@@ -65,28 +67,31 @@ async function signInToBoat(client: PersonClient, abort: AbortSignal) {
 }
 
 function boatItself(): Cloud {
-  const boat = (...args: string[]) => {
-    const ran = systemProcesses().run(
-      "boat",
-      [...args, "--json", "--no-update"],
-      { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" },
-      `eval-boat-${process.pid}`,
+  const boat = async (...args: string[]) => {
+    const ran = await systemProcesses().runUntil(
+      {
+        command: "boat",
+        args: [...args, "--json", "--no-update"],
+        env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" },
+        tag: `eval-boat-${process.pid}`,
+      },
+      AbortSignal.timeout(MINUTE),
     )
     if (ran.status !== 0) throw new Error(`boat ${args[0]} failed: ${ran.stderr}`)
     return ran.stdout
   }
   return {
-    machines: () => {
-      const listed = JSON.parse(boat("list", "--all")) as {
+    machines: async () => {
+      const listed = JSON.parse(await boat("list", "--all")) as {
         readonly pageInfo: { readonly hasMore: boolean }
         readonly sandboxes: readonly CloudMachine[]
       }
       assert.equal(listed.pageInfo.hasMore, false, "Boat did not list every machine")
       return listed.sandboxes
     },
-    delete: (id) => {
+    delete: async (id) => {
       assert.match(id, /^bx_[a-z0-9]+$/)
-      boat("delete", id, "--yes")
+      await boat("delete", id, "--yes")
     },
   }
 }
@@ -137,8 +142,8 @@ const told = (error: unknown): undefined => {
   say(`trying again: ${String(error)}`)
 }
 
-function machinesOfThisRun(client: PersonClient, cloud: Cloud) {
-  const before = new Set(cloud.machines().map(({ id }) => id))
+async function machinesOfThisRun(client: PersonClient, cloud: Cloud) {
+  const before = new Set((await cloud.machines()).map(({ id }) => id))
   const mine = new Set<string>()
   const boxes = async () => {
     const listed = (await client.machines.listBoxes()).boxes
@@ -147,22 +152,43 @@ function machinesOfThisRun(client: PersonClient, cloud: Cloud) {
         if (id !== undefined) mine.add(id)
     return listed
   }
-  const inTheCloud = () => {
-    const added = cloud.machines().filter(({ id }) => !before.has(id))
-    const [ours, others] = [true, false].map((wanted) =>
-      added
-        .filter(
-          (machine) =>
-            [...mine].some((id) => JSON.stringify(machine).includes(id)) === wanted,
-        )
-        .map(({ id }) => id),
-    )
-    return { ours, others }
+  const inTheCloud = async () => {
+    const added = (await cloud.machines()).filter(({ id }) => !before.has(id))
+    const isMine = (machine: CloudMachine) =>
+      [...mine].some((id) => JSON.stringify(machine).includes(id))
+    return {
+      ours: added.filter(isMine).map(({ id }) => id),
+      others: added.filter((machine) => !isMine(machine)).map(({ id }) => id),
+    }
   }
-  return { boxes, inTheCloud }
+  const areInThisAccount = (abort: AbortSignal) =>
+    waitFor(
+      async () => {
+        const listed = await boxes()
+        const known = listed.some(({ machine }) => machine !== undefined)
+        await timer.sleep(LOOK_AGAIN_MS)
+        return known && (await inTheCloud()).ours.length === 1
+      },
+      (found) => found,
+      within(abort, 5),
+      "the new machine to be listed by the account `boat` is signed in to",
+    )
+  const nessaDied = async (abort: AbortSignal): Promise<never> => {
+    let failed = 0
+    while (failed < TRIES_BEFORE_DEAD) {
+      if (abort.aborted) throw new Error(String(abort.reason))
+      failed = await boxes().then(
+        () => 0,
+        () => failed + 1,
+      )
+      await timer.sleep(LOOK_AGAIN_MS)
+    }
+    throw new Error("Nessa's server stopped answering")
+  }
+  return { boxes, inTheCloud, areInThisAccount, nessaDied }
 }
 
-type MachinesOfThisRun = ReturnType<typeof machinesOfThisRun>
+type MachinesOfThisRun = Awaited<ReturnType<typeof machinesOfThisRun>>
 
 async function askNessaToDelete(client: PersonClient, made: MachinesOfThisRun) {
   const { conversations } = await client.sessions.list()
@@ -186,15 +212,19 @@ async function deleteEverythingMade(
   const gone = () =>
     waitFor(
       async () => {
+        const listed = await Promise.race([
+          made.boxes().catch(told),
+          timer.sleep(10_000).then(() => undefined),
+        ])
         try {
-          await Promise.race([made.boxes(), timer.sleep(10_000)])
-          const { ours } = made.inTheCloud()
-          last.found = JSON.stringify(ours)
+          const { ours, others } = await made.inTheCloud()
+          const unsure = listed === undefined ? others : []
+          last.found = JSON.stringify({ ours, unsure, nessa: listed })
           for (const id of ours) {
             say(`deleting ${id} in the cloud directly`)
-            cloud.delete(id)
+            await cloud.delete(id)
           }
-          if (ours.length === 0) return true
+          if (ours.length + unsure.length + (listed?.length ?? 0) === 0) return true
         } catch (error) {
           told(error)
         }
@@ -211,9 +241,11 @@ async function deleteEverythingMade(
     await timer.sleep(lateMs)
     await gone()
   } catch (error) {
-    throw new Error(`DELETE BY HAND on the cloud's site: ${last.found}`, { cause: error })
+    const byHand = `DELETE BY HAND on the cloud's site: ${last.found}`
+    say(byHand)
+    throw new Error(byHand, { cause: error })
   }
-  const { others } = made.inTheCloud()
+  const { others } = await made.inTheCloud()
   if (others.length > 0)
     say(`not this run's by their names, but new: ${others.join(", ")}. Look at them`)
   say("the cloud itself has no machine of this run")
@@ -232,7 +264,7 @@ async function runOnce(
     maxMachines: 1,
   })
   if (real) await signInToBoat(client, abort)
-  const made = machinesOfThisRun(client, cloud)
+  const made = await machinesOfThisRun(client, cloud)
   await client.agents.setAwayKey({ agent: "claude", key })
   const play = async (path: string, text: string, reply: string) => {
     if (real) return
@@ -245,14 +277,18 @@ async function runOnce(
     })
   }
   const answerTo = async (threadId: string, prompt: string) => {
-    const { turn } = await waitForTurn(
-      client,
-      threadId,
-      new Set(),
-      prompt,
-      within(abort, 15),
-      "the thread's answer",
-    )
+    const answered = new AbortController()
+    const { turn } = await Promise.race([
+      waitForTurn(
+        client,
+        threadId,
+        new Set(),
+        prompt,
+        within(abort, 15),
+        "the thread's answer",
+      ),
+      made.nessaDied(AbortSignal.any([abort, answered.signal])),
+    ]).finally(() => answered.abort())
     assert.equal(turn.status, "completed", JSON.stringify(turn))
     return replyText(turn)
   }
@@ -273,13 +309,13 @@ async function runOnce(
       },
     ])
     assert.ok(folder?.startsWith("/"), "the thread has no folder here")
+    await made.areInThisAccount(abort)
+    say("the cloud lists the new machine")
     assert.match(await answerTo(threadId, FIRST), /first done/i)
     say("the agent there signed in with the key and answered")
     assert.equal(readFileSync(join(folder, FILE), "utf8").trim(), "hello")
     assert.equal(readFileSync(join(folder, "kept.txt"), "utf8"), "not committed\n")
     say("its file came home")
-    assert.equal((await made.boxes()).length, 1)
-    assert.equal(made.inTheCloud().ours.length, 1)
 
     await waitFor(
       made.boxes,
@@ -306,6 +342,12 @@ async function runOnce(
       within(abort, 5),
       "the closed thread's machine to be deleted",
     )
+    await waitFor(
+      made.inTheCloud,
+      ({ ours }) => ours.length === 0,
+      within(abort, 1),
+      "the cloud itself to have dropped that machine",
+    )
     say("closing the thread deleted its machine")
     assert.ok(world.gateway)
     assert.deepEqual(filesWith(world.gateway.directory, key), [])
@@ -318,8 +360,8 @@ async function runOnce(
     try {
       await deleteEverythingMade(client, cloud, made, real ? 130_000 : 2_000)
     } finally {
-      await client.agents.deleteAwayKey({ agent: "claude" })
-      if (real) await client.machines.disconnectBoat()
+      await client.agents.deleteAwayKey({ agent: "claude" }).catch(told)
+      if (real) await client.machines.disconnectBoat().catch(told)
     }
   }
 }
@@ -337,7 +379,7 @@ async function main() {
   const boat = boatItself()
   if (real) {
     checkTestBoxes(testBoxes ?? "")
-    say(`Boat has ${boat.machines().length} machines, which stay as they are`)
+    say(`Boat has ${(await boat.machines()).length} machines, which stay as they are`)
   }
 
   const stop = new AbortController()
@@ -362,8 +404,8 @@ async function main() {
         cloud.environment,
         key ?? "",
         {
-          machines: () => cloud.machines().map((id) => ({ id })),
-          delete: (id) =>
+          machines: async () => cloud.machines().map((id) => ({ id })),
+          delete: async (id) =>
             rmSync(join(cloud.environment.NESSA_CLOUD_BOX_HOST, "vms", id), {
               recursive: true,
             }),
