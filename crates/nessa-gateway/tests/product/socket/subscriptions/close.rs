@@ -274,6 +274,25 @@ async fn revoke_after_apply_withholds_close_outcome() {
 }
 
 #[tokio::test]
+async fn spec_workarea_043_a_second_close_under_a_held_name_changes_nothing() {
+    let (root, mut client, _, params) = prepare(true).await;
+    fs::write(root.path().join("scenario"), "close-hold").unwrap();
+    client.send("held", "providers.closeIssue", params.clone());
+    started(&root).await;
+    client.send("held", "providers.closeIssue", params.clone());
+    let second = client.reply("held").await.0;
+    assert_eq!(second["error"]["code"], "temporarily_unavailable");
+    assert_eq!(second["error"]["applied"], "no");
+    fs::write(root.path().join("release"), "").unwrap();
+    let first = client.reply("held").await.0;
+    assert_eq!(first["payload"]["outcome"], "applied", "{first}");
+    fs::write(root.path().join("scenario"), "board").unwrap();
+    client.send("held", "providers.closeIssue", params);
+    assert_eq!(client.reply("held").await.0["ok"], false);
+    client.close().await;
+}
+
+#[tokio::test]
 async fn disconnect_before_write_fences_the_detached_attempt() {
     let (root, client, _, params) = prepare(true).await;
     fs::write(root.path().join("scenario"), "close-hold").unwrap();

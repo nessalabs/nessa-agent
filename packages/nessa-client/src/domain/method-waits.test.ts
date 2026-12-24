@@ -23,6 +23,16 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
   )
   expect(slow).toEqual({
     "conversation.delete": 243_000 + travelMs,
+    "conversation.create": 363_000 + travelMs,
+    "conversation.fork": 363_000 + travelMs,
+    "conversation.message": 363_000 + travelMs,
+    "conversation.stop": 363_000 + travelMs,
+    "apps.blockSource": 243_000 + travelMs,
+    "apps.uninstall": 243_000 + travelMs,
+    "apps.update": 243_000 + travelMs,
+    "apps.setPermission": 243_000 + travelMs,
+    "apps.stop": 243_000 + travelMs,
+    "apps.revokeCredentials": 243_000 + travelMs,
     "conversation.send": 363_000 + travelMs,
     "conversation.steer": 363_000 + travelMs,
     "artifact.save": 363_000 + travelMs,
@@ -74,6 +84,12 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "github.reactComment": 120_000 + travelMs,
     "github.unreactComment": 120_000 + travelMs,
     "issue.readGithub": 120_000 + travelMs,
+    "issue.setSource": 90_000 + travelMs,
+    "issue.sync": 90_000 + travelMs,
+    "issue.slot": 150_000 + travelMs,
+    "issue.slotCall": 150_000 + travelMs,
+    "providers.probe": 90_000 + travelMs,
+    "providers.closeIssue": 90_000 + travelMs,
     "github.status": 150_000 + travelMs,
     "github.liveEvents": 150_000 + travelMs,
     "github.connect": 150_000 + travelMs,
@@ -120,13 +136,8 @@ it("keeps the usual wait at half a minute", () => {
 
 it("reads the parameters where they decide the wait", () => {
   expect(wait("compute.run", { seconds: 60 })).toBe(210_000 + travelMs)
-  expect(wait("conversation.create", { channelId: "c" })).toBe(
-    conversationWorkspaceTimeoutMs,
-  )
-  expect(wait("conversation.create", { environment: "boat:thread" })).toBe(
-    conversationWorkspaceTimeoutMs,
-  )
-  expect(wait("conversation.create", { conversationId: "c" })).toBeUndefined()
+  expect(wait("issue.create", { startLead: {} })).toBe(conversationWorkspaceTimeoutMs)
+  expect(wait("issue.create")).toBeUndefined()
   expect(wait("issue.handOff", { startLead: {} })).toBe(conversationWorkspaceTimeoutMs)
   expect(wait("issue.handOff", { threadId: null })).toBeUndefined()
   expect(wait("issue.readGithub")).toBe(120_000 + travelMs)

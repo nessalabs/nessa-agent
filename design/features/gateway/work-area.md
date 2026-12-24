@@ -77,26 +77,50 @@ owns which crate may name which.
   Required scenarios: every-method, a-lost-save, a-moving-project
 - **WORKAREA-030**: Handing an issue to a new thread starts one only when the issue can still take it, and deletes the thread when the hand-off fails, unless the issue turns out to be led by it. When it isn't known whether a thread was started, the answer says so.
   Required scenarios: stale-and-closed, refused-after-the-start, a-lost-save, a-thread-that-may-exist
+- **WORKAREA-031**: Everything a person does with plugins (looking at a package, installing, updating, stopping and removing one, its permissions, its sign-in, and what the team approves or blocks) is the area's. It calls the use cases of `nessa-installed-apps`, as the caller and under the request's id.
+  Required scenarios: installed-changed-and-removed, approves-and-blocks
+- **WORKAREA-032**: A package too large for one frame is sent and read in parts that belong to the connection that began them. No other connection can name them, and they go when it ends.
+  Required scenarios: no-other-window, read-back-in-parts, gone-with-the-window
+- **WORKAREA-033**: Each of these methods says why it was refused in its own codes. A change that failed once it had begun may have happened. What is not well formed is refused before anything is asked, and a gateway that keeps no plugins says so.
+  Required scenarios: whether-anything-happened, not-well-formed, no-plugins-here
+- **WORKAREA-034**: The apps a person always allows are listed until they are taken back, through the port `TrustedApps`. Taking one back that did not answer may have happened.
+  Required scenarios: listed-until-taken-back, did-not-answer
 - **WORKAREA-035**: What a plugin's window asks of its own MCP server and of its chat (calling a tool, reading a resource, sending a message, giving the model context, and letting the window go) is the area's, through the port `AppCalls`. The way in ends a call when its caller leaves. A request past the schema's bounds reaches no chat.
   Required scenarios: each-method, past-the-bounds, a-refused-caller, no-chats, the-largest-resource
 - **WORKAREA-036**: Each of these methods says why it was refused in its own codes, and whether anything may have happened, as `refused_command` in `nessa-conversation` decides. A server's own error keeps its number and its message.
   Required scenarios: every-method, a-server-s-own-error, an-unlisted-code
 - **WORKAREA-037**: A plugin that saves a file gets a chat of its own for each request, through the port `AppSaves`: the same request names the same chat again. Only a plugin saves this way. A refused save says that it may have begun, because its chat may be there already. It names an agent that did not start and a project that is gone, and it waits as long as starting an agent may take.
   Required scenarios: a-saved-file, a-retried-save, only-a-plugin, refused-after-it-began, an-agent-that-did-not-start
+- **WORKAREA-038**: Making an issue is the area's. The caller's right to make it is asked once before a lead chat starts, so that none starts for a refused one, and again when the issue lands. A lead chat that leads no issue after a refusal is taken away, for a hand-over too. A chat that a plugin started stays, because a plugin can't delete a chat. A refusal says that it may have happened unless the chat is known to be gone. When the start of the chat itself was broken off, the refusal always says so, because the start may still finish.
+  Required scenarios: everything-it-was-given, a-bad-request, a-lead-whose-issue-did-not-land, a-lead-that-may-exist
+- **WORKAREA-039**: A list and a read show only issues of projects the caller sees. A list over a shared board names its project. A page past one frame ends early and says that there is more.
+  Required scenarios: a-hidden-project, a-later-page, a-shared-board
+- **WORKAREA-040**: A plugin makes, lists and reads issues as itself, and only when it has a project of its own. Each project it reaches is asked of its rights again. The head of its list tells nothing of issues it isn't shown. A visitor reaches none of them.
+  Required scenarios: a-plugin-as-itself, a-plugin-without-a-project, a-visitor
+- **WORKAREA-041**: Where a project takes its issues from is read, chosen and brought up to date by the area. Only the person whose board it is chooses a tracker's program or leaves it, and is offered one. While that choice is saved, the caller's rights and the owner of the project can't change. A change begun is finished, also when nobody waits for it any more.
+  Required scenarios: nessa-and-github, a-bad-source, choosing-and-leaving-a-provider, a-share, plugins-and-visitors, a-moving-project
+- **WORKAREA-042**: A tracker's own page is opened, used and closed through the port `Trackers`. It belongs to the connection that opened it. When the board it stands on is taken away, the page ends.
+  Required scenarios: open-use-and-close, a-board-taken-away
+- **WORKAREA-043**: A person tries a tracker's program and closes an item in it through the same port. A plugin or a visitor does neither. Before the program is started, the caller's rights and their browser sign-in are asked again, on the connection they came by; a request whose connection has already ended starts nothing. A try or an update that began before is finished in the background, while a close is stopped before it writes. A refusal says that it may have happened from the moment the program is allowed to start, also when it then fails to start. Before that moment it says that nothing happened, also when the end couldn't be put on record. A second close under a request name that is still held is refused and changes nothing.
+  Required scenarios: every-refusal, plugins-and-visitors
+- **WORKAREA-044**: A range of a file is read from the one chat or the one artifact that the request names, through the port `HeldFiles`. A request that names both or neither, or a file that can't exist, is refused before anything is looked for.
+  Required scenarios: from-a-chat-and-from-an-artifact, a-bad-request, every-refusal
 
 ## Plan
 
 | Part | Crate | Layer |
 | --- | --- | --- |
 | Use cases of plugins, and the ports `AppStore`, `AppsAudit`, `AppCredentialAuthority`, `AppConversations`, `AppProjects` | `nessa-installed-apps` | use cases |
-| The plugins' store and audit | `nessa-gateway-work` | adapters |
+| Handlers of `apps.*`, their port `TrustedApps`, and the parts one connection sends (`HeldTransfers`) | `nessa-gateway-work/src/installed_apps` | adapters |
+| The plugins' store and audit, their chats and projects | `nessa-gateway-work/src/installed_apps` | adapters |
 | GitHub sign-in, the team's app and its tokens, and the ports `GithubTokenStore`, `GithubAccess`, `GithubAudit`, `GithubAppRegistry`, `AppJwtSigner`, `Tasks` | `nessa-github-access` | use cases |
 | The sign-in in the vault, its audit, the app's RSA signature and background work | `nessa-gateway-work/src/github` | adapters |
 | Handlers of the Library's nine `artifact.*` methods, and their port `Artifacts` | `nessa-gateway-work/src/artifacts` | adapters |
 | Handlers of an artifact's versions, comments and revisions, and their ports `Contents` and `ArtifactDoor` | `nessa-gateway-work/src/artifacts/contents` | adapters |
 | Handler of `artifact.save`, a plugin's own file, and its port `AppSaves` | `nessa-gateway-work/src/artifacts/saved.rs` | adapters |
 | Why a method that opens a chat was refused | `nessa-gateway-work/src/chat_refusals.rs` | adapters |
-| Handlers of what a person does with one issue, and their port `IssueDoor` | `nessa-gateway-work/src/issues` | adapters |
+| Handler of `artifact.read`, and its port `HeldFiles` | `nessa-gateway-work/src/artifacts/files.rs` | adapters |
+| Handlers of `issue.*` and `providers.*`, and their ports `IssueDoor` and `Trackers` | `nessa-gateway-work/src/issues` | adapters |
 | How issues are sent | `nessa-issues-wire` | use cases |
 | Handlers of `record.*` | `nessa-gateway-work/src/records.rs` | adapters |
 | Handlers of `github.*`, and their port `LiveEvents` | `nessa-gateway-work/src/github` | adapters |
@@ -117,8 +141,24 @@ place is in `nessa-conversation/src/library_wire.rs`, because the methods of
 artifacts, still in the gateway, need it too.
 
 `issues` calls `IssuesService` itself: it is a use case already, and its tests run
-over a store in a temporary folder. `IssueDoor` is the area's only port. The gateway
-answers it with `IssueAccess`, the same check its own issue methods ask.
+over a store in a temporary folder. The area has two ports there. `IssueDoor` says
+whose issues a caller reaches; the gateway answers it with `IssueAccess`, the same
+check that following issues asks. `Trackers` is a tracker's own program: the gateway
+answers it with `TrackerAccess`, because that program's launches, the pages a
+connection holds and the check before each answer are its own.
+
+`ProviderConnection` keeps what one connection has of a tracker: its open pages, and
+the rights each running close was let in with, by the frame that asked. The socket
+makes one when it opens and ends it when it closes, so a close still running then
+writes nothing more.
+
+`HeldFiles` is answered by `FileAccess` in the gateway: a chat's file may lie in the
+attachments of this gateway, in an artifact's store or with the peer that shares the
+chat, and which of them may be read is the gateway's check.
+
+`HeldTransfers` keeps the parts of each connection, and `nessa-server` hangs it on the
+way in, which tells it when a connection opens and ends. The use cases give every
+connection its room from one shared limit.
 
 The Library's door is a port of its own, because the way in admits a paired device to a
 read as its owner. That it is paired is known to the gateway's receiver bindings.
@@ -126,8 +166,7 @@ read as its owner. That it is paired is known to the gateway's receiver bindings
 same check the methods of artifacts use, and `nessa-server` hands it to the area.
 
 A gateway without conversations has no Library, so after the door each method
-answers `unknown_method`: this gateway does not offer it. The methods of artifacts still say
-`conversations_not_configured` there.
+answers `unknown_method`: this gateway does not offer it. `artifact.read` does too.
 
 `mcp_servers/service.rs` is the only file of those handlers that names the two
 owners: `McpServerSettings` for the list, its changes and an inspection, and
@@ -146,18 +185,11 @@ What still sits in `nessa-gateway`, and why:
 
 - A `github` module that only passes names on to `github_relay`. The webhook
   switch rewrites that relay, so its files stay as they are until then.
-- The handlers of `apps.*`. They read and end transfers that belong to one
-  connection, and the way in doesn't know the connection yet.
-- Making, listing and reading issues, which a plugin calls as well: each issue it
-  is shown is asked of its rights again. The pages of a tracker, which end with the
-  connection, and choosing a project's tracker, which its provider checks.
-- An artifact's file, what a plugin saves and following an artifact, which a plugin
-  and a visitor call as well.
-- The words of `nessa-apps-core` in the `apps.*` handlers. The gateway reads them
-  through `nessa-installed-apps`, and stops when the handlers move.
-- The tests of the use cases in `crates/nessa-gateway/tests/installed_apps`.
-  They measure a list with the gateway's own answer, so they move with the
-  handlers.
+- What a tracker's program does behind the port `Trackers`: launching it, its board
+  (`provider_board.rs`), its pages (`issue_slots.rs`) and the check before each of its
+  answers (`provider_probe.rs`).
+- Looking for a held file, behind the port `HeldFiles` (`file_access.rs`).
+- Following an artifact and following issues, which last as long as a connection.
 
 ## Verification
 
@@ -170,11 +202,18 @@ What still sits in `nessa-gateway`, and why:
   `spec_devrun_010_a_sign_in_is_saved_in_the_run_that_asked_for_it`,
   `unauthorized_read_refreshes_once_persists_and_retries` and
   `spec_workarea_012_a_registration_is_finished_in_the_run_that_asked`.
-- WORKAREA-027 to 030: tests named `spec_workarea_<number>_…` in
-  `crates/nessa-gateway-work/tests/issues.rs`, over the real issues service and its
+- WORKAREA-027 to 030 and 038 to 043: tests named `spec_workarea_<number>_…` in
+  `crates/nessa-gateway-work/tests/issues/`, over the real issues service and its
   store, and in `src/issues/refusals.rs`. That the gateway's own door lets the right
   callers in: `crates/nessa-gateway/tests/conversation/owner_phone_tasks.rs`,
-  `tests/product/issue_access.rs` and the guest and follow tests of its socket.
+  `tests/product/issue_access.rs` and the guest and follow tests of its socket. What a
+  tracker's program does over a real child process: `issue_slots.rs`,
+  `provider_probe.rs`, `binding.rs`, `restricted.rs` and `close.rs` in
+  `crates/nessa-gateway/tests/product/socket/subscriptions/`.
+- WORKAREA-044: tests named `spec_workarea_044_…` in
+  `crates/nessa-gateway-work/tests/held_files.rs`. Whose file the gateway reads:
+  `crates/nessa-gateway/tests/attachments/gateway.rs`, and the guest and artifact tests
+  of its socket.
 - WORKAREA-024 to 026: tests named `spec_workarea_<number>_…` in
   `crates/nessa-gateway-work/tests/artifact_contents.rs`.
 - WORKAREA-021 to 023: tests named `spec_workarea_<number>_…` in
@@ -193,7 +232,11 @@ What still sits in `nessa-gateway`, and why:
   `crates/nessa-gateway-work/src/installed_apps/store.rs` for the real store, and
   `crates/nessa-installed-apps/tests/store_work.rs`.
 - WORKAREA-003: two compile-time assertions in
-  `crates/nessa-gateway/src/product/installed_apps.rs`.
+  `crates/nessa-gateway-work/src/installed_apps/packages.rs`.
+- WORKAREA-031 to 034: tests named `spec_workarea_<number>_…` in
+  `crates/nessa-gateway-work/tests/installed_apps.rs`, over the real store and its use
+  cases. What the gateway's own gate lets in, over its socket:
+  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`.
 - WORKAREA-004 to 007: tests named `spec_workarea_<number>_…` in
   `crates/nessa-gateway-work/tests/folders.rs`. They ask through the way in, over the
   real conversation service with its records in memory, and over a stand-in for

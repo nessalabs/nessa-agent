@@ -21,7 +21,9 @@ pub struct Asked {
 pub struct StandInDoor {
     shuts: Option<Shut>,
     opens_as: Option<PrincipalId>,
+    hides: Option<(Option<ConversationId>, Shut)>,
     asked: Mutex<Vec<Asked>>,
+    read: Mutex<Vec<ConversationId>>,
 }
 
 impl StandInDoor {
@@ -37,6 +39,27 @@ impl StandInDoor {
             opens_as: Some(person),
             ..Self::default()
         }
+    }
+
+    pub fn hiding(why: Shut) -> Self {
+        Self {
+            hides: Some((None, why)),
+            ..Self::default()
+        }
+    }
+
+    pub fn hiding_only(chat: ConversationId, why: Shut) -> Self {
+        Self {
+            hides: Some((Some(chat), why)),
+            ..Self::default()
+        }
+    }
+
+    pub fn read(&self) -> Vec<ConversationId> {
+        self.read
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     pub fn asked(&self) -> Vec<Asked> {
@@ -75,5 +98,16 @@ impl ChatDoor for StandInDoor {
             acting.principal_id = person.clone();
         }
         Ok(Opened { chat, acting })
+    }
+
+    async fn may_read(&self, _: &Caller, chat: &ConversationId) -> Result<(), Shut> {
+        self.read
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(chat.clone());
+        match &self.hides {
+            Some((hidden, why)) if hidden.as_ref().is_none_or(|hidden| hidden == chat) => Err(*why),
+            _ => Ok(()),
+        }
     }
 }

@@ -421,7 +421,7 @@ describe("the calls a plugin's page has by topic", () => {
     ]
     expect(said.map(({ params }) => params?.atLeastMs)).toEqual([
       conversationWorkspaceTimeoutMs,
-      undefined,
+      conversationWorkspaceTimeoutMs,
       undefined,
       90_001,
     ])

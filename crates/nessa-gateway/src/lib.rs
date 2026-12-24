@@ -38,10 +38,6 @@ pub mod webhooks;
 pub use nessa_conversation_stores::conversation_test_support;
 
 #[cfg(test)]
-#[path = "../tests/installed_apps/mod.rs"]
-mod installed_apps_tests;
-
-#[cfg(test)]
 pub(crate) mod told_facts;
 
 #[cfg(test)]

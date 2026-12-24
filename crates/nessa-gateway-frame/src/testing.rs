@@ -55,6 +55,14 @@ pub fn owner(session: AuthenticatedSession) -> Caller {
     admitted(session, AdmittedAs::Owner)
 }
 
+pub fn owner_using(client: Option<&str>, session: AuthenticatedSession) -> Caller {
+    let connected = Connected {
+        client: client.map(Into::into),
+        ..connected(session)
+    };
+    Caller::new(connected, AdmittedAs::Owner, "frame".to_owned())
+}
+
 pub fn owner_on(connection: &StandInConnection, session: AuthenticatedSession) -> Caller {
     let connected = Connected {
         connection: connection.id,
@@ -93,6 +101,11 @@ impl AskAgain for StandInStanding {
     async fn may_call(&self, _: &AuthenticatedSession, method: &'static str) -> bool {
         keep(&self.asked, &method);
         !self.lost.load(Ordering::SeqCst)
+    }
+
+    async fn may_reach(&self, method: &'static str, _: &str) -> Result<bool, AccessError> {
+        keep(&self.asked, &method);
+        Ok(!self.lost.load(Ordering::SeqCst))
     }
 }
 

@@ -258,6 +258,11 @@ live run, which costs money and needs Saurav's keys, has to check:
 - `verification/eval/desktop/stories/compute-rent-and-return.ts`: a running
   gateway with an encrypted vault, against an HTTP stand-in for Lambda named by
   `NESSA_COMPUTE_LAMBDA_API`.
+- `verification/eval/desktop/stories/gateway-uses-the-outside-world.ts`: a
+  running gateway renting at Boat, Modal and Lambda from
+  [the outside world on one computer](../tooling/outside-world.md).
+  `NESSA_COMPUTE_MODAL_NODE` names the program that runs Modal's client there,
+  and `NESSA_SSH_PROGRAM` the one that reaches a Lambda machine.
 - `vitest run src/desktop/settings/ui/rented-machines-rows.test.tsx
   src/desktop/settings/model/rented-machines.test.ts`: the rows in Settings.
 - `verification/eval/desktop/stories/compute-settings.ts`: the same rows in a

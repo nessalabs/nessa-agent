@@ -3323,13 +3323,17 @@ impl ProviderSessionBackend for Backend {
     }
     fn cancel_permission(
         &self,
-        _: PermissionCancellationRequest,
+        request: PermissionCancellationRequest,
     ) -> ProviderOperationFuture<'_, PermissionCancellation> {
-        Box::pin(async {
-            Err(ProviderOperationFailure::new(
-                AgentError::StalePermission,
-                ProviderSessionState::Usable,
-            ))
+        Box::pin(async move {
+            let settles = self.factory.answer_succeeds.load(Ordering::SeqCst);
+            let cancelled = if settles {
+                self.controller.lock().unwrap().cancel_review(request)
+            } else {
+                Err(AgentError::StalePermission)
+            };
+            cancelled
+                .map_err(|error| ProviderOperationFailure::new(error, ProviderSessionState::Usable))
         })
     }
     fn close(&self, request: SessionCloseRequest) -> CleanupFuture<'_> {

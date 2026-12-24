@@ -5,12 +5,11 @@ use crate::product::method_list::ProductMethod;
 use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::{Sink, Stream, StreamExt};
-use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_auth::application::app_credential::AppCredentialBinding;
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{
-    AdmitAppCall, AppCallAsk, AppCallFacts, AuthenticateAppSession, AuthenticatedSession,
-    ReadCurrentAppSession, ScopedAppSession,
+    AdmitAppCall, AppCallAsk, AppCallFacts, AuthenticateAppSession, ReadCurrentAppSession,
+    ScopedAppSession,
 };
 use nessa_contract_machines::shapes::{AgentRuntimeCommandErrorCode, ComputeErrorCode};
 use nessa_contract_people::shapes::ShareErrorCode;
@@ -330,13 +329,10 @@ pub(super) async fn serve<S>(
             let asking = Asking::read(&state, &session, &mut frame, right).await;
             let method = frame.method.clone();
             let answered = if state.areas.routes().answers(&method) {
-                way_in::answer(&state, &session, &journal, frame, &asking).await
+                way_in::answer(&state, &session, &journal, frame, &client, &asking).await
             } else {
                 match asking.admit(&state, &session, &method).await {
-                    Ok(()) => {
-                        let project = asking.project.as_deref();
-                        Ok(answer(&state, &session, &journal, frame, &client, project).await)
-                    }
+                    Ok(()) => Ok(answer(&state, &session, &journal, frame).await),
                     Err(Stopped::Refused(code)) => Ok(nothing_done(&frame.id, code)),
                     Err(Stopped::Denied(code)) => {
                         journal.denied_to_app(&session, &method, target(&frame));
@@ -378,13 +374,11 @@ async fn own_project(state: &ProductRouteState, session: &ScopedAppSession) -> O
 }
 
 /// One admitted request's answer, as the app's own principal.
-pub(super) async fn answer(
+async fn answer(
     state: &ProductRouteState,
     session: &ScopedAppSession,
     journal: &SocketJournal,
     frame: RequestFrame,
-    client: &str,
-    own_project: Option<&str>,
 ) -> OutgoingMessage {
     let id = frame.id.clone();
     let method = frame.method.clone();
@@ -392,13 +386,7 @@ pub(super) async fn answer(
     if let Err(code) = keep_call(session, journal, &method, target.clone()).await {
         return nothing_done(&id, code);
     }
-    let response = from_handler(
-        &method,
-        bounded(
-            &id,
-            dispatch(state, session, journal, frame, client, own_project).await,
-        ),
-    );
+    let response = from_handler(&method, bounded(&id, dispatch(state, session, frame).await));
     if refusal(&response).is_some_and(|code| is_journaled(&method, code)) {
         journal.denied_to_app(session, &method, target);
     }
@@ -609,10 +597,7 @@ fn refuses_a_change(method: &str, refused: &str) -> bool {
 async fn dispatch(
     state: &ProductRouteState,
     session: &ScopedAppSession,
-    journal: &SocketJournal,
     frame: RequestFrame,
-    client: &str,
-    own_project: Option<&str>,
 ) -> OutgoingMessage {
     let Some((method, right)) = ProductMethod::parse(&frame.method)
         .and_then(|method| method.right().map(|right| (method, right)))
@@ -621,13 +606,10 @@ async fn dispatch(
     };
     let app = session.app_identity();
     match right.group {
-        AppRightGroup::Agents => nothing_done(&frame.id, "unknown_method"),
-        AppRightGroup::Artifacts => match method {
-            ProductMethod::ArtifactRead => {
-                super::attachment::dispatch_read(state, app, frame).await
-            }
-            _ => in_chats(state, app, frame, client).await,
-        },
+        AppRightGroup::Agents
+        | AppRightGroup::Artifacts
+        | AppRightGroup::Chats
+        | AppRightGroup::Projects => nothing_done(&frame.id, "unknown_method"),
         AppRightGroup::Devices => match method {
             ProductMethod::RemoteList | ProductMethod::RemoteRemove => {
                 super::remote::dispatch(state, app, frame)
@@ -640,31 +622,15 @@ async fn dispatch(
         AppRightGroup::Terminals
         | AppRightGroup::Workspace
         | AppRightGroup::Compute
+        | AppRightGroup::Issues
         | AppRightGroup::Records
         | AppRightGroup::Sharing
         | AppRightGroup::Voice => nothing_done(&frame.id, "forbidden"),
-        AppRightGroup::Issues => match own_project {
-            Some(project) => {
-                super::issues::dispatch_for_app(state, session, journal, project, frame).await
-            }
-            None => nothing_done(&frame.id, "forbidden"),
-        },
-        AppRightGroup::Projects => nothing_done(&frame.id, "unknown_method"),
         AppRightGroup::Usage if method == ProductMethod::UsageSummary => {
             super::usage::dispatch(state, app, frame).await
         }
         AppRightGroup::Usage => super::budgets::dispatch(state, app, method, frame).await,
-        AppRightGroup::Chats => in_chats(state, app, frame, client).await,
     }
-}
-
-async fn in_chats(
-    state: &ProductRouteState,
-    app: &AuthenticatedSession,
-    frame: RequestFrame,
-    client: &str,
-) -> OutgoingMessage {
-    super::conversation::dispatch_from(state, app, frame, Initiation::owner(), Some(client)).await
 }
 
 /// A new conversation that names no approval mode is given `auto`, never

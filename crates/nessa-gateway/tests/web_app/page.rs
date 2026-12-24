@@ -12,6 +12,10 @@ fn allows_each_inline_script_by_its_hash_and_no_module_by_one() {
     let policy = page.content_policy("ws://127.0.0.1:51235", &[]);
     assert!(policy.contains(&format!("script-src 'self' 'wasm-unsafe-eval' {expected};")));
     assert!(policy.contains("connect-src 'self' ws://127.0.0.1:51235 "));
+    let calls = page.content_policy("ws://127.0.0.1:51235", &["ws://127.0.0.1:4100".into()]);
+    assert!(
+        calls.contains("connect-src 'self' ws://127.0.0.1:51235 blob: https: ws://127.0.0.1:4100;")
+    );
 }
 
 #[test]

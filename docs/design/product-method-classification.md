@@ -81,7 +81,7 @@ Current source owners (reviewed at `9812c3c`):
 [paired access](../../crates/nessa-gateway/src/product/read_access.rs),
 [subscriptions](../../crates/nessa-gateway/src/product/subscription/mod.rs), and
 [writer tests](../../crates/nessa-gateway/tests/product/socket/writer.rs),
-[artifact reader](../../crates/nessa-gateway/src/product/attachment.rs),
+[artifact reader](../../crates/nessa-gateway/src/product/file_access.rs),
 [record admission](../../crates/nessa-gateway/src/product/record_read/dispatch.rs), and
 [catalogue admission](../../crates/nessa-gateway/src/product/catalogue_read/dispatch.rs).
 
@@ -171,9 +171,9 @@ as described above; unknown names are absent and retain Requests/Ordinary refusa
 | `conversation.pauseAutoPick` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
 | `conversation.delete` | `conversation` | Ordinary | Deletions | Request(CatalogueWrite) |
 | `conversation.reorder` | `conversation` | Control | Controls | Request(CatalogueWrite) |
-| `artifact.read` | `attachment::dispatch_read` | Ordinary | ArtifactReads | ManifestThenArtifactRead |
-| `attachment.begin` | `attachment` | Ordinary | UploadBegins | Request(CatalogueWrite) |
-| `attachment.write` | `attachment::dispatch_write` | Ordinary | Requests | Manifest |
+| `artifact.read` | `nessa-gateway-work` `artifacts/files.rs` | Ordinary | ArtifactReads | ManifestThenArtifactRead |
+| `attachment.begin` | `nessa-gateway-sessions` `attachments` | Ordinary | UploadBegins | Request(CatalogueWrite) |
+| `attachment.write` | `nessa-gateway-sessions` `attachments` | Ordinary | Requests | Manifest |
 | `agents.list` | `socket` | Ordinary | Requests | Manifest |
 | `agents.setNativeHooks` | `socket` | Ordinary | Requests | Manifest |
 | `agents.follow` | `following` | Ordinary | ConnectionOwned | FollowAgents |

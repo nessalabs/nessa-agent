@@ -105,6 +105,10 @@ pub struct PrincipalActivity {
     pub busy: u64,
 }
 
+pub struct Unfenced {
+    _gate: tokio::sync::OwnedMutexGuard<Gate>,
+}
+
 impl ConversationService {
     /// Bind what governs principals' work. A second bind is ignored.
     pub fn bind_principal_admission(&self, admission: Arc<dyn PrincipalAdmission>) {
@@ -319,6 +323,15 @@ impl ConversationService {
             .lock()
             .await
             .fenced = true;
+    }
+
+    pub async fn unfenced(
+        &self,
+        caller: &ConversationCaller,
+    ) -> Result<Unfenced, ConversationError> {
+        self.unfenced_gate(caller)
+            .await
+            .map(|gate| Unfenced { _gate: gate })
     }
 
     pub async fn while_unfenced<T>(

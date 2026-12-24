@@ -7,7 +7,7 @@ use nessa_contract_sessions::shapes::{
     ConversationRevokePermissionRuleParams, ConversationRevokePermissionRuleResult, PermissionRule,
     PermissionRuleEffect,
 };
-use nessa_conversation::application::{ListedPermissionRule, RulePrincipal};
+use nessa_conversation::application::ListedPermissionRule;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::SharedRefusal;
@@ -15,20 +15,6 @@ use nessa_product_values::UnlistedCode;
 
 use super::{PermissionRulesArea, RulesFailed};
 use crate::door::themselves;
-
-impl PermissionRulesArea {
-    async fn standing(&self, caller: &Caller) -> Result<RulePrincipal, SharedRefusal> {
-        RulePrincipal::current(self.access.as_ref(), self.clock.as_ref(), caller.session())
-            .await
-            .map_err(|error| {
-                if error.is_momentary() {
-                    SharedRefusal::Unavailable
-                } else {
-                    SharedRefusal::NotSignedIn
-                }
-            })
-    }
-}
 
 fn refused(failed: RulesFailed, unavailable: Refused<UnlistedCode>) -> Refused<UnlistedCode> {
     match failed {
@@ -65,7 +51,7 @@ impl Handle<ConversationPermissionRules> for PermissionRulesArea {
         caller: &Caller,
         params: ConversationPermissionRulesParams,
     ) -> Result<ConversationPermissionRulesResult, Refused<UnlistedCode>> {
-        let standing = self.standing(caller).await.map_err(Refused::Shared)?;
+        let standing = self.standings.of(caller).await.map_err(Refused::Shared)?;
         match self.rules.list(standing) {
             Ok(rules) => Ok(ConversationPermissionRulesResult {
                 request_id: params.request_id,
@@ -83,7 +69,7 @@ impl Handle<ConversationRevokePermissionRule> for PermissionRulesArea {
         caller: &Caller,
         params: ConversationRevokePermissionRuleParams,
     ) -> Result<ConversationRevokePermissionRuleResult, Refused<UnlistedCode>> {
-        let standing = self.standing(caller).await.map_err(Refused::Shared)?;
+        let standing = self.standings.of(caller).await.map_err(Refused::Shared)?;
         let by = themselves(caller, params.request_id.clone());
         match self.rules.revoke(&params.rule_id, standing, &by) {
             Ok(applied) => Ok(ConversationRevokePermissionRuleResult {

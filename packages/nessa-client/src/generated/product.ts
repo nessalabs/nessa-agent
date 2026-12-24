@@ -5919,7 +5919,7 @@ export const CatalogueReadErrorCode = {
   OversizedEntry: "oversized_entry",
   ReadTimeout: "read_timeout",
   ResponseTooLarge: "response_too_large",
-  ServerBusy: "server_busy",
+  TemporarilyUnavailable: "temporarily_unavailable",
 } as const
 export type CatalogueReadErrorCode =
   (typeof CatalogueReadErrorCode)[keyof typeof CatalogueReadErrorCode]
@@ -9066,7 +9066,7 @@ export interface IssueEntry {
   /** For an event: what changed. */
   event?: IssueEvent
 }
-/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. issue_thread_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. issue_slot_closed: the slot page instance named is not open on this connection (ended, its source moved, its grant ended), or the issue has no page in that slot now; read the slot again. issue_slot_capacity: this connection already holds 16 open slot pages; end one with issue.slotClose. */
+/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. issue_thread_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. issue_slot_closed: the slot page instance named is not open on this connection (ended, its source moved, its grant ended), or the issue has no page in that slot now; read the slot again. issue_slot_capacity: this connection already holds 16 open slot pages; end one with issue.slotClose. */
 export const IssueErrorCode = {
   InvalidRequest: "invalid_request",
   IssueNotFound: "issue_not_found",
@@ -9093,9 +9093,6 @@ export const IssueErrorCode = {
   IssueTooManyHelpers: "issue_too_many_helpers",
   IssueMirrorField: "issue_mirror_field",
   IssueSourceStale: "issue_source_stale",
-  IssueSourceChanged: "issue_source_changed",
-  IssueLinkTaken: "issue_link_taken",
-  IssueLinkFromSource: "issue_link_from_source",
   IssueSourcePending: "issue_source_pending",
   IssueSourceRateLimited: "issue_source_rate_limited",
   IssueThreadNotStarted: "issue_thread_not_started",
@@ -12667,6 +12664,10 @@ export interface TabOpenResult {
   /** Every kind of tab the app may open now, each decided by the same policy as the one asked for. */
   opens: TabKind[]
 }
+/** Why a provider check was refused. audit_unavailable: the check could not be recorded, so its result is not told. */
+export const ProviderProbeErrorCode = { AuditUnavailable: "audit_unavailable" } as const
+export type ProviderProbeErrorCode =
+  (typeof ProviderProbeErrorCode)[keyof typeof ProviderProbeErrorCode]
 /** Why an installed app's tab was refused. app_tabs_off: the app may not open tabs; the person turns that on in Settings. app_tab_not_its_own: the chat is not in the app's own project or does not exist, which are not told apart so an app cannot look for others. forbidden: policy refuses this kind of tab to the app. temporarily_unavailable: it could not be decided now. */
 export const TabErrorCode = {
   InvalidRequest: "invalid_request",

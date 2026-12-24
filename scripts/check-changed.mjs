@@ -213,14 +213,15 @@ export function gitBase(git) {
   const builds = onBuildBranch
     ? ""
     : (git(["for-each-ref", "--format=%(refname)", BUILD_BRANCHES]) ?? "")
-  let nearest = mergeBase("origin/main") ?? mergeBase("main")
-  for (const branch of builds.split("\n").filter(Boolean)) {
-    const found = mergeBase(branch)
-    if (found === null) continue
-    if (nearest === null || git(["merge-base", "--is-ancestor", nearest, found]) !== null)
-      nearest = found
-  }
-  return nearest
+  const own = (base) => Number(git(["rev-list", "--count", `${base}..HEAD`]) ?? Infinity)
+  const bases = [
+    mergeBase("origin/main") ?? mergeBase("main"),
+    ...builds.split("\n").filter(Boolean).map(mergeBase),
+  ].filter((base) => base !== null)
+  return bases.reduce(
+    (nearest, base) => (nearest !== null && own(nearest) <= own(base) ? nearest : base),
+    null,
+  )
 }
 
 export function changedPaths(git, base = gitBase(git)) {

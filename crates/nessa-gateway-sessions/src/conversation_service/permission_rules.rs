@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use nessa_conversation::application::{
-    ConversationCaller, ListedPermissionRule, PermissionRuleCatalog, RuleCatalogError,
+    ConversationCaller, ListedPermissionRule, PermissionRuleCatalog, RuleCatalogError, RuleChange,
     RulePrincipal,
 };
 
@@ -17,6 +17,12 @@ fn failed(error: RuleCatalogError) -> RulesFailed {
 }
 
 impl KeptRules for CatalogRules {
+    fn may_remember(&self, standing: RulePrincipal) -> Result<(), RulesFailed> {
+        self.0
+            .authorize(standing, RuleChange::Grant)
+            .map_err(failed)
+    }
+
     fn list(&self, standing: RulePrincipal) -> Result<Vec<ListedPermissionRule>, RulesFailed> {
         self.0.list(standing).map_err(failed)
     }

@@ -199,6 +199,9 @@ fn sessions_on(
     )))
     .with_record_source(Arc::new(PrunedRecords))
     .with_areas(super::support::this_gateway());
+    let state = state
+        .clone()
+        .with_areas(super::sessions_area::sessions(&state, None));
     Arc::new(
         NativeSessions::new(state, devices)
             .with_record_mount(Some(record_mounted), fixture.registry.clone()),
