@@ -6,6 +6,7 @@ Captured from authorized alpha tests against `https://boat.dev/api/v1` on
 VM identifiers, owner/name, URLs and network addresses are replaced with fixture
 values (RFC 5737 / RFC 3849 addresses). The public SSH host key is preserved.
 No API token, provider credential, private key, user file or cookie is included.
+Its `network` was added on 2026-12-24, as Boat gives it for a VM without a policy.
 
 These fixtures protect the adapter's required provider response fields, including
 the endpoint and host key needed for pinned SSH. They do not prove an agent turn;
@@ -26,5 +27,6 @@ copied into this fixture.
 The provider's published schema and credential-profile documentation define
 personal ResourceAccess, immutable environment versions and the explicit
 `credentialProfileId: null` default profile. The currently returned `effective`
-shape is additionally pinned by this observed fixture; extra fields or different
-computed flags refuse admission.
+shape is additionally pinned by this observed fixture; extra fields that are on,
+or different computed flags, refuse admission. A detail Boat adds to a VM later
+does not.

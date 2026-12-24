@@ -108,12 +108,15 @@ Sources, each quoted where a rule below rests on it:
 - **LIBRARY-026**: The Type menu offers "Any type" and only the kinds the gateways' first pages name for the question (LIBRARY-011), each beside its own icon, in the catalog's order: the union over every computer asked, once every one has answered its first page; a computer that refused it offers none. When one answered without `kinds`, every kind is offered. Until every computer has answered a new question, the menu keeps what it offered for the last one, and before the first answers it offers only "Any type". The type chosen is always offered.
   Model rules: desktop-workspace-library-feed#MenuFresh
   Required scenarios: library-type-menu-offers-what-exists, the-menu-offers-only-kinds-that-exist, the-menu-offers-the-union-once-every-computer-answered, a-computer-that-does-not-know-offers-every-kind, a-new-question-keeps-the-last-kinds-until-answered, only-a-first-page-names-kinds
-- **LIBRARY-027**: An artifact whose chat was deleted, or that no chat the caller may read links to, is listed with its name, kind and time and names no chat: it offers no Open and no "Go to chat". This holds until the methods that read an artifact without a chat are there (ARTSTORE plan, `methods`).
-  Required scenarios: no-chat-to-open
+- **LIBRARY-027**: Opening an artifact from the Library shows it even when the window does not hold its chat: one its chat list has not brought yet, or an archived one. The chat beside it with its button, "Ask agent", "Show in Outputs" and "Refresh" need the chat, so they show only while the window holds it, and appear when it arrives. The view closes when its chat leaves while it is open.
+  Model rules: desktop-workspace-chat-details-card#ViewOpensWithoutChat, desktop-workspace-chat-details-card#ViewLeavesWithChat
+  Required scenarios: opens-before-its-chat-is-listed, opens-when-its-chat-is-archived
 - **LIBRARY-028**: Listing artifacts and folders, and reading an artifact's versions, comments, replies and chats, never waits on or is refused for the few places the gateway has for reading files' bytes, so several windows that look at once are all answered.
   Required scenarios: lists-answer-while-every-file-read-is-taken
 - **LIBRARY-029**: A row carries `title` when its title is a heading (ARTSTORE-030), and none when its title is its name. `query` finds a row by its name or by the title it shows. The Library, an opened artifact, its tab, the chip and the lists in a chat, and a pinned file all show the same title, and without one they show the name in words, as before. A gateway sends it as plain text, and the window draws it as text. Renaming starts from the title shown: leaving it as it is renames nothing, and typing the file's own name gives it that name over its heading.
   Required scenarios: a-row-says-its-heading, a-query-finds-the-shown-title, one-title-everywhere, renaming-starts-from-the-title, its-own-name-over-a-heading, a-pin-follows-its-title, library-titles-from-headings
+- **LIBRARY-030**: An artifact whose chat was deleted, or that no chat the caller may read links to, is listed with its name, kind and time and names no chat: it offers no Open and no "Go to chat". This holds until the methods that read an artifact without a chat are there (ARTSTORE plan, `methods`).
+  Required scenarios: no-chat-to-open
 
 ## Plan
 
@@ -148,6 +151,9 @@ Sources, each quoted where a rule below rests on it:
   on the three stores, the row and the query in the two `artifact_library.rs`,
   the dialog in `rename-artifact.test.tsx`, and
   `verification/eval/desktop/stories/library-titles-from-headings.ts`.
+- [x] `model` `docs/state/tla/services/desktop/workspace/ChatDetailsCard.tla`: a view opens without its chat and closes when that chat leaves; 2 negative controls.
+- [x] `unit` `src/desktop/workspace/adapters/store/artifact-commands.test.ts`, `src/desktop/workspace/model/chat-details.test.ts`, `src/desktop/workspace/ui/chat-views/chat-views.test.tsx`.
+- [x] `eval` `verification/eval/desktop/stories/library-opens-before-chat-listed.ts`, `library-opens-archived-chat.ts`.
 
 ## Verification
 
@@ -179,3 +185,5 @@ Sources, each quoted where a rule below rests on it:
 - `src/desktop/library/ui/rename-artifact.test.tsx`
 - `src/desktop/workspace/model/artifacts.test.ts`
 - `verification/eval/desktop/stories/library-titles-from-headings.ts`
+- `verification/eval/desktop/stories/library-opens-before-chat-listed.ts`
+- `verification/eval/desktop/stories/library-opens-archived-chat.ts`

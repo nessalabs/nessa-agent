@@ -333,6 +333,7 @@ impl ConversationService {
                                 },
                             ));
                             owner.acquisition.prepared(agent.clone(), actor.clone());
+                            service.turns_ended(&id);
                             let authorization = async {
                                 let LeaseCommit { decided, saved } = issue(
                                     agent.session_manager(),

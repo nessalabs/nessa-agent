@@ -196,7 +196,9 @@ export function CommentsRail({
             <p className="artifact-comments-empty">
               {quotable
                 ? "Select text to comment on it."
-                : "Ask the agent to change this page."}
+                : asksOffered
+                  ? "Ask the agent to change this page."
+                  : "No comments yet."}
             </p>
           ) : (
             <>
@@ -332,7 +334,12 @@ export function CommentsRail({
               value={text}
               onChange={(event) => {
                 const typed = event.target.value
-                if (!ask && namesAgent(typed, agent) && !namesAgent(text, agent))
+                if (
+                  asksOffered &&
+                  !ask &&
+                  namesAgent(typed, agent) &&
+                  !namesAgent(text, agent)
+                )
                   setAsk(true)
                 setText(typed)
               }}

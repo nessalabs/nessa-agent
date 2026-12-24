@@ -143,7 +143,7 @@ export function channelsIn(
 /** The last part of a path, as a row names a file or folder. */
 export function pathName(path: string): string {
   const trimmed = path.replace(/[\\/]+$/, "")
-  return trimmed.split(/[\\/]/).pop() || trimmed
+  return trimmed.split(/[\\/]/).pop() || path
 }
 
 /** A path under the person's home, written from `~`. */

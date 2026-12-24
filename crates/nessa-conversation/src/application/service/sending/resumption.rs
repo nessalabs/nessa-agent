@@ -398,9 +398,6 @@ impl ConversationService {
         id: &ConversationId,
         live: Arc<LiveConversation>,
     ) -> bool {
-        if self.inner.sending.unfinished_turns.get().is_none() || self.marked(id).is_none() {
-            return false;
-        }
         let _ = live.join_attachment_owner().await;
         match live.agent.settle_finished_turns().await {
             Ok(0) => {}
@@ -408,6 +405,9 @@ impl ConversationService {
             Err(error) => {
                 tracing::warn!(conversation_id = %id, %error, "a finished turn's ending could not be saved; it is saved with the retained history");
             }
+        }
+        if self.inner.sending.unfinished_turns.get().is_none() || self.marked(id).is_none() {
+            return false;
         }
         // An agent that is stuck takes no turn: its retry closes it and
         // opens a new one (`resume_or_retry`, `after_settle`). Its mode is
@@ -587,6 +587,7 @@ impl ConversationService {
         }
         drop(_submissions);
         drop(_threads);
+        self.turns_ended(id);
         for admission in resumed {
             self.watch_receipt(id, live.clone(), admission, true).await;
         }

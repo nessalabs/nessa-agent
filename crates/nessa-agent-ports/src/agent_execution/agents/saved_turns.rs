@@ -12,6 +12,7 @@
 use super::faults::outcome;
 use super::saved_resumption::canonical_successors;
 use crate::agent_execution::{
+    executions::ExecutionUpdate,
     permissions::ActionContext,
     sessions::{InvocationRecord, InvocationSchedulingEvent, SessionSnapshot},
 };
@@ -87,17 +88,28 @@ fn saved_result(record: &InvocationRecord) -> Option<Outcome> {
 
 /// The result `record` left, for a turn nothing has been decided about. While
 /// that or the ending is still to be saved, an agent that said it had finished
-/// is believed.
+/// is believed. A policy that ended the turn by refusing a tool finished it, so
+/// it is never carried on, whatever its result and ending say.
 fn believed_result(record: &InvocationRecord) -> Option<Outcome> {
+    if record.stopped_by_policy() {
+        return Some(Outcome::Finished);
+    }
     let left = saved_result(record);
     let whole = left.is_some() && record.ending().is_some();
     if whole || left == Some(Outcome::Finished) {
         return left;
     }
     match record.agent_outcome() {
+        Some(ExecutionOutcome::Cancelled) if said_finished(record) => Some(Outcome::Finished),
         None | Some(ExecutionOutcome::Cancelled) => left,
         Some(_) => Some(Outcome::Finished),
     }
+}
+
+fn said_finished(record: &InvocationRecord) -> bool {
+    record.events.iter().any(|event| {
+        matches!(event.update(), ExecutionUpdate::Finished(outcome) if *outcome != ExecutionOutcome::Cancelled)
+    })
 }
 
 /// The steps of `record` as a turn that was `sent` so, with its first `edges`
