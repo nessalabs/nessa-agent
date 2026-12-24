@@ -563,7 +563,7 @@ flowchart LR
 | 3 `server-messages` | sending, stopping, the queue, reviews and recovery in nessa-conversation, one of these at a time | `sending`, `sharing` and the reviews in `reviewing`, under nessa-conversation's `application/service` |
 | 4 `server-sessions` | `session()` and `AgentParts::lifetime`, whose only callers are here; opening, starting, closing, settings and reading the session in nessa-conversation, and the warm-up in nessa-gateway-machines | `creating`, `ending`, `moving`, `reading` and the access mode in `reviewing`, there, and `agent_warm_up` |
 | 5 `surface` | delete the old methods and `AgentError`, port by port; list every public name; deny missing docs; the architecture check for nessa-server | every producer of `AgentError`: nessa-acp, nessa-agent-ports, the engine; EMBED-011, 012, 013, 020 |
-| 6 `plugin-guide` | from an empty folder to something live in ten minutes, its code run by a story | nessa-extensions, `docs/guides` |
+| 6 `plugin-guide`, built | [Your first plugin](../../../docs/guides/your-first-plugin.md): from an empty folder to something live in ten minutes, its code run by a story (PLUGIN-024) | `docs/guides` |
 | 7 `cloud-logging`, built | DEVRUN-010 for a Cloud Box and for renting from AWS | nessa-aws-setup and `cloud_boxes` in nessa-gateway-machines |
 | 8 `outside-resume` | OUTSIDE-008 | the outside example and its script. It lists reviews, so it needs part 2 as well |
 | 9 `docs` | embedding guide, reference from the contract and Rustdoc, state pages | documents only |
