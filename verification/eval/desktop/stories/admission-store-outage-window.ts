@@ -59,7 +59,7 @@ export default story(
     )
 
     await world.faults.flags.clear()
-    const sendAgain = page.locator("[data-unsent-retry]").first()
+    const sendAgain = page.locator("[data-unsent] [data-unsent-retry]").first()
     await waitFor(
       async () => {
         if ((await sendAgain.count()) > 0) await sendAgain.click({ timeout: 10_000 })
@@ -71,5 +71,13 @@ export default story(
     )
     await sendAndExpectReply(page, agent, "after the outage", "still signed in", abort)
     assert.equal(await page.locator(STARTUP_SCREEN).count(), 0)
+    assert.equal(
+      await page
+        .locator('.workspace-message[data-role="user"]')
+        .filter({ hasText: "sent during the outage" })
+        .count(),
+      1,
+      "the message sent during the outage went once",
+    )
   },
 )

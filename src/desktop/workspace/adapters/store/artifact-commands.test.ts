@@ -5,7 +5,7 @@ import { fakeSource, keptFilter, roomyGrid, settle, summary } from "../../testin
 import { followWorkspace, loadWorkspace } from "./commands"
 import { openArtifact } from "./artifact-commands"
 
-it("keeps an artifact open whose chat reaches the window later, and closes it when the chat leaves", async () => {
+async function opened() {
   const fake = fakeSource()
   let next = 0
   const store = makeDesktopStore({
@@ -16,14 +16,18 @@ it("keeps an artifact open whose chat reaches the window later, and closes it wh
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
   })
-  const view = () => store.getState().workspace.chatDetails.view
   await store.dispatch(loadWorkspace())
   await settle()
   store.dispatch(followWorkspace())
-
   store.dispatch(openArtifact({ sessionId: "late", artifactId: "a1" }))
   await settle()
+  const view = () => store.getState().workspace.chatDetails.view
   expect(view()).toMatchObject({ kind: "artifact", sessionId: "late" })
+  return { fake, store, view }
+}
+
+it("keeps an artifact open whose chat reaches the window later, and closes it when the chat leaves", async () => {
+  const { fake, store, view } = await opened()
 
   fake.emit({ kind: "session", session: summary("late", "desktop", 500) })
   await settle()
@@ -33,5 +37,16 @@ it("keeps an artifact open whose chat reaches the window later, and closes it wh
   fake.emit({ kind: "session-removed", sessionId: "late", revision: 2 })
   await settle()
   expect(store.getState().workspace.sessions["late"]).toBeUndefined()
+  expect(view()).toBeNull()
+})
+
+it("closes an artifact whose chat is removed before it reaches the window, and opens none after", async () => {
+  const { fake, store, view } = await opened()
+
+  fake.emit({ kind: "session-removed", sessionId: "late", revision: 2 })
+  await settle()
+  expect(view()).toBeNull()
+
+  store.dispatch(openArtifact({ sessionId: "late", artifactId: "a1" }))
   expect(view()).toBeNull()
 })

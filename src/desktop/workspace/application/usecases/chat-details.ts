@@ -6,6 +6,7 @@ import {
   type ArtifactChoices,
   type FileTabs,
 } from "../../model/chat-details"
+import { removedAt } from "../../model/retention"
 import { panesOf } from "../../../split-panes/model/pane-layout"
 import { sessionOf, type WorkspaceState } from "../workspace-state"
 import { namedImageUrls } from "./draft-images"
@@ -74,6 +75,18 @@ export function setChangesMode(
   return step(state, { kind: "setChangesMode", mode })
 }
 
+function hasLeft(
+  before: WorkspaceState | undefined,
+  state: WorkspaceState,
+  sessionId: string,
+): boolean {
+  if (sessionOf(state, sessionId)) return false
+  return (
+    removedAt(state.removed, sessionId) !== undefined ||
+    (before !== undefined && sessionOf(before, sessionId) !== undefined)
+  )
+}
+
 export function keepChatDetails(
   before: WorkspaceState | undefined,
   state: WorkspaceState,
@@ -83,12 +96,6 @@ export function keepChatDetails(
   return step(state, {
     kind: "keep",
     panes: state.panes ? panesOf(state.panes).map((pane) => pane.key) : [],
-    left:
-      view &&
-      before &&
-      sessionOf(before, view.sessionId) &&
-      !sessionOf(state, view.sessionId)
-        ? [view.sessionId]
-        : [],
+    left: view && hasLeft(before, state, view.sessionId) ? [view.sessionId] : [],
   })
 }

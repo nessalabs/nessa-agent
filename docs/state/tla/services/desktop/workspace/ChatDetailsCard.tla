@@ -170,6 +170,7 @@ SessionGone(p) ==
   /\ Leave(p) /\ UNCHANGED ranInView
 
 \* An artifact opened from the Library, of a chat the window may not list yet.
+\* One of a chat known to be gone opens nothing: the same step closes it.
 OpenFromLibrary ==
   /\ views = {} /\ late # "gone"
   /\ views' = {[kind |-> "artifact", session |-> LateChat]}
@@ -179,19 +180,21 @@ OpenFromLibrary ==
 
 \* After every step the store lets go of a view whose chat left the list. A
 \* chat that has yet to come has not left.
-Keep(before, after) ==
+Keep(after) ==
   /\ late' = after
-  /\ views' = IF before = "listed" /\ after = "gone"
+  /\ views' = IF after = "gone"
               THEN {v \in views : v.session # LateChat}
               ELSE views
-  /\ lost' = (lost \/ (before = "coming" /\ views' # views))
+  /\ lost' = (lost \/ (after # "gone" /\ views' # views))
   /\ IF views' = {} THEN ResetView ELSE UNCHANGED viewFlags
   /\ UNCHANGED <<alive, focus, card, ranInView>>
 
 \* Any other step of the store while the chat has yet to come.
-LateWaits == late = "coming" /\ Keep("coming", "coming")
-LateComes == late = "coming" /\ Keep("coming", "listed")
-LateGoes == late = "listed" /\ Keep("listed", "gone")
+LateWaits == late = "coming" /\ Keep("coming")
+LateComes == late = "coming" /\ Keep("listed")
+\* It can be deleted before the window ever lists it: the window is told of
+\* the removal all the same.
+LateGoes == late # "gone" /\ Keep("gone")
 
 WindowStep ==
   \/ \E p \in Panes:

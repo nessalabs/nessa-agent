@@ -136,7 +136,7 @@ Sources, each quoted where a rule below rests on it:
 - **LIBRARY-026**: The Type menu offers "Any type" and only the kinds the gateways' first pages name for the question (LIBRARY-011), each beside its own icon, in the catalog's order: the union over every computer asked, once every one has answered its first page; a computer that refused it offers none. When one answered without `kinds`, every kind is offered. Until every computer has answered a new question, the menu keeps what it offered for the last one, and before the first answers it offers only "Any type". The type chosen is always offered.
   Model rules: desktop-workspace-library-feed#MenuFresh
   Required scenarios: library-type-menu-offers-what-exists, the-menu-offers-only-kinds-that-exist, the-menu-offers-the-union-once-every-computer-answered, a-computer-that-does-not-know-offers-every-kind, a-new-question-keeps-the-last-kinds-until-answered, only-a-first-page-names-kinds
-- **LIBRARY-027**: Opening an artifact from the Library shows it even when its chat has not reached the window's own chat list yet, and it stays open when the chat arrives. It closes when that chat leaves the window.
+- **LIBRARY-027**: Opening an artifact from the Library shows it even when its chat has not reached the window's own chat list yet, and it stays open when the chat arrives. No reply box shows beside it until then. It closes when that chat leaves the window or is deleted before it arrived.
   Model rules: desktop-workspace-chat-details-card#ViewWaitsForChat, desktop-workspace-chat-details-card#ViewHasSession
   Required scenarios: opens-before-its-chat-is-listed
 

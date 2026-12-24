@@ -74,6 +74,8 @@ export default story(
     await plan.waitFor({ timeout: 15_000 })
     const said = page.getByText(ASK, { exact: true })
     assert.equal(await said.count(), 0, "the window has not heard of the chat yet")
+    const reply = page.locator("[data-chat-views-side]").getByRole("textbox")
+    assert.equal(await reply.count(), 0, "no reply box for a chat that is not here")
 
     holding = false
     for (const send of held.splice(0)) send()
@@ -83,6 +85,7 @@ export default story(
       abort,
       "the chat to arrive beside the artifact",
     )
+    await reply.waitFor()
     assert.ok(await plan.isVisible(), "the artifact stays open when its chat arrives")
     assert.deepEqual(opened.errors(), [])
   },

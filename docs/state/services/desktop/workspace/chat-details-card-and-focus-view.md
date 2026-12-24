@@ -9,6 +9,7 @@ summary: Per window, the workspace store owns which pane's chat details card is
   while a view is open, and workspace shortcuts never run under a view.
 sources:
   - docs/state/tla/services/desktop/workspace/ChatDetailsCard.tla
+  - src/desktop/workspace/application/usecases/chat-details.ts
   - src/desktop/workspace/ui/layouts/use-workspace-window.ts
   - src/desktop/workspace/ui/layouts/shortcuts.ts
 sourceRevision: "06e7a97549eea6c0dec70b3eab20dee291a0effc"
@@ -19,9 +20,9 @@ model:
 modelCheck:
   sourceRevision: "06e7a97549eea6c0dec70b3eab20dee291a0effc"
   checker: tlc-1.7.4
-  date: 2026-12-24T01:37:37.766Z
+  date: 2026-12-24T01:51:53.183Z
   config: tla/services/desktop/workspace/ChatDetailsCard.cfg
-  modelDigest: a19226f0536e1d9e0286010c6c1756eb3ba79c14cad5c0528284dd96baba5960
+  modelDigest: 26c4d6132d73e3104f23c1e61b4cde72413e0a25659ef373d184a5b1bf1e723b
   states: 339
   held:
     - OneCard
@@ -121,9 +122,12 @@ second one. When the view's session leaves the window (its pane is closed, or
 the conversation is deleted from another device), the view closes.
 
 The Library can list an artifact whose chat has not reached the window's own
-chat list yet. Its view opens and waits for the chat: only a chat that was in
-the window and left closes a view (`keepChatDetails` compares the state before
-and after each action).
+chat list yet. Its view opens and waits for the chat, with the space beside it
+empty until the chat arrives. A view closes when its chat leaves
+(`keepChatDetails`): the chat was in the window before the action and is not
+after it, or the window was told of its removal (`removed`), which can come
+before the chat was ever listed. For the same reason an artifact of a chat
+known to be removed opens nothing.
 
 The nested states are the changes view's modes. Only Diff has the sidebar and
 its toggle. The first time Diff shows in a view, the sidebar is hidden, so the
