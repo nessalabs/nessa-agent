@@ -239,9 +239,10 @@ function keepWhatNessaWrote({ world }: CheckContext, kept: string, key: string) 
     writeFileSync(join(kept, name), text.replaceAll(key, "[the key]"), { mode: 0o600 })
   keep("server.log", world.server.output())
   for (const entry of readdirSync(directory, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile() || !/audit.*\.jsonl$|\.log$/.test(entry.name)) continue
     const file = join(entry.parentPath, entry.name)
-    keep(relative(directory, file).replaceAll("/", "__"), readFileSync(file, "utf8"))
+    const inside = relative(directory, file)
+    if (!entry.isFile() || !/audit.*\.jsonl$|\.log$/.test(inside)) continue
+    keep(inside.replaceAll("/", "__"), readFileSync(file, "utf8"))
   }
   say(`what Nessa wrote is kept in ${kept}`)
 }
