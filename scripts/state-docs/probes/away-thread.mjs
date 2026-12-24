@@ -43,6 +43,14 @@ export const probes = [
     ],
   ),
   control(
+    "Bring files home while the gateway there still owes the turn",
+    ["WorksOnTheLatest"],
+    [
+      `work[t] = "there" /\\ far[t] = "rests" /\\ vm`,
+      `work[t] = "there" /\\ far[t] # "runs" /\\ vm`,
+    ],
+  ),
+  control(
     "Delete the machine of a done thread without its files",
     ["WorkIsNeverDeleted"],
     [`vm[t] # "none" /\\ work[t] = "home"`, `vm[t] # "none"`],
@@ -65,8 +73,8 @@ export const probes = [
     "Never bring files home without a turn",
     ["DoneMachineGoes"],
     [
-      `work[t] = "there" /\\ ~far[t] /\\ vm`,
-      `turn[t] = "running" /\\ work[t] = "there" /\\ ~far[t] /\\ vm`,
+      `work[t] = "there" /\\ far[t] = "rests" /\\ vm`,
+      `turn[t] = "running" /\\ work[t] = "there" /\\ far[t] = "rests" /\\ vm`,
     ],
   ),
 ]

@@ -1,5 +1,8 @@
 use async_trait::async_trait;
-use nessa_agent_domain::agent_execution::{executions::MessageKind, tools::ToolStatus};
+use nessa_agent_domain::agent_execution::{
+    executions::{ExecutionId, MessageKind, Resumption},
+    tools::ToolStatus,
+};
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away::{
     application::{
@@ -32,11 +35,12 @@ pub const THEIRS: &str = "their-box";
 pub enum Does {
     Answers(&'static str),
     Fails(&'static str),
-    FailsAfter(&'static str),
+    Breaks(&'static str),
     Echoes,
     Runs,
     Asks,
     Garbage,
+    EndsFirst(&'static str, Box<Does>),
 }
 
 #[derive(Default)]
@@ -53,6 +57,7 @@ pub struct Far {
     root: Mutex<PathBuf>,
     text: Mutex<String>,
     turn: Mutex<Option<(String, Does, &'static str)>>,
+    earlier: Mutex<Vec<Value>>,
     at_work: Mutex<Option<String>>,
 }
 
@@ -105,6 +110,7 @@ impl Far {
                 );
                 *at_work = Some(id.clone());
                 *turn = Some((id, next, "running"));
+                self.earlier.lock().unwrap().clear();
                 json!({})
             }
             "turns.stop" => {
@@ -145,10 +151,15 @@ impl Far {
                         turn.2 = "stopping";
                     }
                 }
-                let view = view(&mut turn, &self.text.lock().unwrap());
+                let mut earlier = self.earlier.lock().unwrap();
+                let mut view = view(&mut turn, &self.text.lock().unwrap(), &mut earlier);
                 let ends = ["completed", "failed", "cancelled"];
-                if ends.iter().any(|end| view["messages"][0]["status"] == *end) {
+                let last = &view["messages"][0];
+                if ends.iter().any(|end| last["status"] == *end) && last["retryOwed"] != true {
                     *self.at_work.lock().unwrap() = None;
+                }
+                if let Some(messages) = view.get_mut("messages").and_then(Value::as_array_mut) {
+                    messages.splice(0..0, earlier.iter().cloned());
                 }
                 view
             }
@@ -157,7 +168,23 @@ impl Far {
     }
 }
 
-fn view(turn: &mut Option<(String, Does, &'static str)>, asked: &str) -> Value {
+fn view(
+    turn: &mut Option<(String, Does, &'static str)>,
+    asked: &str,
+    earlier: &mut Vec<Value>,
+) -> Value {
+    if let Some((id, Does::EndsFirst(first, next), status @ "again")) = turn {
+        let successor = Resumption::of(&ExecutionId::new(id.clone()).unwrap())
+            .successor()
+            .unwrap();
+        earlier.push(json!({
+            "turnId": id, "turn": 1, "userText": asked, "status": first, "attachments": [],
+            "files": [],
+            "parts": [{"offset": 0, "kind": "text", "text": "begun", "toolId": "", "noticeId": ""}],
+        }));
+        *status = "running";
+        *turn = Some((successor.as_str().into(), next.as_ref().clone(), "running"));
+    }
     let Some((id, does, status)) = turn else {
         return json!({"messages": []});
     };
@@ -186,9 +213,22 @@ fn view(turn: &mut Option<(String, Does, &'static str)>, asked: &str) -> Value {
         }
         Does::Answers(text) => message("completed", text, None),
         Does::Echoes => message("completed", asked, None),
-        Does::FailsAfter(text) => message("failed", text, Some("it is gone")),
+        Does::Breaks(text) if *status == "running" && !text.is_empty() => {
+            *status = "breaking";
+            message("running", text, None)
+        }
+        Does::Breaks(_) => {
+            *does = Does::Fails("it is gone");
+            Value::Null
+        }
         Does::Fails(why) => message("failed", "", Some(*why)),
         Does::Runs => message("running", "working", None),
+        Does::EndsFirst(first, _) => {
+            *status = "again";
+            let mut view = message(first, "begun", Some("overloaded"));
+            view["messages"][0]["retryOwed"] = json!(true);
+            view
+        }
         Does::Asks => {
             let mut view = message("running", "", None);
             view["permissions"] = json!([{"reviewId": "r", "origin": "agent", "toolName": "Bash"}]);
@@ -320,6 +360,9 @@ impl FarMachine for Reached {
         }
         assert_eq!(asked_as_agreed(method, &params), Ok(()), "{method}");
         let answer = far.answer(method, &params);
+        if answer.is_null() {
+            return Err(AwayError::Refused("it is gone".into()));
+        }
         assert_eq!(answered_as_agreed(method, &answer), Ok(()), "{method}");
         far.calls.lock().unwrap().push((method.into(), params));
         Ok(answer)
