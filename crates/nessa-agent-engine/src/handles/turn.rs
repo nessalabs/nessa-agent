@@ -6,25 +6,78 @@ use super::{
     reviews::{Permission, Question, Review, ReviewId},
 };
 use crate::agent_execution::{
-    agents::{Agent as Engine, AgentError, Fed, Settlement, TurnFeed, WeakAgent},
+    agents::{
+        Agent as Engine, AgentError, Fed, Settlement, StoppedTurn as Stopped, TurnFeed, WeakAgent,
+    },
     caller_wake::{contain_caller_wake, CallerWaiter},
-    executions::{ExecutionUpdate, PlanProgress},
+    executions::{AdmissionNotice, AfterSaveCheck, ExecutionUpdate, PlanProgress},
+    providers::ApprovalMode,
+    sessions::NoteCandidates,
 };
 use nessa_agent_domain::agent_execution::{
-    executions::{ExecutionId, ExecutionOutcome, MessageKind, SchedulingCause},
+    executions::{
+        ExecutionId, ExecutionOutcome, HostTurnFacts, Initiation, MessageKind, SchedulingCause,
+    },
     permissions::ReviewDeclineStage,
+    prompts::{LinkedFile, PromptText, UserMessage},
     sessions::SessionId,
     tools::{ToolCallId, ToolCallUpdate},
+    ExecutionError,
 };
 use std::{fmt, sync::Arc};
 use tokio::sync::watch;
 use uuid::Uuid;
 
 /// A message to send. A `&str` or a `String` turns into one.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct NewTurn {
-    id: String,
+    pub(super) id: String,
     text: String,
+    files: Vec<String>,
+    pub(super) mode: Option<ApprovalMode>,
+    pub(super) host: HostTurn,
+}
+
+/// What only a host that serves many people says about a message, such as our own
+/// server. Any other program needs none of it.
+#[derive(Clone)]
+pub struct HostTurn {
+    /// What started the turn.
+    pub started_by: Initiation,
+    /// What the host saves with the turn. The next run of the message has it too, and the
+    /// same message sent again has to have it.
+    pub facts: Option<HostTurnFacts>,
+    /// Which notes that were left in the session the turn may take, and which not any
+    /// more. A turn that waits behind another takes none.
+    pub notes: NoteCandidates,
+    /// Told once when [`Agent::send`](super::Agent::send) has queued the message, before
+    /// it runs.
+    pub admitted: Option<Arc<dyn AdmissionNotice>>,
+    /// Asked once when [`Agent::steer`](super::Agent::steer) has saved the message, before
+    /// the agent gets it. It is not asked on an agent that cannot take a message into a
+    /// turn that runs.
+    pub check: Option<Arc<dyn AfterSaveCheck>>,
+}
+
+impl HostTurn {
+    /// A turn that `started_by` started, and nothing else.
+    pub fn new(started_by: Initiation) -> Self {
+        Self {
+            started_by,
+            facts: None,
+            notes: NoteCandidates::default(),
+            admitted: None,
+            check: None,
+        }
+    }
+}
+
+impl fmt::Debug for HostTurn {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HostTurn")
+            .field("started_by", &self.started_by)
+            .finish_non_exhaustive()
+    }
 }
 
 impl NewTurn {
@@ -33,6 +86,9 @@ impl NewTurn {
         Self {
             id: Uuid::new_v4().to_string(),
             text: text.into(),
+            files: Vec::new(),
+            mode: None,
+            host: HostTurn::new(Initiation::owner()),
         }
     }
 
@@ -44,8 +100,35 @@ impl NewTurn {
         self
     }
 
-    pub(super) fn into_parts(self) -> (String, String) {
-        (self.id, self.text)
+    /// Point the agent at the file at this absolute path. The agent opens it by itself,
+    /// so it has to be allowed to. With a file the text may be empty.
+    #[must_use]
+    pub fn file(mut self, path: impl Into<String>) -> Self {
+        self.files.push(path.into());
+        self
+    }
+
+    /// Send it only while the agent has this approval mode, so that a mode somebody
+    /// changed meanwhile never meets a message written for the old one.
+    #[must_use]
+    pub fn approval_mode(mut self, mode: ApprovalMode) -> Self {
+        self.mode = Some(mode);
+        self
+    }
+
+    /// For a host only: what it says about the message.
+    #[must_use]
+    pub fn host(mut self, host: HostTurn) -> Self {
+        self.host = host;
+        self
+    }
+
+    pub(super) fn message(&self) -> Result<UserMessage, ExecutionError> {
+        let files = self.files.iter().cloned().map(LinkedFile::new);
+        let files = files.collect::<Result<Vec<_>, _>>()?;
+        let bare = self.text.is_empty() && !files.is_empty();
+        let text = (!bare).then(|| PromptText::new(self.text.clone()));
+        UserMessage::new(text.transpose()?, Vec::new(), files, Vec::new())
     }
 }
 
@@ -98,12 +181,13 @@ pub enum TurnEvent {
 }
 
 impl TurnEvent {
-    fn of(fed: Fed) -> Option<Self> {
+    fn of(fed: Fed, message: &ExecutionId) -> Option<Self> {
         let event = match fed {
             Fed::Gap => return Some(Self::Skipped),
             Fed::Event(event) => event,
         };
-        let turn = event.execution_id().clone();
+        let run = event.execution_id().clone();
+        let turn = message.clone();
         Some(match event.into_update() {
             ExecutionUpdate::Message(chunk) => match chunk.kind() {
                 MessageKind::Text => Self::Text(chunk.as_str().to_owned()),
@@ -122,22 +206,23 @@ impl TurnEvent {
                 ..
             } => Self::Review(Review::Permission(Permission::asked(
                 turn,
+                run,
                 id,
                 observation.title().clone(),
                 input,
                 options,
             ))),
             ExecutionUpdate::QuestionAsked { id, question } => {
-                Self::Review(Review::Question(Question::asked(turn, id, question)))
+                Self::Review(Review::Question(Question::asked(turn, run, id, question)))
             }
             ExecutionUpdate::PermissionCancelled(record) => {
-                Self::ReviewClosed(ReviewId::of_permission(record.request().id()))
+                Self::ReviewClosed(ReviewId::of_permission(&run, record.request().id()))
             }
             ExecutionUpdate::DeadlineAnswered { id, .. } => {
-                Self::ReviewClosed(ReviewId::of_permission(&id))
+                Self::ReviewClosed(ReviewId::of_permission(&run, &id))
             }
             ExecutionUpdate::QuestionClosed { id } => {
-                Self::ReviewClosed(ReviewId::of_question(&id))
+                Self::ReviewClosed(ReviewId::of_question(&run, &id))
             }
             ExecutionUpdate::Plan(progress) => Self::Plan(progress),
             ExecutionUpdate::ReviewDeclined(refused)
@@ -152,7 +237,11 @@ impl TurnEvent {
     }
 }
 
-/// One turn of an agent, for one reader.
+/// One message and the turn it has, for one reader.
+///
+/// A message whose turn was cut by a restart goes on in another turn once
+/// [`Recovery::resume`](super::Recovery::resume) says so. This reads the one that was the
+/// newest when it was made, and [`Agent::turn`](super::Agent::turn) gives a new one.
 ///
 /// Dropping it stops nothing. It does not keep the agent either: hold an
 /// [`Agent`](super::Agent) while its reviews may need an answer.
@@ -193,7 +282,8 @@ impl Turn {
         }
     }
 
-    /// The turn's id, which [`NewTurn::id`] set or a random one.
+    /// The message's id, which [`NewTurn::id`] set or a random one. It stays the same in
+    /// every turn that the message goes on in.
     pub fn id(&self) -> &str {
         self.id.as_str()
     }
@@ -208,7 +298,7 @@ impl Turn {
             loop {
                 self.ended |= self.result.borrow_and_update().is_some();
                 while let Some(fed) = self.feed.take() {
-                    if let Some(event) = TurnEvent::of(fed) {
+                    if let Some(event) = TurnEvent::of(fed, &self.id) {
                         return Some(event);
                     }
                 }
@@ -224,23 +314,25 @@ impl Turn {
         .await
     }
 
-    /// Stop this turn, whether it waits, is being prepared or runs. The turns behind
-    /// it go on. It answers before the turn has ended; [`Turn::result`] waits for
-    /// that. It goes on when the caller stops waiting.
+    /// Stop the message, whether it waits, is being prepared or runs, or is owed a turn.
+    /// It acts on its newest turn, also when this one is an earlier one. The messages
+    /// behind it go on. While an ending is being saved it waits for that.
     ///
-    /// The turn is recorded as stopped by who acts through the agent. That is saved
-    /// with how the turn ends, unless it waited: a crash or a full disk before then can
-    /// leave the turn owed.
+    /// Ok means that the stop is saved, under the name of who acts through the agent, and
+    /// that nothing goes on with the message, also after a crash. It can come before the
+    /// turn has ended; [`Turn::result`] waits for that. The stop goes on when the caller
+    /// stops waiting.
     ///
     /// # Errors
-    /// [`StopError::Ended`] when there is nothing left to stop, and
+    /// [`StopError::Ended`] when the message is over for good, and
     /// [`StopError::Unsupported`] when this agent cannot stop one turn that runs.
-    /// [`StopError::Closed`] when a close or a failure ends the turn already. In the
+    /// [`StopError::Closed`] when the agent is closed or closing, or when nobody holds it
+    /// any more: the message may still be owed. In the
     /// other cases the stop may have worked: [`StopError::Undelivered`] when the agent
     /// may not have been told, and [`StopError::Unrecorded`] when a record is missing.
-    pub async fn stop(&self) -> Result<(), StopError> {
+    pub async fn stop(&self) -> Result<Stopped, StopError> {
         let Some(engine) = self.engine.upgrade() else {
-            return Err(StopError::Ended);
+            return Err(StopError::Closed);
         };
         let stopped = engine.stop_turn(self.id.clone(), self.actor.acts()).await;
         stopped.map_err(stop_failure)
@@ -249,14 +341,16 @@ impl Turn {
     /// How the turn ended. It waits for that, needs no event to be read, and can
     /// be asked again.
     ///
-    /// A stopped turn ends as cancelled, also one that never ran. One that failed
-    /// before it saw the stop, or that ended first, says that.
-    /// A turn that [`Close::ForRestart`](super::Close::ForRestart) cuts ends as
-    /// cancelled too, and the session still owes it.
+    /// Ok means that the message is over for good. A stopped turn ends as cancelled, also
+    /// one that never ran. One that failed before it saw the stop, or that ended first,
+    /// says that.
     ///
     /// # Errors
     /// The turn failed, or ended well and something after it failed
-    /// ([`TurnFault::AfterEnd`](super::TurnFault::AfterEnd)).
+    /// ([`TurnFault::AfterEnd`](super::TurnFault::AfterEnd)). One that
+    /// [`Close::ForRestart`](super::Close::ForRestart) cut is
+    /// [`TurnFault::Closed`](super::TurnFault::Closed), and
+    /// [`TurnError::owed`] says that the session still owes it.
     pub async fn result(&self) -> Result<ExecutionOutcome, TurnError> {
         let mut result = self.result.clone();
         contain_caller_wake(CallerWaiter::Receipt(self.id.clone()), async move {
@@ -264,6 +358,11 @@ impl Turn {
             let settled = settled.ok().and_then(|settled| settled.clone());
             let (error, record) = match settled {
                 Some(settled) => match settled.result {
+                    Ok(ExecutionOutcome::Cancelled)
+                        if settled.record.is_some_and(|record| record.owed) =>
+                    {
+                        (AgentError::Closed, settled.record)
+                    }
                     Ok(outcome) => return Ok(outcome),
                     Err(AgentError::Closed)
                         if ended_by(settled.record, SchedulingCause::Withdrawn)

@@ -219,6 +219,10 @@ enum WireChange<E = Event> {
         execution_id: String,
         event: Cancellation,
     },
+    StopAsked {
+        execution_id: String,
+        event: Cancellation,
+    },
     ProviderReport {
         execution_id: String,
         report: Box<Settlement>,
@@ -348,6 +352,13 @@ impl<'a> From<&'a SessionChange> for WireChange<Event<&'a str>> {
                 execution_id: execution_id.as_str().into(),
                 event: event.into(),
             },
+            SessionChange::StopAsked {
+                execution_id,
+                event,
+            } => Self::StopAsked {
+                execution_id: execution_id.as_str().into(),
+                event: event.into(),
+            },
             SessionChange::ProviderReport {
                 execution_id,
                 report,
@@ -471,6 +482,13 @@ impl TryFrom<WireChange> for SessionChange {
                 execution_id,
                 event,
             } => Self::StopDecision {
+                execution_id: ExecutionId::new(execution_id).map_err(corrupt)?,
+                event: event.decode()?,
+            },
+            WireChange::StopAsked {
+                execution_id,
+                event,
+            } => Self::StopAsked {
                 execution_id: ExecutionId::new(execution_id).map_err(corrupt)?,
                 event: event.decode()?,
             },
@@ -804,6 +822,7 @@ mod tests {
             cancellation: None,
             provider_report: None,
             local_cancellation: None,
+            stop_asked: None,
             local_outcome: None,
             result: None,
         };
@@ -1005,6 +1024,7 @@ mod tests {
             cancellation: None,
             provider_report: None,
             local_cancellation: None,
+            stop_asked: None,
             local_outcome: None,
             result: None,
         };
@@ -1073,6 +1093,7 @@ mod tests {
             cancellation: None,
             provider_report: None,
             local_cancellation: None,
+            stop_asked: None,
             local_outcome: None,
             result: None,
         };
@@ -1146,6 +1167,7 @@ mod tests {
             cancellation: None,
             provider_report: None,
             local_cancellation: None,
+            stop_asked: None,
             local_outcome: None,
             result: None,
         };
@@ -1306,6 +1328,7 @@ mod tests {
             cancellation: None,
             provider_report: None,
             local_cancellation: None,
+            stop_asked: None,
             local_outcome: None,
             result: None,
         };

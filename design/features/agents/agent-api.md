@@ -112,7 +112,7 @@ say so first. Each default has a builder method. A host such as nessa-server set
 - **EMBED-022**: A review takes one of the answers it offers, once. An answer it does not offer leaves it waiting, and a close that cuts ends the wait. An answer says whether it may have been taken when it fails.
   Required scenarios: a-permission-is-answered-once, an-answer-that-is-not-offered-leaves-the-review, a-question-is-answered-or-declined, a-close-ends-the-wait, once-is-only-this-request, an-option-of-another-review-is-refused, once-never-picks-an-answer-that-lasts, a-closed-agent-takes-no-answer-to-a-question, a-permission-is-withdrawn-with-a-reason
 - **EMBED-023**: Stopping a turn ends that turn and no other, whether it waits, left the queue or runs, and records who stopped it. One that the agent does not have yet is never given to it, and a stopped turn is not owed after a close. A stop of a turn that has ended says so, and one that a close beat or that the agent cannot carry out changes nothing.
-  Required scenarios: a-stop-says-whether-it-may-have-reached-the-turn, a-running-turn-is-stopped-and-the-next-goes-on, a-waiting-turn-is-stopped-and-never-given, a-turn-that-left-the-queue-is-stopped, only-the-named-turn-is-stopped, a-turn-that-a-close-cuts-first-stays-owed, a-stop-that-the-agent-took-is-not-owed-after-a-close, a-stop-the-agent-may-not-have-got-says-so, a-stop-does-not-wait-for-another-message, a-turn-that-is-just-ending-has-ended, a-failure-after-a-stop-is-not-a-stop-of-the-others, an-agent-that-cannot-stop-one-turn-says-so, a-turn-without-an-agent-is-not-stopped, a-stop-without-a-record-says-so, a-turn-whose-agent-dies-after-a-stop-is-not-owed, a-refused-stop-leaves-the-turn-owed-after-a-close, a-turn-that-failed-before-the-agent-got-it-has-ended, a-turn-stopped-before-its-hooks-runs-none, a-refused-stop-leaves-another-one-standing, a-stopped-turn-is-not-owed-when-its-save-panics, a-turn-stopped-right-before-the-agent-takes-it-leaves-the-others
+  Required scenarios: a-stop-says-whether-it-may-have-reached-the-turn, a-running-turn-is-stopped-and-the-next-goes-on, a-waiting-turn-is-stopped-and-never-given, a-turn-that-left-the-queue-is-stopped, only-the-named-turn-is-stopped, a-turn-that-a-close-cuts-first-stays-owed, a-stop-that-the-agent-took-is-not-owed-after-a-close, a-stop-the-agent-may-not-have-got-says-so, a-stop-reaches-the-agent-while-another-message-is-saved, a-turn-that-is-just-ending-has-ended, a-failure-after-a-stop-is-not-a-stop-of-the-others, an-agent-that-cannot-stop-one-turn-says-so, a-turn-without-an-agent-is-not-stopped, a-stop-without-a-record-says-so, a-turn-whose-agent-dies-after-a-stop-is-not-owed, a-refused-stop-leaves-the-turn-owed-after-a-close, a-turn-stopped-before-its-hooks-runs-none, a-refused-stop-leaves-another-one-standing, a-stopped-turn-is-not-owed-when-its-save-panics, a-turn-stopped-right-before-the-agent-takes-it-leaves-the-others
 - **EMBED-024**: The queue lists the turns that wait in the order they will run. A new order names each of them once, and a turn taken out never runs. A change that no longer fits changes nothing.
   Required scenarios: a-change-of-the-queue-says-whether-it-was-made, what-waits-is-listed-put-in-order-and-taken-out, a-change-that-does-not-fit-changes-nothing
 - **EMBED-008**: Dropping the last `Agent` returns at once, from anywhere, lets taken work finish, declines the reviews nobody can answer any more, and then closes the agent. A review that has no answer for no is ended with the reason that nobody is left. A message to an agent that never started stays owed. A view made with `reviews()`, `queue()`, `settings()` or `acting_as()` counts as an `Agent`; a `Turn` does not.
@@ -125,6 +125,20 @@ say so first. Each default has a builder method. A host such as nessa-server set
   Required scenarios: a-start-and-a-close-are-told-apart, each-step-of-a-turn-is-told, a-close-that-waits-is-a-close, a-failure-says-what-is-left, a-message-is-in-the-reading-until-its-result-is-there, what-an-agent-is-and-can-do
 - **EMBED-031**: A caller that drops `open()` halfway can open the session again as soon as the first try has let go of it, and until then is told that it is open somewhere else.
   Required scenarios: an-open-can-be-dropped-at-every-step
+- **EMBED-025**: Every id of a message that a handle gives out is the id it was sent under, also in a review, the queue and `state()`. `agent.turn(id)` gives a `Turn` for any message the session knows, by that id or by the id of one of its runs. It follows the newest run and says `Skipped` first when it joined late. Its `stop()` acts on the message: it stops the newest run, waits while an ending is being saved, declines the message when that is owed, and says `Ended` only when the message is over for good. Ok means that the stop is saved and that the message never runs again, also after a crash.
+  Model rules: sdk-turn-goes-on#OkMeansNeverAgain, sdk-turn-goes-on#EndedMeansOver, sdk-turn-goes-on#NoMeansUntouched, sdk-turn-goes-on#LateIsTold, sdk-turn-goes-on#StopCanAnswer
+  Required scenarios: a-message-is-found-by-its-id-and-by-that-of-a-run, a-message-sent-again-is-read-in-its-next-run, the-queue-and-the-reviews-name-messages, a-stop-during-a-failure-that-would-go-on-ends-the-message, a-stopped-message-is-over-wherever-the-process-ends-after
+- **EMBED-027**: A steered message joins the running turn, or waits first in the queue when nothing runs, the turn is somebody else's or is ending, or the agent cannot take it in. The answer says which. A joined one answers with the `Turn` it joined, and its own id finds that turn later. An error says whether the agent may have the message.
+  Required scenarios: a-steer-says-whether-the-agent-may-have-it, a-steer-joins-the-turn-that-runs, a-steer-waits-first-when-it-cannot-join, a-steer-never-joins-the-turn-of-somebody-else, a-steer-that-failed-says-whether-the-agent-may-have-it, a-steer-that-a-close-meets-before-the-agent-has-it-is-cut-off, a-host-checks-a-steer-after-it-was-saved, a-message-carries-files-and-the-mode-it-was-written-for
+- **EMBED-029**: `recovery().list()` names each message that is owed and not held back, once, in the order it was sent. Of two calls that resume the same one, one does it and the other says `NotOwed`. A resume is finished when its caller goes away, and leaves one next run and one record of it. Calls that decline the same one at once share one answer.
+  Required scenarios: a-failed-recovery-says-whether-the-message-is-as-it-was, what-is-owed-is-listed-and-goes-on-once, of-two-that-resume-one-does-it, of-a-resume-and-a-decline-one-does-it, a-call-whose-caller-leaves-is-finished, a-declined-message-never-goes-on, a-message-goes-on-when-the-agent-starts, a-closed-agent-goes-on-with-nothing, a-message-goes-on-only-with-the-mode-that-is-asked-for, a-message-that-is-cut-too-often-ends, a-resume-without-a-record-says-so-and-goes-on, a-resumed-message-is-never-lost-or-doubled-wherever-the-process-ends, what-is-known-is-settled-without-a-started-agent
+- **EMBED-032**: A result is `Ok` only when its message is over for good. A turn that a close for a restart cut ends as `TurnError::Closed` with `owed()` true.
+  Model rules: sdk-turn-goes-on#OverIsFinal, sdk-turn-goes-on#OwedIsTrue
+  Required scenarios: a-result-is-ok-only-when-the-message-is-over
+- **EMBED-033**: Where a message is has one answer, for every order in which its saves can have landed: it waits, runs, settles, is owed, or is over. A message with a result and no ending that no process holds is judged by its result and its saved stop. Being held back by a later message never makes it over. A message that waited behind a usage limit when the process died is held, and one whose start failed before it was dispatched gets its ending.
+  Required scenarios: a-message-that-is-held-back-can-be-stopped, what-waited-behind-a-limit-when-the-process-died-is-held, a-start-that-failed-gets-its-ending
+- **EMBED-034**: An answer reaches only the review it was given for. After a restart, one that names a review of the earlier run says `NotWaiting`, also when the agent program gave the new review the same number.
+  Required scenarios: an-answer-to-an-earlier-run-finds-nothing
 
 ### Rules that arrive with the code
 
@@ -137,12 +151,6 @@ Each becomes a requirement above in the pull request that makes it true.
 | EMBED-015: The agent sees a repeated message only behind the notice that says so. | `owed` | tests over every resume, already in `resumption` |
 | EMBED-012: nessa-server uses only names from nessa-sdk's root and the listed ports. | part 5 | the architecture check |
 | EMBED-013: Whether a failed turn is owed, blocks an immediate resume, or hit a usage limit is the same answer as today for every saved turn that can be built. | part 5 | the decision on the whole record (`resumption.rs`), old against new over whole histories, before `AgentError` goes; and a save and load of every `TurnError` |
-| EMBED-025: Every id of a message that a handle gives out is the id it was sent under, also in a review, the queue and `state()`. `agent.turn(id)` gives a `Turn` for any message the session knows, by that id or by the id of one of its runs. It follows the newest run and says `Skipped` first when it joined late. Its `stop()` acts on the message: it stops the newest run, waits while an ending is being saved, declines the message when that is owed, and says `Ended` only when the message is over for good. Ok means that the stop is saved and that the message never runs again, also after a crash. | part 1 | [the model](../../../docs/state/services/sdk/turn-goes-on.md): sdk-turn-goes-on#OkMeansNeverAgain, #EndedMeansOver, #NoMeansUntouched, #LateIsTold, #StopCanAnswer; engine tests over each row of that page's two tables, with the process ending after every save |
-| EMBED-027: A steered message joins the running turn, or waits first in the queue when nothing runs, the turn is somebody else's or is ending, or the agent cannot take it in. The answer says which. A joined one answers with the `Turn` it joined, and its own id finds that turn later. An error says whether the agent may have the message. | part 1 | engine tests, one for each answer; `applied()` is held by EMBED-006, and what becomes of a waiting one by EMBED-017 |
-| EMBED-029: `recovery().list()` names each message that is owed and not held back, once, in the order it was sent. Of two calls that resume the same one, one does it and the other says `NotOwed`. A resume is finished when its caller goes away, and leaves one next run and one record of it. Calls that decline the same one at once share one answer. | part 1 | the send and turn-goes-on models; engine tests over two callers, and over a caller that leaves at every await |
-| EMBED-033: Where a message is has one answer, for every order in which its saves can have landed: it waits, runs, settles, is owed, or is over. A message with a result and no ending that no process holds is judged by its result and its saved stop. Being held back by a later message never makes it over. A message that waited behind a usage limit when the process died is held, and one whose start failed before it was dispatched gets its ending. | part 1 | a Kani proof in nessa-agent-core that every valid state has an answer, its comparison with whole records extended to that state, and an authority review |
-| EMBED-034: An answer reaches only the review it was given for. After a restart, one that names a review of the earlier run says `NotWaiting`, also when the agent program gave the new review the same number. | part 1 | an engine test, and the outside example's `m4` |
-| EMBED-032: A result is `Ok` only when its message is over for good. A turn that a close for a restart cut ends as `TurnError::Closed` with `owed()` true. | part 1 | the model: sdk-turn-goes-on#OverIsFinal, #OwedIsTrue; an engine test for each way a run can end |
 | EMBED-020: Everything our own crates use from the crates behind nessa-sdk is offered by a topic at its root, and nessa-server alone builds on nessa-sdk. | part 5 | the architecture check (`scripts/architecture/sdk-root.test.mjs`) and `scripts/sdk-crates.test.mjs` |
 
 ## Errors
@@ -159,13 +167,13 @@ variant.
 | Type | Returned by | Variants | `applied()` |
 | --- | --- | --- | --- |
 | `StartError` | `builder.open`, `builder.start`, `agent.start` | `Failed { why, also }`, `Left { why, also, agent }`, with a `StartFault` and an `Aftermath` | `No` for `Failed`: everything was released |
-| `SendError` | `send`, `steer` | `Closed`, `Recovering`, `NeedsClose`, `NotReady`, `Full`, `Refused`, `IdTaken`, `NotSaved`, `Unresolved`, `Unrecorded`; with `steer` also `NotHandedOver`, `CutOff`, `Unanswered`; once a message can carry a check of its host, `HostRefused` and `HostUnavailable` | `Unknown` for `Unresolved`, `Unrecorded`, `CutOff` and `Unanswered`, for `IdTaken`, and for `NotSaved` when the save may still land |
+| `SendError` | `send`, `steer` | `Closed`, `Recovering`, `NeedsClose`, `NotReady`, `Full`, `Refused`, `IdTaken`, `NotSaved`, `Unresolved`, `Unrecorded`; with `steer` also `NotHandedOver`, `CutOff`, `Unanswered`; with a check of the host, `HostRefused` and `HostUnavailable` | `Unknown` for `Unresolved`, `Unrecorded`, `CutOff` and `Unanswered`, for `IdTaken`, and for `NotSaved` when the save may still land |
 | `TurnError`, whose `why()` is a `TurnFault` | `turn.result` | `Closed`, `Stopped`, `NotStarted(StartFault)`, `Refused`, `HookRefused`, `Provider`, `OutputLimit`, `Unsaved(StorageError)`, `Unrecorded`, `Interrupted`, `AfterEnd` | `No` only when the turn never reached the agent and is not owed; that can be so for the first five |
 | `StopError` | `turn.stop` | `Ended`, `Closed`, `Unsupported`, `Undelivered`, `Unrecorded` | `No` for the first three |
 | `QueueError` | `queue().reorder`, `remove` | `Closed`, `NotWaiting`, `Changed`, `SteeredFirst`, `Invalid`, `Unrecorded` | `Unknown` for the first and the last |
 | `ReviewError` | `reviews().list`, `allow_once`, `deny`, `choose`, `answer`, `decline` | `NotWaiting`, `Invalid`, `Undelivered`, `Unrecorded`, `Unreadable` | `No` for `NotWaiting`, `Invalid` and `Unreadable`, and for `Undelivered` while the review still waits |
 | `SettingsError` | `settings().set_model`, `set_approval_mode`, `set_effort` | `Closed`, `NotReady`, `Busy`, `Unsupported`, `Refused`, `Provider`, `Unrecorded`, `Unresolved` for a change that nothing says the end of | `No` for the first five, and for a record that was missing before the agent was asked |
-| `RecoveryError` | `recovery().resume`, `decline`, `settle` | `Closed`, `NotReady`, `NotOwed`, `HeldBack`, `AccessChanged`, `Full`, `Exhausted`, `NotSaved`, `Unrecorded` | `No` for the first six. `Exhausted` ended the message, and `Unrecorded` carries the `Turn` that goes on |
+| `RecoveryError` | `recovery().resume`, `decline`, `settle` | `Closed`, `NotReady`, `NotOwed`, `HeldBack`, `Refused(InputRefusal)`, `Full`, `Exhausted`, `NotSaved`, `Unrecorded` | `No` for the first six. `Exhausted` ended the message, and `Unrecorded` carries the `Turn` that goes on when there is one |
 | `CloseError` | `close` | `Kept`, `Unrecorded`, `Interrupted` | always `Unknown` |
 
 `SendError::CutOff` is a steer that a close interrupted after it was saved.
@@ -182,7 +190,7 @@ warm-up and conversation code both keep the agent for exactly this.
 
 The first part of the handles has `StartError`, `SendError`, `TurnError`,
 `ReviewError` and `CloseError`; stopping and the queue brought `StopError` and
-`QueueError`. The others come with their calls. All of them are
+`QueueError`, settings `SettingsError`, and recovery `RecoveryError`. All of them are
 made from today's `AgentError` in one place,
 [`handles/errors`](../../../crates/nessa-agent-engine/src/handles/errors/mod.rs),
 until each port gives its own answer and `AgentError` goes. Until then they all live
@@ -196,9 +204,9 @@ says why, and the handle reads that. [One call](../../../docs/state/services/sdk
 looks at the lifecycle, tries the queue and looks again.
 
 `SendError::Unrecorded` carries the `Turn`, because the message was taken. A turn
-that a close for a restart cuts while it runs still ends as `Ok(Cancelled)` today. That
-reads like a person's stop although the session owes it, so it becomes
-`TurnError::Closed` with `owed()` true (EMBED-032).
+that a close for a restart cut while it ran would read like a person's stop if it ended as
+`Ok(Cancelled)`, although the session owes it. So it ends as `TurnError::Closed` with
+`owed()` true (EMBED-032).
 Opening or starting an agent on the session does not resume it: a host does that,
 with `recovery()`.
 
@@ -288,11 +296,11 @@ every step that nothing else is kept. Loading a session reads its history once.
 
 The states and steps are `Fate`, `Step` and `Cause` in
 [`fate.rs`](../../../crates/nessa-agent-core/src/fate.rs), and what later messages do is
-[`messages.rs`](../../../crates/nessa-agent-core/src/messages.rs). Ten Kani proofs cover one step from
+[`messages.rs`](../../../crates/nessa-agent-core/src/messages.rs). Eleven Kani proofs cover one step from
 every valid state: the state stays valid, a refused step changes nothing, nothing
 follows a `No`, an ending that owes nothing stays so, only an owed ending is resumed, a later message or a live turn only
 takes an answer away or leaves a message only its ending, a message without an ending is owed at least that, one more fault only takes the
-retry away, and a finished turn is never resumed.
+retry away, a finished turn is never resumed, and a message is in exactly one place.
 
 The [comparison](../../../crates/nessa-agent-engine/tests/application/agent_execution/fates.rs)
 runs every history below twice, as whole saved records through production and one
@@ -384,7 +392,7 @@ beside the ports. The other operation types live in the engine.
 | `ImageInputRefused` | `InputRefusal::Image` |
 | `MessageTooLarge` | `InputRefusal::TooLarge` |
 | `Busy` | `Busy` in `SettingsError`; `SendError::NotHandedOver` for a second steer at once; gone from sending, which queues |
-| `ApprovalModeChanged` | `InputRefusal::AccessChanged`; `RecoveryError::AccessChanged` |
+| `ApprovalModeChanged` | `InputRefusal::AccessChanged`, also inside `RecoveryError::Refused` |
 | `Closed` | `Closed` in every type that has it, and `Recovering` or `NeedsClose` in `SendError` when no caller closed the agent; `TurnError::Stopped` when the agent stopped by itself; `SendError::CutOff` for a saved steer; `SendError::Unresolved` when the steer's own task was lost |
 | `SteeringUnconfirmed` | `SendError::Unanswered` |
 | `StalePermission` | `ReviewError::NotWaiting` |
@@ -434,7 +442,7 @@ These are all of them. What isn't here goes when the last caller has moved.
 | | `open`, `start` | `Agent`, or `StartError` |
 | `AgentParts`, for a host with its own provider | `provider`, `storage`, `session`, `commit_clock`, `audit`, `actor`, `host_context`, `hooks`, `models`, and in part 4 `lifetime` | `Agent::open(parts)` |
 | `Agent` | `start`, `send`, `steer`, `turn`, `close`, `session_id`, `state`, `about`, `acting_as`, and the views `queue`, `reviews`, `settings`, `recovery`, `session` | |
-| `NewTurn` | `new`, `id`, and new: `file`, `note`, `approval_mode`, and `host` for a host only | the message |
+| `NewTurn` | `new`, `id`, `file`, `approval_mode`, and `host` for a host only | the message |
 | `Steered` | `Joined(Turn)`, `Waits(Turn)` | what `steer` answers |
 | `Turn` | `id`, `next`, `stop`, `result` | `TurnEvent`, `StopError`, `TurnError` |
 | `Queue` | `list`, `reorder`, `remove` | `QueueError` |
@@ -478,9 +486,9 @@ These are all of them. What isn't here goes when the last caller has moved.
   message has no sender of its own to disagree with that. `acting_as` takes one
   `Actor` everywhere, also on the builder and in `AgentParts`.
 - **`host`** on a message is one value with what only a host like ours has: what started
-  the turn, its saved facts, its notice that the message was taken, and its last check
+  the turn, its saved facts and notes, its notice that the message was taken, and its last check
   after the save and before the agent gets the message. `HostRefused` and `HostUnavailable` are
-  answers of that check. An embedder never needs it.
+  answers of that check, which only a steer asks. An embedder never needs it.
 
 The builder is in nessa-sdk and not on `Agent`, because its defaults come from the
 adapters and the engine may not know those. It takes a model by its id alone and
@@ -558,7 +566,7 @@ flowchart LR
 
 | Part | What | Files it alone changes |
 | --- | --- | --- |
-| 1 `messages` | `turn`, `stop` on the message, one id for a message in every handle, `steer`, `recovery()`, the new parts of `NewTurn`; the row of the stop page that says a turn just ending has ended | the engine's `handles/{turn,queue,steer,recovery,message}.rs`, `agents/{resumption,stopping,submissions}.rs`, nessa-agent-core's `fate.rs`; EMBED-025, 027, 029, 032 to 034 |
+| 1 `messages`, built | `turn`, `stop` on the message, one id for a message in every handle, `steer`, `recovery()`, the new parts of `NewTurn`; the row of the stop page that says a turn just ending has ended | the engine's `handles/{turn,queue,steer,recovery,message}.rs`, `agents/{resumption,stopping,submissions}.rs`, nessa-agent-core's `fate.rs`; EMBED-025, 027, 029, 032 to 034 |
 | 2 `agent`, built | `settings()`, `state()`, `about()`, `acting_as` and `Actor`, the new parts of `AgentParts`, `withdraw`, the last drop, a dropped `open()`, the list of reviews | `handles/{settings,state,about,actor,dropping}.rs`, nessa-sdk's `builder.rs`; EMBED-008, 026, 028, 030, 031 |
 | 3 `server-messages` | sending, stopping, the queue, reviews and recovery in nessa-conversation, one of these at a time | `sending`, `sharing` and the reviews in `reviewing`, under nessa-conversation's `application/service` |
 | 4 `server-sessions` | `session()` and `AgentParts::lifetime`, whose only callers are here; opening, starting, closing, settings and reading the session in nessa-conversation, and the warm-up in nessa-gateway-machines | `creating`, `ending`, `moving`, `reading` and the access mode in `reviewing`, there, and `agent_warm_up` |
@@ -571,8 +579,7 @@ flowchart LR
 - **Two builders at a time in the engine, no more.** Parts 1 and 2 both change
   `handles/{mod,agent,reviews}.rs`, `handles/errors/operations.rs` and
   `agents/{agent,lifecycle,scheduling}.rs`. Part 1 joins first. It begins with the one
-  function that says where a message is, and everything else in it reads that. It gives one function from a run's id to its message's id, and part 2 calls
-  that in `state.rs` when it brings part 1 in.
+  function that says where a message is, and everything else in it reads that. It gives one function from a run's id to its message's id, which `state()`, the queue and the reviews call.
   Part 3 calls it too: our server saves how a run ended, and which run a stop meant, under
   the run's id, and compares those with what `recovery().list()` names.
 - **Parts 3 and 4** share `service.rs`. The two stops in `ending` go with part 4, which
@@ -590,6 +597,11 @@ flowchart LR
 - **Part 9, the state pages.** 338 of the 477 pages that name their sources name one
   that `build/sdk` changed. A script first sorts out those where only names moved;
   the rest are read, and only a page that was read gets a new `sourceRevision`.
+- **What changed while part 1 was built.** `NewTurn` has no `note`: the engine chooses the
+  notes a message gets from what a host offers, so they are in `HostTurn`. A stop is a saved
+  fact of its own, `StopAsked`, because the run's record has room for one stop, and a close can
+  come between the ask and the ending. Part 3 adds a `NewTurn` made from the message our server
+  has already built.
 - **Each part** adds its story to the evaluation or stress suite before it joins: a
   steer and a stop of an owed message in part 3; a change of model, a waiting close, a
   dropped agent and a slow reader in part 4.
@@ -653,7 +665,9 @@ answer to an old review could have approved a new one. The first three had one c
 call worked out by itself where a message is, and acted later. So the calls were made
 simpler instead of patched. One function answers it, and a call looks and acts in one step.
 The state between the two halves of a resume, and the second look it needed, are gone. The
-model now has a process that dies, saves that fail and two stops.
+model now has a process that dies, saves that fail and two stops. Building it showed that a
+decline must judge a message as recovery does where recovery has already given it up, or a
+stop would change a message that was named as never sent (EMBED-019).
 
 ## Verification
 

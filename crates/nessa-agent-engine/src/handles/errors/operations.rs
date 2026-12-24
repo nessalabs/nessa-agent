@@ -12,7 +12,7 @@ use crate::{
     agent_execution::{
         agents::{AgentError, MessageRecord, Stopped},
         permissions::PermissionSelectionState,
-        sessions::StorageError,
+        sessions::{SteeringFailure, StorageError},
     },
     handles::{Agent, CloseReport, Turn},
 };
@@ -114,6 +114,19 @@ pub enum SendError {
     },
     /// Nothing says whether the message was taken. The session's history may, later.
     Unresolved,
+    /// The agent did not take the message into the turn that runs: it is busy with
+    /// another one, or could not be reached. The message has ended.
+    NotHandedOver(Aftermath),
+    /// The agent stopped while the message was to join the turn that runs. The message
+    /// has ended, or the session owes it a turn.
+    CutOff,
+    /// The agent was asked to take the message into the turn that runs, and nothing says
+    /// whether it did.
+    Unanswered,
+    /// The host's own check refused the message once it was saved.
+    HostRefused,
+    /// The host's own check could not answer once the message was saved.
+    HostUnavailable,
     /// The message was taken, but a record of that was not kept, so the agent
     /// stops. The turn says how it ended.
     Unrecorded {
@@ -133,9 +146,16 @@ impl SendError {
             | Self::NeedsClose
             | Self::NotReady(_)
             | Self::Full
-            | Self::Refused(_) => Applied::No,
+            | Self::Refused(_)
+            | Self::NotHandedOver(_)
+            | Self::HostRefused
+            | Self::HostUnavailable => Applied::No,
             Self::NotSaved { applied, .. } => *applied,
-            Self::IdTaken | Self::Unresolved | Self::Unrecorded { .. } => Applied::Unknown,
+            Self::IdTaken
+            | Self::Unresolved
+            | Self::CutOff
+            | Self::Unanswered
+            | Self::Unrecorded { .. } => Applied::Unknown,
         }
     }
 }
@@ -162,6 +182,17 @@ impl fmt::Display for SendError {
                 }
             }
             Self::Unresolved => f.write_str("nothing says whether the message was taken"),
+            Self::NotHandedOver(because) => {
+                write!(f, "the agent did not take the message{because}")
+            }
+            Self::CutOff => f.write_str("the agent stopped before the message joined the turn"),
+            Self::Unanswered => {
+                f.write_str("nothing says whether the agent took the message into its turn")
+            }
+            Self::HostRefused => f.write_str("the message was not sent: the host refused it"),
+            Self::HostUnavailable => {
+                f.write_str("the message was not sent: the host could not check it")
+            }
             Self::Unrecorded { missing, .. } => write!(
                 f,
                 "the message was taken, and the agent stops because {missing}"
@@ -181,7 +212,12 @@ impl Error for SendError {
             | Self::NeedsClose
             | Self::Full
             | Self::IdTaken
-            | Self::Unresolved => None,
+            | Self::Unresolved
+            | Self::NotHandedOver(_)
+            | Self::CutOff
+            | Self::Unanswered
+            | Self::HostRefused
+            | Self::HostUnavailable => None,
         }
     }
 }
@@ -221,14 +257,42 @@ pub(in crate::handles) fn send_failure(error: &AgentError, refused: Refused) -> 
         first @ (Fault::Start(_) | Fault::Provider(_) | Fault::Audit | Fault::Left(_)) => {
             SendError::NotReady(start_fault(first))
         }
+        Fault::HostRefused => SendError::HostRefused,
+        Fault::HostUnavailable => SendError::HostUnavailable,
+        Fault::Unanswered => SendError::Unanswered,
         Fault::Busy
         | Fault::Unresolved
-        | Fault::HostCheck
         | Fault::StaleReview
         | Fault::OutputLimit
         | Fault::HookBefore(_)
         | Fault::HookAfter(_)
         | Fault::Cut => SendError::Unresolved,
+    }
+}
+
+/// What the session says of a steer that failed after it was saved.
+pub(in crate::handles) struct Lost {
+    pub failure: SteeringFailure,
+    /// Whether a stop of the agent ended it.
+    pub cut: bool,
+}
+
+pub(in crate::handles) fn steer_failure(
+    error: &AgentError,
+    refused: Refused,
+    lost: Option<Lost>,
+) -> SendError {
+    let read = Failure::new(error);
+    let Some(lost) = lost.filter(|_| read.first != Fault::IdTaken) else {
+        return send_failure(error, refused);
+    };
+    match (lost.failure, read.first.clone()) {
+        (SteeringFailure::Unconfirmed, _) => SendError::Unanswered,
+        (SteeringFailure::NotDelivered, _) if lost.cut => SendError::CutOff,
+        (SteeringFailure::NotDelivered, Fault::HostRefused) => SendError::HostRefused,
+        (SteeringFailure::NotDelivered, Fault::HostUnavailable) => SendError::HostUnavailable,
+        (SteeringFailure::NotDelivered, Fault::Input(why)) => SendError::Refused(why),
+        (SteeringFailure::NotDelivered, _) => SendError::NotHandedOver(read.told()),
     }
 }
 
@@ -318,7 +382,9 @@ impl TurnError {
                 | Fault::IdTaken
                 | Fault::Busy
                 | Fault::Unresolved
-                | Fault::HostCheck
+                | Fault::HostRefused
+                | Fault::HostUnavailable
+                | Fault::Unanswered
                 | Fault::StaleReview
                 | Fault::HookAfter(_)
                 | Fault::Cut

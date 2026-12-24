@@ -452,6 +452,9 @@ pub fn invocation_history(
         invocation.request.execution_id.clone(),
         invocation.submission,
     );
+    if let Some(asked) = &invocation.stop_asked {
+        asked.cancellation()?;
+    }
     if let Some(cancellation) = &invocation.cancellation {
         history
             .record_cancellation(cancellation.cancellation()?)

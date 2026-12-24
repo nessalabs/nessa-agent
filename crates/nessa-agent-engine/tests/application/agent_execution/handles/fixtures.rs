@@ -9,7 +9,7 @@ use super::super::support::{
     ProviderExecutionReply, ProviderIdentity, ProviderInputFuture, ProviderObservationFuture,
     ProviderOpenError, ProviderOpenFuture, ProviderOpenRequest, ProviderOperationCapabilities,
     ProviderOperationFailure, ProviderOperationFuture, ProviderSession, ProviderSessionBackend,
-    ProviderSessionState, QuestionAnswer, SessionCloseRequest, ToolReviewInput,
+    ProviderSessionState, QuestionAnswer, SessionCloseRequest, SteeringOutcome, ToolReviewInput,
 };
 use nessa_agent_domain::agent_execution::{
     executions::{ExecutionId, ExecutionOutcome, MessageChunk},
@@ -46,9 +46,15 @@ use tokio::sync::{mpsc, oneshot, watch, Notify};
 pub struct Audit {
     pub refusing: AtomicBool,
     pub refuse_once: AtomicBool,
+    refusing_named: Mutex<Option<&'static str>>,
     kept: Mutex<Vec<ExecutionAuditRecord>>,
 }
 impl Audit {
+    /// Refuse every record that names `word`.
+    pub fn refusing_named(&self, word: &'static str) {
+        *self.refusing_named.lock().unwrap() = Some(word);
+    }
+
     /// Every record that names all of `words`.
     pub fn naming(&self, words: &[&str]) -> usize {
         let kept = self.kept.lock().unwrap();
@@ -63,7 +69,9 @@ impl ExecutionAudit for Audit {
     fn record(&self, record: ExecutionAuditRecord) -> AgentFuture<'_, ()> {
         Box::pin(async {
             let once = self.refuse_once.swap(false, Ordering::SeqCst);
-            if once || self.refusing.load(Ordering::SeqCst) {
+            let refused = *self.refusing_named.lock().unwrap();
+            let named = refused.is_some_and(|word| format!("{record:?}").contains(word));
+            if once || named || self.refusing.load(Ordering::SeqCst) {
                 Err(AgentError::AuditFailure)
             } else {
                 self.kept.lock().unwrap().push(record);
@@ -85,8 +93,28 @@ pub struct Storage {
     pub panicking: Arc<AtomicBool>,
     pub holding: Arc<watch::Sender<Option<&'static str>>>,
     held: Arc<watch::Sender<Option<&'static str>>>,
+    saves: Arc<Mutex<Vec<Vec<SessionSaveUnit>>>>,
 }
 impl Storage {
+    /// How many saves it has kept.
+    pub fn saves(&self) -> usize {
+        self.saves.lock().unwrap().len()
+    }
+
+    /// A store that has the first `count` saves of `session` alone, as a process that
+    /// ends there leaves it.
+    pub async fn after(&self, session: SessionId, count: usize) -> Self {
+        let left = Self::default();
+        let lease = left.kept.open(session).await.unwrap();
+        let saves = self.saves.lock().unwrap()[..count].to_vec();
+        for units in saves {
+            let binding = lease.load().await.unwrap().binding().clone();
+            lease.save_changes(binding, units.clone()).await.unwrap();
+            left.saves.lock().unwrap().push(units);
+        }
+        left
+    }
+
     /// Wait until a save waits that says what `holding` names.
     pub async fn held(&self) {
         let named = *self.holding.borrow();
@@ -102,6 +130,7 @@ struct Lease {
     panicking: Arc<AtomicBool>,
     holding: Arc<watch::Sender<Option<&'static str>>>,
     held: Arc<watch::Sender<Option<&'static str>>>,
+    saves: Arc<Mutex<Vec<Vec<SessionSaveUnit>>>>,
 }
 async fn pause(pausing: &AtomicBool) {
     if pausing.load(Ordering::SeqCst) {
@@ -123,6 +152,7 @@ impl SessionStorage for Storage {
                 panicking: self.panicking.clone(),
                 holding: self.holding.clone(),
                 held: self.held.clone(),
+                saves: self.saves.clone(),
             }) as Box<dyn SessionStorageLease>)
         })
     }
@@ -148,6 +178,7 @@ impl SessionStorageLease for Lease {
         }
         let named = |words: &str| format!("{units:?}").contains(words);
         let waits = self.holding.borrow().filter(|words| named(words));
+        let saving = units.clone();
         let save = self.kept.save_changes(binding, units);
         Box::pin(async move {
             if waits.is_some() {
@@ -159,7 +190,9 @@ impl SessionStorageLease for Lease {
                 }
             }
             pause(&self.pausing).await;
-            save.await
+            let saved = save.await?;
+            self.saves.lock().unwrap().push(saving);
+            Ok(saved)
         })
     }
     fn erase(&self) -> StorageFuture<'_, ()> {
@@ -284,6 +317,23 @@ pub enum Stopping {
     RefusesTheFirst,
 }
 
+/// What the program does with a message for the turn that runs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Steering {
+    /// It has no way to take one in.
+    Cannot,
+    /// It takes it in.
+    Takes,
+    /// It wants it as a turn of its own.
+    Declines,
+    /// It is busy with another one.
+    Busy,
+    /// It was sent, and then the program said that it failed.
+    Fails,
+    /// It was sent, and is not answered.
+    Waits,
+}
+
 /// What the program does with a changed setting.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Changing {
@@ -307,6 +357,8 @@ pub enum Reading {
 }
 
 struct Session {
+    steering: Mutex<Steering>,
+    steered: Notify,
     changing: Mutex<Changing>,
     sent: Mutex<Vec<String>>,
     reading: Mutex<Option<(Reading, Arc<Barrier>)>>,
@@ -334,6 +386,8 @@ impl Asking {
     pub fn new() -> Self {
         let id = ExecutionSessionId::new("asking").unwrap();
         let session = Session {
+            steering: Mutex::new(Steering::Cannot),
+            steered: Notify::new(),
             changing: Mutex::new(Changing::Works),
             sent: Mutex::default(),
             reading: Mutex::default(),
@@ -426,6 +480,16 @@ impl Asking {
 
     pub fn release(&self, release: Release) {
         self.session.release.send_replace(release);
+    }
+
+    pub fn steering(self, steering: Steering) -> Self {
+        *self.session.steering.lock().unwrap() = steering;
+        self
+    }
+
+    /// Wait until the program was given a message for the turn that runs.
+    pub async fn steered(&self) {
+        self.session.steered.notified().await;
     }
 
     pub fn stopping(self, stopping: Stopping) -> Self {
@@ -683,11 +747,38 @@ impl ProviderSessionBackend for Session {
     fn operation_capabilities(&self) -> ProviderOperationCapabilities {
         ProviderOperationCapabilities {
             negotiated: true,
+            native_steering: *self.steering.lock().unwrap() != Steering::Cannot,
             effort_levels: EffortLevels::new(["low", "high"].map(effort).to_vec())
                 .unwrap()
                 .offered_by(["low", "high"]),
             ..Default::default()
         }
+    }
+    fn steer<'a>(
+        &'a self,
+        _: ExecutionId,
+        input: ProviderInputFuture,
+        _: &'a EffectiveCapabilities,
+        started: &'a (dyn Fn() + Send + Sync),
+    ) -> ProviderOperationFuture<'a, SteeringOutcome> {
+        Box::pin(async move {
+            let input = input.await.map_err(refused)?;
+            let words = input.user_message.text_str();
+            self.sent.lock().unwrap().push(format!("steer {words}"));
+            started();
+            self.steered.notify_one();
+            let steering = *self.steering.lock().unwrap();
+            match steering {
+                Steering::Takes => Ok(SteeringOutcome::Injected),
+                Steering::Cannot | Steering::Declines => Ok(SteeringOutcome::PromptRequired),
+                Steering::Busy => Err(refused(AgentError::Busy)),
+                Steering::Fails => Err(ProviderOperationFailure::new(
+                    AgentError::Transport("pipe".into()),
+                    ProviderSessionState::Usable,
+                )),
+                Steering::Waits => std::future::pending().await,
+            }
+        })
     }
     fn set_model(
         &self,

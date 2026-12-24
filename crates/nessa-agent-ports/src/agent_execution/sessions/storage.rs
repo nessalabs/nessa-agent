@@ -560,6 +560,13 @@ pub enum SessionChange {
         /// Stop evidence.
         event: InvocationCancellationEvent,
     },
+    /// A stop of one turn that has not ended, accepted for its cause and caller.
+    StopAsked {
+        /// Invocation identity.
+        execution_id: ExecutionId,
+        /// Stop evidence.
+        event: InvocationCancellationEvent,
+    },
     /// Provider settlement and the first dispatched local stop, if any.
     ProviderReport {
         /// Invocation identity.
@@ -870,6 +877,10 @@ pub struct InvocationRecord {
     /// the cause and caller independently of physical cleanup confirmation. A missing
     /// provider reply alone does not establish local cancellation.
     pub local_cancellation: Option<InvocationCancellationEvent>,
+    /// First stop of this turn alone that was accepted before the turn ended. It says
+    /// how the turn ends when no process is left to say it, and nothing else: the
+    /// turn may still finish first.
+    pub stop_asked: Option<InvocationCancellationEvent>,
     /// Earlier successful local outcome, retained if a later local failure replaces it.
     /// When the current result is successful, that result also supplies this fact.
     pub local_outcome: Option<ExecutionOutcome>,
@@ -1489,6 +1500,7 @@ mod committed_tests {
                 scheduling: Vec::new(),
                 cancellation: None,
                 local_cancellation: None,
+                stop_asked: None,
                 provider_report: None,
                 result: None,
                 local_outcome: None,

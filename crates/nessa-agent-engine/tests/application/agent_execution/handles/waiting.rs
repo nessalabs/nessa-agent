@@ -14,11 +14,15 @@ use nessa_agent_engine::{
         providers::stand_in::{Conduct, StandInAgent},
     },
     handles::{
-        Agent, Applied, Close, EvidenceFault, NewTurn, QueueError, Review, StartFault, StopError,
-        Turn, TurnEvent, TurnFault,
+        Agent, Applied, Close, EvidenceFault, NewTurn, QueueError, Review, Stage, StartFault,
+        StopError, Stopped, Turn, TurnEvent, TurnFault,
     },
 };
-use std::sync::{atomic::Ordering, Arc, Barrier};
+use std::{
+    future::Future,
+    sync::{atomic::Ordering, Arc, Barrier},
+    task::Poll,
+};
 
 /// An agent whose first turn runs until it is stopped.
 async fn busy(host: &Host) -> (Agent, Arc<StandInAgent>, Turn) {
@@ -52,6 +56,18 @@ async fn asking(program: Asking) -> (Host, Arc<Asking>, Agent, Turn) {
     let asks = within(turn.next()).await;
     assert!(matches!(asks, Some(TurnEvent::Review(_))), "{asks:?}");
     (host, program, agent, turn)
+}
+
+/// Stop `turn` while the store holds a save, and let that go once the stop waits for it.
+async fn stopped_while_held(host: &Host, turn: &Turn) -> Result<Stopped, StopError> {
+    let mut stop = std::pin::pin!(turn.stop());
+    for _ in 0..100 {
+        let waits = std::future::poll_fn(|context| Poll::Ready(stop.as_mut().poll(context)));
+        assert!(waits.await.is_pending(), "it waits until that is saved");
+        tokio::task::yield_now().await;
+    }
+    host.storage.holding.send_replace(None);
+    within(stop).await
 }
 
 async fn cancelled(turn: &Turn) {
@@ -95,8 +111,8 @@ async fn spec_embed_023_a_turn_that_left_the_queue_is_stopped() {
     let turn = named(&agent, "leaving").await;
     within(host.storage.held()).await;
     assert!(agent.queue().list().await.is_empty());
-    within(turn.stop()).await.unwrap();
-    host.storage.holding.send_replace(None);
+    let stopped = stopped_while_held(&host, &turn).await;
+    assert_eq!(stopped, Ok(Stopped::Cut));
     cancelled(&turn).await;
     assert!(program.received().is_empty());
     let mut next = named(&agent, "next").await;
@@ -182,14 +198,21 @@ async fn spec_embed_023_a_stop_the_agent_may_not_have_got_says_so() {
 }
 
 #[tokio::test]
-async fn spec_embed_023_a_stop_does_not_wait_for_another_message() {
+async fn spec_embed_023_a_stop_reaches_the_agent_while_another_message_is_saved() {
     let host = Host::new();
     let (agent, _, first) = busy(&host).await;
     host.storage.holding.send_replace(Some("later words"));
-    let later = tokio::spawn(async move { agent.send("later words").await });
+    let sender = agent.clone();
+    let later = tokio::spawn(async move { sender.send("later words").await });
     within(host.storage.held()).await;
-    within(first.stop()).await.unwrap();
-    host.storage.holding.send_replace(None);
+    let release = async {
+        while agent.state().unfinished()[0].stage() != Stage::Ends {
+            tokio::task::yield_now().await;
+        }
+        host.storage.holding.send_replace(None);
+    };
+    let (stopped, ()) = within(async { tokio::join!(first.stop(), release) }).await;
+    assert_eq!(stopped, Ok(Stopped::Cut));
     cancelled(&first).await;
     within(later).await.unwrap().unwrap();
 }
@@ -202,8 +225,8 @@ async fn spec_embed_023_a_turn_that_is_just_ending_has_ended() {
         host.storage.holding.send_replace(Some(saving));
         let turn = agent.send("hello").await.unwrap();
         within(host.storage.held()).await;
-        assert_eq!(within(turn.stop()).await, Err(StopError::Ended));
-        host.storage.holding.send_replace(None);
+        let stopped = stopped_while_held(&host, &turn).await;
+        assert_eq!(stopped, Err(StopError::Ended));
         assert_eq!(within(turn.result()).await, Ok(ExecutionOutcome::Completed));
     }
 }
@@ -248,8 +271,9 @@ async fn spec_embed_023_a_turn_without_an_agent_is_not_stopped() {
     let turn = agent.send("hello").await.unwrap();
     within(turn.result()).await.unwrap();
     within(agent.close(Close::Now)).await.unwrap();
-    drop(agent);
     assert_eq!(within(turn.stop()).await, Err(StopError::Ended));
+    drop(agent);
+    assert_eq!(within(turn.stop()).await, Err(StopError::Closed));
 }
 
 #[tokio::test]
@@ -342,7 +366,7 @@ async fn spec_embed_023_a_refused_stop_leaves_the_turn_owed_after_a_close() {
 }
 
 #[tokio::test]
-async fn spec_embed_023_a_turn_that_failed_before_the_agent_got_it_has_ended() {
+async fn spec_embed_025_a_stop_during_a_failure_that_would_go_on_ends_the_message() {
     let (host, program) = (Host::new(), Arc::new(Asking::new()));
     let agent = Agent::open(host.parts(program.clone())).await.unwrap();
     within(agent.start()).await.unwrap();
@@ -350,13 +374,14 @@ async fn spec_embed_023_a_turn_that_failed_before_the_agent_got_it_has_ended() {
     host.storage.holding.send_replace(Some("LocalSettlement"));
     let turn = named(&agent, "failed").await;
     within(host.storage.held()).await;
-    assert_eq!(within(turn.stop()).await, Err(StopError::Ended));
-    host.storage.holding.send_replace(None);
+    let stopped = stopped_while_held(&host, &turn).await;
+    assert_eq!(stopped, Ok(Stopped::Withdrawn));
     within(turn.result()).await.unwrap_err();
+    assert_eq!(within(turn.stop()).await, Err(StopError::Ended));
     within(agent.close(Close::Now)).await.unwrap();
     drop(agent);
-    let (cause, _) = host.saved_ending("failed").await;
-    assert_eq!(cause, SchedulingCause::ExecutionFailed);
+    let ending = host.saved_ending("failed").await;
+    assert_eq!(ending, (SchedulingCause::NotResumed, Some("owner".into())));
 }
 
 #[tokio::test]
@@ -399,9 +424,9 @@ async fn spec_embed_023_a_stopped_turn_is_not_owed_when_its_save_panics() {
     host.storage.holding.send_replace(Some("Dispatched"));
     let turn = named(&agent, "panics").await;
     within(host.storage.held()).await;
-    within(turn.stop()).await.unwrap();
     host.storage.panicking.store(true, Ordering::SeqCst);
-    host.storage.holding.send_replace(None);
+    let stopped = stopped_while_held(&host, &turn).await;
+    assert_eq!(stopped, Ok(Stopped::Cut));
     within(turn.result()).await.unwrap_err();
     stopped_by_owner(&host, agent, turn.id()).await;
 }

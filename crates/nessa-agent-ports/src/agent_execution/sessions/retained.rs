@@ -465,6 +465,7 @@ pub(super) fn invocation(record: &InvocationRecord) -> usize {
         .saturating_add(record.handoff.as_ref().map_or(0, |id| id.as_str().len()))
         .saturating_add(record.cancellation.as_ref().map_or(0, stop))
         .saturating_add(record.local_cancellation.as_ref().map_or(0, stop))
+        .saturating_add(record.stop_asked.as_ref().map_or(0, stop))
         .saturating_add(acknowledgment)
         .saturating_add(
             record
@@ -576,6 +577,9 @@ pub(super) fn touched(
         }
         SessionChange::StopDecision { .. } => record
             .and_then(|record| record.cancellation.as_ref())
+            .map_or(0, stop),
+        SessionChange::StopAsked { .. } => record
+            .and_then(|record| record.stop_asked.as_ref())
             .map_or(0, stop),
         SessionChange::ProviderReport { .. } => record.map_or(0, |record| {
             record

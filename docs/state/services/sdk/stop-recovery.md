@@ -26,7 +26,7 @@ diagramLinks: {}
 modelCheck:
   sourceRevision: "7f28685acb5e04b9fdf64e3adae6639814b73cea"
   checker: tlc-1.7.4
-  date: 2026-12-24T18:09:32.531Z
+  date: 2026-12-24T21:52:41.877Z
   config: tla/services/sdk/StopRecovery.cfg
   modelDigest: aa346b2f31c5b9af7beceda338862967b15c037214ff5f15fadf561a81937d23
   states: 165
@@ -55,13 +55,13 @@ A turn's outcome is saved in steps: the agent's report and last event, the resul
 | Only that the turn was cut, by a cancelled or closed report or a cancelled last event, which does not say who asked for it | Cancelled, `Interrupted` | Yes |
 | None of these | Cancelled, `Interrupted` | Yes |
 
-The host calls `Agent::settle_finished_turns` each time it opens a session, before it asks what is owed. It saves the missing result that the report and last event give, then the ending, of each turn that does not go on: one the agent had finished, one a policy had stopped, and one whose failure no retry can fix or that a later message left behind. `owed_turns` answers the turns that go on, and `resume_turn` saves what is missing, the failed result and its ending too, before a successor is admitted. A captured person's Stop or session close whose ending is missing is answered too, and resume or decline saves that ending and admits nothing. They do not append NotResumed after a final captured stop. A second restart finds the source settled.
+The host calls `Agent::settle_finished_turns` each time it opens a session, before it asks what is owed. It saves the missing result that the report and last event give, then the ending, of each turn that does not go on: one the agent had finished, one a policy had stopped, and one whose failure no retry can fix or that a later message left behind. `owed_turns` answers the turns that go on, and `resume_turn` saves what is missing, the failed result and its ending too, before a successor is admitted. A captured person's Stop or session close whose ending is missing gets that ending too, from the same call, or from a resume or decline that comes first and admits nothing. They do not append NotResumed after a final captured stop. A second restart finds the source settled.
 
-Two things the running agent does are not repeated. When a turn hit a usage limit and the process died before it stopped the turns waiting behind it, those read as interrupted and are sent at the next opening instead of being held. And a turn whose start failed before it was dispatched, with that result saved and no ending, is not sent again and gets no ending. Rule EMBED-033 of the [agent API plan](../../../../design/features/agents/agent-api.md) covers both.
+Two rarer cases end the same way as in the running agent (EMBED-033 of the [agent API plan](../../../../design/features/agents/agent-api.md)). When a turn hit a usage limit and the process died before it stopped the turns waiting behind it, those are held and get the ending Cancelled, `RunnerStopped`. And a turn whose start failed before it was dispatched, with that result saved and no ending, gets the ending Settled, `DispatchFailed`.
 
 A host that reads the history before it is opened sees such a turn as not ended yet, so a report waiting on it waits for the opening.
 
-Interrupted or retryable-failure work is different: settlement can precede successor admission. After that save releases the scheduler, a waiting decline can persist NotResumed first. Successor admission reacquires the same scheduler and checks that durable decision before saving anything. If decline won, resume returns NotOwed; it cannot undo the decline. Ordinary input that happens to choose the derived successor ID does not acquire resumption provenance.
+Interrupted or retryable-failure work is different: settlement precedes successor admission. Resume holds the scheduler over both, so a decline comes before all of it or after. If decline won, resume returns NotOwed and cannot undo it; if resume won, decline changes nothing. The model also allows a decline between the two, which is wider than the code. Ordinary input that happens to choose the derived successor ID does not acquire resumption provenance.
 
 ```mermaid
 stateDiagram-v2

@@ -262,6 +262,7 @@ pub fn affected_execution(change: &SessionChange) -> Option<&ExecutionId> {
         | SessionChange::HandoffTaken { execution_id, .. }
         | SessionChange::ReceiptUpdated { execution_id, .. }
         | SessionChange::StopDecision { execution_id, .. }
+        | SessionChange::StopAsked { execution_id, .. }
         | SessionChange::ProviderReport { execution_id, .. }
         | SessionChange::LocalSettlement { execution_id, .. } => Some(execution_id),
         _ => None,
@@ -287,6 +288,7 @@ pub(super) enum ChangeUndo {
     Observation(usize, Box<InvocationObservationUndo>),
     Receipt(usize, SubmissionAcknowledgement),
     Stop(usize),
+    StopAsked(usize),
     Report(usize),
     Settlement(
         usize,
@@ -626,6 +628,7 @@ impl continuation::Continuation {
                     || record.local_cancellation.is_some()
                     || record.local_outcome.is_some()
                     || record.cancellation.is_some()
+                    || record.stop_asked.is_some()
                     || record.result.is_some()
                     || record.scheduling.len() > 1
                 {
@@ -926,6 +929,21 @@ impl continuation::Continuation {
                 })?;
                 undo.push(ChangeUndo::Stop(positions[execution_id]));
                 record.cancellation = Some(event.clone());
+            }
+            SessionChange::StopAsked {
+                execution_id,
+                event,
+            } => {
+                let snapshot = candidate
+                    .as_mut()
+                    .ok_or_else(|| corrupt("stop precedes session open"))?;
+                let record = invocation_at(snapshot, positions, execution_id)?;
+                if record.stop_asked.is_some() || record.ending().is_some() {
+                    return Err(corrupt("the stopped turn was stopped or ended already"));
+                }
+                event.cancellation()?;
+                undo.push(ChangeUndo::StopAsked(positions[execution_id]));
+                record.stop_asked = Some(event.clone());
             }
             SessionChange::ProviderReport {
                 execution_id,
@@ -1315,6 +1333,13 @@ impl continuation::Continuation {
                         .map_or(0, super::retained::stop),
                 );
                 record.cancellation = None;
+            }
+            ChangeUndo::StopAsked(index) => {
+                let record = &mut self.snapshot.as_mut().expect("open").invocations[index];
+                let asked = record.stop_asked.take();
+                self.snapshot_bytes = self
+                    .snapshot_bytes
+                    .saturating_sub(asked.as_ref().map_or(0, super::retained::stop));
             }
             ChangeUndo::Report(index) => {
                 let record = &mut self.snapshot.as_mut().expect("open").invocations[index];

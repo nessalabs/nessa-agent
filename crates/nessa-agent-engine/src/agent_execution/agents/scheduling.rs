@@ -6,7 +6,7 @@
 
 use super::attachment_evidence::CloseAttempt;
 use super::audit_observation::{AuditObservationFailure, AUDIT_OBSERVATION_TIMEOUT};
-use super::lifecycle::{Closer, IdleStep, SessionLifecycle, WorkGeneration, WorkPermit};
+use super::lifecycle::{Closer, IdleStep, Named, SessionLifecycle, WorkGeneration, WorkPermit};
 use super::submissions::{self, Settled, Settlement, SubmissionReceipt};
 use super::{Agent, AgentCloseReport, AgentError, AttachmentPhase, AttachmentRequest, Close};
 use crate::agent_execution::{
@@ -44,7 +44,7 @@ use std::{
     },
     task::Poll,
 };
-use tokio::sync::watch;
+use tokio::sync::{watch, MutexGuard};
 
 /// Result of replacing the complete pending dispatch order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -236,6 +236,8 @@ struct EndingStop {
     ended: bool,
 }
 struct Pending {
+    /// The id its message was sent under.
+    message: ExecutionId,
     input: ExecutionRequest,
     submitter: Submitter,
     index: usize,
@@ -270,9 +272,22 @@ impl Scheduler {
     pub(super) fn is_idle(&self) -> bool {
         !self.running && self.queue.is_empty()
     }
-    /// Whether this Agent admitted `id` itself, so it owns its receipt.
-    pub(super) fn has_receipt(&self, id: &ExecutionId) -> bool {
-        self.receipts.contains_key(id)
+    /// Whether this agent took the run `id` and has not told yet how it ended.
+    pub(super) fn holds(&self, id: &ExecutionId) -> bool {
+        self.settlement(id)
+            .is_some_and(|settlement| settlement.borrow().is_none())
+    }
+    /// Whether the run `id` waits for its turn and nothing has stopped it.
+    pub(super) fn waits(&self, id: &ExecutionId) -> bool {
+        let pending = self.pending.get(id);
+        pending.is_some_and(|pending| pending._work.cancellation().is_none())
+    }
+    /// Where it is told how the run `id` ends, if this agent took it.
+    pub(super) fn settlement(&self, id: &ExecutionId) -> Option<watch::Receiver<Settlement>> {
+        match self.receipts.get(id)? {
+            SubmissionReceipt::Queued { result, .. } => Some(result.clone()),
+            SubmissionReceipt::Steering(_) => None,
+        }
     }
     pub(super) fn new() -> Self {
         Self {
@@ -526,6 +541,19 @@ impl Agent {
         })
         .await
     }
+    /// What waits, the next one first: the id each message was sent under, and that of
+    /// the run that waits.
+    pub(crate) async fn queued_messages(&self) -> Vec<(ExecutionId, ExecutionId)> {
+        let waiter = CallerWaiter::QueuedIds(self.inner.manager.id().clone());
+        contain_caller_wake(waiter, async {
+            let scheduler = self.inner.scheduler.lock().await;
+            let waiting = scheduler.queue.pending().into_iter();
+            waiting
+                .map(|(run, _)| (scheduler.pending[&run].message.clone(), run))
+                .collect()
+        })
+        .await
+    }
     /// Copy locally owned unfinished execution identities under the scheduler
     /// boundary, including the dequeue-to-dispatch handoff and the active turn.
     /// This grants no cancellation authority and never retargets to a later turn.
@@ -539,7 +567,9 @@ impl Agent {
                 .inner
                 .manager
                 .pick_invocations(|_, record, _| {
-                    (scheduler.has_receipt(&record.request.execution_id)
+                    (scheduler
+                        .receipts
+                        .contains_key(&record.request.execution_id)
                         && record.result.is_none()
                         && record.scheduling.last().is_some_and(|edge| {
                             matches!(
@@ -816,75 +846,84 @@ impl Agent {
         contain_caller_wake(
             waiter,
             self.inner.manager.start(async move {
-                let mut scheduler = agent.inner.scheduler.lock().await;
-                let Some(_) = scheduler.queue.remove(&id) else {
-                    return Ok(QueueRemoval::NotPending);
-                };
-                let pending = scheduler.pending.remove(&id).expect("admitted queue input");
-                let close_notice = agent.inner.lifecycle.close_notice();
-                // The removed input still owns its receipt and work permit while
-                // persistence runs. A save panic must not drop that ownership.
-                let saved = agent
-                    .catch_scheduling_panic(async {
-                        let saved = agent
-                            .inner
-                            .manager
-                            .record_scheduling_with_queue(
-                                pending.index,
-                                event(
-                                    pending.kind,
-                                    pending.target.clone(),
-                                    Some(InvocationStage::Queued),
-                                    InvocationStage::Cancelled,
-                                    SchedulingCause::Withdrawn,
-                                    Some(actor),
-                                ),
-                                Some(QueueMutation::Removed {
-                                    id: id.clone(),
-                                    cause: QueueRemovalCause::Withdrawn,
-                                }),
-                            )
-                            .await;
-                        match saved {
-                            Ok(()) => None,
-                            Err(error) => Some(
-                                agent
-                                    .inner
-                                    .manager
-                                    .settle_submission(
-                                        pending.index,
-                                        Err(AgentError::Storage(error)),
-                                    )
-                                    .await
-                                    .expect_err("failed withdrawal evidence"),
-                            ),
-                        }
-                    })
-                    .await;
-                let failure = match saved {
-                    Ok(failure) => failure,
-                    Err(()) => {
-                        // Recovery also owns other queued inputs. Release this lock
-                        // before joining cleanup and retaining the withdrawal error.
-                        drop(scheduler);
-                        Some(
-                            agent
-                                .recover_scheduling_panic(Some(&id), None, &close_notice)
-                                .await
-                                .expect_err("withdrawal save panicked"),
-                        )
-                    }
-                };
-                let result = Err(failure.clone().unwrap_or(AgentError::Closed));
-                pending.publish(Settled::of(&agent.inner.manager, &id, result).await);
-                if let Some(error) = failure {
-                    return Err(error);
-                }
-                Ok(QueueRemoval::Removed)
+                let scheduler = agent.inner.scheduler.lock().await;
+                agent.withdraw(scheduler, id, actor).await
             }),
         )
         .await
         .map_err(|_| AgentError::Closed)?
+    }
+
+    /// Take the run `id` out of the queue that `scheduler` holds, saved as withdrawn by
+    /// `actor`.
+    pub(super) async fn withdraw(
+        &self,
+        mut scheduler: MutexGuard<'_, Scheduler>,
+        id: ExecutionId,
+        actor: ActionContext,
+    ) -> Result<QueueRemoval, AgentError> {
+        let agent = self;
+        let Some(_) = scheduler.queue.remove(&id) else {
+            return Ok(QueueRemoval::NotPending);
+        };
+        let pending = scheduler.pending.remove(&id).expect("admitted queue input");
+        let close_notice = agent.inner.lifecycle.close_notice();
+        // The removed input still owns its receipt and work permit while
+        // persistence runs. A save panic must not drop that ownership.
+        let saved = agent
+            .catch_scheduling_panic(async {
+                let saved = agent
+                    .inner
+                    .manager
+                    .record_scheduling_with_queue(
+                        pending.index,
+                        event(
+                            pending.kind,
+                            pending.target.clone(),
+                            Some(InvocationStage::Queued),
+                            InvocationStage::Cancelled,
+                            SchedulingCause::Withdrawn,
+                            Some(actor),
+                        ),
+                        Some(QueueMutation::Removed {
+                            id: id.clone(),
+                            cause: QueueRemovalCause::Withdrawn,
+                        }),
+                    )
+                    .await;
+                match saved {
+                    Ok(()) => None,
+                    Err(error) => Some(
+                        agent
+                            .inner
+                            .manager
+                            .settle_submission(pending.index, Err(AgentError::Storage(error)))
+                            .await
+                            .expect_err("failed withdrawal evidence"),
+                    ),
+                }
+            })
+            .await;
+        let failure = match saved {
+            Ok(failure) => failure,
+            Err(()) => {
+                // Recovery also owns other queued inputs. Release this lock
+                // before joining cleanup and retaining the withdrawal error.
+                drop(scheduler);
+                Some(
+                    agent
+                        .recover_scheduling_panic(Some(&id), None, &close_notice)
+                        .await
+                        .expect_err("withdrawal save panicked"),
+                )
+            }
+        };
+        let result = Err(failure.clone().unwrap_or(AgentError::Closed));
+        pending.publish(Settled::of(&agent.inner.manager, &id, result).await);
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        Ok(QueueRemoval::Removed)
     }
 
     async fn enqueue_kind(
@@ -901,8 +940,7 @@ impl Agent {
             self.inner.manager.start(async move {
                 agent
                     .accept_work(input, submitter, kind, candidates, None)
-                    .await?
-                    .ok_or(AgentError::SubmissionConflict)
+                    .await
             }),
         )
         .await
@@ -916,25 +954,27 @@ impl Agent {
         kind: InvocationKind,
         candidates: NoteCandidates,
         resumed_from: Option<ExecutionId>,
-    ) -> Result<Option<QueueAdmission>, AgentError> {
-        let mut scheduler = self.inner.scheduler.lock().await;
+    ) -> Result<QueueAdmission, AgentError> {
+        let scheduler = self.inner.scheduler.lock().await;
+        self.accept_work_in(scheduler, input, submitter, kind, candidates, resumed_from)
+            .await
+    }
+
+    /// [`Self::accept_work`] by a caller that already looked under the scheduler lock,
+    /// and lets nobody in between.
+    pub(super) async fn accept_work_in(
+        &self,
+        mut scheduler: MutexGuard<'_, Scheduler>,
+        input: ExecutionRequest,
+        submitter: Submitter,
+        kind: InvocationKind,
+        candidates: NoteCandidates,
+        resumed_from: Option<ExecutionId>,
+    ) -> Result<QueueAdmission, AgentError> {
         let mode = match kind {
             InvocationKind::Queued => SubmissionMode::Queued,
             InvocationKind::Steering => SubmissionMode::BoundarySteering,
         };
-        // An ordinary input winning admission after settle_owed is still not
-        // a continuation. Compare the retained owner fact before retry recovery.
-        if let Some(source) = &resumed_from {
-            if self
-                .inner
-                .manager
-                .submission(&input.execution_id)
-                .await
-                .is_some_and(|saved| saved.resumed_from.as_ref() != Some(source))
-            {
-                return Err(AgentError::SubmissionConflict);
-            }
-        }
         if let Some(recovered) = submissions::recover(
             &self.inner.manager,
             &scheduler.receipts,
@@ -945,32 +985,9 @@ impl Agent {
         .await
         {
             return match recovered? {
-                SteeringDelivery::Queued(receipt) => Ok(Some(receipt)),
+                SteeringDelivery::Queued(receipt) => Ok(receipt),
                 SteeringDelivery::Injected { .. } => Err(AgentError::SubmissionConflict),
             };
-        }
-        // A decline that won after source settlement and before this admission
-        // is already persisted. The scheduler lock is the same one decline
-        // holds while it prepares that decision, so this check and the
-        // successor save cannot both succeed.
-        if let Some(source) = &resumed_from {
-            let decided = self
-                .inner
-                .manager
-                .read_invocations(|history| {
-                    history.iter().any(|record| {
-                        &record.request.execution_id == source
-                            && (record.decline.is_some()
-                                || record
-                                    .scheduling
-                                    .iter()
-                                    .any(|edge| edge.cause == SchedulingCause::NotResumed))
-                    })
-                })
-                .await;
-            if decided {
-                return Ok(None);
-            }
         }
         validate_configured_input(&self.capabilities(), &input)?;
         let work = self.inner.lifecycle.accept_waiting_work()?;
@@ -1021,8 +1038,17 @@ impl Agent {
             format!("{}:{}", self.inner.instance_id, work.provider_generation());
         let effort_level = self.effort_level();
         let notice = submitter.admission.clone();
-        let receipt =
-            Self::accept_pending(&mut scheduler, input, submitter, index, kind, None, work);
+        let message = self.message_id(&id).await;
+        let receipt = Self::accept_pending(
+            &mut scheduler,
+            message,
+            input,
+            submitter,
+            index,
+            kind,
+            None,
+            work,
+        );
         let audit_record = ExecutionAuditRecord::QueueAdmitted(admitted_with(
             QueueAdmissionRecord::submitted(
                 self.inner.manager.id().clone(),
@@ -1080,7 +1106,7 @@ impl Agent {
                 notice.admitted();
             }
             self.start_runner(&mut scheduler);
-            return Ok(Some(admission));
+            return Ok(admission);
         }
         let attempt = self.start_shutdown(SessionCloseRequest::ExecutionFailed);
         if let Err(error) = self
@@ -1103,11 +1129,13 @@ impl Agent {
         self.inner.manager.start(async move {
             let _ = agent.inner.lifecycle.complete_stop(&attempt).await;
         });
-        Ok(Some(admission))
+        Ok(admission)
     }
 
+    #[expect(clippy::too_many_arguments)]
     fn accept_pending(
         scheduler: &mut Scheduler,
+        message: ExecutionId,
         input: ExecutionRequest,
         submitter: Submitter,
         index: usize,
@@ -1117,7 +1145,10 @@ impl Agent {
     ) -> QueuedInvocation {
         let (reply, result) = watch::channel(None);
         let id = input.execution_id.clone();
-        work.takes(id.clone());
+        work.takes(Named {
+            message: message.clone(),
+            run: id.clone(),
+        });
         scheduler.receipts.insert(
             id.clone(),
             SubmissionReceipt::Queued {
@@ -1128,6 +1159,7 @@ impl Agent {
         scheduler.pending.insert(
             id.clone(),
             Pending {
+                message,
                 input,
                 submitter,
                 index,
@@ -1888,6 +1920,7 @@ impl Agent {
                 let effort_level = configured.effort_level();
                 let receipt = Self::accept_pending(
                     &mut scheduler,
+                    id.clone(),
                     input,
                     submitter,
                     index,

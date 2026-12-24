@@ -251,7 +251,7 @@ impl Shape {
             (Semantic, "SchedulingTransition") => SemanticScheduling,
             (Semantic, "ProviderObservation") => Event,
             (Semantic, "ReceiptUpdated") => SemanticReceipt,
-            (Semantic, "StopDecision") => SemanticStop,
+            (Semantic, "StopDecision" | "StopAsked") => SemanticStop,
             (Semantic, "ProviderReport") => SemanticReport,
             (Semantic, "LocalSettlement") => SemanticSettlement,
             (Semantic, "ProviderContext") => SemanticContext,
