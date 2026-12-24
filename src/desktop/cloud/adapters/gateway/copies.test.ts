@@ -334,7 +334,7 @@ describe("the gateway's copies", () => {
       after: () => () => {},
     })
     expect(await refusalFrom(copies.standing())).toEqual(
-      code === "unavailable" ? { kind, runId: "R1" } : { kind },
+      kind === "unavailable" ? { kind, runId: "R1" } : { kind },
     )
   })
 

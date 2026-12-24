@@ -9862,7 +9862,7 @@ export const RemoteErrorCode = {
   AuditUnavailable: "audit_unavailable",
 } as const
 export type RemoteErrorCode = (typeof RemoteErrorCode)[keyof typeof RemoteErrorCode]
-/** Wire input for remoteGateways.add: register a gateway `nessa host add` installed and checked. The same ssh host and gateway again updates its build and credential and keeps its id and port; the same host with another gateway is refused wrongGateway (a reinstalled host: remove it, then add it). */
+/** Wire input for remoteGateways.add: register a gateway `nessa host add` installed and checked. The same ssh host and gateway again updates its build and credential and keeps its id and port; the same host with another gateway is refused wrong_gateway (a reinstalled host: remove it, then add it). */
 export interface RemoteGatewaysAddParams {
   /** The host as the person's ssh config names it (what `nessa host add` was given). */
   sshAlias: string

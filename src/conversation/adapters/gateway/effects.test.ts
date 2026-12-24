@@ -1461,7 +1461,7 @@ it("gives every code the gateway refuses before a message's work a word of its o
     "crates/nessa-conversation/src/application/error_timing.rs",
     "utf8",
   )
-  const before = timing.slice(timing.indexOf("match code {"), timing.indexOf("=> true"))
+  const before = timing.slice(timing.indexOf("match error_code(error) {"), timing.indexOf("=> true"))
   const codes = [...before.matchAll(/Code::(\w+)/gu)].map(([, name]) => name!)
   expect(codes.length).toBeGreaterThan(40)
   for (const name of codes) {

@@ -335,7 +335,7 @@ test("application policy refusal prevents inbox reads using injected boundary po
       tickets: { issue: async () => "ticket", verify: async () => null },
     },
   )
-  assert.equal(result.kind, "not_allowed")
+  assert.equal(result.kind, "forbidden")
 })
 
 test("audit storage failure prevents a successful payload response", async (t) => {

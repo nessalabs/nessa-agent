@@ -1,4 +1,4 @@
-import { NessaRpcError, type ConversationView } from "@nessa/client/internal"
+import { NessaRpcError, type SessionView } from "@nessa/client/internal"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
 import { ClockProvider, monotonicElapsed } from "../../../../../src/clock"
@@ -49,7 +49,7 @@ learnFixtureAgents()
 gateway.agentsCatalog = fixtureListing
 changeFeatures({ kind: "mode", mode: "advanced" })
 
-type Turn = ConversationView["messages"][number]
+type Turn = SessionView["messages"][number]
 
 function turn(
   turn: number,
@@ -86,7 +86,7 @@ const first = turn(
 )
 const atMs = now()
 const afterTurnId = first.turnId
-const handoffs: ConversationView["handoffs"] = [
+const handoffs: SessionView["handoffs"] = [
   { handoffId: "fork", kind: "fork", atMs, omittedTurns: 1 },
   {
     handoffId: "switch",
@@ -102,6 +102,7 @@ const handoffs: ConversationView["handoffs"] = [
 async function teamChannel() {
   const ownerId = "g_design"
   const { projectId } = await gateway.createChannel({
+    requestId: "team-channel",
     name: "Design",
     owner: { kind: "group", id: ownerId },
     coordinator: false,
@@ -202,7 +203,7 @@ function issueWithQuestion() {
     projectId: "default",
     title,
     status: "working",
-    lead: { threadId: sessionId, startedAtMs: now() },
+    lead: { sessionId, startedAtMs: now() },
   })
   issues.touch(issue.issueId, {
     question: { body: ask.question, decisionId: ask.askId },
@@ -218,7 +219,7 @@ const dependencies = createDesktopDependencies({
 const store = makeDesktopStore(dependencies)
 store.dispatch(followWorkspace())
 await store.dispatch(loadWorkspace())
-if (projectId) store.dispatch(selectChannel({ projectId }))
+if (projectId) store.dispatch(selectChannel({ channelId: projectId }))
 store.dispatch(openSession({ sessionId }))
 
 const root = document.getElementById("root")

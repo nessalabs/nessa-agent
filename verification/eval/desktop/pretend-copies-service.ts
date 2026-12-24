@@ -64,7 +64,7 @@ export class PretendCopiesService {
     const path = pathname.slice(COPIES.length)
     this.calls.push(`${req.method} ${path}`)
     if (this.isAway) {
-      this.refuses(res, 503, "busy")
+      this.refuses(res, 503, "temporarily_unavailable")
     } else if (req.method === "POST" || req.method === "PUT") {
       const chunks: Buffer[] = []
       req.on("data", (chunk: Buffer) => chunks.push(chunk))

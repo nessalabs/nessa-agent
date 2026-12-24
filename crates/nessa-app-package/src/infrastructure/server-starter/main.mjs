@@ -33,17 +33,17 @@ void signIn()
 const routes = {
   // The chats this app started, newest first.
   "GET /chats": async () => {
-    const { conversations } = await nessa.sessions.list({})
-    return conversations.map((row) => ({ id: row.conversationId, title: row.title }))
+    const { items } = await nessa.sessions.list({})
+    return items.map((row) => ({ id: row.sessionId, title: row.title }))
   },
   // Start a chat with `text` as its first message.
   "POST /chats": async ({ text }) => {
     if (typeof text !== "string" || !text.trim()) throw new Error("say something")
     const id = randomUUID()
-    await nessa.sessions.create({ conversationId: id })
+    await nessa.sessions.create({ sessionId: id })
     await nessa.sessions.send({
-      conversationId: id,
-      executionId: randomUUID(),
+      sessionId: id,
+      turnId: randomUUID(),
       text,
       attachments: [],
       files: [],

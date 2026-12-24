@@ -8,7 +8,7 @@ export const conversationControlUnanswered =
   "Conversation control did not return a trustworthy acknowledgement"
 
 const REFUSALS: Partial<Record<SessionErrorCode, string>> = {
-  not_supported: "This gateway is not set up to run conversations.",
+  not_supported: "This gateway does not offer that.",
   agent_not_configured:
     'This gateway is not set up for the agent this conversation asked for: its config.json names no runtime under that name. Add one under "agents.runtimes" and restart the gateway \u2014 from a Nessa checkout, `just server` writes one.',
   agent_unsupported:
@@ -44,7 +44,7 @@ const REFUSALS: Partial<Record<SessionErrorCode, string>> = {
     "You can comment on this chat but not send to it. Ask the owner for use access.",
   rule_not_found: "That project rule or proposal could not be found.",
   revision_moved:
-    "That project rule changed since you last loaded it. Refresh and try again.",
+    "This changed since you last loaded it. Refresh and try again.",
   rule_basis_moved:
     "A cited project rule changed or was retired since this ask was prepared.",
   rule_limit_reached: "This project reached its rule or proposal limit.",

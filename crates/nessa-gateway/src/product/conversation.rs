@@ -54,6 +54,8 @@ pub(super) fn trace_refused(method: &str, code: &str) {
         "questions.",
         "decisions.",
         "permissionRules.",
+        "projects.",
+        "grants.",
     ]
     .iter()
     .any(|family| method.starts_with(family))

@@ -153,7 +153,7 @@ come with `sessions.change`.
 | The organization and its people | `organization.read`, `organization.change` |
 | Coding agents and their accounts | `agents.read`, `agents.change` |
 | MCP apps a chat shows | `plugins.read`, `plugins.change` |
-| Voice calls | `voice.callTool`, `voice.change` |
+| Voice calls | `voice.read`, `voice.change` |
 | The desktop window | `window.read`, `window.change` |
 | Stored records, transcripts and the catalog of chats | `sessions.history` |
 | The gateway and where it can be reached | `machines.read` |

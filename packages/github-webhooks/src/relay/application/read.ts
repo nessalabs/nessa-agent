@@ -31,7 +31,7 @@ export async function readRelay(
     rules: decision.rules,
     after: input.after,
   })
-  if (!decision.allowed) return { kind: "not_allowed", rules: decision.rules } as const
+  if (!decision.allowed) return { kind: "forbidden", rules: decision.rules } as const
   const page = await dependencies.inbox.page(input.repositoryId, input.after)
   if (input.after < page.expiredThrough)
     return { kind: "gap", expiredThrough: page.expiredThrough } as const

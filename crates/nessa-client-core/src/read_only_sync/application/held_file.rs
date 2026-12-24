@@ -415,10 +415,15 @@ fn read_range(
     }
 }
 
-/// The gateway's answer that its read slots were taken: the same range may
-/// be asked again.
+/// The gateway's answer that it could not serve the range now: the same
+/// range may be asked again.
 pub(crate) fn busy(cause: GatewayError) -> bool {
-    cause == GatewayError::HeldFile(HeldFileRefusal::Conversation(SessionErrorCode::Busy))
+    matches!(
+        cause,
+        GatewayError::HeldFile(HeldFileRefusal::Conversation(
+            SessionErrorCode::Busy | SessionErrorCode::Unavailable
+        ))
+    )
 }
 
 #[cfg(test)]

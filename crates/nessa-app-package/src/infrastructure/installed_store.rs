@@ -394,6 +394,14 @@ INSERT INTO team_approvals_dropped (app_id, digest, store_version)
             FROM json_each(CAST(manifest AS TEXT), '$.requestedCapabilities')
             JOIN right_names ON old = value) ELSE 0 END;
 
+INSERT INTO team_approvals_dropped (app_id, digest, store_version)
+    SELECT app_id, digest, 10 FROM team_approved_packages
+    WHERE CASE WHEN json_valid(CAST(manifest AS TEXT))
+        THEN EXISTS (SELECT 1 FROM json_tree(CAST(manifest AS TEXT), '$.commands')
+            WHERE atom = 'chat' AND path LIKE '$.commands[%].on') ELSE 0 END
+    AND (app_id, digest) NOT IN
+        (SELECT app_id, digest FROM team_approvals_dropped WHERE store_version = 10);
+
 DELETE FROM team_approved_package_assets
     WHERE (app_id, digest) IN
         (SELECT app_id, digest FROM team_approvals_dropped WHERE store_version = 10);
@@ -447,6 +455,34 @@ UPDATE installed_apps SET manifest = (
         FROM renamed r WHERE r.app_id = installed_apps.app_id)
     WHERE app_id IN (SELECT app_id FROM renamed);
 
+CREATE TEMP TABLE commanded AS
+    SELECT a.app_id, CAST(a.manifest AS TEXT) AS was
+    FROM installed_apps a
+    WHERE CASE WHEN json_valid(CAST(a.manifest AS TEXT))
+        THEN EXISTS (SELECT 1 FROM json_tree(CAST(a.manifest AS TEXT), '$.commands')
+            WHERE atom = 'chat' AND path LIKE '$.commands[%].on') ELSE 0 END;
+
+INSERT INTO installed_trust_lowered
+        (app_id, install_id, package_version, trust_before, store_version)
+    SELECT s.app_id, s.install_id, json_extract(c.was, '$.packageVersion'), s.trust, 10
+    FROM commanded c JOIN installed_app_setup s ON s.app_id = c.app_id
+    WHERE s.trust = 'team';
+
+UPDATE installed_app_setup SET trust = 'local'
+    WHERE trust = 'team' AND app_id IN (SELECT app_id FROM commanded);
+
+UPDATE installed_apps SET manifest = (
+        SELECT CAST(json_set(c.was, '$.commands', json((
+            SELECT json_group_array(json(one)) FROM (
+                SELECT json_set(each.value, '$.on', json((
+                    SELECT json_group_array(CASE spot.value WHEN 'chat' THEN 'session'
+                        ELSE spot.value END)
+                    FROM json_each(each.value, '$.on') spot))) AS one
+                FROM json_each(c.was, '$.commands') each ORDER BY each.key)))) AS BLOB)
+        FROM commanded c WHERE c.app_id = installed_apps.app_id)
+    WHERE app_id IN (SELECT app_id FROM commanded);
+
+DROP TABLE commanded;
 DROP TABLE renamed;
 DROP TABLE right_names;
 

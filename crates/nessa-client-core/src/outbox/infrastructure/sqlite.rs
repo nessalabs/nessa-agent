@@ -11,12 +11,15 @@ use crate::outbox::domain::{
 use nessa_auth::application::ports::Clock;
 use nessa_local_database::{
     rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior},
-    OpenError, Schema,
+    OpenError, Schema, Upgrade,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
+
+/// A stored refusal takes the name its code has now.
+const UPGRADES: [Upgrade; 1] = [Upgrade::new(1, include_str!("renamed-codes.sql"))];
 
 /// How long a waiting retry holds for the writer lease.
 const LEASE_WAIT: Duration = Duration::from_secs(30);
@@ -28,7 +31,9 @@ pub struct SqliteIntents {
 }
 impl SqliteIntents {
     pub(crate) fn open(path: &Path) -> Result<Self, StoreError> {
-        let schema = Schema::new(include_str!("schema.sql")).map_err(open_error)?;
+        let schema = Schema::new(include_str!("schema.sql"))
+            .and_then(|schema| schema.with_upgrades(&UPGRADES))
+            .map_err(open_error)?;
         let connection = nessa_local_database::open(path, &schema).map_err(open_error)?;
         connection.busy_timeout(LEASE_WAIT).map_err(unavailable)?;
         Ok(Self {

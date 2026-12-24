@@ -780,6 +780,39 @@ fn an_unenforceable_drive_policy_stays_failed() {
     );
 }
 
+#[test]
+fn a_refusal_kept_under_a_code_s_old_name_reads_as_the_new_one() {
+    let dir = directory();
+    let path = path_in(&dir);
+    depart(&path, text_intent("command-1", "keep this"));
+    let gateway = Scripted::new(
+        Vec::new(),
+        vec![failure_lookup(SessionErrorCode::SessionDeleted)],
+    );
+    opened(&path, gateway).recover().unwrap();
+    let connection = Connection::open(&path).unwrap();
+    for table in ["phone_intent", "phone_intent_event"] {
+        let changed = connection
+            .execute(
+                &format!(
+                    "UPDATE {table} SET failure = 'conversation_deleted'
+                     WHERE failure = 'session_deleted'"
+                ),
+                [],
+            )
+            .unwrap();
+        assert!(changed > 0, "{table}");
+    }
+    connection
+        .execute_batch("PRAGMA user_version = 1;")
+        .unwrap();
+    drop(connection);
+    let mut outbox = opened(&path, Scripted::new(Vec::new(), Vec::new()));
+    let kept = outbox.list().unwrap();
+    assert!(kept.iter().any(|record| record.outcome()
+        == PhoneOutcome::Failed(PhoneFailure::Conversation(SessionErrorCode::SessionDeleted))));
+}
+
 fn refused_and_kept(answer: SendAnswer, outcome: PhoneOutcome) {
     let dir = directory();
     let gateway = Scripted::new(vec![answer], Vec::new());

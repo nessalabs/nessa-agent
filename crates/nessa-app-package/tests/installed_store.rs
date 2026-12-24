@@ -1685,6 +1685,11 @@ fn spec_appright_006_a_version_9_stores_rights_take_their_new_names() {
     let mut manifest = serde_json::from_slice::<serde_json::Value>(held.manifest().json()).unwrap();
     manifest["requestedCapabilities"] =
         json!(["chats.read", "devices.read.everywhere", "issues.change"]);
+    manifest["views"] = json!([{"id": "aside", "title": "Aside", "places": ["pane"]}]);
+    manifest["commands"] = json!([
+        {"id": "first", "title": "First", "on": ["chat"], "view": "aside"},
+        {"id": "second", "title": "Second", "on": ["chat"], "view": "aside"},
+    ]);
     let connection = Connection::open(&path).unwrap();
     connection
         .execute(
@@ -1726,6 +1731,15 @@ fn spec_appright_006_a_version_9_stores_rights_take_their_new_names() {
             PluginRight::IssuesChange,
             PluginRight::MachinesReadEverywhere,
         ]
+    );
+    assert_eq!(
+        loaded
+            .manifest()
+            .commands()
+            .iter()
+            .map(|command| (command.id(), command.title()))
+            .collect::<Vec<_>>(),
+        [("first", "First"), ("second", "Second")]
     );
     let setup = store.setup(&app).unwrap().unwrap();
     assert_eq!(setup.turned_off, ["sessions.read"]);

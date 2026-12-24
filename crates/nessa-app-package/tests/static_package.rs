@@ -386,6 +386,8 @@ fn a_dynamic_starter_holds_its_server_and_asks_for_what_it_uses() {
     assert_eq!(server.runtime(), ServerRuntime::Bun);
     let main = std::str::from_utf8(starter.asset(server.entry()).unwrap()).unwrap();
     assert!(main.contains("from \"@nessa/client\""));
+    assert!(main.contains("sessions.create({ sessionId: id })"));
+    assert!(!main.contains("conversation"));
     assert_eq!(
         starter
             .manifest()

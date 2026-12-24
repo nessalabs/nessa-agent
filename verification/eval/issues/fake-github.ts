@@ -104,7 +104,7 @@ export async function startFakeGithub({
           ? "NOT_PLANNED"
           : "COMPLETED",
     url: issue.html_url,
-    updatedAtMs: issue.updated_at,
+    updatedAt: issue.updated_at,
     locked: false,
     author: { login: FAKE_LOGIN },
     repository: { databaseId: FAKE_REPO.id, nameWithOwner: FAKE_REPO.fullName },
