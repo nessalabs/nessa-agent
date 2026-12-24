@@ -227,19 +227,21 @@ export function terminalGateway(options: {
     return binding
   }
 
+  const ready = async (view?: LiveView): Promise<TerminalApi> => {
+    const current = await client().catch((error: unknown) => {
+      if (view && !view.attachment) view.attachment = "waiting-for-client"
+      throw error
+    })
+    await restore(current)
+    return current.terminals
+  }
+
   const send = (
     what: string,
     act: (api: TerminalApi) => Promise<void>,
     view?: LiveView,
   ) => {
-    queue(what, async () => {
-      const current = await client().catch((error: unknown) => {
-        if (view && !view.attachment) view.attachment = "waiting-for-client"
-        throw error
-      })
-      await restore(current)
-      await act(current.terminals)
-    })
+    queue(what, async () => act(await ready(view)))
   }
 
   // Keys typed while earlier ones are still on their way go together, as
@@ -253,10 +255,13 @@ export function terminalGateway(options: {
       return
     }
     typed.set(terminalId, [bytes])
-    send("input", (api) => {
-      const pieces = typed.get(terminalId) ?? []
-      typed.delete(terminalId)
-      return api.input(terminalId, joined(pieces))
+    queue("input", async () => {
+      let pieces: Uint8Array[] = []
+      const api = await ready().finally(() => {
+        pieces = typed.get(terminalId) ?? []
+        typed.delete(terminalId)
+      })
+      await api.input(terminalId, joined(pieces))
     })
   }
 

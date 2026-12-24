@@ -29,6 +29,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: terminal-open-unavailable-raises-toast-and-logs-nothing
 - **TERM-003**: In a project's tab, a freshly opened terminal's grid, its first row with the prompt and cursor, starts at least a gutter (8 px) below the project's tab strip, at every width, and no header button lies over that row. A terminal alone in its tab keeps no header row: its name and its close are the tab's, and Terminal Details sits in the bottom right corner, shown under the pointer or keyboard focus. A terminal beside another pane in the tab keeps its header row, its first row a gutter below the header's buttons, as in a workspace pane.
   Required scenarios: terminal-tab-first-row-clears-header
+- **TERM-006**: A key typed while the gateway cannot be reached is dropped, and keys typed once the connection is back reach the shell (`src/desktop/workspace/adapters/gateway/terminal-gateway.test.ts`).
 
 ## Plan
 
@@ -47,5 +48,6 @@ Sources, each quoted where a rule below rests on it:
 - `verification/eval/desktop/stories/terminal-open-unavailable-toast.ts`
 - `src/desktop/workspace/ui/terminals/terminal-open-feedback.test.tsx`
 - `verification/eval/desktop/stories/terminal-tab-header-clearance.ts`
+- `src/desktop/workspace/adapters/gateway/terminal-gateway.test.ts` (TERM-006)
 - Lightbox `Terminal/Panes` (`src/desktop/workspace/ui/panes/terminal-pane.states.tsx`):
   the pane and the tab, drawn on the sample window's in-memory terminal.
