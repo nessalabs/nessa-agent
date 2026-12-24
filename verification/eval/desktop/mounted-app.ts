@@ -37,8 +37,8 @@ export async function saveStudySheetInWindow(
   })
   assert.deepEqual([...review.requestedCapabilities].sort(), [
     "artifacts.change",
-    "sessions.change",
     "issues.change",
+    "sessions.change",
   ])
   await installs.plugins.install(
     { transfer: await sentPackage(installs, pkg), reviewedDigest: review.digest },

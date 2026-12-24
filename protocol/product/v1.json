@@ -10453,7 +10453,7 @@
     "SessionPermissionOrigin": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Who asked for this review. For harness, the review's turnId and toolId are the agent's tool call being reviewed. For app, they are the app's identity — the tool call whose UI it is, which has normally finished — and server and tool name the tool the app asked to call, or for a message (ask: message) the app's own server and tool (required for app, absent for harness). A harness review is shown only while its execution runs; an app review while the app waits on it, whatever its tool call's state. Answer either kind with reviews.answer or reviews.cancel.",
+      "description": "Who asked for this review. For harness, the review's turnId and toolId are the agent's tool call being reviewed. For mcpApp, they are the app's identity — the tool call whose UI it is, which has normally finished — and server and tool name the tool the app asked to call, or for a message (ask: message) the app's own server and tool (required for mcpApp, absent for harness). A harness review is shown only while its execution runs; an app review while the app waits on it, whatever its tool call's state. Answer either kind with reviews.answer or reviews.cancel.",
       "properties": {
         "kind": {
           "$ref": "#/$defs/SessionPermissionOriginKind",
@@ -10464,14 +10464,14 @@
           "minLength": 1,
           "maxLength": 128,
           "x-utf8MaxBytes": 128,
-          "description": "For app: the app's server, on which the tool would be called."
+          "description": "For mcpApp: the app's server, on which the tool would be called."
         },
         "tool": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
           "x-utf8MaxBytes": 128,
-          "description": "For app: the tool the app asked to call, the review's toolName."
+          "description": "For mcpApp: the tool the app asked to call, the review's toolName."
         }
       },
       "required": ["kind"]
@@ -27142,6 +27142,7 @@
             "continued",
             "event",
             "autoPick",
+            "decisionHelper",
             "plugin",
             "internal"
           ],

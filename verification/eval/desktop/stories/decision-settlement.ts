@@ -136,7 +136,7 @@ export default story(
       const second = await asks("And for failed emails?")
       await answered("Add a retry queue", typeInChat("Add a retry queue"))
       const byChat = await outcome(second)
-      assert.equal(byChat?.settledBy, "chat")
+      assert.equal(byChat?.settledBy, "session")
       assert.equal(byChat?.choice, 0)
       assert.deepEqual(window.errors(), [])
     } finally {

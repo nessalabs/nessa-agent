@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use nessa_agent_launch::protocol::OriginKind;
 use nessa_auth::domain::{GroupId, GroupStatus};
 use nessa_contract_machines::methods::{UsageListModelRequests, UsageListModelRequestsError};
 use nessa_contract_machines::shapes::{
@@ -129,7 +130,7 @@ fn usage_row(row: &LedgerRow) -> Option<ModelUsageRow> {
         provider_request_id: row.provider_request_id.clone(),
         owning_group_id: row.owning_group.clone(),
         initiator_id: row.initiator.clone(),
-        origin_kind: wire_text(&row.origin_kind)?,
+        origin_kind: origin_wire(row.origin_kind).to_owned(),
         payer_kind: wire_text(&row.payer.kind)?,
         payer_id: row.payer.group.clone(),
         payer_fallback: row.payer.fallback,
@@ -165,6 +166,21 @@ fn wire_text<T: serde::Serialize>(value: &T) -> Option<String> {
     }
 }
 
+fn origin_wire(origin: OriginKind) -> &'static str {
+    match origin {
+        OriginKind::Person => "person",
+        OriginKind::Grant => "grant",
+        OriginKind::Agent => "agent",
+        OriginKind::Resumed => "resumed",
+        OriginKind::Continued => "continued",
+        OriginKind::Event => "event",
+        OriginKind::AutoPick => "autoPick",
+        OriginKind::DecisionHelper => "decisionHelper",
+        OriginKind::App => "plugin",
+        OriginKind::Internal => "internal",
+    }
+}
+
 fn outcome_wire(outcome: LedgerOutcome) -> ModelUsageOutcome {
     match outcome {
         LedgerOutcome::Settled => ModelUsageOutcome::Settled,
@@ -172,5 +188,33 @@ fn outcome_wire(outcome: LedgerOutcome) -> ModelUsageOutcome {
         LedgerOutcome::RefusedBudget => ModelUsageOutcome::RefusedBudget,
         LedgerOutcome::RefusedKeyRemoved => ModelUsageOutcome::RefusedKeyRemoved,
         LedgerOutcome::ProviderRefused => ModelUsageOutcome::ProviderRefused,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{origin_wire, OriginKind};
+
+    #[test]
+    fn a_rows_origin_is_a_word_the_contract_lists() {
+        let contract: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
+        let words = contract["$defs"]["ModelUsageRow"]["properties"]["originKind"]["enum"]
+            .as_array()
+            .unwrap();
+        let told = [
+            OriginKind::Person,
+            OriginKind::Grant,
+            OriginKind::Agent,
+            OriginKind::Resumed,
+            OriginKind::Continued,
+            OriginKind::Event,
+            OriginKind::AutoPick,
+            OriginKind::DecisionHelper,
+            OriginKind::App,
+            OriginKind::Internal,
+        ]
+        .map(|origin| serde_json::Value::from(origin_wire(origin)));
+        assert_eq!(words, &told);
     }
 }

@@ -3872,13 +3872,13 @@ export const SessionPermissionOriginKind = {
 } as const
 export type SessionPermissionOriginKind =
   (typeof SessionPermissionOriginKind)[keyof typeof SessionPermissionOriginKind]
-/** Who asked for this review. For harness, the review's turnId and toolId are the agent's tool call being reviewed. For app, they are the app's identity — the tool call whose UI it is, which has normally finished — and server and tool name the tool the app asked to call, or for a message (ask: message) the app's own server and tool (required for app, absent for harness). A harness review is shown only while its execution runs; an app review while the app waits on it, whatever its tool call's state. Answer either kind with reviews.answer or reviews.cancel. */
+/** Who asked for this review. For harness, the review's turnId and toolId are the agent's tool call being reviewed. For mcpApp, they are the app's identity — the tool call whose UI it is, which has normally finished — and server and tool name the tool the app asked to call, or for a message (ask: message) the app's own server and tool (required for mcpApp, absent for harness). A harness review is shown only while its execution runs; an app review while the app waits on it, whatever its tool call's state. Answer either kind with reviews.answer or reviews.cancel. */
 export interface SessionPermissionOrigin {
   /** Who asked. */
   kind: SessionPermissionOriginKind
-  /** For app: the app's server, on which the tool would be called. */
+  /** For mcpApp: the app's server, on which the tool would be called. */
   server?: string
-  /** For app: the tool the app asked to call, the review's toolName. */
+  /** For mcpApp: the tool the app asked to call, the review's toolName. */
   tool?: string
 }
 /** An MCP App, by the tool call whose UI it is, in its session. The gateway checks it is an MCP call of the server the request names, and that its result carried a resourceUri. It is not authenticated beyond the caller's credential: the call is recorded as the app's, on the person's behalf. instanceId names which mount of it is asking. */
@@ -10578,6 +10578,7 @@ export interface ModelUsageRow {
     | "continued"
     | "event"
     | "autoPick"
+    | "decisionHelper"
     | "plugin"
     | "internal"
   /** Whose key paid: the owning team's, or the organization's. */

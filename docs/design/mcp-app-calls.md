@@ -35,7 +35,7 @@ the gateway does with it (#348, part b).
   recorded is refused, or answers a failure once applied.
 - **Reviews** (`conversation::application::app_reviews`): gateway-owned,
   shown in the conversation's `permissions` beside the agent's with
-  `origin: {kind: "app", server, tool}`, and answered through
+  `origin: {kind: "mcpApp", server, tool}`, and answered through
   `reviews.answer` and `reviews.cancel`.
 - **Audit** (`nessa_conversation_stores::infrastructure::mcp_app_audit`): one durable
   record per step, keyed by a call id the gateway mints. What outlives the
@@ -418,7 +418,7 @@ wire contract is [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls
 **Decisions.**
 
 - **Consent is asked per message.** Every `mcpApps.sendMessage` opens an app
-  review (`ReviewAsk::SendMessage`, `origin: {kind: "app", server, tool}`),
+  review (`ReviewAsk::SendMessage`, `origin: {kind: "mcpApp", server, tool}`),
   titled "The `<tool>` app on `<server>` asks to send a message as you", with
   `argumentsJson` = `{"text": …}` — what the person is shown is what is
   sent. It is answered with `reviews.answer` / `reviews.cancel`,

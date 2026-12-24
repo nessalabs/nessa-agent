@@ -25,7 +25,7 @@ const read: CloudAnswer = {
 }
 const outage: CloudAnswer = {
   status: 503,
-  body: { error: { code: "busy", message: "Try again." } },
+  body: { error: { code: "temporarily_unavailable", message: "Try again." } },
 }
 
 export default story(

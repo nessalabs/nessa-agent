@@ -164,7 +164,7 @@ export default story(
         steps: [{ do: "text", chunks: ["Delaying."] }, { do: "end" }],
       })
       await sayAndWait(client, page, refundChat, "Delay 5m", abort)
-      assert.equal((await outcomeOf(client, refundChat, refund.askId))?.settledBy, "chat")
+      assert.equal((await outcomeOf(client, refundChat, refund.askId))?.settledBy, "session")
       await waitForHelperTurn(claude, learnPrompt(refund.askId), abort)
 
       const asked = await client.projects.changeRule({
@@ -333,7 +333,7 @@ export default story(
       await sayAndWait(client, page, batchChat, "Keep 50", abort)
       const settled = await outcomeOf(client, batchChat, batch.askId)
       assert.equal(settled?.state, "decided")
-      assert.equal(settled?.settledBy, "chat")
+      assert.equal(settled?.settledBy, "session")
       assert.equal(settled?.choice, 0)
       const stopped = await waitForHelperTurn(claude, SCREEN_PROMPT, abort, from)
       assert.equal(

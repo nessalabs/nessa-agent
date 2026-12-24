@@ -8,7 +8,7 @@ const started = {
   terminalId: `t_${"4".repeat(32)}`,
   title: NAME,
   kind: "shell",
-  requestId: "req-start-unsure",
+  ofRequestId: "req-start-unsure",
   folder: "/tmp/start-unsure",
   shell: "/bin/zsh",
   runsOn: "here",

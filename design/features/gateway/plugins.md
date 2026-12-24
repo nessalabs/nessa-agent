@@ -239,11 +239,11 @@ trust tag, and the app then shows under Installed.
 - Who wrote an artifact is one fact too: the record's actor is the person
   (whom the app acts for, PLUGIN-021, who must own the chat), with the app
   beside them as the record's source (`ArtifactSource::App { app }`). On
-  the wire it is `source: {kind: "app", app}` with `actor: {kind:
+  the wire it is `source: {kind: "plugin", plugin}` with `actor: {kind:
   "person", person, surface}`. The artifact store keeps that app with
   the version, and with the artifact when it was made in the app's own chat,
   and the app filter is the
-  gateway's (`artifacts.list` `app`, with the apps on offer as `apps`),
+  gateway's (`artifacts.list` `plugin`, with the plugins on offer as `plugins`),
   not the window's: the Library pages, so a filter over the rows already
   drawn would show a short or empty page while the app's artifacts sat
   further down. An app is named as everywhere else in the window

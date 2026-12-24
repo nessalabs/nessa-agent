@@ -143,7 +143,7 @@ its conversation, the app — the tool call whose UI it is (`McpAppReference`:
 - **Destructive tools** wait for approval first. A tool is destructive when
   `readOnlyHint` is not true and `destructiveHint` is not false, so a tool with
   no annotations waits. The approval is a review in the conversation's
-  `permissions`, with `origin: {kind: "app", server, tool}`, whatever the
+  `permissions`, with `origin: {kind: "mcpApp", server, tool}`, whatever the
   approval mode. It shows the arguments as they will be sent. It is answered
   with `reviews.answer` or `reviews.cancel`. A conversation's open
   app reviews take at most 16 000 bytes of its view together, 16 at most: a

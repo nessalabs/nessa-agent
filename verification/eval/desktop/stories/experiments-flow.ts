@@ -116,7 +116,7 @@ export default story(
         outcome: "kept",
         summary: "Ask which order",
         reason: "Up 6 points.",
-        startedAtMs: "2026-12-01T10:00:00Z",
+        startedAt: "2026-12-01T10:00:00Z",
         settledAt: "2026-12-01T10:05:00Z",
         score: 68,
         area: "prompt",
@@ -126,7 +126,7 @@ export default story(
       write(`${at}/runs/2`, {
         outcome: "running",
         summary: "Quote the policy",
-        startedAtMs: "2026-12-01T10:06:00Z",
+        startedAt: "2026-12-01T10:06:00Z",
         area: "prompt",
         agent: "wren",
         parent: 1,
