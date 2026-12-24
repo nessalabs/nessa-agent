@@ -348,8 +348,8 @@ supervised operation without receipt recovery.
 The SDK never replays a turn by itself; the host decides what to continue.
 `owed_turns()` lists every turn whose work is owed:
 
-- one still Queued or Running with no result and nothing in this process
-  running it (a crash cut it off);
+- one still Queued or Running with nothing in this process running it, whose
+  saved facts say it was cut off or failed so (a crash);
 - one cancelled with a cause that leaves work owed (`Suspended`, `Interrupted`);
 - one a failure ended (`ExecutionFailed`, `DispatchFailed`, or `RunnerStopped`
   behind another turn's failure) whose retained error is one a retry can fix
@@ -365,8 +365,13 @@ but records the stopped turns as `Cancelled(Suspended)` instead of
 `SessionClosed`, so they are owed. A person's close and a withdrawal stay final;
 a suspend after a close keeps the close's cause.
 
-`resume_turn(turn, actor)` first records a cut-off turn `Cancelled(Interrupted)`,
-then queues a successor turn: a notice that says why the turn stopped (a
+A process can die after the agent finished a turn and before its result or its
+ending is saved. `Agent::prepare` saves both when it opens the history again, so
+such a turn is not owed and never runs twice. The ending of a stopped turn is
+saved together with its result.
+
+`resume_turn(turn, actor)` first gives a cut-off turn its missing ending, which is
+`Cancelled(Interrupted)` when nothing saved says more, then queues a successor turn: a notice that says why the turn stopped (a
 restart or a failure, and whether the provider had it), then the original
 request (a successor's own notice is replaced, never stacked), under the
 original caller and initiation. Nessa never re-runs a tool

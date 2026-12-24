@@ -12,7 +12,7 @@ export interface Saves {
     reached: (saved: string) => boolean,
     world: World,
     abort: AbortSignal,
-  ): Promise<string>
+  ): Promise<void>
   close(): void
 }
 
@@ -41,8 +41,9 @@ export function savesFrom(directory: string): Saves {
           const saved = text()
           if (reached(saved)) {
             await world.faults.kill("gateway", "SIGKILL")
-            return saved
+            return
           }
+          if (ENDING.test(saved)) throw new Error("the turn ended before the kill")
         } catch (error) {
           if ((error as { errcode?: number }).errcode !== BUSY) throw error
         } finally {
@@ -95,8 +96,7 @@ export async function sendThenKill(
       .submit(before.conversation.prepare(conversationId, prompt))
       .catch(() => undefined)
     await underway(conversationId)
-    const saved = await killed
-    assert.doesNotMatch(saved, ENDING, "the gateway died before the ending was saved")
+    await killed
   } finally {
     saves.close()
   }

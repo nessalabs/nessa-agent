@@ -1342,7 +1342,14 @@ impl Agent {
                 .scheduling_settlement_cause(pending.index)
                 .await
         };
+        let ended = self
+            .inner
+            .manager
+            .scheduling_event(pending.index)
+            .await
+            .is_some_and(|last| last.stage == InvocationStage::Cancelled);
         let settlement = match cause {
+            Ok(_) if ended => Ok(()),
             Ok(cause) => {
                 self.inner
                     .manager

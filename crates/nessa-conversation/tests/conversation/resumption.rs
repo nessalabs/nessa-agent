@@ -16,8 +16,8 @@ use nessa_sdk::application::agent_execution::providers::{
     ProviderExecutionReply, ProviderSessionState,
 };
 use nessa_sdk::application::agent_execution::sessions::{
-    CommittedSession, SessionLoad, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit,
-    SessionStorage, SessionStorageLease, StorageFuture,
+    CommittedSession, InvocationRecord, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
+    SessionSaveUnit, SessionStorage, SessionStorageLease, StorageFuture,
 };
 use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
 use std::sync::atomic::AtomicBool;
@@ -1056,17 +1056,20 @@ async fn a_close_ends_the_turns_a_restart_cut_off() {
     third.shutdown().await.unwrap();
 }
 
-struct DiesAfterTheResult {
+type LastSave = fn(&InvocationRecord) -> bool;
+struct DiesAfter {
+    last_save: LastSave,
     died: Arc<AtomicBool>,
     inner: Arc<dyn SessionStorage>,
 }
-impl SessionStorage for DiesAfterTheResult {
+impl SessionStorage for DiesAfter {
     fn read_committed(&self, id: SessionId) -> StorageFuture<'_, Option<CommittedSession>> {
         self.inner.read_committed(id)
     }
     fn open(&self, id: SessionId) -> StorageFuture<'_, Box<dyn SessionStorageLease>> {
         Box::pin(async move {
             Ok(Box::new(DyingLease {
+                last_save: self.last_save,
                 died: self.died.clone(),
                 store: self.inner.clone(),
                 inner: self.inner.open(id.clone()).await?,
@@ -1076,6 +1079,7 @@ impl SessionStorage for DiesAfterTheResult {
     }
 }
 struct DyingLease {
+    last_save: LastSave,
     died: Arc<AtomicBool>,
     store: Arc<dyn SessionStorage>,
     inner: Box<dyn SessionStorageLease>,
@@ -1097,12 +1101,8 @@ impl SessionStorageLease for DyingLease {
             let saved = self.inner.save_changes(binding, units).await;
             let committed = self.store.read_committed(self.id.clone()).await?;
             let ended = committed.as_ref().and_then(CommittedSession::snapshot);
-            let ended = ended.is_some_and(|saved| {
-                saved
-                    .invocations
-                    .first()
-                    .is_some_and(|turn| turn.result.is_some())
-            });
+            let ended =
+                ended.is_some_and(|saved| saved.invocations.first().is_some_and(self.last_save));
             self.died.fetch_or(ended, Ordering::SeqCst);
             saved
         })
@@ -1113,11 +1113,12 @@ impl SessionStorageLease for DyingLease {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_turn_a_shutdown_cut_goes_on_though_the_process_died_before_its_ending_was_saved() {
+async fn a_turn_a_shutdown_cut_goes_on_though_the_process_died_right_after_its_result() {
     let durable = Durable::new();
     let died = Arc::new(AtomicBool::new(false));
     let first = durable.start_on(
-        Arc::new(DiesAfterTheResult {
+        Arc::new(DiesAfter {
+            last_save: |turn| turn.result.is_some(),
             died: died.clone(),
             inner: durable.storage.clone(),
         }),
@@ -1138,7 +1139,12 @@ async fn a_turn_a_shutdown_cut_goes_on_though_the_process_died_before_its_ending
 
     let second = durable.start();
     assert_eq!(second.resume_unfinished().await.unwrap(), 1);
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    let _ = tokio::time::timeout(BOUND, async {
+        while durable.texts().len() < 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await;
     let view = second.read(id.clone(), caller("read")).await.unwrap();
     let shown: Vec<_> = view
         .messages
@@ -1152,4 +1158,49 @@ async fn a_turn_a_shutdown_cut_goes_on_though_the_process_died_before_its_ending
         2,
         "the agent is not asked to go on; the chat shows {shown:?}; still marked: {marked}"
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_close_before_recovery_leaves_a_finished_turn_completed() {
+    let durable = Durable::new();
+    let died = Arc::new(AtomicBool::new(false));
+    let first = durable.start_on(
+        Arc::new(DiesAfter {
+            last_save: |turn| turn.provider_report.is_some(),
+            died: died.clone(),
+            inner: durable.storage.clone(),
+        }),
+        FailureBackoff::default(),
+    );
+    let (id, release) = running_turn(&first, &durable).await;
+    *durable.provider.execution_reply.lock().unwrap() = None;
+    durable.provider.execution_updates.lock().unwrap().clear();
+    release.send(()).unwrap();
+    tokio::time::timeout(BOUND, async {
+        while !died.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let _ = tokio::time::timeout(BOUND, first.shutdown()).await.unwrap();
+    drop(first);
+
+    let second = durable.start();
+    second.read(id.clone(), caller("read")).await.unwrap();
+    tokio::time::timeout(BOUND, second.close(id.clone(), caller("close")))
+        .await
+        .unwrap()
+        .unwrap();
+    second.shutdown().await.unwrap();
+    drop(second);
+
+    durable.marks.mark(&id).await.unwrap();
+    let third = durable.start();
+    third.resume_unfinished().await.unwrap();
+    let view = third.read(id.clone(), caller("read")).await.unwrap();
+    let shown: Vec<_> = view.messages.iter().map(|message| message.status).collect();
+    assert_eq!(shown, [ConversationMessageStatus::Completed]);
+    assert_eq!(durable.texts().len(), 1);
+    third.shutdown().await.unwrap();
 }

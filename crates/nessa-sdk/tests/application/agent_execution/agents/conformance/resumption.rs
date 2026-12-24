@@ -2419,8 +2419,6 @@ async fn a_turn_the_agent_finished_is_not_run_again_wherever_the_process_dies() 
                 again.push(shown.clone());
             }
         }
-        agent.settle_ended_turns().await.unwrap();
-        assert_eq!(agent.settle_ended_turns().await, Ok(0));
         let settled = &agent
             .session_manager()
             .snapshot()
@@ -2445,7 +2443,6 @@ async fn recovered(snapshot: SessionSnapshot) -> (InvocationRecord, usize) {
     let restored = MemoryStorage::default();
     restored.0.lock().unwrap().snapshot = Some(snapshot);
     let (agent, _backend, _storage, _hold) = restore_holding(restored).await;
-    agent.settle_ended_turns().await.unwrap();
     let mut continued = 0;
     for owed in agent.owed_turns().await {
         if let Ok(Resumed::Continued(_)) = bounded(agent.resume_turn(&owed, resumer())).await {
@@ -2481,7 +2478,7 @@ async fn a_turn_a_final_failure_ends_gets_its_ending_and_does_not_go_on() {
     .await;
     let mut without_ending = 0;
     for snapshot in saved {
-        if snapshot.invocations[0].result.is_none() {
+        if snapshot.invocations[0].provider_report.is_none() {
             continue;
         }
         without_ending += usize::from(snapshot.invocations[0].ending().is_none());
@@ -2512,7 +2509,7 @@ async fn a_turn_a_close_ends_keeps_its_caller_wherever_the_process_dies() {
     .await;
     let mut without_ending = 0;
     for snapshot in saved {
-        if snapshot.invocations[0].result.is_none() {
+        if snapshot.invocations[0].provider_report.is_none() {
             continue;
         }
         without_ending += usize::from(snapshot.invocations[0].ending().is_none());
@@ -2523,4 +2520,82 @@ async fn a_turn_a_close_ends_keeps_its_caller_wherever_the_process_dies() {
         assert_eq!(ending.actor.as_ref(), Some(&actor()));
     }
     assert!(without_ending > 0);
+}
+
+/// Runs one turn the provider answers with `report`, and reads the ending and
+/// the number of successors after a restart from each save since the report.
+async fn endings_after(
+    report: ExecutionReport,
+    stop: bool,
+) -> Vec<(bool, InvocationSchedulingEvent, usize)> {
+    let (agent, backend, storage) = workflow().await;
+    *backend.execution_report.lock().unwrap() = Some(report);
+    let (release, gate) = oneshot::channel();
+    *backend.execution_gate.lock().unwrap() = Some(gate);
+    let running = Mode::Queued.start(agent.clone(), request("ended"));
+    bounded(backend.dispatched.notified()).await;
+    let saved = bounded(saved_prefixes(&storage, async move {
+        if stop {
+            let _ = agent.suspend(resumer()).await;
+        } else {
+            release.send(()).unwrap();
+        }
+        let _ = running.await;
+    }))
+    .await;
+    let mut endings = Vec::new();
+    for snapshot in saved {
+        if snapshot.invocations[0].provider_report.is_none() {
+            continue;
+        }
+        let has_result = snapshot.invocations[0].result.is_some();
+        let (turn, continued) = recovered(snapshot).await;
+        endings.push((has_result, turn.ending().unwrap().clone(), continued));
+    }
+    endings
+}
+
+#[tokio::test]
+async fn a_turn_the_agent_cancelled_itself_does_not_go_on_once_its_result_is_saved() {
+    let report = ExecutionReport::new(
+        Some(Ok(ExecutionOutcome::Cancelled)),
+        None,
+        ProviderSessionState::Usable,
+    );
+    let endings = endings_after(report, false).await;
+    assert!(endings.iter().any(|(has_result, _, _)| *has_result));
+    for (has_result, ending, continued) in endings {
+        if has_result {
+            assert_eq!(continued, 0);
+            assert_eq!(ending.cause, SchedulingCause::ExecutionSettled);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_shutdown_the_agent_acknowledged_is_saved_with_the_result() {
+    let report = ExecutionReport::new(
+        Some(Ok(ExecutionOutcome::Cancelled)),
+        None,
+        ProviderSessionState::Usable,
+    );
+    let endings = endings_after(report, true).await;
+    assert!(endings.iter().any(|(has_result, _, _)| *has_result));
+    for (has_result, ending, continued) in endings {
+        assert_eq!(continued, 1);
+        if has_result {
+            assert_eq!(ending.cause, SchedulingCause::Suspended);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_turn_a_refusal_stopped_does_not_go_on_wherever_the_process_dies() {
+    let report = ExecutionReport::stopped_by_policy(ProviderSessionState::Usable);
+    let endings = endings_after(report, false).await;
+    assert!(endings.iter().any(|(has_result, _, _)| !*has_result));
+    for (_, ending, continued) in endings {
+        assert_eq!(continued, 0);
+        assert_eq!(ending.cause, SchedulingCause::ExecutionSettled);
+    }
 }

@@ -1210,6 +1210,9 @@ impl Agent {
             .prepare(provider.as_ref())
             .await
             .map_err(|cause| AgentInitializationError::new(cause, None))?;
+        super::resumption::settle_abandoned_turns(&session_manager)
+            .await
+            .map_err(|error| AgentInitializationError::new(AgentError::Storage(error), None))?;
         let traces = provider.traces();
         // A switch leaves the earlier provider's settings behind: they name
         // that provider, which the new native session never had.
@@ -2597,7 +2600,22 @@ impl Agent {
             None => result.expect("backend settled"),
         }
         .map_err(AgentError::bounded);
-        if let Err(error) = self.inner.manager.finish(index, result.clone()).await {
+        let stop = if saved_index.is_some()
+            && (matches!(
+                result,
+                Ok(ExecutionOutcome::Cancelled) | Err(AgentError::Closed)
+            ) || self.inner.manager.invocation_cancelled(index).await)
+        {
+            work.cancellation()
+        } else {
+            None
+        };
+        if let Err(error) = self
+            .inner
+            .manager
+            .finish_stopped(index, result.clone(), stop)
+            .await
+        {
             storage_failure.get_or_insert(error);
         }
         let result = match storage_failure {
