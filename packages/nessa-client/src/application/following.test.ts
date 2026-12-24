@@ -215,6 +215,16 @@ describe("the state it tells", () => {
     expect(states).toEqual(["opening", "waiting: busy", "waiting"])
   })
 
+  it("[FOLLOW-010|test|lost-while-waiting] tells a connection lost during a pause", () => {
+    const { gateway, loop, states } = follow()
+    void loop.next()
+    gateway.end({ again: true })
+    gateway.connect(false)
+    expect(states).toEqual(["opening", "waiting", "waiting"])
+    gateway.connect(false)
+    expect(states).toHaveLength(3)
+  })
+
   it("[FOLLOW-010|test|read-ahead] counts a second read as coming back", () => {
     const { gateway, loop, states } = follow()
     void loop.next()

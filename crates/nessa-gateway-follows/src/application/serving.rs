@@ -112,13 +112,18 @@ where
 
     async fn read(&mut self) -> Result<Read<S::Change>, NotRead> {
         let (access, source, after) = (&self.access, &mut self.source, self.after.as_ref());
-        in_turn(&self.turns.read, self.limits.read, async {
-            let caller = access.admit().await?;
-            let read = source.read(&caller, after).await?;
-            access.admit().await?;
-            Ok(read)
-        })
-        .await
+        loop {
+            let read = in_turn(&self.turns.read, self.limits.read, async {
+                let caller = access.admit().await?;
+                let read = source.read(&caller, after).await?;
+                access.admit().await?;
+                Ok(read)
+            });
+            match read.await {
+                Err(NotRead::Later(wait)) => clock::sleep(wait).await,
+                read => return read,
+            }
+        }
     }
 
     async fn ask_when_due(&mut self, caller: &mut Caller) -> Result<(), Ended> {

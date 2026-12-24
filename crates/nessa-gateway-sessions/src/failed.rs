@@ -1,6 +1,6 @@
 use nessa_gateway_frame::Refused;
 use nessa_product_values::shapes::ConversationErrorCode;
-use nessa_product_values::{Applied, ReadBack, SharedRefusal};
+use nessa_product_values::{Applied, ErrorCode, ReadBack, SharedRefusal};
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

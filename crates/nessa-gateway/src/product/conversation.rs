@@ -657,7 +657,10 @@ pub(super) fn requested_agent(value: Option<&str>) -> Option<RequestedAgent> {
     value.map(|name| AgentId::parse(name).map_or(RequestedAgent::Unknown, RequestedAgent::Known))
 }
 
-fn fitted_list(mut list: ConversationListResult, request_id: &str) -> ConversationListResult {
+pub(super) fn fitted_list(
+    mut list: ConversationListResult,
+    request_id: &str,
+) -> ConversationListResult {
     let empty = ConversationListResult {
         conversations: Vec::new(),
         complete: false,

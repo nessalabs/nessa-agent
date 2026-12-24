@@ -26,7 +26,6 @@ use nessa_gateway_follows::{Access, Followed, NotRead, Place, Read, Refusal, Row
 use nessa_product_values::shapes::{ConversationErrorCode, FollowErrorCode};
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::ConversationId;
-use nessa_timer::clock;
 use serde::{de::IntoDeserializer, Deserialize};
 use std::sync::Arc;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
@@ -84,6 +83,7 @@ pub(in crate::product) struct ChatEvents {
     records: Result<CommittedChangeWatch, NotRead>,
     readers: Arc<Semaphore>,
     reading: Option<Reading>,
+    tries: u32,
 }
 
 impl ChatEvents {
@@ -109,6 +109,7 @@ impl ChatEvents {
             records: watched(state, &conversation),
             readers: readers.clone(),
             reading: None,
+            tries: 0,
             conversation,
         })
     }
@@ -251,11 +252,13 @@ impl Followed for ChatEvents {
         self.records.as_ref().map_err(Clone::clone)?;
         let state = self.state.clone();
         let mut after = after;
-        let mut tries = 0;
         loop {
             let turn = request_turn(&state).await?;
             let error = match self.read_after(caller, after).await {
-                Ok(read) => return Ok(read),
+                Ok(read) => {
+                    self.tries = 0;
+                    return Ok(read);
+                }
                 Err(error) => error,
             };
             drop(turn);
@@ -267,11 +270,11 @@ impl Followed for ChatEvents {
                 error,
                 ConversationEventError::Events(EventReadError::Capacity)
             );
-            let Some(wait) = backoff(full, tries) else {
+            let Some(wait) = backoff(full, self.tries) else {
                 return Err(not_told(&error));
             };
-            tries += 1;
-            clock::sleep(wait).await;
+            self.tries += 1;
+            return Err(NotRead::Later(wait));
         }
     }
 }

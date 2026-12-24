@@ -8,6 +8,8 @@ use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::UnlistedCode;
 use nessa_product_values::{ErrorCode, Method, ReadBack, SharedRefusal};
 use nessa_session_view::domain::ConversationId;
+use serde::de::{value::StrDeserializer, IntoDeserializer};
+use serde::Deserialize;
 
 use crate::refusals::shared;
 
@@ -87,9 +89,17 @@ impl From<Shut> for Refused<UnlistedCode> {
     }
 }
 
+fn conversation_code(code: &'static str) -> Option<ConversationErrorCode> {
+    let code: StrDeserializer<'_, serde::de::value::Error> = code.into_deserializer();
+    ConversationErrorCode::deserialize(code).ok()
+}
+
 impl From<NotOpened> for Refused<ConversationErrorCode> {
     fn from(not_opened: NotOpened) -> Self {
-        not_opened.told()
+        match not_opened {
+            NotOpened::BadId => Refused::Shared(SharedRefusal::InvalidRequest),
+            NotOpened::Shut(shut) => shut.refused(conversation_code),
+        }
     }
 }
 

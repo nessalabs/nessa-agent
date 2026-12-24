@@ -305,7 +305,7 @@ retires the page and its model, or cuts them down to what is left.
   Required scenarios: abort-before-reading, abort-in-first-start, abort-in-later-start, abort-with-changes-waiting
   Tier: pr
 - **FOLLOW-010**: `live` is told only when the caller comes back from a complete copy. A lost connection is told at once, also while the caller is busy. What `onState` throws ends the loop and is thrown from it.
-  Required scenarios: live-after-showing, waiting-told-at-once, reasons-change, read-ahead, on-state-throws
+  Required scenarios: live-after-showing, waiting-told-at-once, reasons-change, read-ahead, on-state-throws, lost-while-waiting
   Tier: pr
 - **FOLLOW-011**: The loop opens again after a pause that grows with each ending, also for an open that is never answered, takes chance into each pause, starts the pauses over only after ten seconds live without a break, waits for a first connection, and throws a refusal once, after what came before it.
   Required scenarios: again-after-a-pause, not-all-together, steady-starts-over, unanswered-open, slow-caller, cut-later-start, told-while-opening, refused, offline-start
@@ -334,8 +334,8 @@ retires the page and its model, or cuts them down to what is left.
 - **FOLLOW-019**: A follow asks each minute whether its caller may still read, when it is quiet and while it writes a long start. It reads again when the source asked for that, and gathers changes before one read when the source wants it.
   Required scenarios: a-quiet-follow-notices-ended-access-within-a-minute, a-long-start-notices-ended-access, slow-reads-hide-no-ended-access, reads-again-when-the-source-asks-for-it, never-looks-without-a-pause, gathers-changes-before-one-read
   Tier: pr
-- **FOLLOW-020**: A connection has 64 follows and four reads at once. An id is used by one open follow, a stop or an ending frees its place, and all of them end with the connection.
-  Required scenarios: a-stop-frees-its-place-and-follows-stay-apart, a-follow-that-ended-frees-its-place, a-closed-connection-opens-nothing, four-reads-at-once, an-id-and-a-place-have-one-size-everywhere
+- **FOLLOW-020**: A connection has 64 follows and four reads at once. A follow that has to wait before it can read gives up its turn to the others. An id is used by one open follow, a stop or an ending frees its place, and all of them end with the connection.
+  Required scenarios: a-stop-frees-its-place-and-follows-stay-apart, a-follow-that-reads-later-holds-up-no-other, a-follow-that-ended-frees-its-place, a-closed-connection-opens-nothing, four-reads-at-once, an-id-and-a-place-have-one-size-everywhere
   Tier: pr
 - **FOLLOW-021**: In every order of changes, ended access and a lost frame around each step of a read, the caller gets no gap, no repeat and nothing from after its access ended, and ends with the newest change or an ending.
   Required scenarios: any-order-of-changes-refusals-and-lost-frames

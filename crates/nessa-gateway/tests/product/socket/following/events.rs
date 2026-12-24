@@ -295,11 +295,15 @@ async fn spec_follow_039_a_full_store_is_asked_again_and_a_gap_ends_the_follow()
         0 => Err(EventReadError::Capacity),
         _ => Ok(EventRead::Preparing),
     });
+    assert!(matches!(events.read(&caller, None).await, Err(NotRead::Later(_))));
     let read = events.read(&caller, None).await.unwrap();
     assert!(read.start && matches!(read.then, Then::ReadOn(None)));
     assert_eq!(reads.load(Ordering::SeqCst), 2);
 
     let (mut events, reads) = asked(|_| Err(EventReadError::Capacity));
+    for _ in 0..6 {
+        assert!(matches!(events.read(&caller, None).await, Err(NotRead::Later(_))));
+    }
     let full = events.read(&caller, None).await;
     assert!(matches!(full, Err(NotRead::Again(Some(_)))));
     assert_eq!(reads.load(Ordering::SeqCst), 7);
@@ -350,7 +354,7 @@ async fn spec_follow_039_many_event_follows_hold_only_a_few_histories() {
     let taken = taken.await.unwrap();
     let mut late = source_among(&fixture, json!({}), &readers);
     let full = late.read(&caller, None).await;
-    assert!(matches!(full, Err(NotRead::Again(Some(_)))));
+    assert!(matches!(full, Err(NotRead::Later(_))));
     drop(taken);
     rested(&mut late, &caller, None).await;
 }

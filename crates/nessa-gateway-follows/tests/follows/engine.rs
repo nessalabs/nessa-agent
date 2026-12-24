@@ -557,6 +557,28 @@ async fn spec_follow_020_a_closed_connection_opens_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn spec_follow_020_a_follow_that_reads_later_holds_up_no_other() {
+    let (full, log, writer) = (FakeLog::new(1), FakeLog::new(1), FakeWriter::new());
+    full.shelf().fails = Some(NotRead::Later(Duration::from_secs(60)));
+    let mut follows = follows(&writer);
+    for id in 0..8 {
+        follows
+            .open(opening(&format!("full {id}"), &full, None))
+            .unwrap();
+    }
+    quiet().await;
+    follows.open(opening("free", &log, None)).unwrap();
+    quiet().await;
+    assert_eq!(full.shelf().reads, 8);
+    assert_eq!(writer.told().len(), 1);
+    assert_eq!(writer.told()[0]["followId"], "free");
+    full.shelf().fails = None;
+    clock::sleep(Duration::from_secs(61)).await;
+    quiet().await;
+    assert_eq!(writer.told().len(), 9);
+}
+
+#[tokio::test(start_paused = true)]
 async fn spec_follow_020_four_reads_at_once() {
     let (log, writer) = (FakeLog::gated(1, 0), FakeWriter::new());
     let mut follows = follows(&writer);
