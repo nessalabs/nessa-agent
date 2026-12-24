@@ -148,11 +148,15 @@
     },
     "providers.closeIssue": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 90,
+      "errors": ["issues_unavailable", "issue_source_stale"]
     },
     "providers.probe": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 90,
+      "errors": ["audit_unavailable"]
     },
     "server.activity": {
       "changes": false,
@@ -567,7 +571,15 @@
     },
     "artifact.read": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        "conversation_not_found",
+        "conversation_deleted",
+        "capabilities_refused",
+        "attachment_not_found",
+        "attachment_unavailable",
+        "artifact_not_found"
+      ]
     },
     "artifact.get": {
       "changes": false,
@@ -2353,28 +2365,65 @@
     },
     "issue.create": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": {
+        "limit": "workspaceStart",
+        "with": ["startLead"]
+      },
+      "errors": [
+        "issue_not_found",
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_parent_too_deep",
+        "issue_parent_other_project",
+        "issue_project_external",
+        "issue_too_many_links",
+        "issue_thread_not_found",
+        "issue_thread_not_started"
+      ]
     },
     "issue.list": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["issue_not_permitted", "issues_unavailable"]
     },
     "issue.read": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["issue_not_found", "issue_not_permitted", "issues_unavailable"]
     },
     "issue.slot": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 150,
+      "errors": [
+        "issue_not_found",
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_stale",
+        "issue_slot_closed",
+        "issue_slot_capacity",
+        "issue_source_unreachable"
+      ]
     },
     "issue.slotCall": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 150,
+      "errors": [
+        "issue_not_found",
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_stale",
+        "issue_slot_closed",
+        "issue_source_unreachable"
+      ]
     },
     "issue.slotClose": {
       "changes": true,
       "repeat": "safe",
-      "ends": "page"
+      "ends": "page",
+      "errors": []
     },
     "issue.readText": {
       "changes": false,
@@ -2484,15 +2533,34 @@
     },
     "issue.readSource": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["issue_not_permitted", "issues_unavailable"]
     },
     "issue.setSource": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 90,
+      "errors": [
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_source_stale",
+        "issue_source_not_connected",
+        "issue_source_not_found",
+        "issue_source_unauthorized",
+        "issue_source_unreachable"
+      ]
     },
     "issue.sync": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 90,
+      "errors": [
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_project_not_external",
+        "issue_source_pending",
+        "issue_source_stale"
+      ]
     },
     "issue.readGithub": {
       "changes": false,

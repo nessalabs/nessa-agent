@@ -580,6 +580,7 @@ async fn a_guest_reads_the_files_of_shared_chats_only() {
             )),
         ),
     );
+    let state = crate::product::chat_access::tests::with_sessions_area(&state);
     let key = identity(43).device_key();
     let now = state.clock.unix_milliseconds();
     let mut guest = Guest::open(state.clone(), key);
@@ -999,7 +1000,7 @@ async fn a_guest_reaches_a_shared_issue_only_through_its_share_and_owns_no_board
         ),
         Arc::new(SystemWallClock),
     ));
-    let state = crate::product::issue_access::tests::with_issues_area(
+    let state = crate::product::issue_access::tests::with_work_areas(
         state.with_issues(issues.clone()),
     );
     let organization = OrganizationId::new("organization").unwrap();

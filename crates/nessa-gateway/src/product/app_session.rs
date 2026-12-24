@@ -333,10 +333,7 @@ pub(super) async fn serve<S>(
                 way_in::answer(&state, &session, &journal, frame, &asking).await
             } else {
                 match asking.admit(&state, &session, &method).await {
-                    Ok(()) => {
-                        let project = asking.project.as_deref();
-                        Ok(answer(&state, &session, &journal, frame, &client, project).await)
-                    }
+                    Ok(()) => Ok(answer(&state, &session, &journal, frame, &client).await),
                     Err(Stopped::Refused(code)) => Ok(nothing_done(&frame.id, code)),
                     Err(Stopped::Denied(code)) => {
                         journal.denied_to_app(&session, &method, target(&frame));
@@ -378,13 +375,12 @@ async fn own_project(state: &ProductRouteState, session: &ScopedAppSession) -> O
 }
 
 /// One admitted request's answer, as the app's own principal.
-pub(super) async fn answer(
+async fn answer(
     state: &ProductRouteState,
     session: &ScopedAppSession,
     journal: &SocketJournal,
     frame: RequestFrame,
     client: &str,
-    own_project: Option<&str>,
 ) -> OutgoingMessage {
     let id = frame.id.clone();
     let method = frame.method.clone();
@@ -394,10 +390,7 @@ pub(super) async fn answer(
     }
     let response = from_handler(
         &method,
-        bounded(
-            &id,
-            dispatch(state, session, journal, frame, client, own_project).await,
-        ),
+        bounded(&id, dispatch(state, session, frame, client).await),
     );
     if refusal(&response).is_some_and(|code| is_journaled(&method, code)) {
         journal.denied_to_app(session, &method, target);
@@ -609,10 +602,8 @@ fn refuses_a_change(method: &str, refused: &str) -> bool {
 async fn dispatch(
     state: &ProductRouteState,
     session: &ScopedAppSession,
-    journal: &SocketJournal,
     frame: RequestFrame,
     client: &str,
-    own_project: Option<&str>,
 ) -> OutgoingMessage {
     let Some((method, right)) = ProductMethod::parse(&frame.method)
         .and_then(|method| method.right().map(|right| (method, right)))
@@ -623,9 +614,6 @@ async fn dispatch(
     match right.group {
         AppRightGroup::Agents => nothing_done(&frame.id, "unknown_method"),
         AppRightGroup::Artifacts => match method {
-            ProductMethod::ArtifactRead => {
-                super::attachment::dispatch_read(state, app, frame).await
-            }
             ProductMethod::AttachmentBegin => super::attachment::dispatch(state, app, frame).await,
             ProductMethod::AttachmentWrite => super::attachment::dispatch_write(state, frame).await,
             _ => in_chats(state, app, frame, client).await,
@@ -642,15 +630,10 @@ async fn dispatch(
         AppRightGroup::Terminals
         | AppRightGroup::Workspace
         | AppRightGroup::Compute
+        | AppRightGroup::Issues
         | AppRightGroup::Records
         | AppRightGroup::Sharing
         | AppRightGroup::Voice => nothing_done(&frame.id, "forbidden"),
-        AppRightGroup::Issues => match own_project {
-            Some(project) => {
-                super::issues::dispatch_for_app(state, session, journal, project, frame).await
-            }
-            None => nothing_done(&frame.id, "forbidden"),
-        },
         AppRightGroup::Projects => match method {
             ProductMethod::ChannelCreate if frame.params.get("issues").is_some() => {
                 nothing_done(&frame.id, "forbidden")

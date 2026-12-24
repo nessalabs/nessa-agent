@@ -24,9 +24,10 @@ sources:
   - crates/nessa-issues/src/application/sync.rs
   - crates/nessa-gateway/src/providers/github_host.rs
   - crates/nessa-gateway/src/product/issue_source.rs
+  - crates/nessa-gateway-work/src/issues/sources.rs
   - crates/nessa-gateway/src/product/provider_probe.rs
   - crates/nessa-gateway/src/product/channel.rs
-  - crates/nessa-gateway/src/product/issues.rs
+  - crates/nessa-gateway-work/src/issues/opening.rs
   - crates/nessa-conversation/src/application/service/moving/channels.rs
   - crates/nessa-gateway/src/github_relay/application/live_events.rs
 diagramLinks: {}

@@ -1,6 +1,5 @@
 use super::*;
 use crate::providers::Probe;
-use nessa_protocol::protocol::RequestFrame;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::Ordering;
@@ -257,8 +256,11 @@ async fn dropping_the_waiter_keeps_the_child_owned_until_audited_cleanup() {
     let state = state.with_provider_probe(probe);
     let mut client = connect(state.clone(), &session);
     let waiter = tokio::spawn(async move {
-        let frame = RequestFrame::new("held", "providers.probe", &json!({})).unwrap();
-        crate::product::provider_probe::dispatch(&state, &session, frame).await
+        let caller = nessa_gateway_frame::testing::owner(session);
+        let params = serde_json::from_value(json!({})).unwrap();
+        crate::product::TrackerAccess::over(state)
+            .probe(&caller, params)
+            .await
     });
     started(&root).await;
     waiter.abort();

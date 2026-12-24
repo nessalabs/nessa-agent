@@ -1,4 +1,5 @@
 use super::issue_access::requested_owner;
+use super::provider_connection::ProviderConnection;
 use super::provider_probe::{guarded, project_admission, Purpose};
 use super::refusals::from_handler;
 use super::socket::{admit_now, bounded_success, failure};
@@ -9,15 +10,19 @@ use crate::providers::{
     ClosePhase, McpSource, Note, Probe, SyncPhase,
 };
 use nessa_auth::application::{
-    owner_moves::OwnersSteady, ports::AccessHold, session::AuthenticatedSession,
+    owner_moves::OwnersSteady,
+    ports::{AccessHold, AccessSnapshot},
+    session::AuthenticatedSession,
 };
 use nessa_contract_work::shapes::{
-    IssueSyncStatus, ProviderBoard, ProviderBoardCard, ProviderCloseOutcome, ProviderCloseParams,
-    ProviderCloseResult, ProviderIssueDiscussion,
+    IssueSyncParams, IssueSyncStatus, ProviderBoard, ProviderBoardCard, ProviderCloseOutcome,
+    ProviderCloseParams, ProviderIssueDiscussion,
 };
 use nessa_issues::application::{provider::Binding, Making, MirrorBinding};
-use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
+use nessa_issues_wire::sync_status;
+use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame};
 use serde_json::{json, Value};
+use std::sync::Weak;
 use uuid::Uuid;
 
 const UNAVAILABLE: &str = "issues_unavailable";
@@ -40,7 +45,7 @@ async fn execute(
     params: &Value,
     method: &'static str,
     operation: Uuid,
-    socket: Option<(&std::sync::Weak<()>, u64)>,
+    socket: Option<(&Weak<ProviderConnection>, u64)>,
 ) -> Result<ResultView, &'static str> {
     let probe = state.probe_for(session).ok_or(UNAVAILABLE)?;
     let bound = probe
@@ -144,7 +149,10 @@ async fn execute(
             return None;
         }
         if close.is_some() {
-            socket?.0.upgrade()?;
+            socket?
+                .0
+                .upgrade()
+                .filter(|connection| connection.is_open())?;
         }
         Some(caller)
     };
@@ -236,7 +244,7 @@ async fn execute(
                 .view(binding.owner, binding.project)
                 .await
                 .map_err(|_| UNAVAILABLE)?;
-            Ok(ResultView::Synced(super::issue_source::sync_status(&view)))
+            Ok(ResultView::Synced(sync_status(&view)))
         }
         Job::Cards(issues)
             if sources.checkpoint(binding).await.map_err(|_| UNAVAILABLE)? == before =>
@@ -262,7 +270,7 @@ struct McpRun<'a> {
     source: &'a McpSource,
     binding: &'a Binding,
     purpose: Purpose,
-    initial: &'a nessa_auth::application::ports::AccessSnapshot,
+    initial: &'a AccessSnapshot,
 }
 
 const MIRROR_CARDS: usize = 100;
@@ -415,7 +423,7 @@ impl McpRun<'_> {
             .view(self.binding.owner.clone(), self.binding.project.clone())
             .await
             .map_err(|_| UNAVAILABLE)?;
-        Ok(ResultView::Synced(super::issue_source::sync_status(&view)))
+        Ok(ResultView::Synced(sync_status(&view)))
     }
 
     async fn record(&self, outcome: MirrorOutcome) -> Result<(), &'static str> {
@@ -525,12 +533,13 @@ impl McpRun<'_> {
 pub(super) async fn sync(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-    frame: &RequestFrame,
+    frame: &str,
+    params: &IssueSyncParams,
 ) -> Result<IssueSyncStatus, &'static str> {
     let state = state.clone();
     let session = session.clone();
-    let id = frame.id.clone();
-    let params = frame.params.clone();
+    let id = frame.to_owned();
+    let params = serde_json::to_value(params).map_err(|_| UNAVAILABLE)?;
     tokio::spawn(nessa_telemetry::Run::here().carry(async move {
         let probe = state.probe_for(&session).ok_or(UNAVAILABLE)?;
         let operation = Uuid::new_v4();
@@ -562,11 +571,16 @@ pub(super) async fn sync(
     .map_err(|_| UNAVAILABLE)?
 }
 
+pub(super) enum Delivers {
+    Board,
+    Close(Option<Box<AccessSnapshot>>),
+}
+
 pub(super) struct Ticket {
     pub state: ProductRouteState,
     pub session: AuthenticatedSession,
     pub params: Value,
-    pub close: Option<Box<nessa_auth::application::ports::AccessSnapshot>>,
+    pub delivers: Delivers,
     pub response: ResponseFrame,
 }
 
@@ -576,16 +590,17 @@ impl Ticket {
             state,
             session,
             params,
-            close,
+            delivers,
             mut response,
         } = self;
         let id = response.id.clone();
-        let method = match close {
-            Some(_) => nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE,
-            None => nessa_contract_work::methods::names::ISSUE_LIST,
+        let method = match delivers {
+            Delivers::Close(_) => nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE,
+            Delivers::Board => nessa_contract_work::methods::names::ISSUE_LIST,
         };
         let result = tokio::spawn(async move {
-            if let Some(snapshot) = close {
+            if let Delivers::Close(snapshot) = delivers {
+                let snapshot = snapshot.ok_or("forbidden")?;
                 let probe = state.probe_for(&session).ok_or(UNAVAILABLE)?;
                 let bound = probe.binding.as_ref().ok_or(UNAVAILABLE)?;
                 let binding = Binding {
@@ -654,14 +669,16 @@ impl Ticket {
 pub(super) async fn close(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-    frame: RequestFrame,
-    connected: std::sync::Weak<()>,
+    frame: &str,
+    params: &ProviderCloseParams,
+    connection: Weak<ProviderConnection>,
     revision: u64,
-) -> OutgoingMessage {
+) -> Result<ProviderCloseOutcome, &'static str> {
     let state = state.clone();
     let session = session.clone();
-    let id = frame.id.clone();
-    let task = tokio::spawn(async move {
+    let id = frame.to_owned();
+    let params = serde_json::to_value(params).map_err(|_| UNAVAILABLE)?;
+    tokio::spawn(async move {
         let probe = state.probe_for(&session).ok_or(UNAVAILABLE)?;
         let operation = Uuid::new_v4();
         let record = |phase| {
@@ -676,11 +693,11 @@ pub(super) async fn close(
         let result = execute(
             &state,
             &session,
-            &frame.id,
-            &frame.params,
+            &id,
+            &params,
             nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE,
             operation,
-            Some((&connected, revision)),
+            Some((&connection, revision)),
         )
         .await;
         let phase = match &result {
@@ -689,13 +706,10 @@ pub(super) async fn close(
         };
         record(phase).await.map_err(|_| UNAVAILABLE)?;
         match result? {
-            ResultView::Closed(outcome) => Ok(ProviderCloseResult { outcome }),
+            ResultView::Closed(outcome) => Ok(outcome),
             _ => Err(UNAVAILABLE),
         }
-    });
-    match task.await {
-        Ok(Ok(result)) => super::socket::success(&id, &result),
-        Ok(Err(code)) => failure(&id, code),
-        Err(_) => failure(&id, UNAVAILABLE),
-    }
+    })
+    .await
+    .map_err(|_| UNAVAILABLE)?
 }

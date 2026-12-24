@@ -1,16 +1,14 @@
 use super::issue_access::{board_access, project_allowed, requested_owner, BoardAccess};
-use super::socket::{admit_action, admit_now, current_identity, failure, success, Standing};
+use super::socket::{admit_action, admit_now, current_identity, Standing};
 use super::state::ProductRouteState;
 use crate::providers::{Probe, ProbeError};
 use nessa_auth::application::owner_moves::OwnersSteady;
 use nessa_auth::application::ports::{AccessHold, AccessSnapshot};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_contract_work::shapes::{ProviderProbeParams, ProviderProbeResult};
 use nessa_issues::application::provider::ProviderAction;
 use nessa_issues::application::{SourceKind, SourceState};
 use nessa_issues::domain::ProjectId;
 use nessa_product_values::{ErrorCode, SharedRefusal};
-use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 async fn admitted(
     state: &ProductRouteState,
@@ -209,31 +207,13 @@ pub(super) async fn available(
     }
 }
 
-pub(super) async fn dispatch(
+pub(super) async fn standing(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-    frame: RequestFrame,
-) -> OutgoingMessage {
-    let unavailable = || failure(&frame.id, "temporarily_unavailable");
-    let Ok(params) = serde_json::from_value::<ProviderProbeParams>(frame.params.clone()) else {
-        return failure(&frame.id, "invalid_request");
-    };
-    if serde_json::to_value(&params).ok().as_ref() != Some(&frame.params) {
-        return failure(&frame.id, "invalid_request");
-    }
-    let Some(probe) = state.probe_for(session).cloned() else {
-        return unavailable();
-    };
-    match (&probe.binding, params.binding) {
-        (None, None) => {}
-        (Some(bound), Some(named))
-            if bound.project.as_str() == named.project_id
-                && bound.provider_id == named.provider_id => {}
-        _ => return unavailable(),
-    }
-    match check(state, session, &frame.id, probe, None).await {
-        Ok(_) => success(&frame.id, &ProviderProbeResult { readable: true }),
-        Err(code) => failure(&frame.id, code),
+) -> Option<Box<AccessSnapshot>> {
+    match current_identity(state, session).await {
+        Ok((_, Standing::Registry(snapshot))) => Some(snapshot),
+        _ => None,
     }
 }
 

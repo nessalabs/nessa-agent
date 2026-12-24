@@ -2,7 +2,7 @@
   {
     "edit": "an agent program",
     "crate": "nessa-acp",
-    "most": 68100,
+    "most": 68300,
     "goal": {
       "crate": "nessa-acp",
       "most": 70000,
@@ -42,7 +42,7 @@
   {
     "edit": "a people handler",
     "crate": "nessa-gateway-people",
-    "most": 52100,
+    "most": 52400,
     "goal": {
       "crate": "nessa-gateway-people",
       "most": 70000,
@@ -62,7 +62,7 @@
   {
     "edit": "a sessions handler",
     "crate": "nessa-gateway-sessions",
-    "most": 55000,
+    "most": 55300,
     "goal": {
       "crate": "nessa-gateway-sessions",
       "most": 70000,
@@ -132,7 +132,7 @@
   {
     "edit": "a conversation store",
     "crate": "nessa-conversation-stores",
-    "most": 82100,
+    "most": 82400,
     "goal": {
       "crate": "nessa-conversation-stores",
       "most": 80000,
@@ -162,7 +162,7 @@
   {
     "edit": "a work handler",
     "crate": "nessa-gateway-work",
-    "most": 54900,
+    "most": 56000,
     "goal": {
       "crate": "nessa-gateway-work",
       "most": 70000,
@@ -192,7 +192,7 @@
   {
     "edit": "a desk handler",
     "crate": "nessa-gateway-desk",
-    "most": 70800,
+    "most": 71100,
     "goal": {
       "crate": "nessa-gateway-desk",
       "most": 70000,

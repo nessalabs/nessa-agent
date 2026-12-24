@@ -118,7 +118,9 @@ describe("issue API", () => {
     )
     const api = issueApi(wire.session)
     await api.sync("default", 1)
-    expect(wire.request).toHaveBeenCalledWith(ProductMethod.IssueSync, params)
+    expect(wire.request).toHaveBeenCalledWith(ProductMethod.IssueSync, params, {
+      atLeastMs: 95_000,
+    })
     expect((await api.list(params)).providerBoard).toEqual(providerBoard)
     issue.status = "unsupported"
     await expect(api.list(params)).rejects.toThrow(TypeError)

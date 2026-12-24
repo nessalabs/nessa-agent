@@ -74,7 +74,7 @@ fn area(state: &ProductRouteState, calls: Option<Arc<VoiceCalls>>) -> SessionsAr
 }
 
 pub(crate) fn with_sessions_area(state: &ProductRouteState) -> ProductRouteState {
-    let state = &crate::product::issue_access::tests::with_issues_area(state.clone());
+    let state = &crate::product::issue_access::tests::with_work_areas(state.clone());
     if !state.methods_not_set_up().contains(&"conversation.rename") {
         return state.clone();
     }

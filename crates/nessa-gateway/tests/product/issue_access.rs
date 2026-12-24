@@ -1,11 +1,22 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_contract_work::shapes::{IssueErrorCode, IssueStartLead};
-use nessa_gateway_work::issues::{Board, Held, IssueDoor, IssuesArea, LeadRefused as NoLead};
+use nessa_contract_work::methods::names;
+use nessa_contract_work::shapes::{
+    IssueErrorCode, IssueSlotCallParams, IssueSlotCallResult, IssueSlotName, IssueSlotResult,
+    IssueStartLead, IssueSyncParams, IssueSyncStatus, ProviderCloseOutcome, ProviderCloseParams,
+    ProviderProbeParams,
+};
+use nessa_gateway_work::artifacts::{AskedRange, FilesArea, HeldBy, HeldFiles, NoRange};
+use nessa_gateway_work::issues::{
+    Board, Held, IssueDoor, IssuesArea, LeadRefused as NoLead, Selected, Standstill, Trackers,
+};
+use nessa_issues::application::SourceView;
+use nessa_issues_wire::{ProbeRefused, TrackerRefused};
 use nessa_product_values::shapes::WorkOwner;
 
 use super::*;
+use crate::product::{FileAccess, TrackerAccess};
 
 struct Door(IssueAccess);
 
@@ -69,21 +80,143 @@ impl IssueDoor for Door {
         self.0.abandon(caller, started).await;
     }
 
+    async fn unstopped(&self, caller: &Caller) -> Result<Held, IssueErrorCode> {
+        self.0.unstopped(caller).await
+    }
+
     async fn may_use_github(&self, caller: &Caller) -> bool {
         self.0.may_use_github(caller).await
     }
 }
 
-pub(crate) fn with_issues_area(state: ProductRouteState) -> ProductRouteState {
+struct ToTrackers(TrackerAccess);
+
+#[async_trait]
+impl Trackers for ToTrackers {
+    async fn on_offer(
+        &self,
+        caller: &Caller,
+        project: &ProjectId,
+        view: &SourceView,
+    ) -> Option<String> {
+        self.0.on_offer(caller, project, view).await
+    }
+
+    async fn select(
+        &self,
+        caller: &Caller,
+        project: &str,
+        provider: &str,
+        version: u64,
+    ) -> Result<Selected, TrackerRefused> {
+        let selected = self.0.select(caller, project, provider, version).await?;
+        Ok(Selected {
+            project: selected.project,
+            registration: selected.registration,
+            standstill: Standstill {
+                access: Box::new(selected.access),
+                steady: selected.steady,
+            },
+        })
+    }
+
+    async fn release(
+        &self,
+        caller: &Caller,
+        project: &ProjectId,
+        version: u64,
+    ) -> Result<Standstill, TrackerRefused> {
+        let (access, steady) = self.0.release(caller, project, version).await?;
+        Ok(Standstill {
+            access: Box::new(access),
+            steady,
+        })
+    }
+
+    async fn sync(
+        &self,
+        caller: &Caller,
+        params: &IssueSyncParams,
+    ) -> Result<IssueSyncStatus, TrackerRefused> {
+        self.0.sync(caller, params).await
+    }
+
+    async fn open_page(
+        &self,
+        caller: &Caller,
+        board: &Board,
+        issue: &Issue,
+        slot: IssueSlotName,
+    ) -> Result<IssueSlotResult, TrackerRefused> {
+        let method = names::ISSUE_SLOT;
+        self.0
+            .open_page(method, caller, &at(board), issue, slot)
+            .await
+    }
+
+    async fn call_page(
+        &self,
+        caller: &Caller,
+        board: &Board,
+        params: IssueSlotCallParams,
+    ) -> Result<IssueSlotCallResult, TrackerRefused> {
+        let method = names::ISSUE_SLOT_CALL;
+        self.0.call_page(method, caller, &at(board), params).await
+    }
+
+    fn end_page(&self, caller: &Caller, page: &str) {
+        self.0.end_page(caller, page);
+    }
+
+    async fn probe(
+        &self,
+        caller: &Caller,
+        params: ProviderProbeParams,
+    ) -> Result<(), ProbeRefused> {
+        self.0.probe(caller, params).await
+    }
+
+    async fn close_issue(
+        &self,
+        caller: &Caller,
+        params: ProviderCloseParams,
+    ) -> Result<ProviderCloseOutcome, TrackerRefused> {
+        self.0.close_issue(caller, params).await
+    }
+}
+
+struct Files(FileAccess);
+
+#[async_trait]
+impl HeldFiles for Files {
+    async fn range(&self, caller: &Caller, asked: AskedRange) -> Result<Vec<u8>, NoRange> {
+        let (file, offset, most) = (&asked.file, asked.offset, asked.max_bytes);
+        let read = match asked.held_by {
+            HeldBy::Chat(chat) => self.0.of_a_chat(caller, &chat, file, offset, most).await,
+            HeldBy::Artifact(id) => self.0.of_an_artifact(caller, id, file, offset, most).await,
+        };
+        read.map_err(NoRange::told)
+    }
+}
+
+pub(crate) fn issues_area(state: &ProductRouteState) -> IssuesArea {
+    IssuesArea {
+        door: Arc::new(Door(IssueAccess::over(state.clone()))),
+        trackers: Arc::new(ToTrackers(TrackerAccess::over(state.clone()))),
+        issues: state.issues.clone(),
+        moves: state.owner_moves(),
+    }
+}
+
+pub(crate) fn with_work_areas(state: ProductRouteState) -> ProductRouteState {
     if !state.methods_not_set_up().contains(&"issue.update") {
         return state;
     }
-    let area = IssuesArea {
-        door: Arc::new(Door(IssueAccess::over(state.clone()))),
-        issues: state.issues.clone(),
-        moves: state.owner_moves(),
+    let files = FilesArea {
+        files: Arc::new(Files(FileAccess::over(state.clone()))),
     };
-    state.with_areas(area.routes())
+    let routes = issues_area(&state).routes().join(files.routes());
+    state.with_areas(routes)
 }
 
 #[test]

@@ -1,15 +1,22 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_contract_work::shapes::{IssueErrorCode, IssueStartLead};
+use nessa_contract_work::methods::names;
+use nessa_contract_work::shapes::{
+    IssueErrorCode, IssueSlotCallParams, IssueSlotCallResult, IssueSlotName, IssueSlotResult,
+    IssueStartLead, IssueSyncParams, IssueSyncStatus, ProviderCloseOutcome, ProviderCloseParams,
+    ProviderProbeParams,
+};
 use nessa_conversation::application::{CommentReader, ConversationCaller};
 use nessa_gateway::product::{
-    ArtifactAccess, IssueAccess, IssueBoard, ProductRouteState, WhoseLibrary,
+    ArtifactAccess, FileAccess, IssueAccess, IssueBoard, ProductRouteState, TrackerAccess,
+    WhoseLibrary,
 };
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_work::artifacts::{
-    AppSaves, ArtifactDoor, Artifacts, ArtifactsArea, Closed, Contents, ContentsArea, SavedArea,
-    ServiceAppSaves, ServiceArtifacts, ServiceContents,
+    AppSaves, ArtifactDoor, Artifacts, ArtifactsArea, AskedRange, Closed, Contents, ContentsArea,
+    FilesArea, HeldBy, HeldFiles, NoRange, SavedArea, ServiceAppSaves, ServiceArtifacts,
+    ServiceContents,
 };
 use nessa_gateway_work::folders::{FoldersArea, Library, LibraryDoor, ServiceLibrary};
 use nessa_gateway_work::github::{Github, GithubArea, GithubVaultAccess};
@@ -17,12 +24,16 @@ use nessa_gateway_work::installed_apps::{
     AppChats, HeldTransfers, InstalledAppsArea, ProjectDefaults, ServiceAppConversations,
     ServiceProjects, ServiceTrustedApps, StartsWith, TrustedApps, TrustedAppsArea,
 };
-use nessa_gateway_work::issues::{Board, Held, IssueDoor, IssuesArea, LeadRefused as NoLead};
+use nessa_gateway_work::issues::{
+    Board, Held, IssueDoor, IssuesArea, LeadRefused as NoLead, Selected, Standstill, Trackers,
+};
 use nessa_gateway_work::mcp_apps::{AppCalls, McpAppsArea, ServiceAppCalls};
 use nessa_gateway_work::mcp_servers::{McpServersArea, SignIns, StoredServers};
 use nessa_gateway_work::records::RecordsArea;
 use nessa_github_access::GithubAccess;
+use nessa_issues::application::SourceView;
 use nessa_issues::domain::{Issue, ProjectId, ThreadId};
+use nessa_issues_wire::{ProbeRefused, TrackerRefused};
 use nessa_product_values::shapes::WorkOwner;
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::{ConversationId, ConversationModelId};
@@ -51,6 +62,9 @@ pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Work 
             .clone()
             .map(|service| Arc::new(ServiceContents(service)) as Arc<dyn Contents>),
         people: product.accounts.people.clone(),
+    };
+    let files = FilesArea {
+        files: Arc::new(ToFiles(FileAccess::over(product.clone()))),
     };
     let folders = FoldersArea {
         door,
@@ -98,6 +112,7 @@ pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Work 
     };
     let issues = IssuesArea {
         door: Arc::new(ToIssues(IssueAccess::over(product.clone()))),
+        trackers: Arc::new(ToTrackers(TrackerAccess::over(product.clone()))),
         issues: product.issues.clone(),
         moves: product.owner_moves(),
     };
@@ -131,6 +146,7 @@ pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Work 
         .routes()
         .join(artifacts.routes())
         .join(contents.routes())
+        .join(files.routes())
         .join(saved.routes())
         .join(app_calls.routes())
         .join(servers.routes())
@@ -222,6 +238,33 @@ impl ArtifactDoor for ToArtifacts {
     }
 }
 
+struct ToFiles(FileAccess);
+
+#[async_trait]
+impl HeldFiles for ToFiles {
+    async fn range(&self, caller: &Caller, asked: AskedRange) -> Result<Vec<u8>, NoRange> {
+        let AskedRange {
+            held_by,
+            file,
+            offset,
+            max_bytes,
+        } = asked;
+        match held_by {
+            HeldBy::Chat(chat) => {
+                self.0
+                    .of_a_chat(caller, &chat, &file, offset, max_bytes)
+                    .await
+            }
+            HeldBy::Artifact(id) => {
+                self.0
+                    .of_an_artifact(caller, id, &file, offset, max_bytes)
+                    .await
+            }
+        }
+        .map_err(NoRange::told)
+    }
+}
+
 struct ToIssues(IssueAccess);
 
 fn at(board: &Board) -> IssueBoard {
@@ -284,7 +327,107 @@ impl IssueDoor for ToIssues {
         self.0.abandon(caller, started).await;
     }
 
+    async fn unstopped(&self, caller: &Caller) -> Result<Held, IssueErrorCode> {
+        self.0.unstopped(caller).await
+    }
+
     async fn may_use_github(&self, caller: &Caller) -> bool {
         self.0.may_use_github(caller).await
+    }
+}
+
+struct ToTrackers(TrackerAccess);
+
+#[async_trait]
+impl Trackers for ToTrackers {
+    async fn on_offer(
+        &self,
+        caller: &Caller,
+        project: &ProjectId,
+        view: &SourceView,
+    ) -> Option<String> {
+        self.0.on_offer(caller, project, view).await
+    }
+
+    async fn select(
+        &self,
+        caller: &Caller,
+        project: &str,
+        provider: &str,
+        version: u64,
+    ) -> Result<Selected, TrackerRefused> {
+        let selected = self.0.select(caller, project, provider, version).await?;
+        Ok(Selected {
+            project: selected.project,
+            registration: selected.registration,
+            standstill: Standstill {
+                access: Box::new(selected.access),
+                steady: selected.steady,
+            },
+        })
+    }
+
+    async fn release(
+        &self,
+        caller: &Caller,
+        project: &ProjectId,
+        version: u64,
+    ) -> Result<Standstill, TrackerRefused> {
+        let (access, steady) = self.0.release(caller, project, version).await?;
+        Ok(Standstill {
+            access: Box::new(access),
+            steady,
+        })
+    }
+
+    async fn sync(
+        &self,
+        caller: &Caller,
+        params: &IssueSyncParams,
+    ) -> Result<IssueSyncStatus, TrackerRefused> {
+        self.0.sync(caller, params).await
+    }
+
+    async fn open_page(
+        &self,
+        caller: &Caller,
+        board: &Board,
+        issue: &Issue,
+        slot: IssueSlotName,
+    ) -> Result<IssueSlotResult, TrackerRefused> {
+        let method = names::ISSUE_SLOT;
+        self.0
+            .open_page(method, caller, &at(board), issue, slot)
+            .await
+    }
+
+    async fn call_page(
+        &self,
+        caller: &Caller,
+        board: &Board,
+        params: IssueSlotCallParams,
+    ) -> Result<IssueSlotCallResult, TrackerRefused> {
+        let method = names::ISSUE_SLOT_CALL;
+        self.0.call_page(method, caller, &at(board), params).await
+    }
+
+    fn end_page(&self, caller: &Caller, page: &str) {
+        self.0.end_page(caller, page);
+    }
+
+    async fn probe(
+        &self,
+        caller: &Caller,
+        params: ProviderProbeParams,
+    ) -> Result<(), ProbeRefused> {
+        self.0.probe(caller, params).await
+    }
+
+    async fn close_issue(
+        &self,
+        caller: &Caller,
+        params: ProviderCloseParams,
+    ) -> Result<ProviderCloseOutcome, TrackerRefused> {
+        self.0.close_issue(caller, params).await
     }
 }

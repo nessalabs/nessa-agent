@@ -14,6 +14,7 @@ sources:
   - docs/state/tla/services/desktop/workspace/ProviderSlot.tla
   - src/desktop/widgets/app/ui/app-view.tsx
   - crates/nessa-gateway/src/product/issue_slots.rs
+  - crates/nessa-gateway/src/product/provider_connection.rs
   - crates/nessa-gateway/src/providers/slot_pages.rs
   - crates/nessa-gateway/src/providers/slot_reads.rs
   - crates/nessa-gateway/src/product/provider_slots.rs

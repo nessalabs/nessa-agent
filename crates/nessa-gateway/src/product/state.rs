@@ -113,7 +113,8 @@ pub struct ProductRouteState {
     pub(crate) github_provider: Option<Arc<crate::providers::github_host::BuiltInGithub>>,
     #[cfg(test)]
     pub(crate) provider_slots: Option<Arc<dyn crate::providers::slots::ProviderSlots>>,
-    pub(crate) slot_pages: Option<Arc<std::sync::Mutex<crate::providers::slot_pages::SlotPages>>>,
+    pub(super) provider_connections:
+        Arc<nessa_gateway_frame::PerConnection<super::provider_connection::ProviderConnection>>,
     /// Issues (`issue.*`, nessa-agent#1540). Without it every method answers
     /// `issues_unavailable`.
     pub issues: Option<Arc<nessa_issues::application::IssuesService>>,
@@ -285,7 +286,6 @@ pub struct AccountRoutes {
             std::sync::Mutex<nessa_installed_apps::transfer::Transfers>,
         >,
     >,
-    pub app_transfers: Option<Arc<std::sync::Mutex<nessa_installed_apps::transfer::Transfers>>>,
     /// Shared vault; each socket attaches a distinct non-owning lease.
     pub vault: Option<Arc<super::VaultRoutes>>,
     pub vault_lease: Option<nessa_vault::application::Lease>,
@@ -435,7 +435,7 @@ impl ProductRouteState {
             github_provider: None,
             #[cfg(test)]
             provider_slots: None,
-            slot_pages: None,
+            provider_connections: Arc::default(),
             uptime_clock: dependencies.uptime_clock,
             view_clock: Arc::new(ProcessTimeline),
             agent_readiness: Arc::new(AgentReadinessCache::new(dependencies.agent_probe)),

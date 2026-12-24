@@ -1,9 +1,7 @@
 #![allow(clippy::enum_variant_names)]
 use std::time::Duration;
 
-use nessa_product_values::{
-    ErrorCode, Method, NoParams, ProductLane, ReadBack, TimeLimit, UnlistedCode,
-};
+use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, ReadBack, TimeLimit};
 use serde_json::{json, Value};
 
 use crate::shapes;
@@ -200,6 +198,67 @@ pub mod names {
         FOLDER_DELETE,
     ];
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProvidersCloseIssueError {
+    IssuesUnavailable,
+    IssueSourceStale,
+}
+impl ErrorCode for ProvidersCloseIssueError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueSourceStale => "issue_source_stale",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProvidersProbeError {
+    AuditUnavailable,
+}
+impl ErrorCode for ProvidersProbeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactReadError {
+    ConversationNotFound,
+    ConversationDeleted,
+    CapabilitiesRefused,
+    AttachmentNotFound,
+    AttachmentUnavailable,
+    ArtifactNotFound,
+}
+impl ErrorCode for ArtifactReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::AttachmentNotFound => "attachment_not_found",
+            Self::AttachmentUnavailable => "attachment_unavailable",
+            Self::ArtifactNotFound => "artifact_not_found",
+        }
+    }
+}
+impl ReadBack for ArtifactReadError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "attachment_not_found" => Some(Self::AttachmentNotFound),
+            "attachment_unavailable" => Some(Self::AttachmentUnavailable),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArtifactGetError {
     ArtifactNotFound,
@@ -2033,6 +2092,118 @@ impl ErrorCode for GithubUnreactCommentError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueCreateError {
+    IssueNotFound,
+    IssueNotPermitted,
+    IssuesUnavailable,
+    IssueParentTooDeep,
+    IssueParentOtherProject,
+    IssueProjectExternal,
+    IssueTooManyLinks,
+    IssueThreadNotFound,
+    IssueThreadNotStarted,
+}
+impl ErrorCode for IssueCreateError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueParentTooDeep => "issue_parent_too_deep",
+            Self::IssueParentOtherProject => "issue_parent_other_project",
+            Self::IssueProjectExternal => "issue_project_external",
+            Self::IssueTooManyLinks => "issue_too_many_links",
+            Self::IssueThreadNotFound => "issue_thread_not_found",
+            Self::IssueThreadNotStarted => "issue_thread_not_started",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueListError {
+    IssueNotPermitted,
+    IssuesUnavailable,
+}
+impl ErrorCode for IssueListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueReadError {
+    IssueNotFound,
+    IssueNotPermitted,
+    IssuesUnavailable,
+}
+impl ErrorCode for IssueReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueSlotError {
+    IssueNotFound,
+    IssueNotPermitted,
+    IssuesUnavailable,
+    IssueStale,
+    IssueSlotClosed,
+    IssueSlotCapacity,
+    IssueSourceUnreachable,
+}
+impl ErrorCode for IssueSlotError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueStale => "issue_stale",
+            Self::IssueSlotClosed => "issue_slot_closed",
+            Self::IssueSlotCapacity => "issue_slot_capacity",
+            Self::IssueSourceUnreachable => "issue_source_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueSlotCallError {
+    IssueNotFound,
+    IssueNotPermitted,
+    IssuesUnavailable,
+    IssueStale,
+    IssueSlotClosed,
+    IssueSourceUnreachable,
+}
+impl ErrorCode for IssueSlotCallError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueStale => "issue_stale",
+            Self::IssueSlotClosed => "issue_slot_closed",
+            Self::IssueSourceUnreachable => "issue_source_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueSlotCloseError {}
+impl ErrorCode for IssueSlotCloseError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IssueReadTextError {
     IssueNotFound,
     IssueNotPermitted,
@@ -2194,6 +2365,64 @@ impl ErrorCode for IssueLinkExternalError {
             Self::IssueNotThere => "issue_not_there",
             Self::IssueTooManyLinks => "issue_too_many_links",
             Self::IssueMirrorField => "issue_mirror_field",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueReadSourceError {
+    IssueNotPermitted,
+    IssuesUnavailable,
+}
+impl ErrorCode for IssueReadSourceError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueSetSourceError {
+    IssueNotPermitted,
+    IssuesUnavailable,
+    IssueSourceStale,
+    IssueSourceNotConnected,
+    IssueSourceNotFound,
+    IssueSourceUnauthorized,
+    IssueSourceUnreachable,
+}
+impl ErrorCode for IssueSetSourceError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueSourceStale => "issue_source_stale",
+            Self::IssueSourceNotConnected => "issue_source_not_connected",
+            Self::IssueSourceNotFound => "issue_source_not_found",
+            Self::IssueSourceUnauthorized => "issue_source_unauthorized",
+            Self::IssueSourceUnreachable => "issue_source_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueSyncError {
+    IssueNotPermitted,
+    IssuesUnavailable,
+    IssueProjectNotExternal,
+    IssueSourcePending,
+    IssueSourceStale,
+}
+impl ErrorCode for IssueSyncError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueProjectNotExternal => "issue_project_not_external",
+            Self::IssueSourcePending => "issue_source_pending",
+            Self::IssueSourceStale => "issue_source_stale",
         }
     }
 }
@@ -2495,10 +2724,10 @@ impl Method for ProvidersCloseIssue {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(90000));
     type Params = shapes::ProviderCloseParams;
     type Answer = shapes::ProviderCloseResult;
-    type Error = UnlistedCode;
+    type Error = ProvidersCloseIssueError;
 }
 pub struct ProvidersProbe;
 impl Method for ProvidersProbe {
@@ -2506,10 +2735,10 @@ impl Method for ProvidersProbe {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(90000));
     type Params = shapes::ProviderProbeParams;
     type Answer = shapes::ProviderProbeResult;
-    type Error = UnlistedCode;
+    type Error = ProvidersProbeError;
 }
 pub struct ArtifactRead;
 impl Method for ArtifactRead {
@@ -2520,7 +2749,7 @@ impl Method for ArtifactRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ArtifactReadParams;
     type Answer = shapes::ArtifactReadResult;
-    type Error = UnlistedCode;
+    type Error = ArtifactReadError;
 }
 pub struct ArtifactGet;
 impl Method for ArtifactGet {
@@ -3177,10 +3406,11 @@ impl Method for IssueCreate {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit =
+        TimeLimit::With(&["startLead"], Duration::from_millis(363000));
     type Params = shapes::IssueCreateParams;
     type Answer = shapes::IssueCreateResult;
-    type Error = shapes::IssueErrorCode;
+    type Error = IssueCreateError;
 }
 pub struct IssueList;
 impl Method for IssueList {
@@ -3191,7 +3421,7 @@ impl Method for IssueList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::IssueListParams;
     type Answer = shapes::IssueListResult;
-    type Error = shapes::IssueErrorCode;
+    type Error = IssueListError;
 }
 pub struct IssueRead;
 impl Method for IssueRead {
@@ -3202,7 +3432,7 @@ impl Method for IssueRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::IssueReadParams;
     type Answer = shapes::IssueReadResult;
-    type Error = shapes::IssueErrorCode;
+    type Error = IssueReadError;
 }
 pub struct IssueSlot;
 impl Method for IssueSlot {
@@ -3210,10 +3440,10 @@ impl Method for IssueSlot {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::IssueSlotParams;
     type Answer = shapes::IssueSlotResult;
-    type Error = shapes::IssueErrorCode;
+    type Error = IssueSlotError;
 }
 pub struct IssueSlotCall;
 impl Method for IssueSlotCall {
@@ -3221,10 +3451,10 @@ impl Method for IssueSlotCall {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::IssueSlotCallParams;
     type Answer = shapes::IssueSlotCallResult;
-    type Error = shapes::IssueErrorCode;
+    type Error = IssueSlotCallError;
 }
 pub struct IssueSlotClose;
 impl Method for IssueSlotClose {
@@ -3235,7 +3465,7 @@ impl Method for IssueSlotClose {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::IssueSlotCloseParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = shapes::IssueErrorCode;
+    type Error = IssueSlotCloseError;
 }
 pub struct IssueReadText;
 impl Method for IssueReadText {
@@ -3324,7 +3554,7 @@ impl Method for IssueReadSource {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::IssueReadSourceParams;
     type Answer = shapes::IssueSourceResult;
-    type Error = shapes::IssueErrorCode;
+    type Error = IssueReadSourceError;
 }
 pub struct IssueSetSource;
 impl Method for IssueSetSource {
@@ -3332,10 +3562,10 @@ impl Method for IssueSetSource {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(90000));
     type Params = shapes::IssueSetSourceParams;
     type Answer = shapes::IssueSourceResult;
-    type Error = shapes::IssueErrorCode;
+    type Error = IssueSetSourceError;
 }
 pub struct IssueSync;
 impl Method for IssueSync {
@@ -3343,10 +3573,10 @@ impl Method for IssueSync {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(90000));
     type Params = shapes::IssueSyncParams;
     type Answer = shapes::IssueSyncResult;
-    type Error = shapes::IssueErrorCode;
+    type Error = IssueSyncError;
 }
 pub struct IssueReadGithub;
 impl Method for IssueReadGithub {

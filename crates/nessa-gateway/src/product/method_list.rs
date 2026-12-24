@@ -5078,6 +5078,12 @@ impl ProductMethod {
 
     pub const fn answered_within(self) -> TimeLimit {
         match self {
+            ProductMethod::ProvidersCloseIssue => {
+                within::<nessa_contract_work::methods::ProvidersCloseIssue>()
+            }
+            ProductMethod::ProvidersProbe => {
+                within::<nessa_contract_work::methods::ProvidersProbe>()
+            }
             ProductMethod::CredentialIssue => {
                 within::<nessa_contract_people::methods::CredentialIssue>()
             }
@@ -5231,7 +5237,14 @@ impl ProductMethod {
             ProductMethod::ConversationResetSandbox => {
                 within::<nessa_contract_sessions::methods::ConversationResetSandbox>()
             }
+            ProductMethod::IssueCreate => within::<nessa_contract_work::methods::IssueCreate>(),
+            ProductMethod::IssueSlot => within::<nessa_contract_work::methods::IssueSlot>(),
+            ProductMethod::IssueSlotCall => within::<nessa_contract_work::methods::IssueSlotCall>(),
             ProductMethod::IssueHandOff => within::<nessa_contract_work::methods::IssueHandOff>(),
+            ProductMethod::IssueSetSource => {
+                within::<nessa_contract_work::methods::IssueSetSource>()
+            }
+            ProductMethod::IssueSync => within::<nessa_contract_work::methods::IssueSync>(),
             ProductMethod::IssueReadGithub => {
                 within::<nessa_contract_work::methods::IssueReadGithub>()
             }

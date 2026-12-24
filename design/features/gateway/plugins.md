@@ -778,7 +778,7 @@ Checks that have landed:
   `issue.create` parent ask Cedar again, with the reach that project is at,
   once the issue's or the list's project is known.
   `spec_plugin_009_an_app_learns_nothing_of_issues_outside_what_it_is_shown`
-  in `tests/product/issues.rs` (a
+  in `crates/nessa-gateway-work/src/issues/listing.rs` (a
   list head from the shown issues only),
   `spec_plugin_009_an_app_is_not_told_that_a_task_is_missing` in
   `tests/product/issue_access.rs`, and

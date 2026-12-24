@@ -2458,6 +2458,11 @@ mod admission {
         }
     }
 
+    use crate::product::issue_access::tests::{issues_area, with_work_areas};
+    use nessa_contract_work::methods::{IssueRead, IssueReadError};
+    use nessa_contract_work::shapes::{IssueReadParams, IssueReadResult};
+    use nessa_gateway_work::issues::IssuesArea;
+
     type Unreadable = Arc<std::sync::atomic::AtomicBool>;
 
     struct Registry(Arc<LocalCredentialStore>, Unreadable);
@@ -3083,13 +3088,12 @@ mod admission {
             .record_step(&app, &install, SetupStep::Project, Some(made[0].0.clone()))
             .unwrap();
         Board {
-            state: state
-                .with_groups(
-                    gateway.registry.clone(),
-                    gateway.registry.clone(),
-                )
-                .with_conversations(Arc::new(conversations))
-                .with_issues(issues),
+            state: with_work_areas(
+                state
+                    .with_groups(gateway.registry.clone(), gateway.registry.clone())
+                    .with_conversations(Arc::new(conversations))
+                    .with_issues(issues),
+            ),
             own: made[0].0.clone(),
             another: made[1].0.clone(),
             in_own: made[0].1.clone(),
@@ -3126,37 +3130,6 @@ mod admission {
         let records = gateway.journal.settled(2).await;
         assert_eq!(denials(&records), ["issue.read"]);
         assert_eq!(records.last().unwrap().kind, SessionKind::App);
-    }
-
-    async fn answered(
-        gateway: &Gateway,
-        state: &ProductRouteState,
-        between: impl FnOnce(),
-        method: &str,
-        params: Value,
-        own_project: Option<&str>,
-    ) -> String {
-        use crate::product::session_journal::SocketJournal;
-        let evidence = CredentialEvidence::new(gateway.secret.clone().into_bytes()).unwrap();
-        let Some(Ok(app)) = crate::product::app_session::authenticate(state, &evidence).await
-        else {
-            panic!("the app signs in");
-        };
-        let journal = SocketJournal::enter(state, SessionKind::App, app.app_identity().clone())
-            .await
-            .unwrap();
-        between();
-        code_of(
-            crate::product::app_session::answer(
-                state,
-                &app,
-                &journal,
-                with("one", method, params),
-                "test",
-                own_project,
-            )
-            .await,
-        )
     }
 
     const OWN_CHAT: &str = "10000000-0000-4000-8000-000000000001";
@@ -4188,36 +4161,52 @@ mod admission {
     #[tokio::test]
     async fn spec_plugin_006_an_issue_call_of_an_app_with_no_project_is_journaled() {
         let gateway = with_an_app_that(AppRight::IssuesChange).await;
-        let state = gateway.started_unchecked();
+        let state = with_work_areas(gateway.started_unchecked());
+        let (mut peer, _) = gateway.sign_in_to(state).await;
         assert_eq!(
-            answered(&gateway, &state, || (), "issue.list", json!({}), None).await,
+            code_asked(&mut peer, "list", "issue.list", json!({})).await,
             "forbidden"
         );
+        drop(peer);
         let records = gateway.journal.settled(3).await;
         assert_eq!(denials(&records), ["issue.list"]);
+    }
+
+    struct PolicyLostMeanwhile {
+        unreadable: Unreadable,
+        area: IssuesArea,
+    }
+
+    #[async_trait::async_trait]
+    impl Handle<IssueRead> for PolicyLostMeanwhile {
+        async fn handle(
+            &self,
+            caller: &Caller,
+            params: IssueReadParams,
+        ) -> Result<IssueReadResult, Refused<IssueReadError>> {
+            self.unreadable
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            Handle::<IssueRead>::handle(&self.area, caller, params).await
+        }
     }
 
     #[tokio::test]
     async fn spec_plugin_006_an_issue_call_policy_cannot_answer_is_not_a_refusal() {
         let gateway = with_an_app_that(AppRight::IssuesChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
-        let unreadable = || {
-            gateway
-                .unreadable
-                .store(true, std::sync::atomic::Ordering::SeqCst)
+        let cut_off = PolicyLostMeanwhile {
+            unreadable: gateway.unreadable.clone(),
+            area: issues_area(&board.state),
         };
+        let state = board
+            .state
+            .with_only_area(Routes::new().on::<IssueRead, _>(&Arc::new(cut_off)));
+        let (mut peer, _) = gateway.sign_in_to(state).await;
         assert_eq!(
-            answered(
-                &gateway,
-                &board.state,
-                unreadable,
-                "issue.read",
-                json!({ "issue": board.in_own }),
-                Some(&board.own),
-            )
-            .await,
+            code_asked(&mut peer, "read", "issue.read", json!({ "issue": board.in_own })).await,
             "issues_unavailable"
         );
+        drop(peer);
         let records = gateway.journal.settled(2).await;
         assert!(denials(&records).is_empty(), "{records:?}");
     }

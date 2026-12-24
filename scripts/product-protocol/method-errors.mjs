@@ -32,6 +32,7 @@ export const methodErrorEnums = {
   ],
   AppRecordErrorCode: ["record."],
   ArtifactErrorCode: [
+    "artifact.read",
     "artifact.get",
     "artifact.versions",
     "artifact.comments",
@@ -87,6 +88,7 @@ export const methodErrorEnums = {
   ConnectorErrorCode: ["connector.", "githubApp."],
   ConversationErrorCode: [
     "artifact.save",
+    "artifact.read",
     "mcp.",
     "conversation.send",
     "conversation.setModel",
@@ -142,6 +144,7 @@ export const methodErrorEnums = {
     "issue.setSource",
     "issue.sync",
     "issue.readGithub",
+    "providers.closeIssue",
   ],
   LibraryErrorCode: [
     "artifact.library",
@@ -175,6 +178,7 @@ export const methodErrorEnums = {
   PersonErrorCode: ["person."],
   ProfileErrorCode: ["profile."],
   PreviewErrorCode: ["preview."],
+  ProviderProbeErrorCode: ["providers.probe"],
   RecordReadErrorCode: ["conversation.recordsHead", "conversation.recordsPage"],
   ShareErrorCode: ["share."],
   ReferenceErrorCode: ["reference.open"],

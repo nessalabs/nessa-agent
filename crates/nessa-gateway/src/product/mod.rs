@@ -69,6 +69,7 @@ pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 pub use state::{
     GuestRoutes, InvalidSessionSettings, ProductDependencies, ProductRouteState, SessionSettings,
 };
+pub use tracker_access::{SelectedTracker, TrackerAccess};
 
 mod budgets;
 mod call_access;
@@ -84,8 +85,8 @@ mod credential_shapes;
 mod groups;
 mod id_page;
 mod issue_access;
+mod issue_slots;
 mod issue_source;
-mod issues;
 mod model_accounts;
 #[cfg(test)]
 #[path = "../../tests/product/owners.rs"]
@@ -110,10 +111,12 @@ mod pairing;
 mod pairing_waiting;
 mod peers;
 mod provider_board;
+mod provider_connection;
 mod provider_probe;
 mod provider_slots;
 mod remote;
 mod second_right;
+mod tracker_access;
 
 pub use native::{DeviceCredentials, NativeSessions};
 
@@ -133,6 +136,8 @@ mod cloud_usage;
 pub mod copied_chats;
 mod copies;
 mod docs;
+mod file_access;
+pub use file_access::FileAccess;
 mod library_door;
 pub use library_door::WhoseLibrary;
 mod following;

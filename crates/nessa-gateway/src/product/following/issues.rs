@@ -1,7 +1,6 @@
 use super::access::request_turn;
 use crate::product::{
     issue_access::{board_access, project_allowed, requested_owner, BoardAccess},
-    issue_source::{source_view, sync_status},
     provider_probe,
     socket::admit_now,
     state::ProductRouteState,
@@ -20,7 +19,7 @@ use nessa_issues::{
     application::{IssueError, IssuesService, OldClosed, ProjectCount, SourceView},
     domain::{Issue, ProjectId},
 };
-use nessa_issues_wire::wire_card;
+use nessa_issues_wire::{source_view, sync_status, wire_card};
 use nessa_product_values::{limits::FOLLOW_ASK_AGAIN_MS, shapes::FollowErrorCode};
 use nessa_product_values::{ErrorCode, SharedRefusal};
 use sha2::{Digest, Sha256};

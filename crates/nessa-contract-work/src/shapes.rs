@@ -1638,7 +1638,11 @@ pub struct ProviderCloseResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProviderProbeParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub binding: Option<ProviderProjectBinding>,
 }
 #[derive(Deserialize, Serialize)]
@@ -2171,12 +2175,6 @@ pub enum IssueErrorCode {
     IssueMirrorField,
     #[serde(rename = "issue_source_stale")]
     IssueSourceStale,
-    #[serde(rename = "issue_source_changed")]
-    IssueSourceChanged,
-    #[serde(rename = "issue_link_taken")]
-    IssueLinkTaken,
-    #[serde(rename = "issue_link_from_source")]
-    IssueLinkFromSource,
     #[serde(rename = "issue_source_pending")]
     IssueSourcePending,
     #[serde(rename = "issue_source_rate_limited")]
@@ -2216,9 +2214,6 @@ impl IssueErrorCode {
             Self::IssueTooManyHelpers => "issue_too_many_helpers",
             Self::IssueMirrorField => "issue_mirror_field",
             Self::IssueSourceStale => "issue_source_stale",
-            Self::IssueSourceChanged => "issue_source_changed",
-            Self::IssueLinkTaken => "issue_link_taken",
-            Self::IssueLinkFromSource => "issue_link_from_source",
             Self::IssueSourcePending => "issue_source_pending",
             Self::IssueSourceRateLimited => "issue_source_rate_limited",
             Self::IssueThreadNotStarted => "issue_thread_not_started",
@@ -2235,23 +2230,55 @@ impl nessa_product_values::ErrorCode for IssueErrorCode {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueCreateParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub project_id: String,
     pub title: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub description: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub priority: Option<IssuePriority>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub labels: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub parent: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub external: Option<Vec<IssueExternal>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub lead_thread_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub start_lead: Option<IssueStartLead>,
 }
 #[derive(Deserialize, Serialize)]
@@ -2268,15 +2295,35 @@ pub struct IssueListParams {
     pub provider_discussion_for: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider_source_version: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub project_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub status: Option<IssueStatus>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub include_closed: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub before: Option<IssueCursor>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -2403,7 +2450,11 @@ pub struct IssueListResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueReadParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2544,7 +2595,11 @@ impl IssueSlotName {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSlotParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub slot: IssueSlotName,
@@ -2573,7 +2628,11 @@ pub struct IssueSlotPage {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSlotCallParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub page: String,
     pub call: IssueSlotCall,
@@ -2581,7 +2640,11 @@ pub struct IssueSlotCallParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSlotCloseParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub page: String,
 }
@@ -2589,20 +2652,40 @@ pub struct IssueSlotCloseParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSlotCall {
     pub tool: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub body: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub target: Option<IssueSlotReactionTarget>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub reaction: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub on: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSlotReactionTarget {
     pub kind: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub comment: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
@@ -2671,18 +2754,30 @@ pub struct IssueSyncStatus {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueReadSourceParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub project_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSetSourceParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub project_id: String,
     pub source: IssueSource,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub source_version: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
@@ -2697,9 +2792,17 @@ pub struct IssueSourceResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSyncParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub provider_source_version: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub project_id: String,
 }
@@ -3215,6 +3318,23 @@ pub struct FolderDeleteParams {
 pub struct FolderChangeResult {
     pub request_id: String,
     pub folder: FolderPlacement,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ProviderProbeErrorCode {
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+}
+impl ProviderProbeErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for ProviderProbeErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
 }
 impl From<nessa_types::app_rights::AppRight> for AppRight {
     fn from(right: nessa_types::app_rights::AppRight) -> Self {

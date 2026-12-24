@@ -91,6 +91,20 @@ owns which crate may name which.
   Required scenarios: every-method, a-server-s-own-error, an-unlisted-code
 - **WORKAREA-037**: A plugin that saves a file gets a chat of its own for each request, through the port `AppSaves`: the same request names the same chat again. Only a plugin saves this way. A refused save says that it may have begun, because its chat may be there already. It names an agent that did not start and a project that is gone, and it waits as long as starting an agent may take.
   Required scenarios: a-saved-file, a-retried-save, only-a-plugin, refused-after-it-began, an-agent-that-did-not-start
+- **WORKAREA-038**: Making an issue is the area's. The caller's right to make it is asked once before a lead chat starts, so that none starts for a refused one, and again when the issue lands. A lead chat whose issue didn't land is taken away. A refusal says that it may have happened when a chat may still be there.
+  Required scenarios: everything-it-was-given, a-bad-request, a-lead-whose-issue-did-not-land, a-lead-that-may-exist
+- **WORKAREA-039**: A list and a read show only issues of projects the caller sees. A list over a shared board names its project. A page past one frame ends early and says that there is more.
+  Required scenarios: a-hidden-project, a-later-page, a-shared-board
+- **WORKAREA-040**: A plugin makes, lists and reads issues as itself, and only when it has a project of its own. Each project it reaches is asked of its rights again. The head of its list tells nothing of issues it isn't shown. A visitor reaches none of them.
+  Required scenarios: a-plugin-as-itself, a-plugin-without-a-project, a-visitor
+- **WORKAREA-041**: Where a project takes its issues from is read, chosen and brought up to date by the area. Only the person whose board it is chooses a tracker's program or leaves it, and is offered one. While that choice is saved, the caller's rights and the owner of the project can't change. A change begun is finished, also when nobody waits for it any more.
+  Required scenarios: nessa-and-github, a-bad-source, choosing-and-leaving-a-provider, a-share, plugins-and-visitors, a-moving-project
+- **WORKAREA-042**: A tracker's own page is opened, used and closed through the port `Trackers`. It belongs to the connection that opened it. When the board it stands on is taken away, the page ends.
+  Required scenarios: open-use-and-close, a-board-taken-away
+- **WORKAREA-043**: A person tries a tracker's program and closes an item in it through the same port. A plugin or a visitor does neither. A refusal once the program was asked says that it may have happened, and so does an answer that couldn't be put on record.
+  Required scenarios: every-refusal, plugins-and-visitors
+- **WORKAREA-044**: A range of a file is read from the one chat or the one artifact that the request names, through the port `HeldFiles`. A request that names both or neither, or a file that can't exist, is refused before anything is looked for.
+  Required scenarios: from-a-chat-and-from-an-artifact, a-bad-request, every-refusal
 
 ## Plan
 
@@ -105,7 +119,8 @@ owns which crate may name which.
 | Handlers of an artifact's versions, comments and revisions, and their ports `Contents` and `ArtifactDoor` | `nessa-gateway-work/src/artifacts/contents` | adapters |
 | Handler of `artifact.save`, a plugin's own file, and its port `AppSaves` | `nessa-gateway-work/src/artifacts/saved.rs` | adapters |
 | Why a method that opens a chat was refused | `nessa-gateway-work/src/chat_refusals.rs` | adapters |
-| Handlers of what a person does with one issue, and their port `IssueDoor` | `nessa-gateway-work/src/issues` | adapters |
+| Handler of `artifact.read`, and its port `HeldFiles` | `nessa-gateway-work/src/artifacts/files.rs` | adapters |
+| Handlers of `issue.*` and `providers.*`, and their ports `IssueDoor` and `Trackers` | `nessa-gateway-work/src/issues` | adapters |
 | How issues are sent | `nessa-issues-wire` | use cases |
 | Handlers of `record.*` | `nessa-gateway-work/src/records.rs` | adapters |
 | Handlers of `github.*`, and their port `LiveEvents` | `nessa-gateway-work/src/github` | adapters |
@@ -126,8 +141,20 @@ place is in `nessa-conversation/src/library_wire.rs`, because the methods of
 artifacts, still in the gateway, need it too.
 
 `issues` calls `IssuesService` itself: it is a use case already, and its tests run
-over a store in a temporary folder. `IssueDoor` is the area's only port. The gateway
-answers it with `IssueAccess`, the same check its own issue methods ask.
+over a store in a temporary folder. The area has two ports there. `IssueDoor` says
+whose issues a caller reaches; the gateway answers it with `IssueAccess`, the same
+check that following issues asks. `Trackers` is a tracker's own program: the gateway
+answers it with `TrackerAccess`, because that program's launches, the pages a
+connection holds and the check before each answer are its own.
+
+`ProviderConnection` keeps what one connection has of a tracker: its open pages, and
+the rights each running close was let in with, by the frame that asked. The socket
+makes one when it opens and ends it when it closes, so a close still running then
+writes nothing more.
+
+`HeldFiles` is answered by `FileAccess` in the gateway: a chat's file may lie in the
+attachments of this gateway, in an artifact's store or with the peer that shares the
+chat, and which of them may be read is the gateway's check.
 
 `HeldTransfers` keeps the parts of each connection, and `nessa-server` hangs it on the
 way in, which tells it when a connection opens and ends. The use cases give every
@@ -139,8 +166,7 @@ read as its owner. That it is paired is known to the gateway's receiver bindings
 same check the methods of artifacts use, and `nessa-server` hands it to the area.
 
 A gateway without conversations has no Library, so after the door each method
-answers `unknown_method`: this gateway does not offer it. The methods of artifacts still say
-`conversations_not_configured` there.
+answers `unknown_method`: this gateway does not offer it. `artifact.read` does too.
 
 `mcp_servers/service.rs` is the only file of those handlers that names the two
 owners: `McpServerSettings` for the list, its changes and an inspection, and
@@ -159,11 +185,11 @@ What still sits in `nessa-gateway`, and why:
 
 - A `github` module that only passes names on to `github_relay`. The webhook
   switch rewrites that relay, so its files stay as they are until then.
-- Making, listing and reading issues, which a plugin calls as well: each issue it
-  is shown is asked of its rights again. The pages of a tracker, which end with the
-  connection, and choosing a project's tracker, which its provider checks.
-- An artifact's file, what a plugin saves and following an artifact, which a plugin
-  and a visitor call as well.
+- What a tracker's program does behind the port `Trackers`: launching it, its board
+  (`provider_board.rs`), its pages (`issue_slots.rs`) and the check before each of its
+  answers (`provider_probe.rs`).
+- Looking for a held file, behind the port `HeldFiles` (`file_access.rs`).
+- Following an artifact and following issues, which last as long as a connection.
 
 ## Verification
 
@@ -176,11 +202,18 @@ What still sits in `nessa-gateway`, and why:
   `spec_devrun_010_a_sign_in_is_saved_in_the_run_that_asked_for_it`,
   `unauthorized_read_refreshes_once_persists_and_retries` and
   `spec_workarea_012_a_registration_is_finished_in_the_run_that_asked`.
-- WORKAREA-027 to 030: tests named `spec_workarea_<number>_…` in
-  `crates/nessa-gateway-work/tests/issues.rs`, over the real issues service and its
+- WORKAREA-027 to 030 and 038 to 043: tests named `spec_workarea_<number>_…` in
+  `crates/nessa-gateway-work/tests/issues/`, over the real issues service and its
   store, and in `src/issues/refusals.rs`. That the gateway's own door lets the right
   callers in: `crates/nessa-gateway/tests/conversation/owner_phone_tasks.rs`,
-  `tests/product/issue_access.rs` and the guest and follow tests of its socket.
+  `tests/product/issue_access.rs` and the guest and follow tests of its socket. What a
+  tracker's program does over a real child process: `issue_slots.rs`,
+  `provider_probe.rs`, `binding.rs`, `restricted.rs` and `close.rs` in
+  `crates/nessa-gateway/tests/product/socket/subscriptions/`.
+- WORKAREA-044: tests named `spec_workarea_044_…` in
+  `crates/nessa-gateway-work/tests/held_files.rs`. Whose file the gateway reads:
+  `crates/nessa-gateway/tests/attachments/gateway.rs`, and the guest and artifact tests
+  of its socket.
 - WORKAREA-024 to 026: tests named `spec_workarea_<number>_…` in
   `crates/nessa-gateway-work/tests/artifact_contents.rs`.
 - WORKAREA-021 to 023: tests named `spec_workarea_<number>_…` in

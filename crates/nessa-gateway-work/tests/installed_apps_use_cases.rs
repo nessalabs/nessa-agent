@@ -1,5 +1,3 @@
-//! What each apps operation leaves in the store and the audit, against a real
-//! SQLite store in a temporary folder and an audit that keeps its records.
 use std::sync::{Arc, Mutex};
 
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -23,7 +21,6 @@ use nessa_installed_apps::application::{
 #[derive(Default)]
 struct Kept {
     records: Mutex<Vec<AppsRecord>>,
-    /// Refuse every record from this many onwards.
     refuse_from: Mutex<Option<usize>>,
     refuse_once_at: Mutex<Option<usize>>,
 }
@@ -99,9 +96,6 @@ fn id(text: &str) -> ExtensionAppId {
     ExtensionAppId::new(text).unwrap()
 }
 
-/// The same app with its HTML changed and its manifest updated to match: a
-/// package that verifies, but is not the one reviewed.
-/// `package` with its `index.html` replaced by `html`, declared to match.
 fn edited(package: &InlinePackage, html: &[u8]) -> InlinePackage {
     let mut manifest: serde_json::Value =
         serde_json::from_slice(&STANDARD.decode(&package.manifest_base64).unwrap()).unwrap();
@@ -183,8 +177,6 @@ async fn the_reviewed_bytes_install_and_read_back_exactly() {
     assert_eq!(first.app_id, "notes");
     assert_eq!(first.caller, owner());
 
-    // A retry of the same install answers the same app, recording that it
-    // is installed, and changes nothing else.
     assert_eq!(
         apps.install(
             owner(),
@@ -229,7 +221,6 @@ async fn a_package_that_is_not_the_reviewed_one_writes_nothing() {
         .await,
         Err(AppsError::ReviewStale)
     );
-    // Bytes that do not match their own manifest are refused too.
     let mut tampered = starter.package.clone();
     tampered.assets[0].bytes_base64 = STANDARD.encode(b"<p>tampered</p>");
     assert_eq!(
@@ -339,7 +330,6 @@ async fn a_change_that_cannot_be_recorded_is_not_made_or_not_answered_as_made() 
         .starter("notes".into(), "1.0.0".into(), None)
         .await
         .unwrap();
-    // The request cannot be recorded: nothing is installed.
     *audit.refuse_from.lock().unwrap() = Some(0);
     assert_eq!(
         apps.install(
@@ -353,7 +343,6 @@ async fn a_change_that_cannot_be_recorded_is_not_made_or_not_answered_as_made() 
         Err(AppsError::AuditUnavailable)
     );
     assert!(apps.installed().await.unwrap().is_empty());
-    // The outcome cannot be recorded: the caller is told, and the app stays.
     *audit.refuse_from.lock().unwrap() = Some(1);
     assert_eq!(
         apps.install(
@@ -367,7 +356,6 @@ async fn a_change_that_cannot_be_recorded_is_not_made_or_not_answered_as_made() 
         Err(AppsError::AuditUnavailable)
     );
     assert_eq!(apps.installed().await.unwrap().len(), 1);
-    // A retry while the audit still refuses is not answered as a success.
     assert_eq!(
         apps.install(
             owner(),
@@ -379,7 +367,6 @@ async fn a_change_that_cannot_be_recorded_is_not_made_or_not_answered_as_made() 
         .await,
         Err(AppsError::AuditUnavailable)
     );
-    // Once the audit keeps records again, the retry records the outcome.
     *audit.refuse_from.lock().unwrap() = None;
     apps.install(
         owner(),
@@ -419,7 +406,6 @@ async fn an_uninstall_and_a_reinstall_at_once_never_remove_what_was_not_named() 
     )
     .await
     .unwrap();
-    // An uninstall, and an uninstall then reinstall of version 2, at once.
     let first = {
         let apps = apps.clone();
         tokio::spawn(async move {
@@ -445,8 +431,6 @@ async fn an_uninstall_and_a_reinstall_at_once_never_remove_what_was_not_named() 
     };
     let _ = first.await.unwrap();
     let _ = second.await.unwrap();
-    // Every removal names the version that was there when it began, and
-    // whatever is left is what the last change left.
     let records = events(&audit);
     let mut there: Option<String> = Some("1.0.0".into());
     for event in &records {
@@ -536,7 +520,6 @@ async fn no_more_apps_install_than_the_list_can_hold() {
         "nothing was asked of the store"
     );
     assert_eq!(apps.installed().await.unwrap().len(), installed);
-    // A retry of an installed app's own bytes is still answered.
     let first = apps
         .starter("app-0".into(), "1.0.0".into(), None)
         .await
@@ -553,8 +536,6 @@ async fn no_more_apps_install_than_the_list_can_hold() {
         .is_ok());
 }
 
-/// A credential store that issues nothing and names each app's principal
-/// from its identity alone.
 struct Principals;
 
 impl AppCredentials for Principals {
@@ -604,15 +585,12 @@ impl AppCredentialAuthority for Principals {
     }
 }
 
-/// Conversations kept per principal, each running or not; what was asked.
 #[derive(Default)]
 struct Chats {
-    /// (principal, conversation, running)
     held: Mutex<Vec<(String, String, bool)>>,
     asked: Mutex<Vec<(AppActor, &'static str)>>,
     fenced: Mutex<Vec<String>>,
     fails: Mutex<bool>,
-    /// The next stop or erase does one, then fails.
     partway: Mutex<bool>,
     removed: Mutex<Vec<(String, String)>>,
 }
@@ -729,8 +707,6 @@ impl AppConversations for Chats {
 }
 
 impl Chats {
-    /// Do `one` to each of `app`'s conversations that `picks`; how many.
-    /// With `partway`, only to the first, then fail.
     fn act(
         &self,
         app: &AppActor,
@@ -801,7 +777,6 @@ async fn the_owner_sees_and_stops_only_each_apps_own_conversations() {
             }),
         ]
     );
-    // Stop ends calendar's running one, and nothing of notes' or the owner's.
     assert_eq!(
         apps.stop(owner(), Some(&chats), "s1".into(), id("calendar"))
             .await,
@@ -813,7 +788,6 @@ async fn the_owner_sees_and_stops_only_each_apps_own_conversations() {
     );
     assert_eq!(chats.of("app:owner:notes"), [("n1".into(), true)]);
     assert_eq!(chats.of("owner"), [("mine".into(), true)]);
-    // Each was asked as the app, for the owner's credential.
     let (actor, _) = chats.asked.lock().unwrap()[0].clone();
     assert_eq!(
         actor,
@@ -828,9 +802,7 @@ async fn the_owner_sees_and_stops_only_each_apps_own_conversations() {
         events(&audit).last(),
         Some(&AppsEvent::ConversationsStopped)
     );
-    // A stop alone fences nothing: the app may start more.
     assert!(!chats.is_fenced("app:owner:calendar"));
-    // Nothing running: stopped none, and the owner's stop is still recorded.
     let recorded = events(&audit).len();
     assert_eq!(
         apps.stop(owner(), Some(&chats), "s2".into(), id("calendar"))
@@ -838,13 +810,11 @@ async fn the_owner_sees_and_stops_only_each_apps_own_conversations() {
         Ok(0)
     );
     assert_eq!(events(&audit).len(), recorded + 1);
-    // An app that is not installed has nothing to stop.
     assert_eq!(
         apps.stop(owner(), Some(&chats), "s3".into(), id("maps"))
             .await,
         Err(AppsError::NotInstalled)
     );
-    // Uncounted is told apart from none.
     *chats.fails.lock().unwrap() = true;
     assert_eq!(
         apps.activity(&owner(), Some(&chats), &listed).await,
@@ -864,7 +834,6 @@ async fn revoking_an_app_stops_what_it_left_running() {
         Ok(1)
     );
     assert_eq!(chats.of("app:owner:notes"), [("n1".into(), false)]);
-    // Fenced before the stop, so nothing it was admitted to start is left.
     let asked: Vec<_> = chats
         .asked
         .lock()
@@ -900,7 +869,6 @@ async fn a_revocation_that_cannot_be_recorded_still_stops_what_the_app_left_runn
                 .await
                 .map(|_| ())
         };
-        // The lost record is the answer, and the revoked app runs nothing.
         assert_eq!(answered, Err(AppsError::AuditUnavailable));
         assert!(chats.is_fenced("app:owner:notes"));
         if uninstall {
@@ -913,9 +881,6 @@ async fn a_revocation_that_cannot_be_recorded_still_stops_what_the_app_left_runn
 
 #[tokio::test]
 async fn a_record_lost_is_written_by_the_retry() {
-    // Stop: the first attempt stops the chat and its record is refused.
-    // The retry finds nothing running and records the stop: the record
-    // says it was done, not a count the first attempt would have to keep.
     let (_folder, apps, audit) = apps_with_credentials();
     install(&apps, "notes").await;
     let chats = Chats::default();
@@ -938,8 +903,6 @@ async fn a_record_lost_is_written_by_the_retry() {
         Some(&AppsEvent::ConversationsStopped)
     );
 
-    // Uninstall: the revocation is recorded, the erase's record is refused,
-    // and the retry records the erase before the app goes.
     let (_folder, apps, audit) = apps_with_credentials();
     install(&apps, "notes").await;
     let chats = Chats::default();
@@ -967,7 +930,6 @@ async fn a_cleanup_that_fails_partway_is_finished_by_the_retry() {
     let chats = Chats::default();
     chats.hold("app:owner:notes", "n1", true);
     chats.hold("app:owner:notes", "n2", true);
-    // Stop ends one, then fails: nothing is recorded yet.
     *chats.partway.lock().unwrap() = true;
     let recorded = events(&audit).len();
     assert_eq!(
@@ -976,7 +938,6 @@ async fn a_cleanup_that_fails_partway_is_finished_by_the_retry() {
         Err(AppsError::ConversationsUnavailable)
     );
     assert_eq!(events(&audit).len(), recorded);
-    // The retry ends the other, and records the stop.
     assert_eq!(
         apps.stop(owner(), Some(&chats), "s1".into(), id("notes"))
             .await,
@@ -987,8 +948,6 @@ async fn a_cleanup_that_fails_partway_is_finished_by_the_retry() {
         [AppsEvent::ConversationsStopped]
     );
 
-    // Uninstall deletes one, then fails: the app stays, and the retry
-    // deletes the other and records it before it goes.
     *chats.partway.lock().unwrap() = true;
     assert_eq!(
         apps.uninstall(owner(), Some(&chats), "u1".into(), id("notes"))
@@ -1013,8 +972,6 @@ async fn uninstalling_an_app_deletes_its_conversations_before_it_goes() {
     chats.hold("app:owner:notes", "n1", true);
     chats.hold("app:owner:notes", "n2", false);
     chats.hold("app:owner:calendar", "c1", false);
-    // Its conversations could not be deleted: it stays installed, and a
-    // retry finishes the job.
     *chats.fails.lock().unwrap() = true;
     assert_eq!(
         apps.uninstall(owner(), Some(&chats), "u1".into(), id("notes"))
@@ -1047,7 +1004,6 @@ async fn uninstalling_an_app_deletes_its_conversations_before_it_goes() {
 #[tokio::test]
 async fn a_published_page_becomes_a_static_app_within_the_profile() {
     let (_folder, apps, _audit) = apps();
-    // Past one socket frame, so it travels in parts, and installs.
     let page = format!(
         "<!doctype html><title>Report</title>{}",
         "x".repeat(512 * 1024)

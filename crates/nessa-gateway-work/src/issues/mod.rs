@@ -1,7 +1,11 @@
 mod changes;
 mod linked;
+mod listing;
+mod opening;
 mod reads;
 mod refusals;
+mod sources;
+mod trackers;
 
 use std::sync::Arc;
 
@@ -9,16 +13,20 @@ use async_trait::async_trait;
 use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::Owner;
 use nessa_contract_work::methods::{
-    IssueChildren, IssueComment, IssueHandOff, IssueLinkExternal, IssueReadGithub, IssueReadText,
-    IssueSetHelper, IssueSetStatus, IssueUpdate,
+    IssueChildren, IssueComment, IssueCreate, IssueHandOff, IssueLinkExternal, IssueList,
+    IssueRead, IssueReadGithub, IssueReadSource, IssueReadText, IssueSetHelper, IssueSetSource,
+    IssueSetStatus, IssueSlot, IssueSlotCall, IssueSlotClose, IssueSync, IssueUpdate,
+    ProvidersCloseIssue, ProvidersProbe,
 };
 use nessa_contract_work::shapes::{IssueErrorCode, IssueStartLead};
 use nessa_gateway_frame::{AdmittedAs, Caller, Refused, Routes};
 use nessa_issues::application::IssuesService;
 use nessa_issues::domain::{Issue, ProjectId, ThreadId};
 use nessa_product_values::shapes::WorkOwner;
+use nessa_product_values::SharedRefusal;
 
 use self::refusals::{refused, Told};
+pub use self::trackers::{Selected, Standstill, Trackers};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Board {
@@ -70,11 +78,14 @@ pub trait IssueDoor: Send + Sync {
 
     async fn abandon(&self, caller: &Caller, started: ThreadId);
 
+    async fn unstopped(&self, caller: &Caller) -> Result<Held, IssueErrorCode>;
+
     async fn may_use_github(&self, caller: &Caller) -> bool;
 }
 
 pub struct IssuesArea {
     pub door: Arc<dyn IssueDoor>,
+    pub trackers: Arc<dyn Trackers>,
     pub issues: Option<Arc<IssuesService>>,
     pub moves: OwnerMoves,
 }
@@ -91,6 +102,9 @@ impl IssuesArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
+            .on::<IssueCreate, _>(&area)
+            .on::<IssueList, _>(&area)
+            .on::<IssueRead, _>(&area)
             .on::<IssueReadText, _>(&area)
             .on::<IssueChildren, _>(&area)
             .on::<IssueReadGithub, _>(&area)
@@ -100,6 +114,14 @@ impl IssuesArea {
             .on::<IssueSetHelper, _>(&area)
             .on::<IssueComment, _>(&area)
             .on::<IssueLinkExternal, _>(&area)
+            .on::<IssueReadSource, _>(&area)
+            .on::<IssueSetSource, _>(&area)
+            .on::<IssueSync, _>(&area)
+            .on::<IssueSlot, _>(&area)
+            .on::<IssueSlotCall, _>(&area)
+            .on::<IssueSlotClose, _>(&area)
+            .on::<ProvidersProbe, _>(&area)
+            .on::<ProvidersCloseIssue, _>(&area)
     }
 
     async fn open<'a, E: Told>(
@@ -109,11 +131,38 @@ impl IssuesArea {
         owner: Option<&WorkOwner>,
     ) -> Result<(Opened<'a>, Held), Refused<E>> {
         match caller.admitted_as() {
-            AdmittedAs::Owner | AdmittedAs::Grant { .. } | AdmittedAs::Share { .. } => {}
+            AdmittedAs::Owner | AdmittedAs::Grant { .. } | AdmittedAs::Share { .. } => {
+                self.open_board(method, caller, owner).await
+            }
             AdmittedAs::App { .. } | AdmittedAs::Visitor { .. } => {
-                return Err(refused(IssueErrorCode::IssueNotPermitted))
+                Err(refused(IssueErrorCode::IssueNotPermitted))
             }
         }
+    }
+
+    async fn open_to_apps<'a, E: Told>(
+        &'a self,
+        method: &'static str,
+        caller: &'a Caller,
+        owner: Option<&WorkOwner>,
+    ) -> Result<(Opened<'a>, Held), Refused<E>> {
+        match caller.admitted_as() {
+            AdmittedAs::App {
+                project: Some(_), ..
+            } => self.open_board(method, caller, owner).await,
+            AdmittedAs::App { project: None, .. } => {
+                Err(Refused::Shared(SharedRefusal::NotAllowed))
+            }
+            _ => self.open(method, caller, owner).await,
+        }
+    }
+
+    async fn open_board<'a, E: Told>(
+        &'a self,
+        method: &'static str,
+        caller: &'a Caller,
+        owner: Option<&WorkOwner>,
+    ) -> Result<(Opened<'a>, Held), Refused<E>> {
         let issues = self
             .issues
             .as_deref()
@@ -140,5 +189,11 @@ impl Opened<'_> {
             .issue(self.method, self.caller, &self.board, named)
             .await
             .map_err(refused)
+    }
+
+    pub(super) async fn project(&self, project: &ProjectId) -> Result<(), IssueErrorCode> {
+        self.door
+            .project(self.method, self.caller, &self.board, project)
+            .await
     }
 }
