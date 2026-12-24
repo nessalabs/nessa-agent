@@ -50,8 +50,6 @@ impl AwayKeysArea {
     }
 }
 
-pub const THREAD_MACHINE: &str = "NESSA_THREAD_MACHINE";
-
 struct Odd;
 
 const LONGEST_REQUEST: usize = 256;

@@ -51,6 +51,7 @@ pub struct Far {
     root: Mutex<PathBuf>,
     text: Mutex<String>,
     turn: Mutex<Option<(String, Does, &'static str)>>,
+    at_work: Mutex<Option<String>>,
 }
 
 impl Far {
@@ -95,12 +96,19 @@ impl Far {
                     std::fs::write(self.root.lock().unwrap().join(name), text).unwrap();
                 }
                 let id = params["executionId"].as_str().unwrap().to_owned();
+                let mut at_work = self.at_work.lock().unwrap();
+                assert!(
+                    at_work.as_ref().is_none_or(|earlier| *earlier == id),
+                    "{id} is sent beside {at_work:?}"
+                );
+                *at_work = Some(id.clone());
                 *turn = Some((id, next, "running"));
                 json!({})
             }
             "conversation.stop" => {
                 if let Some(turn) = turn.as_mut() {
-                    turn.2 = "cancelled";
+                    assert_eq!(params["executionId"], turn.0);
+                    turn.2 = "stopping";
                 }
                 json!({})
             }
@@ -129,7 +137,14 @@ impl Far {
                 }
                 json!({})
             }
-            "conversation.read" => view(&mut turn, &self.text.lock().unwrap()),
+            "conversation.read" => {
+                let view = view(&mut turn, &self.text.lock().unwrap());
+                let ends = ["completed", "failed", "cancelled"];
+                if ends.iter().any(|end| view["messages"][0]["status"] == *end) {
+                    *self.at_work.lock().unwrap() = None;
+                }
+                view
+            }
             _ => json!({}),
         }
     }
@@ -147,6 +162,14 @@ fn view(turn: &mut Option<(String, Does, &'static str)>, asked: &str) -> Value {
         }]})
     };
     match does {
+        _ if *status == "stopping" => {
+            *status = "still stopping";
+            message("running", "working", None)
+        }
+        _ if *status == "still stopping" => {
+            *status = "cancelled";
+            message("running", "working", None)
+        }
         _ if *status == "cancelled" => message("cancelled", "working", None),
         Does::Answers(text) if *status == "running" => {
             let half = &text[..text.len() / 2];

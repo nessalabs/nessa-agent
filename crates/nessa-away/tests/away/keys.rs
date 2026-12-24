@@ -155,6 +155,28 @@ async fn spec_threadkey_002_a_message_that_still_runs_on_the_key_before_is_stopp
 }
 
 #[tokio::test]
+async fn spec_threadkey_002_no_message_is_sent_beside_an_earlier_one() {
+    let mut world = World::new();
+    keeps(&world, KEY);
+    let place = world.ask(THREAD, Place::New);
+    world.aways.admit(place).await.unwrap();
+    cut_off(&mut world, "one").await;
+
+    *world.cloud.far.lost.lock().unwrap() = 2;
+    world.turn("two").await.0.unwrap();
+    let stopped = world.cloud.far.asked("conversation.stop");
+    let stopped: Vec<_> = stopped.iter().map(|stop| &stop["executionId"]).collect();
+    assert_eq!(stopped, ["one"]);
+    let sent = world.cloud.far.asked("conversation.send");
+    assert_eq!(sent[0]["conversationId"], sent[1]["conversationId"]);
+    assert!(!sent[1]["text"]
+        .as_str()
+        .unwrap()
+        .contains("in a new session"));
+    assert_eq!(world.record().running, None);
+}
+
+#[tokio::test]
 async fn spec_threadkey_005_a_loan_is_recorded_as_it_ended_with_the_machine_it_reached() {
     let world = World::new();
     keeps(&world, KEY);

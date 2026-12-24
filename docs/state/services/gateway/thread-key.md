@@ -62,7 +62,8 @@ An agent keeps the key that it was started with. So a session there belongs to o
 saved key: the thread's record holds that key's id, and a message with another one
 gets a new session, whose agent starts on the key that was just lent. When Nessa here
 stopped in the middle of a message, that one can still run there. It is stopped
-before the new session is made, so that two agents never write in one folder.
+before the next message is sent, whatever its key, so that two messages are never at
+work in one folder.
 
 ## Rules
 
@@ -70,7 +71,7 @@ before the new session is made, so that two agents never write in one folder.
 | --- | --- |
 | `NothingWithoutAKey` | No machine is made for a message that has no key, and none is sent when the key was removed on the way. |
 | `ThePickedKeyRuns` | A message runs on the key that was read right before it was sent, or fails without one. |
-| `OneAtWork` | No message starts on a new key while an earlier one still runs on the key before. |
+| `OneAtWork` | No message starts while an earlier one still runs there, on any key. |
 | `GoneWithTheMachine` | A machine that rests or is gone holds no key, and no agent that has one. |
 
 ## Scenario
@@ -87,5 +88,5 @@ Nessa here can stop in the middle of a message.
 | Send a message whose key was removed after it started | `NothingWithoutAKey` |
 | Lend a key only to a machine that has none | `ThePickedKeyRuns` |
 | Go on in the same session after the key changed | `ThePickedKeyRuns` |
-| Start the new session while a message still runs in the one before | `OneAtWork` |
+| Send a message while an earlier one still runs | `OneAtWork` |
 | Keep the key on a machine that rests | `GoneWithTheMachine` |

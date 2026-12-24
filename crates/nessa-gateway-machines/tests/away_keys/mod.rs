@@ -9,8 +9,8 @@ use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
 use super::application::{
-    AgentsHere, AwayKeys, Before, Borrowing, KeyAction, KeyAudit, KeyCause, KeyEntry, KeyError,
-    KeyEvent, KeyUse,
+    AgentsHere, AwayKeyPolicyEvaluator, AwayKeys, Before, Borrowing, KeyAction, KeyAudit, KeyCause,
+    KeyDecision, KeyEntry, KeyError, KeyEvent, KeyPolicyUnavailable, KeyUse,
 };
 use super::infrastructure::{CedarKeyPolicy, DurableKeyAudit, LentAgentCredentials};
 use super::AwayKeysArea;
@@ -121,7 +121,23 @@ struct Desk {
     looks: Arc<Looks>,
 }
 
+struct NoAnswer;
+
+impl AwayKeyPolicyEvaluator for NoAnswer {
+    fn may_use(&self, _: &str, _: &KeyUse) -> Result<KeyDecision, KeyPolicyUnavailable> {
+        Err(KeyPolicyUnavailable)
+    }
+}
+
 fn desk_on(audit: Arc<dyn KeyAudit>, record: Arc<Record>) -> Desk {
+    desk_under(Arc::new(CedarKeyPolicy::new().unwrap()), audit, record)
+}
+
+fn desk_under(
+    policy: Arc<dyn AwayKeyPolicyEvaluator>,
+    audit: Arc<dyn KeyAudit>,
+    record: Arc<Record>,
+) -> Desk {
     let entry = Arc::new(Entry::default());
     let lent = Arc::new(LentAgentCredentials::new(Arc::new(NoCredential)));
     let looks = Arc::new(Looks::default());
@@ -129,7 +145,6 @@ fn desk_on(audit: Arc<dyn KeyAudit>, record: Arc<Record>) -> Desk {
         agent,
         entry: entry.clone(),
     });
-    let policy = Arc::new(CedarKeyPolicy::new().unwrap());
     Desk {
         area: AwayKeysArea {
             keys: Arc::new(AwayKeys::new(entries.into(), policy, audit.clone())),
@@ -356,6 +371,24 @@ async fn spec_threadkey_005_every_change_and_use_is_on_record() {
             KeyAction::ForgetFailed("storage_unavailable"),
         ]
     );
+}
+
+#[tokio::test]
+async fn spec_threadkey_005_a_policy_without_an_answer_lends_nothing_and_is_on_record() {
+    let record = Arc::new(Record::default());
+    let desk = desk_under(Arc::new(NoAnswer), record.clone(), record);
+    desk.save("claude", KEY).await.unwrap();
+    desk.record.actions();
+    let unanswered = Some(KeyError::PolicyUnavailable);
+    assert_eq!(desk.area.keys.take(&wanted("ada")).await.err(), unanswered);
+    assert_eq!(
+        desk.area.keys.is_there(&wanted("ada")).await.err(),
+        unanswered
+    );
+    let events = desk.record.events.lock().unwrap().clone();
+    assert!(events.iter().all(|event| event.policies.is_none()));
+    let refused = KeyAction::NotLent("policy_unavailable");
+    assert_eq!(desk.record.actions(), [refused.clone(), refused]);
 }
 
 #[tokio::test]

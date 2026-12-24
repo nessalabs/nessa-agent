@@ -2,7 +2,7 @@ use super::{
     aways::{Aways, Turn},
     heard::{Heard, Message, Page, View},
     steps::Hand,
-    FarMachine, SignIn, Told,
+    SignIn, Told,
 };
 use crate::domain::{AwayError, FarSession};
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -145,9 +145,12 @@ impl Aways {
         turn: &Turn,
     ) -> Result<(String, bool), AwayError> {
         let key = hand.sign_in.id();
-        if hand.record.far.as_ref().is_some_and(|far| far.key != key) {
-            let far = self.reach(hand).await?;
-            self.settled_there(hand, far.as_ref()).await?;
+        let other_key = |hand: &Hand| hand.record.far.as_ref().is_some_and(|far| far.key != key);
+        let earlier = hand.record.running.as_ref();
+        if earlier.is_some_and(|earlier| *earlier != turn.execution) || other_key(hand) {
+            self.settled_there(hand).await?;
+        }
+        if other_key(hand) {
             hand.record.far = None;
         }
         if let Some(far) = hand.record.far.clone().filter(|far| far.open) {
@@ -391,11 +394,7 @@ impl Aways {
         .map(|_| ())
     }
 
-    pub(super) async fn settled_there(
-        &self,
-        hand: &mut Hand,
-        far: &dyn FarMachine,
-    ) -> Result<(), AwayError> {
+    pub(super) async fn settled_there(&self, hand: &mut Hand) -> Result<(), AwayError> {
         let (Some(execution), Some(session)) =
             (hand.record.running.clone(), hand.record.far.clone())
         else {
@@ -403,14 +402,15 @@ impl Aways {
         };
         let mut asked = false;
         for _ in 0..SETTLE_READS {
-            let answer = far
-                .call("conversation.read", read_params(&session.conversation))
+            let answer = self
+                .ask(
+                    hand,
+                    "conversation.read",
+                    read_params(&session.conversation),
+                )
                 .await;
-            let running = match hand.sign_in.hide_in(answer) {
-                Err(AwayError::NoSession) => {
-                    hand.record.far = None;
-                    false
-                }
+            let running = match answer {
+                Err(AwayError::NoSession) => false,
                 answer => {
                     let view: View = read(answer?)?;
                     if view.message(&execution).is_some() {

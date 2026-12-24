@@ -1,10 +1,10 @@
 use super::box_release::{BoxRelease, BoxReleases};
-use crate::away_keys::THREAD_MACHINE;
 use crate::workspaces::{
     application::{BoxSetup, SetUp},
     domain::{CloudBoxError, CloudBoxUrl, MadeFor},
 };
 use async_trait::async_trait;
+use nessa_contract_machines::THREAD_MACHINE;
 use serde::Deserialize;
 use std::{
     io::{Seek, SeekFrom, Write},

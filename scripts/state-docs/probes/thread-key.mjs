@@ -38,9 +38,9 @@ export const probes = [
     [`IF session = read /\\ agent # "none"`, `IF agent # "none"`],
   ),
   control(
-    "Start the new session while a message still runs in the one before",
+    "Send a message while an earlier one still runs",
     ["OneAtWork"],
-    [`  /\\ session = read \\/ busy = "no"\n`, ""],
+    [`  /\\ busy = "no"\n  /\\ agent' =`, `  /\\ agent' =`],
   ),
   control(
     "Keep the key on a machine that rests",

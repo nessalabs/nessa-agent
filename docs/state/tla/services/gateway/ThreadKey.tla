@@ -46,10 +46,10 @@ Send ==
   /\ turn = "lent" /\ machine = "up"
   /\ turn' = "running"
   /\ session' = read
-  /\ session = read \/ busy = "no"
+  /\ busy = "no"
   /\ agent' = IF session = read /\ agent # "none" THEN agent ELSE there
   /\ busy' = "with this message"
-  /\ both' = (busy # "no" /\ session # read)
+  /\ both' = (busy # "no")
   /\ UNCHANGED <<saved, began, read, machine, there, madeFor>>
 End ==
   /\ turn # "none"

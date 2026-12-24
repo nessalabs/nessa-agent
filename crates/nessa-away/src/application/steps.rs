@@ -298,11 +298,11 @@ impl Aways {
     }
 
     async fn bring(&self, hand: &mut Hand) -> Result<Vec<String>, AwayError> {
-        let far = self.reach(hand).await?;
         if hand.record.away.work() == Work::There {
-            self.settled_there(hand, far.as_ref()).await?;
+            self.settled_there(hand).await?;
             self.happens(hand, Event::TurnsBack, "files_return", "the turn ended")?;
         }
+        let far = self.reach(hand).await?;
         let folder = far.folder(&hand.record.far_root()).await?;
         let key = hand.record.move_key();
         let home = hand.record.folder.clone();
