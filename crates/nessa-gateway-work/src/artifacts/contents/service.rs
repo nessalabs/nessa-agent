@@ -9,7 +9,7 @@ use nessa_contract_work::methods::{
     ArtifactsListReplies, ArtifactsListVersions, ArtifactsResolveComment,
 };
 use nessa_conversation::application::{
-    comes_before_the_work, error_code, trace_refusal_causes, ArtifactCommentsView, ArtifactListing,
+    comes_before_the_work, trace_refusal_causes, ArtifactCommentsView, ArtifactListing,
     ArtifactReach, ArtifactRepliesView, ArtifactRevise as Revision, CommentAnswer, CommentAsk,
     ConversationCaller, ConversationError, ConversationService,
 };
@@ -38,7 +38,7 @@ fn failed(method: &str, error: ConversationError) -> Failed {
         ConversationError::MethodUnavailable => ContentRule::NoneKept,
         ConversationError::InvalidInput => ContentRule::Malformed,
         ConversationError::AfterItBegan(_) => return Failed::Lost,
-        error if comes_before_the_work(error_code(&error)) => return Failed::NotStarted,
+        error if comes_before_the_work(&error) => return Failed::NotStarted,
         _ => return Failed::Lost,
     })
 }

@@ -51,7 +51,7 @@ export default story(
 
     const conversationId = randomUUID()
     await newChat(sharer, { sessionId: conversationId, agent: agents.codex.kind })
-    const resource = { kind: "conversation" as const, id: conversationId }
+    const resource = { kind: "session" as const, id: conversationId }
     const readerSubject = { kind: "person" as const, id: people.reader.principalId }
     const reads = () => refusalCode(reader.sessions.get({ sessionId: conversationId }))
     const reqId = (name: string) => `${conversationId}-${name}`

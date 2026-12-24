@@ -71,11 +71,11 @@ export default story(
             if (!allow) continue
             answered.add(entry.reviewId)
             const [target] = permissionTargets({
-              conversationId,
+              sessionId: conversationId,
               permissions: [
                 {
-                  review: entry.reviewId,
-                  executionId: detail.turnId,
+                  reviewId: entry.reviewId,
+                  turnId: detail.turnId,
                   permissionId: detail.permissionId,
                   options: detail.options,
                 },

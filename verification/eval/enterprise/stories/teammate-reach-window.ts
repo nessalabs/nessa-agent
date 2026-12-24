@@ -60,11 +60,11 @@ async function holdImage(client: PersonClient, conversationId: string) {
   assert.ok(ticket, "a chat that holds nothing yet asks for the bytes")
   const stored = await client.files.upload({
     ticket,
-    mimeType: "image/png",
+    mediaType: "image/png",
     bytes: new Blob([TINY_PNG], { type: "image/png" }),
   })
   const image = asImageAttachment(stored)
-  assert.ok(image, `gateway stored image attachment as ${stored.mimeType}`)
+  assert.ok(image, `gateway stored image attachment as ${stored.mediaType}`)
   return image
 }
 
@@ -205,7 +205,7 @@ export default story(
         }
         const requestId = (what: string) => `tr-${seed}-${what}`
         await personal.client.sharing.setShare(
-          { resource: { kind: "conversation", id: chatId }, subject, access: "comment" },
+          { resource: { kind: "session", id: chatId }, subject, access: "comment" },
           { requestId: requestId("comment") },
         )
         await ownerSession.client.sharing.createShareOffer(
@@ -341,7 +341,7 @@ export default story(
             AbortSignal.any([abort, AbortSignal.timeout(60_000)]),
             `colleague ${label} chat to answer`,
           )
-          return { sessionId, text }
+          return { sessionId: conversationId, text }
         }
         for (const label of ["first", "second"]) {
           const created = await chatIn(label, true)
@@ -356,7 +356,7 @@ export default story(
           })
         ).issue
         await personal.client.sharing.setShare(
-          { resource: { kind: "channel", id: channelId }, subject, access: "read" },
+          { resource: { kind: "project", id: channelId }, subject, access: "read" },
           { requestId: requestId("project-read") },
         )
         await personal.client.sharing.setShare(
@@ -420,7 +420,7 @@ export default story(
           nodes.map((node) => (node as HTMLElement).dataset.chat ?? ""),
         )
         assert.equal(
-          chatIds.some((id) => id.includes(outside.conversationId)),
+          chatIds.some((id) => id.includes(outside.sessionId)),
           false,
           "outside chat is not listed in shared project",
         )

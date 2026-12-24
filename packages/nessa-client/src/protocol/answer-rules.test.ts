@@ -69,7 +69,7 @@ const hook = {
   provider: "custom",
   sessionId: chat,
   url: "https://hooks.example/h",
-  createdAtMs: 1,
+  createdAtSeconds: 1,
   deliveredCount: 0,
   needsSigningSecret: false,
 }
@@ -82,16 +82,16 @@ const tunnel = {
   address: "wss://a",
 }
 const remote = {
-  id: "r",
+  remoteGatewayId: "r",
   sshAlias: "host",
   gatewayId: "gateway",
   buildVersion: "1",
   localPort: 1,
   addedAtSeconds: 1,
 }
-const twin = (box: string) => ({ box, channel: "ch_aaaaaaaaaa" })
-const place = { version: 1, homeBox: chat, twins: [twin(chat), twin(other)] }
-const channel = {
+const twin = (box: string) => ({ box, project: "ch_aaaaaaaaaa" })
+const place = { revision: 1, homeBox: chat, twins: [twin(chat), twin(other)] }
+const project = {
   owner: { kind: "person", id: "p" },
   projectId: "default",
   name: "n",
@@ -108,7 +108,7 @@ const channel = {
   twinOf: null,
 }
 const plain = { mode: "plain" }
-const styles = { nessa: {}, effective: { coordinator: plain, thread: plain } }
+const styles = { nessa: {}, effective: { coordinator: plain, session: plain } }
 const app = {
   pluginId: "app",
   packageVersion: "1",
@@ -137,7 +137,7 @@ const terminal = {
   terminalId: `t_${"0".repeat(32)}`,
   title: "t",
   kind: "shell",
-  requestId: "the-opener",
+  ofRequestId: "the-opener",
   folder: "/",
   shell: "sh",
   runsOn: "here",
@@ -209,7 +209,7 @@ const agent = {
 }
 const generation = { agent: "claude", generation: 1 }
 const projectRule = {
-  id: "rule",
+  ruleId: "rule",
   projectId: "default",
   text: "t",
   state: "confirmed",
@@ -238,7 +238,7 @@ const logged = {
   changes: [],
   askedAtMs: 1,
 }
-const helperNote = { id: "note", text: "t", source: "s" }
+const helperNote = { noteId: "note", text: "t", source: "s" }
 const server = {
   kind: "stdio",
   name: "s",
@@ -422,7 +422,7 @@ const cases: readonly Case[] = [
     { complete: true, revision: "1", items: [server] },
     {
       "runs nothing": { items: [without({ ...server, command: undefined })] },
-      "runs here and elsewhere": { items: [{ ...server, id: "i", url: "https://u" }] },
+      "runs here and elsewhere": { items: [{ ...server, mcpServerId: "i", url: "https://u" }] },
     },
   ],
   [
@@ -464,8 +464,8 @@ const cases: readonly Case[] = [
   ],
   [
     "sessions.getNote",
-    { requestId: "r" },
-    { requestId: "r", found: false },
+    { ofRequestId: "r" },
+    { ofRequestId: "r", found: false },
     { "describes what it did not find": { messageId: "m" } },
   ],
   [
@@ -660,15 +660,15 @@ const cases: readonly Case[] = [
   ],
   [
     "remoteGateways.getCredential",
-    { id: "r" },
-    { id: "r", credential: "c" },
-    { "is another gateway's": { id: "s" } },
+    { remoteGatewayId: "r" },
+    { remoteGatewayId: "r", credential: "c" },
+    { "is another gateway's": { remoteGatewayId: "s" } },
   ],
   [
     "remoteGateways.remove",
-    { id: "r" },
+    { remoteGatewayId: "r" },
     remote,
-    { "removed another gateway": { id: "s" } },
+    { "removed another gateway": { remoteGatewayId: "s" } },
   ],
   [
     "projects.create",
@@ -676,17 +676,17 @@ const cases: readonly Case[] = [
     { project },
     {
       "lists twins out of order": {
-        channel: { ...channel, place: { ...place, twins: [twin(other), twin(chat)] } },
+        project: { ...project, place: { ...place, twins: [twin(other), twin(chat)] } },
       },
       "lives on a box it has no twin on": {
-        channel: { ...channel, place: { ...place, twins: [twin(other)] } },
+        project: { ...project, place: { ...place, twins: [twin(other)] } },
       },
     },
   ],
   [
     "projects.list",
     { after: "ch_aaaaaaaaaa" },
-    { items: [channel], complete: false, next: "ch_bbbbbbbbbb" },
+    { items: [project], complete: false, next: "ch_bbbbbbbbbb" },
     {
       "is whole and goes on": { complete: true },
       "is cut without a cursor": { next: undefined },
@@ -716,37 +716,37 @@ const cases: readonly Case[] = [
     styles,
     {
       "names a channel without its styles": { projectId: "default" },
-      "is custom without words": { nessa: { thread: { mode: "custom" } } },
-      "is plain with words": { nessa: { thread: { mode: "plain", text: "t" } } },
+      "is custom without words": { nessa: { session: { mode: "custom" } } },
+      "is plain with words": { nessa: { session: { mode: "plain", text: "t" } } },
     },
   ],
   ["plugins.list", {}, { items: [app] }, { "is half counted": { items: [halfCounted] } }],
   [
     "plugins.install",
     { requestId: "r" },
-    { requestId: "r", app },
+    { requestId: "r", plugin: app },
     {
       "is another request's": { requestId: "s" },
-      "is half counted": { app: halfCounted },
+      "is half counted": { plugin: halfCounted },
     },
   ],
   [
     "plugins.update",
     { requestId: "r" },
-    { requestId: "r", review, app },
+    { requestId: "r", review, plugin: app },
     {
-      "installed another version": { app: { ...app, digest: "b".repeat(64) } },
+      "installed another version": { plugin: { ...app, digest: "b".repeat(64) } },
       "updated and still asks": { turnedOff: [], added: [] },
-      "neither updated nor asks": { app: undefined },
+      "neither updated nor asks": { plugin: undefined },
     },
   ],
   [
     "plugins.setPinned",
     { requestId: "r", pluginId: "app", sidebar: true },
-    { requestId: "r", app: { ...app, mountedSidebar: true } },
+    { requestId: "r", plugin: { ...app, mountedSidebar: true } },
     {
-      "mounted another app": { app: { ...app, pluginId: "b", mountedSidebar: true } },
-      "did not mount": { app },
+      "mounted another app": { plugin: { ...app, pluginId: "b", mountedSidebar: true } },
+      "did not mount": { plugin: app },
     },
   ],
   [
@@ -791,7 +791,7 @@ const cases: readonly Case[] = [
       version: digest,
       root: "/r",
       repository: { name: "r", branch: null, baseRef: null, baseCommit: null },
-      files: [],
+      items: [],
       offset: 1,
       next: 2,
       totals: { files: 0, additions: 0, deletions: 0 },
@@ -836,7 +836,7 @@ const cases: readonly Case[] = [
   [
     "terminals.getResumeSettings",
     {},
-    { settings: { enabled: true, items: [] }, saved: [], more: false },
+    { settings: { enabled: true, rules: [] }, saved: [], more: false },
     { "leaves some out of a short page": { more: true } },
   ],
   ["previews.open", {}, { ticket: chat }, { "is no ticket": { ticket: "t" } }],
@@ -877,7 +877,7 @@ const cases: readonly Case[] = [
       sessionId: chat,
       rootSessionId: chat,
       omittedTurns: 0,
-      turns: [],
+      items: [],
       next: 4,
     },
     { "is another chat": { sessionId: other }, "stands still": { next: 5 } },

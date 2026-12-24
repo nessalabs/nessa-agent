@@ -18,7 +18,7 @@ interface Asked {
   readonly params: {
     readonly method?: string
     readonly params?: Readonly<Record<string, string | boolean>>
-    readonly conversationId?: string
+    readonly sessionId?: string
     readonly opens?: string
   }
 }
@@ -76,7 +76,7 @@ function openPage() {
     tell({
       jsonrpc: "2.0",
       method: "nessa/command",
-      params: { id: "start", reference: { kind: "chat", sessionId } },
+      params: { id: "start", reference: { kind: "session", sessionId: conversationId } },
     })
   return {
     asked,
@@ -109,8 +109,8 @@ function resultOf({ method, params }: Asked, title: string | null = null): unkno
   if (method === "nessa/open") return {}
   const conversationId = params.params?.sessionId
   return params.method === "sessions.get"
-    ? { ...conversationRead, sessionId, title }
-    : { sessionId }
+    ? { ...conversationRead, sessionId: conversationId, title }
+    : { sessionId: conversationId }
 }
 
 const forks = (asked: readonly Asked[]) =>
@@ -142,9 +142,9 @@ describe("the side chat page", () => {
     expect(page.last().params).toEqual({
       method: "sessions.fork",
       params: {
-        conversationId: made(1),
+        sessionId: made(1),
         requestId: made(2),
-        sourceConversationId: c1,
+        sourceSessionId: c1,
         title: "Side chat",
         side: true,
       },
@@ -153,7 +153,7 @@ describe("the side chat page", () => {
     await page.answer()
     expect(page.last()).toMatchObject({
       method: "nessa/open",
-      params: { kind: "chat", conversationId: made(1), opens: "here" },
+      params: { kind: "session", sessionId: made(1), opens: "here" },
     })
     await page.answer()
     expect(page.asked).toHaveLength(3)
@@ -225,7 +225,7 @@ describe("the side chat page", () => {
     const page = openPage()
     await page.pick(c1)
     await page.refuse("submission_unresolved")
-    expect(page.last().params).toMatchObject({ conversationId: made(1), opens: "here" })
+    expect(page.last().params).toMatchObject({ sessionId: made(1), opens: "here" })
     for (let left = 50; left > 0; left -= 1) {
       await page.refuse("not_found")
       await vi.advanceTimersByTimeAsync(200)
@@ -254,7 +254,7 @@ describe("the side chat page", () => {
       await page.choose(c1)
       expect(page.last().params).toEqual({
         method: "sessions.get",
-        params: { conversationId: c1 },
+        params: { sessionId: c1 },
       })
       await page.answer(page.last(), resultOf(page.last(), title))
       return forks(page.asked).at(-1)?.params.params?.title
@@ -298,6 +298,6 @@ describe("the side chat page", () => {
     await page.answer(first)
     expect(opens(page.asked)).toHaveLength(0)
     await page.answer(second)
-    expect(opens(page.asked).map((ask) => ask.params.conversationId)).toEqual([made(3)])
+    expect(opens(page.asked).map((ask) => ask.params.sessionId)).toEqual([made(3)])
   })
 })

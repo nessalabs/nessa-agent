@@ -55,7 +55,7 @@ export default story(
         const change = async () => {
           const expectedName = name()
           named += 1
-          const ask = { requestId: randomUUID(), artifactId, ifName, name: name() }
+          const ask = { requestId: randomUUID(), artifactId, ifName: expectedName, name: name() }
           const placed = await answered(
             () => client.artifacts.rename(...sameAsk(ask)),
             "a rename",

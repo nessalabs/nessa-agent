@@ -250,20 +250,19 @@ test("[CONTRACT-023|test|a-method-changes-its-own-area-only] a new method leaves
       schema.$defs.FolderPeekParams = schema.$defs.FolderListParams
     })
     edit(path, "protocol/product/manifest.json", ({ methods }) => {
-      methods["folder.peek"] = { ...methods["folders.list"], params: "FolderPeekParams" }
+      methods["folders.get"] = { ...methods["folders.list"], params: "FolderPeekParams" }
     })
     edit(path, "protocol/product/names.json", ({ methods }) => {
-      methods["folder.peek"] = {
+      methods["folders.get"] = {
         ...methods["folders.list"],
-        name: "folders.get",
-        client: "artifacts.peekFolders",
+        client: "artifacts.getFolder",
       }
     })
     edit(path, "protocol/product/method-facts.json", ({ methods }) => {
-      methods["folder.peek"] = methods["folders.list"]
+      methods["folders.get"] = methods["folders.list"]
     })
     edit(path, "protocol/product/surface-hints.json", (hints) => {
-      hints["folder.peek"] = hints["folders.list"]
+      hints["folders.get"] = hints["folders.list"]
     })
     const second = generate(path, "generate-product-protocol")
     assert.equal(second.status, 0, second.stderr)
@@ -361,10 +360,7 @@ test("a method with no surface entry is refused before any artifact is written",
       facts.methods["example.extra"] = { changes: false, repeat: "safe" }
     })
     edit(path, "protocol/product/names.json", ({ methods }) => {
-      methods["example.extra"] = {
-        ...methods["gateway.getHealth"],
-        name: "example.extra",
-      }
+      methods["example.extra"] = { ...methods["gateway.getHealth"] }
     })
     const result = unchanged(path, productOutputs, () =>
       generate(path, "generate-product-protocol"),

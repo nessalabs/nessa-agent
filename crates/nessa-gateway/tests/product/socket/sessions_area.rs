@@ -49,9 +49,9 @@ impl SessionsArea {
             reached_by: Mutex::default(),
         });
         let routes = Routes::new()
-            .on::<ConversationStop, _>(&area)
-            .on::<ConversationMessage, _>(&area)
-            .on::<ShareReceived, _>(&area);
+            .on::<TurnsStop, _>(&area)
+            .on::<SessionsAddNote, _>(&area)
+            .on::<SharesListReceived, _>(&area);
         (area, routes)
     }
 
@@ -75,17 +75,17 @@ impl SessionsArea {
 }
 
 #[async_trait]
-impl Handle<ConversationStop> for SessionsArea {
+impl Handle<TurnsStop> for SessionsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationStopParams,
-    ) -> Result<ConversationCommandReceipt, Refused<<ConversationStop as Method>::Error>> {
+        params: TurnsStopParams,
+    ) -> Result<SessionCommandReceipt, Refused<<TurnsStop as Method>::Error>> {
         self.reach(
             caller,
-            ConversationCommandReceipt {
+            SessionCommandReceipt {
                 request_id: params.request_id,
-                stage: ConversationCommandStage::Accepted,
+                stage: SessionCommandStage::Accepted,
                 outcome: None,
             },
         )
@@ -93,16 +93,16 @@ impl Handle<ConversationStop> for SessionsArea {
 }
 
 #[async_trait]
-impl Handle<ShareReceived> for SessionsArea {
+impl Handle<SharesListReceived> for SessionsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        _: ShareReceivedParams,
-    ) -> Result<ShareReceivedResult, Refused<ShareReceivedError>> {
+        _: SharesListReceivedParams,
+    ) -> Result<SharesListReceivedResult, Refused<SharesListReceivedError>> {
         self.reach(
             caller,
-            ShareReceivedResult {
-                shares: vec![],
+            SharesListReceivedResult {
+                items: vec![],
                 server_now_ms: 1,
                 next: None,
             },
@@ -111,20 +111,20 @@ impl Handle<ShareReceived> for SessionsArea {
 }
 
 #[async_trait]
-impl Handle<ConversationMessage> for SessionsArea {
+impl Handle<SessionsAddNote> for SessionsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationMessageParams,
-    ) -> Result<ConversationMessageReceipt, Refused<<ConversationMessage as Method>::Error>> {
+        params: SessionsAddNoteParams,
+    ) -> Result<SessionMessageReceipt, Refused<<SessionsAddNote as Method>::Error>> {
         self.reach(
             caller,
-            ConversationMessageReceipt {
+            SessionMessageReceipt {
                 request_id: params.request_id,
                 message_id: "message".to_owned(),
                 accepted_at_ms: 1,
-                delivery_state: ConversationMessageState::Recorded,
-                execution_id: None,
+                delivery_state: SessionMessageState::Recorded,
+                turn_id: None,
                 retired_reason: None,
             },
         )

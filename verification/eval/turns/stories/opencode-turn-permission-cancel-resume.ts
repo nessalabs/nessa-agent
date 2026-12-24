@@ -52,7 +52,7 @@ export default story(
       reviewId: reviewView.permissions[0].reviewId,
     })
     const [review] = sdk.permissionTargets({
-      conversationId,
+      sessionId: conversationId,
       permissions: [fullReview],
     })
     await client.chat.answerReview(review, "allow_once")
@@ -104,7 +104,7 @@ export default story(
       assert.ok(active, what)
       const target = sdk
         .executionTargets(runningView)
-        .find((each) => each.executionId === active.turnId)
+        .find((each) => each.turnId === active.turnId)
       assert.ok(target, `missing execution target for ${active.turnId}`)
       return target
     }

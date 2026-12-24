@@ -221,12 +221,12 @@ fn listing(changes: &ConversationChanges, offset: u64) -> Option<Value> {
 
 fn refused(failure: &ChangesFailure, failed: fn(&str) -> Value) -> Value {
     let error = match failure {
-        ChangesFailure::NotFound => return failed("conversation_not_found"),
+        ChangesFailure::NotFound => return failed("session_not_found"),
         ChangesFailure::Unavailable => return failed("agent_tools_unavailable"),
         ChangesFailure::Changes(error) => error,
     };
     let Some(code) = wire::error_code(error) else {
-        return failed("temporarily_unavailable");
+        return failed("busy");
     };
     let mut value = json!({"error": code.as_str(), "message": wire::error_message(error)});
     if let ChangesError::Guide(nessa_changes::domain::GuideRefusal::Stale { current }) = error {

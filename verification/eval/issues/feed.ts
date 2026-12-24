@@ -2,7 +2,7 @@ import type {
   FollowState,
   IssueCard,
   IssuesFollowed,
-  IssuesFollowed,
+  IssuesToFollow,
   WindowClient,
 } from "@nessa/client/internal"
 import { waitFor } from "../src/index.ts"
@@ -23,7 +23,7 @@ export interface Feed {
 
 export function follow(
   client: WindowClient,
-  what: IssuesFollowed,
+  what: IssuesToFollow,
   abort: AbortSignal,
 ): Feed {
   const held = new Map<string, IssueCard>()

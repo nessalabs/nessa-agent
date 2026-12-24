@@ -18,7 +18,7 @@ export default story(
   },
   async (context) => {
     const selection = await seedSelection(context, "codex", "codex")
-    const { client, conversationId, current, source, abort } = selection
+    const { client, sessionId: conversationId, current, source, abort } = selection
     const first = await context.people.owner.window("chromium")
     const { page } = first
     try {

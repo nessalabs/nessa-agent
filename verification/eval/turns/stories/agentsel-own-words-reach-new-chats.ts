@@ -231,7 +231,7 @@ export default story(
       assert.ok(existingReply.includes("How to write to the person:"))
 
       const cleared = await client.projects.setReplyStyle({
-        role: "thread",
+        role: "session",
         mode: "default",
       })
       assert.equal(cleared.nessa.session, undefined)

@@ -1,9 +1,10 @@
 use super::{error_code, ConversationError};
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_product_values::shapes::SessionErrorCode;
 
 impl ConversationError {
     pub(crate) fn sounds_early(&self) -> bool {
-        !matches!(self, Self::AfterItBegan(_)) && comes_before_the_work(error_code(self))
+        !matches!(self, Self::AfterItBegan(_)) && comes_before_the_work(self)
     }
 
     pub(crate) fn after_it_began(self) -> Self {
@@ -29,9 +30,15 @@ impl ConversationError {
     }
 }
 
-pub fn comes_before_the_work(code: SessionErrorCode) -> bool {
+pub fn comes_before_the_work(error: &ConversationError) -> bool {
     use SessionErrorCode as Code;
-    match code {
+    if matches!(
+        error,
+        ConversationError::StaleVersion | ConversationError::Agent(AgentError::SubmissionConflict)
+    ) {
+        return false;
+    }
+    match error_code(error) {
         Code::AgentNotConfigured
         | Code::AgentUnsupported
         | Code::AgentUnavailable
@@ -61,11 +68,10 @@ pub fn comes_before_the_work(code: SessionErrorCode) -> bool {
         | Code::DeferredSourceUnavailable
         | Code::DeferredSourceChanged
         | Code::SessionDeleted
-        | Code::ShareTargetNotPaired
+        | Code::DeviceNotPaired
         | Code::CapabilitiesRefused
         | Code::RevisionMoved
         | Code::ShareCommentOnly
-        | Code::RequestReused
         | Code::NoteLimitReached
         | Code::DrivePolicyUnenforceable
         | Code::Revoked
@@ -77,7 +83,6 @@ pub fn comes_before_the_work(code: SessionErrorCode) -> bool {
         | Code::SandboxResetDenied
         | Code::AskNotSettled
         | Code::ExplainWindowExpired
-        | Code::NotSupported
         | Code::McpAppUnknown
         | Code::McpServerMismatch
         | Code::McpToolNotForApp
@@ -89,24 +94,20 @@ pub fn comes_before_the_work(code: SessionErrorCode) -> bool {
         | Code::McpUnreachable
         | Code::McpInsufficientScope
         | Code::RuleNotFound
-        | Code::RevisionMoved
         | Code::RuleBasisMoved
         | Code::RuleLimitReached
         | Code::RuleQuestionNotAllowed
         | Code::AskNotReturned => true,
-        Code::NotSupported
-        | Code::SessionClosed
+        Code::SessionClosed
         | Code::SessionSetupChanged
         | Code::Unavailable
         | Code::Busy
         | Code::AuditUnavailable
-        | Code::RequestReused
         | Code::SubmissionUnresolved
         | Code::RevokedAfterSave
         | Code::UnavailableAfterSave
         | Code::SteeringUnconfirmed
         | Code::ArtifactNotFound
-        | Code::RevisionMoved
         | Code::ReplaceRequired
         | Code::EditNotFound
         | Code::EditAmbiguous
@@ -119,7 +120,6 @@ pub fn comes_before_the_work(code: SessionErrorCode) -> bool {
         | Code::StalePermission
         | Code::AgentOperationFailed
         | Code::AttachmentLimitReached
-        | Code::Unavailable
         | Code::AttachmentCleanupUnavailable
         | Code::UploadTicketInvalid
         | Code::UploadFailed

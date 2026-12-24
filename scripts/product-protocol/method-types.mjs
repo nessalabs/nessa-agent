@@ -143,11 +143,10 @@ fn details(&self) -> Option<Value> { match self { ${said.join(",")} } }`
       ? `${read}.map(Self::${variantName(code)})`
       : `Some(Self::${variantName(code)}(${read}))`
   }
-  const read =
-    readBack
-      ? `impl ReadBack for ${name} { fn from_wire(${codes.length ? "" : "_"}code: &str, ${said.length ? "" : "_"}details: Option<Value>) -> Option<Self> { ${codes.length ? `match code { ${codes.map((code) => `${JSON.stringify(code)} => ${again(code)}`).join(",")}, _ => None }` : "None"} } }
+  const read = readBack
+    ? `impl ReadBack for ${name} { fn from_wire(${codes.length ? "" : "_"}code: &str, ${said.length ? "" : "_"}details: Option<Value>) -> Option<Self> { ${codes.length ? `match code { ${codes.map((code) => `${JSON.stringify(code)} => ${again(code)}`).join(",")}, _ => None }` : "None"} } }
 `
-      : ""
+    : ""
   return `#[derive(Debug, Clone, ${said.length ? "" : "Copy, "}PartialEq, Eq)]
 pub enum ${name} { ${codes.map(variant).join(",")} }
 impl ErrorCode for ${name} { fn code(&self) -> &'static str { match ${self} { ${arms.join(",")} } }${detailed} }

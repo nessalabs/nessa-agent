@@ -26,7 +26,7 @@ function call(method, params) {
 }
 function open(tab) { asked[call("window.openTab", tab)] = tab.kind }
 var site = { kind: "page", url: "${SITE}" }
-function chat() { return { kind: "chat", sessionId: document.getElementById("which").value } }
+function chat() { return { kind: "session", sessionId: document.getElementById("which").value } }
 document.getElementById("page").onclick = function () { open(site) }
 var made = 0, sent = 0, own = ""
 document.getElementById("chat").onclick = function () {
@@ -51,7 +51,7 @@ addEventListener("message", function (event) {
   if (told.id === sent && sent) {
     sent = 0
     if (told.error) said.textContent += "send:" + told.error.message + " "
-    else open({ kind: "chat", sessionId: own })
+    else open({ kind: "session", sessionId: own })
     return
   }
   if (asked[told.id] === undefined) return

@@ -120,7 +120,7 @@ export default story(
       assert.deepEqual([set.project.agent, set.project.model], ["kiro", model])
       const on = await projects.setCoordinator({ projectId: channelId, on: true })
       assert.equal(on.project.coordinatorOn, true)
-      const home = { projectId, ifRevision: channel.place.revision, home: null }
+      const home = { projectId: channelId, ifRevision: channel.place.revision, home: null }
       assert.equal((await projects.setHome(home)).project.place.homeBox, null)
       const listed = (await projects.list({})).items
       assert.equal(listed[0]?.projectId, "default")
@@ -133,7 +133,7 @@ export default story(
       const { pack } = await projects.packFolder({ projectId: channelId })
       let packed = Buffer.alloc(0)
       while (packed.length < pack.size) {
-        const at = { projectId, digest: pack.digest, offset: packed.length }
+        const at = { projectId: channelId, digest: pack.digest, offset: packed.length }
         const { data } = await projects.readFolderPack(at)
         assert.ok(data, "a pack has bytes until its size")
         packed = Buffer.concat([packed, Buffer.from(data, "base64")])
@@ -195,7 +195,7 @@ export default story(
       )
 
       const file = {
-        sessionId,
+        sessionId: conversationId,
         digest: sha256(PICTURE),
         mediaType: "image/png",
         size: PICTURE.length,
@@ -235,8 +235,8 @@ export default story(
       assert.equal((await sessions.beginAttachmentUpload(file)).state, "stored")
 
       const { asImageAttachment } = await import("@nessa/client/internal")
-      const { digest, mimeType, size } = file
-      const picture = asImageAttachment({ digest, mimeType, size })
+      const { digest, mediaType: mimeType, size } = file
+      const picture = asImageAttachment({ digest, mediaType: mimeType, size })
       assert.ok(picture)
       await kiro.queueTurn({
         steps: [{ do: "text", chunks: ["Seen: ", "${prompt.images}"] }, { do: "end" }],

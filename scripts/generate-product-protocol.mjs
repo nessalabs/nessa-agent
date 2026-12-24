@@ -14,12 +14,7 @@ import {
 } from "./product-protocol/pairing-values.mjs"
 import { rustWireShapes } from "./product-protocol/rust-wire-shapes.mjs"
 import { validateRefusedNulls } from "./product-protocol/rust-types.mjs"
-import {
-  byEitherName,
-  eventAreas,
-  placedByHand,
-  shapeAreas,
-} from "./product-protocol/areas.mjs"
+import { eventAreas, placedByHand, shapeAreas } from "./product-protocol/areas.mjs"
 import { gatewayMethodsRust } from "./product-protocol/gateway-methods.mjs"
 import { rustContract } from "./product-protocol/rust-contract.mjs"
 import { eventMetadataRules } from "./product-protocol/event-metadata.mjs"
@@ -109,8 +104,8 @@ const manifest = JSON.parse(
 // `grant: null` is a declaration that another owner admits the method.
 const productMethods = methodCatalog(manifest.methods)
 const rights = appRights(manifest)
-const names = byEitherName(
-  JSON.parse(readFileSync(resolve(root, "protocol/product/names.json"), "utf8")),
+const names = JSON.parse(
+  readFileSync(resolve(root, "protocol/product/names.json"), "utf8"),
 )
 const permissions = {
   ...heldPermissions(names, manifest.methods),

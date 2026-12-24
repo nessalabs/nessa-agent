@@ -257,9 +257,9 @@ impl nessa_auth::application::pairing::OwnerPhonePurposeSource for Authority {
 
 struct AnswersForTheGateway(Arc<dyn UptimeClock>);
 
-const IDLE: ServerActivityResult = ServerActivityResult {
+const IDLE: GatewayGetActivityResult = GatewayGetActivityResult {
     busy: false,
-    running_conversations: 0,
+    running_sessions: 0,
     background_commands: 0,
     app_calls: 0,
     open_terminals: 0,
@@ -288,9 +288,9 @@ impl Handle<nessa_contract_desk::methods::GatewayGetReach> for AnswersForTheGate
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<ServerReachResult, Refused<nessa_contract_desk::methods::GatewayGetReachError>>
+    ) -> Result<GatewayGetReachResult, Refused<nessa_contract_desk::methods::GatewayGetReachError>>
     {
-        Ok(ServerReachResult {
+        Ok(GatewayGetReachResult {
             tunnel: None,
             relay: None,
         })
@@ -303,7 +303,7 @@ impl Handle<nessa_contract_desk::methods::GatewayGetActivity> for AnswersForTheG
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<ServerActivityResult, Refused<nessa_contract_desk::methods::GatewayGetActivityError>>
+    ) -> Result<GatewayGetActivityResult, Refused<nessa_contract_desk::methods::GatewayGetActivityError>>
     {
         Ok(IDLE)
     }
@@ -315,8 +315,8 @@ impl Handle<nessa_contract_desk::methods::GatewayDrain> for AnswersForTheGateway
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<ServerDrainResult, Refused<nessa_contract_desk::methods::GatewayDrainError>> {
-        Ok(ServerDrainResult {
+    ) -> Result<GatewayDrainResult, Refused<nessa_contract_desk::methods::GatewayDrainError>> {
+        Ok(GatewayDrainResult {
             drained: true,
             activity: IDLE,
         })

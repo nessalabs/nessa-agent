@@ -65,7 +65,7 @@ pub fn error_code(error: &ConversationError) -> SessionErrorCode {
         ConversationError::DeferredSourceUnavailable => SessionErrorCode::DeferredSourceUnavailable,
         ConversationError::DeferredSourceChanged => SessionErrorCode::DeferredSourceChanged,
         ConversationError::Deleted => SessionErrorCode::SessionDeleted,
-        ConversationError::ShareTargetNotPaired => SessionErrorCode::ShareTargetNotPaired,
+        ConversationError::ShareTargetNotPaired => SessionErrorCode::DeviceNotPaired,
         ConversationError::CapabilitiesRefused { .. } => SessionErrorCode::CapabilitiesRefused,
         ConversationError::ShareGrantChanged => SessionErrorCode::RevisionMoved,
         ConversationError::IdempotencyConflict | ConversationError::OrgLinkStale => {

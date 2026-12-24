@@ -51,11 +51,11 @@ export async function preparedMessage(
 ): Promise<PreparedSubmission> {
   const { prepareSubmission } = await loadClient()
   return prepareSubmission({
-    executionId: crypto.randomUUID(),
+    turnId: crypto.randomUUID(),
     requestId: crypto.randomUUID(),
     mode: "queued",
     ...said,
-    conversationId,
+    sessionId: conversationId,
     text,
   })
 }
@@ -71,9 +71,9 @@ export async function sendText(
 
 export function stopTurnOf(
   calls: Calls<"sessions">,
-  { conversationId, executionId }: { conversationId: string; executionId: string },
+  { sessionId, turnId }: { sessionId: string; turnId: string },
 ) {
-  return calls.sessions.stopTurn({ sessionId: conversationId, turnId: executionId })
+  return calls.sessions.stopTurn({ sessionId, turnId })
 }
 
 export function sameAsk<Params extends { readonly requestId: string }>({

@@ -79,7 +79,7 @@ const outcomes: Readonly<Record<SessionErrorCode, Outcome>> = {
   [SessionErrorCode.RequestReused]: "failed",
   [SessionErrorCode.NotSupported]: "failed",
   [SessionErrorCode.ProjectNotFound]: "failed",
-  [SessionErrorCode.ShareTargetNotPaired]: "failed",
+  [SessionErrorCode.DeviceNotPaired]: "failed",
   [SessionErrorCode.RevisionMoved]: "failed",
   [SessionErrorCode.ShareCommentOnly]: "failed",
   [SessionErrorCode.CapabilitiesRefused]: "failed",

@@ -14,7 +14,7 @@ export default story(
   async (context) => {
     const { owner, opened, sheet } = await saveStudySheetInWindow(context)
     const read = await owner.artifacts.get({
-      sessionId: sheet.conversationId,
+      sessionId: sheet.sessionId,
       artifactId: sheet.artifactId,
     })
     assert.deepEqual(

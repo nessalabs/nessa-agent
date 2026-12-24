@@ -14,15 +14,15 @@
     },
     {
       "method": "issues.openSlot",
-      "reason": "A provider slot page and its input are for the window's sandboxed MCP Apps host, which renders the page; a person or an agent reads the issue with issue.read."
+      "reason": "A provider slot page and its input are for the window's sandboxed MCP Apps host, which renders the page; a person or an agent reads the issue with issues.get."
     },
     {
       "method": "issues.callSlot",
-      "reason": "Only a slot page shown in the window's sandboxed host makes these calls, for its own issue; a person or an agent comments with issue.comment."
+      "reason": "Only a slot page shown in the window's sandboxed host makes these calls, for its own issue; a person or an agent comments with issues.addComment."
     },
     {
       "method": "issues.closeSlot",
-      "reason": "Ends a slot page instance the window opened with issue.slot on the same connection, once it no longer shows it."
+      "reason": "Ends a slot page instance the window opened with issues.openSlot on the same connection, once it no longer shows it."
     },
     {
       "method": "issueProviders.closeIssue",
@@ -34,7 +34,7 @@
     },
     {
       "method": "artifacts.create",
-      "reason": "Only an installed app's own session saves a file this way, into a chat in its own project; a person revises with artifact.revise and an agent publishes with publish_file."
+      "reason": "Only an installed app's own session saves a file this way, into a chat in its own project; a person revises with artifacts.addVersion and an agent publishes with publish_file."
     },
     {
       "method": "window.openTab",
@@ -70,7 +70,7 @@
     },
     {
       "method": "attachments.writeUpload",
-      "reason": "One piece of an upload's bytes for a surface that cannot reach PUT /attachments. The action is attachment.begin; the bytes are not a JSON call."
+      "reason": "One piece of an upload's bytes for a surface that cannot reach PUT /attachments. The action is attachments.beginUpload; the bytes are not a JSON call."
     },
     {
       "method": "grants.follow",
@@ -214,7 +214,7 @@
     },
     {
       "method": "issues.listChildren",
-      "reason": "Pages the issues inside an open issue for the window. An agent lists issues with issue.list."
+      "reason": "Pages the issues inside an open issue for the window. An agent lists issues with issues.list."
     },
     {
       "method": "artifacts.follow",

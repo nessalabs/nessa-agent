@@ -65,7 +65,7 @@ async fn ask(up: bool, gate: &StandInGate, params: Value) -> Told {
 }
 
 fn chat(id: &str) -> Value {
-    json!({ "kind": "chat", "sessionId": id })
+    json!({ "kind": "session", "sessionId": id })
 }
 
 #[tokio::test]

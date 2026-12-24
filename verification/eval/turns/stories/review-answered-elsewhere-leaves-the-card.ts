@@ -63,7 +63,7 @@ async function answerFromAnotherClient(
     sessionId: conversationId,
     reviewId: review,
   })
-  const [target] = permissionTargets({ conversationId, permissions: [detail] })
+  const [target] = permissionTargets({ sessionId: conversationId, permissions: [detail] })
   assert.ok(target, "the waiting review must have a target")
   const allow = detail.options.find((option) => option.effect === "allow")
   assert.ok(allow, "the review must offer an allow option")

@@ -750,7 +750,7 @@ fn rule_changed_push_event_stays_bounded_within_frame() {
         &nessa_contract_sessions::shapes::RuleChanged {
             project_id: "\"".repeat(128),
             rule_id: Some("\"".repeat(64)),
-            rev: 9_007_199_254_740_991,
+            revision: 9_007_199_254_740_991,
         },
         u64::MAX,
         0,

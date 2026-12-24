@@ -119,8 +119,8 @@ export default story(
       const page = window.page
       try {
         const sent: unknown[] = []
-        const messages: { executionId: string; text: string }[] = []
-        const answers: { executionId: string; expectedAskId: string; text: string }[] = []
+        const messages: { turnId: string; text: string }[] = []
+        const answers: { turnId: string; ifAskId: string; text: string }[] = []
         let loseAnswer: (() => void) | undefined
         let teamModel: string | undefined
         const teamId = "group-rows"
@@ -163,8 +163,8 @@ export default story(
             }
             if (frame.method === "sessions.send" || frame.method === "sessions.steer") {
               const { turnId, text, ifAskId } = frame.params
-              if (expectedAskId) {
-                answers.push({ executionId, expectedAskId, text })
+              if (ifAskId) {
+                answers.push({ turnId, ifAskId, text })
                 const refuse = (code: string, applied: "no" | "unknown") =>
                   socket.send(
                     JSON.stringify({
@@ -179,7 +179,7 @@ export default story(
                 return
               }
               sent.push(frame.params.ifSelection)
-              messages.push({ executionId, text })
+              messages.push({ turnId, text })
               sentAfter.push(frames)
               socket.send(
                 JSON.stringify({
@@ -253,7 +253,7 @@ export default story(
         assert.ok(sentAfter[1] > beforeRetry)
         assert.deepEqual(sent, [to, to])
         assert.equal(messages[0].text, "Send on the original model")
-        assert.ok(messages[0].executionId)
+        assert.ok(messages[0].turnId)
         assert.deepEqual(messages[1], messages[0])
         await changed.locator("[data-unsent-dismiss]").click()
         await codex.queueTurn({
@@ -454,8 +454,8 @@ export default story(
         assert.ok((await changed.innerText()).includes("Answer unconfirmed"))
         assert.equal(await changed.locator("[data-unsent-retry]").count(), 0)
         assert.equal(answers.length, 2)
-        assert.ok(answers[0].executionId)
-        assert.equal(answers[0].expectedAskId, replacement)
+        assert.ok(answers[0].turnId)
+        assert.equal(answers[0].ifAskId, replacement)
         assert.equal(answers[0].text, "Keep it")
         assert.deepEqual(answers[1], answers[0])
         await changed.locator("[data-unsent-dismiss]").click()
@@ -477,7 +477,7 @@ export default story(
         )
         assert.deepEqual(sent.slice(2), [to, { agent: "codex", model: target.modelId }])
         assert.equal(messages[2].text, "Review the original words")
-        assert.ok(messages[2].executionId)
+        assert.ok(messages[2].turnId)
         assert.deepEqual(messages[3], messages[2])
         assert.equal(await teamField.inputValue(), "Keep this draft")
         assert.deepEqual(window.errors(), [])

@@ -7,15 +7,14 @@ export function methodGroups({ methods, handshakeMethod, names }) {
   const internal = {}
   const plugins = {}
   for (const [method, { right }] of Object.entries(methods)) {
-    const name = names.methods[method]?.name ?? method
-    if (method === handshakeMethod || following.test(name)) {
+    if (method === handshakeMethod || following.test(method)) {
       if (right !== undefined)
         throw new Error(`Method ${method} is open to plugins, but no group has it`)
       internal[method] = method === handshakeMethod ? "handshake" : "following"
       continue
     }
-    const call = clientCall(name, names)
-    if (!call) throw new Error(`Method ${method}: ${name} is not a noun with a verb`)
+    const call = clientCall(method, names)
+    if (!call) throw new Error(`Method ${method} is not a noun with a verb`)
     const [group, action] = call.split(".")
     const calls = (groups[group] ??= {})
     if (Object.hasOwn(calls, action))

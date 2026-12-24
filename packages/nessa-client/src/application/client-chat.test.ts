@@ -24,7 +24,7 @@ const message = (over: Partial<SubmissionInput> = {}) =>
     ...over,
   })
 
-const reviewId: SessionPermission = {
+const review: SessionPermission = {
   reviewId: key,
   turnId: "turn",
   permissionId: "permission",
@@ -36,7 +36,7 @@ const reviewId: SessionPermission = {
   ask: "tool",
   options: [{ id: "allow", label: "Allow once", effect: "allow", remembers: false }],
 }
-const questionSetId: SessionQuestion = {
+const question: SessionQuestion = {
   questionSetId: key,
   turnId: "turn",
   questionId: "ask",

@@ -55,7 +55,7 @@ export default story(
       people.owner.connect({ app: true }),
       people.owner.connect({ app: true }),
     ])
-    let raced: readonly PromiseSettledResult<{ readonly conversationId: string }>[]
+    let raced: readonly PromiseSettledResult<{ readonly sessionId: string }>[]
     try {
       raced = await Promise.allSettled([
         forkChat(racers[0], sourceId, {
@@ -86,7 +86,7 @@ export default story(
     )
     for (const outcome of raced) {
       if (outcome.status === "fulfilled") {
-        assert.equal(outcome.value.conversationId, racedId)
+        assert.equal(outcome.value.sessionId, racedId)
       }
     }
 

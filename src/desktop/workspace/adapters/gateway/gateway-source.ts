@@ -2852,7 +2852,7 @@ function reasonFor(code: SessionErrorCode, uncertain: boolean): WorkspaceFailure
     case SessionErrorCode.RequestReused:
     case SessionErrorCode.SessionUnreadable:
     case SessionErrorCode.SessionSetupChanged:
-    case SessionErrorCode.ShareTargetNotPaired:
+    case SessionErrorCode.DeviceNotPaired:
     case SessionErrorCode.RevisionMoved:
     case SessionErrorCode.ShareCommentOnly:
     case SessionErrorCode.CapabilitiesRefused:

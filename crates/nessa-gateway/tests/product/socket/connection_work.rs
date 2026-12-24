@@ -41,29 +41,29 @@ impl OnConnection for Area {
 }
 
 #[async_trait]
-impl Handle<GroupList> for Area {
+impl Handle<GroupsList> for Area {
     async fn handle(
         &self,
         caller: &Caller,
         _: NoParams,
-    ) -> Result<GroupListResult, Refused<GroupListError>> {
+    ) -> Result<GroupsListResult, Refused<GroupsListError>> {
         let client = caller.client().map(str::to_owned);
         let asked = (caller.connection(), client);
         self.asked_by.lock().unwrap().push(asked);
-        Ok(GroupListResult {
+        Ok(GroupsListResult {
             revision: 1,
-            groups: vec![],
+            items: vec![],
         })
     }
 }
 
 #[async_trait]
-impl Handle<GroupMembers> for Area {
+impl Handle<GroupsListMembers> for Area {
     async fn handle(
         &self,
         _: &Caller,
-        _: GroupMembersParams,
-    ) -> Result<GroupMembersResult, Refused<GroupMembersError>> {
+        _: GroupsListMembersParams,
+    ) -> Result<GroupsListMembersResult, Refused<GroupsListMembersError>> {
         let tell = self.opened.lock().unwrap()[0].tell.clone();
         self.holding.notify_one();
         std::future::pending::<()>().await;
@@ -86,8 +86,8 @@ async fn connect(role: MembershipRole) -> Connected {
     let state = state
         .with_areas(
             Routes::new()
-                .on::<GroupList, _>(&area)
-                .on::<GroupMembers, _>(&area),
+                .on::<GroupsList, _>(&area)
+                .on::<GroupsListMembers, _>(&area),
         )
         .with_connection_work(OnConnections::default().and("notes", area.clone()));
     let session = authenticate(&state).await;

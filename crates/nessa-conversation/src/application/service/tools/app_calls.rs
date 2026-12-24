@@ -60,7 +60,7 @@ use tokio::sync::{oneshot, OwnedSemaphorePermit};
 use uuid::Uuid;
 
 /// The most MCP App calls running at once, across every caller. Past it a
-/// call is refused `temporarily_unavailable` before anything is asked.
+/// call is refused `busy` before anything is asked.
 pub const MAX_APP_CALLS: usize = 32;
 /// The most a resource's URI, CSP and domain may take, encoded: what a
 /// `mcpApps.getResource` answer carries besides fixed-size fields, with room

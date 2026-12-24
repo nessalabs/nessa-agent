@@ -66,7 +66,7 @@ export default story(
       const view = await client.sessions.get({ sessionId: leadId })
       const running = view.messages.find((turn) => turn.status === "running")
       const target = executionTargets(view).find(
-        (candidate) => candidate.executionId === running?.turnId,
+        (candidate) => candidate.turnId === running?.turnId,
       )
       assert.ok(target, "running turn target not found")
       await stopTurnOf(client, target)

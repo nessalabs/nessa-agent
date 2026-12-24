@@ -399,8 +399,8 @@ export default story(
     } finally {
       if (unrelatedExecution !== undefined)
         await stopTurnOf(client, {
-          conversationId: unrelatedId,
-          executionId: unrelatedExecution,
+          sessionId: unrelatedId,
+          turnId: unrelatedExecution,
         }).catch(() => {})
     }
   },

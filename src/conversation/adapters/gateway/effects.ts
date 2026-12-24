@@ -240,7 +240,7 @@ const failures: Partial<Record<SessionErrorCode, CommandFailure>> = {
   // The panel does not send that share; one that met another command is a
   // request it had no business making.
   capabilities_refused: "invalid-request",
-  share_target_not_paired: "invalid-request",
+  device_not_paired: "invalid-request",
   artifact_limit_reached: "invalid-request",
   // Answer only `sessions.addNote`, which the panel does not send yet;
   // either meeting another command is a request it had no business making.
@@ -363,7 +363,7 @@ const readFailures: Record<SessionErrorCode, ReadFailure> = {
   submission_unresolved: "unavailable",
   busy: "unavailable",
   // A share is never a read; a read that met it would be no answer it knows.
-  share_target_not_paired: "unavailable",
+  device_not_paired: "unavailable",
   revision_moved: "unavailable",
   share_comment_only: "unavailable",
   capabilities_refused: "unavailable",

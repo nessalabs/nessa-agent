@@ -69,7 +69,7 @@ export default story(
       title: `Wide chat ${index}`,
     }))
 
-    for (const { sessionId, text, title } of chats) {
+    for (const { conversationId, text, title } of chats) {
       await newChat(client, { sessionId: conversationId, agent: agent.kind })
       await agent.queueTurn({
         steps: [{ do: "text", chunks: [text] }, { do: "end" }],

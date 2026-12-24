@@ -2272,7 +2272,12 @@ async fn spec_appright_004_an_approved_update_that_names_no_choice_turns_nothing
             &[SessionsReadEverywhere, SessionsChangeEverywhere],
             &["sessions.change.everywhere"],
         ),
-        (&[Everything], &[], &[Everything, SessionsReadEverywhere], &[]),
+        (
+            &[Everything],
+            &[],
+            &[Everything, SessionsReadEverywhere],
+            &[],
+        ),
         (
             &[Everything],
             &[Everything],

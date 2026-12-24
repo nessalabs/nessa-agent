@@ -51,7 +51,7 @@ export async function seedSelection(
   assert.ok(target, `No selectable target for ${from} to ${to}`)
   return {
     client,
-    sessionId,
+    sessionId: conversationId,
     firstTurn,
     current,
     target,
@@ -80,7 +80,7 @@ export async function completedSelection(
   seen: ReadonlySet<string>,
   modelId = selection.target.modelId,
 ) {
-  const { client, conversationId, abort } = selection
+  const { client, sessionId: conversationId, abort } = selection
   const pane = page.locator(chat.focusedPane)
   const reply = `Running on ${modelId}`
   const messages = pane.locator('.workspace-message[data-role="agent"]')
@@ -112,7 +112,7 @@ export async function completedSelection(
 }
 
 export async function sendSelection(selection: Selection, page: Page) {
-  const { client, conversationId, target, destination } = selection
+  const { client, sessionId: conversationId, target, destination } = selection
   const dock = page.locator(chat.dock)
   await pickModel(page, dock, target.displayName)
   await queueModelReply(destination)

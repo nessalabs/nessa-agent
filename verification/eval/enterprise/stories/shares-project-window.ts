@@ -130,7 +130,7 @@ export default story(
     assert.equal(own.complete, true, "the owner's shares.listSessions is complete")
     assert.deepEqual(await listedChats(), [], "nothing is shared yet")
 
-    const chatShare = { kind: "conversation" as const, id: chats[0]! }
+    const chatShare = { kind: "session" as const, id: chats[0]! }
     await sharer.sharing.setShare(
       { resource: chatShare, subject: readerSubject, access: "read" },
       { requestId: `${tag}-chat` },
@@ -141,7 +141,7 @@ export default story(
       "shares.listSessions lists only the one shared chat",
     )
 
-    const projectShare = { kind: "channel" as const, id: project.projectId }
+    const projectShare = { kind: "project" as const, id: project.projectId }
     await sharer.sharing.setShare(
       { resource: projectShare, subject: readerSubject, access: "read" },
       { requestId: `${tag}-channel` },

@@ -71,10 +71,10 @@ export default story(
       assert.ok(beginning.ticket)
       const uploaded = await client.files.upload({
         ticket: beginning.ticket,
-        mimeType: "image/png",
+        mediaType: "image/png",
         bytes: new Blob([original], { type: "image/png" }),
       })
-      assert.equal(uploaded.mimeType, "image/png", model)
+      assert.equal(uploaded.mediaType, "image/png", model)
       await world.agent(agent).queueTurn({
         steps: [{ do: "text", chunks: ["Seen: ", "${prompt.images}"] }, { do: "end" }],
       })

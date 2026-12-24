@@ -14,7 +14,7 @@ Sources:
 ## Decisions
 
 - A reference is an object that says what kind of thing it names and carries
-  that thing's id: `{kind: "chat", sessionId}`. A page can keep one in a
+  that thing's id: `{kind: "session", sessionId}`. A page can keep one in a
   record. Another kind is another value of `kind`, added when something needs it.
 - Opening is the first thing a page may do with one. The page asks the window
   (`nessa/open`); the window asks the gateway on the app's own session

@@ -60,13 +60,13 @@ export async function uploadText(
   mimeType = "text/markdown",
 ): Promise<{ readonly digest: string; readonly size: number }> {
   const bytes = Buffer.from(text)
-  const file = { digest: sha256(text), mediaType, size: bytes.length }
+  const file = { digest: sha256(text), mediaType: mimeType, size: bytes.length }
   const { ticket } = await owner.sessions.beginAttachmentUpload({
     sessionId: conversationId,
     ...file,
   })
   if (ticket !== null) {
-    await owner.files.upload({ ticket, mimeType, bytes: new Blob([bytes]) })
+    await owner.files.upload({ ticket, mediaType: mimeType, bytes: new Blob([bytes]) })
   }
   return { digest: file.digest, size: file.size }
 }

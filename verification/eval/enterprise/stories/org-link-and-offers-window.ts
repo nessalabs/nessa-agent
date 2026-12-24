@@ -184,7 +184,7 @@ export default story(
         )
         const held = await owner.sharing.listShares({
           resource: {
-            kind: "conversation",
+            kind: "session",
             id: conversationId,
           },
         })
@@ -225,7 +225,7 @@ export default story(
 
         await owner.sharing.revokeShare(
           {
-            resource: { kind: "conversation", id: conversationId },
+            resource: { kind: "session", id: conversationId },
             subject: { kind: "person", id: teammateId, organizationId },
           },
           { requestId: `${conversationId}-org-link-stop` },
@@ -243,7 +243,7 @@ export default story(
 
         await owner.sharing.setShare(
           {
-            resource: { kind: "conversation", id: conversationId },
+            resource: { kind: "session", id: conversationId },
             subject: { kind: "person", id: teammateId, organizationId },
             access: "read",
           },

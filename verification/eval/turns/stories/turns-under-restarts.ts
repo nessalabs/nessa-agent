@@ -185,11 +185,11 @@ const answerReview: Action = {
         detail.options.find((each) => each.effect === effect) ?? detail.options[0]
       if (!option) continue
       const [target] = permissionTargets({
-        conversationId,
+        sessionId: conversationId,
         permissions: [
           {
-            review: entry.reviewId,
-            executionId: detail.turnId,
+            reviewId: entry.reviewId,
+            turnId: detail.turnId,
             permissionId: detail.permissionId,
             options: detail.options,
           },
@@ -234,11 +234,11 @@ async function settleAtRest(context: CheckContext): Promise<void> {
           const option = detail?.options[0]
           if (detail && option) {
             const [target] = permissionTargets({
-              conversationId,
+              sessionId: conversationId,
               permissions: [
                 {
-                  review: entry.reviewId,
-                  executionId: detail.turnId,
+                  reviewId: entry.reviewId,
+                  turnId: detail.turnId,
                   permissionId: detail.permissionId,
                   options: detail.options,
                 },

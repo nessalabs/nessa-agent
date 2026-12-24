@@ -39,5 +39,5 @@ export async function startSession(client: ConnectedClient, text: string) {
     },
     { requestId: crypto.randomUUID() },
   )
-  return { sessionId, turnId }
+  return { sessionId: conversationId, turnId: executionId }
 }

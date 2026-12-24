@@ -3625,8 +3625,8 @@ async fn a_review_notice_is_titled_as_the_list_titles_its_conversation() {
 #[test]
 fn a_full_waiting_set_drops_titles_rather_than_outgrow_a_frame() {
     let notice = |n: usize, tool: usize, title: &str| PermissionReviewNotice {
-        conversation_id: format!("00000000-0000-4000-8000-{n:012}"),
-        execution_id: Uuid::new_v4().to_string(),
+        session_id: format!("00000000-0000-4000-8000-{n:012}"),
+        turn_id: Uuid::new_v4().to_string(),
         permission_id: format!("toolu_{n:034}"),
         tool: "t".repeat(tool),
         title: Some(title.to_owned()),

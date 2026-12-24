@@ -11,7 +11,7 @@ const SENT = { chat: "a", name: "m0" }
 const PLAYED: Played = { script: "f0", prompt: "Prompt m0.", published: true }
 
 const turn = (executionId: string, userText: string, text = "", more: object = {}) => ({
-  turnId,
+  turnId: executionId,
   userText,
   status: "completed",
   parts: [{ text }],

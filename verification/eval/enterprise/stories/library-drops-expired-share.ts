@@ -57,7 +57,7 @@ export default story(
     )
     await sharer.sharing.setShare(
       {
-        resource: { kind: "conversation", id: conversationId },
+        resource: { kind: "session", id: conversationId },
         subject: { kind: "person", id: people.reader.principalId },
         access: "read",
         endsAtMs: world.clock.wallNow() + SHARE_LASTS_MS,

@@ -31,7 +31,7 @@ press("keys", () => new Promise((resolve) => {
 press("issue", async () => { await client.issues.create({ projectId: nessa.context.projectId, title: "Not allowed" }); return "opened an issue" })
 async function open(left) {
   try {
-    await nessa.open({ kind: "chat", sessionId: chat })
+    await nessa.open({ kind: "session", sessionId: chat })
   } catch (cause) {
     if (nessa.refusal(cause) !== "not_found" || left === 0) throw cause
     await new Promise((resolve) => setTimeout(resolve, 200))

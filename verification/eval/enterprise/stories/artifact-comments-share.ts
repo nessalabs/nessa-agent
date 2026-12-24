@@ -32,7 +32,7 @@ export default story(
     )
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
-    const resource = { kind: "conversation" as const, id: chat }
+    const resource = { kind: "session" as const, id: chat }
     for (const [who, access] of [
       [people.commenter, "comment"],
       [people.reader, "read"],

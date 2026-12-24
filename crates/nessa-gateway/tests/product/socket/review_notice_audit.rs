@@ -335,7 +335,7 @@ async fn review_notice_disabled_recipient_closes_after_audit() {
     else {
         panic!("disabled recipient must close before disclosure")
     };
-    let close: SessionTermination = serde_json::from_str(&frame.reason).unwrap();
+    let close: ConnectionEnded = serde_json::from_str(&frame.reason).unwrap();
     assert_eq!(close.code, ConnectionCloseReason::AuthorizationLost);
     timeout(Duration::from_secs(2), task)
         .await
@@ -509,7 +509,7 @@ async fn review_notice_continuous_change_has_bounded_selection_attempts() {
     else {
         panic!("continuous selection changes must close without disclosure")
     };
-    let close: SessionTermination = serde_json::from_str(&frame.reason).unwrap();
+    let close: ConnectionEnded = serde_json::from_str(&frame.reason).unwrap();
     assert_eq!(close.code, ConnectionCloseReason::TemporaryUnavailable);
     timeout(Duration::from_secs(2), task)
         .await
@@ -679,7 +679,7 @@ async fn review_notice_audit_failure_closes_without_disclosure() {
         let Message::Close(Some(frame)) = message else {
             panic!("audit failure must close before disclosure")
         };
-        let close: SessionTermination = serde_json::from_str(&frame.reason).unwrap();
+        let close: ConnectionEnded = serde_json::from_str(&frame.reason).unwrap();
         assert_eq!(close.code, ConnectionCloseReason::TemporaryUnavailable);
         timeout(Duration::from_secs(2), task)
             .await
@@ -995,7 +995,7 @@ async fn review_notice_audit_clock_panic_closes_without_disclosure() {
         else {
             panic!("audit clock failure must close before disclosure")
         };
-        let close: SessionTermination = serde_json::from_str(&frame.reason).unwrap();
+        let close: ConnectionEnded = serde_json::from_str(&frame.reason).unwrap();
         assert_eq!(close.code, ConnectionCloseReason::TemporaryUnavailable);
         timeout(Duration::from_secs(2), task)
             .await
@@ -1054,7 +1054,7 @@ async fn review_notice_audit_sink_panic_closes_without_disclosure() {
         else {
             panic!("sink panic must close before disclosure")
         };
-        let close: SessionTermination = serde_json::from_str(&frame.reason).unwrap();
+        let close: ConnectionEnded = serde_json::from_str(&frame.reason).unwrap();
         assert_eq!(close.code, ConnectionCloseReason::TemporaryUnavailable);
         timeout(Duration::from_secs(2), task)
             .await
@@ -1492,7 +1492,7 @@ async fn review_notice_audit_failure_with_full_control_lane_ends_connection() {
                 }
             }
             Message::Close(Some(frame)) => {
-                close = Some(serde_json::from_str::<SessionTermination>(&frame.reason).unwrap());
+                close = Some(serde_json::from_str::<ConnectionEnded>(&frame.reason).unwrap());
             }
             other => panic!("unexpected frame {other:?}"),
         }
@@ -1529,7 +1529,7 @@ async fn review_notice_publisher_panic_ends_connection() {
     else {
         panic!("publisher failure must close before any review is published")
     };
-    let close: SessionTermination = serde_json::from_str(&frame.reason).unwrap();
+    let close: ConnectionEnded = serde_json::from_str(&frame.reason).unwrap();
     assert_eq!(close.code, ConnectionCloseReason::TemporaryUnavailable);
     timeout(Duration::from_secs(2), task)
         .await
@@ -1816,7 +1816,7 @@ async fn review_notice_metadata_read_failure_closes_before_false_empty_snapshot(
     let Message::Close(Some(frame)) = message else {
         panic!("metadata failure must close before a false empty replacement: {message:?}")
     };
-    let close: SessionTermination = serde_json::from_str(&frame.reason).unwrap();
+    let close: ConnectionEnded = serde_json::from_str(&frame.reason).unwrap();
     assert_eq!(close.code, ConnectionCloseReason::TemporaryUnavailable);
     timeout(Duration::from_secs(2), task)
         .await

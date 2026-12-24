@@ -276,7 +276,7 @@ impl ProductSource {
         if reply["ok"] != true {
             return Err(serde_json::from_value(reply["error"]["code"].clone()).unwrap());
         }
-        let response: ConversationRecordsHeadResult =
+        let response: SessionsGetRecordsHeadResult =
             serde_json::from_value(reply["payload"].clone()).unwrap();
         Ok((
             decode_scope(&response.scope).unwrap(),
@@ -318,11 +318,11 @@ impl RecordSource for ProductSource {
         if reply["ok"] != true {
             return Err(SourceError::Unavailable);
         }
-        let response: ConversationRecordsPageResult =
+        let response: SessionsListRecordsResult =
             serde_json::from_value(reply["payload"].clone()).unwrap();
         let echoed = decode_page_request(&response.request).unwrap();
         let records = response
-            .records
+            .items
             .into_iter()
             .map(|r| Record {
                 position: r.position.parse().unwrap(),

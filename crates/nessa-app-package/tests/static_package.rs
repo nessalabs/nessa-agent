@@ -553,7 +553,7 @@ fn spec_plugcmd_001_a_manifest_names_its_commands_and_what_they_are_for() {
         .commands()
         .is_empty());
 
-    input["commands"] = json!([{"id": "open", "title": "Open", "on": ["chat"], "view": "main"}]);
+    input["commands"] = json!([{"id": "open", "title": "Open", "on": ["session"], "view": "main"}]);
     let whole = parse_manifest(encoded(&input)).unwrap();
     assert_eq!(whole.commands()[0].view(), "main");
 
@@ -562,8 +562,8 @@ fn spec_plugcmd_001_a_manifest_names_its_commands_and_what_they_are_for() {
         {"id": "aside", "title": "Side chat", "places": ["pane"], "opens": "beside"},
     ]);
     input["commands"] = json!([
-        {"id": "side-chat", "title": "Start side chat", "on": ["chat"], "view": "aside"},
-        {"id": "quiz", "title": "Quiz me", "on": ["chat"], "view": "aside"},
+        {"id": "side-chat", "title": "Start side chat", "on": ["session"], "view": "aside"},
+        {"id": "quiz", "title": "Quiz me", "on": ["session"], "view": "aside"},
     ]);
     let parsed = parse_manifest(encoded(&input)).unwrap();
     let named: Vec<_> = parsed
@@ -571,7 +571,7 @@ fn spec_plugcmd_001_a_manifest_names_its_commands_and_what_they_are_for() {
         .iter()
         .map(|command| (command.id(), command.title(), command.on(), command.view()))
         .collect();
-    let chat = &[CommandSubject::Chat][..];
+    let chat = &[CommandSubject::Session][..];
     assert_eq!(
         named,
         [
@@ -584,7 +584,7 @@ fn spec_plugcmd_001_a_manifest_names_its_commands_and_what_they_are_for() {
 #[test]
 fn spec_plugcmd_001_commands_nessa_cannot_offer_are_refused() {
     let command = |id: &str, title: &str, on: serde_json::Value, view: &str| json!({"id": id, "title": title, "on": on, "view": view});
-    let chat = || json!(["chat"]);
+    let chat = || json!(["session"]);
     let long_title = "a".repeat(MAX_VIEW_TITLE_CHARS + 1);
     let mut input = manifest(vec![declaration("index.html", b"abc")]);
     input["views"] = json!([
@@ -595,7 +595,7 @@ fn spec_plugcmd_001_commands_nessa_cannot_offer_are_refused() {
         json!([]),
         json!([command("a", "A", json!([]), "aside")]),
         json!([command("a", "A", json!(["issue"]), "aside")]),
-        json!([command("a", "A", json!(["chat", "chat"]), "aside")]),
+        json!([command("a", "A", json!(["session", "session"]), "aside")]),
         json!([command("a", "A", chat(), "home")]),
         json!([command("a", "A", chat(), "gone")]),
         json!([
@@ -643,7 +643,7 @@ fn spec_plugcmd_001_an_app_that_runs_a_program_has_no_commands() {
     input["server"] = json!({"entry": "main.mjs", "runtime": "node"});
     input["requestedCapabilities"] = json!(["sessions.read"]);
     parse_manifest(encoded(&input)).unwrap();
-    input["commands"] = json!([{"id": "a", "title": "A", "on": ["chat"], "view": "main"}]);
+    input["commands"] = json!([{"id": "a", "title": "A", "on": ["session"], "view": "main"}]);
     assert_eq!(
         parse_manifest(encoded(&input)).unwrap_err(),
         PackageError::InvalidCommands

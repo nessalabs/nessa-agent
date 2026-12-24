@@ -161,7 +161,7 @@ export default story(
         abort,
       })
 
-      const resource = { kind: "conversation" as const, id: teamChat }
+      const resource = { kind: "session" as const, id: teamChat }
       const recipientSubject = {
         kind: "person" as const,
         id: people.recipient.principalId,
@@ -313,7 +313,7 @@ export default story(
       })
       await admin.sharing.setShare(
         {
-          resource: { kind: "conversation", id: personalChat },
+          resource: { kind: "session", id: personalChat },
           subject: recipientSubject,
           access: "use",
         },

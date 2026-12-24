@@ -177,7 +177,7 @@ export default story(
       )
 
       const requestId = (what: string) => `gs-${seed}-${what}`
-      const resource = { kind: "conversation" as const, id: chatId }
+      const resource = { kind: "session" as const, id: chatId }
       const personSubject = {
         kind: "person" as const,
         id: teammateId,

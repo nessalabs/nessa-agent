@@ -37,7 +37,7 @@ export default story(
           const server = socket.connectToServer()
           socket.onMessage((raw) => {
             const frame = JSON.parse(String(raw))
-            if (frame.params?.sessionId === selection.conversationId) {
+            if (frame.params?.sessionId === selection.sessionId) {
               if (frame.method === "sessions.setAgent") {
                 releaseSwitch = () => server.send(raw)
                 return
@@ -51,7 +51,7 @@ export default story(
           })
         })
         await page.reload({ waitUntil: "domcontentloaded" })
-        const dock = await openChat(page, selection.conversationId)
+        const dock = await openChat(page, selection.sessionId)
         const preview = dock.locator(chat.pendingModelSwitch)
         await pickModel(page, dock, selection.target.displayName)
         await preview.waitFor({ state: "visible" })
@@ -64,7 +64,7 @@ export default story(
           0,
         )
         const before = await selection.client.sessions.get({
-          sessionId: selection.conversationId,
+          sessionId: selection.sessionId,
         })
         assert.equal(before.model, selection.current.modelId)
         assert.equal(before.handoffs.length, 0)

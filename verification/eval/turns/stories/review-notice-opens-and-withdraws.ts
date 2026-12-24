@@ -182,11 +182,11 @@ export default story(
       const deny = detail.options.find((each) => each.effect === "deny")
       assert.ok(deny, "waiting review must offer a deny option")
       const [target] = permissionTargets({
-        conversationId: otherId,
+        sessionId: otherId,
         permissions: [
           {
-            review: again.review.reviewId,
-            executionId: detail.turnId,
+            reviewId: again.review.reviewId,
+            turnId: detail.turnId,
             permissionId: detail.permissionId,
             options: detail.options,
           },

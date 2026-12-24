@@ -369,8 +369,7 @@ function callsOf(methods) {
 function groupedCalls(methods) {
   const groups = new Map()
   for (const method of methods) {
-    const name = names.methods[method]?.name
-    const call = name && clientCall(name, names)
+    const call = Object.hasOwn(names.methods, method) && clientCall(method, names)
     if (!call) throw new Error(`A stream names ${method}, which no client group calls`)
     const [group, action] = call.split(".")
     groups.set(group, [...(groups.get(group) ?? []), action])

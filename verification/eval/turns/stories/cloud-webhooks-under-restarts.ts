@@ -61,13 +61,13 @@ export default story(
           sessionId: conversationId,
         })
         assert.ok(signingSecret !== undefined)
-        chats.push({ sessionId, url: hook.url, signingSecret })
+        chats.push({ sessionId: conversationId, url: hook.url, signingSecret })
       }
 
       const sent = new Map<string, string>()
       let last = 0
       for (let round = 0; round < ROUNDS; round += 1) {
-        for (const { sessionId, url, signingSecret } of chats) {
+        for (const { sessionId: conversationId, url, signingSecret } of chats) {
           const title = `webhook-${round}-of-${conversationId}-ends`
           const filler = "x".repeat(random.pick(LENGTHS))
           last = inbox.receives(url, signedGithubWebhook(signingSecret, title, filler))
@@ -89,7 +89,7 @@ export default story(
       const { items } = await owner.cloud.listWebhookDeadLetters()
       const setAside = items.reduce((sum, { count }) => sum + count, 0)
       let started = 0
-      for (const { sessionId } of chats) {
+      for (const { sessionId: conversationId } of chats) {
         const { messages } = await owner.sessions.get({ sessionId: conversationId })
         const firstTries = messages.filter(({ resumedFrom }) => resumedFrom === undefined)
         for (const [title, chat] of sent) {

@@ -24,7 +24,7 @@ export default story(
       "the app was installed from another of the owner's sign-ins",
     )
     const read = await owner.artifacts.get({
-      sessionId: sheet.conversationId,
+      sessionId: sheet.sessionId,
       artifactId: sheet.artifactId,
     })
     assert.equal(
@@ -48,7 +48,7 @@ export default story(
       "PLUGIN-021: uninstalled from the other sign-in, its project is gone",
     )
     assert.notEqual(
-      await refusal(owner.sessions.get({ sessionId: sheet.conversationId })),
+      await refusal(owner.sessions.get({ sessionId: sheet.sessionId })),
       "allowed",
       "PLUGIN-021: and so is the chat that held the sheet",
     )

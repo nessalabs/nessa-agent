@@ -109,7 +109,7 @@ export default story(
         assert.ok(coordinatorConversationId)
         assert.equal("coordinatorPlacement" in listed, false)
         assert.equal("threadPlacement" in listed, false)
-        return { ...listed, coordinatorSessionId }
+        return { ...listed, coordinatorSessionId: coordinatorConversationId }
       }
 
       const made = await makeChannel({
@@ -171,7 +171,7 @@ export default story(
 
       const { turn: madeTurn } = await waitForTurn(
         client,
-        made.coordinatorConversationId,
+        made.coordinatorSessionId,
         new Set(),
         madePrompt,
         abort,
@@ -191,7 +191,7 @@ export default story(
       const beforeFork = new Set(
         (await client.sessions.list()).items.map((each) => each.sessionId),
       )
-      await chooseRowAction(window.page, made.coordinatorConversationId, "Fork", abort)
+      await chooseRowAction(window.page, made.coordinatorSessionId, "Fork", abort)
       const fork = await waitFor(
         async () => {
           const { items: conversations } = await client.sessions.list()
@@ -221,7 +221,7 @@ export default story(
         .click({ timeout: STEP_MS })
       const { turn: chosenTurn } = await waitForTurn(
         client,
-        there.coordinatorConversationId,
+        there.coordinatorSessionId,
         new Set(),
         chosenPrompt,
         abort,

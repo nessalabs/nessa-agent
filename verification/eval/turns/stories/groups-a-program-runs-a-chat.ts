@@ -39,7 +39,7 @@ export default story(
       steps: [{ do: "text", chunks: [REPLY] }, { do: "end" }],
     })
     const message = {
-      sessionId,
+      sessionId: conversationId,
       turnId: randomUUID(),
       text: SAID,
       attachments: [],
@@ -48,8 +48,8 @@ export default story(
     const requestId = randomUUID()
     const first = await client.sessions.send(message, { requestId })
     const again = await client.sessions.send(message, { requestId })
-    assert.equal(first.turnId, message.executionId)
-    assert.equal(again.turnId, message.executionId)
+    assert.equal(first.turnId, message.turnId)
+    assert.equal(again.turnId, message.turnId)
 
     const view = await waitFor(
       () => client.sessions.get({ sessionId: conversationId }),

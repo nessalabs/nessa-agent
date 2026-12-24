@@ -45,9 +45,10 @@ fn refused_before_acting(command: ChatCommand, error: &ConversationError) -> boo
         _ => {}
     }
     if command == ChatCommand::Delete {
-        return matches!(code, Code::SessionNotFound | Code::RequestReused);
+        return matches!(code, Code::SessionNotFound | Code::RequestReused)
+            && comes_before_the_work(error);
     }
-    comes_before_the_work(code)
+    comes_before_the_work(error)
 }
 
 #[cfg(test)]

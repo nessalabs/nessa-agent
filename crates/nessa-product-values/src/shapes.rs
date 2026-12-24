@@ -627,8 +627,8 @@ pub enum SessionErrorCode {
     McpInsufficientScope,
     #[serde(rename = "capabilities_refused")]
     CapabilitiesRefused,
-    #[serde(rename = "share_target_not_paired")]
-    ShareTargetNotPaired,
+    #[serde(rename = "device_not_paired")]
+    DeviceNotPaired,
     #[serde(rename = "revision_moved")]
     RevisionMoved,
     #[serde(rename = "share_comment_only")]
@@ -760,7 +760,7 @@ impl SessionErrorCode {
             Self::McpUnreachable => "mcp_unreachable",
             Self::McpInsufficientScope => "mcp_insufficient_scope",
             Self::CapabilitiesRefused => "capabilities_refused",
-            Self::ShareTargetNotPaired => "share_target_not_paired",
+            Self::DeviceNotPaired => "device_not_paired",
             Self::RevisionMoved => "revision_moved",
             Self::ShareCommentOnly => "share_comment_only",
             Self::NoteLimitReached => "note_limit_reached",

@@ -295,7 +295,7 @@ document.querySelector("#start")?.addEventListener("click", async () => {
     attachments: [],
     files: [],
   })
-  await nessa.open({ kind: "chat", sessionId })
+  await nessa.open({ kind: "session", sessionId })
 })
 ```
 

@@ -60,7 +60,7 @@ export default story(
       "nothing of a chat nobody shared is listed",
     )
 
-    const resource = { kind: "conversation" as const, id: shared }
+    const resource = { kind: "session" as const, id: shared }
     const subject = { kind: "person" as const, id: people.reader.principalId }
     const granted = await owner.sharing.setShare(
       { resource, subject, access: "read" },

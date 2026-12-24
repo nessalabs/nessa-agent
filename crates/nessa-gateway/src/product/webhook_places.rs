@@ -173,7 +173,11 @@ async fn admit(
     }
     let (receivers, conversations, grants) =
         state.reads.passive_read.as_ref().ok_or("not_supported")?;
-    let policy = state.reads.conversation_access.as_deref().ok_or("busy")?;
+    let policy = state
+        .reads
+        .conversation_access
+        .as_deref()
+        .ok_or("unavailable")?;
     let binding = binding_of(receivers.as_ref(), session.context()).await;
     if let Some(binding) = binding.map_err(|_| "not_allowed")? {
         let may = paired_owner_may(
@@ -429,7 +433,7 @@ fn owner_scope(
         .as_str()
         .strip_prefix("epoch-")
         .and_then(|e| e.parse().ok())
-        .ok_or("busy")?;
+        .ok_or("unavailable")?;
     Ok(PrincipalRecordScope::new(
         registration,
         session.context().principal_id().clone(),

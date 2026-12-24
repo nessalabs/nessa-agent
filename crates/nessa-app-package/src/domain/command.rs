@@ -9,13 +9,13 @@ pub const MAX_COMMANDS: usize = 8;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum CommandSubject {
-    Chat,
+    Session,
 }
 
 impl CommandSubject {
     fn from_declaration(value: &str) -> Option<Self> {
         match value {
-            "chat" => Some(Self::Chat),
+            "session" => Some(Self::Session),
             _ => None,
         }
     }

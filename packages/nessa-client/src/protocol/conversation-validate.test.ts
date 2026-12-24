@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   conversationDecisions,
-  sessionId as readConversationId,
+  conversationId as readConversationId,
   conversationView as readConversationView,
   decisionExplain,
   decisionLog,

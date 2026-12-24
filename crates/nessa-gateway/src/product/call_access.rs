@@ -77,7 +77,11 @@ fn admit_app(
     session: &AuthenticatedSession,
     found: Option<&Conversation>,
 ) -> Result<(), &'static str> {
-    let policy = state.reads.conversation_access.as_deref().ok_or("busy")?;
+    let policy = state
+        .reads
+        .conversation_access
+        .as_deref()
+        .ok_or("unavailable")?;
     let conversation = found.ok_or("session_not_found")?;
     let context = session.context();
     let ask = AccessAsk::person(
@@ -107,7 +111,11 @@ async fn admit_start(
     {
         return Ok(());
     }
-    let policy = state.reads.conversation_access.as_deref().ok_or("busy")?;
+    let policy = state
+        .reads
+        .conversation_access
+        .as_deref()
+        .ok_or("unavailable")?;
     let context = session.context();
     let binding = super::read_access::paired_binding(state, session).await?;
     let (subject, organization, owner) = match &binding {

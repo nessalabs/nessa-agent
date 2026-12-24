@@ -165,7 +165,7 @@ function credential(id: string, actions: readonly string[], issuedAt = 1_700_000
     principalId: "owner",
     organizationId: "personal",
     audienceId: "gateway",
-    issuedAtSeconds,
+    issuedAtSeconds: issuedAt,
     expiresAt: null,
     revokedAtSeconds: null,
     grants: actions.map(grant),

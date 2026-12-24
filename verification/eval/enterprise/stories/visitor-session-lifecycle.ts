@@ -230,7 +230,7 @@ export default story(
 
       const conversationId = randomUUID()
       await newChat(ownerB, { sessionId: conversationId, agent: agents.codex.kind })
-      const resource = { kind: "conversation" as const, id: conversationId }
+      const resource = { kind: "session" as const, id: conversationId }
       const subject = {
         kind: "person" as const,
         id: personA.person,
@@ -353,11 +353,11 @@ export default story(
         "shared conversation appears in visitor shares.listReceived",
       )
 
-      const readRes = await visitorSocket.request("sessions.get", { sessionId })
+      const readRes = await visitorSocket.request("sessions.get", { sessionId: conversationId })
       assert.equal(readRes.ok, true, "visitor reads shared conversation")
 
       const sendRes = await visitorSocket.request("sessions.send", {
-        sessionId,
+        sessionId: conversationId,
         requestId: `${conversationId}-visitor-send`,
         turnId: randomUUID(),
         text: "hello from visitor",
@@ -375,7 +375,7 @@ export default story(
       let postRevokeAccessAllowed = false
       try {
         const afterRevoke = await visitorSocket.request("sessions.get", {
-          sessionId,
+          sessionId: conversationId,
         })
         postRevokeAccessAllowed = afterRevoke.ok
       } catch {

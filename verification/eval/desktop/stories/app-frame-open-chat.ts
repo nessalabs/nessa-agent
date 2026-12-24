@@ -36,10 +36,10 @@ document.getElementById("start").onclick = function () {
     }), "started")
 }
 function openChat(left) {
-  ask("nessa/open", { kind: "chat", sessionId: chat }).then(function () {
+  ask("nessa/open", { kind: "session", sessionId: chat }).then(function () {
     say("opened")
     setTimeout(function () {
-      ask("nessa/open", { kind: "chat", sessionId: chat }).then(later, function (cause) { later(cause.message) })
+      ask("nessa/open", { kind: "session", sessionId: chat }).then(later, function (cause) { later(cause.message) })
     }, 1000)
   }, function (cause) {
     if (cause.message === "not_found" && left > 0) setTimeout(openChat, 200, left - 1)
@@ -48,7 +48,7 @@ function openChat(left) {
 }
 function later(text) { document.getElementById("later").textContent = typeof text === "string" ? text : "opened" }
 document.getElementById("open").onclick = function () { openChat(50) }
-document.getElementById("other").onclick = function () { answer(ask("nessa/open", { kind: "chat", sessionId: crypto.randomUUID() }), "opened") }
+document.getElementById("other").onclick = function () { answer(ask("nessa/open", { kind: "session", sessionId: crypto.randomUUID() }), "opened") }
 parent.postMessage({ jsonrpc: "2.0", method: "nessa/ready" }, "*")
 </script></body></html>`
 

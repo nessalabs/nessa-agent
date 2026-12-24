@@ -76,7 +76,7 @@ pub(super) async fn project_admission(
         admit_action(state, &current, method).await?;
     }
     let owner = requested_owner(&current, None).ok_or("not_allowed")?;
-    let service = state.issues.as_ref().ok_or("busy")?;
+    let service = state.issues.as_ref().ok_or("unavailable")?;
     let Some(BoardAccess::Owner) =
         board_access(service, &current, &owner, action).map_err(|_| "busy")?
     else {
@@ -126,7 +126,7 @@ pub(super) async fn project_admission(
             return Err("not_allowed");
         }
     }
-    let sources = service.sources().ok_or("busy")?;
+    let sources = service.sources().ok_or("unavailable")?;
     let view = sources
         .view(owner, project.clone())
         .await
@@ -315,7 +315,7 @@ pub(super) async fn guarded(
                 "not_allowed"
             }
         })?
-        .ok_or("busy")?;
+        .ok_or("unavailable")?;
     if launch.is_some() && !unchanged(launch, &access.snapshot) {
         return Err("not_allowed");
     }

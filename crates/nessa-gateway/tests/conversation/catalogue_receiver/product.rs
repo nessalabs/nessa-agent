@@ -624,7 +624,7 @@ impl ProductSource {
             json!({"receiverId":format!("{owner}-receiver"),"accessEpoch":epoch}),
         );
         assert_eq!(reply["ok"], true, "{reply}");
-        let head: ConversationCatalogueHeadResult =
+        let head: SessionsGetCatalogHeadResult =
             serde_json::from_value(reply["payload"].clone()).unwrap();
         source.scope = passive_read::decode_scope(&head.scope).unwrap();
         assert_eq!(
@@ -687,7 +687,7 @@ impl ProductSource {
         if reply["ok"] != true {
             return Err(CatalogueSourceError::Unavailable);
         }
-        let response: ConversationCatalogueResolveResult =
+        let response: SessionsGetCatalogEntryResult =
             serde_json::from_value(reply["payload"].clone()).unwrap();
         // The core return type omits wire-only echoes. This adapter owns their
         // correlation before discarding them; core validate_resolved owns values.
@@ -715,7 +715,7 @@ impl CatalogueSource for ProductSource {
         if reply["ok"] != true {
             return Err(CatalogueSourceError::Unavailable);
         }
-        let result: ConversationCatalogueHeadResult =
+        let result: SessionsGetCatalogHeadResult =
             serde_json::from_value(reply["payload"].clone()).unwrap();
         assert_eq!(passive_read::decode_scope(&result.scope).unwrap(), *scope);
         Ok(passive_read::decimal_u64(&result.head).unwrap())
@@ -730,12 +730,12 @@ impl CatalogueSource for ProductSource {
         if reply["ok"] != true {
             return Err(CatalogueSourceError::Unavailable);
         }
-        let result: ConversationCatalogueManifestResult =
+        let result: SessionsListCatalogResult =
             serde_json::from_value(reply["payload"].clone()).unwrap();
         let mut page = ManifestPage {
             request: catalogue_read::decode_manifest(&result.request).unwrap(),
             entries: result
-                .entries
+                .items
                 .iter()
                 .map(|entry| catalogue_read::decode_descriptor(entry).unwrap())
                 .collect(),

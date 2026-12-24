@@ -82,7 +82,11 @@ fn may_list(
     session: &AuthenticatedSession,
     owner: &OwnerRef,
 ) -> Result<(), &'static str> {
-    let policy = state.reads.conversation_access.as_deref().ok_or("busy")?;
+    let policy = state
+        .reads
+        .conversation_access
+        .as_deref()
+        .ok_or("unavailable")?;
     let context = session.context();
     let owner = Owner::new(context.organization_id().clone(), owner.clone());
     let ask = AccessAsk {

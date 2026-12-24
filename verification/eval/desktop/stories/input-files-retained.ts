@@ -58,17 +58,17 @@ export default story(
     const files = [
       {
         name: "release-brief.pdf",
-        mediaType: "application/pdf",
+        mimeType: "application/pdf",
         buffer: Buffer.from("%PDF-1.4\n%eval\n"),
       },
       {
         name: "bundle-artifacts.zip",
-        mediaType: "application/zip",
+        mimeType: "application/zip",
         buffer: Buffer.from("PK\x05\x06" + "\0".repeat(18), "binary"),
       },
       {
         name: "notes.txt",
-        mediaType: "text/plain",
+        mimeType: "text/plain",
         buffer: Buffer.from("plain text input file\n"),
       },
     ]

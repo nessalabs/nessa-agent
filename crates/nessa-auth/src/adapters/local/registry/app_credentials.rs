@@ -1164,7 +1164,13 @@ mod tests {
             })
             .unwrap();
         assert!(matches!(
-            call("sessions.list", Group::Sessions, Access::Read, Reach::Own, &[]),
+            call(
+                "sessions.list",
+                Group::Sessions,
+                Access::Read,
+                Reach::Own,
+                &[]
+            ),
             Err(AccessError::CredentialRevoked)
         ));
         // A revoked credential is not asked about at all.

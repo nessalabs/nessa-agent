@@ -71,7 +71,12 @@ impl ArtifactAccess {
     ) -> Result<ConversationCaller, &'static str> {
         let acts_as = match caller.admitted_as() {
             AdmittedAs::Share { person } => {
-                let service = self.0.conversation.service.as_deref().ok_or("busy")?;
+                let service = self
+                    .0
+                    .conversation
+                    .service
+                    .as_deref()
+                    .ok_or("unavailable")?;
                 let person = SharedInitiator::new(person.clone()).map_err(|_| "not_allowed")?;
                 ActsAs::through_a_share(service, chat, person)
                     .await

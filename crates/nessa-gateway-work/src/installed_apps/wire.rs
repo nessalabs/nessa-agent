@@ -114,7 +114,7 @@ fn wire_command(command: &AppCommand) -> WireAppCommand {
             .on()
             .iter()
             .map(|subject| match subject {
-                CommandSubject::Chat => ReferenceKind::Session,
+                CommandSubject::Session => ReferenceKind::Session,
             })
             .collect(),
         view: command.view().to_owned(),

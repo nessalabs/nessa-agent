@@ -529,8 +529,8 @@ async fn spec_plugcmd_001_commands_are_listed_once_setup_has_finished() {
     )
     .unwrap();
     let commands = json!([
-        { "id": "side-chat", "title": "Start side chat", "on": ["chat"], "view": "main" },
-        { "id": "quiz", "title": "Quiz me", "on": ["chat"], "view": "main" },
+        { "id": "side-chat", "title": "Start side chat", "on": ["session"], "view": "main" },
+        { "id": "quiz", "title": "Quiz me", "on": ["session"], "view": "main" },
     ]);
     manifest["commands"] = commands.clone();
     package["manifest"] = json!(STANDARD.encode(serde_json::to_vec(&manifest).unwrap()));
@@ -1026,7 +1026,7 @@ mod credentials {
     /// A credential store that records what it was asked.
     #[derive(Default)]
     struct Store {
-        issued: Mutex<Vec<(String, Vec<AppRight>)>>,
+        issued: Mutex<Vec<(String, Vec<PluginRight>)>>,
         revoked: Mutex<Vec<String>>,
         revoke_fails: AtomicBool,
     }
@@ -2798,14 +2798,14 @@ mod admission {
     }
 
     async fn with_an_app() -> Gateway {
-        with_an_app_that(AppRight::SessionsRead).await
+        with_an_app_that(PluginRight::SessionsRead).await
     }
 
-    async fn with_an_app_that(may: AppRight) -> Gateway {
+    async fn with_an_app_that(may: PluginRight) -> Gateway {
         with_an_app_given(may, &[]).await
     }
 
-    async fn with_an_app_given(may: AppRight, also: &[AppRight]) -> Gateway {
+    async fn with_an_app_given(may: PluginRight, also: &[PluginRight]) -> Gateway {
         let folder = tempfile::tempdir().unwrap();
         for private in ["private", "auth"] {
             nessa_local_storage::create_directory(&folder.path().join(private)).unwrap();
@@ -3084,7 +3084,7 @@ mod admission {
         assert_eq!(text(peer.message().await)["id"], "one");
         assert_eq!(asked(), [VersionAction::Install]);
 
-        let gateway = with_an_app_that(AppRight::IssuesChange).await;
+        let gateway = with_an_app_that(PluginRight::IssuesChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
         assert_eq!(ready["ok"], true, "{ready}");
@@ -3265,7 +3265,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_plugin_006_another_projects_issue_refused_to_an_app_is_journaled() {
-        let gateway = with_an_app_that(AppRight::IssuesChange).await;
+        let gateway = with_an_app_that(PluginRight::IssuesChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
         assert_eq!(ready["ok"], true, "{ready}");
@@ -3295,18 +3295,18 @@ mod admission {
         async fn handle(
             &self,
             caller: &Caller,
-            params: ReferenceOpenParams,
-        ) -> Result<ReferenceOpenResult, Refused<nessa_contract_desk::methods::WindowShowError>>
+            params: WindowShowParams,
+        ) -> Result<WindowShowResult, Refused<nessa_contract_desk::methods::WindowShowError>>
         {
             assert!(matches!(caller.admitted_as(), AdmittedAs::App { .. }));
-            if params.conversation_id != OWN_CHAT {
+            if params.session_id != OWN_CHAT {
                 return Err(Refused::Because(
                     nessa_contract_desk::methods::WindowShowError::NotFound,
                 ));
             }
-            Ok(ReferenceOpenResult {
+            Ok(WindowShowResult {
                 kind: params.kind,
-                conversation_id: params.conversation_id,
+                session_id: params.session_id,
             })
         }
     }
@@ -3323,7 +3323,7 @@ mod admission {
     #[tokio::test]
     async fn spec_contract_020_an_app_is_told_whether_a_refused_call_may_have_happened() {
         let mut reached = 0;
-        for right in [AppRight::WindowChange, AppRight::IssuesChange] {
+        for right in [PluginRight::WindowChange, PluginRight::IssuesChange] {
             let gateway = with_an_app_that(right).await;
             let (mut peer, ready) = gateway
                 .sign_in_to(that_opens_references(&gateway).await)
@@ -3338,8 +3338,8 @@ mod admission {
                     reached += usize::from(granted.contains(&json!(name)));
                 }
             }
-            if right == AppRight::WindowChange {
-                let params = json!({ "kind": "chat", "sessionId": NO_CHAT });
+            if right == PluginRight::WindowChange {
+                let params = json!({ "kind": "session", "sessionId": NO_CHAT });
                 let refused = asked_of(&mut peer, "open", "window.show", params).await;
                 assert_eq!(refused["error"]["code"], "not_found", "{refused}");
                 assert_eq!(refused["error"]["applied"], "no", "{refused}");
@@ -3350,14 +3350,14 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appref_001_an_admitted_app_is_answered_by_the_area_as_an_app() {
-        let gateway = with_an_app_that(AppRight::WindowChange).await;
+        let gateway = with_an_app_that(PluginRight::WindowChange).await;
         let state = that_opens_references(&gateway).await;
         let (mut peer, ready) = gateway.sign_in_to(state).await;
         assert_eq!(
             ready["payload"]["methods"],
             json!(["window.openTab", "window.show"])
         );
-        let chat = |id: &str| json!({ "kind": "chat", "sessionId": id });
+        let chat = |id: &str| json!({ "kind": "session", "sessionId": id });
         let own = asked_of(&mut peer, "own", "window.show", chat(OWN_CHAT)).await;
         assert_eq!(own["payload"], chat(OWN_CHAT), "{own}");
         for (id, params, code) in [
@@ -3382,8 +3382,8 @@ mod admission {
             "period": "month", "limitMicros": 5_000_000
         });
         for (may, changes) in [
-            (AppRight::UsageReadEverywhere, false),
-            (AppRight::UsageChangeEverywhere, true),
+            (PluginRight::UsageReadEverywhere, false),
+            (PluginRight::UsageChangeEverywhere, true),
         ] {
             let gateway = with_an_app_that(may).await;
             let directory = tempfile::tempdir().unwrap();
@@ -3602,8 +3602,8 @@ mod admission {
             "boxes.remove",
         ];
         for (may, changing) in [
-            (AppRight::MachinesReadEverywhere, false),
-            (AppRight::MachinesChangeEverywhere, true),
+            (PluginRight::MachinesReadEverywhere, false),
+            (PluginRight::MachinesChangeEverywhere, true),
         ] {
             let gateway = with_an_app_that(may).await;
             let kept = Arc::new(Kept::default());
@@ -3726,8 +3726,8 @@ mod admission {
     #[tokio::test]
     async fn an_app_that_may_is_told_when_its_gateway_has_no_such_method() {
         for (may, method) in [
-            (AppRight::MachinesReadEverywhere, "boxes.list"),
-            (AppRight::UsageReadEverywhere, "budgets.list"),
+            (PluginRight::MachinesReadEverywhere, "boxes.list"),
+            (PluginRight::UsageReadEverywhere, "budgets.list"),
         ] {
             let gateway = with_an_app_that(may).await;
             let state = gateway.started_unchecked();
@@ -3776,7 +3776,7 @@ mod admission {
         let kept = Arc::new(Kept::default());
         let boxes = boxes_over(store, kept.clone());
 
-        let gateway = with_an_app_that(AppRight::MachinesChangeEverywhere).await;
+        let gateway = with_an_app_that(PluginRight::MachinesChangeEverywhere).await;
         let state = gateway.started_unchecked();
         let area = nessa_gateway_machines::CloudBoxesArea { boxes };
         let state = state.with_areas(area.routes());
@@ -3843,12 +3843,12 @@ mod admission {
     async fn spec_appright_017_a_terminal_change_is_journaled_first_or_not_made() {
         use nessa_contract_desk::methods::{TerminalsClose, TerminalsRename, TerminalsWrite};
 
-        let gateway = with_an_app_that(AppRight::TerminalsChangeEverywhere).await;
+        let gateway = with_an_app_that(PluginRight::TerminalsChangeEverywhere).await;
         let terminal = Arc::new(OneTerminal::default());
         let routes = Routes::new()
-            .on::<TerminalInput, _>(&terminal)
-            .on::<TerminalRename, _>(&terminal)
-            .on::<TerminalClose, _>(&terminal);
+            .on::<TerminalsWrite, _>(&terminal)
+            .on::<TerminalsRename, _>(&terminal)
+            .on::<TerminalsClose, _>(&terminal);
         let state = gateway.started_unchecked().with_areas(routes);
         let (mut peer, ready) = gateway.sign_in_to(state).await;
         let mut methods: Vec<String> =
@@ -3951,7 +3951,7 @@ mod admission {
     #[tokio::test]
     async fn spec_appright_018_an_app_calls_about_a_chat_it_may_use_and_no_other() {
         let gateway =
-            with_an_app_given(AppRight::VoiceChangeEverywhere, &[AppRight::SessionsChange]).await;
+            with_an_app_given(PluginRight::VoiceChangeEverywhere, &[PluginRight::SessionsChange]).await;
         let (state, memory, kept, own) = with_voice_and_chats(&gateway).await;
         let (mut peer, _) = gateway.sign_in_to(state).await;
         let about = |chat: &str| json!({ "sessionId": chat });
@@ -4007,8 +4007,8 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appright_018_without_a_right_to_change_chats_no_call_is_about_one() {
-        for also in [&[][..], &[AppRight::SessionsReadEverywhere]] {
-            let gateway = with_an_app_given(AppRight::VoiceChangeEverywhere, also).await;
+        for also in [&[][..], &[PluginRight::SessionsReadEverywhere]] {
+            let gateway = with_an_app_given(PluginRight::VoiceChangeEverywhere, also).await;
             let (state, memory, kept, _) = with_voice_and_chats(&gateway).await;
             *memory.0.lock().unwrap() = Some(b"sk-never-answered".to_vec());
             let (mut peer, ready) = gateway.sign_in_to(state).await;
@@ -4029,8 +4029,8 @@ mod admission {
     #[tokio::test]
     async fn spec_appright_018_a_right_to_every_chat_calls_about_the_persons() {
         let gateway = with_an_app_given(
-            AppRight::VoiceChangeEverywhere,
-            &[AppRight::SessionsChangeEverywhere],
+            PluginRight::VoiceChangeEverywhere,
+            &[PluginRight::SessionsChangeEverywhere],
         )
         .await;
         let (state, memory, _, _) = with_voice_and_chats(&gateway).await;
@@ -4051,14 +4051,14 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appref_001_an_app_without_the_window_has_nothing_opened() {
-        let gateway = with_an_app_that(AppRight::SessionsChange).await;
+        let gateway = with_an_app_that(PluginRight::SessionsChange).await;
         let state = that_opens_references(&gateway).await;
         let (mut peer, _) = gateway.sign_in_to(state).await;
         let refused = asked_of(
             &mut peer,
             "own",
             "window.show",
-            json!({ "kind": "chat", "sessionId": OWN_CHAT }),
+            json!({ "kind": "session", "sessionId": OWN_CHAT }),
         )
         .await;
         assert_eq!(refused["error"]["code"], "not_allowed", "{refused}");
@@ -4091,7 +4091,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appchats_005_a_change_refused_to_an_app_is_journaled_and_a_read_is_not() {
-        let gateway = with_an_app_that(AppRight::SessionsChangeEverywhere).await;
+        let gateway = with_an_app_that(PluginRight::SessionsChangeEverywhere).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
         assert_eq!(ready["ok"], true, "{ready}");
@@ -4158,7 +4158,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appright_011_an_app_that_sees_agents_changes_none() {
-        let gateway = with_an_app_that(AppRight::AgentsRead).await;
+        let gateway = with_an_app_that(PluginRight::AgentsRead).await;
         let (state, audit) = hooked(&gateway);
         let (mut peer, ready) = gateway.sign_in_to(state).await;
         assert_eq!(
@@ -4186,7 +4186,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appright_011_an_app_that_changes_agents_is_recorded_as_itself() {
-        let gateway = with_an_app_that(AppRight::AgentsChangeEverywhere).await;
+        let gateway = with_an_app_that(PluginRight::AgentsChangeEverywhere).await;
         let (state, audit) = hooked(&gateway);
         let (mut peer, ready) = gateway.sign_in_to(state).await;
         assert_eq!(ready["ok"], true, "{ready}");
@@ -4235,7 +4235,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appright_012_an_app_that_sees_its_project_sees_no_other_and_changes_none() {
-        let gateway = with_an_app_that(AppRight::ProjectsRead).await;
+        let gateway = with_an_app_that(PluginRight::ProjectsRead).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let state = crate::product::chat_access::tests::with_sessions_area(&board.state);
         let (mut peer, ready) = gateway.sign_in_to(state).await;
@@ -4270,7 +4270,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appright_012_an_app_that_changes_all_projects_makes_one_for_its_person() {
-        let gateway = with_an_app_that(AppRight::ProjectsChangeEverywhere).await;
+        let gateway = with_an_app_that(PluginRight::ProjectsChangeEverywhere).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
         assert_eq!(ready["ok"], true, "{ready}");
@@ -4323,7 +4323,7 @@ mod admission {
     #[tokio::test]
     async fn spec_appright_013_everything_offers_each_open_method_and_none_of_the_persons_own() {
         use crate::product::method_list::ProductMethod;
-        let gateway = with_an_app_that(AppRight::Everything).await;
+        let gateway = with_an_app_that(PluginRight::Everything).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
         let served = crate::product::chat_access::tests::with_sessions_area(&board.state);
@@ -4355,7 +4355,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_appchats_004_a_permission_turned_off_ends_a_session_at_its_next_call() {
-        let gateway = with_an_app_that(AppRight::SessionsChangeEverywhere).await;
+        let gateway = with_an_app_that(PluginRight::SessionsChangeEverywhere).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
         assert_eq!(ready["ok"], true, "{ready}");
@@ -4378,7 +4378,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_plugin_006_an_issue_call_of_an_app_with_no_project_is_journaled() {
-        let gateway = with_an_app_that(AppRight::IssuesChange).await;
+        let gateway = with_an_app_that(PluginRight::IssuesChange).await;
         let state = with_work_areas(gateway.started_unchecked());
         let (mut peer, _) = gateway.sign_in_to(state).await;
         assert_eq!(
@@ -4396,21 +4396,21 @@ mod admission {
     }
 
     #[async_trait::async_trait]
-    impl Handle<IssueRead> for PolicyLostMeanwhile {
+    impl Handle<IssuesGet> for PolicyLostMeanwhile {
         async fn handle(
             &self,
             caller: &Caller,
-            params: IssueReadParams,
-        ) -> Result<IssueReadResult, Refused<IssueReadError>> {
+            params: IssuesGetParams,
+        ) -> Result<IssuesGetResult, Refused<IssuesGetError>> {
             self.unreadable
                 .store(true, std::sync::atomic::Ordering::SeqCst);
-            Handle::<IssueRead>::handle(&self.area, caller, params).await
+            Handle::<IssuesGet>::handle(&self.area, caller, params).await
         }
     }
 
     #[tokio::test]
     async fn spec_plugin_006_an_issue_call_policy_cannot_answer_is_not_a_refusal() {
-        let gateway = with_an_app_that(AppRight::IssuesChange).await;
+        let gateway = with_an_app_that(PluginRight::IssuesChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let cut_off = PolicyLostMeanwhile {
             unreadable: gateway.unreadable.clone(),
@@ -4418,7 +4418,7 @@ mod admission {
         };
         let state = board
             .state
-            .with_only_area(Routes::new().on::<IssueRead, _>(&Arc::new(cut_off)));
+            .with_only_area(Routes::new().on::<IssuesGet, _>(&Arc::new(cut_off)));
         let (mut peer, _) = gateway.sign_in_to(state).await;
         assert_eq!(
             code_asked(
@@ -4456,12 +4456,12 @@ mod admission {
     }
 
     fn chat(id: &str) -> Value {
-        json!({ "kind": "chat", "sessionId": id })
+        json!({ "kind": "session", "sessionId": id })
     }
 
     #[tokio::test]
     async fn spec_apptab_001_an_app_with_tabs_opens_a_page_and_its_own_projects_chat() {
-        let gateway = with_an_app_that(AppRight::WindowChange).await;
+        let gateway = with_an_app_that(PluginRight::WindowChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let own = placed(&board, &board.own).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
@@ -4478,7 +4478,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_apptab_001_another_projects_chat_and_a_missing_one_are_refused_alike() {
-        let gateway = with_an_app_that(AppRight::WindowChange).await;
+        let gateway = with_an_app_that(PluginRight::WindowChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let other = placed(&board, &board.another).await;
         let (mut peer, _) = gateway.sign_in_to(board.state.clone()).await;
@@ -4500,7 +4500,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_apptab_001_an_app_without_tabs_is_told_they_are_off() {
-        let gateway = with_an_app_that(AppRight::IssuesChange).await;
+        let gateway = with_an_app_that(PluginRight::IssuesChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let own = placed(&board, &board.own).await;
         let other = placed(&board, &board.another).await;
@@ -4513,7 +4513,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_apptab_001_an_ask_that_names_no_tab_is_invalid() {
-        let gateway = with_an_app_that(AppRight::WindowChange).await;
+        let gateway = with_an_app_that(PluginRight::WindowChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let own = placed(&board, &board.own).await;
         let (mut peer, _) = gateway.sign_in_to(board.state.clone()).await;
@@ -4526,7 +4526,7 @@ mod admission {
             json!({ "kind": "page", "url": "https://ada:secret@example.com/" }),
             json!({ "kind": "page", "url": format!("https://example.com/{}", "a".repeat(8_192)) }),
             json!({ "kind": "page", "url": "https://example.com/", "sessionId": own }),
-            json!({ "kind": "chat", "sessionId": "not-a-chat" }),
+            json!({ "kind": "session", "sessionId": "not-a-chat" }),
             json!({ "kind": "page", "url": "https://example.com/", "front": true }),
         ] {
             let answered = tab_asked(&mut peer, params.clone()).await;
@@ -4536,7 +4536,7 @@ mod admission {
 
     #[tokio::test]
     async fn spec_apptab_001_a_chat_that_cannot_be_looked_up_is_not_called_another_projects() {
-        let gateway = with_an_app_that(AppRight::WindowChange).await;
+        let gateway = with_an_app_that(PluginRight::WindowChange).await;
         let (mut peer, _) = gateway.sign_in_to(gateway.started_unchecked()).await;
         let answered = tab_asked(&mut peer, chat(&uuid::Uuid::new_v4().to_string())).await;
         assert_eq!(answered["error"]["code"], "busy", "{answered}");
@@ -4562,7 +4562,7 @@ mod admission {
     use super::super::sessions_area::{stop, Handler, SessionsArea, STOP};
 
     async fn app_on_an_area(
-        may: AppRight,
+        may: PluginRight,
         does: Handler,
     ) -> (Gateway, Board, Arc<SessionsArea>, TestPeer) {
         let gateway = with_an_app_that(may).await;
@@ -4577,7 +4577,7 @@ mod admission {
     #[tokio::test]
     async fn spec_gwcall_014_an_app_comes_in_with_its_right() {
         let (gateway, board, area, mut peer) =
-            app_on_an_area(AppRight::SessionsChange, Handler::Answers).await;
+            app_on_an_area(PluginRight::SessionsChange, Handler::Answers).await;
         let done = asked_of(&mut peer, "one", STOP, stop(OWN_CHAT)).await;
         assert_eq!(done["payload"]["stage"], "accepted", "{done}");
         assert_eq!(
@@ -4594,7 +4594,7 @@ mod admission {
     #[tokio::test]
     async fn spec_gwcall_014_an_app_without_the_right() {
         let (gateway, _board, area, mut peer) =
-            app_on_an_area(AppRight::SessionsRead, Handler::Answers).await;
+            app_on_an_area(PluginRight::SessionsRead, Handler::Answers).await;
         let refused = asked_of(&mut peer, "one", STOP, stop(OWN_CHAT)).await;
         assert_eq!(refused["error"]["code"], "not_allowed", "{refused}");
         assert_eq!(refused["error"]["applied"], "no", "{refused}");
@@ -4609,7 +4609,7 @@ mod admission {
     #[tokio::test]
     async fn spec_gwcall_014_what_a_handler_refuses_an_app_is_journaled_once() {
         let (gateway, _board, area, mut peer) =
-            app_on_an_area(AppRight::SessionsChange, Handler::Forbids).await;
+            app_on_an_area(PluginRight::SessionsChange, Handler::Forbids).await;
         let refused = asked_of(&mut peer, "one", STOP, stop(OWN_CHAT)).await;
         assert_eq!(refused["error"]["code"], "not_allowed", "{refused}");
         assert_eq!(area.reached_by().len(), 1);
@@ -4625,7 +4625,7 @@ mod admission {
     #[tokio::test]
     async fn spec_gwcall_014_a_blocked_app_ends_before_the_handler() {
         let (gateway, _board, area, mut peer) =
-            app_on_an_area(AppRight::SessionsChange, Handler::Answers).await;
+            app_on_an_area(PluginRight::SessionsChange, Handler::Answers).await;
         gateway.rule("b1", true);
         peer.input
             .send(Ok(Message::Text(
@@ -4645,7 +4645,7 @@ mod admission {
     #[tokio::test]
     async fn spec_gwcall_014_a_handler_that_breaks_leaves_the_app_connected() {
         let (_gateway, _board, area, mut peer) =
-            app_on_an_area(AppRight::SessionsChange, Handler::Breaks).await;
+            app_on_an_area(PluginRight::SessionsChange, Handler::Breaks).await;
         for id in ["one", "two"] {
             let broke = asked_of(&mut peer, id, STOP, stop(OWN_CHAT)).await;
             assert_eq!(broke["error"]["code"], "internal_error", "{broke}");
@@ -4657,7 +4657,7 @@ mod admission {
     #[tokio::test]
     async fn spec_gwcall_014_a_full_lane_refuses_an_app() {
         let (gateway, board, area, mut peer) =
-            app_on_an_area(AppRight::SessionsChange, Handler::Answers).await;
+            app_on_an_area(PluginRight::SessionsChange, Handler::Answers).await;
         let controls = board.state.admission.controls().clone();
         let every = u32::try_from(controls.available_permits()).unwrap();
         let _taken = controls.acquire_many_owned(every).await.unwrap();
@@ -4670,7 +4670,7 @@ mod admission {
     #[tokio::test]
     async fn spec_gwcall_014_an_app_whose_access_cannot_be_read() {
         let (gateway, _board, area, mut peer) =
-            app_on_an_area(AppRight::SessionsChange, Handler::Answers).await;
+            app_on_an_area(PluginRight::SessionsChange, Handler::Answers).await;
         gateway
             .unreadable
             .store(true, std::sync::atomic::Ordering::SeqCst);

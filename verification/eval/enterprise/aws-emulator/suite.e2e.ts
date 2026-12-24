@@ -169,7 +169,7 @@ describe("AWS emulator end-to-end", () => {
             assert.ok(chatId)
             assert.equal(await gw.settle(admin, chatId, openingPrompt), "completed")
 
-            const resource = { kind: "conversation" as const, id: chatId }
+            const resource = { kind: "session" as const, id: chatId }
             const bobKey = `person:${bob.principalId}`
             const carolKey = `person:${carol.principalId}`
 
@@ -684,7 +684,7 @@ describe("AWS emulator end-to-end", () => {
             displayName: "Eve",
           })
           try {
-            const shareResource = { kind: "conversation" as const, id: chatId }
+            const shareResource = { kind: "session" as const, id: chatId }
             const eveSubject = { kind: "person" as const, id: eve.principalId }
             assert.equal(
               await refusalCode(eve.client.sessions.get({ sessionId: chatId })),

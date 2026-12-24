@@ -38,7 +38,7 @@ async function healthyInTime(url: string, abort: AbortSignal): Promise<void> {
 export type OrgKeys = {
   readonly organizationId: string
   readonly organizationName: string
-  readonly keys: readonly string[]
+  readonly items: readonly string[]
 }
 
 export type PersonalGateway = {
@@ -122,7 +122,7 @@ export async function linkGatewayToOrg(
   await gatewayClient.organization.link({
     organizationId: keys.organizationId,
     organizationName: keys.organizationName,
-    keys: [...keys.keys],
+    keys: [...keys.items],
     registration: registration.statement,
     relay,
   })
@@ -149,7 +149,7 @@ export async function startOrgRelay(
       "--org",
       keys.organizationId,
       "--org-keys",
-      keys.keys.join(","),
+      keys.items.join(","),
     ],
     env,
     tag: `eval-org-relay-${port}`,

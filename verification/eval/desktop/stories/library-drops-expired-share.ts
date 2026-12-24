@@ -40,7 +40,7 @@ export default story(
 
     await owner.sharing.setShare(
       {
-        resource: { kind: "conversation", id: chat },
+        resource: { kind: "session", id: chat },
         subject: { kind: "person", id: people.reader.principalId },
         access: "read",
         endsAtMs: world.clock.wallNow() + EXPIRY_LEAD_MS,

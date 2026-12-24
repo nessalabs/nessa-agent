@@ -371,7 +371,7 @@ const rpc = (code: string) => new NessaRpcError(code, "refused")
 
 describe("a refusal", () => {
   it.each([
-    [SessionErrorCode.ShareTargetNotPaired, "not-paired"],
+    [SessionErrorCode.DeviceNotPaired, "not-paired"],
     [SessionErrorCode.RevisionMoved, "changed"],
     [SessionErrorCode.InvalidRequest, "invalid"],
     [SessionErrorCode.SessionDeleted, "deleted"],
@@ -406,7 +406,7 @@ describe("a refusal", () => {
 
   it("comes back as a typed SharingError from every call", async () => {
     const { source } = over({
-      "grants.set": refuses(SessionErrorCode.ShareTargetNotPaired),
+      "grants.set": refuses(SessionErrorCode.DeviceNotPaired),
       "grants.revoke": refuses("not_allowed"),
     })
     await expect(

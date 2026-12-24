@@ -165,7 +165,7 @@ export default story(
       "a stopped issue share no longer reads the issue",
     )
 
-    const projectShare = { kind: "channel" as const, id: projectId }
+    const projectShare = { kind: "project" as const, id: projectId }
     const endsAtMs = world.clock.wallNow() + EXPIRY_LEAD_MS
     await sharer.sharing.setShare(
       { resource: projectShare, subject: readerSubject, access: "read", endsAtMs },

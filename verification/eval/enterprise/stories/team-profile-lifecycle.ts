@@ -49,7 +49,7 @@ export default story(
         client: typeof admin,
         draft: Omit<
           Parameters<typeof admin.organization.saveAgentProfile>[0],
-          "revision"
+          "ifRevision"
         >,
       ) => {
         const { revision } = await client.organization.listAgentProfiles()

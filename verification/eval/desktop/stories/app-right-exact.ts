@@ -23,8 +23,8 @@ export default story(
 
       const own = chat()
       await newChat(writer, own)
-      const read = await writer.sessions.get({ sessionId: own.conversationId })
-      assert.equal(read.sessionId, own.conversationId, "changing includes reading")
+      const read = await writer.sessions.get({ sessionId: own.sessionId })
+      assert.equal(read.sessionId, own.sessionId, "changing includes reading")
       assert.equal(await refusal(writer.issues.list()), "not_allowed")
 
       const project = (await owner.plugins.list()).items.find(

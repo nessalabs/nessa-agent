@@ -44,7 +44,7 @@ function chatHelperPackage() {
       { id: "home", title: "Chat helper", places: ["pane"] },
       { id: "aside", title: "Side notes", places: ["pane"], opens: "beside" },
     ],
-    commands: [{ id: "note", title: "Take side notes", on: ["chat"], view: "aside" }],
+    commands: [{ id: "note", title: "Take side notes", on: ["session"], view: "aside" }],
     assets: [
       {
         path: "index.html",

@@ -96,7 +96,7 @@ export default story(
       const afterLate = await client.issues.get({ issueId: created.issueId })
       const lateEntries = afterLate.entries
         .slice(handedAt + 1)
-        .filter((each) => each.author.kind === "thread" && each.author.id === oldLead)
+        .filter((each) => each.author.kind === "session" && each.author.id === oldLead)
       assert.equal(lateEntries.length, 0, "old lead wrote entries after hand-off")
       assert.equal(afterLate.issue.revision, afterHand.issue.revision)
       assert.equal(afterLate.issue.status, afterHand.issue.status)

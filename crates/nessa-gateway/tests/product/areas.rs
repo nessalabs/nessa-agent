@@ -53,7 +53,7 @@ impl Handle<GroupsList> for Area {
                 Err(Refused::Shared(SharedRefusal::Unavailable))
             }
             Does::Refuses => Err(Refused::Shared(SharedRefusal::RevisionMoved {
-                revision: 9,
+                revision: Some(9),
             })),
             Does::Answers => Ok(GroupsListResult {
                 revision: 1,

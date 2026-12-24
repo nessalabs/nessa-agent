@@ -93,7 +93,7 @@ export default story(
       reviewId: asked.reviewId,
     })
     assert.ok(review.options.some((option) => option.id === REMEMBER_ALLOW))
-    const [target] = permissionTargets({ conversationId, permissions: [review] })
+    const [target] = permissionTargets({ sessionId: conversationId, permissions: [review] })
     assert.ok(target)
     await client.chat.answerReview(target, REMEMBER_ALLOW)
     await waitForTurn(client, conversationId, seen, "finish the notes", abort, "the turn")
@@ -122,13 +122,13 @@ export default story(
     )
 
     const chosen = await client.projects.setReplyStyle({
-      role: "thread",
+      role: "session",
       mode: "off",
     })
     assert.equal(chosen.nessa.session?.mode, "off")
     assert.equal((await client.projects.getReplyStyle()).effective.session.mode, "off")
     const cleared = await client.projects.setReplyStyle({
-      role: "thread",
+      role: "session",
       mode: "default",
     })
     assert.equal(cleared.nessa.session, undefined)

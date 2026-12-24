@@ -31,7 +31,7 @@ pub fn supports_product_version(minimum: u64, maximum: u64) -> bool {
 pub fn authentication_close_reason(code: &str) -> ConnectionCloseReason {
     match code {
         "protocol_incompatible" => ConnectionCloseReason::ProtocolIncompatible,
-        "temporarily_unavailable" => ConnectionCloseReason::TemporaryUnavailable,
+        "busy" => ConnectionCloseReason::TemporaryUnavailable,
         "handshake_timeout" => ConnectionCloseReason::HandshakeTimeout,
         _ => ConnectionCloseReason::AuthenticationFailed,
     }

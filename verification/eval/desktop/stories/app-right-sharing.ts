@@ -27,7 +27,7 @@ export default story(
     try {
       const id = randomUUID()
       await owner.sessions.create({ sessionId: id, agent: AGENT })
-      const resource = { kind: "conversation" as const, id }
+      const resource = { kind: "session" as const, id }
       const subject = { kind: "person" as const, id: people.reader.principalId }
       const grant = () => ({
         resource,
@@ -70,7 +70,7 @@ export default story(
       const theirs = randomUUID()
       await mate.sessions.create({ sessionId: theirs, agent: AGENT })
       await mate.sharing.setShare({
-        resource: { kind: "conversation", id: theirs },
+        resource: { kind: "session", id: theirs },
         subject: { kind: "group", id: everyone.id },
         access: "read",
       })

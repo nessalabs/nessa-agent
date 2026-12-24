@@ -64,7 +64,7 @@ export default story(
       (
         await chats.reorderTurns({
           sessionId: conversationId,
-          turnIds: turns.map((turn) => turn.executionId),
+          turnIds: turns.map((turn) => turn.turnId),
         })
       ).outcome
     assert.equal(await order(third, second, first), "applied")

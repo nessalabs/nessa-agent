@@ -103,7 +103,7 @@ pub(super) async fn run(
         TranscriptArgs::Whoami => {
             let identity = service.whoami(id, &caller).await.map_err(code)?;
             if identity.active_turn_id.as_deref() != Some(admitted.execution()) {
-                return Err("temporarily_unavailable".into());
+                return Err("busy".into());
             }
             serde_json::to_value(identity)
         }
@@ -158,5 +158,5 @@ pub(super) async fn run(
     };
     result
         .map(super::conversation_tools::answer)
-        .map_err(|_| "temporarily_unavailable".into())
+        .map_err(|_| "busy".into())
 }

@@ -92,7 +92,7 @@ export default story(
       (error: unknown) => /not_found/.test(String(error)),
       "a person who may not read the chat marks nothing, told the chat is not found",
     )
-    const resource = { kind: "conversation" as const, id: chat }
+    const resource = { kind: "session" as const, id: chat }
     const subject = { kind: "person" as const, id: people.reader.principalId }
     const granted = await owner.sharing.setShare(
       { resource, subject, access: "read" },

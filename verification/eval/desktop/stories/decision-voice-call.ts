@@ -96,7 +96,7 @@ export default story(
     const settled = new Map<string, Record<string, unknown>>()
 
     const makeView = (conversationId: string, title: string) => ({
-      sessionId,
+      sessionId: conversationId,
       revision: "1",
       serverNowMs: now(),
       messages: [],
@@ -281,7 +281,7 @@ export default story(
             asksByChat.set(cid, undefined)
             queueMicrotask(() => emitList?.())
           }
-          return { ok: true, payload: { turnId, disposition: "queued" } }
+          return { ok: true, payload: { turnId: executionId, disposition: "queued" } }
         }
         if (method === "voice.getStatus")
           return { ok: true, payload: { keySaved: true, model: "gpt-realtime" } }

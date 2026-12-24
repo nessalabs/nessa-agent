@@ -139,7 +139,7 @@ export default story(
           "opening turn to complete",
         )
 
-        const resource = { kind: "conversation" as const, id: conversationId }
+        const resource = { kind: "session" as const, id: conversationId }
         const subject = { kind: "person" as const, id: people.sharee.principalId }
         const sends = (text: string) => refusalOf(sendText(sharee, conversationId, text))
 
