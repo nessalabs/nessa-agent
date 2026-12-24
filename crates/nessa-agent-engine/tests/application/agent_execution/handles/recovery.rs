@@ -360,6 +360,17 @@ async fn spec_embed_025_a_message_sent_again_is_read_in_its_next_run() {
 }
 
 #[tokio::test]
+async fn spec_embed_025_a_stop_that_is_refused_as_the_turn_ends_says_ended() {
+    let host = Host::new();
+    let agent = host
+        .start(Asking::new().stopping(Stopping::EndsFirst))
+        .await;
+    let mut turn = named(&agent, "ends").await;
+    permission(&mut turn).await;
+    assert_eq!(within(turn.stop()).await, Err(StopError::Ended));
+}
+
+#[tokio::test]
 async fn spec_embed_025_the_queue_and_the_reviews_name_messages() {
     let (host, _) = asked_and_cut().await;
     let agent = host.start(Asking::new().stopping(Stopping::Agrees)).await;

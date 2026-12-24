@@ -37,9 +37,12 @@ use nessa_agent_engine::agent_execution::{
 };
 use nessa_session_store::InMemoryStorage;
 use nessa_types::agents::AgentId;
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    Arc, Barrier, Mutex,
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Barrier, Mutex,
+    },
+    time::Duration,
 };
 use tokio::sync::{mpsc, oneshot, watch, Notify};
 
@@ -317,6 +320,8 @@ pub enum Stopping {
     Fails,
     /// It refuses the first stop once a second one is there, which it agrees to.
     RefusesTheFirst,
+    /// Its turn has just ended, so it refuses.
+    EndsFirst,
 }
 
 /// What the program does with a message for the turn that runs.
@@ -837,6 +842,11 @@ impl ProviderSessionBackend for Session {
                     }
                     self.second_stop.store(true, Ordering::SeqCst);
                     self.refuse_first.notified().await;
+                    Err(refused(AgentError::Unsupported("not active".into())))
+                }
+                Stopping::EndsFirst => {
+                    self.waiting.lock().unwrap().take();
+                    tokio::time::sleep(Duration::from_millis(100)).await;
                     Err(refused(AgentError::Unsupported("not active".into())))
                 }
                 Stopping::Cannot | Stopping::Fails => {
