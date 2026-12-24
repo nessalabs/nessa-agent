@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import { permissionTargets } from "@nessa/client/internal"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { replyText, seedConversation, waitForTurn } from "../turns.ts"
 
@@ -16,6 +15,7 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
+    const { permissionTargets } = await import("@nessa/client/internal")
     const chats = client.conversation
     const claude = world.agent("claude")
     const { conversationId, firstTurn } = await seedConversation(
@@ -98,13 +98,13 @@ export default story(
     assert.notEqual(copy.conversationId, conversationId)
     const copied = await chats.read(copy.conversationId)
     assert.equal(copied.title, "Another garden")
-    for (const refused of [
-      chats.read(NOBODYS_CHAT),
-      chats.whoami(NOBODYS_CHAT),
-      chats.fork(NOBODYS_CHAT),
-      chats.submit(chats.prepare(NOBODYS_CHAT, "hello")),
+    for (const ask of [
+      () => chats.read(NOBODYS_CHAT),
+      () => chats.whoami(NOBODYS_CHAT),
+      () => chats.fork(NOBODYS_CHAT),
+      () => chats.submit(chats.prepare(NOBODYS_CHAT, "hello")),
     ]) {
-      await assert.rejects(refused, (error) => {
+      await assert.rejects(ask, (error) => {
         assert.equal(code(error), "conversation_not_found")
         return true
       })
