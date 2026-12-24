@@ -64,6 +64,8 @@ other machine. It is a client of the gateway there, as the desktop is.
   Model rules: gateway-away-place#NeverHere, gateway-away-place#OnlyWholePlaces, gateway-away-place#UnusedPlaceGoes
   Required scenarios: a-thread-that-is-refused-gives-its-place-back, a-place-whose-thread-was-refused-is-taken-back, a-place-that-no-thread-came-to-is-taken-back-and-refuses-one-that-comes-late, a-place-that-cannot-be-cleared-leaves-room-for-others
   Proof: `proof_away_016`
+- **AWAY-017**: On a machine made for a thread, Nessa offers the agent nothing that goes on after its turn: no commands in the background and no threads of its own. The files go home when the turn ends and the machine rests, so nobody would hear the result. The agent runs the command in its turn instead. Following the session until all of that is done was the other way. It would hold the thread's turn open for up to an hour, and Stop has no way to end a command there.
+  Required scenarios: a-threads-own-machine-offers-nothing-that-goes-on-after-a-turn
 
 ## How long a machine stays
 
@@ -131,6 +133,9 @@ place elsewhere). A turn is read every second; a read costs O(what is new).
 - Pictures in a message for a thread elsewhere, and changing its effort while its
   session is open there.
 - A gateway that serves an organization: it offers no other machines.
+- On a machine that a person made, Nessa's own tools stay as they are. What an agent
+  there starts in the background, or hands to a thread there, isn't followed after
+  its turn, and its result stays there.
 - The folders `nessa-threads/<thread>` on a machine that a person made stay there
   when the thread ends, and so does `<thread>-kept` here.
 - A file on the other machine that never travels is gone from there when its folder

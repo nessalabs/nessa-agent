@@ -33,8 +33,6 @@ use super::warm_up::{CurrentKeyedWarmUp, PreparedRuntime};
 use crate::agents::application::{RefusedSignIns, SignInEvidenceStore, SignInObserver};
 use crate::conversation::application::{ChannelWorkStore, ChannelWorkStores};
 #[cfg(unix)]
-use crate::mcp_servers::application::BuiltInServer;
-#[cfg(unix)]
 use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigJson};
 use crate::webhooks::infrastructure::DeliveryDependencies;
 #[cfg(unix)]
@@ -807,6 +805,7 @@ pub(super) async fn product_state(
                         issues: issues.clone(),
                         record_tools: record_tools.clone(),
                         machine_tools: machine_tools.clone(),
+                        thread_machine: config.thread_machine(),
                         sandboxes: sandboxes.clone(),
                         #[cfg(unix)]
                         local_team: local_team.clone(),
@@ -1930,6 +1929,7 @@ struct ConversationSettings {
     issues: Option<super::issues::ComposedIssues>,
     record_tools: Arc<super::record_tools::RecordTools>,
     machine_tools: Arc<super::machine_tools::MachineTools>,
+    thread_machine: bool,
     sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     /// Team chats here run their agents through the in-process egress.
     #[cfg(unix)]
@@ -2294,6 +2294,7 @@ async fn conversations(
         issues,
         record_tools,
         machine_tools,
+        thread_machine,
         record_origin,
         sandboxes,
         local_team,
@@ -2318,12 +2319,13 @@ async fn conversations(
             nessa_catalog::application::CatalogAgents(gateway_catalog.reader().clone()),
         ));
     let background_tools = super::background_tools::BackgroundTools::new();
-    let mut built_in: Vec<Arc<dyn BuiltInServer>> = vec![
+    let mut built_in = super::thread_machine_tools::offered(
+        thread_machine,
         conversation_tools.clone(),
         background_tools.clone(),
-        record_tools,
-        machine_tools,
-    ];
+    );
+    built_in.push(record_tools);
+    built_in.push(machine_tools);
     let issue_notes = issues.as_ref().map(|issues| {
         super::issue_notes::IssueNotes::new(issues.outbox.clone(), issues.service.clone())
     });

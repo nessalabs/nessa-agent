@@ -167,6 +167,8 @@ mod background_tools;
 mod mcp_servers;
 #[cfg(unix)]
 mod mcp_transport_authorization;
+#[cfg(unix)]
+mod thread_machine_tools;
 
 mod previews;
 mod provisioning;

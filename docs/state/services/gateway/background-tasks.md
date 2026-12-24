@@ -59,6 +59,8 @@ input. The agent's reply is visible; the internal input creates no user bubble.
 Normal shell calls remain available. Local background commands run on the
 gateway. Cloud commands run in the thread's existing VM. SSH-host and paired
 computer conversations are refused before any background command starts.
+A [machine made for a thread](away-thread.md) doesn't offer them, since nobody goes
+on with a session there after its turn.
 
 ```mermaid
 stateDiagram-v2
