@@ -75,7 +75,7 @@ export default story(
     const said = page.getByText(ASK, { exact: true })
     assert.equal(await said.count(), 0, "the window has not heard of the chat yet")
     const reply = page.locator("[data-chat-views-side]").getByRole("textbox")
-    assert.equal(await reply.count(), 0, "no reply box for a chat that is not here")
+    assert.equal(await reply.count(), 0, "no chat beside it while the window has none")
 
     holding = false
     for (const send of held.splice(0)) send()

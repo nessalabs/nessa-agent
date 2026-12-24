@@ -40,7 +40,7 @@ it("keeps an artifact open whose chat reaches the window later, and closes it wh
   expect(view()).toBeNull()
 })
 
-it("closes an artifact whose chat is removed before it reaches the window, and opens none after", async () => {
+it("closes an artifact whose chat is removed before it reaches the window, and opens it again when asked", async () => {
   const { fake, store, view } = await opened()
 
   fake.emit({ kind: "session-removed", sessionId: "late", revision: 2 })
@@ -48,5 +48,6 @@ it("closes an artifact whose chat is removed before it reaches the window, and o
   expect(view()).toBeNull()
 
   store.dispatch(openArtifact({ sessionId: "late", artifactId: "a1" }))
-  expect(view()).toBeNull()
+  await settle()
+  expect(view()).toMatchObject({ kind: "artifact", sessionId: "late" })
 })

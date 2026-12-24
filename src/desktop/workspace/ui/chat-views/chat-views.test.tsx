@@ -131,7 +131,7 @@ it("shows the chat beside a view with one draft, one read and focus kept in the 
   expect(paneField()?.value).toBe("from the side")
 })
 
-it("shows no reply box beside an artifact until its chat reaches the window", async () => {
+it("shows an artifact without a chat beside it until its chat reaches the window", async () => {
   const { store, fake } = await render()
   await act(
     async () =>
@@ -142,6 +142,7 @@ it("shows no reply box beside an artifact until its chat reaches the window", as
   await settle()
   await frames()
   expect(view()).not.toBeNull()
+  expect(view()?.getAttribute("data-side-chat")).toBeNull()
   expect(sideField()).toBeNull()
   await act(
     async () =>

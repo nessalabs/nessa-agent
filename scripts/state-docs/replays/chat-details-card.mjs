@@ -58,6 +58,7 @@ function isExpectedNoop(prev, next) {
     prev.chosen === next.chosen &&
     prev.ranInView === next.ranInView &&
     prev.lost === next.lost &&
+    prev.stale === next.stale &&
     isSettleTransition(prev.card, next.card)
   )
 }

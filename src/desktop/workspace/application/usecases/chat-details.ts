@@ -80,10 +80,11 @@ function hasLeft(
   state: WorkspaceState,
   sessionId: string,
 ): boolean {
-  if (sessionOf(state, sessionId)) return false
+  if (!before || sessionOf(state, sessionId)) return false
+  const removed = removedAt(state.removed, sessionId)
   return (
-    removedAt(state.removed, sessionId) !== undefined ||
-    (before !== undefined && sessionOf(before, sessionId) !== undefined)
+    sessionOf(before, sessionId) !== undefined ||
+    (removed !== undefined && removed !== removedAt(before.removed, sessionId))
   )
 }
 

@@ -20,17 +20,18 @@ model:
 modelCheck:
   sourceRevision: "06e7a97549eea6c0dec70b3eab20dee291a0effc"
   checker: tlc-1.7.4
-  date: 2026-12-24T01:51:53.183Z
+  date: 2026-12-24T02:02:48.419Z
   config: tla/services/desktop/workspace/ChatDetailsCard.cfg
-  modelDigest: 26c4d6132d73e3104f23c1e61b4cde72413e0a25659ef373d184a5b1bf1e723b
-  states: 339
+  modelDigest: 0e8c31825a78a400614fbde03dba7a59f0124ef9eef6d6210bf63f876ad41d48
+  states: 357
   held:
     - OneCard
     - OneView
     - NoShortcutInView
     - CardClosedInView
     - ViewHasSession
-    - ViewWaitsForChat
+    - ViewOpensWithoutChat
+    - ViewLeavesWithChat
     - FirstDiffHidden
     - ChoiceKept
   broke: []
@@ -121,13 +122,13 @@ decision in the chat beside it) replaces the open view; it never stacks a
 second one. When the view's session leaves the window (its pane is closed, or
 the conversation is deleted from another device), the view closes.
 
-The Library can list an artifact whose chat has not reached the window's own
-chat list yet. Its view opens and waits for the chat, with the space beside it
-empty until the chat arrives. A view closes when its chat leaves
+The Library can list an artifact whose chat the window does not hold: one its
+chat list has not brought yet, or one that was archived. The view opens all
+the same, without the chat beside it or the button for it, and gains both when
+the chat arrives. A view closes when its chat leaves while the view is open
 (`keepChatDetails`): the chat was in the window before the action and is not
-after it, or the window was told of its removal (`removed`), which can come
-before the chat was ever listed. For the same reason an artifact of a chat
-known to be removed opens nothing.
+after it, or the action recorded its removal (`removed`), which can come
+before the chat was ever listed.
 
 The nested states are the changes view's modes. Only Diff has the sidebar and
 its toggle. The first time Diff shows in a view, the sidebar is hidden, so the
@@ -181,8 +182,8 @@ models one window with two panes (symmetric), the view kinds that differ
 with its chat beside it, an image view from its image with the chat hidden,
 and both close like the others), the workspace key handler with its `own`,
 `paused` and `before` inputs, a shared shortcut that closes the focused pane, a
-session deleted from elsewhere, and an artifact opened from the Library before
-its chat reaches the window (`LateChat`).
+session deleted from elsewhere, and an artifact opened from the Library whose
+chat the window may not hold (`LateChat`).
 
 | Rule | Meaning |
 |---|---|
@@ -190,8 +191,9 @@ its chat reaches the window (`LateChat`).
 | `OneView` | At most one focus view in the window. |
 | `NoShortcutInView` | No workspace shortcut runs while a view is open. |
 | `CardClosedInView` | Every card is closed while a view is open. |
-| `ViewHasSession` | A view always belongs to a session still in the window, or to one that has yet to reach it. |
-| `ViewWaitsForChat` | No view closes because its chat has yet to reach the window. |
+| `ViewHasSession` | A view always belongs to a session still in the window, or came from the Library. |
+| `ViewOpensWithoutChat` | No view closes because the window does not hold its chat. |
+| `ViewLeavesWithChat` | A view opened from the Library closes in the step its chat leaves. |
 | `FirstDiffHidden` | The first Diff of a view shows the sidebar hidden. |
 | `ChoiceKept` | After the person toggles the sidebar, Diff keeps that choice while the view stays open. |
 
@@ -206,8 +208,8 @@ Each weakens one guard and names the rule it must break:
 | Leave the card open when a view opens | `CardClosedInView` |
 | Open a view from the side chat beside the open one | `OneView` |
 | Keep the view when its session leaves | `ViewHasSession` |
-| Close a view whose chat has yet to reach the window | `ViewWaitsForChat` |
-| Keep the view when a chat opened from the Library leaves | `ViewHasSession` |
+| Close a view whose chat the window does not hold | `ViewOpensWithoutChat` |
+| Keep the view when a chat opened from the Library leaves | `ViewLeavesWithChat` |
 | Open a card without closing the other | `OneCard` |
 | Open Diff with the sidebar as it was | `FirstDiffHidden` |
 | Hide the sidebar on every switch to Diff | `ChoiceKept` |

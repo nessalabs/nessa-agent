@@ -50,15 +50,16 @@ export const probes = [
   },
   {
     document: card,
-    name: "Close a view whose chat has yet to reach the window",
-    expectedRules: ["ViewWaitsForChat"],
-    mutate: (spec) => spec.replace('IF after = "gone"', 'IF after # "listed"'),
+    name: "Close a view whose chat the window does not hold",
+    expectedRules: ["ViewOpensWithoutChat"],
+    mutate: (spec) =>
+      spec.replace('IF after = "gone" /\\ late # "gone"', 'IF after # "listed"'),
   },
   {
     document: card,
     name: "Keep the view when a chat opened from the Library leaves",
-    expectedRules: ["ViewHasSession"],
-    mutate: (spec) => spec.replace('IF after = "gone"', "IF FALSE"),
+    expectedRules: ["ViewLeavesWithChat"],
+    mutate: (spec) => spec.replace('IF after = "gone" /\\ late # "gone"', "IF FALSE"),
   },
   {
     document: card,
