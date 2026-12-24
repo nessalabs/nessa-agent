@@ -657,13 +657,6 @@ pub(super) fn requested_agent(value: Option<&str>) -> Option<RequestedAgent> {
     value.map(|name| AgentId::parse(name).map_or(RequestedAgent::Unknown, RequestedAgent::Known))
 }
 
-/// The list cut, newest first, to what fits one response frame, and marked
-/// incomplete when anything was cut: the caller walks `conversation.observe`
-/// for the rest, as for any incomplete list. Five hundred rows are more than
-/// one frame holds, and a response past the frame closes the socket, so an
-/// uncut list of a few hundred conversations would take the caller's socket
-/// with it (`a_list_longer_than_a_frame_is_cut_and_says_so`). A
-/// Compact JSON is the sum of its parts, so each row is measured once.
 pub(super) fn fitted_list(
     mut list: ConversationListResult,
     request_id: &str,
