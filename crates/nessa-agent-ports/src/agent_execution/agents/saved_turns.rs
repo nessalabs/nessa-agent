@@ -104,9 +104,16 @@ fn believed_result(record: &InvocationRecord) -> Option<Outcome> {
     match record.agent_outcome() {
         Some(ExecutionOutcome::Cancelled) if said_finished(record) => Some(Outcome::Finished),
         None => left.or_else(|| reported_failure(record).map(|error| outcome(&Err(error)))),
-        Some(ExecutionOutcome::Cancelled) => left,
+        Some(ExecutionOutcome::Cancelled) => match left {
+            Some(Outcome::Failed(_)) if !stopped_for_good(record) => Some(Outcome::Finished),
+            left => left,
+        },
         Some(_) => Some(Outcome::Finished),
     }
+}
+
+fn stopped_for_good(record: &InvocationRecord) -> bool {
+    captured_stop(record).is_some_and(|(asked, _)| cause(asked) == Cause::Stopped)
 }
 
 /// The failure `record` ended in, from its report while the result is still to
@@ -122,10 +129,8 @@ pub fn known_failure(record: &InvocationRecord) -> Option<AgentError> {
 fn reported_failure(record: &InvocationRecord) -> Option<AgentError> {
     let report = record.provider_report.as_ref()?;
     let cut = report.source() == ExecutionReportSource::LocalCancellation
-        || matches!(
-            report.provider_result(),
-            Some(Ok(ExecutionOutcome::Cancelled) | Err(AgentError::Closed))
-        );
+        || matches!(report.provider_result(), Some(Err(AgentError::Closed)))
+        || record.agent_outcome().is_some();
     if cut || captured_stop(record).is_some() {
         return None;
     }

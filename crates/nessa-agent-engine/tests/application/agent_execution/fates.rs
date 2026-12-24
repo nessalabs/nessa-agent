@@ -7,7 +7,8 @@
 //! ```
 //!
 //! Both answer after every step. `fates.fixture.txt` keeps the answers of the
-//! code that decided this before `nessa-agent-core`: one line for each error and
+//! code that decided this before `nessa-agent-core`, changed only where that
+//! answer was a fault: one line for each error and
 //! each single message, one digest for each longer session. `UPDATE_FATES=1`
 //! writes it again.
 

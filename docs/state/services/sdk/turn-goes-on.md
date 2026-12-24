@@ -82,7 +82,7 @@ stateDiagram-v2
 Only a process that holds a run can settle it. When it dies, the message is judged by what
 was saved. With a result and no ending, the result and a saved stop decide: a cut run and a
 failure that passes are owed, and anything else is owed only its ending, which `settle`
-writes. Today such a message is neither owed nor ended, and nothing goes on with it.
+writes.
 
 ## What each call answers
 

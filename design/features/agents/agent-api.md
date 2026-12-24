@@ -133,7 +133,7 @@ Each becomes a requirement above in the pull request that makes it true.
 | EMBED-027: A steered message joins the running turn, or waits first in the queue when nothing runs, the turn is somebody else's or is ending, or the agent cannot take it in. The answer says which. A joined one answers with the `Turn` it joined, and its own id finds that turn later. An error says whether the agent may have the message. | part 1 | engine tests, one for each answer; `applied()` is held by EMBED-006, and what becomes of a waiting one by EMBED-017 |
 | EMBED-028: A change of model, access or effort says from when it holds, the next turn or already the answers that follow in the running one, and is recorded with who asked. It is refused with `Busy` while a message waits. When it fails before the agent took it, the old setting still holds and is what `settings()` reads. | part 2 | engine tests for each setting: while a turn runs, while one waits, refused, not recorded, after a close |
 | EMBED-029: `recovery().list()` names each message that is owed and not held back, once, in the order it was sent. Of two calls that resume the same one, one does it and the other says `NotOwed`. A resume is finished when its caller goes away, and leaves one next run and one record of it. Calls that decline the same one at once share one answer. | part 1 | the send and turn-goes-on models; engine tests over two callers, and over a caller that leaves at every await |
-| EMBED-033: Where a message is has one answer, for every order in which its saves can have landed: it waits, runs, settles, is owed, or is over. A message with a result and no ending that no process holds is judged by its result and its saved stop. Being held back by a later message never makes it over. | part 1 | a Kani proof in nessa-agent-core that every valid state has an answer, its comparison with whole records extended to that state, and an authority review |
+| EMBED-033: Where a message is has one answer, for every order in which its saves can have landed: it waits, runs, settles, is owed, or is over. A message with a result and no ending that no process holds is judged by its result and its saved stop. Being held back by a later message never makes it over. A message that waited behind a usage limit when the process died is held, and one whose start failed before it was dispatched gets its ending. | part 1 | a Kani proof in nessa-agent-core that every valid state has an answer, its comparison with whole records extended to that state, and an authority review |
 | EMBED-034: An answer reaches only the review it was given for. After a restart, one that names a review of the earlier run says `NotWaiting`, also when the agent program gave the new review the same number. | part 1 | an engine test, and the outside example's `m4` |
 | EMBED-030: `state()` is one reading: it never puts together the phase of one moment and the work of another. It names every message that was taken and has not ended, also one between the queue and the agent, and it says that the program may still run until a close has released it. | part 2 | an engine test that reads during every step of a start, a turn and a close |
 | EMBED-032: A result is `Ok` only when its message is over for good. A turn that a close for a restart cut ends as `TurnError::Closed` with `owed()` true. | part 1 | the model: sdk-turn-goes-on#OverIsFinal, #OwedIsTrue; an engine test for each way a run can end |
@@ -462,7 +462,8 @@ These are all of them. What isn't here goes when the last caller has moved.
   never started or is closed, for a host that cleans up. `queue().remove` never cuts a
   run either, for a person who only wants to change what waits.
 - **`settle()`** writes down the endings that are known and not saved yet: of turns the
-  agent had finished, and of earlier stops and declines whose save failed. It needs no
+  agent had finished, of failures that do not go on, and of earlier stops and declines
+  whose save failed. It needs no
   started agent, and a host calls it before it looks at permissions (EMBED-018).
 - **`resume`** takes an id, or an id with the access mode it must run at, the way
   `send` takes a string or a `NewTurn`.
@@ -558,7 +559,7 @@ flowchart LR
 | 4 `server-sessions` | opening, starting, closing, settings and reading the session in nessa-conversation, and the warm-up in nessa-gateway-machines | `creating`, `ending`, `moving`, `reading` and the access mode in `reviewing`, there, and `agent_warm_up` |
 | 5 `surface` | delete the old methods and `AgentError`, port by port; list every public name; deny missing docs; the architecture check for nessa-server | every producer of `AgentError`: nessa-acp, nessa-agent-ports, the engine; EMBED-011, 012, 013, 020 |
 | 6 `plugin-guide` | from an empty folder to something live in ten minutes, its code run by a story | nessa-extensions, `docs/guides` |
-| 7 `cloud-logging` | DEVRUN-010 for a Cloud Box and for renting from AWS | nessa-aws-setup and `cloud_boxes` in nessa-gateway-machines |
+| 7 `cloud-logging`, built | DEVRUN-010 for a Cloud Box and for renting from AWS | nessa-aws-setup and `cloud_boxes` in nessa-gateway-machines |
 | 8 `outside-resume` | OUTSIDE-008 | the outside example and its script. It lists reviews, so it needs part 2 as well |
 | 9 `docs` | embedding guide, reference from the contract and Rustdoc, state pages | documents only |
 
@@ -636,8 +637,8 @@ also dropped the steer that waits in the queue, which production uses. Seven que
 host asks about work became one list, and what only our server needs is in one value.
 
 A seventh review looked for what the model still assumed, and tried it on the code. A
-process that dies between saving a result and its ending leaves a message that nothing goes
-on with. A resume whose caller leaves halfway can leave a run that never starts. A message
+process that died between saving a result and its ending left a message that nothing went
+on with; that is fixed. A resume whose caller leaves halfway can leave a run that never starts. A message
 held back by a later one could be told to be over. And with one id for a message, a late
 answer to an old review could have approved a new one. The first three had one cause: each
 call worked out by itself where a message is, and acted later. So the calls were made

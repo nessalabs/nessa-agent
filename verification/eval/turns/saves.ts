@@ -33,9 +33,10 @@ export function savesFrom(directory: string): Saves {
       .all(newest)
       .map((row) => Buffer.from(row.payload as Uint8Array).toString("utf8"))
       .join("\n")
+  let closed = false
   return {
     async killAfter(reached, world, abort) {
-      while (true) {
+      while (!closed) {
         abort.throwIfAborted()
         try {
           database.exec("BEGIN")
@@ -48,12 +49,15 @@ export function savesFrom(directory: string): Saves {
         } catch (error) {
           if ((error as { errcode?: number }).errcode !== BUSY) throw error
         } finally {
-          if (database.isTransaction) database.exec("COMMIT")
+          if (!closed && database.isTransaction) database.exec("COMMIT")
         }
         await new Promise((resolve) => setImmediate(resolve))
       }
     },
-    close: () => database.close(),
+    close() {
+      closed = true
+      database.close()
+    },
   }
 }
 

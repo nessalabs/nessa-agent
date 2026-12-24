@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story } from "../../src/index.ts"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { ENDING, RESULT_SAVED, sendThenKill, timesAsked } from "../saves.ts"
 import { replyText } from "../turns.ts"
 
@@ -20,6 +20,12 @@ export default story(
       [{ do: "fail", message: "Provider connection lost" }],
       (saved) => saved.includes(RESULT_SAVED) && !ENDING.test(saved),
       async () => {
+        await waitFor(
+          async () => timesAsked(await codex.frames(), PROMPT),
+          (asked) => asked === 1,
+          context.abort,
+          "the agent to get the prompt",
+        )
         await codex.queueTurn({
           steps: [{ do: "text", chunks: ["Went on."] }, { do: "end" }],
         })

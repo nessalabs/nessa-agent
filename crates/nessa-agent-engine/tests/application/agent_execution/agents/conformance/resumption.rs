@@ -2513,6 +2513,28 @@ async fn endings_after(
 }
 
 #[tokio::test]
+async fn a_failure_after_the_agent_said_cancelled_ends_the_turn_once_it_is_the_result() {
+    let report = ExecutionReport::new(
+        None,
+        Some(AgentError::Transport("connection lost".into())),
+        ProviderSessionState::Usable,
+    );
+    let told = vec![ExecutionUpdate::Finished(ExecutionOutcome::Cancelled)];
+    let endings = endings_after(told, report, false).await;
+    for has in [false, true] {
+        assert!(endings.iter().any(|(has_result, _, _)| *has_result == has));
+    }
+    for (has_result, ending, continued) in endings {
+        let (cause, successors) = if has_result {
+            (SchedulingCause::ExecutionSettled, 0)
+        } else {
+            (SchedulingCause::Interrupted, 1)
+        };
+        assert_eq!((ending.cause, continued), (cause, successors));
+    }
+}
+
+#[tokio::test]
 async fn a_shutdown_the_agent_acknowledged_is_saved_with_the_result() {
     let report = ExecutionReport::new(
         Some(Ok(ExecutionOutcome::Cancelled)),
