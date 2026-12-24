@@ -2,12 +2,14 @@ import {
   stepChatDetails,
   type ChangesMode,
   type ChatDetailsEvent,
+  type ChatView,
   type ChatViewRequest,
   type ArtifactChoices,
   type FileTabs,
 } from "../../model/chat-details"
+import { removedAt } from "../../model/retention"
 import { panesOf } from "../../../split-panes/model/pane-layout"
-import type { WorkspaceState } from "../workspace-state"
+import { sessionOf, type WorkspaceState } from "../workspace-state"
 import { namedImageUrls } from "./draft-images"
 
 function step(state: WorkspaceState, event: ChatDetailsEvent): WorkspaceState {
@@ -35,10 +37,7 @@ export function openView(state: WorkspaceState, view: ChatViewRequest): Workspac
     !namedImageUrls(state).has(view.image.url)
   )
     return state
-  const opened = step(state, { kind: "openView", view })
-  return Object.hasOwn(state.sessions, view.sessionId)
-    ? opened
-    : step(opened, { kind: "setSideChat", shown: false })
+  return step(state, { kind: "openView", view })
 }
 
 export function closeView(state: WorkspaceState): WorkspaceState {
@@ -77,19 +76,30 @@ export function setChangesMode(
   return step(state, { kind: "setChangesMode", mode })
 }
 
+function hasLeft(
+  before: WorkspaceState | undefined,
+  state: WorkspaceState,
+  { kind, sessionId }: ChatView,
+): boolean {
+  if (sessionOf(state, sessionId)) return false
+  if (kind !== "artifact") return state.status === "ready"
+  if (!before) return false
+  const removed = removedAt(state.removed, sessionId)
+  return (
+    sessionOf(before, sessionId) !== undefined ||
+    (removed !== undefined && removed !== removedAt(before.removed, sessionId))
+  )
+}
+
 export function keepChatDetails(
   before: WorkspaceState | undefined,
   state: WorkspaceState,
 ): WorkspaceState {
   const { card, view } = state.chatDetails
   if (!card && !view) return state
-  const wasListed =
-    view !== null &&
-    before !== undefined &&
-    Object.hasOwn(before.sessions, view.sessionId)
   return step(state, {
     kind: "keep",
     panes: state.panes ? panesOf(state.panes).map((pane) => pane.key) : [],
-    sessions: state.status === "ready" && wasListed ? Object.keys(state.sessions) : null,
+    left: view && hasLeft(before, state, view) ? [view.sessionId] : [],
   })
 }

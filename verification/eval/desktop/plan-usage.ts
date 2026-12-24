@@ -108,7 +108,7 @@ export async function planUsageInWindow(
           (now) =>
             now.stored === "Storage0 of 250 MB" && !now.on && !now.rests && now.focused,
           within(abort),
-          "syncing off and nothing synced",
+          "syncing off and nothing stored",
         )
 
         await page.setViewportSize({ width: NARROW_PX, height: 900 })
