@@ -7,7 +7,7 @@ summary: After a restart each tab gets its own back and forward stack back. A
   finished download is listed once, and a failed one is not listed as saved. A
   permission answer is stored for the site that was asked, and that site is not
   asked again.
-sourceRevision: "d218fcd38aab675bb113c138d832f53500a07b51"
+sourceRevision: "a4ea311a940789b29f9691b49cf1d8ff9359b7fa"
 parent: desktop-workspace
 sources:
   - design/features/desktop/browser.md

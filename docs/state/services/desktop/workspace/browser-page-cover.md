@@ -3,7 +3,7 @@ id: desktop-workspace-browser-page-cover
 title: Keep the page still under a card or menu
 kind: statechart
 status: implemented
-sourceRevision: "d218fcd38aab675bb113c138d832f53500a07b51"
+sourceRevision: "a4ea311a940789b29f9691b49cf1d8ff9359b7fa"
 parent: desktop-workspace
 summary: The native page is drawn above the window, so anything shown over it is
   hidden underneath. Before a tab card or the browser's More menu shows, the
