@@ -19,6 +19,10 @@ export const promptOf = ({ name }: Pick<Sent, "name">) => `Prompt ${name}.`
 export const replyOf = (script: string) => `Reply ${script}.`
 export const fileOf = (script: string) => `${script}.md`
 
+const RESUME_NOTICE =
+  /^\[(?:Nessa restarted|Your last turn|This message did not reach you)[^\]]*\]\n\n(?:The request was:\n\n)?/
+const withoutNotice = (prompt: string) => prompt.replace(RESUME_NOTICE, "")
+
 type Frame = {
   readonly method?: string
   readonly params?: {
@@ -92,7 +96,9 @@ export function checkWholeChats(
     const calls = played.filter((each) => each.script === script)
     assert.ok(calls.length <= 1, `${script} was played once`)
     const [call] = calls
-    const origin = sent.find((each) => call?.prompt === promptOf(each))
+    const asked = call && withoutNotice(call.prompt)
+    const carriedOn = asked !== call?.prompt
+    const origin = sent.find((each) => asked === promptOf(each))
     if (call) assert.ok(origin, `${script} was played for a message that was sent`)
     const files = [...chats].flatMap(([chat, { artifacts }]) =>
       (artifacts ?? []).filter(({ name }) => name === fileOf(script)).map(() => chat),
@@ -114,7 +120,9 @@ export function checkWholeChats(
         .get(origin.chat)
         ?.messages.some(
           ({ userText, resumedFrom, status }) =>
-            userText === promptOf(origin) && !resumedFrom && status === "completed",
+            userText === promptOf(origin) &&
+            Boolean(resumedFrom) === carriedOn &&
+            status === "completed",
         )
     if (answered) assert.equal(replies.length, 1, `${replyOf(script)} was kept`)
     if (call?.published) assert.equal(files.length, 1, `${fileOf(script)} was kept`)
