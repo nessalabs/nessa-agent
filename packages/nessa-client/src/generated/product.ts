@@ -776,7 +776,7 @@ export interface PeopleRenameResult {
   /** The registry revision that saved the rename. */
   revision: number
 }
-/** Who decides which people are members of a hosted organization. feed: the identity provider's membership events. listing: the identity provider's member list. roster: this gateway's own invite list. token: the identity provider's tokens alone. Whether organization admins manage people here with invites.create, invites.revoke, people.remove, people.restore and people.setRole is PersonMembershipResult.managed, not the source: a roster is always managed, and a listing is managed when this gateway can write to the provider. */
+/** Who decides which people are members of a hosted organization. feed: the identity provider's membership events. listing: the identity provider's member list. roster: this gateway's own invite list. token: the identity provider's tokens alone. Whether organization admins manage people here with invites.create, invites.revoke, people.remove, people.restore and people.setRole is OrganizationGetMembershipSourceResult.managed, not the source: a roster is always managed, and a listing is managed when this gateway can write to the provider. */
 export const MembershipSource = {
   Feed: "feed",
   Listing: "listing",
@@ -3899,7 +3899,7 @@ export interface McpAppsReleaseParams {
   /** The mount torn down. */
   mountId: McpAppReference
 }
-/** An MCP App sends a message into its session (mcpApps.sendMessage, MCP Apps ui/message): the person's turn, written by the app on their behalf and shown in the transcript as the app's (ConversationMessage.app). Every message waits for the person's approval in the session's permissions, origin {kind: app}, answered with reviews.answer or reviews.cancel whatever the approval mode. Refused turn_running while a turn runs or input waits, so it is never queued behind the person's own; any other refusal of the message is its own session code. The same requestId again, from the same mount, is the same turn: one the agent has already is not asked again, and the agent settles it, the same text answering the first delivery and other text request_reused; one sent again while the first is still in review or being sent is refused busy. It travels on the app lane. */
+/** An MCP App sends a message into its session (mcpApps.sendMessage, MCP Apps ui/message): the person's turn, written by the app on their behalf and shown in the transcript as the app's (SessionMessage.mcpApp). Every message waits for the person's approval in the session's permissions, origin {kind: app}, answered with reviews.answer or reviews.cancel whatever the approval mode. Refused turn_running while a turn runs or input waits, so it is never queued behind the person's own; any other refusal of the message is its own session code. The same requestId again, from the same mount, is the same turn: one the agent has already is not asked again, and the agent settles it, the same text answering the first delivery and other text request_reused; one sent again while the first is still in review or being sent is refused busy. It travels on the app lane. */
 export interface McpAppsSendMessageParams {
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
   sessionId: string

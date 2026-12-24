@@ -91,7 +91,7 @@ export default story(
         const settled = await stack.waitTurnSettled(conversationId, promptText, abort)
         assert.equal(settled.status, "completed", `traced turn ${label} completed`)
         const view = await stack.client.sessions.get({ sessionId: conversationId })
-        const tools = view.tools.filter((tool) => tool.turnId === settled.executionId)
+        const tools = view.tools.filter((tool) => tool.turnId === settled.turnId)
         assert.equal(
           tools.length,
           TRACE_CALLS.length,

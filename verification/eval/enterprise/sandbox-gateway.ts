@@ -78,7 +78,7 @@ export type SandboxGatewayHandle = {
     timeoutMs?: number,
   ): Promise<{
     readonly status: string
-    readonly executionId?: string
+    readonly turnId?: string
     readonly parts?: readonly unknown[]
   }>
   waitTranscriptContains(

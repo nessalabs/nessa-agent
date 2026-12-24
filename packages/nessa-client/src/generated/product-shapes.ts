@@ -1903,7 +1903,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   GroupsListResult:
     '{"type":["object"],"additionalProperties":false,"required":["revision","items"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"items":{"type":["array"],"maxItems":64,"items":{"$ref":"GroupView"}}}}',
   GuestsDialResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"path":{"type":["string"],"pattern":"^/guest/[0-9a-f]{64}/session$"}},"required":["path"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"path":{"type":["string"],"pattern":"^/guest/[0-9a-f]{64}/connection$"}},"required":["path"]}',
   GuestsGetKeyResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"guestKey":{"type":["string"],"pattern":"^[0-9a-f]{64}$"}},"required":["guestKey"]}',
   GuestsRefreshResult:

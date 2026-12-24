@@ -24,7 +24,7 @@ export default story(
     const hidden = { directory: "hidden", sharingOut: true, sharingIn: false } as const
     await assert.rejects(
       ada.organization.setPolicy({ ifRevision: first.revision, rule: hidden }),
-      (error: unknown) => /forbidden/.test(String(error)),
+      (error: unknown) => /not_allowed/.test(String(error)),
       "only an organization admin sets the rule",
     )
     const saved = await owner.organization.setPolicy({

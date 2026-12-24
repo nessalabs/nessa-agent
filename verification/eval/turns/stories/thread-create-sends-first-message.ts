@@ -93,7 +93,7 @@ export default story(
     )
     assert.equal(againExecution, executionId, "a retry sent the first message again")
     assert.ok(
-      changed.startsWith("request_reused"),
+      changed.startsWith("request_conflict"),
       `another text under the same requestId was not refused: ${changed}`,
     )
     assert.ok(reply.includes("Mock reply."), `subscribe did not take the reply: ${reply}`)

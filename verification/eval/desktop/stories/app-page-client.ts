@@ -89,12 +89,12 @@ export default story(
     )
     await press(
       "Open issue",
-      /^Refusal forbidden no /,
+      /^Refusal not_allowed no /,
       "PAGECLIENT-003: the gateway to refuse what the plugin did not ask for",
     )
     await press(
       "List keys",
-      /^undefined forbidden no$/,
+      /^undefined not_allowed no$/,
       "GROUPS-006: no call for the person's keys, and the gateway to refuse one made by hand",
     )
     await app.getByRole("button", { name: "Open chat" }).click()

@@ -59,7 +59,7 @@ export default story(
       await refusal(
         owner.artifacts.addComment({ ...comment }, { requestId: randomUUID() }),
       ),
-      "session_deleted",
+      "session_not_found",
       "no comment is written through a deleted chat",
     )
   },

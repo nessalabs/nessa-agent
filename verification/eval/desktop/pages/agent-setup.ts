@@ -20,7 +20,11 @@ async function refuseSendOnce(page: Page, prompt: string): Promise<() => number>
             type: "res",
             id: frame.id,
             ok: false,
-            error: { code: "agent_not_configured", message: "claude is not set up" },
+            error: {
+              code: "agent_not_configured",
+              message: "claude is not set up",
+              applied: "no",
+            },
           }),
         )
         return

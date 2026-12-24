@@ -105,7 +105,7 @@ export default story(
       assert.deepEqual(copies, [{ artifactId: plan, state: "copied" }])
       assert.equal(await readsBack(plan, 1), first)
 
-      const over = { artifactId: plan, ifVersion: 1, replace: true }
+      const over = { artifactId: plan, baseVersion: 1, replace: true }
       assert.equal(await publishes(second, over), plan)
       await isCopied(plan, 2)
       await waitFor(

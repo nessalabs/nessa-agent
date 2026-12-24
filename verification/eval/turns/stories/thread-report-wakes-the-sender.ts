@@ -184,7 +184,9 @@ export default story(
     )
     assert.equal(forkTurn.turn.status, "completed")
     assert.ok(
-      replyText(forkTurn.turn).includes(`"agent":${JSON.stringify(report.agent)}`),
+      replyText(forkTurn.turn).includes(
+        `"agent":${JSON.stringify({ conversationId: childId, executionId: childExecutionId })}`,
+      ),
       "the fork's first model input lost the copied report's typed agent origin",
     )
     assert.deepEqual(window.errors(), [])

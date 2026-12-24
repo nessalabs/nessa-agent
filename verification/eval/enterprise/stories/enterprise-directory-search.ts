@@ -46,7 +46,7 @@ export default story(
     const none = await owner.organization.searchEnterprisePeople({
       query: "nobody-has-this-name",
     })
-    assert.deepEqual(none, { people: [], after: null })
+    assert.deepEqual(none, { items: [], next: null })
     await assert.rejects(
       owner.organization.searchEnterprisePeople({
         query: "",

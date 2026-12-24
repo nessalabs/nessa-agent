@@ -34,7 +34,7 @@ export default story(
         role: "member" as const,
         state: "active" as const,
       },
-      expiresAt: null,
+      expiresAtSeconds: null,
       grants: [
         { action: "sessions.history", resource: { organizationId, id: gatewayId } },
       ],

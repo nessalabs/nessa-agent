@@ -16,7 +16,7 @@ type ListedFrame = {
     readonly whole?: boolean
     readonly more?: boolean
     readonly change?: {
-      readonly rows?: readonly { readonly conversationId: string }[]
+      readonly rows?: readonly { readonly sessionId: string }[]
     }
   }
 }
@@ -183,7 +183,7 @@ export default story(
 
     const change = listed.slice(before)
     const named = change.flatMap((frame) =>
-      (frame.payload.change?.rows ?? []).map((row) => row.conversationId),
+      (frame.payload.change?.rows ?? []).map((row) => row.sessionId),
     )
     const bytes = change.reduce((sum, frame) => sum + frame.bytes, 0)
     assert.ok(

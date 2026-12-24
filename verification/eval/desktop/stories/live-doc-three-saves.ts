@@ -71,7 +71,7 @@ export default story(
         ],
         "replaced ${early.error} ${again.version}",
       )
-      assert.ok(replaced.includes("replaced revision_moved 5"), replaced)
+      assert.ok(replaced.includes("replaced stale_version 5"), replaced)
       assert.equal(await read(), "# New plan\n")
 
       await revise(owner, chat, id, 5, "# New plan\n\nOne.\n")

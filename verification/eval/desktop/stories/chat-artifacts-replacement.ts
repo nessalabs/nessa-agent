@@ -61,7 +61,7 @@ export default story(
     )
     assert.ok(
       said.includes(
-        "replace replace_required replace_required revision_moved replace_required 3",
+        "replace replace_required replace_required stale_version replace_required 3",
       ),
       said,
     )

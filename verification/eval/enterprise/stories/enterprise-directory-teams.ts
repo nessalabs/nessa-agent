@@ -43,7 +43,7 @@ export default story(
     })
     assert.deepEqual(
       other,
-      { teams: [], complete: true },
+      { items: [], complete: true },
       "an organization the view does not name has no teams",
     )
   },

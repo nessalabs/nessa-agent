@@ -137,7 +137,7 @@ export default story(
       { requestId: randomUUID() },
     )
     await press("Read", /^refused /, "APPRIGHT-008: turned off, it reads nothing")
-    await press("Read", /^refused forbidden$/, "APPRIGHT-008: signed in again, neither")
+    await press("Read", /^refused not_allowed$/, "APPRIGHT-008: signed in again, neither")
 
     await openLibrary(page)
     await page.locator(`[data-library-card="${PLAN}"] .library-card-open`).click()
