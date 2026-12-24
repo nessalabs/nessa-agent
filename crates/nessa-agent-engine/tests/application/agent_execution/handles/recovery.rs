@@ -433,6 +433,48 @@ async fn spec_embed_032_a_result_is_ok_only_when_the_message_is_over() {
     assert_eq!(within(turn.stop()).await, Err(StopError::Ended));
 }
 
+#[tokio::test]
+async fn spec_embed_033_a_message_that_waited_and_is_held_back_can_be_stopped() {
+    let host = Host::new();
+    let agent = host.open(stand_in([Conduct::Dies])).await;
+    let first = named(&agent, "first").await;
+    let behind = named(&agent, "behind").await;
+    within(agent.start()).await.unwrap();
+    assert!(within(first.result()).await.is_err());
+    assert!(within(behind.result()).await.unwrap_err().owed());
+    within(agent.close(Close::ForRestart)).await.unwrap();
+    drop(agent);
+    let agent = host.start(stand_in([])).await;
+    assert_eq!(end(&named(&agent, "later").await).await, finished());
+    assert!(owed(&agent).await.is_empty());
+    let turn = within(agent.turn("behind")).await.unwrap();
+    let before = host.storage.saves();
+    assert_eq!(within(turn.stop()).await, Ok(Stopped::Withdrawn));
+    assert!(host.storage.saves() > before);
+    assert_eq!(host.audit.naming(&["TurnResumed", "Declined"]), 1);
+    assert_eq!(within(turn.stop()).await, Err(StopError::Ended));
+    let now = within(agent.turn("behind")).await.unwrap();
+    assert!(!within(now.result()).await.is_err_and(|error| error.owed()));
+    not_owed(within(agent.recovery().resume("behind")).await);
+    within(agent.recovery().decline("behind")).await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_embed_029_what_waited_is_settled_wherever_the_process_ends() {
+    for how in [Close::ForRestart, Close::Now] {
+        let host = Host::new();
+        let agent = host.start(stand_in([Conduct::Stalls])).await;
+        working(&mut named(&agent, "runs").await).await;
+        named(&agent, "waits").await;
+        within(agent.close(how)).await.unwrap();
+        for host in left_behind(&host, 1).await {
+            let agent = host.open(stand_in([])).await;
+            within(agent.recovery().settle()).await.unwrap();
+            within(agent.recovery().settle()).await.unwrap();
+        }
+    }
+}
+
 /// Every session that a process can leave which ends after one of the saves that `host`
 /// kept from the save `from` on.
 async fn left_behind(host: &Host, from: usize) -> Vec<Host> {

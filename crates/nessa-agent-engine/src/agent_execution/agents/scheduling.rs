@@ -2786,22 +2786,22 @@ impl Agent {
                 // Process loss can leave an acknowledged preparation before its
                 // local edge. Apply that same decision, without selecting again.
                 if !applied {
+                    let queued = self
+                        .inner
+                        .manager
+                        .read_observed(|saved| saved.is_some_and(|saved| saved.holds_queued(&id)))
+                        .await;
+                    let removed = queued.then_some(QueueMutation::Removed {
+                        id,
+                        cause: match decision.event().cause {
+                            SchedulingCause::SessionClosed => QueueRemovalCause::SessionClosed,
+                            SchedulingCause::Suspended => QueueRemovalCause::Suspended,
+                            _ => QueueRemovalCause::RunnerStopped,
+                        },
+                    });
                     self.inner
                         .manager
-                        .record_scheduling_with_queue(
-                            index,
-                            decision.event().clone(),
-                            Some(QueueMutation::Removed {
-                                id,
-                                cause: match decision.event().cause {
-                                    SchedulingCause::SessionClosed => {
-                                        QueueRemovalCause::SessionClosed
-                                    }
-                                    SchedulingCause::Suspended => QueueRemovalCause::Suspended,
-                                    _ => QueueRemovalCause::RunnerStopped,
-                                },
-                            }),
-                        )
+                        .record_scheduling_with_queue(index, decision.event().clone(), removed)
                         .await
                         .map_err(AgentError::Storage)?;
                 }

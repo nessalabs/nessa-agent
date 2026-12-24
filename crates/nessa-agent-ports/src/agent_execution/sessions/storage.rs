@@ -651,6 +651,15 @@ pub enum SubmissionEffect<'a> {
 }
 
 impl SessionSnapshot {
+    /// Whether the saved queue holds `execution`. A restored owner starts with an
+    /// empty one. Linear in the saved queue history.
+    pub fn holds_queued(&self, execution: &ExecutionId) -> bool {
+        let last = self.queue_history.iter().rev().find(|entry| {
+            entry.mutation == QueueMutation::Restored || entry.mutation.id() == Some(execution)
+        });
+        last.is_some_and(|entry| matches!(entry.mutation, QueueMutation::Admitted { .. }))
+    }
+
     /// Read the input and effect for `execution` from a validated snapshot.
     /// Only a complete history establishes absence from a `None` result.
     /// This grants no authority to retry the original command.
@@ -934,6 +943,15 @@ pub struct InvocationCancellationEvent {
     pub actor: Option<ActionContext>,
 }
 impl InvocationCancellationEvent {
+    /// Validate this as the stop of one turn alone.
+    pub(super) fn turn_stop(&self) -> Result<(), StorageError> {
+        if self.cause != SchedulingCause::TurnStopped {
+            return Err(StorageError::Corrupt(
+                "the stop of one turn has another cause".into(),
+            ));
+        }
+        self.cancellation().map(drop)
+    }
     /// Validate this cause and caller presence without performing effects.
     /// Returns corruption when the pair cannot describe a supported local stop.
     pub fn cancellation(&self) -> Result<InvocationCancellation, StorageError> {

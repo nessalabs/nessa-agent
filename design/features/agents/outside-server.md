@@ -69,14 +69,9 @@ of it building. CI runs the same script for every change that reaches nessa-sdk.
 - **A review could not be named outside the process.** `ReviewId` was only
   comparable. It has a text now, so an answer that comes back later is matched to
   the review it is for and to no other.
-- **A turn that a restart cut cannot be run again.** `Close::ForRestart` leaves it
-  owed, and nothing on the root `Agent` resumes it yet. No check here shows yet
-  that it stays owed. It arrives with `recovery()`; the
-  example resumes the turn then, and answers the review it stopped at.
-
-- **A list of reviews can fail for a moment.** `Reviews::list()` answers with an
-  error now and then while a turn begins or ends, and the server passes it on as a
-  500. Ask again. It belongs in nessa-sdk and is not fixed yet.
+- **A turn that a restart cut could not be run again.** `Close::ForRestart` left it
+  owed, and nothing on the root `Agent` resumed it. `recovery()` does now, and the short
+  example uses it (OUTSIDE-009). This server gets it with OUTSIDE-008.
 
 ## Assumptions and limits
 

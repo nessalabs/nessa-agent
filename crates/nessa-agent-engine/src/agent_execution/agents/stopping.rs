@@ -160,6 +160,9 @@ impl Agent {
                     matches!(failure.session_state(), ProviderSessionState::Usable)
                 });
                 let first = lifecycle.turn_stop_answered(turn, &permit, refused);
+                if refused && !lifecycle.runs(&run) {
+                    return Ok(None);
+                }
                 asked.map_err(|failure| StopFailure::Asked(failure.into_parts().0))?;
                 let own = turn_stopped(Some(actor.clone()));
                 Ok(Some((run, first.unwrap_or(own))))

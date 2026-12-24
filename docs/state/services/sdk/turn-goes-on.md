@@ -100,7 +100,10 @@ holds when the process dies right after. The agent program is told before that s
 nothing runs on while the store is slow. When the save fails the stop says `Unrecorded`:
 the run ends, but after a crash the message may be owed.
 
-**Two people stop at once.** Both are told ok, and the record names the first.
+**Two people stop at once.** The record names the first. The second is told ok while the
+run goes on ending or its stop declines the message too, and `Ended` when the first has
+already ended it. An agent program that has just ended the turn can refuse the second stop;
+that says `Undelivered`, and asking again says `Ended`.
 
 A result is `Ok` only when the message is over for good. A run that a close for a restart
 cut ends as `TurnError::Closed`, with `owed()` true.

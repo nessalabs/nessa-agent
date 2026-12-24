@@ -453,7 +453,7 @@ pub fn invocation_history(
         invocation.submission,
     );
     if let Some(asked) = &invocation.stop_asked {
-        asked.cancellation()?;
+        asked.turn_stop()?;
     }
     if let Some(cancellation) = &invocation.cancellation {
         history

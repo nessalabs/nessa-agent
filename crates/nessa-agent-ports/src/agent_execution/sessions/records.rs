@@ -941,7 +941,7 @@ impl continuation::Continuation {
                 if record.stop_asked.is_some() || record.ending().is_some() {
                     return Err(corrupt("the stopped turn was stopped or ended already"));
                 }
-                event.cancellation()?;
+                event.turn_stop()?;
                 undo.push(ChangeUndo::StopAsked(positions[execution_id]));
                 record.stop_asked = Some(event.clone());
             }
@@ -1472,3 +1472,7 @@ mod window_tests {
         assert!(state.snapshot.is_some());
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/application/agent_execution/sessions/stop_asked.rs"]
+mod stop_asked_tests;

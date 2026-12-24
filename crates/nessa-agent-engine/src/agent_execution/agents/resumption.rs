@@ -475,8 +475,7 @@ impl Agent {
     /// after its owed stop, a cut-off turn's stop being recorded first, so
     /// it is no longer owed and the decision is made once. One
     /// [`TurnResumption::Declined`] record says so. A turn the agent had
-    /// finished gets its result and ending instead, and no decision. One that was
-    /// left unsent for good stays as it is.
+    /// finished gets its result and ending instead, and no decision.
     ///
     /// # Errors
     /// What saving the cancellation edges or the audit record returns. Once
@@ -553,18 +552,6 @@ impl Agent {
             })
             .await;
         let scheduler = self.inner.scheduler.lock().await;
-        let left_unsent = |snapshot: &SessionSnapshot| {
-            let (_, unsent) = saved_turns::left(snapshot);
-            unsent.contains(&turn.index)
-        };
-        let left_unsent = self
-            .inner
-            .manager
-            .read_observed(|snapshot| snapshot.is_some_and(left_unsent))
-            .await;
-        if existing.is_none() && left_unsent {
-            return Ok(Declined::LeftUndone);
-        }
         let event = match existing {
             Some(decision) => decision.event().clone(),
             None => {
