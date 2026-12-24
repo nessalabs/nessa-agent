@@ -142,7 +142,7 @@
   {
     "edit": "conversation rules",
     "crate": "nessa-conversation",
-    "most": 330300,
+    "most": 333300,
     "goal": {
       "crate": "nessa-conversation",
       "most": 280000,

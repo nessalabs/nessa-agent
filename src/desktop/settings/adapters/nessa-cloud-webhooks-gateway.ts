@@ -194,11 +194,11 @@ export function nessaCloudHooksProblem(
   cause: unknown,
   fallback: string,
 ): NessaCloudProblem {
-  const refusal = refusalCode(cause)
+  const code = refusalCode(cause)
   const text =
-    refusal === "invalid_request"
+    code === "invalid_request"
       ? "Nessa couldn’t use that. Check what you typed and try again."
-      : nessaCloudHooksErrorText(refusal, fallback)
+      : nessaCloudHooksErrorText(code, fallback)
   return { text, runId: failedRun(cause) }
 }
 

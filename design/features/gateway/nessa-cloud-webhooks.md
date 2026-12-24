@@ -54,6 +54,7 @@ Nessa Cloud is told which service an address is for, never the name the person g
 - State and model: [Taking webhooks from Nessa Cloud](../../../docs/state/services/gateway/webhook-hand-over.md) and [Starting a webhook's turn](../../../docs/state/services/gateway/webhook-turn.md), with controls that break each rule.
 - `crates/nessa-gateway-cloud/src/nessa_cloud/webhooks/domain/place.rs`: a stop after every step of a round, with arrivals and late confirmations between rounds, over two inboxes of three webhooks.
 - `crates/nessa-gateway-cloud/tests/nessa_cloud/webhooks/`: the whole worker against an inbox, a vault and chats in memory. It stops at every step of a morning of eight webhooks, and again at every step of the round after that; at every step of making and removing an address; and signs out at every step of both.
+- `an_address_that_is_not_there_is_gone_also_after_a_lost_answer` in `service_inbox.rs`: an address that the service doesn't have is removed, also when the first answer was lost (NCHOOK-008).
 - `crates/nessa-gateway-cloud/tests/external_events/cloud_hooks.rs`: the same with real chats, Cedar and the durable record of commands, closed and opened again.
 - Vitest: `packages/nessa-client/src/protocol/answer-rules.test.ts`, `src/desktop/settings/adapters/nessa-cloud-webhooks-gateway.test.ts`, `src/desktop/settings/ui/webhooks-tab.test.tsx`.
 - Evaluation story `verification/eval/desktop/stories/nessa-cloud-webhooks.ts`, and the `settings-webhook*` screens of the coherence probe.

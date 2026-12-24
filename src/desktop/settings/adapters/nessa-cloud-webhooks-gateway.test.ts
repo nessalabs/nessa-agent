@@ -4,8 +4,8 @@ import {
   NessaCloudHookProvider,
   NessaCloudHooksErrorCode,
   NessaCloudHooksStreamState,
-  Refusal,
 } from "@nessa/client/internal"
+import { losing, refusing } from "@nessa/client/testing"
 import {
   deadLetterDetail,
   deadLetterReasonText,
@@ -50,15 +50,9 @@ describe("nessaCloudWebhooksGateway", () => {
   })
 
   it("tells what the gateway could not read from what it could not do", () => {
-    const refused = new Refusal("nessaCloud.hooks.create", "invalid_request", "no", {
-      message: "invalid_request",
-      listed: false,
-    })
-    expect(nessaCloudHooksProblem(refused, "fallback").text).toContain(
-      "Check what you typed",
-    )
-    const lost = new Error("offline")
-    expect(nessaCloudHooksProblem(lost, "fallback").text).toBe("fallback")
+    const refused = nessaCloudHooksProblem(refusing("invalid_request"), "fallback")
+    expect(refused.text).toContain("Check what you typed")
+    expect(nessaCloudHooksProblem(losing(), "fallback").text).toBe("fallback")
   })
 
   it("names what was set aside by its webhook, or says how many were missed", () => {
