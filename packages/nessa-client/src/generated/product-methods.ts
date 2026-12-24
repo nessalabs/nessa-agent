@@ -693,8 +693,16 @@ export interface ProductMethods {
     result: ServerReachResult
     errors: never
   }
-  "providers.closeIssue": { params: ProviderCloseParams; result: ProviderCloseResult }
-  "providers.probe": { params: ProviderProbeParams; result: ProviderProbeResult }
+  "providers.closeIssue": {
+    params: ProviderCloseParams
+    result: ProviderCloseResult
+    errors: "issues_unavailable" | "issue_source_stale"
+  }
+  "providers.probe": {
+    params: ProviderProbeParams
+    result: ProviderProbeResult
+    errors: "audit_unavailable"
+  }
   "server.activity": {
     params: Record<string, never>
     result: ServerActivityResult
@@ -1592,7 +1600,17 @@ export interface ProductMethods {
       | "model_change_uncertain"
       | "submission_unresolved"
   }
-  "artifact.read": { params: ArtifactReadParams; result: ArtifactReadResult }
+  "artifact.read": {
+    params: ArtifactReadParams
+    result: ArtifactReadResult
+    errors:
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "capabilities_refused"
+      | "attachment_not_found"
+      | "attachment_unavailable"
+      | "artifact_not_found"
+  }
   "artifact.get": {
     params: ArtifactGetParams
     result: ArtifactGetResult
@@ -2253,78 +2271,233 @@ export interface ProductMethods {
       | "mcp_servers_config_too_large"
       | "mcp_servers_storage_unavailable"
   }
-  "apps.trusted": { params: Record<string, never>; result: AppsTrustedResult }
+  "apps.trusted": {
+    params: Record<string, never>
+    result: AppsTrustedResult
+    errors: never
+  }
   "apps.untrust": {
     params: Omit<AppsUntrustParams, "requestId">
     result: AppsUntrustResult
     requestId: true
+    errors: never
   }
-  "apps.starter": { params: AppsStarterParams; result: AppsPackageResult }
-  "apps.review": { params: AppsReviewParams; result: AppReview }
+  "apps.starter": {
+    params: AppsStarterParams
+    result: AppsPackageResult
+    errors:
+      | "apps_not_configured"
+      | "app_package_invalid"
+      | "app_package_too_large"
+      | "app_transfer_not_found"
+      | "app_transfer_capacity"
+      | "apps_storage_unavailable"
+  }
+  "apps.review": {
+    params: AppsReviewParams
+    result: AppReview
+    errors:
+      | "apps_not_configured"
+      | "app_package_invalid"
+      | "app_package_too_large"
+      | "app_transfer_not_found"
+      | "apps_storage_unavailable"
+  }
   "apps.install": {
     params: Omit<AppsInstallParams, "requestId">
     result: AppsInstallResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "app_package_invalid"
+      | "app_package_too_large"
+      | "app_transfer_not_found"
+      | "app_review_stale"
+      | "app_blocked"
+      | "app_already_installed"
+      | "apps_limit_reached"
+      | "app_not_installed"
+      | "apps_storage_unavailable"
+      | "apps_audit_unavailable"
+      | "app_credentials_unavailable"
+      | "app_conversations_unavailable"
   }
   "apps.update": {
     params: Omit<AppsUpdateParams, "requestId">
     result: AppsUpdateResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "app_package_invalid"
+      | "app_package_too_large"
+      | "app_transfer_not_found"
+      | "app_review_stale"
+      | "app_blocked"
+      | "apps_limit_reached"
+      | "app_not_installed"
+      | "apps_storage_unavailable"
+      | "apps_audit_unavailable"
+      | "app_credential_conflict"
+      | "app_credentials_unavailable"
+      | "app_conversations_unavailable"
   }
-  "apps.installed": { params: Record<string, never>; result: AppsInstalledResult }
-  "apps.read": { params: AppsReadParams; result: AppsPackageResult }
-  "apps.catalogue": { params: Record<string, never>; result: AppsCatalogueResult }
-  "apps.catalogueRead": { params: AppsCatalogueReadParams; result: AppsPackageResult }
+  "apps.installed": {
+    params: Record<string, never>
+    result: AppsInstalledResult
+    errors: "apps_not_configured" | "apps_storage_unavailable"
+  }
+  "apps.read": {
+    params: AppsReadParams
+    result: AppsPackageResult
+    errors:
+      | "apps_not_configured"
+      | "app_not_installed"
+      | "app_package_invalid"
+      | "app_package_too_large"
+      | "app_transfer_capacity"
+      | "apps_storage_unavailable"
+  }
+  "apps.catalogue": {
+    params: Record<string, never>
+    result: AppsCatalogueResult
+    errors: "apps_not_configured" | "apps_storage_unavailable"
+  }
+  "apps.catalogueRead": {
+    params: AppsCatalogueReadParams
+    result: AppsPackageResult
+    errors:
+      | "apps_not_configured"
+      | "app_not_installed"
+      | "app_package_invalid"
+      | "app_package_too_large"
+      | "app_transfer_capacity"
+      | "apps_storage_unavailable"
+  }
   "apps.uninstall": {
     params: Omit<AppsUninstallParams, "requestId">
     result: AppsUninstallResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "app_not_installed"
+      | "apps_storage_unavailable"
+      | "apps_audit_unavailable"
+      | "app_credential_conflict"
+      | "app_credentials_unavailable"
+      | "app_conversations_unavailable"
   }
   "apps.approveVersion": {
     params: Omit<AppsApproveVersionParams, "requestId">
     result: AppsApproveVersionResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "app_package_invalid"
+      | "app_package_too_large"
+      | "app_transfer_not_found"
+      | "app_review_stale"
+      | "app_source_missing"
+      | "app_team_rules_full"
+      | "apps_storage_unavailable"
+      | "apps_audit_unavailable"
   }
   "apps.blockSource": {
     params: Omit<AppsBlockSourceParams, "requestId">
     result: AppsBlockSourceResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "app_team_rules_full"
+      | "app_request_conflict"
+      | "apps_storage_unavailable"
+      | "apps_audit_unavailable"
+      | "app_credential_conflict"
+      | "app_credentials_unavailable"
+      | "app_conversations_unavailable"
   }
   "apps.setMounted": {
     params: Omit<AppsSetMountedParams, "requestId">
     result: AppsSetMountedResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "app_not_installed"
+      | "apps_storage_unavailable"
+      | "apps_audit_unavailable"
   }
-  "apps.permissions": { params: AppsPermissionsParams; result: AppsPermissionsResult }
+  "apps.permissions": {
+    params: AppsPermissionsParams
+    result: AppsPermissionsResult
+    errors: "apps_not_configured" | "app_not_installed" | "apps_storage_unavailable"
+  }
   "apps.setPermission": {
     params: Omit<AppsSetPermissionParams, "requestId">
     result: AppsSetPermissionResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "app_not_installed"
+      | "app_permission_not_requested"
+      | "apps_storage_unavailable"
+      | "apps_audit_unavailable"
+      | "app_credential_conflict"
+      | "app_credentials_unavailable"
+      | "app_conversations_unavailable"
   }
   "apps.issueCredential": {
     params: Omit<AppsIssueCredentialParams, "requestId">
     result: AppsIssueCredentialResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "app_not_installed"
+      | "app_blocked"
+      | "app_review_stale"
+      | "app_requests_nothing"
+      | "apps_storage_unavailable"
+      | "apps_audit_unavailable"
+      | "app_credential_conflict"
+      | "app_credentials_unavailable"
+      | "app_conversations_unavailable"
   }
   "apps.revokeCredentials": {
     params: Omit<AppsRevokeCredentialsParams, "requestId">
     result: AppsRevokeCredentialsResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "apps_audit_unavailable"
+      | "app_credential_conflict"
+      | "app_credentials_unavailable"
+      | "app_conversations_unavailable"
   }
   "apps.stop": {
     params: Omit<AppsStopParams, "requestId">
     result: AppsStopResult
     requestId: true
+    errors:
+      | "apps_not_configured"
+      | "app_not_installed"
+      | "apps_storage_unavailable"
+      | "apps_audit_unavailable"
+      | "app_credentials_unavailable"
+      | "app_conversations_unavailable"
   }
   "apps.transferBegin": {
     params: AppsTransferBeginParams
     result: AppsTransferBeginResult
+    errors: "apps_not_configured" | "app_transfer_capacity" | "app_package_too_large"
   }
   "apps.transferWrite": {
     params: AppsTransferWriteParams
     result: AppsTransferWriteResult
+    errors: "apps_not_configured" | "app_transfer_not_found" | "app_transfer_mismatch"
   }
-  "apps.transferRead": { params: AppsTransferReadParams; result: AppsTransferReadResult }
+  "apps.transferRead": {
+    params: AppsTransferReadParams
+    result: AppsTransferReadResult
+    errors: "apps_not_configured" | "app_transfer_not_found"
+  }
   "phone.endpoint": { params: PhoneEndpointParams; result: PhoneDiscovery }
   "phone.authorize": { params: PhoneAuthorizeParams; result: PhoneAuthorizationStatus }
   "phone.status": { params: PhoneStatusParams; result: PhoneAuthorizationStatus }
@@ -3342,12 +3515,54 @@ export interface ProductMethods {
       | "terminal_not_found"
       | "terminal_resume_storage_unavailable"
   }
-  "issue.create": { params: IssueCreateParams; result: IssueCreateResult }
-  "issue.list": { params: IssueListParams; result: IssueListResult }
-  "issue.read": { params: IssueReadParams; result: IssueReadResult }
-  "issue.slot": { params: IssueSlotParams; result: IssueSlotResult }
-  "issue.slotCall": { params: IssueSlotCallParams; result: IssueSlotCallResult }
-  "issue.slotClose": { params: IssueSlotCloseParams; result: EmptyResult }
+  "issue.create": {
+    params: IssueCreateParams
+    result: IssueCreateResult
+    errors:
+      | "issue_not_found"
+      | "issue_not_permitted"
+      | "issues_unavailable"
+      | "issue_parent_too_deep"
+      | "issue_parent_other_project"
+      | "issue_project_external"
+      | "issue_too_many_links"
+      | "issue_thread_not_found"
+      | "issue_thread_not_started"
+  }
+  "issue.list": {
+    params: IssueListParams
+    result: IssueListResult
+    errors: "issue_not_permitted" | "issues_unavailable"
+  }
+  "issue.read": {
+    params: IssueReadParams
+    result: IssueReadResult
+    errors: "issue_not_found" | "issue_not_permitted" | "issues_unavailable"
+  }
+  "issue.slot": {
+    params: IssueSlotParams
+    result: IssueSlotResult
+    errors:
+      | "issue_not_found"
+      | "issue_not_permitted"
+      | "issues_unavailable"
+      | "issue_stale"
+      | "issue_slot_closed"
+      | "issue_slot_capacity"
+      | "issue_source_unreachable"
+  }
+  "issue.slotCall": {
+    params: IssueSlotCallParams
+    result: IssueSlotCallResult
+    errors:
+      | "issue_not_found"
+      | "issue_not_permitted"
+      | "issues_unavailable"
+      | "issue_stale"
+      | "issue_slot_closed"
+      | "issue_source_unreachable"
+  }
+  "issue.slotClose": { params: IssueSlotCloseParams; result: EmptyResult; errors: never }
   "issue.readText": {
     params: IssueReadTextParams
     result: IssueReadTextResult
@@ -3468,9 +3683,33 @@ export interface ProductMethods {
       | "guide_bad_sequence"
       | "guide_too_large"
   }
-  "issue.readSource": { params: IssueReadSourceParams; result: IssueSourceResult }
-  "issue.setSource": { params: IssueSetSourceParams; result: IssueSourceResult }
-  "issue.sync": { params: IssueSyncParams; result: IssueSyncResult }
+  "issue.readSource": {
+    params: IssueReadSourceParams
+    result: IssueSourceResult
+    errors: "issue_not_permitted" | "issues_unavailable"
+  }
+  "issue.setSource": {
+    params: IssueSetSourceParams
+    result: IssueSourceResult
+    errors:
+      | "issue_not_permitted"
+      | "issues_unavailable"
+      | "issue_source_stale"
+      | "issue_source_not_connected"
+      | "issue_source_not_found"
+      | "issue_source_unauthorized"
+      | "issue_source_unreachable"
+  }
+  "issue.sync": {
+    params: IssueSyncParams
+    result: IssueSyncResult
+    errors:
+      | "issue_not_permitted"
+      | "issues_unavailable"
+      | "issue_project_not_external"
+      | "issue_source_pending"
+      | "issue_source_stale"
+  }
   "issue.readGithub": {
     params: IssueReadGithubParams
     result: IssueReadGithubResult

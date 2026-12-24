@@ -35,8 +35,10 @@ precedes macOS recovery and shared writes, separate from registration locking.
 
 ## Issue provider discovery
 
-[Product dispatch](../crates/nessa-gateway/src/product/provider_probe.rs)
-owns admission and delivery of the [provider probe](../protocol/providers/README.md#gateway-probe).
+The [work area](../crates/nessa-gateway-work/src/issues/trackers.rs) answers the
+[provider probe](../protocol/providers/README.md#gateway-probe). The gateway's
+[check](../crates/nessa-gateway/src/product/provider_probe.rs) admits it again before
+the provider's program runs and before its answer goes out.
 The [provider host](../crates/nessa-gateway/src/providers/mod.rs) validates the
 handshake. Its local adapter and the local team host start their programs
 through one port, [local programs](../crates/nessa-gateway/src/core/local_programs.rs),
@@ -2353,6 +2355,8 @@ the SDK's `UserImageSource` on top of this context. `entrypoint/http.rs` is
 ticket the authenticated socket issued, streams the body, and answers with the
 stored reference. `crates/nessa-gateway-sessions/src/attachments` answers
 `attachment.begin` and `attachment.write`.
+`product/file_access.rs` reads a held file for `artifact.read`, which
+`nessa-gateway-work/src/artifacts/files.rs` answers.
 Composition builds the store once in `composition/attachments.rs` and hands out
 the service (shared by the socket and the route through a narrow `FromRef`), the
 conversation port, and the image source; it is composed only when an agent is.
@@ -3645,10 +3649,10 @@ assignment.
 issue tools of an agent use it too.
 
 The rest of the gateway reaches issues in a few places:
-`crates/nessa-gateway-work/src/issues` (what a person does with one issue),
-`nessa-gateway`'s `product/issues.rs` (making, listing and reading, which a plugin
-does as well, and a tracker's own pages), `product/issue_access.rs` (whose issues a
-caller reaches) and `nessa-server`'s
+`crates/nessa-gateway-work/src/issues` (every `issue.*` method except
+`issue.follow`), `nessa-gateway`'s `product/issue_access.rs` (whose issues a caller
+reaches), `product/tracker_access.rs` (a tracker's program: its pages, its board and
+closing its items) and `nessa-server`'s
 `composition/issues.rs`, which opens the store and leaves the methods
 answering `issues_unavailable` when it cannot. Removing the feature is removing
 those, the crate, and the `issue.*` entries in `protocol/product/`.

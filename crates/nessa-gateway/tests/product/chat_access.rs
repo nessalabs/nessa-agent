@@ -32,7 +32,7 @@ use nessa_session_view::view::ConversationEarlier;
 
 use super::*;
 use crate::conversation::application::PermissionRuleCatalog;
-use crate::product::areas::{admitted_as, answer_in_a_lane, Journaled};
+use crate::product::areas::{admitted_as, answer_in_a_lane, standing_of, Journaled};
 use crate::product::{NotRead, WebhookRefused};
 use uuid::Uuid;
 
@@ -237,7 +237,7 @@ fn area(state: &ProductRouteState, calls: Option<Arc<VoiceCalls>>) -> SessionsAr
 }
 
 pub(crate) fn with_sessions_area(state: &ProductRouteState) -> ProductRouteState {
-    let state = &crate::product::issue_access::tests::with_issues_area(state.clone());
+    let state = &crate::product::issue_access::tests::with_work_areas(state.clone());
     if !state.methods_not_set_up().contains(&"conversation.rename") {
         return state.clone();
     }
@@ -280,7 +280,8 @@ pub(in crate::product) async fn dispatch(
     let state = with_sessions_area(state);
     let gate = Standing(admitted_as(&initiation).expect("a person's request"));
     let nowhere = Journaled::Nowhere;
-    answer_in_a_lane(&state, session.clone(), frame, &gate, None, nowhere).await
+    let asks = standing_of(&state);
+    answer_in_a_lane(&state, session.clone(), frame, &gate, None, asks, nowhere).await
 }
 
 pub(crate) fn with_calls(state: &ProductRouteState, calls: Arc<VoiceCalls>) -> ProductRouteState {

@@ -1,6 +1,6 @@
 use super::*;
-use crate::conversation::application::ConversationLimits;
-use crate::conversation_test_support;
+use nessa_conversation::application::ConversationLimits;
+use nessa_conversation_stores::conversation_test_support;
 use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChannelStore};
 
 struct Rooms {
@@ -120,9 +120,7 @@ async fn spec_plugin_021_every_sign_in_finds_the_one_project_and_any_removes_it(
         &OwnerRef::Person(PrincipalId::new("person").unwrap())
     );
 
-    let conversations = ServiceAppConversations {
-        service: Arc::clone(&rooms.service),
-    };
+    let conversations = ServiceAppConversations(Arc::clone(&rooms.service));
     conversations
         .remove_project(
             &signed_in("terminal"),
@@ -159,9 +157,7 @@ async fn spec_plugin_021_a_project_kept_for_another_sign_in_is_still_removed() {
         )
         .await
         .unwrap();
-    let conversations = ServiceAppConversations {
-        service: Arc::clone(&rooms.service),
-    };
+    let conversations = ServiceAppConversations(Arc::clone(&rooms.service));
     let other = conversations
         .remove_project(&owner(), &app("tasks"), "uninstall-0".into(), made.clone())
         .await;

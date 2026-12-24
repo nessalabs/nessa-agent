@@ -1,21 +1,20 @@
 use nessa_agent_ports::agent_execution::commands::CreationFailure;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::application::ports::AccessError;
-use nessa_auth::application::session::{AuthenticatedSession, ScopedAppSession};
+use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{GroupId, Owner, OwnerRef, PrincipalId};
 use nessa_conversation::refused_command::{applied, ChatCommand};
-use nessa_gateway_frame::Caller;
+use nessa_gateway_frame::{AdmittedAs, Caller, Standing};
 use nessa_issues::application::{IssueError, IssuesService, SharedAction, SharedFacts};
 use nessa_issues::domain::{Issue, IssueId, ProjectId, ThreadId};
 use nessa_issues_wire::{error_code, issue_ref, Malformed};
 use nessa_product_values::Applied;
 
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId};
-use nessa_types::app_rights::AppRightReach;
 
 use super::{socket::admit_now, state::ProductRouteState};
 use crate::conversation::application::{
-    ConversationCaller, ConversationError, RequestedConversation,
+    ConversationCaller, ConversationError, ConversationService, RequestedConversation,
 };
 use crate::conversation::domain::ChannelId;
 
@@ -92,11 +91,6 @@ pub(super) fn lead_refused(failure: CreationFailure<ConversationError>) -> Refus
         | CreationFailure::TaskFault(_) => Refused::Unavailable,
         _ => Refused::ThreadNotStarted,
     }
-}
-
-pub(super) struct AppReach<'a> {
-    pub(super) session: &'a ScopedAppSession,
-    pub(super) own: ProjectId,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -265,8 +259,8 @@ pub(super) struct Asking<'a> {
     pub(super) service: &'a IssuesService,
     pub(super) owner: Owner,
     pub(super) access: BoardAccess,
-    pub(super) app: Option<AppReach<'a>>,
-    pub(super) method: &'a str,
+    pub(super) app: Option<Standing>,
+    pub(super) method: &'static str,
     pub(super) request: &'a str,
 }
 
@@ -317,7 +311,7 @@ impl Threads<'_> {
         };
         let may_have_started = may_have_started(&failure);
         if may_have_started {
-            self.abandon(Some(thread)).await;
+            self.abandon(thread).await;
         }
         Err(LeadRefused {
             code: code(&lead_refused(failure)),
@@ -383,53 +377,36 @@ impl Threads<'_> {
         super::conversation::caller(self.session, format!("issue-lead-{step}-{thread}"))
     }
 
-    pub(super) async fn abandon(&self, started: Option<ThreadId>) {
-        let Some(thread) = started else {
-            return;
-        };
+    pub(super) async fn abandon(&self, thread: ThreadId) -> bool {
         if self.app {
-            return;
+            return false;
         }
         let (Some(conversations), Ok(id)) = (
             self.state.conversation.service.as_ref(),
             ConversationId::new(thread.as_str()),
         ) else {
-            return;
+            return false;
         };
         let caller = self.lead_caller("delete", &id);
-        if conversations
+        let deleted = conversations
             .delete_with(id, caller, ChatArtifacts::Delete)
-            .await
-            .is_err()
-        {
+            .await;
+        if deleted.is_err() {
             tracing::warn!(
                 thread = thread.as_str(),
                 "a thread started for an issue that was refused could not be deleted"
             );
         }
+        deleted.is_ok()
     }
 }
 
 impl Asking<'_> {
-    pub(super) fn threads(&self) -> Threads<'_> {
-        Threads {
-            state: self.state,
-            session: self.session,
-            app: self.app.is_some(),
-            request: self.request,
-        }
-    }
-
     async fn app_reaches(&self, project: &ProjectId) -> Result<(), Refused> {
         let Some(app) = &self.app else {
             return Ok(());
         };
-        let reach = if *project == app.own {
-            AppRightReach::Own
-        } else {
-            AppRightReach::Everywhere
-        };
-        match super::app_session::still_reaches(self.state, app.session, self.method, reach).await {
+        match app.may_reach(self.method, project.as_str()).await {
             Ok(true) => Ok(()),
             Ok(false) => Err(Refused::Denied),
             Err(AccessError::Unavailable) => Err(Refused::Unavailable),
@@ -498,7 +475,6 @@ pub(super) async fn hold(
             | "issue.children"
             | "issue.readGithub"
             | "issue.slot"
-            | "issue.slotClose"
     );
     if reads {
         return Ok(None);
@@ -534,14 +510,18 @@ fn told(refused: Refused) -> nessa_contract_work::shapes::IssueErrorCode {
     code(&refused)
 }
 
+fn is_plugin(caller: &Caller) -> bool {
+    matches!(caller.admitted_as(), AdmittedAs::App { .. })
+}
+
 impl IssueAccess {
     pub fn over(state: ProductRouteState) -> Self {
         Self(state)
     }
 
-    fn asking<'a>(
+    pub(super) fn asking<'a>(
         &'a self,
-        method: &'a str,
+        method: &'static str,
         caller: &'a Caller,
         board: &IssueBoard,
     ) -> Told<Asking<'a>> {
@@ -558,7 +538,7 @@ impl IssueAccess {
             service: self.service()?,
             owner: board.owner.clone(),
             access,
-            app: None,
+            app: is_plugin(caller).then(|| caller.standing()),
             method,
             request: caller.frame(),
         })
@@ -573,11 +553,16 @@ impl IssueAccess {
 
     pub async fn open(
         &self,
-        method: &str,
+        method: &'static str,
         caller: &Caller,
         named: Option<&nessa_product_values::shapes::WorkOwner>,
     ) -> Told<(IssueBoard, Box<dyn Send>)> {
         let service = self.service()?;
+        if let AdmittedAs::App { project, .. } = caller.admitted_as() {
+            return self
+                .open_plugins_own(method, caller, project.as_deref())
+                .await;
+        }
         let named = named.map(|owner| (owner.kind.clone(), owner.id.clone()));
         let owner = requested_owner(caller.session(), named.as_ref())
             .ok_or(nessa_contract_work::shapes::IssueErrorCode::InvalidRequest)?;
@@ -590,9 +575,54 @@ impl IssueAccess {
         Ok((IssueBoard { owner, shared }, Box::new(held)))
     }
 
+    async fn open_plugins_own(
+        &self,
+        method: &'static str,
+        caller: &Caller,
+        project: Option<&str>,
+    ) -> Told<(IssueBoard, Box<dyn Send>)> {
+        use nessa_contract_work::shapes::IssueErrorCode as Code;
+        let conversations = self.conversations()?;
+        let own = project.and_then(|project| ChannelId::new(project).ok());
+        let own = own.ok_or(Code::IssueNotPermitted)?;
+        let owner = match conversations.channel_owner(&own).await {
+            Ok(Some(owner)) => owner,
+            Ok(None) | Err(_) => return Err(Code::IssueNotPermitted),
+        };
+        let board = IssueBoard {
+            owner,
+            shared: false,
+        };
+        let held = if shared_action(method) == Some(SharedAction::Read) {
+            self.unstopped(caller).await?
+        } else {
+            Box::new(())
+        };
+        Ok((board, held))
+    }
+
+    fn conversations(&self) -> Told<&ConversationService> {
+        self.0
+            .conversation
+            .service
+            .as_deref()
+            .ok_or(nessa_contract_work::shapes::IssueErrorCode::IssuesUnavailable)
+    }
+
+    pub async fn unstopped(&self, caller: &Caller) -> Told<Box<dyn Send>> {
+        if !is_plugin(caller) {
+            return Ok(Box::new(()));
+        }
+        let gate = super::conversation::caller(caller.session(), caller.frame().to_owned());
+        match self.conversations()?.unfenced(&gate).await {
+            Ok(unfenced) => Ok(Box::new(unfenced)),
+            Err(_) => Err(nessa_contract_work::shapes::IssueErrorCode::IssueNotPermitted),
+        }
+    }
+
     pub async fn issue(
         &self,
-        method: &str,
+        method: &'static str,
         caller: &Caller,
         board: &IssueBoard,
         named: &str,
@@ -603,7 +633,7 @@ impl IssueAccess {
 
     pub async fn project(
         &self,
-        method: &str,
+        method: &'static str,
         caller: &Caller,
         board: &IssueBoard,
         project: &ProjectId,
@@ -616,7 +646,7 @@ impl IssueAccess {
         Threads {
             state: &self.0,
             session: caller.session(),
-            app: false,
+            app: is_plugin(caller),
             request: caller.frame(),
         }
     }
@@ -631,17 +661,18 @@ impl IssueAccess {
         project: &ProjectId,
         start: &nessa_contract_work::shapes::IssueStartLead,
     ) -> Result<ThreadId, LeadRefused> {
-        self.threads(caller).start_lead(project, start).await
+        let here = Self(self.0.on(caller));
+        here.threads(caller).start_lead(project, start).await
     }
 
-    pub async fn abandon(&self, caller: &Caller, started: ThreadId) {
-        self.threads(caller).abandon(Some(started)).await;
+    pub async fn abandon(&self, caller: &Caller, started: ThreadId) -> bool {
+        self.threads(caller).abandon(started).await
     }
 
     pub async fn may_use_github(&self, caller: &Caller) -> bool {
         self.0.accounts.github.is_some()
             && admit_now(
-                &self.0,
+                &self.0.on(caller),
                 caller.session(),
                 nessa_contract_work::methods::names::GITHUB_STATUS,
             )

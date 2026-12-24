@@ -2,7 +2,13 @@ use super::*;
 use nessa_installed_apps::application::{
     AppsAudit, AppsRecord, AuditUnavailable, InstalledApps, AppStore,
 };
-use nessa_gateway_work::installed_apps::{CedarAppVersionPolicy, SqliteAppStore};
+use nessa_gateway_frame::testing::StandInConnection;
+use nessa_gateway_frame::{ConnectionIds, OnConnection, OnConnections, UntilItEnds};
+use nessa_gateway_work::installed_apps::{
+    catalogue_fits, listing_fits, AppChats, CedarAppVersionPolicy, HeldTransfers,
+    InstalledAppsArea, ProjectDefaults, ServiceAppConversations, ServiceProjects,
+    ServiceTrustedApps, SqliteAppStore, StartsWith, TrustedApps, TrustedAppsArea,
+};
 
 /// The apps audit; refuses every record while `.1` is set.
 #[derive(Default)]
@@ -30,8 +36,8 @@ fn apps() -> (tempfile::TempDir, Arc<InstalledApps>, Arc<Kept>) {
             Box::new(store),
             kept.clone(),
             Arc::new(CedarAppVersionPolicy::new().unwrap()),
-            crate::product::listing_fits,
-            crate::product::catalogue_fits,
+            listing_fits,
+            catalogue_fits,
         )),
         kept,
     )
@@ -51,19 +57,93 @@ fn payload(message: OutgoingMessage) -> Value {
     response.payload.unwrap()
 }
 
-/// The state one socket connection serves with: its own held transfers.
-fn connected(mut state: ProductRouteState) -> ProductRouteState {
-    crate::product::installed_apps::attach_transfers(&mut state);
-    state
+struct NoAgent;
+
+impl ProjectDefaults for NoAgent {
+    fn now(&self) -> Option<StartsWith> {
+        None
+    }
 }
 
-async fn owner(grants: &[&str], role: MembershipRole) -> (ProductRouteState, AuthenticatedSession, Arc<Kept>, tempfile::TempDir) {
+pub(super) fn with_apps_area(state: ProductRouteState) -> ProductRouteState {
+    let transfers = HeldTransfers::new(
+        state.accounts.apps.clone(),
+        state.accounts.held_transfers.clone(),
+    );
+    let service = state.conversation.service.clone();
+    let apps = InstalledAppsArea {
+        apps: state.accounts.apps.clone(),
+        chats: service.clone().map(|service| AppChats {
+            conversations: Arc::new(ServiceAppConversations(service.clone())),
+            projects: Arc::new(ServiceProjects {
+                service,
+                defaults: Arc::new(NoAgent),
+            }),
+        }),
+        transfers: transfers.clone(),
+    };
+    let trusted = TrustedAppsArea {
+        trusted: service.map(|service| Arc::new(ServiceTrustedApps(service)) as Arc<dyn TrustedApps>),
+    };
+    state
+        .with_areas(apps.routes().join(trusted.routes()))
+        .with_connection_work(OnConnections::default().and("work", Arc::new(transfers)))
+}
+
+struct Window {
+    without_apps: ProductRouteState,
+    state: ProductRouteState,
+    ids: Arc<ConnectionIds>,
+    id: ConnectionId,
+    _open: UntilItEnds,
+}
+
+impl Window {
+    fn on(without_apps: ProductRouteState, ids: Arc<ConnectionIds>) -> Self {
+        let state = with_apps_area(without_apps.clone());
+        let opened = StandInConnection::with_room_for(1, &ids).opened("owner", "organization");
+        let transfers = HeldTransfers::new(
+            state.accounts.apps.clone(),
+            state.accounts.held_transfers.clone(),
+        );
+        Self {
+            without_apps,
+            state,
+            ids,
+            id: opened.id,
+            _open: transfers.opened(opened),
+        }
+    }
+
+    fn another(&self) -> Self {
+        Self::on(self.without_apps.clone(), self.ids.clone())
+    }
+}
+
+fn connected(state: ProductRouteState) -> Window {
+    Window::on(state, Arc::default())
+}
+
+async fn dispatch(window: &Window, session: &AuthenticatedSession, frame: RequestFrame) -> OutgoingMessage {
+    dispatch_on(
+        &window.state,
+        session,
+        Admitted::unmetered(Request::decode(frame)),
+        Places {
+            connection: Some(window.id),
+            ..Places::default()
+        },
+    )
+    .await
+}
+
+async fn owner(grants: &[&str], role: MembershipRole) -> (Window, AuthenticatedSession, Arc<Kept>, tempfile::TempDir) {
     let (folder, apps, kept) = apps();
     let (state, authority) = fixture(role);
     *authority.snapshot.lock().unwrap() =
         snapshot_with(role, MembershipStatus::Active, grants);
     let state = connected(state.with_apps(apps));
-    let session = authenticate(&state).await;
+    let session = authenticate(&state.state).await;
     (state, session, kept, folder)
 }
 
@@ -77,6 +157,8 @@ fn every_apps_method_but_the_transfer_read_is_admitted_as_plugins_manage() {
         "apps.read",
         "apps.setMounted",
         "apps.uninstall",
+        "apps.trusted",
+        "apps.untrust",
         "apps.transferBegin",
         "apps.transferWrite",
     ] {
@@ -208,6 +290,7 @@ async fn without_a_store_every_method_says_it_is_not_configured() {
         &nessa_types::permissions::MANAGE,
     );
     let session = authenticate(&state).await;
+    let state = connected(state);
     assert_eq!(
         code_of(dispatch(&state, &session, request("1", "apps.installed")).await),
         "apps_not_configured"
@@ -461,7 +544,7 @@ async fn spec_plugcmd_001_commands_are_listed_once_setup_has_finished() {
     let (conversations, _, _, _) = crate::conversation_test_support::fixture(
         crate::conversation::application::ConversationLimits::default(),
     );
-    let state = state.with_conversations(Arc::new(conversations));
+    let state = connected(state.without_apps.with_conversations(Arc::new(conversations)));
     for (step, listed) in [
         (SetupStep::Project, json!([])),
         (SetupStep::Live, commands),
@@ -511,7 +594,7 @@ async fn spec_plugin_013_an_unfinished_setup_is_listed_at_its_recorded_step() {
 
     let (conversations, _, _, _) =
         crate::conversation_test_support::fixture(ConversationLimits::default());
-    let state = state.with_conversations(Arc::new(conversations));
+    let state = connected(state.without_apps.with_conversations(Arc::new(conversations)));
     let app = ExtensionAppId::new("notes").unwrap();
     let mut store = SqliteAppStore::open(&folder.path().join("private/apps.sqlite3")).unwrap();
     let install_id = store.setup(&app).unwrap().unwrap().install_id;
@@ -580,7 +663,7 @@ fn spec_plugcmd_001_the_schema_carries_the_bounds_a_command_is_checked_against()
 }
 
 /// Send `bytes` as a transfer in parts of 32 KiB; its id.
-async fn sent(state: &ProductRouteState, session: &AuthenticatedSession, bytes: &[u8]) -> String {
+async fn sent(state: &Window, session: &AuthenticatedSession, bytes: &[u8]) -> String {
     use base64::{engine::general_purpose::STANDARD, Engine};
     use sha2::{Digest, Sha256};
     let begun = payload(
@@ -619,7 +702,7 @@ async fn sent(state: &ProductRouteState, session: &AuthenticatedSession, bytes: 
 
 /// Read a held answer back whole, checking its size and digest.
 async fn read_back(
-    state: &ProductRouteState,
+    state: &Window,
     session: &AuthenticatedSession,
     transfer: &Value,
 ) -> Value {
@@ -657,7 +740,7 @@ async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
         owner(&nessa_types::permissions::owner(), MembershipRole::Admin).await;
     let page = format!("<!doctype html><title>Big</title>{}", "x".repeat(300 * 1024));
     let page_transfer = sent(&state, &session, page.as_bytes()).await;
-    let another_connection = connected(state.clone());
+    let another_connection = state.another();
     assert_eq!(
         code_of(
             dispatch(
@@ -981,7 +1064,7 @@ mod credentials {
     }
 
     struct Fixture {
-        state: ProductRouteState,
+        state: Window,
         session: AuthenticatedSession,
         kept: Arc<Kept>,
         store: Arc<Store>,
@@ -998,8 +1081,8 @@ mod credentials {
             Box::new(SqliteAppStore::open(&root.join("apps.sqlite3")).unwrap()),
             kept.clone(),
             Arc::new(CedarAppVersionPolicy::new().unwrap()),
-            crate::product::listing_fits,
-            crate::product::catalogue_fits,
+            listing_fits,
+            catalogue_fits,
         )
         .with_credentials(store.clone());
         let (state, authority) = super::fixture(MembershipRole::Admin);
@@ -1009,7 +1092,7 @@ mod credentials {
             &nessa_types::permissions::MANAGE,
         );
         let state = connected(state.with_apps(Arc::new(apps)));
-        let session = authenticate(&state).await;
+        let session = authenticate(&state.state).await;
         Fixture {
             state,
             session,
@@ -1892,12 +1975,12 @@ mod catalogue {
     use nessa_apps_core::shipped::{MAX_SHIPPED_DESCRIPTION_BYTES, MAX_SHIPPED_NAME_BYTES, MAX_SHIPPED_VERSIONS, SHIPPED};
     use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 
-    async fn admin() -> (ProductRouteState, AuthenticatedSession, Arc<Kept>, tempfile::TempDir) {
+    async fn admin() -> (Window, AuthenticatedSession, Arc<Kept>, tempfile::TempDir) {
         owner(&nessa_types::permissions::owner(), MembershipRole::Admin).await
     }
 
     async fn call(
-        state: &ProductRouteState,
+        state: &Window,
         session: &AuthenticatedSession,
         method: &str,
         params: Value,
@@ -1906,7 +1989,7 @@ mod catalogue {
     }
 
     async fn shaped(
-        state: &ProductRouteState,
+        state: &Window,
         session: &AuthenticatedSession,
         app: &str,
         version: &str,
@@ -1935,7 +2018,7 @@ mod catalogue {
         (package, review["digest"].as_str().unwrap().to_owned())
     }
 
-    async fn catalogue(state: &ProductRouteState, session: &AuthenticatedSession) -> Vec<Value> {
+    async fn catalogue(state: &Window, session: &AuthenticatedSession) -> Vec<Value> {
         payload(call(state, session, "apps.catalogue", json!({})).await)["entries"]
             .as_array()
             .unwrap()
@@ -2375,6 +2458,11 @@ mod admission {
         }
     }
 
+    use crate::product::issue_access::tests::{issues_area, with_work_areas};
+    use nessa_contract_work::methods::{IssueRead, IssueReadError};
+    use nessa_contract_work::shapes::{IssueReadParams, IssueReadResult};
+    use nessa_gateway_work::issues::IssuesArea;
+
     type Unreadable = Arc<std::sync::atomic::AtomicBool>;
 
     struct Registry(Arc<LocalCredentialStore>, Unreadable);
@@ -2464,15 +2552,15 @@ mod admission {
                 Box::new(SqliteAppStore::open(&self.database()).unwrap()),
                 Arc::new(Kept::default()),
                 self.asked.clone(),
-                crate::product::listing_fits,
-                crate::product::catalogue_fits,
+                listing_fits,
+                catalogue_fits,
             )
             .with_credentials(Arc::new(Registry(
                 self.registry.clone(),
                 self.unreadable.clone(),
             )));
             let (state, _) = fixture(MembershipRole::Admin);
-            connected(
+            with_apps_area(
                 state
                     .with_apps(Arc::new(apps))
                     .with_session_journal(self.journal.clone()),
@@ -3001,13 +3089,12 @@ mod admission {
             .record_step(&app, &install, SetupStep::Project, Some(made[0].0.clone()))
             .unwrap();
         Board {
-            state: state
-                .with_groups(
-                    gateway.registry.clone(),
-                    gateway.registry.clone(),
-                )
-                .with_conversations(Arc::new(conversations))
-                .with_issues(issues),
+            state: with_work_areas(
+                state
+                    .with_groups(gateway.registry.clone(), gateway.registry.clone())
+                    .with_conversations(Arc::new(conversations))
+                    .with_issues(issues),
+            ),
             own: made[0].0.clone(),
             another: made[1].0.clone(),
             in_own: made[0].1.clone(),
@@ -3044,36 +3131,6 @@ mod admission {
         let records = gateway.journal.settled(2).await;
         assert_eq!(denials(&records), ["issue.read"]);
         assert_eq!(records.last().unwrap().kind, SessionKind::App);
-    }
-
-    async fn answered(
-        gateway: &Gateway,
-        state: &ProductRouteState,
-        between: impl FnOnce(),
-        method: &str,
-        params: Value,
-        own_project: Option<&str>,
-    ) -> String {
-        use crate::product::session_journal::SocketJournal;
-        let evidence = CredentialEvidence::new(gateway.secret.clone().into_bytes()).unwrap();
-        let Some(Ok(app)) = crate::product::app_session::authenticate(state, &evidence).await
-        else {
-            panic!("the app signs in");
-        };
-        let journal = SocketJournal::enter(state, SessionKind::App, app.app_identity().clone())
-            .await
-            .unwrap();
-        between();
-        code_of(
-            crate::product::app_session::answer(
-                state,
-                &app,
-                &journal,
-                with("one", method, params),
-                own_project,
-            )
-            .await,
-        )
     }
 
     const OWN_CHAT: &str = "10000000-0000-4000-8000-000000000001";
@@ -4106,36 +4163,52 @@ mod admission {
     #[tokio::test]
     async fn spec_plugin_006_an_issue_call_of_an_app_with_no_project_is_journaled() {
         let gateway = with_an_app_that(AppRight::IssuesChange).await;
-        let state = gateway.started_unchecked();
+        let state = with_work_areas(gateway.started_unchecked());
+        let (mut peer, _) = gateway.sign_in_to(state).await;
         assert_eq!(
-            answered(&gateway, &state, || (), "issue.list", json!({}), None).await,
+            code_asked(&mut peer, "list", "issue.list", json!({})).await,
             "forbidden"
         );
+        drop(peer);
         let records = gateway.journal.settled(3).await;
         assert_eq!(denials(&records), ["issue.list"]);
+    }
+
+    struct PolicyLostMeanwhile {
+        unreadable: Unreadable,
+        area: IssuesArea,
+    }
+
+    #[async_trait::async_trait]
+    impl Handle<IssueRead> for PolicyLostMeanwhile {
+        async fn handle(
+            &self,
+            caller: &Caller,
+            params: IssueReadParams,
+        ) -> Result<IssueReadResult, Refused<IssueReadError>> {
+            self.unreadable
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            Handle::<IssueRead>::handle(&self.area, caller, params).await
+        }
     }
 
     #[tokio::test]
     async fn spec_plugin_006_an_issue_call_policy_cannot_answer_is_not_a_refusal() {
         let gateway = with_an_app_that(AppRight::IssuesChange).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
-        let unreadable = || {
-            gateway
-                .unreadable
-                .store(true, std::sync::atomic::Ordering::SeqCst)
+        let cut_off = PolicyLostMeanwhile {
+            unreadable: gateway.unreadable.clone(),
+            area: issues_area(&board.state),
         };
+        let state = board
+            .state
+            .with_only_area(Routes::new().on::<IssueRead, _>(&Arc::new(cut_off)));
+        let (mut peer, _) = gateway.sign_in_to(state).await;
         assert_eq!(
-            answered(
-                &gateway,
-                &board.state,
-                unreadable,
-                "issue.read",
-                json!({ "issue": board.in_own }),
-                Some(&board.own),
-            )
-            .await,
+            code_asked(&mut peer, "read", "issue.read", json!({ "issue": board.in_own })).await,
             "issues_unavailable"
         );
+        drop(peer);
         let records = gateway.journal.settled(2).await;
         assert!(denials(&records).is_empty(), "{records:?}");
     }

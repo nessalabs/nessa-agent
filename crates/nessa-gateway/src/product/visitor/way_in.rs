@@ -30,12 +30,15 @@ pub(super) async fn answer(
     frame: RequestFrame,
 ) -> OutgoingMessage {
     let gate = VisitorCalls { state };
+    let asks = areas::standing_of(state);
+    let connected = visitor.clone();
     areas::answer_in_a_lane(
         state,
-        visitor.clone(),
+        connected,
         frame,
         &gate,
         None,
+        asks,
         Journaled::Nowhere,
     )
     .await

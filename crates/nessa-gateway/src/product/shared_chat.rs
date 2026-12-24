@@ -2263,45 +2263,26 @@ mod tests {
         let held = replica();
         let id = held.id.clone();
         let (state, session) = owner_state(held).await;
-        let digest = format!("sha256:{}", "ab".repeat(32));
-        let read = |conversation: &str, digest: &str| {
-            RequestFrame::new(
-                "request",
-                "artifact.read",
-                &json!({
-                    "conversationId": conversation,
-                    "digest": digest,
-                    "mimeType": "text/plain",
-                    "size": 4,
-                    "offset": 0,
-                    "maxBytes": 4
-                }),
+        let caller = nessa_gateway_frame::testing::owner(session);
+        let files = crate::product::FileAccess::over(state);
+        let read = async |chat: &str, digest: &str| {
+            let file = nessa_agent_ports::agent_execution::sessions::PublishedFile::new(
+                nessa_agent_domain::common::value_objects::Sha256Digest::parse(&format!(
+                    "sha256:{}",
+                    digest.repeat(32)
+                ))
+                .unwrap(),
+                nessa_agent_domain::common::value_objects::MediaType::parse("text/plain").unwrap(),
+                4,
             )
-            .unwrap()
+            .unwrap();
+            let chat = ConversationId::new(chat).unwrap();
+            files.of_a_chat(&caller, &chat, &file, 0, 4).await
         };
-        let reply = response(
-            super::super::attachment::dispatch_read(&state, &session, read(&id, &digest)).await,
-        );
-        assert!(reply.ok, "{reply:?}");
-        assert_eq!(reply.payload.unwrap()["data"], "AQIDBA==");
-        let missing = response(
-            super::super::attachment::dispatch_read(
-                &state,
-                &session,
-                read("00000000-0000-4000-8000-000000000891", &digest),
-            )
-            .await,
-        );
-        assert!(!missing.ok);
-        let other = response(
-            super::super::attachment::dispatch_read(
-                &state,
-                &session,
-                read(&id, &format!("sha256:{}", "cd".repeat(32))),
-            )
-            .await,
-        );
-        assert!(!other.ok);
-        assert_eq!(other.error.unwrap().code, "attachment_not_found");
+        assert_eq!(read(&id, "ab").await, Ok(vec![1, 2, 3, 4]));
+        assert!(read("00000000-0000-4000-8000-000000000891", "ab")
+            .await
+            .is_err());
+        assert_eq!(read(&id, "cd").await, Err("attachment_not_found"));
     }
 }

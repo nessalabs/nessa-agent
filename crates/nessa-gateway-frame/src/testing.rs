@@ -102,6 +102,11 @@ impl AskAgain for StandInStanding {
         keep(&self.asked, &method);
         !self.lost.load(Ordering::SeqCst)
     }
+
+    async fn may_reach(&self, method: &'static str, _: &str) -> Result<bool, AccessError> {
+        keep(&self.asked, &method);
+        Ok(!self.lost.load(Ordering::SeqCst))
+    }
 }
 
 #[derive(Debug, PartialEq)]

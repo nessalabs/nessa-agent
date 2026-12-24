@@ -165,7 +165,7 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
   assert.deepEqual(expected["devices.list"], [])
 })
 
-const UNLISTED_METHODS = 31
+const UNLISTED_METHODS = 27
 
 test("[CONTRACT-010|test|no-enum-is-lost] a method keeps the error type it has", () => {
   const unlisted = published.filter(({ error }) => error === "UnlistedCode").length

@@ -1,5 +1,3 @@
-//! What each apps operation leaves in the store and the audit, against a real
-//! SQLite store in a temporary folder and an audit that keeps its records.
 use std::sync::{Arc, Mutex};
 
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -11,7 +9,9 @@ use nessa_auth::application::app_credential::{AppCredentialSnapshot, AppCredenti
 use nessa_auth::application::ports::{AccessError, CredentialEvidence, PortFuture};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{AudienceId, CredentialId};
-use nessa_gateway_work::installed_apps::{CedarAppVersionPolicy, SqliteAppStore};
+use nessa_gateway_work::installed_apps::{
+    catalogue_fits, listing_fits, CedarAppVersionPolicy, SqliteAppStore,
+};
 use nessa_installed_apps::application::{
     AppActivity, AppActor, AppConversations, AppCredentialAuthority, AppProjects, ApprovalChange,
     AppsAudit, AppsCaller, AppsCause, AppsError, AppsEvent, AppsRecord, AuditUnavailable,
@@ -21,7 +21,6 @@ use nessa_installed_apps::application::{
 #[derive(Default)]
 struct Kept {
     records: Mutex<Vec<AppsRecord>>,
-    /// Refuse every record from this many onwards.
     refuse_from: Mutex<Option<usize>>,
     refuse_once_at: Mutex<Option<usize>>,
 }
@@ -57,13 +56,13 @@ fn owner() -> AppsCaller {
 }
 
 fn apps() -> (tempfile::TempDir, InstalledApps, Arc<Kept>) {
-    apps_fitting(crate::product::listing_fits)
+    apps_fitting(listing_fits)
 }
 
 fn apps_fitting(
     fits: nessa_installed_apps::application::ListingFits,
 ) -> (tempfile::TempDir, InstalledApps, Arc<Kept>) {
-    apps_with(fits, crate::product::catalogue_fits)
+    apps_with(fits, catalogue_fits)
 }
 
 fn apps_with(
@@ -97,9 +96,6 @@ fn id(text: &str) -> ExtensionAppId {
     ExtensionAppId::new(text).unwrap()
 }
 
-/// The same app with its HTML changed and its manifest updated to match: a
-/// package that verifies, but is not the one reviewed.
-/// `package` with its `index.html` replaced by `html`, declared to match.
 fn edited(package: &InlinePackage, html: &[u8]) -> InlinePackage {
     let mut manifest: serde_json::Value =
         serde_json::from_slice(&STANDARD.decode(&package.manifest_base64).unwrap()).unwrap();
@@ -181,8 +177,6 @@ async fn the_reviewed_bytes_install_and_read_back_exactly() {
     assert_eq!(first.app_id, "notes");
     assert_eq!(first.caller, owner());
 
-    // A retry of the same install answers the same app, recording that it
-    // is installed, and changes nothing else.
     assert_eq!(
         apps.install(
             owner(),
@@ -227,7 +221,6 @@ async fn a_package_that_is_not_the_reviewed_one_writes_nothing() {
         .await,
         Err(AppsError::ReviewStale)
     );
-    // Bytes that do not match their own manifest are refused too.
     let mut tampered = starter.package.clone();
     tampered.assets[0].bytes_base64 = STANDARD.encode(b"<p>tampered</p>");
     assert_eq!(
@@ -337,7 +330,6 @@ async fn a_change_that_cannot_be_recorded_is_not_made_or_not_answered_as_made() 
         .starter("notes".into(), "1.0.0".into(), None)
         .await
         .unwrap();
-    // The request cannot be recorded: nothing is installed.
     *audit.refuse_from.lock().unwrap() = Some(0);
     assert_eq!(
         apps.install(
@@ -351,7 +343,6 @@ async fn a_change_that_cannot_be_recorded_is_not_made_or_not_answered_as_made() 
         Err(AppsError::AuditUnavailable)
     );
     assert!(apps.installed().await.unwrap().is_empty());
-    // The outcome cannot be recorded: the caller is told, and the app stays.
     *audit.refuse_from.lock().unwrap() = Some(1);
     assert_eq!(
         apps.install(
@@ -365,7 +356,6 @@ async fn a_change_that_cannot_be_recorded_is_not_made_or_not_answered_as_made() 
         Err(AppsError::AuditUnavailable)
     );
     assert_eq!(apps.installed().await.unwrap().len(), 1);
-    // A retry while the audit still refuses is not answered as a success.
     assert_eq!(
         apps.install(
             owner(),
@@ -377,7 +367,6 @@ async fn a_change_that_cannot_be_recorded_is_not_made_or_not_answered_as_made() 
         .await,
         Err(AppsError::AuditUnavailable)
     );
-    // Once the audit keeps records again, the retry records the outcome.
     *audit.refuse_from.lock().unwrap() = None;
     apps.install(
         owner(),
@@ -417,7 +406,6 @@ async fn an_uninstall_and_a_reinstall_at_once_never_remove_what_was_not_named() 
     )
     .await
     .unwrap();
-    // An uninstall, and an uninstall then reinstall of version 2, at once.
     let first = {
         let apps = apps.clone();
         tokio::spawn(async move {
@@ -443,8 +431,6 @@ async fn an_uninstall_and_a_reinstall_at_once_never_remove_what_was_not_named() 
     };
     let _ = first.await.unwrap();
     let _ = second.await.unwrap();
-    // Every removal names the version that was there when it began, and
-    // whatever is left is what the last change left.
     let records = events(&audit);
     let mut there: Option<String> = Some("1.0.0".into());
     for event in &records {
@@ -534,7 +520,6 @@ async fn no_more_apps_install_than_the_list_can_hold() {
         "nothing was asked of the store"
     );
     assert_eq!(apps.installed().await.unwrap().len(), installed);
-    // A retry of an installed app's own bytes is still answered.
     let first = apps
         .starter("app-0".into(), "1.0.0".into(), None)
         .await
@@ -551,8 +536,6 @@ async fn no_more_apps_install_than_the_list_can_hold() {
         .is_ok());
 }
 
-/// A credential store that issues nothing and names each app's principal
-/// from its identity alone.
 struct Principals;
 
 impl AppCredentials for Principals {
@@ -602,15 +585,12 @@ impl AppCredentialAuthority for Principals {
     }
 }
 
-/// Conversations kept per principal, each running or not; what was asked.
 #[derive(Default)]
 struct Chats {
-    /// (principal, conversation, running)
     held: Mutex<Vec<(String, String, bool)>>,
     asked: Mutex<Vec<(AppActor, &'static str)>>,
     fenced: Mutex<Vec<String>>,
     fails: Mutex<bool>,
-    /// The next stop or erase does one, then fails.
     partway: Mutex<bool>,
     removed: Mutex<Vec<(String, String)>>,
 }
@@ -727,8 +707,6 @@ impl AppConversations for Chats {
 }
 
 impl Chats {
-    /// Do `one` to each of `app`'s conversations that `picks`; how many.
-    /// With `partway`, only to the first, then fail.
     fn act(
         &self,
         app: &AppActor,
@@ -799,7 +777,6 @@ async fn the_owner_sees_and_stops_only_each_apps_own_conversations() {
             }),
         ]
     );
-    // Stop ends calendar's running one, and nothing of notes' or the owner's.
     assert_eq!(
         apps.stop(owner(), Some(&chats), "s1".into(), id("calendar"))
             .await,
@@ -811,7 +788,6 @@ async fn the_owner_sees_and_stops_only_each_apps_own_conversations() {
     );
     assert_eq!(chats.of("app:owner:notes"), [("n1".into(), true)]);
     assert_eq!(chats.of("owner"), [("mine".into(), true)]);
-    // Each was asked as the app, for the owner's credential.
     let (actor, _) = chats.asked.lock().unwrap()[0].clone();
     assert_eq!(
         actor,
@@ -826,9 +802,7 @@ async fn the_owner_sees_and_stops_only_each_apps_own_conversations() {
         events(&audit).last(),
         Some(&AppsEvent::ConversationsStopped)
     );
-    // A stop alone fences nothing: the app may start more.
     assert!(!chats.is_fenced("app:owner:calendar"));
-    // Nothing running: stopped none, and the owner's stop is still recorded.
     let recorded = events(&audit).len();
     assert_eq!(
         apps.stop(owner(), Some(&chats), "s2".into(), id("calendar"))
@@ -836,13 +810,11 @@ async fn the_owner_sees_and_stops_only_each_apps_own_conversations() {
         Ok(0)
     );
     assert_eq!(events(&audit).len(), recorded + 1);
-    // An app that is not installed has nothing to stop.
     assert_eq!(
         apps.stop(owner(), Some(&chats), "s3".into(), id("maps"))
             .await,
         Err(AppsError::NotInstalled)
     );
-    // Uncounted is told apart from none.
     *chats.fails.lock().unwrap() = true;
     assert_eq!(
         apps.activity(&owner(), Some(&chats), &listed).await,
@@ -862,7 +834,6 @@ async fn revoking_an_app_stops_what_it_left_running() {
         Ok(1)
     );
     assert_eq!(chats.of("app:owner:notes"), [("n1".into(), false)]);
-    // Fenced before the stop, so nothing it was admitted to start is left.
     let asked: Vec<_> = chats
         .asked
         .lock()
@@ -898,7 +869,6 @@ async fn a_revocation_that_cannot_be_recorded_still_stops_what_the_app_left_runn
                 .await
                 .map(|_| ())
         };
-        // The lost record is the answer, and the revoked app runs nothing.
         assert_eq!(answered, Err(AppsError::AuditUnavailable));
         assert!(chats.is_fenced("app:owner:notes"));
         if uninstall {
@@ -911,9 +881,6 @@ async fn a_revocation_that_cannot_be_recorded_still_stops_what_the_app_left_runn
 
 #[tokio::test]
 async fn a_record_lost_is_written_by_the_retry() {
-    // Stop: the first attempt stops the chat and its record is refused.
-    // The retry finds nothing running and records the stop: the record
-    // says it was done, not a count the first attempt would have to keep.
     let (_folder, apps, audit) = apps_with_credentials();
     install(&apps, "notes").await;
     let chats = Chats::default();
@@ -936,8 +903,6 @@ async fn a_record_lost_is_written_by_the_retry() {
         Some(&AppsEvent::ConversationsStopped)
     );
 
-    // Uninstall: the revocation is recorded, the erase's record is refused,
-    // and the retry records the erase before the app goes.
     let (_folder, apps, audit) = apps_with_credentials();
     install(&apps, "notes").await;
     let chats = Chats::default();
@@ -965,7 +930,6 @@ async fn a_cleanup_that_fails_partway_is_finished_by_the_retry() {
     let chats = Chats::default();
     chats.hold("app:owner:notes", "n1", true);
     chats.hold("app:owner:notes", "n2", true);
-    // Stop ends one, then fails: nothing is recorded yet.
     *chats.partway.lock().unwrap() = true;
     let recorded = events(&audit).len();
     assert_eq!(
@@ -974,7 +938,6 @@ async fn a_cleanup_that_fails_partway_is_finished_by_the_retry() {
         Err(AppsError::ConversationsUnavailable)
     );
     assert_eq!(events(&audit).len(), recorded);
-    // The retry ends the other, and records the stop.
     assert_eq!(
         apps.stop(owner(), Some(&chats), "s1".into(), id("notes"))
             .await,
@@ -985,8 +948,6 @@ async fn a_cleanup_that_fails_partway_is_finished_by_the_retry() {
         [AppsEvent::ConversationsStopped]
     );
 
-    // Uninstall deletes one, then fails: the app stays, and the retry
-    // deletes the other and records it before it goes.
     *chats.partway.lock().unwrap() = true;
     assert_eq!(
         apps.uninstall(owner(), Some(&chats), "u1".into(), id("notes"))
@@ -1011,8 +972,6 @@ async fn uninstalling_an_app_deletes_its_conversations_before_it_goes() {
     chats.hold("app:owner:notes", "n1", true);
     chats.hold("app:owner:notes", "n2", false);
     chats.hold("app:owner:calendar", "c1", false);
-    // Its conversations could not be deleted: it stays installed, and a
-    // retry finishes the job.
     *chats.fails.lock().unwrap() = true;
     assert_eq!(
         apps.uninstall(owner(), Some(&chats), "u1".into(), id("notes"))
@@ -1045,7 +1004,6 @@ async fn uninstalling_an_app_deletes_its_conversations_before_it_goes() {
 #[tokio::test]
 async fn a_published_page_becomes_a_static_app_within_the_profile() {
     let (_folder, apps, _audit) = apps();
-    // Past one socket frame, so it travels in parts, and installs.
     let page = format!(
         "<!doctype html><title>Report</title>{}",
         "x".repeat(512 * 1024)
@@ -1609,7 +1567,7 @@ async fn spec_plugin_006_team_approves_version() {
 
 #[tokio::test]
 async fn spec_plugin_006_approvals_past_the_bound_are_refused_and_recorded() {
-    let (_folder, apps, audit) = apps_with(crate::product::listing_fits, |_| true);
+    let (_folder, apps, audit) = apps_with(listing_fits, |_| true);
     for index in 0..nessa_app_package::MAX_APPROVED_VERSIONS {
         let (package, _) = version_of(
             &apps,
@@ -2113,7 +2071,7 @@ async fn spec_plugin_006_no_app_installs_past_what_one_listing_frame_holds() {
     assert!(installed < nessa_installed_apps::application::MAX_INSTALLED_APPS);
     let listed = apps.installed().await.unwrap();
     assert_eq!(listed.len(), installed);
-    assert!(crate::product::listing_fits(&listed));
+    assert!(listing_fits(&listed));
 }
 
 #[tokio::test]
@@ -3112,7 +3070,7 @@ async fn spec_plugin_018_an_app_another_window_added_is_not_added_again() {
 #[tokio::test]
 async fn spec_plugin_018_approvals_leave_room_for_every_version_nessa_may_ship() {
     use nessa_apps_core::shipped::MAX_SHIPPED_VERSIONS;
-    let (_folder, tight, _) = apps_with(crate::product::listing_fits, |entries| {
+    let (_folder, tight, _) = apps_with(listing_fits, |entries| {
         entries.len() <= MAX_SHIPPED_VERSIONS
     });
     let (package, _) = version_of(&tight, "1.0.0", &[], &[], Some("apps.example.com")).await;
@@ -3120,7 +3078,7 @@ async fn spec_plugin_018_approvals_leave_room_for_every_version_nessa_may_ship()
         approve(&tight, "a1".into(), &package).await,
         Err(AppsError::TeamRulesFull)
     );
-    let (_folder, roomy, _) = apps_with(crate::product::listing_fits, |entries| {
+    let (_folder, roomy, _) = apps_with(listing_fits, |entries| {
         entries.len() <= MAX_SHIPPED_VERSIONS + 1
     });
     assert_eq!(approve(&roomy, "a1".into(), &package).await, Ok(true));
@@ -3131,10 +3089,10 @@ fn older_store(folder: &std::path::Path, digest: &str) -> std::path::PathBuf {
     nessa_local_storage::create_directory(&root).unwrap();
     let path = root.join("apps.sqlite3");
     drop(nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap());
-    let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let connection = rusqlite::Connection::open(&path).unwrap();
     connection
         .execute_batch(include_str!(
-            "../../../nessa-app-package/tests/fixtures/installed_store_v4.sql"
+            "../../nessa-app-package/tests/fixtures/installed_store_v4.sql"
         ))
         .unwrap();
     connection
@@ -3158,8 +3116,8 @@ async fn spec_plugin_018_approvals_an_older_store_held_are_recorded_dropped() {
             Box::new(SqliteAppStore::open(&path).unwrap()),
             audit.clone(),
             versions(),
-            crate::product::listing_fits,
-            crate::product::catalogue_fits,
+            listing_fits,
+            catalogue_fits,
         )
     };
     assert_eq!(open().settle_unrecorded(), Err(AppsError::AuditUnavailable));
@@ -3202,8 +3160,8 @@ async fn spec_plugin_018_approving_a_dropped_version_again_records_the_drop_firs
         Box::new(SqliteAppStore::open(&path).unwrap()),
         audit.clone(),
         versions(),
-        crate::product::listing_fits,
-        crate::product::catalogue_fits,
+        listing_fits,
+        catalogue_fits,
     );
     *audit.refuse_from.lock().unwrap() = Some(0);
     assert_eq!(
@@ -3253,8 +3211,8 @@ async fn spec_plugin_018_a_drop_recorded_twice_is_one_record() {
                 Arc::new(Noon),
             )),
             versions(),
-            crate::product::listing_fits,
-            crate::product::catalogue_fits,
+            listing_fits,
+            catalogue_fits,
         );
         assert_eq!(apps.settle_unrecorded(), Ok(1));
     }
@@ -3308,8 +3266,8 @@ fn reopened(folder: &tempfile::TempDir, audit: &Arc<Kept>) -> InstalledApps {
         ),
         audit.clone(),
         versions(),
-        crate::product::listing_fits,
-        crate::product::catalogue_fits,
+        listing_fits,
+        catalogue_fits,
     )
     .with_credentials(Arc::new(Principals))
 }
@@ -3713,10 +3671,10 @@ fn version_5_store(folder: &std::path::Path) -> std::path::PathBuf {
     nessa_local_storage::create_directory(&root).unwrap();
     let path = root.join("apps.sqlite3");
     drop(nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap());
-    nessa_local_database::rusqlite::Connection::open(&path)
+    rusqlite::Connection::open(&path)
         .unwrap()
         .execute_batch(include_str!(
-            "../../../nessa-app-package/tests/fixtures/installed_store_v5.sql"
+            "../../nessa-app-package/tests/fixtures/installed_store_v5.sql"
         ))
         .unwrap();
     path
@@ -3733,7 +3691,7 @@ fn stored_manifest(package: &InlinePackage) -> Vec<u8> {
 fn older_team_install(folder: &std::path::Path, package: &InlinePackage) {
     let path = version_5_store(folder);
     let verified = nessa_app_package::admit_inline_package(package).unwrap();
-    let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let connection = rusqlite::Connection::open(&path).unwrap();
     connection
         .execute(
             "INSERT INTO installed_apps (app_id, manifest) VALUES ('notes', ?1)",
@@ -3744,7 +3702,7 @@ fn older_team_install(folder: &std::path::Path, package: &InlinePackage) {
         connection
             .execute(
                 "INSERT INTO installed_app_assets (app_id, path, bytes) VALUES ('notes', ?1, ?2)",
-                nessa_local_database::rusqlite::params![name, bytes],
+                rusqlite::params![name, bytes],
             )
             .unwrap();
     }
@@ -3788,10 +3746,8 @@ async fn spec_plugin_005_an_older_stores_team_app_without_a_source_asks_at_its_u
 }
 
 fn asked_before_rights(folder: &std::path::Path, asked: &str, off: &str) {
-    let connection = nessa_local_database::rusqlite::Connection::open(
-        folder.join("private").join("apps.sqlite3"),
-    )
-    .unwrap();
+    let connection =
+        rusqlite::Connection::open(folder.join("private").join("apps.sqlite3")).unwrap();
     connection
         .execute(
             "UPDATE installed_apps SET manifest = CAST(json_set(CAST(manifest AS TEXT),
@@ -3931,8 +3887,8 @@ async fn spec_plugin_005_an_older_stores_lowered_trust_is_recorded_once() {
                 Arc::new(Noon),
             )),
             versions(),
-            crate::product::listing_fits,
-            crate::product::catalogue_fits,
+            listing_fits,
+            catalogue_fits,
         );
         assert_eq!(apps.settle_unrecorded(), Ok(1));
     }
@@ -4092,20 +4048,20 @@ async fn spec_plugin_018_two_drops_of_one_version_are_two_records() {
                 Arc::new(Noon),
             )),
             versions(),
-            crate::product::listing_fits,
-            crate::product::catalogue_fits,
+            listing_fits,
+            catalogue_fits,
         )
         .settle_unrecorded()
     };
     let approved_again = |folder: &std::path::Path| {
         nessa_local_storage::create_directory(folder).unwrap();
         let path = version_5_store(folder);
-        nessa_local_database::rusqlite::Connection::open(&path)
+        rusqlite::Connection::open(&path)
             .unwrap()
             .execute(
                 "INSERT INTO team_approved_packages (app_id, digest, manifest)
                  VALUES ('notes', ?1, ?2)",
-                nessa_local_database::rusqlite::params![digest, stored_manifest(&package)],
+                rusqlite::params![digest, stored_manifest(&package)],
             )
             .unwrap();
         path
@@ -4131,7 +4087,7 @@ async fn spec_plugin_018_two_drops_of_one_version_are_two_records() {
 async fn spec_plugin_006_an_outcome_that_cannot_be_recorded_holds_up_no_other() {
     let (folder, audit, _) = removed_unrecorded(false).await;
     let database = folder.path().join("private").join("apps.sqlite3");
-    let connection = nessa_local_database::rusqlite::Connection::open(&database).unwrap();
+    let connection = rusqlite::Connection::open(&database).unwrap();
     for app in ["calendar", "tasks"] {
         connection
             .execute(

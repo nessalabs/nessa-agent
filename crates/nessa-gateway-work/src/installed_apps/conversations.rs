@@ -1,31 +1,10 @@
-//! An installed app's own conversations, as the owner counts, stops and
-//! deletes them through the apps methods, over the conversation service:
-//!
-//! ```text
-//! apps.installed / apps.stop / apps.revokeCredentials / apps.uninstall
-//!     ──▶ InstalledApps ──▶ AppConversations (here)
-//!         ──▶ ConversationService, as the app's own principal
-//!             principal_activity                  (activity)
-//!             fence_principal / unfence_principal (fence, unfence)
-//!             stop_principal                      (stop_all)
-//!             delete_principal                    (erase_all)
-//! ```
-//!
-//! Each answer is the service's own, decided where the app's work takes
-//! effect; this adapter only names the app. Every call is made as the
-//! app's principal, so only conversations the app itself started are ever
-//! found: the owner's own and another app's never are. The owner's
-//! credential is the surface each command records, so the conversation's
-//! own history says who stopped or deleted it.
 use std::sync::Arc;
 
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
 
-use crate::conversation::application::{
-    ConversationCaller, ConversationError, ConversationService,
-};
-use crate::conversation::domain::{
+use nessa_conversation::application::{ConversationCaller, ConversationError, ConversationService};
+use nessa_conversation::domain::{
     ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
 };
 use nessa_installed_apps::application::{
@@ -34,12 +13,7 @@ use nessa_installed_apps::application::{
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
 
-pub(super) struct ServiceAppConversations {
-    pub(super) service: Arc<ConversationService>,
-}
-
-/// The app as the conversation service attributes a command to it, under a
-/// fresh action of the owner's, named for `purpose`.
+pub struct ServiceAppConversations(pub Arc<ConversationService>);
 fn caller(app: &AppActor, purpose: &str) -> Result<ConversationCaller, ConversationsUnavailable> {
     Ok(ConversationCaller {
         organization_id: OrganizationId::new(&app.organization_id)
@@ -58,7 +32,7 @@ impl AppConversations for ServiceAppConversations {
     ) -> PortFuture<'a, AppActivity, ConversationsUnavailable> {
         Box::pin(async move {
             let found = self
-                .service
+                .0
                 .principal_activity(&caller(app, "activity")?)
                 .await
                 .map_err(|_| ConversationsUnavailable)?;
@@ -71,23 +45,21 @@ impl AppConversations for ServiceAppConversations {
 
     fn fence<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, (), ConversationsUnavailable> {
         Box::pin(async move {
-            self.service.fence_principal(&caller(app, "fence")?).await;
+            self.0.fence_principal(&caller(app, "fence")?).await;
             Ok(())
         })
     }
 
     fn unfence<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, (), ConversationsUnavailable> {
         Box::pin(async move {
-            self.service
-                .unfence_principal(&caller(app, "unfence")?)
-                .await;
+            self.0.unfence_principal(&caller(app, "unfence")?).await;
             Ok(())
         })
     }
 
     fn stop_all<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, u64, ConversationsUnavailable> {
         Box::pin(async move {
-            self.service
+            self.0
                 .stop_principal(&caller(app, "stop")?)
                 .await
                 .map_err(|_| ConversationsUnavailable)
@@ -96,7 +68,7 @@ impl AppConversations for ServiceAppConversations {
 
     fn erase_all<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, u64, ConversationsUnavailable> {
         Box::pin(async move {
-            self.service
+            self.0
                 .delete_principal(&caller(app, "erase")?)
                 .await
                 .map_err(|_| ConversationsUnavailable)
@@ -117,7 +89,7 @@ impl AppConversations for ServiceAppConversations {
             let made_for =
                 PrincipalId::new(&app.principal_id).map_err(|_| ConversationsUnavailable)?;
             let id = ChannelId::new(&project).map_err(|_| ConversationsUnavailable)?;
-            match self.service.channel_owner(&id).await {
+            match self.0.channel_owner(&id).await {
                 Ok(Some(kept)) => {
                     if let OwnerRef::Person(person) = kept.subject() {
                         caller.principal_id = person.clone();
@@ -126,47 +98,46 @@ impl AppConversations for ServiceAppConversations {
                 Ok(None) | Err(ConversationError::ChannelNotFound) => {}
                 Err(_) => return Err(ConversationsUnavailable),
             }
-            self.service
+            self.0
                 .delete_app_project(caller, &id, &made_for)
                 .await
                 .map_err(|_| ConversationsUnavailable)
         })
     }
 }
-
-/// The app conversations this gateway can reach, when it runs any.
-pub(super) fn of(state: &super::state::ProductRouteState) -> Option<ServiceAppConversations> {
-    state
-        .conversation
-        .service
-        .as_ref()
-        .map(|service| ServiceAppConversations {
-            service: Arc::clone(service),
-        })
+pub struct StartsWith {
+    pub agent: AgentId,
+    pub model: ConversationModelId,
 }
 
-pub(super) struct ServiceAppProjects {
+pub trait ProjectDefaults: Send + Sync {
+    fn now(&self) -> Option<StartsWith>;
+}
+
+pub trait StartProjects: Send + Sync {
+    fn now(&self) -> Option<Box<dyn AppProjects>>;
+}
+
+pub struct ServiceProjects {
+    pub service: Arc<ConversationService>,
+    pub defaults: Arc<dyn ProjectDefaults>,
+}
+
+impl StartProjects for ServiceProjects {
+    fn now(&self) -> Option<Box<dyn AppProjects>> {
+        let StartsWith { agent, model } = self.defaults.now()?;
+        Some(Box::new(ServiceAppProjects {
+            service: self.service.clone(),
+            agent,
+            model,
+        }))
+    }
+}
+
+struct ServiceAppProjects {
     service: Arc<ConversationService>,
     agent: AgentId,
     model: ConversationModelId,
-}
-
-pub(super) struct ProjectDefaults {
-    pub(super) agent: String,
-    pub(super) model: String,
-}
-
-pub(super) fn projects(
-    state: &super::state::ProductRouteState,
-    defaults: ProjectDefaults,
-) -> Option<ServiceAppProjects> {
-    let agent = AgentId::parse(&defaults.agent)?;
-    state.agents.gateway_catalog.current().agents().get(agent)?;
-    Some(ServiceAppProjects {
-        service: Arc::clone(state.conversation.service.as_ref()?),
-        agent,
-        model: ConversationModelId::new(defaults.model).ok()?,
-    })
 }
 
 fn caller_as(
@@ -235,5 +206,5 @@ impl AppProjects for ServiceAppProjects {
 }
 
 #[cfg(test)]
-#[path = "../../tests/product/app_projects.rs"]
+#[path = "../../tests/unit/app_projects.rs"]
 mod tests;

@@ -209,11 +209,15 @@
     },
     "providers.closeIssue": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 90,
+      "errors": ["issues_unavailable", "issue_source_stale"]
     },
     "providers.probe": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 90,
+      "errors": ["audit_unavailable"]
     },
     "server.activity": {
       "changes": false,
@@ -815,7 +819,15 @@
     },
     "artifact.read": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        "conversation_not_found",
+        "conversation_deleted",
+        "capabilities_refused",
+        "attachment_not_found",
+        "attachment_unavailable",
+        "artifact_not_found"
+      ]
     },
     "artifact.get": {
       "changes": false,
@@ -1492,91 +1504,239 @@
     },
     "apps.trusted": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": []
     },
     "apps.untrust": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": []
     },
     "apps.starter": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        "apps_not_configured",
+        "app_package_invalid",
+        "app_package_too_large",
+        "app_transfer_not_found",
+        "app_transfer_capacity",
+        "apps_storage_unavailable"
+      ]
     },
     "apps.review": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        "apps_not_configured",
+        "app_package_invalid",
+        "app_package_too_large",
+        "app_transfer_not_found",
+        "apps_storage_unavailable"
+      ]
     },
     "apps.install": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "apps_not_configured",
+        "app_package_invalid",
+        "app_package_too_large",
+        "app_transfer_not_found",
+        "app_review_stale",
+        "app_blocked",
+        "app_already_installed",
+        "apps_limit_reached",
+        "app_not_installed",
+        "apps_storage_unavailable",
+        "apps_audit_unavailable",
+        "app_credentials_unavailable",
+        "app_conversations_unavailable"
+      ]
     },
     "apps.update": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "apps_not_configured",
+        "app_package_invalid",
+        "app_package_too_large",
+        "app_transfer_not_found",
+        "app_review_stale",
+        "app_blocked",
+        "apps_limit_reached",
+        "app_not_installed",
+        "apps_storage_unavailable",
+        "apps_audit_unavailable",
+        "app_credential_conflict",
+        "app_credentials_unavailable",
+        "app_conversations_unavailable"
+      ],
+      "answeredWithin": "chatDeletion"
     },
     "apps.installed": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["apps_not_configured", "apps_storage_unavailable"]
     },
     "apps.read": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        "apps_not_configured",
+        "app_not_installed",
+        "app_package_invalid",
+        "app_package_too_large",
+        "app_transfer_capacity",
+        "apps_storage_unavailable"
+      ]
     },
     "apps.catalogue": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["apps_not_configured", "apps_storage_unavailable"]
     },
     "apps.catalogueRead": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        "apps_not_configured",
+        "app_not_installed",
+        "app_package_invalid",
+        "app_package_too_large",
+        "app_transfer_capacity",
+        "apps_storage_unavailable"
+      ]
     },
     "apps.uninstall": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": "chatDeletion",
+      "errors": [
+        "apps_not_configured",
+        "app_not_installed",
+        "apps_storage_unavailable",
+        "apps_audit_unavailable",
+        "app_credential_conflict",
+        "app_credentials_unavailable",
+        "app_conversations_unavailable"
+      ]
     },
     "apps.approveVersion": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "apps_not_configured",
+        "app_package_invalid",
+        "app_package_too_large",
+        "app_transfer_not_found",
+        "app_review_stale",
+        "app_source_missing",
+        "app_team_rules_full",
+        "apps_storage_unavailable",
+        "apps_audit_unavailable"
+      ]
     },
     "apps.blockSource": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": "chatDeletion",
+      "errors": [
+        "apps_not_configured",
+        "app_team_rules_full",
+        "app_request_conflict",
+        "apps_storage_unavailable",
+        "apps_audit_unavailable",
+        "app_credential_conflict",
+        "app_credentials_unavailable",
+        "app_conversations_unavailable"
+      ]
     },
     "apps.setMounted": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "apps_not_configured",
+        "app_not_installed",
+        "apps_storage_unavailable",
+        "apps_audit_unavailable"
+      ]
     },
     "apps.permissions": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["apps_not_configured", "app_not_installed", "apps_storage_unavailable"]
     },
     "apps.setPermission": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "apps_not_configured",
+        "app_not_installed",
+        "app_permission_not_requested",
+        "apps_storage_unavailable",
+        "apps_audit_unavailable",
+        "app_credential_conflict",
+        "app_credentials_unavailable",
+        "app_conversations_unavailable"
+      ],
+      "answeredWithin": "chatDeletion"
     },
     "apps.issueCredential": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "apps_not_configured",
+        "app_not_installed",
+        "app_blocked",
+        "app_review_stale",
+        "app_requests_nothing",
+        "apps_storage_unavailable",
+        "apps_audit_unavailable",
+        "app_credential_conflict",
+        "app_credentials_unavailable",
+        "app_conversations_unavailable"
+      ]
     },
     "apps.revokeCredentials": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "apps_not_configured",
+        "apps_audit_unavailable",
+        "app_credential_conflict",
+        "app_credentials_unavailable",
+        "app_conversations_unavailable"
+      ],
+      "answeredWithin": "chatDeletion"
     },
     "apps.stop": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "apps_not_configured",
+        "app_not_installed",
+        "apps_storage_unavailable",
+        "apps_audit_unavailable",
+        "app_credentials_unavailable",
+        "app_conversations_unavailable"
+      ],
+      "answeredWithin": "chatDeletion"
     },
     "apps.transferBegin": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": ["apps_not_configured", "app_transfer_capacity", "app_package_too_large"]
     },
     "apps.transferWrite": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": ["apps_not_configured", "app_transfer_not_found", "app_transfer_mismatch"]
     },
     "apps.transferRead": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": ["apps_not_configured", "app_transfer_not_found"]
     },
     "phone.endpoint": {
       "changes": false,
@@ -2628,28 +2788,65 @@
     },
     "issue.create": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": {
+        "limit": "workspaceStart",
+        "with": ["startLead"]
+      },
+      "errors": [
+        "issue_not_found",
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_parent_too_deep",
+        "issue_parent_other_project",
+        "issue_project_external",
+        "issue_too_many_links",
+        "issue_thread_not_found",
+        "issue_thread_not_started"
+      ]
     },
     "issue.list": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["issue_not_permitted", "issues_unavailable"]
     },
     "issue.read": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["issue_not_found", "issue_not_permitted", "issues_unavailable"]
     },
     "issue.slot": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 150,
+      "errors": [
+        "issue_not_found",
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_stale",
+        "issue_slot_closed",
+        "issue_slot_capacity",
+        "issue_source_unreachable"
+      ]
     },
     "issue.slotCall": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 150,
+      "errors": [
+        "issue_not_found",
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_stale",
+        "issue_slot_closed",
+        "issue_source_unreachable"
+      ]
     },
     "issue.slotClose": {
       "changes": true,
       "repeat": "safe",
-      "ends": "page"
+      "ends": "page",
+      "errors": []
     },
     "issue.readText": {
       "changes": false,
@@ -2794,15 +2991,34 @@
     },
     "issue.readSource": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["issue_not_permitted", "issues_unavailable"]
     },
     "issue.setSource": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 90,
+      "errors": [
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_source_stale",
+        "issue_source_not_connected",
+        "issue_source_not_found",
+        "issue_source_unauthorized",
+        "issue_source_unreachable"
+      ]
     },
     "issue.sync": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "answeredWithin": 90,
+      "errors": [
+        "issue_not_permitted",
+        "issues_unavailable",
+        "issue_project_not_external",
+        "issue_source_pending",
+        "issue_source_stale"
+      ]
     },
     "issue.readGithub": {
       "changes": false,

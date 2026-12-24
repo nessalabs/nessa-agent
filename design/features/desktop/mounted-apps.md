@@ -38,7 +38,7 @@ Sources:
 
 - `src/desktop/workspace/model/sidebar-view.test.ts`
 - `crates/nessa-app-package/tests/installed_store.rs`
-- `crates/nessa-gateway/tests/installed_apps/mod.rs`
+- `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs`
 - `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
 - `src/desktop/installed-apps/ui/mounted-app-page.test.tsx`
 - `packages/nessa-client/src/protocol/answer-rules.test.ts`

@@ -468,7 +468,7 @@ mod attachment_gateway {
             chat_request(&state, &device, "artifact.read", read(BYTES, "text/plain", 0, 4)).await;
         assert_eq!(
             reply.error.unwrap().code,
-            "conversations_not_configured"
+            "unknown_method"
         );
     }
 

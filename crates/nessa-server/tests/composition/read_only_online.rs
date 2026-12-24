@@ -625,7 +625,7 @@ fn online_fetch_refusal_writes_nothing_beside_its_output() {
     assert_eq!(report["connectionCheck"], "performed");
     assert_eq!(
         report["fetchFailure"],
-        json!({"code":"gateway","transportFailure":{"code":"heldFile","productCode":"conversations_not_configured"}})
+        json!({"code":"unsupported","transportFailure":{"code":"heldFile","productCode":"unknown_method"}})
     );
     assert_eq!(report["recheck"], Value::Null);
     assert_eq!(report["enrollment"]["phase"], "active");

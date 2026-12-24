@@ -1,9 +1,7 @@
 #![allow(clippy::enum_variant_names)]
 use std::time::Duration;
 
-use nessa_product_values::{
-    ErrorCode, Method, NoParams, ProductLane, ReadBack, TimeLimit, UnlistedCode,
-};
+use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, ReadBack, TimeLimit};
 use serde_json::{json, Value};
 
 use crate::shapes;
@@ -200,6 +198,67 @@ pub mod names {
         FOLDER_DELETE,
     ];
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProvidersCloseIssueError {
+    IssuesUnavailable,
+    IssueSourceStale,
+}
+impl ErrorCode for ProvidersCloseIssueError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueSourceStale => "issue_source_stale",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProvidersProbeError {
+    AuditUnavailable,
+}
+impl ErrorCode for ProvidersProbeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactReadError {
+    ConversationNotFound,
+    ConversationDeleted,
+    CapabilitiesRefused,
+    AttachmentNotFound,
+    AttachmentUnavailable,
+    ArtifactNotFound,
+}
+impl ErrorCode for ArtifactReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::AttachmentNotFound => "attachment_not_found",
+            Self::AttachmentUnavailable => "attachment_unavailable",
+            Self::ArtifactNotFound => "artifact_not_found",
+        }
+    }
+}
+impl ReadBack for ArtifactReadError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "attachment_not_found" => Some(Self::AttachmentNotFound),
+            "attachment_unavailable" => Some(Self::AttachmentUnavailable),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArtifactGetError {
     ArtifactNotFound,
@@ -1369,6 +1428,464 @@ impl ErrorCode for McpServersRevokeError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsTrustedError {}
+impl ErrorCode for AppsTrustedError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsUntrustError {}
+impl ErrorCode for AppsUntrustError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsStarterError {
+    AppsNotConfigured,
+    AppPackageInvalid,
+    AppPackageTooLarge,
+    AppTransferNotFound,
+    AppTransferCapacity,
+    AppsStorageUnavailable,
+}
+impl ErrorCode for AppsStarterError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppPackageInvalid => "app_package_invalid",
+            Self::AppPackageTooLarge => "app_package_too_large",
+            Self::AppTransferNotFound => "app_transfer_not_found",
+            Self::AppTransferCapacity => "app_transfer_capacity",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsReviewError {
+    AppsNotConfigured,
+    AppPackageInvalid,
+    AppPackageTooLarge,
+    AppTransferNotFound,
+    AppsStorageUnavailable,
+}
+impl ErrorCode for AppsReviewError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppPackageInvalid => "app_package_invalid",
+            Self::AppPackageTooLarge => "app_package_too_large",
+            Self::AppTransferNotFound => "app_transfer_not_found",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsInstallError {
+    AppsNotConfigured,
+    AppPackageInvalid,
+    AppPackageTooLarge,
+    AppTransferNotFound,
+    AppReviewStale,
+    AppBlocked,
+    AppAlreadyInstalled,
+    AppsLimitReached,
+    AppNotInstalled,
+    AppsStorageUnavailable,
+    AppsAuditUnavailable,
+    AppCredentialsUnavailable,
+    AppConversationsUnavailable,
+}
+impl ErrorCode for AppsInstallError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppPackageInvalid => "app_package_invalid",
+            Self::AppPackageTooLarge => "app_package_too_large",
+            Self::AppTransferNotFound => "app_transfer_not_found",
+            Self::AppReviewStale => "app_review_stale",
+            Self::AppBlocked => "app_blocked",
+            Self::AppAlreadyInstalled => "app_already_installed",
+            Self::AppsLimitReached => "apps_limit_reached",
+            Self::AppNotInstalled => "app_not_installed",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+            Self::AppsAuditUnavailable => "apps_audit_unavailable",
+            Self::AppCredentialsUnavailable => "app_credentials_unavailable",
+            Self::AppConversationsUnavailable => "app_conversations_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsUpdateError {
+    AppsNotConfigured,
+    AppPackageInvalid,
+    AppPackageTooLarge,
+    AppTransferNotFound,
+    AppReviewStale,
+    AppBlocked,
+    AppsLimitReached,
+    AppNotInstalled,
+    AppsStorageUnavailable,
+    AppsAuditUnavailable,
+    AppCredentialConflict,
+    AppCredentialsUnavailable,
+    AppConversationsUnavailable,
+}
+impl ErrorCode for AppsUpdateError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppPackageInvalid => "app_package_invalid",
+            Self::AppPackageTooLarge => "app_package_too_large",
+            Self::AppTransferNotFound => "app_transfer_not_found",
+            Self::AppReviewStale => "app_review_stale",
+            Self::AppBlocked => "app_blocked",
+            Self::AppsLimitReached => "apps_limit_reached",
+            Self::AppNotInstalled => "app_not_installed",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+            Self::AppsAuditUnavailable => "apps_audit_unavailable",
+            Self::AppCredentialConflict => "app_credential_conflict",
+            Self::AppCredentialsUnavailable => "app_credentials_unavailable",
+            Self::AppConversationsUnavailable => "app_conversations_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsInstalledError {
+    AppsNotConfigured,
+    AppsStorageUnavailable,
+}
+impl ErrorCode for AppsInstalledError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsReadError {
+    AppsNotConfigured,
+    AppNotInstalled,
+    AppPackageInvalid,
+    AppPackageTooLarge,
+    AppTransferCapacity,
+    AppsStorageUnavailable,
+}
+impl ErrorCode for AppsReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppNotInstalled => "app_not_installed",
+            Self::AppPackageInvalid => "app_package_invalid",
+            Self::AppPackageTooLarge => "app_package_too_large",
+            Self::AppTransferCapacity => "app_transfer_capacity",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsCatalogueError {
+    AppsNotConfigured,
+    AppsStorageUnavailable,
+}
+impl ErrorCode for AppsCatalogueError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsCatalogueReadError {
+    AppsNotConfigured,
+    AppNotInstalled,
+    AppPackageInvalid,
+    AppPackageTooLarge,
+    AppTransferCapacity,
+    AppsStorageUnavailable,
+}
+impl ErrorCode for AppsCatalogueReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppNotInstalled => "app_not_installed",
+            Self::AppPackageInvalid => "app_package_invalid",
+            Self::AppPackageTooLarge => "app_package_too_large",
+            Self::AppTransferCapacity => "app_transfer_capacity",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsUninstallError {
+    AppsNotConfigured,
+    AppNotInstalled,
+    AppsStorageUnavailable,
+    AppsAuditUnavailable,
+    AppCredentialConflict,
+    AppCredentialsUnavailable,
+    AppConversationsUnavailable,
+}
+impl ErrorCode for AppsUninstallError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppNotInstalled => "app_not_installed",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+            Self::AppsAuditUnavailable => "apps_audit_unavailable",
+            Self::AppCredentialConflict => "app_credential_conflict",
+            Self::AppCredentialsUnavailable => "app_credentials_unavailable",
+            Self::AppConversationsUnavailable => "app_conversations_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsApproveVersionError {
+    AppsNotConfigured,
+    AppPackageInvalid,
+    AppPackageTooLarge,
+    AppTransferNotFound,
+    AppReviewStale,
+    AppSourceMissing,
+    AppTeamRulesFull,
+    AppsStorageUnavailable,
+    AppsAuditUnavailable,
+}
+impl ErrorCode for AppsApproveVersionError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppPackageInvalid => "app_package_invalid",
+            Self::AppPackageTooLarge => "app_package_too_large",
+            Self::AppTransferNotFound => "app_transfer_not_found",
+            Self::AppReviewStale => "app_review_stale",
+            Self::AppSourceMissing => "app_source_missing",
+            Self::AppTeamRulesFull => "app_team_rules_full",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+            Self::AppsAuditUnavailable => "apps_audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsBlockSourceError {
+    AppsNotConfigured,
+    AppTeamRulesFull,
+    AppRequestConflict,
+    AppsStorageUnavailable,
+    AppsAuditUnavailable,
+    AppCredentialConflict,
+    AppCredentialsUnavailable,
+    AppConversationsUnavailable,
+}
+impl ErrorCode for AppsBlockSourceError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppTeamRulesFull => "app_team_rules_full",
+            Self::AppRequestConflict => "app_request_conflict",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+            Self::AppsAuditUnavailable => "apps_audit_unavailable",
+            Self::AppCredentialConflict => "app_credential_conflict",
+            Self::AppCredentialsUnavailable => "app_credentials_unavailable",
+            Self::AppConversationsUnavailable => "app_conversations_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsSetMountedError {
+    AppsNotConfigured,
+    AppNotInstalled,
+    AppsStorageUnavailable,
+    AppsAuditUnavailable,
+}
+impl ErrorCode for AppsSetMountedError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppNotInstalled => "app_not_installed",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+            Self::AppsAuditUnavailable => "apps_audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsPermissionsError {
+    AppsNotConfigured,
+    AppNotInstalled,
+    AppsStorageUnavailable,
+}
+impl ErrorCode for AppsPermissionsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppNotInstalled => "app_not_installed",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsSetPermissionError {
+    AppsNotConfigured,
+    AppNotInstalled,
+    AppPermissionNotRequested,
+    AppsStorageUnavailable,
+    AppsAuditUnavailable,
+    AppCredentialConflict,
+    AppCredentialsUnavailable,
+    AppConversationsUnavailable,
+}
+impl ErrorCode for AppsSetPermissionError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppNotInstalled => "app_not_installed",
+            Self::AppPermissionNotRequested => "app_permission_not_requested",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+            Self::AppsAuditUnavailable => "apps_audit_unavailable",
+            Self::AppCredentialConflict => "app_credential_conflict",
+            Self::AppCredentialsUnavailable => "app_credentials_unavailable",
+            Self::AppConversationsUnavailable => "app_conversations_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsIssueCredentialError {
+    AppsNotConfigured,
+    AppNotInstalled,
+    AppBlocked,
+    AppReviewStale,
+    AppRequestsNothing,
+    AppsStorageUnavailable,
+    AppsAuditUnavailable,
+    AppCredentialConflict,
+    AppCredentialsUnavailable,
+    AppConversationsUnavailable,
+}
+impl ErrorCode for AppsIssueCredentialError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppNotInstalled => "app_not_installed",
+            Self::AppBlocked => "app_blocked",
+            Self::AppReviewStale => "app_review_stale",
+            Self::AppRequestsNothing => "app_requests_nothing",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+            Self::AppsAuditUnavailable => "apps_audit_unavailable",
+            Self::AppCredentialConflict => "app_credential_conflict",
+            Self::AppCredentialsUnavailable => "app_credentials_unavailable",
+            Self::AppConversationsUnavailable => "app_conversations_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsRevokeCredentialsError {
+    AppsNotConfigured,
+    AppsAuditUnavailable,
+    AppCredentialConflict,
+    AppCredentialsUnavailable,
+    AppConversationsUnavailable,
+}
+impl ErrorCode for AppsRevokeCredentialsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppsAuditUnavailable => "apps_audit_unavailable",
+            Self::AppCredentialConflict => "app_credential_conflict",
+            Self::AppCredentialsUnavailable => "app_credentials_unavailable",
+            Self::AppConversationsUnavailable => "app_conversations_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsStopError {
+    AppsNotConfigured,
+    AppNotInstalled,
+    AppsStorageUnavailable,
+    AppsAuditUnavailable,
+    AppCredentialsUnavailable,
+    AppConversationsUnavailable,
+}
+impl ErrorCode for AppsStopError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppNotInstalled => "app_not_installed",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+            Self::AppsAuditUnavailable => "apps_audit_unavailable",
+            Self::AppCredentialsUnavailable => "app_credentials_unavailable",
+            Self::AppConversationsUnavailable => "app_conversations_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsTransferBeginError {
+    AppsNotConfigured,
+    AppTransferCapacity,
+    AppPackageTooLarge,
+}
+impl ErrorCode for AppsTransferBeginError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppTransferCapacity => "app_transfer_capacity",
+            Self::AppPackageTooLarge => "app_package_too_large",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsTransferWriteError {
+    AppsNotConfigured,
+    AppTransferNotFound,
+    AppTransferMismatch,
+}
+impl ErrorCode for AppsTransferWriteError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppTransferNotFound => "app_transfer_not_found",
+            Self::AppTransferMismatch => "app_transfer_mismatch",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppsTransferReadError {
+    AppsNotConfigured,
+    AppTransferNotFound,
+}
+impl ErrorCode for AppsTransferReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppTransferNotFound => "app_transfer_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GithubLiveEventsError {
     GithubNotConfigured,
     VaultLocked,
@@ -1575,6 +2092,118 @@ impl ErrorCode for GithubUnreactCommentError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueCreateError {
+    IssueNotFound,
+    IssueNotPermitted,
+    IssuesUnavailable,
+    IssueParentTooDeep,
+    IssueParentOtherProject,
+    IssueProjectExternal,
+    IssueTooManyLinks,
+    IssueThreadNotFound,
+    IssueThreadNotStarted,
+}
+impl ErrorCode for IssueCreateError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueParentTooDeep => "issue_parent_too_deep",
+            Self::IssueParentOtherProject => "issue_parent_other_project",
+            Self::IssueProjectExternal => "issue_project_external",
+            Self::IssueTooManyLinks => "issue_too_many_links",
+            Self::IssueThreadNotFound => "issue_thread_not_found",
+            Self::IssueThreadNotStarted => "issue_thread_not_started",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueListError {
+    IssueNotPermitted,
+    IssuesUnavailable,
+}
+impl ErrorCode for IssueListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueReadError {
+    IssueNotFound,
+    IssueNotPermitted,
+    IssuesUnavailable,
+}
+impl ErrorCode for IssueReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueSlotError {
+    IssueNotFound,
+    IssueNotPermitted,
+    IssuesUnavailable,
+    IssueStale,
+    IssueSlotClosed,
+    IssueSlotCapacity,
+    IssueSourceUnreachable,
+}
+impl ErrorCode for IssueSlotError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueStale => "issue_stale",
+            Self::IssueSlotClosed => "issue_slot_closed",
+            Self::IssueSlotCapacity => "issue_slot_capacity",
+            Self::IssueSourceUnreachable => "issue_source_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueSlotCallError {
+    IssueNotFound,
+    IssueNotPermitted,
+    IssuesUnavailable,
+    IssueStale,
+    IssueSlotClosed,
+    IssueSourceUnreachable,
+}
+impl ErrorCode for IssueSlotCallError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueStale => "issue_stale",
+            Self::IssueSlotClosed => "issue_slot_closed",
+            Self::IssueSourceUnreachable => "issue_source_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueSlotCloseError {}
+impl ErrorCode for IssueSlotCloseError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IssueReadTextError {
     IssueNotFound,
     IssueNotPermitted,
@@ -1736,6 +2365,64 @@ impl ErrorCode for IssueLinkExternalError {
             Self::IssueNotThere => "issue_not_there",
             Self::IssueTooManyLinks => "issue_too_many_links",
             Self::IssueMirrorField => "issue_mirror_field",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueReadSourceError {
+    IssueNotPermitted,
+    IssuesUnavailable,
+}
+impl ErrorCode for IssueReadSourceError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueSetSourceError {
+    IssueNotPermitted,
+    IssuesUnavailable,
+    IssueSourceStale,
+    IssueSourceNotConnected,
+    IssueSourceNotFound,
+    IssueSourceUnauthorized,
+    IssueSourceUnreachable,
+}
+impl ErrorCode for IssueSetSourceError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueSourceStale => "issue_source_stale",
+            Self::IssueSourceNotConnected => "issue_source_not_connected",
+            Self::IssueSourceNotFound => "issue_source_not_found",
+            Self::IssueSourceUnauthorized => "issue_source_unauthorized",
+            Self::IssueSourceUnreachable => "issue_source_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueSyncError {
+    IssueNotPermitted,
+    IssuesUnavailable,
+    IssueProjectNotExternal,
+    IssueSourcePending,
+    IssueSourceStale,
+}
+impl ErrorCode for IssueSyncError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueProjectNotExternal => "issue_project_not_external",
+            Self::IssueSourcePending => "issue_source_pending",
+            Self::IssueSourceStale => "issue_source_stale",
         }
     }
 }
@@ -2037,10 +2724,10 @@ impl Method for ProvidersCloseIssue {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(90000));
     type Params = shapes::ProviderCloseParams;
     type Answer = shapes::ProviderCloseResult;
-    type Error = UnlistedCode;
+    type Error = ProvidersCloseIssueError;
 }
 pub struct ProvidersProbe;
 impl Method for ProvidersProbe {
@@ -2048,10 +2735,10 @@ impl Method for ProvidersProbe {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(90000));
     type Params = shapes::ProviderProbeParams;
     type Answer = shapes::ProviderProbeResult;
-    type Error = UnlistedCode;
+    type Error = ProvidersProbeError;
 }
 pub struct ArtifactRead;
 impl Method for ArtifactRead {
@@ -2062,7 +2749,7 @@ impl Method for ArtifactRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ArtifactReadParams;
     type Answer = shapes::ArtifactReadResult;
-    type Error = nessa_product_values::shapes::ConversationErrorCode;
+    type Error = ArtifactReadError;
 }
 pub struct ArtifactGet;
 impl Method for ArtifactGet {
@@ -2359,7 +3046,7 @@ impl Method for AppsTrusted {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::AppsTrustedResult;
-    type Error = UnlistedCode;
+    type Error = AppsTrustedError;
 }
 pub struct AppsUntrust;
 impl Method for AppsUntrust {
@@ -2370,7 +3057,7 @@ impl Method for AppsUntrust {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsUntrustParams;
     type Answer = shapes::AppsUntrustResult;
-    type Error = UnlistedCode;
+    type Error = AppsUntrustError;
 }
 pub struct AppsStarter;
 impl Method for AppsStarter {
@@ -2381,7 +3068,7 @@ impl Method for AppsStarter {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsStarterParams;
     type Answer = shapes::AppsPackageResult;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsStarterError;
 }
 pub struct AppsReview;
 impl Method for AppsReview {
@@ -2392,7 +3079,7 @@ impl Method for AppsReview {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsReviewParams;
     type Answer = shapes::AppReview;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsReviewError;
 }
 pub struct AppsInstall;
 impl Method for AppsInstall {
@@ -2403,7 +3090,7 @@ impl Method for AppsInstall {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsInstallParams;
     type Answer = shapes::AppsInstallResult;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsInstallError;
 }
 pub struct AppsUpdate;
 impl Method for AppsUpdate {
@@ -2411,10 +3098,10 @@ impl Method for AppsUpdate {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(243000));
     type Params = shapes::AppsUpdateParams;
     type Answer = shapes::AppsUpdateResult;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsUpdateError;
 }
 pub struct AppsInstalled;
 impl Method for AppsInstalled {
@@ -2425,7 +3112,7 @@ impl Method for AppsInstalled {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::AppsInstalledResult;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsInstalledError;
 }
 pub struct AppsRead;
 impl Method for AppsRead {
@@ -2436,7 +3123,7 @@ impl Method for AppsRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsReadParams;
     type Answer = shapes::AppsPackageResult;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsReadError;
 }
 pub struct AppsCatalogue;
 impl Method for AppsCatalogue {
@@ -2447,7 +3134,7 @@ impl Method for AppsCatalogue {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::AppsCatalogueResult;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsCatalogueError;
 }
 pub struct AppsCatalogueRead;
 impl Method for AppsCatalogueRead {
@@ -2458,7 +3145,7 @@ impl Method for AppsCatalogueRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsCatalogueReadParams;
     type Answer = shapes::AppsPackageResult;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsCatalogueReadError;
 }
 pub struct AppsUninstall;
 impl Method for AppsUninstall {
@@ -2466,10 +3153,10 @@ impl Method for AppsUninstall {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(243000));
     type Params = shapes::AppsUninstallParams;
     type Answer = shapes::AppsUninstallResult;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsUninstallError;
 }
 pub struct AppsApproveVersion;
 impl Method for AppsApproveVersion {
@@ -2480,7 +3167,7 @@ impl Method for AppsApproveVersion {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsApproveVersionParams;
     type Answer = shapes::AppsApproveVersionResult;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsApproveVersionError;
 }
 pub struct AppsBlockSource;
 impl Method for AppsBlockSource {
@@ -2488,10 +3175,10 @@ impl Method for AppsBlockSource {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(243000));
     type Params = shapes::AppsBlockSourceParams;
     type Answer = shapes::AppsBlockSourceResult;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsBlockSourceError;
 }
 pub struct AppsSetMounted;
 impl Method for AppsSetMounted {
@@ -2502,7 +3189,7 @@ impl Method for AppsSetMounted {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsSetMountedParams;
     type Answer = shapes::AppsSetMountedResult;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsSetMountedError;
 }
 pub struct AppsPermissions;
 impl Method for AppsPermissions {
@@ -2513,7 +3200,7 @@ impl Method for AppsPermissions {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsPermissionsParams;
     type Answer = shapes::AppsPermissionsResult;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsPermissionsError;
 }
 pub struct AppsSetPermission;
 impl Method for AppsSetPermission {
@@ -2521,10 +3208,10 @@ impl Method for AppsSetPermission {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(243000));
     type Params = shapes::AppsSetPermissionParams;
     type Answer = shapes::AppsSetPermissionResult;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsSetPermissionError;
 }
 pub struct AppsIssueCredential;
 impl Method for AppsIssueCredential {
@@ -2535,7 +3222,7 @@ impl Method for AppsIssueCredential {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsIssueCredentialParams;
     type Answer = shapes::AppsIssueCredentialResult;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsIssueCredentialError;
 }
 pub struct AppsRevokeCredentials;
 impl Method for AppsRevokeCredentials {
@@ -2543,10 +3230,10 @@ impl Method for AppsRevokeCredentials {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(243000));
     type Params = shapes::AppsRevokeCredentialsParams;
     type Answer = shapes::AppsRevokeCredentialsResult;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsRevokeCredentialsError;
 }
 pub struct AppsStop;
 impl Method for AppsStop {
@@ -2554,10 +3241,10 @@ impl Method for AppsStop {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(243000));
     type Params = shapes::AppsStopParams;
     type Answer = shapes::AppsStopResult;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsStopError;
 }
 pub struct AppsTransferBegin;
 impl Method for AppsTransferBegin {
@@ -2568,7 +3255,7 @@ impl Method for AppsTransferBegin {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsTransferBeginParams;
     type Answer = shapes::AppsTransferBeginResult;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsTransferBeginError;
 }
 pub struct AppsTransferWrite;
 impl Method for AppsTransferWrite {
@@ -2579,7 +3266,7 @@ impl Method for AppsTransferWrite {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsTransferWriteParams;
     type Answer = shapes::AppsTransferWriteResult;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsTransferWriteError;
 }
 pub struct AppsTransferRead;
 impl Method for AppsTransferRead {
@@ -2590,7 +3277,7 @@ impl Method for AppsTransferRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AppsTransferReadParams;
     type Answer = shapes::AppsTransferReadResult;
-    type Error = shapes::AppsErrorCode;
+    type Error = AppsTransferReadError;
 }
 pub struct GithubLiveEvents;
 impl Method for GithubLiveEvents {
@@ -2719,10 +3406,11 @@ impl Method for IssueCreate {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit =
+        TimeLimit::With(&["startLead"], Duration::from_millis(363000));
     type Params = shapes::IssueCreateParams;
     type Answer = shapes::IssueCreateResult;
-    type Error = shapes::IssueErrorCode;
+    type Error = IssueCreateError;
 }
 pub struct IssueList;
 impl Method for IssueList {
@@ -2733,7 +3421,7 @@ impl Method for IssueList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::IssueListParams;
     type Answer = shapes::IssueListResult;
-    type Error = shapes::IssueErrorCode;
+    type Error = IssueListError;
 }
 pub struct IssueRead;
 impl Method for IssueRead {
@@ -2744,7 +3432,7 @@ impl Method for IssueRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::IssueReadParams;
     type Answer = shapes::IssueReadResult;
-    type Error = shapes::IssueErrorCode;
+    type Error = IssueReadError;
 }
 pub struct IssueSlot;
 impl Method for IssueSlot {
@@ -2752,10 +3440,10 @@ impl Method for IssueSlot {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::IssueSlotParams;
     type Answer = shapes::IssueSlotResult;
-    type Error = shapes::IssueErrorCode;
+    type Error = IssueSlotError;
 }
 pub struct IssueSlotCall;
 impl Method for IssueSlotCall {
@@ -2763,10 +3451,10 @@ impl Method for IssueSlotCall {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::IssueSlotCallParams;
     type Answer = shapes::IssueSlotCallResult;
-    type Error = shapes::IssueErrorCode;
+    type Error = IssueSlotCallError;
 }
 pub struct IssueSlotClose;
 impl Method for IssueSlotClose {
@@ -2777,7 +3465,7 @@ impl Method for IssueSlotClose {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::IssueSlotCloseParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = shapes::IssueErrorCode;
+    type Error = IssueSlotCloseError;
 }
 pub struct IssueReadText;
 impl Method for IssueReadText {
@@ -2866,7 +3554,7 @@ impl Method for IssueReadSource {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::IssueReadSourceParams;
     type Answer = shapes::IssueSourceResult;
-    type Error = shapes::IssueErrorCode;
+    type Error = IssueReadSourceError;
 }
 pub struct IssueSetSource;
 impl Method for IssueSetSource {
@@ -2874,10 +3562,10 @@ impl Method for IssueSetSource {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(90000));
     type Params = shapes::IssueSetSourceParams;
     type Answer = shapes::IssueSourceResult;
-    type Error = shapes::IssueErrorCode;
+    type Error = IssueSetSourceError;
 }
 pub struct IssueSync;
 impl Method for IssueSync {
@@ -2885,10 +3573,10 @@ impl Method for IssueSync {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(90000));
     type Params = shapes::IssueSyncParams;
     type Answer = shapes::IssueSyncResult;
-    type Error = shapes::IssueErrorCode;
+    type Error = IssueSyncError;
 }
 pub struct IssueReadGithub;
 impl Method for IssueReadGithub {

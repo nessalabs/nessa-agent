@@ -66,7 +66,7 @@ export default story(
       await world.server.restart({ env: { ...outside.environment.gateway } })
       const owner = await people.owner.client()
       await openVault(owner)
-      const { machines, issues, voice } = owner.calls
+      const { machines, issues, voice } = owner
 
       for (const account of KEYS) {
         const wrong = { ...account, key: "another-key" }

@@ -119,6 +119,7 @@ describe("the student workspace asks Nessa through its page's client (PLUGIN-003
             title: "Help with Systems & Algorithms",
             startLead: {},
           },
+          atLeastMs: 368_000,
         },
       }),
     ])

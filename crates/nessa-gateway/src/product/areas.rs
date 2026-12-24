@@ -3,6 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use nessa_agent_domain::agent_execution::executions::{Initiation, Initiator};
+use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_frame::{
     AdmittedAs, Allowed, AskAgain, Connected, End, Ends, Gate, How, NotAdmitted, Refusal, Routes,
@@ -302,6 +303,7 @@ answered_by_areas! {
     McpSendMessage
     McpUpdateModelContext
     McpReleaseApp
+    ArtifactRead
     ArtifactGet
     ArtifactVersions
     ArtifactComments
@@ -319,6 +321,9 @@ answered_by_areas! {
     ArtifactDelete
     ArtifactLink
     ArtifactUnlink
+    IssueCreate
+    IssueList
+    IssueRead
     IssueReadText
     IssueChildren
     IssueReadGithub
@@ -328,6 +333,36 @@ answered_by_areas! {
     IssueSetHelper
     IssueComment
     IssueLinkExternal
+    IssueReadSource
+    IssueSetSource
+    IssueSync
+    IssueSlot
+    IssueSlotCall
+    IssueSlotClose
+    ProvidersProbe
+    ProvidersCloseIssue
+    AppsTrusted
+    AppsUntrust
+    AppsStarter
+    AppsReview
+    AppsInstall
+    AppsUpdate
+    AppsInstalled
+    AppsRead
+    AppsCatalogue
+    AppsCatalogueRead
+    AppsUninstall
+    AppsApproveVersion
+    AppsBlockSource
+    AppsSetMounted
+    AppsPermissions
+    AppsSetPermission
+    AppsIssueCredential
+    AppsRevokeCredentials
+    AppsStop
+    AppsTransferBegin
+    AppsTransferWrite
+    AppsTransferRead
     DevicesList
     AgentsList
     AgentsDescribe
@@ -393,6 +428,7 @@ pub(super) async fn answer_in_a_lane(
     frame: RequestFrame,
     gate: &dyn Gate,
     client: Option<&str>,
+    asks: Arc<dyn AskAgain>,
     journaled: Journaled,
 ) -> OutgoingMessage {
     let run = request_runs::begin(&state.runs, &frame);
@@ -405,7 +441,7 @@ pub(super) async fn answer_in_a_lane(
     } = frame;
     let connected = state
         .connection_work
-        .connected(&connected, None, client, standing_of(state));
+        .connected(&connected, None, client, asks);
     let areas = &state.areas;
     let Some(request) = areas.request(&method, id.clone(), params, connected, ends) else {
         return nothing_done(&id, "unknown_method");
@@ -480,6 +516,10 @@ impl AskAgain for AsTheyStandNow {
         super::socket::admit_now(&self.0, session, method)
             .await
             .is_ok()
+    }
+
+    async fn may_reach(&self, _: &'static str, _: &str) -> Result<bool, AccessError> {
+        Err(AccessError::Denied)
     }
 }
 

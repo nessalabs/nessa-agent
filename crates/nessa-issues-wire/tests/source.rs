@@ -1,5 +1,9 @@
-use super::*;
-use nessa_issues::application::{GithubSource, SourceRow, SyncOutcome};
+use nessa_issues::application::{
+    GithubSource, RunnerState, SourceError, SourceKind, SourceRefused, SourceRow, SourceState,
+    SourceView, SyncOutcome,
+};
+use nessa_issues::domain::{GithubRepo, ProjectId};
+use nessa_issues_wire::{repository, source_error_code, source_result, source_view, Malformed};
 use serde_json::json;
 
 fn row(kind: SourceKind, state: SourceState) -> SourceRow {
@@ -95,13 +99,13 @@ fn a_wire_source_names_nessa_alone_or_github_with_its_repository() {
         source("github", Some("not a repo")),
         source("linear", Some("a/b")),
     ] {
-        assert_eq!(repository(&bad), Err(Code::InvalidRequest));
+        assert_eq!(repository(&bad), Err(Malformed));
     }
 }
 
 #[test]
-fn each_source_refusal_has_its_code() {
-    for (refusal, issue) in [
+fn each_source_refusal_has_its_code_on_the_issue_methods() {
+    for (refusal, code) in [
         (SourceRefused::NotExternal, "issue_project_not_external"),
         (SourceRefused::Pending, "issue_source_pending"),
         (SourceRefused::Stale, "issue_source_stale"),
@@ -127,6 +131,6 @@ fn each_source_refusal_has_its_code() {
         ),
         (SourceRefused::Unavailable, "issues_unavailable"),
     ] {
-        assert_eq!(refused(refusal).as_str(), issue, "{refusal:?}");
+        assert_eq!(source_error_code(refusal).as_str(), code, "{refusal:?}");
     }
 }

@@ -46,7 +46,15 @@ test("[CONTRACT-022|test|a-limit-with-an-owner-is-named] a limit somebody else o
     slow
       .filter(([, fact]) => (fact.answeredWithin.limit ?? fact.answeredWithin) === name)
       .map(([method]) => method)
-  assert.deepEqual(named("chatDeletion"), ["conversation.delete"])
+  assert.deepEqual(named("chatDeletion"), [
+    "conversation.delete",
+    "apps.update",
+    "apps.uninstall",
+    "apps.blockSource",
+    "apps.setPermission",
+    "apps.revokeCredentials",
+    "apps.stop",
+  ])
   assert.deepEqual(named("workspaceStart"), [
     "conversation.create",
     "conversation.send",
@@ -63,6 +71,7 @@ test("[CONTRACT-022|test|a-limit-with-an-owner-is-named] a limit somebody else o
     "conversation.startFresh",
     "conversation.fork",
     "conversation.resetSandbox",
+    "issue.create",
     "issue.handOff",
   ])
   for (const name of Object.keys(owned)) assert.notEqual(named(name).length, 0, name)

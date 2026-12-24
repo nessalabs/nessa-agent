@@ -1600,12 +1600,13 @@ pub(super) async fn product_state(
     );
     product = product.with_areas(programs);
     let work = super::work_area::work(&product, github_answered);
-    product = product.with_areas(work);
+    product = product.with_areas(work.routes);
     let desk = super::desk_area::desk(&product, terminals, terminal_host);
     product = product.with_areas(desk.routes).with_connection_work(
         OnConnections::default()
             .and("terminals", desk.terminals)
-            .and("windows", desk.windows),
+            .and("windows", desk.windows)
+            .and("work", work.transfers),
     );
     // The auth directory's parent is the stage namespace. Timings sit in its
     // logs folder, the same place `nessa doctor` reads, and stay on this machine.

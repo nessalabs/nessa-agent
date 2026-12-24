@@ -5078,6 +5078,12 @@ impl ProductMethod {
 
     pub const fn answered_within(self) -> TimeLimit {
         match self {
+            ProductMethod::ProvidersCloseIssue => {
+                within::<nessa_contract_work::methods::ProvidersCloseIssue>()
+            }
+            ProductMethod::ProvidersProbe => {
+                within::<nessa_contract_work::methods::ProvidersProbe>()
+            }
             ProductMethod::CredentialIssue => {
                 within::<nessa_contract_people::methods::CredentialIssue>()
             }
@@ -5158,6 +5164,18 @@ impl ProductMethod {
             ProductMethod::McpServersRevoke => {
                 within::<nessa_contract_work::methods::McpServersRevoke>()
             }
+            ProductMethod::AppsUpdate => within::<nessa_contract_work::methods::AppsUpdate>(),
+            ProductMethod::AppsUninstall => within::<nessa_contract_work::methods::AppsUninstall>(),
+            ProductMethod::AppsBlockSource => {
+                within::<nessa_contract_work::methods::AppsBlockSource>()
+            }
+            ProductMethod::AppsSetPermission => {
+                within::<nessa_contract_work::methods::AppsSetPermission>()
+            }
+            ProductMethod::AppsRevokeCredentials => {
+                within::<nessa_contract_work::methods::AppsRevokeCredentials>()
+            }
+            ProductMethod::AppsStop => within::<nessa_contract_work::methods::AppsStop>(),
             ProductMethod::GithubLiveEvents => {
                 within::<nessa_contract_work::methods::GithubLiveEvents>()
             }
@@ -5251,6 +5269,9 @@ impl ProductMethod {
             ProductMethod::ConversationResetSandbox => {
                 within::<nessa_contract_sessions::methods::ConversationResetSandbox>()
             }
+            ProductMethod::IssueCreate => within::<nessa_contract_work::methods::IssueCreate>(),
+            ProductMethod::IssueSlot => within::<nessa_contract_work::methods::IssueSlot>(),
+            ProductMethod::IssueSlotCall => within::<nessa_contract_work::methods::IssueSlotCall>(),
             ProductMethod::IssueHandOff => within::<nessa_contract_work::methods::IssueHandOff>(),
             ProductMethod::ChangesRead => within::<nessa_contract_sessions::methods::ChangesRead>(),
             ProductMethod::ChangesFile => within::<nessa_contract_sessions::methods::ChangesFile>(),
@@ -5260,6 +5281,10 @@ impl ProductMethod {
             ProductMethod::ChangesGuideSet => {
                 within::<nessa_contract_sessions::methods::ChangesGuideSet>()
             }
+            ProductMethod::IssueSetSource => {
+                within::<nessa_contract_work::methods::IssueSetSource>()
+            }
+            ProductMethod::IssueSync => within::<nessa_contract_work::methods::IssueSync>(),
             ProductMethod::IssueReadGithub => {
                 within::<nessa_contract_work::methods::IssueReadGithub>()
             }

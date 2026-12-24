@@ -937,6 +937,19 @@ rustPieces.limit(`pub const MAX_APP_TRANSFER_BYTES: u64 = ${appTransfer.maxBytes
 rustPieces.limit(
   `pub const MAX_APP_TRANSFER_PART_BYTES: usize = ${appTransfer.partBytes};\n`,
 )
+const appRequests = (names) =>
+  agreeing(
+    "app request id bytes",
+    names.map(
+      (name) => schema.$defs[`Apps${name}Params`].properties.requestId["x-utf8MaxBytes"],
+    ),
+  )
+rustPieces.limit(
+  `pub const MAX_APP_REQUEST_ID_BYTES: usize = ${appRequests(["Untrust", "Install", "SetMounted", "SetPermission", "Update", "ApproveVersion", "BlockSource", "Uninstall"])};\n`,
+)
+rustPieces.limit(
+  `pub const MAX_APP_CREDENTIAL_REQUEST_ID_BYTES: usize = ${appRequests(["IssueCredential", "RevokeCredentials", "Stop"])};\n`,
+)
 // The gateway refuses a principal id over this many UTF-8 bytes; a caller that
 // builds one (an outside app's key) clips to it.
 const maxPrincipalIdBytes = schema.$defs.ProductPrincipal.properties.id["x-utf8MaxBytes"]

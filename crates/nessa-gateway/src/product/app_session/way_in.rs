@@ -1,11 +1,13 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AppCallFacts, AuthenticatedSession, ScopedAppSession};
-use nessa_gateway_frame::{AdmittedAs, Allowed, Gate, NotAdmitted};
+use nessa_contract_work::shapes::IssueErrorCode;
+use nessa_gateway_frame::{AdmittedAs, Allowed, AskAgain, Gate, NotAdmitted};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-use nessa_types::app_rights::AppMethodRight;
+use nessa_types::app_rights::{AppMethodRight, AppRightReach};
 use serde_json::Value;
 
 use super::{admit, asked, keep_call, keep_opened, own_project, target, Asked};
@@ -81,6 +83,9 @@ pub(super) async fn answer(
     asking: &Asking,
 ) -> Result<OutgoingMessage, AccessError> {
     let call = Arc::new(AppCall {
+        state: state.clone(),
+        project: asking.project.clone(),
+        out_of_reach: AtomicBool::new(false),
         session: session.clone(),
         journal: journal.clone(),
         target: target(&frame),
@@ -94,8 +99,16 @@ pub(super) async fn answer(
     let connected = session.app_identity().clone();
     let method = frame.method.clone();
     let journaled = Journaled::App(call.clone());
-    let answer =
-        areas::answer_in_a_lane(state, connected, frame, &gate, Some(client), journaled).await;
+    let answer = areas::answer_in_a_lane(
+        state,
+        connected,
+        frame,
+        &gate,
+        Some(client),
+        call.clone(),
+        journaled,
+    )
+    .await;
     match call.stopped.get() {
         Some(Stopped::SessionEnds(error)) => Err(*error),
         _ => {
@@ -106,6 +119,9 @@ pub(super) async fn answer(
 }
 
 pub(in crate::product) struct AppCall {
+    state: ProductRouteState,
+    project: Option<String>,
+    out_of_reach: AtomicBool,
     session: ScopedAppSession,
     journal: Arc<SocketJournal>,
     target: Option<String>,
@@ -116,12 +132,41 @@ impl AppCall {
     pub(in crate::product) fn refused(&self, method: &str, code: &str) {
         let denied = match self.stopped.get() {
             Some(stopped) => matches!(stopped, Stopped::Denied(_)),
-            None => super::is_journaled(method, code),
+            None => {
+                super::is_journaled(method, code)
+                    || code == IssueErrorCode::IssueNotPermitted.as_str()
+                        && self.out_of_reach.load(Ordering::Acquire)
+            }
         };
         if denied {
             self.journal
                 .denied_to_app(&self.session, method, self.target.clone());
         }
+    }
+}
+
+#[async_trait]
+impl AskAgain for AppCall {
+    async fn may_call(&self, _: &AuthenticatedSession, method: &'static str) -> bool {
+        let Some(right) = super::right_of(method) else {
+            return false;
+        };
+        super::still_reaches(&self.state, &self.session, method, right.reach)
+            .await
+            .unwrap_or(false)
+    }
+
+    async fn may_reach(&self, method: &'static str, project: &str) -> Result<bool, AccessError> {
+        let reach = if self.project.as_deref() == Some(project) {
+            AppRightReach::Own
+        } else {
+            AppRightReach::Everywhere
+        };
+        let reaches = super::still_reaches(&self.state, &self.session, method, reach).await?;
+        if !reaches {
+            self.out_of_reach.store(true, Ordering::Release);
+        }
+        Ok(reaches)
     }
 }
 

@@ -727,12 +727,12 @@ Checks that have landed:
 - PLUGIN-007: `spec_apppane_001_*` in `crates/nessa-app-package/tests/static_package.rs`,
   `[PLUGIN-007|unit|place-accepted]` in `src/desktop/installed-apps/model/setup-sheet.test.ts`.
 - PLUGIN-008, 011, 013: `spec_plugin_008/011/013_*` in `installed_store.rs`
-  (a step of a replaced install is refused) and `tests/installed_apps/mod.rs`
+  (a step of a replaced install is refused) and `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs`
   (each step is recorded under its install before the store keeps it; a
   step whose record cannot be kept is not kept and the retry finishes; a
   failed project keeps the install at its first step and the retry
   resumes; setup records only the project and live steps).
-- PLUGIN-008: `spec_plugin_008_*` in `tests/product/app_projects.rs`, through
+- PLUGIN-008: `spec_plugin_008_*` in `crates/nessa-gateway-work/tests/unit/app_projects.rs`, through
   the real conversation service and channel store (a retry after the project
   defaults changed finds the same project; a request id used for another
   app's project is refused).
@@ -743,7 +743,7 @@ Checks that have landed:
   another project's chat; another app's id is refused; a project whose chats
   are not yet erased stays for a retry), and
   `spec_plugin_011_uninstall_removes_the_apps_project_before_it_goes` in
-  `tests/installed_apps/mod.rs` (a failed removal keeps the app installed;
+  `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs` (a failed removal keeps the app installed;
   the retry removes the project and records it before the app goes).
 - PLUGIN-016: `spec_plugin_016_*` in `tests/conversation/access_policy.rs`
   and `tests/conversation/app_chats.rs` (app-lists-own-project-chats)
@@ -773,7 +773,7 @@ Checks that have landed:
   `issue.create` parent ask Cedar again, with the reach that project is at,
   once the issue's or the list's project is known.
   `spec_plugin_009_an_app_learns_nothing_of_issues_outside_what_it_is_shown`
-  in `tests/product/issues.rs` (a
+  in `crates/nessa-gateway-work/src/issues/listing.rs` (a
   list head from the shown issues only),
   `spec_plugin_009_an_app_is_not_told_that_a_task_is_missing` in
   `tests/product/issue_access.rs`, and
@@ -906,7 +906,7 @@ Checks that have landed:
   with no source, and beats an approval), with every mutant caught;
   `spec_plugin_006_*` in `nessa-apps-core`'s `source.rs` (a source is a
   lowercase domain of two labels or more, and lies under each parent);
-  `spec_plugin_006_*` in `tests/installed_apps/mod.rs` through the real
+  `spec_plugin_006_*` in `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs` through the real
   SQLite store and the checked-in policy (an approved version reviews and
   installs as team and its next version stays local; a blocked version is
   refused before anything is recorded and installs again once unblocked;
@@ -939,7 +939,7 @@ Checks that have landed:
   `spec_plugin_006_an_issue_call_of_an_app_with_no_project_is_journaled`.
   `half-removed-stays-refused` is issued no credential there either
   (`spec_plugin_006_half_removed_stays_refused`). `approval-needs-source`:
-  the policy table's row, and `app_source_missing` there. In `tests/installed_apps/mod.rs`:
+  the policy table's row, and `app_source_missing` there. In `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs`:
   `spec_plugin_006_half_removed_stays_refused` (a teardown that removed the
   project and not the row, then unblocked: no setup step, admission, update
   or reinstall until uninstalled),
@@ -969,7 +969,7 @@ Checks that have landed:
 - PLUGIN-005: `spec_plugin_005_*` in `nessa-apps-core`'s `update.rs`
   (a local app's version and a local version ask; a wider one asks; a
   blocked one is refused); `spec_plugin_005_*` in
-  `tests/installed_apps/mod.rs` through the real SQLite store and the
+  `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs` through the real SQLite store and the
   checked-in policy (`trust-tags`: local, team and blocked reviews, and an
   asked update carries its tag; `blocked-cannot-set-up`: a version whose
   source is blocked is refused, even with the person's yes, before anything
@@ -995,7 +995,7 @@ Checks that have landed:
   refuses another install's id; opening a version 5 store turns a team
   install with no source local, leaving a sourced, a Nessa and a local one, and
   keeps each to record through a removal and a later start),
-  and in `tests/installed_apps/mod.rs`
+  and in `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs`
   `spec_plugin_005_an_older_stores_team_app_without_a_source_asks_at_its_update`
   (its approved, sourced next version asks),
   `spec_plugin_005_an_older_stores_lowered_trust_is_recorded_once` (an audit
@@ -1102,7 +1102,7 @@ Checks that have landed:
   with them, or naming both is `invalid_request`; a withdrawal leaves the
   review local and the catalogue without it); still `plugins.manage` only
   (`spec_plugin_006_*` there); `spec_plugin_006_approvals_past_the_bound_are_refused_and_recorded`
-  in `tests/installed_apps/mod.rs` with real packages;
+  in `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs` with real packages;
   `spec_plugin_018_approvals_an_older_store_held_are_recorded_dropped`
   there (an audit that refuses keeps them for the next start),
   `spec_plugin_018_approving_a_dropped_version_again_records_the_drop_first`
@@ -1125,7 +1125,7 @@ Checks that have landed:
   listed entry inline and by transfer, and `app_not_installed` otherwise)
   and `spec_plugin_018_shipped_words_fit_the_catalogue_entry` in
   `nessa-apps-core` (every shipped name and description within its bound);
-  and in `tests/installed_apps/mod.rs` through the real store and policy
+  and in `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs` through the real store and policy
   (`spec_plugin_018_approvals_leave_room_for_every_version_nessa_may_ship`,
   and each ordering row above: `spec_plugin_018_add_installs_under_the_trust_the_sheet_showed`,
   `..._an_approval_withdrawn_before_add_installs_as_local`,
@@ -1137,7 +1137,7 @@ Checks that have landed:
   `spec_plugin_020_only_a_live_app_nessa_made_is_offered_the_version_nessa_ships`
   in `nessa-apps-core` (each reason alone leaves the app out);
   `spec_plugin_020_an_app_nessa_made_is_offered_the_shipped_version_and_updates_in_place`
-  in `tests/installed_apps/mod.rs` through the real store and policy (offered
+  in `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs` through the real store and policy (offered
   only while another version is held, installed without asking, with the
   install, project, place, trust and turned-off permissions kept). Records across an update are
   `spec_plugrec_005_kept_over_update`.
@@ -1150,7 +1150,7 @@ Checks that have landed:
   owner's own sign-in, it saves a sheet from the window, the Library shows it,
   and uninstalling from the first sign-in removes the project);
   `one-project-every-sign-in` and `any-sign-in-uninstalls` are
-  `spec_plugin_021_*` in `crates/nessa-gateway/tests/product/app_projects.rs`,
+  `spec_plugin_021_*` in `crates/nessa-gateway-work/tests/unit/app_projects.rs`,
   with who asked read from the apps audit by the story, and who the app acts for in
   `spec_plugin_021_an_app_acts_for_the_window_once_the_gateway_has_one`
   (nessa-server).

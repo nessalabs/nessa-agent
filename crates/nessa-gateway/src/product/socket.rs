@@ -2,6 +2,8 @@ use super::admission::{Admitted, Authorized, Request};
 use super::event_sequence::EventSequence;
 use super::following::{LiveReads, NoRoom};
 use super::passive_read::deadlines::PASSIVE_READ_TIMEOUT;
+use super::provider_board::Delivers;
+use super::provider_connection::ProviderConnection;
 use super::refusals::{from_handler, nothing_done};
 use super::request_runs::refused;
 use super::session_journal::SocketJournal;
@@ -146,7 +148,6 @@ const HELD_INPUT_WHILE_APP_REFUSAL: usize = 16;
 
 #[derive(Clone, Copy, Default)]
 struct Places<'a> {
-    close: Option<(&'a std::sync::Weak<()>, u64)>,
     connection: Option<ConnectionId>,
     docs: Option<&'a crate::live_docs::DocDesk>,
     /// The client id its handshake named (`nessa-browser`, `nessa-cli`, …):
@@ -210,8 +211,6 @@ async fn serve_authenticated<S>(
 {
     // This guard belongs to the connection loop, never a cloned request state.
     let mut vault_session = super::vault::ConnectionVault::attach(&mut state, &session);
-    super::installed_apps::attach_transfers(&mut state);
-    super::issues::attach_slot_pages(&mut state);
     let (sink, mut incoming) = socket.split();
     // The socket's one event numbering, continued by its subscription frames
     // and its review notices in the order the writer sends them.
@@ -228,7 +227,6 @@ async fn serve_authenticated<S>(
     let limits = state.limits;
     let (control_send, control_receive) = mpsc::channel(limits.control_lane());
     let (close_send, close_receive) = oneshot::channel();
-    let connected = Arc::new(());
     // Why this owner ended the session, if it chose to. Sent once, after the
     // loop, on its own slot (#979).
     let mut close: Option<SessionCloseReason> = None;
@@ -318,6 +316,10 @@ async fn serve_authenticated<S>(
         ordinary_send.downgrade(),
         Arc::clone(&ordinary_slots),
     );
+    let provider_work = state
+        .provider_connections
+        .keep(connection_id, ProviderConnection::default());
+    let browser = state.browsers.keep(connection_id, state.browser.clone());
     let docs = state.live_docs.as_ref().filter(|_| !is_guest(&session));
     let docs = docs.map(|hub| {
         let (desk, signals) = hub.connect(super::docs::owner(&session));
@@ -716,7 +718,6 @@ async fn serve_authenticated<S>(
         };
         let request_state = state.clone();
         let request_session = session.clone();
-        let request_connected = Arc::downgrade(&connected);
         let request_docs = docs.clone();
         let request_client = client.clone();
         let request_journal = journal.clone();
@@ -739,24 +740,10 @@ async fn serve_authenticated<S>(
                 Ok((message, class, slot, record_work, mount_guard))
             } else {
                 let frame = admitted.request().frame();
-                let close =
-                    if frame.method == nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE {
-                        let Ok((_, Standing::Registry(snapshot))) =
-                            current_identity(&request_state, &request_session).await
-                        else {
-                            return Ok((
-                                WireResponse::ordinary(nothing_done(&frame.id, "forbidden")),
-                                class,
-                                slot,
-                                None,
-                                mount_guard,
-                            ));
-                        };
-                        Some(snapshot)
-                    } else {
-                        None
-                    };
-                let board = (close.is_some()
+                let closes =
+                    frame.method == nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE;
+                let request = frame.id.clone();
+                let board = (closes
                     || frame.method == "issue.list"
                         && (frame.params.get("providerSourceVersion").is_some()
                             || frame.params.get("providerReviewsFor").is_some()
@@ -768,7 +755,6 @@ async fn serve_authenticated<S>(
                     &request_session,
                     admitted,
                     Places {
-                        close: close.as_ref().map(|s| (&request_connected, s.revision)),
                         connection: Some(connection_id),
                         docs: request_docs.as_deref(),
                         client: Some(&request_client),
@@ -781,11 +767,17 @@ async fn serve_authenticated<S>(
                 }
                 let response = match (board, message) {
                     (Some(params), OutgoingMessage::Response(response)) if response.ok => {
+                        let delivers = if closes {
+                            let providers = request_state.provider_connections.find(connection_id);
+                            Delivers::Close(providers.and_then(|it| it.closed_under(&request)))
+                        } else {
+                            Delivers::Board
+                        };
                         WireResponse::Board(Box::new(super::provider_board::Ticket {
                             state: request_state.clone(),
                             session: request_session.clone(),
                             params,
-                            close,
+                            delivers,
                             response,
                         }))
                     }
@@ -800,11 +792,14 @@ async fn serve_authenticated<S>(
         }
         requests.push(task);
     }
-    drop(connected);
     if let Some(owner) = vault_session.as_mut() {
         owner.close();
     }
-    super::issues::end_slot_pages(&state);
+    if let Some(providers) = state.provider_connections.find(connection_id) {
+        providers.end();
+    }
+    drop(provider_work);
+    drop(browser);
     // Dropping the slot unsent lets the writer finish once the lanes drain.
     match close {
         Some(reason) => {
@@ -871,11 +866,16 @@ pub(super) async fn dispatch(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
+    let connection = state.connection_work.next();
+    let _browser = state.browsers.keep(connection, state.browser.clone());
     dispatch_on(
         &super::chat_access::tests::with_sessions_area(state),
         session,
         Admitted::unmetered(Request::decode(frame)),
-        Places::default(),
+        Places {
+            connection: Some(connection),
+            ..Places::default()
+        },
     )
     .await
 }
@@ -995,35 +995,7 @@ fn dispatch_authorized<'a>(
                 async move { super::model_accounts::dispatch(state, session, method, frame).await },
             )
         }
-        ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
-            Box::pin(async move { super::trusted_apps::dispatch(state, session, frame).await })
-        }
-        ProductMethod::AppsStarter
-        | ProductMethod::AppsReview
-        | ProductMethod::AppsInstall
-        | ProductMethod::AppsUpdate
-        | ProductMethod::AppsInstalled
-        | ProductMethod::AppsRead
-        | ProductMethod::AppsCatalogue
-        | ProductMethod::AppsCatalogueRead
-        | ProductMethod::AppsUninstall
-        | ProductMethod::AppsApproveVersion
-        | ProductMethod::AppsBlockSource
-        | ProductMethod::AppsSetMounted
-        | ProductMethod::AppsPermissions
-        | ProductMethod::AppsSetPermission
-        | ProductMethod::AppsIssueCredential
-        | ProductMethod::AppsRevokeCredentials
-        | ProductMethod::AppsStop
-        | ProductMethod::AppsTransferBegin
-        | ProductMethod::AppsTransferWrite
-        | ProductMethod::AppsTransferRead => {
-            Box::pin(async move { super::installed_apps::dispatch(state, session, frame).await })
-        }
         ProductMethod::TabOpen => Box::pin(async move { nothing_done(&frame.id, "forbidden") }),
-        ProductMethod::ArtifactRead => {
-            Box::pin(async move { super::attachment::dispatch_read(state, session, frame).await })
-        }
         ProductMethod::CloudBoxesList
         | ProductMethod::CloudBoxesCreate
         | ProductMethod::CloudBoxesEnsure
@@ -1165,29 +1137,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::RemoteCredential => Box::pin(std::future::ready(super::remote::dispatch(
             state, session, frame,
         ))),
-        ProductMethod::ProvidersCloseIssue => {
-            let Some((connected, revision)) = places.close else {
-                return Box::pin(std::future::ready(nothing_done(&frame.id, "forbidden")));
-            };
-            let connected = connected.clone();
-            Box::pin(async move {
-                super::provider_board::close(state, session, frame, connected, revision).await
-            })
-        }
-        ProductMethod::ProvidersProbe => {
-            Box::pin(async move { super::provider_probe::dispatch(state, session, frame).await })
-        }
-        ProductMethod::IssueCreate
-        | ProductMethod::IssueList
-        | ProductMethod::IssueRead
-        | ProductMethod::IssueSlot
-        | ProductMethod::IssueSlotCall
-        | ProductMethod::IssueSlotClose
-        | ProductMethod::IssueReadSource
-        | ProductMethod::IssueSetSource
-        | ProductMethod::IssueSync => {
-            Box::pin(async move { super::issues::dispatch(state, session, frame).await })
-        }
         ProductMethod::SessionAuthenticate
         | ProductMethod::AuthSession
         | ProductMethod::SessionRefresh
