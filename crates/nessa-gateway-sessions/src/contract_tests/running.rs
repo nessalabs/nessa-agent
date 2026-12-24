@@ -6,6 +6,8 @@ use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, Conve
 use nessa_session_view::view::{ConversationModelChangeEffect, ConversationReorderOutcome};
 use nessa_types::agents::AgentId;
 
+use crate::stand_ins::offered_agent;
+
 use crate::door::Opened;
 use crate::running::{HowItRuns, NotRun, WaitingTurns};
 
@@ -28,7 +30,6 @@ pub trait RunningHarness: Sync {
 
 pub type Chosen = (AgentId, String, ConversationApprovalMode);
 
-pub const AGENT: AgentId = AgentId::CLAUDE;
 pub const FIRST_MODEL: &str = "test";
 pub const OTHER_MODEL: &str = "second-model";
 
@@ -78,7 +79,7 @@ impl<'a> Asking<'a> {
     async fn has(&self, model: &str, mode: ConversationApprovalMode) {
         let owner = self.harness.person(self.principal, "look");
         let chosen = self.harness.chosen(&owner, &self.chat).await;
-        assert_eq!(chosen, (AGENT, model.to_owned(), mode));
+        assert_eq!(chosen, (offered_agent(), model.to_owned(), mode));
     }
 
     async fn ask(&self, turns: &[&str]) {
@@ -127,11 +128,12 @@ async fn a_model_is_changed_once(harness: &dyn RunningHarness) {
 async fn a_model_is_changed_only_on_the_agent_it_was_chosen_for(harness: &dyn RunningHarness) {
     let asking = Asking::new(harness, "agents").await;
     let runs = harness.runs();
+    let another = AgentId::parse("another").expect("a name");
     let on = |agent| runs.set_model(asking.by("on"), Some(agent), model(OTHER_MODEL));
 
-    assert_eq!(on(AgentId::CODEX).await, refused(Code::SelectionChanged));
+    assert_eq!(on(another).await, refused(Code::SelectionChanged));
     asking.has(FIRST_MODEL, ConversationApprovalMode::Ask).await;
-    assert!(on(AGENT).await.is_ok());
+    assert!(on(offered_agent()).await.is_ok());
 }
 
 async fn the_agent_a_chat_has_does_not_take_it_over(harness: &dyn RunningHarness) {
@@ -140,7 +142,7 @@ async fn the_agent_a_chat_has_does_not_take_it_over(harness: &dyn RunningHarness
     assert_eq!(
         harness
             .runs()
-            .switch_agent(asking.by("switch"), AGENT, model(OTHER_MODEL))
+            .switch_agent(asking.by("switch"), offered_agent(), model(OTHER_MODEL))
             .await,
         refused(Code::InvalidRequest)
     );
@@ -238,7 +240,9 @@ async fn every_answer(harness: &dyn RunningHarness, by: impl Fn() -> Opened) -> 
     let other = || model(OTHER_MODEL);
     vec![
         runs.set_model(by(), None, other()).await.unwrap_err(),
-        runs.switch_agent(by(), AGENT, other()).await.unwrap_err(),
+        runs.switch_agent(by(), offered_agent(), other())
+            .await
+            .unwrap_err(),
         runs.set_approval_mode(by(), ConversationApprovalMode::Full)
             .await
             .unwrap_err(),

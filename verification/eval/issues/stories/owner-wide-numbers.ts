@@ -18,8 +18,7 @@ export default story(
       const made = []
       for (const projectId of ["default", other, "default", other])
         made.push(
-          (await client.calls.issues.create({ projectId, title: `In ${projectId}` }))
-            .issue,
+          (await client.issues.create({ projectId, title: `In ${projectId}` })).issue,
         )
       return made
     })

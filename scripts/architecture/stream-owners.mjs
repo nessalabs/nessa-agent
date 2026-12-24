@@ -18,10 +18,8 @@ export const streamOwners = [
     ],
     patterns: [
       /\bsubscriptions\s*\.\s*(?:view|events)\s*\(/,
-      /\bconversationList\s*\.\s*follow\s*\(/,
+      /\bsessions\s*(?:\(\s*\))?\s*\??\.\s*followList\s*\(/,
       /\bconversation\s*\.\s*(?:read|readEarlier)\s*\(/,
-      /\bPick<\s*ConversationApi\s*,[^>]*["'`](?:read|readEarlier)["'`]/,
-      /(?<!Pick)<\s*ConversationApi\b(?!\s*\[)|(?:[:=&|,]|\b(?:extends|as|satisfies))\s*ConversationApi\b(?!\s*\[)/,
       /\{[^}]*\b(?:read|readEarlier)\b[^}]*\}\s*=\s*[^;\n]*\bconversation\b/,
       /\b(?:ThreadSubscription|NessaThreadSubscriptionError|openThreadSubscription|createConversationReadTools)\b/,
       /(?:\b(?:client|nessa|gateway|connected\(\))|\))\s*\.\s*subscribe\s*\(\s*(?:conversationId|threadId|sessionId|chatId)\b/,
@@ -41,7 +39,6 @@ export const streamOwners = [
     fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
     patterns: [
       /(?<!\bextra\.)\bconversation\s*\.\s*(?:message|submit)\s*\(/,
-      /\bPick<\s*ConversationApi\s*,[^>]*["'`](?:message|submit)["'`]/,
       /\bchat\s*(?:\(\s*\))?\s*\??\.\s*(?:send|addNote)\s*\(/,
       /\bPick<\s*ClientChat\s*,[^>]*["'`](?:send|addNote)["'`]/,
       /["'`]record_only["'`]/,
@@ -103,7 +100,6 @@ export const streamOwners = [
     fakes: [],
     patterns: [
       /\bissues\s*\.\s*(?:read|readText|comment)\s*\(/,
-      /\bIssueApi\b/,
       ...callsOf(["issue.read", "issue.readText", "issue.comment"]),
     ],
   },
@@ -220,9 +216,14 @@ export const streamOwners = [
     },
     fakes: [],
     patterns: [
-      /\bnessaCloudHooks\s*\.\s*(?:list|create|setSigningSecret|revoke|deadLetters|dismissDeadLetter)\s*\(/,
-      /\bNessaCloudHooksApi\b/,
-      /["'`]nessaCloudHooks\.(?:list|create|setSigningSecret|revoke|deadLetters|dismissDeadLetter)["'`]/,
+      ...callsOf([
+        "nessaCloudHooks.list",
+        "nessaCloudHooks.create",
+        "nessaCloudHooks.setSigningSecret",
+        "nessaCloudHooks.revoke",
+        "nessaCloudHooks.deadLetters",
+        "nessaCloudHooks.dismissDeadLetter",
+      ]),
     ],
   },
   {
@@ -316,7 +317,6 @@ export const streamOwners = [
         "voice.renewCall",
         "voice.endCall",
       ]),
-      /\bVoiceApi\b/,
     ],
   },
   {
@@ -343,7 +343,6 @@ export const streamOwners = [
         "project.rules",
         "rule.change",
       ]),
-      /\bPick<\s*ConversationApi\s*,[^>]*["'`](?:explainDecision|decisionLog|decisionOverview|projectRules|changeRule|decisionHelperSettings|setDecisionHelper|decisionHelperQueue|showDecisionAnyway|forgetDecisionNote)["'`]/,
     ],
   },
   {

@@ -37,7 +37,7 @@ export default story(
       const head = "Done when the largest update reads back whole. "
       const description = head + "d".repeat(DESCRIPTION_BYTES - head.length)
       const created = (
-        await client.calls.issues.create({
+        await client.issues.create({
           projectId: "default",
           title: "Largest update through issue tools",
           description,
@@ -106,7 +106,7 @@ export default story(
         "read_text did not answer the whole description",
       )
 
-      const after = await client.calls.issues.get({ issue: created.issueId })
+      const after = await client.issues.get({ issue: created.issueId })
       const updated = after.entries.find((each) => each.entryId === big?.entryId)
       assert.ok(updated, "posted update missing from issue.read")
       assert.equal(updated.intent, "update")

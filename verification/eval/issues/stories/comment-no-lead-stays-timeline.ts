@@ -13,16 +13,16 @@ export default story(
   async ({ people }) => {
     await asOwner(people, async (client) => {
       const opened = (
-        await client.calls.issues.create({
+        await client.issues.create({
           projectId: "default",
           title: "Unled issue keeps comments",
         })
       ).issue
       assert.equal(opened.lead, undefined)
       const body = "Comment while nobody leads this issue."
-      const ack = await client.calls.issues.addComment({ issue: opened.issueId, body })
+      const ack = await client.issues.addComment({ issue: opened.issueId, body })
       assert.ok(ack.entryId, "comment returned no entryId")
-      const read = await client.calls.issues.get({ issue: opened.issueId })
+      const read = await client.issues.get({ issue: opened.issueId })
       const entry = read.entries.find((each) => each.entryId === ack.entryId)
       assert.equal(entry?.kind, "comment")
       assert.equal(entry?.author.kind, "person")

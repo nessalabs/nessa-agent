@@ -113,13 +113,13 @@ test("a doc comment outside the SDK is prose, including one merged with the acco
 test("the client's documented surface keeps the explanations its docs gate requires", () => {
   const source =
     "export class C {\n  /** A chat's artifacts. */\n  readonly artifacts = 1\n}\n"
-  const client = "packages/nessa-client/src/presentation/gateway-client.ts"
+  const client = "packages/nessa-client/src/entrances/connected-client.ts"
   assert.equal(keepsDocumentation(client, source), true)
   assert.deepEqual(addedProse(source, client, new Set([2])), [])
   assert.deepEqual(
     addedProse(
       source,
-      "packages/nessa-client/src/presentation/artifacts-api.ts",
+      "packages/nessa-client/src/presentation/client-follows.ts",
       new Set([2]),
     ),
     [2],

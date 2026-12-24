@@ -12,7 +12,7 @@ export const openIssue: Action = {
       const open = (await everyIssue(client)).filter((card) => !CLOSED.has(card.status))
       const parent =
         open.length > 0 && random.next() < 0.6 ? random.pick(open) : undefined
-      const opening = client.calls.issues
+      const opening = client.issues
         .create({
           projectId: parent?.projectId ?? random.pick(PROJECTS),
           title: `Opened ${random.int(1_000_000)}`,

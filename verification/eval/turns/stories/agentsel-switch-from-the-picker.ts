@@ -54,7 +54,7 @@ export default story(
     const switchLine = page.locator(`${chat.handoffLine}[data-handoff="switch"]`)
 
     const assertUnswitched = async () => {
-      const view = await client.calls.sessions.get({ conversationId })
+      const view = await client.sessions.get({ conversationId })
       assert.equal(view.model, CODEX_MODEL)
       assert.equal(view.handoffs.length, 0)
       assert.equal(await switchLine.count(), 0)
@@ -82,7 +82,7 @@ export default story(
 
     await waitFor(
       async () => {
-        const view = await client.calls.sessions.get({ conversationId })
+        const view = await client.sessions.get({ conversationId })
         return (
           view.model === CLAUDE_MODEL &&
           view.handoffs.filter((each) => each.kind === "switch").length === 1 &&

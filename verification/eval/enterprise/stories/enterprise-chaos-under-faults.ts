@@ -75,9 +75,7 @@ const sendEnterpriseTurn: Action = {
       conversationId = created.conversationId
       ids.push(conversationId)
     } else {
-      const reachable = await client.calls.sessions
-        .get({ conversationId })
-        .catch(() => null)
+      const reachable = await client.sessions.get({ conversationId }).catch(() => null)
       if (!reachable) return
     }
     const token = `ent-chaos-${random.int(1_000_000)}`
@@ -92,8 +90,7 @@ const sendEnterpriseTurn: Action = {
     if (!submitted) {
       await waitFor(
         async () =>
-          (await client.calls.sessions.get({ conversationId }).catch(() => null)) !==
-          null,
+          (await client.sessions.get({ conversationId }).catch(() => null)) !== null,
         (up) => up,
         context.abort,
         "gateway to recover before retrying enterprise chaos turn",
@@ -114,10 +111,10 @@ const createTeamGroup: Action = {
   name: "create-team-group",
   async run(context, random) {
     const client = await context.people.owner.client()
-    const listed = await client.calls.organization.listGroups().catch(() => null)
+    const listed = await client.organization.listGroups().catch(() => null)
     const root = listed?.groups.find((each) => each.parentId === null)
     if (!listed || !root) return
-    await client.calls.organization
+    await client.organization
       .createGroup({
         revision: listed.revision,
         parentId: root.id,
@@ -133,10 +130,10 @@ async function settleAtRest(context: CheckContext): Promise<void> {
 
   const hasMessage = await waitFor(
     async () => {
-      const listed = await client.calls.sessions.list().catch(() => null)
+      const listed = await client.sessions.list().catch(() => null)
       if (!listed) return undefined
       for (const summary of listed.conversations) {
-        const view = await client.calls.sessions
+        const view = await client.sessions
           .get({ conversationId: summary.conversationId })
           .catch(() => null)
         if (!view) return undefined
@@ -160,10 +157,10 @@ async function settleAtRest(context: CheckContext): Promise<void> {
 
   await waitFor(
     async () => {
-      const listed = await client.calls.sessions.list().catch(() => null)
+      const listed = await client.sessions.list().catch(() => null)
       if (!listed) return false
       for (const summary of listed.conversations) {
-        const view = await client.calls.sessions
+        const view = await client.sessions
           .get({ conversationId: summary.conversationId })
           .catch(() => null)
         if (!view) return false

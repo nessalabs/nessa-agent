@@ -24,13 +24,14 @@ use nessa_conversation::application::{
     McpAppResource, RESOURCE_TICKET_LIFETIME_MS,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
-use nessa_product_codecs::mcp_apps::{names_an_app, ui_csp, ui_permissions};
+use nessa_product_codecs::mcp_apps::names_an_app;
 use nessa_product_values::limits::MAX_MCP_MESSAGE_BYTES;
 use nessa_product_values::shapes::ConversationMutationResult;
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::ConversationId;
 
 use crate::chat_refusals::{refused, ChatFailed};
+use crate::page_limits::{ui_csp, ui_permissions};
 
 pub use service::ServiceAppCalls;
 

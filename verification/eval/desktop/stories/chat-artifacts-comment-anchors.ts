@@ -30,7 +30,7 @@ export default story(
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
     const comment = (quote: string) =>
-      owner.calls.artifacts.addComment(
+      owner.artifacts.addComment(
         {
           conversationId: chat,
           artifactId: plan.artifactId,
@@ -60,7 +60,7 @@ export default story(
       "published again",
       abort,
     )
-    const { comments } = await owner.calls.artifacts.listComments({
+    const { comments } = await owner.artifacts.listComments({
       conversationId: chat,
       artifactId: plan.artifactId,
     })

@@ -17,17 +17,17 @@ export default story(
     await withFakeGithub(world, people, abort, async (github) => {
       await asOwner(people, async (client) => {
         const projectId = await secondProject(client)
-        await client.calls.issues.setSource({
+        await client.issues.setSource({
           projectId,
           source: { kind: "github", repository: FAKE_REPO.fullName },
         })
         await waitFor(
-          () => client.calls.issues.getSource({ projectId }),
+          () => client.issues.getSource({ projectId }),
           (source) => source.sync.lastOutcome === "complete",
           abort,
           "GitHub project sync to complete",
         )
-        const listed = await client.calls.issues.list({ projectId })
+        const listed = await client.issues.list({ projectId })
         const issue = listed.issues.find(
           (each) => each.title === "Declare two gateways the same person",
         )
@@ -46,7 +46,7 @@ export default story(
           shown.opened !== undefined,
           "the built-in GitHub provider's page is shown on a GitHub project's issue",
         )
-        const reply = await client.calls.issues.callSlot({
+        const reply = await client.issues.callSlot({
           page: shown.opened.pageId,
           call: { tool: "provider_comment", body: "Seen from Nessa" },
         })

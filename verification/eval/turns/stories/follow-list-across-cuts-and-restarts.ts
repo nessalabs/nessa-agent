@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
+import { sendText } from "../../src/client-steps.ts"
 import { gateway, mock, seededRandom, story, waitFor } from "../../src/index.ts"
 import { ownerConnection } from "../../issues/client.ts"
 
@@ -28,11 +29,11 @@ export default story(
         let shown: ReturnType<typeof held.rows> = []
 
         const say = async (id: ReturnType<typeof randomUUID>, words: string) => {
-          await other.conversation.submit(other.conversation.prepare(id, words))
+          await sendText(other, id, words)
           archived.delete(id)
         }
         const start = async (id: ReturnType<typeof randomUUID>) => {
-          await other.conversation.create({
+          await other.sessions.create({
             conversationId: id,
             agent: agents.codex.kind,
           })
@@ -46,15 +47,18 @@ export default story(
           },
           say: () => say(random.pick(chats), "More"),
           rename: () =>
-            other.conversation.rename(random.pick(chats), `Named ${random.int(1000)}`),
+            other.sessions.rename({
+              conversationId: random.pick(chats),
+              title: `Named ${random.int(1000)}`,
+            }),
           archive: async () => {
             const id = random.pick(chats)
-            await other.conversation.archive(id)
+            await other.sessions.archive({ conversationId: id })
             archived.add(id)
           },
           unarchive: async () => {
             const id = random.pick(chats)
-            await other.conversation.unarchive(id)
+            await other.sessions.unarchive({ conversationId: id })
             archived.delete(id)
           },
         }
@@ -66,7 +70,7 @@ export default story(
         const following = (async () => {
           const { signal } = stopping
           const onState = (state: string) => states.push(state)
-          const follow = client.conversationList.follow({}, { signal, onState })
+          const follow = client.sessions.followList({}, { signal, onState })
           for await (const step of follow) {
             held.take(step)
             if (step.start) starts += 1
@@ -80,7 +84,7 @@ export default story(
         })()
         const settles = async (what: string) => {
           const listed = async () => {
-            const { conversations } = await other.conversation.list({})
+            const { conversations } = await other.sessions.list({})
             return {
               listed: conversations.map(
                 ({ conversationId, title, updatedAtMs, running }) => ({
@@ -133,7 +137,7 @@ export default story(
             await world.faults.restart("gateway")
             await waitFor(
               () =>
-                other.conversation.list({}).then(
+                other.sessions.list({}).then(
                   () => true,
                   () => false,
                 ),

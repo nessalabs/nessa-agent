@@ -1,15 +1,16 @@
 import {
   NessaCloudDeadLetterReason,
   NessaCloudHookProvider,
-  NessaCloudHooksError,
   NessaCloudHooksErrorCode,
   NessaCloudHooksStreamState,
   type NessaCloudDeadLetter,
   type NessaCloudDeadLettersResult,
   type NessaCloudHookCreateParams,
   type NessaCloudHookCreateResult,
-  type NessaCloudHooksApi,
+  type ClientGroups,
   type NessaCloudHooksListResult,
+  failedRun,
+  refusalCode,
 } from "@nessa/client/internal"
 import nessaCloudDefaults from "../../../../protocol/defaults/nessa-cloud.json"
 import type { NessaCloudProblem } from "./nessa-cloud-gateway"
@@ -20,16 +21,7 @@ export function githubAppConnectUrl(hookUrl: string): string {
   return `${NESSA_CLOUD_WEB_ORIGIN}/integrations/github#hookUrl=${encodeURIComponent(hookUrl)}`
 }
 
-export interface NessaCloudWebhooksClient {
-  readonly nessaCloudHooks?: NessaCloudHooksApi
-}
-
-function requireWebhooks(client: NessaCloudWebhooksClient): NessaCloudHooksApi {
-  if (!client.nessaCloudHooks) {
-    throw new Error("Nessa Cloud webhooks unavailable")
-  }
-  return client.nessaCloudHooks
-}
+export type NessaCloudWebhooksClient = Pick<ClientGroups, "cloud">
 
 export interface WebhookProviderPreset {
   readonly id: NessaCloudHookProvider
@@ -189,11 +181,11 @@ export function deadLetterDetail(entry: NessaCloudDeadLetter, chat?: string): st
 }
 
 export function nessaCloudHooksErrorText(
-  refusal: NessaCloudHooksErrorCode | undefined,
+  refusal: string | undefined,
   fallback: string,
 ): string {
   if (refusal !== undefined && Object.hasOwn(refusals, refusal)) {
-    return refusals[refusal]
+    return refusals[refusal as NessaCloudHooksErrorCode]
   }
   return fallback
 }
@@ -202,12 +194,12 @@ export function nessaCloudHooksProblem(
   cause: unknown,
   fallback: string,
 ): NessaCloudProblem {
-  if (!(cause instanceof NessaCloudHooksError)) return { text: fallback }
+  const code = refusalCode(cause)
   const text =
-    cause.code === "invalid_request"
+    code === "invalid_request"
       ? "Nessa couldn’t use that. Check what you typed and try again."
-      : nessaCloudHooksErrorText(cause.refusal, fallback)
-  return { text, runId: cause.runId }
+      : nessaCloudHooksErrorText(code, fallback)
+  return { text, runId: failedRun(cause) }
 }
 
 export function deadLetterTitle(entry: NessaCloudDeadLetter): string {
@@ -247,13 +239,13 @@ export function nessaCloudWebhooksGateway(
   connected: () => Promise<NessaCloudWebhooksClient>,
 ): NessaCloudWebhooksGateway {
   return {
-    list: async () => requireWebhooks(await connected()).list(),
-    create: async (params) => requireWebhooks(await connected()).create(params),
+    list: async () => (await connected()).cloud.listWebhooks(),
+    create: async (params) => (await connected()).cloud.createWebhook(params),
     setSigningSecret: async (hookId, signingSecret) =>
-      requireWebhooks(await connected()).setSigningSecret({ hookId, signingSecret }),
-    revoke: async (hookId) => requireWebhooks(await connected()).revoke({ hookId }),
-    deadLetters: async () => requireWebhooks(await connected()).deadLetters(),
+      (await connected()).cloud.setWebhookSigningSecret({ hookId, signingSecret }),
+    revoke: async (hookId) => (await connected()).cloud.revokeWebhook({ hookId }),
+    deadLetters: async () => (await connected()).cloud.listWebhookDeadLetters(),
     dismissDeadLetter: async (id) =>
-      requireWebhooks(await connected()).dismissDeadLetter({ id }),
+      (await connected()).cloud.removeWebhookDeadLetter({ id }),
   }
 }

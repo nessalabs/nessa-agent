@@ -23,7 +23,7 @@ let currentIdp: HostedIdentityProvider | undefined
 type TrackedSession = {
   readonly client: PersonClient
   readonly signIn: {
-    keepFresh(auth: PersonClient["auth"]): () => void
+    keepFresh(connection: Pick<PersonClient["connection"], "refresh">): () => void
     tokens(): Promise<{ readonly expiresAt: number } | undefined>
   }
   closedBy?: string
@@ -35,7 +35,7 @@ async function signInHosted(
   user: string,
   wallNow: () => number,
 ): Promise<TrackedSession> {
-  const { HostedSignIn, NessaClient } = await nessaClient()
+  const { HostedSignIn, connectWindow } = await nessaClient()
   const signIn = await HostedSignIn.forGateway(gatewayUrl, { now: wallNow })
   assert.ok(signIn, "hosted gateway describes hosted sign-in")
   const pending = await signIn.begin(CALLBACK)
@@ -49,7 +49,7 @@ async function signInHosted(
   const tokens = await signIn.tokens()
   assert.ok(tokens?.token, `hosted sign-in issued token for ${user}`)
 
-  const client = await NessaClient.connect({
+  const client = await connectWindow({
     stage: "ci",
     url: gatewayUrl.replace(/^http/, "ws"),
     role: "surface",
@@ -118,7 +118,7 @@ export default story(
         open("user_expiring"),
         open("user_kept"),
       ])
-      stopFresh = kept.signIn.keepFresh(kept.client.auth)
+      stopFresh = kept.signIn.keepFresh(kept.client.connection)
 
       const signingIn = Promise.all(burst.map((user) => open(user)))
       const removedAt = wallNow()

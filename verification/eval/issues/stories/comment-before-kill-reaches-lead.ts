@@ -15,7 +15,7 @@ export default story(
     const marker = "ic-before-kill"
     const { leadId, seen } = await asOwner(people, async (client) => {
       const created = (
-        await client.calls.issues.create({
+        await client.issues.create({
           projectId: "default",
           title: "Comment before gateway kill",
           startLead: { agent: LEAD_AGENT },
@@ -24,7 +24,7 @@ export default story(
       const lead = created.lead?.threadId
       assert.ok(lead, "created issue has no lead thread")
       const briefView = await waitForBrief(client, lead, created, abort)
-      await client.calls.issues.addComment({
+      await client.issues.addComment({
         issue: created.issueId,
         body: `${marker} before the crash`,
       })
@@ -39,8 +39,7 @@ export default story(
 
     await asOwner(people, async (client) => {
       await waitFor(
-        async () =>
-          (await client.calls.sessions.get({ conversationId: leadId })).notes ?? [],
+        async () => (await client.sessions.get({ conversationId: leadId })).notes ?? [],
         (notes) =>
           notes.some(
             (n) =>
@@ -52,7 +51,7 @@ export default story(
       )
       await sendAndSettle(client, leadId, "Take note after restart", seen, abort)
       const notes = (
-        (await client.calls.sessions.get({ conversationId: leadId })).notes ?? []
+        (await client.sessions.get({ conversationId: leadId })).notes ?? []
       ).filter((n) => n.text.includes(`${marker} `))
       assert.equal(notes.length, 1, `expected 1 note, saw ${notes.length}`)
       assert.equal(notes[0]?.deliveryState, "assigned")

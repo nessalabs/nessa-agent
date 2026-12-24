@@ -40,7 +40,7 @@ export function learnAgentsFrom(
     reading = true
     const askedFor = wanted
     void Promise.resolve()
-      .then(() => client.calls.agents.listDetails())
+      .then(() => client.agents.listDetails())
       .then(
         (answer) => {
           reading = false
@@ -96,7 +96,7 @@ const DESCRIBE_RETRY_MS = 1000
 const DESCRIBE_RETRY_MAX_MS = 30_000
 
 export interface DescribingClient {
-  readonly calls: { readonly agents: Pick<ClientGroups["agents"], "listDetails"> }
+  readonly agents: Pick<ClientGroups["agents"], "listDetails">
 }
 
 /** The gateway's pre-authentication surface, relative to wherever it answers. */
@@ -243,9 +243,7 @@ export function httpAgentReadiness({
 }
 
 export interface ReadinessRefreshClient {
-  readonly calls: {
-    readonly agents: { listRuntimes(): Promise<unknown> }
-  }
+  readonly agents: { listRuntimes(): Promise<unknown> }
 }
 
 export function refreshedAgentReadiness(
@@ -259,7 +257,7 @@ export function refreshedAgentReadiness(
       if (held) {
         let cancel: () => void = () => undefined
         await Promise.race([
-          held.calls.agents.listRuntimes().catch(() => undefined),
+          held.agents.listRuntimes().catch(() => undefined),
           new Promise<void>((resolve) => {
             cancel = scheduleDeadline(resolve)
           }),

@@ -14,7 +14,7 @@ export default story(
   },
   async ({ world, people }) => {
     const owner = await people.owner.client()
-    const { organizationId } = await owner.calls.connection.get()
+    const { organizationId } = await owner.connection.get()
     const expected = {
       organization_id: organizationId,
       owner_kind: "person",

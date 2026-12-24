@@ -55,14 +55,11 @@ describe("a live world", { skip: noGateway }, () => {
       assert.equal(ada.role, "member")
       assert.equal(world.person("bea").principalId, principalOf("bea"))
       const before = await ada.client()
-      const session = await before.calls.connection.get()
+      const session = await before.connection.get()
       assert.equal(session.principalId, principalOf("ada"))
       assert.equal(session.membershipId, ada.membershipId)
       const owner = await world.person("owner").client()
-      assert.notEqual(
-        (await owner.calls.connection.get()).principalId,
-        session.principalId,
-      )
+      assert.notEqual((await owner.connection.get()).principalId, session.principalId)
       assert.equal(await ada.client(), before)
       const appBefore = await world.person("owner").app()
       await world.server.restart({ env: { RUST_LOG: "warn" } })
@@ -72,7 +69,7 @@ describe("a live world", { skip: noGateway }, () => {
       assert.notEqual(appAfter, appBefore)
       const after = await ada.client()
       assert.notEqual(after, before)
-      assert.equal((await after.calls.connection.get()).principalId, principalOf("ada"))
+      assert.equal((await after.connection.get()).principalId, principalOf("ada"))
       const second = await world.server.run(["server"], { timeoutMs: 20_000 })
       assert.notEqual(second.status, 0)
       assert.notEqual(second.status, null)
@@ -202,7 +199,7 @@ describe("a live world", { skip: noGateway }, () => {
         assert.notEqual(ada.principalId, bea.principalId)
 
         const adaApp = await ada.app()
-        assert.equal((await adaApp.calls.connection.get()).principalId, ada.principalId)
+        assert.equal((await adaApp.connection.get()).principalId, ada.principalId)
 
         const adaWindow = await ada.window("chromium")
         try {
@@ -214,10 +211,7 @@ describe("a live world", { skip: noGateway }, () => {
 
         await world.server.restart({ env: { RUST_LOG: "warn" } })
         const afterRestart = await ada.client()
-        assert.equal(
-          (await afterRestart.calls.connection.get()).principalId,
-          ada.principalId,
-        )
+        assert.equal((await afterRestart.connection.get()).principalId, ada.principalId)
       } finally {
         const report = await world.stop()
         assert.deepEqual(report.problems, [])
@@ -242,8 +236,8 @@ describe("a live world", { skip: noGateway }, () => {
         assert.equal(await owner.app(), app)
         const admin = await owner.client()
         assert.notEqual(
-          (await app.calls.connection.get()).principalId,
-          (await admin.calls.connection.get()).principalId,
+          (await app.connection.get()).principalId,
+          (await admin.connection.get()).principalId,
         )
         const shown = await newChat(app, { agent: "codex" })
         await sendText(app, shown.conversationId, "from the app")
@@ -283,7 +277,7 @@ describe("a live world", { skip: noGateway }, () => {
       const deadline = Date.now() + 60_000
       let said = ""
       while (Date.now() < deadline) {
-        const view = await second.calls.sessions.get({
+        const view = await second.sessions.get({
           conversationId: created.conversationId,
         })
         said = JSON.stringify(view.messages)
@@ -325,7 +319,7 @@ describe("a live world", { skip: noGateway }, () => {
       const said = await waitFor(
         async () =>
           JSON.stringify(
-            (await client.calls.sessions.get({ conversationId: created.conversationId }))
+            (await client.sessions.get({ conversationId: created.conversationId }))
               .messages,
           ),
         (text) => text.includes("claude reply"),
@@ -365,7 +359,7 @@ describe("a live world", { skip: noGateway }, () => {
       const said = await waitFor(
         async () =>
           JSON.stringify(
-            (await client.calls.sessions.get({ conversationId: created.conversationId }))
+            (await client.sessions.get({ conversationId: created.conversationId }))
               .messages,
           ),
         (text) => text.includes("opencode reply"),
@@ -404,7 +398,7 @@ describe("a live world", { skip: noGateway }, () => {
       const said = await waitFor(
         async () =>
           JSON.stringify(
-            (await client.calls.sessions.get({ conversationId: created.conversationId }))
+            (await client.sessions.get({ conversationId: created.conversationId }))
               .messages,
           ),
         (text) => text.includes("kiro reply"),
@@ -492,7 +486,7 @@ describe("a live world", { skip: noGateway }, () => {
           asked.appPlaced.find((each) => each.appId === "hosted-app")?.digest,
           asked.appConfirms[0].digest,
         )
-        const installed = (await (await owner.client()).calls.plugins.list()).apps.map(
+        const installed = (await (await owner.client()).plugins.list()).apps.map(
           (app) => app.appId,
         )
         assert.deepEqual(installed, ["hosted-app"])

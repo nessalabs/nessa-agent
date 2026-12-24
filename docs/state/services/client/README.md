@@ -8,7 +8,7 @@ parent: "nessa"
 sources:
   - "packages/nessa-client/src/application/managed-session.ts"
   - "packages/nessa-client/src/transport/wire-session.ts"
-  - "packages/nessa-client/src/application/conversation-mutation-error.ts"
+  - "packages/nessa-client/src/application/requests-in-doubt.ts"
 diagramLinks:
   Connection: "client-connection"
   Commands: "client-commands"

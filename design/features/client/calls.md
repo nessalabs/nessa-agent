@@ -108,9 +108,8 @@ Sources:
   groups, the contract's types and the errors.
 - [x] `applied` (piece K) The chat commands and MCP App calls read `applied`; the
   client's own list of codes is gone (CALL-011).
-- [ ] `old-api` The old class and its error files go once the screens use the groups
-  (piece D). Its methods leave the plugin page with the page's switch to the groups
-  (piece K), and the size limit comes down.
+- [x] `old-api` The old class and its error files are gone (piece D). Its methods left
+  the plugin page with the page's switch to the groups (piece K).
 
 ## Verification
 

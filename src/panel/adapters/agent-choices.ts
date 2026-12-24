@@ -1,6 +1,6 @@
-import type { AgentsListResult, NessaClient } from "@nessa/client/internal"
+import type { AgentsListResult, WindowClient } from "@nessa/client/internal"
 
-export type FollowsAgents = { readonly agents: Pick<NessaClient["agents"], "follow"> }
+export type FollowsAgents = { readonly agents: Pick<WindowClient["agents"], "follow"> }
 
 /** What the panel's pickers offer: the gateway's agent catalog, and the agent
  * setup chose, when somebody has. */

@@ -15,7 +15,7 @@ export default story(
   (context) =>
     withAccountKey(context, async ({ devices, owner, inSettings }) => {
       devices.signsInElsewhere("Pixel", "phone")
-      const shown = (await owner().accountKey.devices()).devices
+      const shown = (await owner().cloud.listAccountKeyDevices()).devices
       assert.deepEqual(
         shown.map(({ kind, opens, signedIn }) => ({ kind, opens, signedIn })),
         [

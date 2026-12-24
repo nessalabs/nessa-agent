@@ -13,7 +13,7 @@ export default story(
   },
   async ({ people }) => {
     const opened = await asApp(people, (client) =>
-      client.calls.issues
+      client.issues
         .create({
           projectId: "default",
           title: "Peeked at",
@@ -31,7 +31,7 @@ export default story(
     const peek = page.locator(".issues-peek")
     await peek.getByText("What the peek reads first.").waitFor({ timeout: 10_000 })
     await asApp(people, (client) =>
-      client.calls.issues.addComment({
+      client.issues.addComment({
         issue: opened.issueId,
         body: "Said while it was open.",
       }),

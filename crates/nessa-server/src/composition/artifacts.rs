@@ -1,12 +1,15 @@
 use super::leader::{Leader, ARTIFACTS};
+#[cfg(unix)]
 use crate::core::RunError;
-use nessa_artifacts::{
-    application::ArtifactStore,
-    infrastructure::{ArtifactFiles, SqlArtifactRecords},
-};
+use nessa_artifacts::infrastructure::SqlArtifactRecords;
+#[cfg(unix)]
+use nessa_artifacts::{application::ArtifactStore, infrastructure::ArtifactFiles};
 use nessa_auth::application::group_admin::WorkStore;
-use std::{path::Path, sync::Arc};
+#[cfg(unix)]
+use std::path::Path;
+use std::sync::Arc;
 
+#[cfg(unix)]
 pub(super) fn open(leader: &Leader, directory: &Path) -> Result<Option<ArtifactStore>, RunError> {
     let Some(records) = records(leader) else {
         return Ok(None);
@@ -44,7 +47,7 @@ pub(super) fn owned_work(leader: &Leader) -> WorkStore {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use crate::composition::leader::lead_locally;

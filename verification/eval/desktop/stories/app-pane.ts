@@ -81,7 +81,7 @@ export default story(
   async ({ people, abort }) => {
     const owner = await people.owner.client()
     const pkg = semesterNotes()
-    const review = await owner.calls.plugins.review({
+    const review = await owner.plugins.review({
       transfer: await sentPackage(owner, pkg),
     })
     assert.deepEqual(
@@ -92,11 +92,11 @@ export default story(
       ],
       "APPPANE-001 views-listed: the review names the app's views",
     )
-    await owner.calls.plugins.install(
+    await owner.plugins.install(
       { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
       { requestId: `eval-${randomUUID()}` },
     )
-    await owner.calls.plugins.setPinned(
+    await owner.plugins.setPinned(
       { appId: APP, sidebar: true },
       { requestId: `eval-${randomUUID()}` },
     )

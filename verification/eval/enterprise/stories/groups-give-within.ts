@@ -20,15 +20,15 @@ export default story(
     const owner = await people.owner.client()
     const ada = await people.ada.client()
     const { groupId, rootId } = await teamWith(owner, people.ada.membershipId)
-    const other = await owner.calls.organization.createGroup({
-      revision: (await owner.calls.organization.listGroups()).revision,
+    const other = await owner.organization.createGroup({
+      revision: (await owner.organization.listGroups()).revision,
       parentId: rootId,
       name: "other",
     })
     const made = await teamChannel(ada, agents.codex, groupId, `within-${seed}`)
-    const { principalId: ownerId } = await owner.calls.connection.get()
+    const { principalId: ownerId } = await owner.connection.get()
     const moveTo = (to: { kind: "person" | "group"; id: string }, tag: string) =>
-      ada.calls.organization.setOwner(
+      ada.organization.setOwner(
         { channelId: made.channelId, to },
         { requestId: `${tag}-${seed}` },
       )

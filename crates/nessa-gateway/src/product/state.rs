@@ -17,10 +17,7 @@ use crate::providers::Probe;
 use crate::timer::clock;
 use crate::webhooks::infrastructure::WebhookRuntime;
 use axum::extract::FromRef;
-use nessa_attachments::{
-    application::{AttachmentService, HeldReads},
-    entrypoint::socket::SocketUploads,
-};
+use nessa_attachments::application::{AttachmentService, HeldReads};
 use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::{
     application::{
@@ -186,9 +183,6 @@ pub struct FileRoutes {
     pub attachments: Option<AttachmentService>,
     /// Where `artifact.read` reads a held file back, over the same store.
     pub held_reads: Option<HeldReads>,
-    /// Uploads `attachment.write` is receiving in pieces, gateway-wide, so a
-    /// piece is taken whichever connection it arrives on.
-    pub socket_uploads: SocketUploads,
 }
 
 /// Stored MCP servers, their remote authorization, and the MCP App

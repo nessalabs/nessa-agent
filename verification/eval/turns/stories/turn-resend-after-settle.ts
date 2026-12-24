@@ -55,7 +55,7 @@ export default story(
       "resubmitting a settled request id must return the original executionId",
     )
 
-    const view = await client.calls.sessions.get({ conversationId })
+    const view = await client.sessions.get({ conversationId })
     const matching = view.messages.filter((each) => each.userText === retriedText)
     assert.equal(matching.length, 1, "the conversation must hold the resent message once")
   },

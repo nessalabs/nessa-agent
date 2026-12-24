@@ -41,11 +41,11 @@ export default story(
     let hidden = false
 
     const adminBefore = await people.ada.client()
-    const listed = await adminBefore.calls.organization.listGroups()
+    const listed = await adminBefore.organization.listGroups()
     const root = listed.groups.find((each) => each.parentId === null)
     assert.ok(root, "the organization has a root group")
     const teamId = (
-      await adminBefore.calls.organization.createGroup({
+      await adminBefore.organization.createGroup({
         revision: listed.revision,
         parentId: root.id,
         name: teamName,
@@ -80,7 +80,7 @@ export default story(
           "Settings > Teams to show a Try again refusal",
         )
 
-        const during = await (await people.ada.client()).calls.organization.listGroups()
+        const during = await (await people.ada.client()).organization.listGroups()
         assert.ok(
           during.groups.some((each) => each.id === teamId),
           "the team stays while the issue store did not open",
@@ -104,7 +104,7 @@ export default story(
         const afterAdmin = await people.ada.client()
         await waitFor(
           async () =>
-            !(await afterAdmin.calls.organization.listGroups()).groups.some(
+            !(await afterAdmin.organization.listGroups()).groups.some(
               (each) => each.id === teamId,
             ),
           (gone) => gone,

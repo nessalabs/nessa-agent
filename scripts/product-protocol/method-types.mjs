@@ -64,6 +64,8 @@ export function constantName(name) {
 
 const READ_BACK = new Set([
   "AccountKeyErrorCode",
+  "ChangesErrorCode",
+  "ChannelErrorCode",
   "CloudUsageErrorCode",
   "ConversationErrorCode",
   "CopiesErrorCode",
@@ -141,10 +143,11 @@ fn details(&self) -> Option<Value> { match self { ${said.join(",")} } }`
       ? `${read}.map(Self::${variantName(code)})`
       : `Some(Self::${variantName(code)}(${read}))`
   }
-  const read = readBack
-    ? `impl ReadBack for ${name} { fn from_wire(code: &str, ${said.length ? "" : "_"}details: Option<Value>) -> Option<Self> { match code { ${codes.map((code) => `${JSON.stringify(code)} => ${again(code)}`).join(",")}, _ => None } } }
+  const read =
+    readBack && codes.length > 0
+      ? `impl ReadBack for ${name} { fn from_wire(code: &str, ${said.length ? "" : "_"}details: Option<Value>) -> Option<Self> { match code { ${codes.map((code) => `${JSON.stringify(code)} => ${again(code)}`).join(",")}, _ => None } } }
 `
-    : ""
+      : ""
   return `#[derive(Debug, Clone, ${said.length ? "" : "Copy, "}PartialEq, Eq)]
 pub enum ${name} { ${codes.map(variant).join(",")} }
 impl ErrorCode for ${name} { fn code(&self) -> &'static str { match ${self} { ${arms.join(",")} } }${detailed} }

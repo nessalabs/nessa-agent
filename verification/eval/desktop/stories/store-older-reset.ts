@@ -65,7 +65,7 @@ export default story(
       "an older build's channels are not carried forward",
     )
     const owner = await people.owner.client()
-    assert.deepEqual((await owner.calls.sessions.list()).conversations, [])
+    assert.deepEqual((await owner.sessions.list()).conversations, [])
     const conversationId = randomUUID()
     await newChat(owner, { conversationId, agent: "codex" })
     assert.equal(
@@ -74,12 +74,12 @@ export default story(
       "a chat made after the reset is written in the new folder",
     )
     assert.equal(
-      (await owner.calls.sessions.get({ conversationId })).conversationId,
+      (await owner.sessions.get({ conversationId })).conversationId,
       conversationId,
       "a chat made after the reset reads back",
     )
     const title = `after the reset ${randomUUID()}`
-    await owner.calls.issues.create({ projectId: "default", title })
+    await owner.issues.create({ projectId: "default", title })
     assert.equal(
       issueRows(issuesFile(directory), title),
       1,

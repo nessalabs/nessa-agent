@@ -12,7 +12,7 @@ use nessa_contract_sessions::shapes::{
 use nessa_gateway_frame::testing::owner;
 use nessa_gateway_frame::{Handle, Refused};
 use nessa_gateway_sessions::{
-    voice::application::VoiceCalls, CallDoor, ChatDoor, Opened, SessionsArea, Shut,
+    voice::application::VoiceCalls, CallDoor, ChatDoor, Opened, SessionsArea, Shut, UploadDoor,
 };
 use nessa_gateway_work::mcp_apps::{AppCalls, McpAppsArea, ServiceAppCalls};
 use nessa_product_values::shapes::ConversationMutationResult;
@@ -59,15 +59,29 @@ impl CallDoor for Door {
     }
 }
 
+#[async_trait]
+impl UploadDoor for Door {
+    async fn may_upload(&self, caller: &Caller, chat: &ConversationId) -> Result<(), Shut> {
+        self.0.may_upload(caller, chat).await.map_err(Shut::told)
+    }
+}
+
 fn area(state: &ProductRouteState, calls: Option<Arc<VoiceCalls>>) -> SessionsArea {
     let rules = state.conversation.permission_rules.clone();
     let door = Arc::new(Door(ChatAccess::over(state.clone())));
     SessionsArea {
         door: door.clone(),
-        call_door: door,
+        call_door: door.clone(),
+        upload_door: door,
         calls,
         service: state.conversation.service.as_deref().cloned(),
         rules: rules.map(|rules| rules as Arc<dyn PermissionRuleCatalog>),
+        issues: state
+            .issues
+            .as_ref()
+            .and_then(|issues| issues.sources().cloned()),
+        teams: state.accounts.group_admission.clone(),
+        attachments: state.files.attachments.clone(),
         access: state.access.clone(),
         clock: state.clock.clone(),
     }

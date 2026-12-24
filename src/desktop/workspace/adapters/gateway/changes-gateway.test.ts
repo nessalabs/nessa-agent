@@ -196,3 +196,13 @@ it("says plainly when git is too old where the folder is", async () => {
   })
   await expect(source.read(conversationId)).rejects.toThrow("Git 2.44 or newer")
 })
+
+it("says what git said, which comes beside the code", async () => {
+  const said = "fatal: bad object HEAD"
+  const { source } = fake({
+    "changes.read": () => {
+      throw refusing("changes_git_failed", { details: { message: said } })
+    },
+  })
+  await expect(source.read(conversationId)).rejects.toThrow(said)
+})

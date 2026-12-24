@@ -15,7 +15,7 @@ use tokio::{sync::watch, task::AbortHandle};
 use uuid::Uuid;
 
 use super::budget::{GithubBudget, GithubRead};
-#[cfg(any(unix, test))]
+#[cfg(any(unix, test, feature = "test-support"))]
 use super::ports::StoreUnavailable;
 use super::ports::{
     AuditUnavailable, EndCause, GithubAccess, GithubAudit, GithubAuditEvent, GithubAuditRecord,
@@ -171,7 +171,7 @@ impl GithubConnections {
     /// The sign-in kept from an earlier run, or none. A store that cannot be
     /// read is signed out, and says so. Only the Unix composition runs
     /// agents, so only it builds one.
-    #[cfg(any(unix, test))]
+    #[cfg(any(unix, test, feature = "test-support"))]
     pub async fn load(
         api: Arc<dyn GithubApi>,
         access: Arc<dyn GithubAccess>,

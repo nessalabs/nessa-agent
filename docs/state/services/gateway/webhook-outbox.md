@@ -58,7 +58,7 @@ sources:
   - crates/nessa-server/tests/webhooks/infrastructure/product_delivery/owner_query.rs
   - protocol/product/v1.json
   - protocol/product/manifest.json
-  - packages/nessa-client/src/presentation/conversation-api.ts
+  - packages/nessa-client/src/application/client-chat.ts
   - crates/nessa-webhooks/src/infrastructure/outbox/source_reset/fact.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/source_reset/retention.rs
   - crates/nessa-webhooks/tests/infrastructure/outbox/cleanup.rs

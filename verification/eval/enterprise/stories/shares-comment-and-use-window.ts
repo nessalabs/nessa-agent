@@ -71,13 +71,13 @@ export default story(
     const sharee = await people.sharee.client()
     const tag = randomUUID()
 
-    const candidates = await owner.calls.sharing.getShareCandidates()
+    const candidates = await owner.sharing.getShareCandidates()
     const shareeCandidate = candidates.people.find(
       (each) => each.principalId === people.sharee.principalId,
     )
     assert.ok(shareeCandidate, "share.candidates lists the sharee")
     const shareeDisplayName = shareeCandidate.displayName
-    const queried = await owner.calls.sharing.getShareCandidates({
+    const queried = await owner.sharing.getShareCandidates({
       query: people.sharee.principalId.toUpperCase(),
     })
     assert.equal(queried.people.length, 1)
@@ -112,9 +112,9 @@ export default story(
 
         const conversationId = await waitFor(
           async () => {
-            const listed = await owner.calls.sessions.list()
+            const listed = await owner.sessions.list()
             for (const row of listed.conversations) {
-              const view = await owner.calls.sessions.get({
+              const view = await owner.sessions.get({
                 conversationId: row.conversationId,
               })
               if (view.messages.some((msg) => msg.userText === opening))
@@ -129,7 +129,7 @@ export default story(
         assert.ok(conversationId)
         await waitFor(
           async () => {
-            const view = await owner.calls.sessions.get({ conversationId })
+            const view = await owner.sessions.get({ conversationId })
             return view.messages.some(
               (msg) => msg.userText === opening && msg.status === "completed",
             )
@@ -150,13 +150,13 @@ export default story(
           "read",
           abort,
         )
-        const held = (await owner.calls.sharing.listShares({ resource })).shares.find(
+        const held = (await owner.sharing.listShares({ resource })).shares.find(
           (each) =>
             each.subject.kind === "person" &&
             each.subject.id === people.sharee.principalId,
         )
         assert.equal(held?.access, "read")
-        const received = (await sharee.calls.sharing.listReceivedShares()).shares.find(
+        const received = (await sharee.sharing.listReceivedShares()).shares.find(
           (each) => each.resource.id === conversationId,
         )
         assert.ok(received?.title, "received share carries conversation title")
@@ -172,7 +172,7 @@ export default story(
           "opening message to appear in sharee's read-only view",
         )
 
-        await owner.calls.sharing.setShare(
+        await owner.sharing.setShare(
           { resource, subject, access: "comment", expectedRevision: held?.revision },
           { requestId: `${tag}-comment` },
         )
@@ -217,7 +217,7 @@ export default story(
 
         const note = await waitFor(
           async () => {
-            const view = await owner.calls.sessions.get({ conversationId })
+            const view = await owner.sessions.get({ conversationId })
             return view.notes.find((each) => each.text === remark) ?? null
           },
           (found) => found !== null,
@@ -231,12 +231,12 @@ export default story(
           "allowed",
           "comment share refuses driving",
         )
-        await owner.calls.sharing.revokeShare(
+        await owner.sharing.revokeShare(
           { resource, subject },
           { requestId: `${tag}-comment-stop` },
         )
 
-        const used = await owner.calls.sharing.setShare(
+        const used = await owner.sharing.setShare(
           { resource, subject, access: "use" },
           { requestId: `${tag}-use` },
         )
@@ -245,7 +245,7 @@ export default story(
           "forbidden",
           "driving a codex subscription chat via use share is refused",
         )
-        await owner.calls.sharing.revokeShare(
+        await owner.sharing.revokeShare(
           { resource, subject, expectedRevision: used.revision },
           { requestId: `${tag}-use-stop` },
         )
@@ -256,7 +256,7 @@ export default story(
         )
 
         const endsAtMs = world.clock.wallNow() + 2_000
-        await owner.calls.sharing.setShare(
+        await owner.sharing.setShare(
           { resource, subject, access: "use", endsAtMs },
           { requestId: `${tag}-use-ends` },
         )
@@ -267,19 +267,19 @@ export default story(
           "use share end time to pass",
         )
         assert.notEqual(await sends(`expired use send ${seed}`), "allowed")
-        const expiredRow = (await sharee.calls.sharing.listReceivedShares()).shares.find(
+        const expiredRow = (await sharee.sharing.listReceivedShares()).shares.find(
           (each) => each.resource.id === conversationId,
         )
         assert.equal(expiredRow?.title, undefined)
         assert.equal(expiredRow?.owner, undefined)
-        await owner.calls.sharing.revokeShare(
+        await owner.sharing.revokeShare(
           { resource, subject },
           { requestId: `${tag}-use-ends-stop` },
         )
 
         const model = await defaultModelOf(owner, agents.codex)
         const project = (
-          await owner.calls.projects.create(
+          await owner.projects.create(
             {
               name: `shared-issue-${seed}`,
               agent: agents.codex.kind,
@@ -290,18 +290,18 @@ export default story(
           )
         ).channel
         const madeIssue = (
-          await owner.calls.issues.create({
+          await owner.issues.create({
             projectId: project.channelId,
             title: `Shared issue ${seed}`,
             description: "What should be true:\n\n- the first\n- the second",
           })
         ).issue
-        await owner.calls.issues.addComment({
+        await owner.issues.addComment({
           issue: madeIssue.issueId,
           body: "Look at `the code`\n\n1. one\n2. two",
         })
         const issueResource = { kind: "issue" as const, id: madeIssue.issueId }
-        await owner.calls.sharing.setShare(
+        await owner.sharing.setShare(
           { resource: issueResource, subject, access: "comment" },
           { requestId: `${tag}-issue-comment` },
         )
@@ -339,7 +339,7 @@ export default story(
         })
         await waitFor(
           async () => {
-            const read = await owner.calls.issues.get({ issue: madeIssue.issueId })
+            const read = await owner.issues.get({ issue: madeIssue.issueId })
             return read.entries.some((entry) => entry.body === issueComment)
           },
           (landed) => landed,
@@ -351,7 +351,7 @@ export default story(
           .filter({ hasText: issueComment })
           .waitFor({ timeout: UI_TIMEOUT_MS })
 
-        await owner.calls.sharing.revokeShare(
+        await owner.sharing.revokeShare(
           { resource: issueResource, subject },
           { requestId: `${tag}-issue-stop` },
         )
@@ -363,12 +363,12 @@ export default story(
           .locator(".shared-ended[data-shared-ended]")
           .waitFor({ timeout: 10_000 })
 
-        await owner.calls.sharing.setShare(
+        await owner.sharing.setShare(
           { resource, subject, access: "read" },
           { requestId: `${tag}-deleted-read` },
         )
-        await owner.calls.sessions.delete({ conversationId })
-        const deletedRow = (await sharee.calls.sharing.listReceivedShares()).shares.find(
+        await owner.sessions.delete({ conversationId })
+        const deletedRow = (await sharee.sharing.listReceivedShares()).shares.find(
           (each) => each.resource.id === conversationId,
         )
         assert.equal(deletedRow?.owner, undefined)

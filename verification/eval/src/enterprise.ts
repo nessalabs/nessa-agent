@@ -864,8 +864,8 @@ function secondOrgHandle(prepared: PreparedHarness): SecondOrg {
     url,
     ownerTokenFile,
     async owner() {
-      const { NessaClient } = await loadClient()
-      return NessaClient.connect({
+      const { connectWindow } = await loadClient()
+      return connectWindow({
         stage: "ci",
         url: `${url.replace(/^http/, "ws")}/session`,
         role: "surface",

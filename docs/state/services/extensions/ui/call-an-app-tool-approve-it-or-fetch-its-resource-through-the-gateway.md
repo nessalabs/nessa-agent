@@ -23,8 +23,8 @@ sources:
   - "crates/nessa-gateway/src/core/trusted_origin.rs"
   - "crates/nessa-agent-domain/src/mcp_apps/value_objects/tool_ui.rs"
   - "crates/nessa-mcp-client/src/servers.rs"
-  - "packages/nessa-client/src/presentation/mcp-apps-api.ts"
-  - "packages/nessa-client/src/application/mcp-app-call.ts"
+  - "packages/nessa-client/src/application/client-files.ts"
+  - "packages/nessa-client/src/protocol/mcp-app-validate.ts"
   - "src/desktop/dependencies.ts"
   - "crates/nessa-conversation/tests/mcp_servers/app_call.rs"
   - "crates/nessa-conversation/tests/conversation/app_calls.rs"
@@ -33,7 +33,7 @@ sources:
   - "crates/nessa-conversation/tests/mcp_servers/resource_tickets.rs"
   - "crates/nessa-gateway/tests/mcp_servers/http.rs"
   - "crates/nessa-gateway/tests/mcp_servers/gateway.rs"
-  - "packages/nessa-client/src/presentation/mcp-apps-api.test.ts"
+  - "packages/nessa-client/src/protocol/mcp-app-validate.test.ts"
   - "packages/nessa-client/src/transport/mcp-resource-fetch.test.ts"
 diagramLinks: {}
 diagramDetails:

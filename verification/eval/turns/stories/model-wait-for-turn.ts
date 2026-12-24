@@ -42,7 +42,7 @@ export default story(
       const waiting = pane.locator("[data-waiting-model]")
       await waitFor(() => waiting.isVisible(), Boolean, abort, "the waiting message")
       assert.ok((await waiting.innerText()).includes("Waiting for this turn to finish"))
-      const held = await client.calls.sessions.get({ conversationId })
+      const held = await client.sessions.get({ conversationId })
       assert.equal(held.model, current.modelId)
       assert.equal(held.modelChange, undefined)
       assert.equal(held.pending.length, 0)

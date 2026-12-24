@@ -7,9 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   NessaCloudDeadLetterReason,
   NessaCloudHookProvider,
-  NessaCloudHooksError,
   NessaCloudHooksStreamState,
-  NessaRpcError,
+  Refusal,
   type NessaCloudHookCreateResult,
   type NessaCloudHookSummary,
   type NessaCloudStatus,
@@ -275,9 +274,11 @@ describe("WebhooksTab", () => {
         hooks: [],
       }),
       create: async () => {
-        throw new NessaCloudHooksError(
-          new NessaRpcError("webhooks_paused", "limit", undefined, "7K2MQ4RT9XWB"),
-        )
+        throw new Refusal("nessaCloud.hooks", "webhooks_paused", "no", {
+          message: "limit",
+          listed: true,
+          runId: "7K2MQ4RT9XWB",
+        })
       },
       setSigningSecret: vi.fn(),
       revoke: vi.fn(),
@@ -384,9 +385,11 @@ describe("WebhooksTab", () => {
     const list = vi
       .fn<NessaCloudWebhooksGateway["list"]>()
       .mockRejectedValueOnce(
-        new NessaCloudHooksError(
-          new NessaRpcError("internal_error", "No.", undefined, "7K2MQ4RT9XWB"),
-        ),
+        new Refusal("nessaCloud.hooks", "internal_error", "no", {
+          message: "No.",
+          listed: true,
+          runId: "7K2MQ4RT9XWB",
+        }),
       )
       .mockResolvedValue({
         state: "connected",
@@ -597,14 +600,11 @@ describe("WebhooksTab", () => {
       create: vi.fn(),
       setSigningSecret: vi.fn(),
       revoke: async () => {
-        throw new NessaCloudHooksError(
-          new NessaRpcError(
-            "nessa_cloud_upstream_unavailable",
-            "down",
-            undefined,
-            "7K2MQ4RT9XWB",
-          ),
-        )
+        throw new Refusal("nessaCloud.hooks", "nessa_cloud_upstream_unavailable", "no", {
+          message: "down",
+          listed: true,
+          runId: "7K2MQ4RT9XWB",
+        })
       },
       deadLetters: async () => ({ items: [] }),
       dismissDeadLetter: vi.fn(),

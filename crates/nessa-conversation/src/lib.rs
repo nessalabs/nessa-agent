@@ -46,6 +46,7 @@ pub mod for_stores;
 pub mod library_wire;
 pub mod limit_log;
 pub mod mcp_servers;
+pub mod refused_channel;
 pub mod refused_command;
 pub mod settings;
 pub mod timer;

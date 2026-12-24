@@ -1,35 +1,7 @@
 import assert from "node:assert/strict"
-import { randomUUID } from "node:crypto"
-import {
-  gateway,
-  mock,
-  story,
-  systemProcesses,
-  waitFor,
-  type PersonClient,
-} from "../../src/index.ts"
+import { gateway, mock, story, systemProcesses, waitFor } from "../../src/index.ts"
 import { refusalCode } from "../group-turns.ts"
 import { prepareSandboxGateway } from "../sandbox-gateway.ts"
-
-function resetSandbox(
-  client: PersonClient,
-  params: {
-    readonly conversationId: string
-    readonly requestId: string
-    readonly expectedLease: number
-  },
-): Promise<{ readonly sandbox?: { readonly state?: string } }> {
-  const wire = (
-    client as unknown as {
-      readonly wire: {
-        request(method: string, payload: unknown): Promise<unknown>
-      }
-    }
-  ).wire
-  return wire.request("conversation.resetSandbox", params) as Promise<{
-    readonly sandbox?: { readonly state?: string }
-  }>
-}
 
 export default story(
   {
@@ -76,7 +48,7 @@ export default story(
       const assertParked = async (label: string) => {
         await waitFor(
           async () =>
-            (await stack.client.calls.sessions.get({ conversationId })).lease?.state ===
+            (await stack.client.sessions.get({ conversationId })).lease?.state ===
             "ended",
           (ended) => ended,
           AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
@@ -105,9 +77,8 @@ export default story(
       await assertParked("second")
 
       const staleCode = await refusalCode(
-        resetSandbox(stack.client, {
+        stack.client.sessions.resetSandbox({
           conversationId,
-          requestId: randomUUID(),
           expectedLease: 1_000_000,
         }),
       )
@@ -115,10 +86,9 @@ export default story(
 
       const runningBeforeReset = stack.runnerPids()
       assert.ok(runningBeforeReset.length > 0, "runner PID seen before reset")
-      const { lease } = await stack.client.calls.sessions.get({ conversationId })
-      const reset = await resetSandbox(stack.client, {
+      const { lease } = await stack.client.sessions.get({ conversationId })
+      const reset = await stack.client.sessions.resetSandbox({
         conversationId,
-        requestId: randomUUID(),
         expectedLease: lease?.revision ?? 0,
       })
       assert.equal(reset.sandbox?.state, "asleep")

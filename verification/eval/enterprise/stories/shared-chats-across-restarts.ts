@@ -55,7 +55,7 @@ export default story(
         })
       paired = await pairGateway(follower, grantor.client, grantor.listenAddress, abort)
       const { credentialId } = paired
-      await follower.calls.machines.setPeerGatewayCopied({
+      await follower.machines.setPeerGatewayCopied({
         peerKey: [...paired.peerKey],
         conversations: chats,
         keepBytes: 268_435_456,
@@ -65,10 +65,10 @@ export default story(
       const change = async (client: PersonClient) => {
         const chat = random.pick(chats)
         if (shared.has(chat)) {
-          await client.calls.sharing.revokeGrant({ conversationId: chat, credentialId })
+          await client.sharing.revokeGrant({ conversationId: chat, credentialId })
           shared.delete(chat)
         } else {
-          await client.calls.sharing.setGrant({
+          await client.sharing.setGrant({
             conversationId: chat,
             credentialId,
             capabilities: ["read"],
@@ -80,13 +80,13 @@ export default story(
         const expected = [...shared].sort()
         await waitFor(
           async () => {
-            const { conversations } = await follower.calls.sessions.list()
+            const { conversations } = await follower.sessions.list()
             const shown = conversations
               .map((row) => row.conversationId)
               .filter((id) => chats.some((chat) => chat === id))
               .sort()
             return {
-              sync: (await follower.calls.machines.listPeerGateways()).items[0]?.sync,
+              sync: (await follower.machines.listPeerGateways()).items[0]?.sync,
               shown,
             }
           },
@@ -113,7 +113,7 @@ export default story(
       if (shared.size === 0) await change(grantor.client)
       await settled("after the restarts")
       for (const chat of [...shared]) {
-        await grantor.client.calls.sharing.revokeGrant({
+        await grantor.client.sharing.revokeGrant({
           conversationId: chat,
           credentialId,
         })
@@ -122,12 +122,12 @@ export default story(
       await settled("after taking everything back")
       for (const chat of chats)
         await assert.rejects(
-          follower.calls.sessions.get({ conversationId: chat }),
+          follower.sessions.get({ conversationId: chat }),
           (refused: { code?: unknown }) => refused.code === "conversation_not_found",
         )
     } finally {
       if (paired)
-        await follower.calls.machines
+        await follower.machines
           .removePeerGateway({ peerKey: [...paired.peerKey] })
           .catch(() => {})
       await grantor.close()

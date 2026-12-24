@@ -5,7 +5,7 @@ use nessa_conversation::application::{AccessAction, PermissionRuleCatalog};
 use nessa_gateway::product::{ChatAccess, ProductRouteState};
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_sessions::{
-    voice::application::VoiceCalls, CallDoor, ChatDoor, Opened, SessionsArea, Shut,
+    voice::application::VoiceCalls, CallDoor, ChatDoor, Opened, SessionsArea, Shut, UploadDoor,
 };
 use nessa_session_view::domain::ConversationId;
 
@@ -14,13 +14,20 @@ pub(super) fn sessions(product: &ProductRouteState, calls: Option<Arc<VoiceCalls
     let door = Arc::new(Door(ChatAccess::over(product.clone())));
     SessionsArea {
         door: door.clone(),
-        call_door: door,
+        call_door: door.clone(),
+        upload_door: door,
         calls,
         service: conversation.service.as_deref().cloned(),
         rules: conversation
             .permission_rules
             .clone()
             .map(|rules| rules as Arc<dyn PermissionRuleCatalog>),
+        issues: product
+            .issues
+            .as_ref()
+            .and_then(|issues| issues.sources().cloned()),
+        teams: product.accounts.group_admission.clone(),
+        attachments: product.files.attachments.clone(),
         access: product.access.clone(),
         clock: product.clock.clone(),
     }
@@ -61,5 +68,12 @@ impl CallDoor for Door {
             .may_call_about(caller, chat)
             .await
             .map_err(Shut::told)
+    }
+}
+
+#[async_trait]
+impl UploadDoor for Door {
+    async fn may_upload(&self, caller: &Caller, chat: &ConversationId) -> Result<(), Shut> {
+        self.0.may_upload(caller, chat).await.map_err(Shut::told)
     }
 }

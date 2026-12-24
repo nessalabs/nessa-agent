@@ -105,6 +105,17 @@
     }
   },
   "errorGroups": {
+    "reachingAProject": [
+      "conversations_not_configured",
+      "owner_required",
+      "channel_storage_unavailable"
+    ],
+    "readingChanges": [
+      "conversation_not_found",
+      "changes_unavailable",
+      "changes_git_unavailable",
+      "changes_git_failed"
+    ],
     "reachingAChat": [
       "conversations_not_configured",
       "conversation_not_found",
@@ -783,11 +794,32 @@
     },
     "attachment.begin": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "conversations_not_configured",
+        "conversation_not_found",
+        "conversation_deleted",
+        "image_input_unsupported",
+        "attachment_capacity",
+        "attachment_storage_unavailable",
+        "audit_unavailable"
+      ],
+      "answeredWithin": 60
     },
     "attachment.write": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "conversations_not_configured",
+        "upload_ticket_invalid",
+        "upload_failed",
+        "image_input_unsupported",
+        "unsupported_image",
+        "image_too_large",
+        "attachment_storage_unavailable",
+        "audit_unavailable"
+      ],
+      "answeredWithin": 180
     },
     "agentAccount.list": {
       "changes": false,
@@ -1682,7 +1714,23 @@
     },
     "channel.create": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAProject"
+        },
+        "channel_folder_not_found",
+        "channel_folder_not_a_directory",
+        "channel_folder_refused",
+        "channel_resource_not_found",
+        "channel_limit_reached",
+        "channel_request_conflict",
+        "channel_issues_source_not_found",
+        "channel_issues_source_not_connected",
+        "channel_issues_source_unauthorized",
+        "channel_issues_source_unreachable"
+      ],
+      "answeredWithin": 90
     },
     "owner.transfer": {
       "changes": true,
@@ -1708,36 +1756,84 @@
     },
     "channel.list": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAProject"
+        }
+      ]
     },
     "channel.setCoordinator": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAProject"
+        }
+      ]
     },
     "channel.setDefaults": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAProject"
+        }
+      ]
     },
     "channel.setHome": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedVersion"
+      "guard": "expectedVersion",
+      "errors": [
+        {
+          "group": "reachingAProject"
+        },
+        "place_changed",
+        "box_not_found"
+      ]
     },
     "channel.folderPack": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAProject"
+        },
+        "channel_folder_too_large"
+      ],
+      "answeredWithin": 120
     },
     "channel.folderRead": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAProject"
+        },
+        "channel_copy_gone"
+      ]
     },
     "channel.icon": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAProject"
+        }
+      ]
     },
     "channel.folderSeed": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAProject"
+        },
+        "channel_folder_too_large",
+        "channel_copy_mismatch"
+      ],
+      "answeredWithin": 120
     },
     "replyStyle.read": {
       "changes": false,
@@ -2366,19 +2462,54 @@
     },
     "changes.read": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "readingChanges"
+        }
+      ],
+      "anyErrorDetails": "ChangesErrorDetails",
+      "answeredWithin": 60
     },
     "changes.file": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "readingChanges"
+        }
+      ],
+      "anyErrorDetails": "ChangesErrorDetails",
+      "answeredWithin": 60
     },
     "changes.guide.read": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "readingChanges"
+        }
+      ],
+      "anyErrorDetails": "ChangesErrorDetails",
+      "answeredWithin": 60
     },
     "changes.guide.set": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "readingChanges"
+        },
+        "guide_stale",
+        "guide_unknown_path",
+        "guide_incomplete",
+        "guide_parts_out_of_range",
+        "guide_bad_range",
+        "guide_bad_sequence",
+        "guide_too_large"
+      ],
+      "anyErrorDetails": "ChangesErrorDetails",
+      "answeredWithin": 60
     },
     "issue.readSource": {
       "changes": false,

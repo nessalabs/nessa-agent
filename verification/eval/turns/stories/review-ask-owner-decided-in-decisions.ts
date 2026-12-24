@@ -51,7 +51,7 @@ export default story(
       "named chat that calls ask_owner",
       abort,
     )
-    const listed = (await client.calls.sessions.list()).conversations.find(
+    const listed = (await client.sessions.list()).conversations.find(
       (each) => each.conversationId === askedId,
     )
     const title = listed?.title
@@ -82,7 +82,7 @@ export default story(
         ],
       })
       const beforeAsk = new Set(
-        (await client.calls.sessions.get({ conversationId: askedId })).messages.map(
+        (await client.sessions.get({ conversationId: askedId })).messages.map(
           (each) => each.executionId,
         ),
       )
@@ -99,7 +99,7 @@ export default story(
       assert.equal(askTurn.status, "completed")
 
       const rowAsk = async () => {
-        const { conversations } = await client.calls.sessions.list()
+        const { conversations } = await client.sessions.list()
         return conversations.find((each) => each.conversationId === askedId)?.ask
       }
       const ask = await waitFor(

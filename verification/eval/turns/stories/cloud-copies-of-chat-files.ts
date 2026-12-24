@@ -21,22 +21,22 @@ export default story(
       const config = cloud.writeConfig(world.server.directory)
       await world.server.restart({ env: { NESSA_CLOUD_APP: config } })
       const owner = await people.owner.client()
-      await owner.calls.account.createVault({ passphrase: PASSPHRASE })
-      const { signIn } = await owner.calls.cloud.signIn()
+      await owner.account.createVault({ passphrase: PASSPHRASE })
+      const { signIn } = await owner.cloud.signIn()
       assert.ok(signIn?.url !== undefined)
       await walkThroughSignIn(signIn.url)
       await waitFor(
-        () => owner.calls.cloud.getStatus(),
+        () => owner.cloud.getStatus(),
         (status) => status.state === "connected",
         abort,
         "the pretend Nessa Cloud to be connected",
       )
-      const { code } = await owner.calls.account.createVaultRecoveryCode()
-      await owner.calls.account.confirmVaultRecoveryCode({ code })
-      await owner.calls.cloud.createAccountKey({}, { requestId: "make" })
-      await owner.calls.cloud.setCopy({ on: true }, { requestId: "on" })
+      const { code } = await owner.account.createVaultRecoveryCode()
+      await owner.account.confirmVaultRecoveryCode({ code })
+      await owner.cloud.createAccountKey({}, { requestId: "make" })
+      await owner.cloud.setCopy({ on: true }, { requestId: "on" })
       await waitFor(
-        () => owner.calls.cloud.getCopyStatus(),
+        () => owner.cloud.getCopyStatus(),
         (status) => status.state === "up_to_date",
         abort,
         "the copies to rest with nothing to send",
@@ -44,7 +44,7 @@ export default story(
 
       const { conversationId } = await newChat(owner, { agent: "codex" })
       const publishes = async (text: string, over: object = {}) => {
-        const before = await owner.calls.sessions.get({ conversationId })
+        const before = await owner.sessions.get({ conversationId })
         const seen = new Set(before.messages.map(({ executionId }) => executionId))
         await world.agent("codex").queueTurn({
           steps: [
@@ -73,7 +73,7 @@ export default story(
           abort,
           "the publishing turn",
         )
-        const { artifacts = [] } = await owner.calls.sessions.get({ conversationId })
+        const { artifacts = [] } = await owner.sessions.get({ conversationId })
         assert.equal(artifacts.length, 1)
         return artifacts[0]?.artifactId ?? ""
       }
@@ -86,7 +86,7 @@ export default story(
         )
       const readsBack = async (artifactId: string, version: number) => {
         const computerId = cloud.copies.gateway
-        const { data } = await owner.calls.cloud.readCopy({
+        const { data } = await owner.cloud.readCopy({
           computerId,
           artifactId,
           version,
@@ -99,7 +99,7 @@ export default story(
       const second = "the second secret plan\n"
       const plan = await publishes(first)
       await isCopied(plan, 1)
-      const { copies } = await owner.calls.cloud.findCopies({ artifactIds: [plan] })
+      const { copies } = await owner.cloud.findCopies({ artifactIds: [plan] })
       assert.deepEqual(copies, [{ artifactId: plan, state: "copied" }])
       assert.equal(await readsBack(plan, 1), first)
 
@@ -107,7 +107,7 @@ export default story(
       assert.equal(await publishes(second, over), plan)
       await isCopied(plan, 2)
       await waitFor(
-        () => owner.calls.cloud.getCopyStatus(),
+        () => owner.cloud.getCopyStatus(),
         (status) => status.state === "up_to_date",
         abort,
         "the second version to be copied",
@@ -116,7 +116,7 @@ export default story(
       assert.ok(!cloud.copies.held.includes("secret plan"))
       assert.ok(!cloud.copies.held.includes("plan.md"))
 
-      await owner.calls.cloud.disconnect()
+      await owner.cloud.disconnect()
       assert.equal(cloud.copies.revisionOf(plan), 0)
       assert.equal(cloud.copies.held, "")
     } finally {

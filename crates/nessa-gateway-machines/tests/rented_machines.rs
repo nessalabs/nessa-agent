@@ -267,7 +267,10 @@ async fn spec_compute_020_a_key_is_never_answered_and_odd_params_change_nothing(
     assert!(rented.provider.calls().is_empty());
 }
 
-#[cfg(unix)]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "a machine of the stand-in runs Linux commands"
+)]
 #[tokio::test]
 async fn spec_compute_020_a_group_is_rented_used_and_given_back() {
     let rented = rented();

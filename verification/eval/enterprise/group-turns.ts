@@ -31,7 +31,7 @@ export async function defaultModelOf(
   client: PersonClient,
   agent: AgentHandle,
 ): Promise<string> {
-  const listed = (await client.calls.agents.list()).agents.find(
+  const listed = (await client.agents.list()).agents.find(
     (each) => each.agent === agent.kind,
   )
   assert.ok(listed?.defaultModel, `the gateway offers ${agent.kind} with a model`)
@@ -48,13 +48,13 @@ export async function setupTeamWithMembers(options: {
   readonly seed: number
 }): Promise<TeamFixture> {
   const { admin, members, agent, name, seed } = options
-  const listed = await admin.calls.organization.listGroups()
+  const listed = await admin.organization.listGroups()
   const root = listed.groups.find((each) => each.parentId === null)
   assert.ok(root, "the organization has a root group")
   await setOrgOpenAiKey(admin, root.id, `${name}-payer-${seed}`)
 
-  const current = await admin.calls.organization.listGroups()
-  const created = await admin.calls.organization.createGroup({
+  const current = await admin.organization.listGroups()
+  const created = await admin.organization.createGroup({
     revision: current.revision,
     parentId: root.id,
     name: `${name}-${seed}`,
@@ -62,7 +62,7 @@ export async function setupTeamWithMembers(options: {
   let revision = created.revision
   for (const member of members) {
     assert.ok(member.membershipId, `${member.name} has a membership id`)
-    const added = await admin.calls.organization.addGroupMember({
+    const added = await admin.organization.addGroupMember({
       revision,
       groupId: created.groupId,
       membershipId: member.membershipId,
@@ -74,10 +74,10 @@ export async function setupTeamWithMembers(options: {
     `team profile supports claude or codex, not ${agent.kind}`,
   )
   const model = await defaultModelOf(admin, agent)
-  const profiles = await admin.calls.organization.listAgentProfiles({
+  const profiles = await admin.organization.listAgentProfiles({
     ownerId: created.groupId,
   })
-  const saved = await admin.calls.organization.saveAgentProfile({
+  const saved = await admin.organization.saveAgentProfile({
     revision: profiles.revision,
     ownerId: created.groupId,
     name: `${name} profile`,
@@ -102,7 +102,7 @@ export async function settleTurn(
   const limit = AbortSignal.any([abort, AbortSignal.timeout(TURN_TIMEOUT_MS)])
   const turn = await waitFor(
     async () =>
-      (await client.calls.sessions.get({ conversationId })).messages.find(
+      (await client.sessions.get({ conversationId })).messages.find(
         (each) => each.userText === userText,
       ),
     (found) => found?.status !== undefined && ENDED.includes(found.status),

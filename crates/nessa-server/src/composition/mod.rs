@@ -146,7 +146,6 @@ mod catalog;
 // service's deletion budgets are both built only with Unix process supervision.
 #[cfg(unix)]
 mod agent_budgets;
-#[cfg(unix)]
 mod artifacts;
 #[cfg(unix)]
 mod attachments;

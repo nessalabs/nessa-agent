@@ -1,4 +1,4 @@
-import { ProductMethod, type NessaClient } from "@nessa/client/internal"
+import { ProductMethod, type WindowClient } from "@nessa/client/internal"
 import { answeringClient } from "@nessa/client/testing"
 import { describe, expect, it } from "vitest"
 import { reachedPorts } from "./reached-ports"
@@ -38,12 +38,12 @@ function clients(
   })
   const org = {
     productSession: { methods },
-    calls: organization,
-  } as unknown as NessaClient
+    ...organization,
+  } as unknown as WindowClient
   const laptop = {
     sessionUrl: "ws://127.0.0.1:1/session",
-    calls: answeringClient({ "org.linkStatus": () => ({ gatewayKey: mine }) }).calls,
-  } as unknown as NessaClient
+    ...answeringClient({ "org.linkStatus": () => ({ gatewayKey: mine }) }).calls,
+  } as unknown as WindowClient
   const ports = reachedPorts({
     organization: async () => ({
       gatewayId: "acme-gw",
@@ -113,7 +113,7 @@ describe("the reaches over the window's clients", () => {
       "share.chats": () => ({ chats: [], complete: true }),
     })
     let closed = 0
-    const session = { calls, close: () => (closed += 1) } as unknown as NessaClient
+    const session = { ...calls, close: () => (closed += 1) } as unknown as WindowClient
     const lent = ports.lend(session)
     lent.close()
     expect(closed).toBe(0)

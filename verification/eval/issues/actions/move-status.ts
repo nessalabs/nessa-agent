@@ -21,7 +21,7 @@ export const moveStatus: Action = {
       if (all.length === 0) return
       const card = random.pick(all)
       const stale = random.next() < 0.2
-      const moving = client.calls.issues
+      const moving = client.issues
         .setStatus({
           issue: card.issueId,
           version: stale ? card.version + 1 : card.version,

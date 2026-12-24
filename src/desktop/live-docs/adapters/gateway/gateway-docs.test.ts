@@ -9,7 +9,7 @@ const piece = 32 * 1024
 
 function docsOver(answers: Parameters<typeof answeringClient>[0]) {
   const { calls, asked } = answeringClient(answers)
-  return { docs: gatewayDocs({ calls, docs: { follow: () => () => {} } }), asked }
+  return { docs: gatewayDocs({ ...calls, docs: { follow: () => () => {} } }), asked }
 }
 
 const joined = { liveId, writerId: 4, canWrite: true, head: 9, parts: 6 }
@@ -92,7 +92,7 @@ it("gives the person's key as bytes, sends no caret as no bytes, and leaves", as
 it("follows changes on the client's own events", () => {
   const stop = vi.fn()
   const follow = vi.fn((_listener: DocsListener) => stop)
-  const docs = gatewayDocs({ calls: answeringClient({}).calls, docs: { follow } })
+  const docs = gatewayDocs({ ...answeringClient({}).calls, docs: { follow } })
   const listener = {
     changed: vi.fn(),
     presence: vi.fn(),

@@ -19,7 +19,7 @@ export async function seedIssue(
   projectId = "default",
 ): Promise<Issue> {
   const opened = (
-    await client.calls.issues.create({
+    await client.issues.create({
       projectId,
       title,
       ...(status === "working" ? { startLead: { agent: LEAD_AGENT } } : {}),
@@ -27,7 +27,7 @@ export async function seedIssue(
   ).issue
   const action = MOVE[status]
   if (action === undefined) return opened
-  return client.calls.issues
+  return client.issues
     .setStatus({ issue: opened.issueId, version: opened.version, action })
     .then(({ issue }) => issue)
 }

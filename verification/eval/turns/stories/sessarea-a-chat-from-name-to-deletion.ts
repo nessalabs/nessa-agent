@@ -24,7 +24,7 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const { permissionTargets } = await import("@nessa/client/internal")
-    const chats = client.calls.sessions
+    const chats = client.sessions
     const { conversationId } = await seedConversation(
       client,
       (turn) => world.agent("claude").queueTurn(turn),
@@ -119,16 +119,13 @@ export default story(
       [],
     )
 
-    const chosen = await client.calls.projects.setReplyStyle({
+    const chosen = await client.projects.setReplyStyle({
       role: "thread",
       mode: "off",
     })
     assert.equal(chosen.nessa.thread?.mode, "off")
-    assert.equal(
-      (await client.calls.projects.getReplyStyle()).effective.thread.mode,
-      "off",
-    )
-    const cleared = await client.calls.projects.setReplyStyle({
+    assert.equal((await client.projects.getReplyStyle()).effective.thread.mode, "off")
+    const cleared = await client.projects.setReplyStyle({
       role: "thread",
       mode: "default",
     })

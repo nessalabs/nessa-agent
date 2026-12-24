@@ -1,16 +1,10 @@
-import type { GuestReachPorts, GuestReaches } from "../application/guest-reach.js"
+import type { GuestReaches } from "../application/guest-reach.js"
 import {
-  guestReachPorts as portsThrough,
   guestReaches as reachesThrough,
-  type GuestReachOptions as ReachOptions,
+  type GuestReachOptions,
 } from "../presentation/guest-reach.js"
-import { NessaClient } from "./nessa-client.js"
+import { connectWindow, type WindowClient } from "./connected-client.js"
 
-export type GuestReachOptions = ReachOptions<NessaClient>
-
-export const guestReaches = (options: GuestReachOptions): GuestReaches<NessaClient> =>
-  reachesThrough(options, NessaClient.connect)
-
-export const guestReachPorts = (
-  options: GuestReachOptions,
-): GuestReachPorts<NessaClient> => portsThrough(options, NessaClient.connect)
+export const guestReaches = (
+  options: GuestReachOptions<WindowClient>,
+): GuestReaches<WindowClient> => reachesThrough(options, connectWindow)

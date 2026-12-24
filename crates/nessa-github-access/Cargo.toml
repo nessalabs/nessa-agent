@@ -22,6 +22,7 @@ uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 futures-util = "0.3"
+nessa-github-access = { path = ".", features = ["test-support"] }
 nessa-github-https = { path = "../nessa-github-https" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }

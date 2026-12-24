@@ -99,6 +99,21 @@ answered_by_areas! {
     DecisionForgetNote
     ProjectRules
     RuleChange
+    ChannelCreate
+    ChannelList
+    ChannelIcon
+    ChannelSetCoordinator
+    ChannelSetDefaults
+    ChannelSetHome
+    ChannelFolderPack
+    ChannelFolderRead
+    ChannelFolderSeed
+    ChangesRead
+    ChangesFile
+    ChangesGuideRead
+    ChangesGuideSet
+    AttachmentBegin
+    AttachmentWrite
     ReplyStyleRead
     ReplyStyleSet
     VoiceStatus

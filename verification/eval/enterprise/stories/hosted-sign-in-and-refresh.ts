@@ -134,7 +134,7 @@ export default story(
       assert.ok(admin.client.productSession?.principalId?.startsWith("pe_"))
       assert.ok(member.client.productSession?.principalId?.startsWith("pe_"))
       const memberId = member.client.productSession!.principalId!
-      const directory = await admin.client.calls.sharing.getShareCandidates()
+      const directory = await admin.client.sharing.getShareCandidates()
       const listedMember = directory.people.find((each) => each.principalId === memberId)
       assert.equal(
         listedMember?.displayName,
@@ -143,8 +143,8 @@ export default story(
       )
 
       const refreshed = await member.signIn.refresh()
-      await member.client.calls.connection.refresh({ identityToken: refreshed.token })
-      const crossRefresh = await admin.client.calls.connection
+      await member.client.connection.refresh({ identityToken: refreshed.token })
+      const crossRefresh = await admin.client.connection
         .refresh({ identityToken: refreshed.token })
         .then(
           () => "accepted",
@@ -173,8 +173,8 @@ export default story(
         "hosted credential is not handed to other gateway",
       )
 
-      const { NessaClient } = await nessaClient()
-      const ownerClient = await NessaClient.connect({
+      const { connectWindow } = await nessaClient()
+      const ownerClient = await connectWindow({
         stage: "ci",
         url: gatewayUrl.replace(/^http/, "ws"),
         role: "surface",
@@ -425,7 +425,7 @@ export default story(
       assert.equal(member.closedBy, "authorization_lost")
       assert.equal(admin.closedAt, undefined, "removing member does not close admin")
 
-      const lateAnswer = await NessaClient.connect({
+      const lateAnswer = await connectWindow({
         stage: "ci",
         url: gatewayUrl.replace(/^http/, "ws"),
         role: "surface",

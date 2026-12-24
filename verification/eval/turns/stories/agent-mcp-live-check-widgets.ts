@@ -60,7 +60,7 @@ export default story(
       const answered = new Set<string>()
       const finalView = await waitFor(
         async () => {
-          const view = await client.calls.sessions.get({ conversationId })
+          const view = await client.sessions.get({ conversationId })
           for (const entry of view.permissions) {
             if (answered.has(entry.review)) continue
             const detail = await client.chat

@@ -57,25 +57,11 @@ const annotations = new Set([
 
 export const namedByClient = [
   "CloudLimitDetails",
-  "ConversationCatalogueHeadParams",
-  "ConversationCatalogueManifestParams",
-  "ConversationCatalogueResolveParams",
   "ConversationExpectedSelection",
   "ConversationPermission",
   "ConversationQuestion",
-  "ConversationReadAttachmentParams",
-  "ConversationReadTranscriptParams",
-  "ConversationSearchTranscriptParams",
   "ConversationSelectionErrorDetails",
   "CopiesFindParams",
-  "DecisionExplainParams",
-  "DecisionForgetNoteParams",
-  "DecisionHelperQueueParams",
-  "DecisionHelperSettingsParams",
-  "DecisionLogParams",
-  "DecisionOverviewParams",
-  "DecisionSetHelperParams",
-  "DecisionShowAnywayParams",
   "McpRemoteErrorDetails",
   "McpServersAuditUnavailableDetails",
   "McpServersConfigTooLargeDetails",
@@ -84,9 +70,7 @@ export const namedByClient = [
   "McpServersStorageUnavailableDetails",
   "PageFirst",
   "PersonInviteParams",
-  "ProjectRulesParams",
   "PublishingPausedDetails",
-  "RuleChangeParams",
 ]
 
 const types = new Set(["object", "array", "string", "integer", "boolean", "null"])

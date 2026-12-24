@@ -90,6 +90,7 @@ Tests named without a path are in `crates/nessa-gateway-cloud/tests/methods/`.
   `a_call_that_waited_through_an_unlock_changes_nothing`,
   `what_is_not_there_is_refused_by_its_own_name`,
   `a_hook_that_could_not_be_saved_may_have_been_made`,
+  `spec_ndev_070_a_device_without_the_key_is_signed_out_from_settings`,
   `a_hook_whose_address_cannot_be_used_was_made_all_the_same` and
   `a_computer_that_may_be_let_in_already_cannot_be_turned_away`.
 - CLOUDAREA-004: `whoever_reads_the_vault_is_told_each_time_it_opens_and_only_then` in

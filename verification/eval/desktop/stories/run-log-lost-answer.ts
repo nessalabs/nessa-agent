@@ -108,7 +108,7 @@ export default story(
       const before = failed?.before?.map(([, step]) => step) ?? []
       assert.ok(before.includes("nessa-cloud POST /pages"), before.join())
 
-      await client.calls.sessions.delete({ conversationId: chat })
+      await client.sessions.delete({ conversationId: chat })
       const told = await waitFor(
         () =>
           readFileSync(path, "utf8")
@@ -135,7 +135,7 @@ export default story(
         asked.map(({ run }) => run),
       )
 
-      await owner.calls.agents.setNativeHooks(
+      await owner.agents.setNativeHooks(
         { agent: "codex", enabled: false },
         { requestId: "own-hooks-off" },
       )

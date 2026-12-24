@@ -17,27 +17,26 @@ export default story(
       asOwner(people, async (writer) => {
         const project = { projectId: "default" }
         for (let index = 0; index < 270 + (seed % 9); index += 1)
-          await writer.calls.issues.create({ ...project, title: `Before ${index}` })
+          await writer.issues.create({ ...project, title: `Before ${index}` })
         const made = await everyIssue(writer, "default")
         const feed = follow(reader, project, abort)
         for (let step = 0; step < 6; step += 1) {
           const [edited, closed] = [made[(seed + step * 31) % made.length], made[step]]
           assert.ok(edited !== undefined && closed !== undefined)
-          const now = (await writer.calls.issues.get({ issue: edited.issueId })).issue
-          await writer.calls.issues.update({
+          const now = (await writer.issues.get({ issue: edited.issueId })).issue
+          await writer.issues.update({
             issue: now.issueId,
             version: now.version,
             title: `Edited at step ${step}`,
           })
-          const shut = (await writer.calls.issues.get({ issue: closed.issueId })).issue
-          await writer.calls.issues.setStatus({
+          const shut = (await writer.issues.get({ issue: closed.issueId })).issue
+          await writer.issues.setStatus({
             issue: shut.issueId,
             version: shut.version,
             action: "close",
           })
         }
-        const last = (await writer.calls.issues.create({ ...project, title: "After" }))
-          .issue
+        const last = (await writer.issues.create({ ...project, title: "After" })).issue
         await feed.until(
           () => feed.held.has(last.issueId) && feed.states.at(-1) === "live",
           "the last write",
