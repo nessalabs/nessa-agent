@@ -90,8 +90,6 @@ fn compose(root: &Path, connector: Arc<dyn EnrollmentConnector>) -> NativeSessio
 #[test]
 fn a_kept_view_still_asks_status_after_an_authority_refusal() {
     let view = FollowedConversation {
-        incarnation: "incarnation".to_owned(),
-        position: "4".to_owned(),
         view_json: "{}".to_owned(),
     };
     let (followed, authority) =
@@ -101,8 +99,8 @@ fn a_kept_view_still_asks_status_after_an_authority_refusal() {
     let (missing, authority) = super::settled_or_error(None, ReadFailure::Refused, true);
     assert_eq!(missing, Err(ReadFailure::Refused));
     assert!(authority);
-    let (ahead, authority) = super::settled_or_error(None, ReadFailure::CursorAhead, false);
-    assert_eq!(ahead, Err(ReadFailure::CursorAhead));
+    let (full, authority) = super::settled_or_error(None, ReadFailure::FollowLimit, false);
+    assert_eq!(full, Err(ReadFailure::FollowLimit));
     assert!(!authority);
 }
 
@@ -122,7 +120,7 @@ fn stopped_before_dispatch_opens_no_connection_or_cache() {
     assert!(matches!(
         session.follow(
             &ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
-            None,
+            false,
             stop,
         ),
         Err(SessionFailure::Stopped)
@@ -169,7 +167,7 @@ fn unreachable_status_retains_outer_failure_and_does_not_read() {
     let followed = session
         .follow(
             &ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
-            None,
+            false,
             ReadStop::new(),
         )
         .unwrap();

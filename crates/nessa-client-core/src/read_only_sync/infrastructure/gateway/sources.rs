@@ -1,7 +1,8 @@
 //! Private core facades share the admitted session and retain one typed outcome.
 use super::session::{CommandExchange, RpcKind, Session};
+use super::view_follow::ViewDelivery;
 use crate::read_only_sync::application::{
-    follow::{Subscribed, Wait},
+    follow::{Ended, Following, ViewCursor, Wait},
     GatewayAttempt, GatewayError, GatewayOutcome,
 };
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
@@ -10,7 +11,7 @@ use nessa_contract_sessions::shapes::{
     ConversationCatalogueManifestParams, ConversationCatalogueManifestResult,
     ConversationCatalogueResolveParams, ConversationCatalogueResolveResult,
     ConversationRecordsHeadParams, ConversationRecordsHeadResult, ConversationRecordsPageParams,
-    ConversationRecordsPageResult, ConversationSubscribeParams,
+    ConversationRecordsPageResult,
 };
 use nessa_contract_sessions::shapes::{CatalogueReadErrorCode, RecordReadErrorCode};
 use nessa_product_codecs::{catalogue_read, record_read};
@@ -133,29 +134,20 @@ impl GatewayConnection {
             outcome: self.finish()?,
         })
     }
-    /// Subscribe to `conversation` and take its first frame, as one
-    /// operation. The subscription is not bound to a receiver: the gateway
-    /// admits it on this session's credential and the conversation's share.
-    pub(crate) fn subscribe(
+    pub(crate) fn follow_view(
         &self,
         conversation: &ConversationId,
-    ) -> Result<Subscribed, GatewayError> {
-        let params = ConversationSubscribeParams {
-            conversation_id: conversation.to_string(),
-            after: None,
-        };
+    ) -> Result<Following, GatewayError> {
         let attempt = self.run(|| {
             let mut session = self.0.try_borrow_mut().map_err(|_| GatewayError::Busy)?;
-            let subscription = session.subscribe(&params)?;
-            let first = session.wait_view()?;
-            Ok((subscription, first))
+            session.follow_view(conversation.to_string(), false)?;
+            match waited(session.wait_view()?, true) {
+                Wait::Ended(Ended::Refused(cause)) => Err(cause),
+                first => Ok(first),
+            }
         })?;
         let operation = attempt.outcome.operation;
-        settled(attempt).map(|(subscription, first)| Subscribed {
-            subscription,
-            operation,
-            first,
-        })
+        settled(attempt).map(|first| Following { operation, first })
     }
     pub(crate) fn follow_grants(&self, after: Option<String>) -> Result<(), GatewayError> {
         settled(self.run(|| {
@@ -183,15 +175,14 @@ impl GatewayConnection {
                 .try_borrow_mut()
                 .map_err(|_| GatewayError::Busy)?
                 .poll_view(wait_ms)
+                .map(|told| told.map(|told| waited(told, true)))
         })?)
     }
-    /// Wait for the subscription's next view or end as its own operation.
     pub(crate) fn wait_view(&self) -> Result<Wait, GatewayError> {
         settled(self.run(|| {
-            self.0
-                .try_borrow_mut()
-                .map_err(|_| GatewayError::Busy)?
-                .wait_view()
+            let mut session = self.0.try_borrow_mut().map_err(|_| GatewayError::Busy)?;
+            let during_pass = session.view_waits();
+            session.wait_view().map(|told| waited(told, during_pass))
         })?)
     }
     pub(crate) fn records(
@@ -224,6 +215,19 @@ impl GatewayConnection {
     }
 }
 /// One operation's value, or the first failure the operation retained.
+fn waited(told: ViewDelivery, during_pass: bool) -> Wait {
+    match told {
+        ViewDelivery::View(view) => Wait::View {
+            cursor: ViewCursor {
+                incarnation: view.followed.cursor.incarnation,
+                position: view.followed.cursor.position,
+            },
+            during_pass,
+        },
+        ViewDelivery::Again => Wait::Ended(Ended::Again),
+        ViewDelivery::Refused(cause) => Wait::Ended(Ended::Refused(cause)),
+    }
+}
 pub(super) fn settled<R>(
     attempt: GatewayAttempt<Result<R, GatewayError>>,
 ) -> Result<R, GatewayError> {

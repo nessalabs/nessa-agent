@@ -4184,7 +4184,7 @@ describe("writes", () => {
         )
         fresh.resolve()
         expect(await retried).toBe("sent")
-        expect(followsOf(gateway, sessionId)).toHaveLength(2)
+        expect(followsOf(gateway, sessionId)).toHaveLength(3)
         expect(gateway.count("read")).toBe(0)
         expect(gateway.count("setModel")).toBe(method === "setModel" ? 1 : 0)
         expect(gateway.count("switchAgent")).toBe(restored ? 0 : 1)

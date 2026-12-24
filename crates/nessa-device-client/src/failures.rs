@@ -89,9 +89,7 @@ pub enum NativeReadFailure {
     /// Existing same-named core variant.
     Stopped,
     /// Existing same-named core variant.
-    CursorAhead,
-    /// Existing same-named core variant.
-    SubscriptionCapacity,
+    FollowLimit,
     /// The gateway's conversation product code, as `ConversationErrorCode::as_str`.
     Product {
         /// Exact product code.
@@ -111,8 +109,7 @@ impl From<ReadFailure> for NativeReadFailure {
             ReadFailure::CacheDamaged => Self::CacheDamaged,
             ReadFailure::Quota => Self::Quota,
             ReadFailure::Stopped => Self::Stopped,
-            ReadFailure::CursorAhead => Self::CursorAhead,
-            ReadFailure::SubscriptionCapacity => Self::SubscriptionCapacity,
+            ReadFailure::FollowLimit => Self::FollowLimit,
             ReadFailure::Product(code) => Self::Product {
                 code: code.as_str().to_owned(),
             },

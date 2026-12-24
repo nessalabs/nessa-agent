@@ -90,7 +90,7 @@ fn spec_follow_028_an_ending_comes_after_what_was_whole_and_drops_the_rest() {
     let refused = follow.take();
     assert!(matches!(
         refused,
-        Some(GrantDelivery::Refused(GatewayError::Subscription(_)))
+        Some(GrantDelivery::Refused(GatewayError::Follow(_)))
     ));
 
     let mut follow = GrantFollow::default();

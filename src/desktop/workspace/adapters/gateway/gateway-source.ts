@@ -1513,7 +1513,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           if (code === undefined) return
           gap = true
           const error = refusedWith(code)
-          noteTraced(trace, error, { code })
+          noteTraced(trace, error, new NessaRpcError(code, code))
           settle(follow, { error })
         },
       })

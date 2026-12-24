@@ -2,7 +2,6 @@ import {
   preparedSubmissionFields,
   NessaRpcError,
   ProductMethod,
-  Refusal,
   following,
   viewEntryBounds,
   type AgentsListResult,

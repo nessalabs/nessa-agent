@@ -1,4 +1,4 @@
-use super::session::subscription_refusal;
+use super::session::follow_refusal;
 use crate::read_only_sync::application::GatewayError;
 use nessa_contract_desk::shapes::{FollowsChanged, FollowsEnded};
 use nessa_contract_people::shapes::GrantFollowed;
@@ -85,9 +85,7 @@ impl GrantFollow {
             }));
         }
         self.ended.take().map(|ended| match ended.refusal {
-            Some(refusal) if !ended.again => {
-                GrantDelivery::Refused(subscription_refusal(refusal.code))
-            }
+            Some(refusal) if !ended.again => GrantDelivery::Refused(follow_refusal(refusal.code)),
             _ => GrantDelivery::Again,
         })
     }

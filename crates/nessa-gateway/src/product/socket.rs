@@ -1049,7 +1049,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ConversationCatalogueHead
         | ProductMethod::ConversationCatalogueManifest
         | ProductMethod::ConversationCatalogueResolve
-        | ProductMethod::ConversationSubscribe
         | ProductMethod::ConversationUnsubscribe
         | ProductMethod::ConversationSubscribeEvents
         | ProductMethod::ConversationReadEarlier

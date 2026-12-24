@@ -112,14 +112,13 @@ mod follow;
 pub(crate) mod joined_status;
 mod owner;
 pub use follow::{
-    FollowRule, FollowRuleError, LiveChoice, LiveFollow, FOLLOW_CONVERSATIONS, FOLLOW_KEEP_MAX,
-    FOLLOW_KEEP_MIN,
+    FollowRule, FollowRuleError, FOLLOW_CONVERSATIONS, FOLLOW_KEEP_MAX, FOLLOW_KEEP_MIN,
 };
 pub use owner::RetainedOwnerStatus;
+mod live_chat;
 mod phone;
 mod relay;
 mod saved;
-mod subscribe;
 pub use crate::read_only_sync::application::held_file::Pause;
 pub use crate::read_only_sync::application::held_file::{
     FetchFiles, FileStep, KeepRefusal, OutputFound,
@@ -142,12 +141,12 @@ pub use device::{RetainedEnrollmentClient, RetainedEnrollmentStatus, RetainedPur
 #[cfg(feature = "joined-record-pilot")]
 pub use joined_status::RecordPilotEndpoint;
 
+pub use live_chat::{ConversationFeed, FeedError, FeedView};
 pub use phone::{CataloguePresence, PhoneFence, PhoneLease, PhoneStamp};
 pub use saved::{
     EarlierMiss, RetainedCatalogueEntry, RetainedCataloguePage, RetainedProgress,
     RetainedTranscript, RetainedTranscriptSnapshot,
 };
-pub use subscribe::{ConversationFeed, FeedEvent, SubscribeError};
 
 /// Weak-link and metered scheduling report.
 ///
@@ -326,15 +325,11 @@ pub enum ReadFailure {
     Quota,
     /// `ReadStop::stop` was called.
     Stopped,
-    /// A `conversation.subscribe` `after` cursor is ahead of the gateway's
-    /// head. Follow again with no cursor. A checkpoint read does not produce
-    /// this, and it does not ask pinned status again.
-    CursorAhead,
-    /// This connection's subscription limit is full. Follow again once it
+    /// This connection follows as many things as it may. Follow again once it
     /// stops following something. A checkpoint read does not produce this,
     /// and it does not ask pinned status again. It is not an ungranted
     /// conversation.
-    SubscriptionCapacity,
+    FollowLimit,
     /// `artifact.read` answered a conversation product code this client
     /// recognizes. The code is the one the gateway sent, including a released
     /// file, an unreadable artifact, a missing conversation, and any other
@@ -474,7 +469,7 @@ impl Stopping {
             cause: AtomicU8::new(END_OPEN),
         }
     }
-    /// A live subscription is not ended by the read budget that bounded
+    /// A live follow is not ended by the read budget that bounded
     /// its first snapshot.
     fn relax(&self) {
         self.until
@@ -1286,7 +1281,7 @@ impl RetainedCache {
     }
 
     /// Follow this receiver's grants on `grants.follow`, and each chat
-    /// `follow` names on `conversation.subscribe`. The catalogue is not read.
+    /// `follow` names on `conversation.followView`. The catalogue is not read.
     /// `on_withdrawn` runs as each revoke is stored, so the audit does not
     /// wait for this call to return. `on_synced` runs after each complete
     /// frame, with how many conversations the replica holds. The call stays
@@ -2062,8 +2057,8 @@ impl RetainedCache {
         )? == CopyStop::Gone)
     }
 
-    /// Subscribe the chats `present` names, up to the connection cap. A chat
-    /// whose subscription ends is taken out of `live` so the next pass opens
+    /// Follow the chats `present` names, up to the connection cap. A chat
+    /// whose follow ends is taken out of `live` so the next pass opens
     /// it again. The first view marks that chat ready for the next batch.
     #[allow(clippy::too_many_arguments)]
     fn open_chats<'scope, 'env: 'scope>(
@@ -2555,7 +2550,7 @@ impl RetainedCache {
 
     /// A new pinned connection for this call. It uses the same key, pin,
     /// credential, relay and stop as a checkpoint read, and not that read's
-    /// socket. A subscription does not write the cache.
+    /// socket. A follow does not write the cache.
     fn open_session(
         &self,
         access: &ReaderAccess<'_>,

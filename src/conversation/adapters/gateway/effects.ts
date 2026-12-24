@@ -45,10 +45,8 @@ export { BUSY_RETRY_DELAYS_MS } from "./stage-image"
 
 export type ChatConnection = Pick<
   NessaClient,
-  "calls" | "chat" | "conversationList" | "files" | "connectionState"
-> & {
-  readonly subscriptions: Pick<NessaClient["subscriptions"], "view">
-}
+  "calls" | "chat" | "conversationList" | "conversationView" | "files" | "connectionState"
+>
 
 /**
  * The gateway's view as the panel's own, received at `receivedAtMs` on the

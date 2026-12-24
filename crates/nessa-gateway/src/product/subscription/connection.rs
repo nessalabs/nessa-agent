@@ -26,7 +26,8 @@ use nessa_contract_sessions::{
     },
 };
 use nessa_product_values::{
-    limits::MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, shapes::ConversationSubscriptionErrorCode,
+    limits::MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS,
+    shapes::{ConversationErrorCode, ConversationSubscriptionErrorCode},
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock::Instant;

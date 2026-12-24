@@ -73,21 +73,13 @@ fn session_failure_keeps_its_exact_original_payload() {
 }
 
 #[test]
-fn cursor_ahead_stays_distinct_from_an_ungranted_conversation() {
+fn a_full_follow_limit_stays_distinct_from_an_ungranted_conversation() {
     assert_eq!(
-        NativeReadFailure::from(ReadFailure::CursorAhead),
-        NativeReadFailure::CursorAhead
+        NativeReadFailure::from(ReadFailure::FollowLimit),
+        NativeReadFailure::FollowLimit
     );
     assert_ne!(
-        NativeReadFailure::from(ReadFailure::CursorAhead),
-        NativeReadFailure::Refused
-    );
-    assert_eq!(
-        NativeReadFailure::from(ReadFailure::SubscriptionCapacity),
-        NativeReadFailure::SubscriptionCapacity
-    );
-    assert_ne!(
-        NativeReadFailure::from(ReadFailure::SubscriptionCapacity),
+        NativeReadFailure::from(ReadFailure::FollowLimit),
         NativeReadFailure::Refused
     );
     let released = NativeReadFailure::from(ReadFailure::Product(

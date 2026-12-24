@@ -1,6 +1,5 @@
 //! The purge-before-forgetting store and the recheck rule, against doubles
 //! that record the order of effects.
-use super::super::SubscriptionCode;
 use super::*;
 use nessa_auth::domain::{
     pairing::{AttemptId, ConsentClass, ConsentIntentId, InvitationId},
@@ -285,8 +284,8 @@ fn only_authority_refusals_ask_status_again() {
         GatewayError::Catalogue(CatalogueReadErrorCode::StaleEpoch),
         GatewayError::HeldFile(HeldFileRefusal::Unauthorized),
         GatewayError::HeldFile(HeldFileRefusal::Forbidden),
-        GatewayError::Subscription(SubscriptionRefusal::Unauthorized),
-        GatewayError::Subscription(SubscriptionRefusal::Forbidden),
+        GatewayError::Follow(FollowRefusal::Unauthorized),
+        GatewayError::Follow(FollowRefusal::Forbidden),
         GatewayError::Closed(Some(SessionCloseReason::AuthenticationFailed)),
         GatewayError::Closed(Some(SessionCloseReason::CredentialRevoked)),
         GatewayError::Closed(Some(SessionCloseReason::CredentialExpired)),
@@ -322,22 +321,13 @@ fn only_authority_refusals_ask_status_again() {
         GatewayError::HeldFile(HeldFileRefusal::Conversation(
             ConversationErrorCode::TemporarilyUnavailable,
         )),
-        GatewayError::Subscription(SubscriptionRefusal::Conversation(
+        GatewayError::Follow(FollowRefusal::Conversation(
             ConversationErrorCode::ConversationNotFound,
         )),
-        GatewayError::Subscription(SubscriptionRefusal::Conversation(
+        GatewayError::Follow(FollowRefusal::Conversation(
             ConversationErrorCode::ConversationDeleted,
         )),
-        GatewayError::Subscription(SubscriptionRefusal::Subscription(
-            SubscriptionCode::CursorAhead,
-        )),
-        GatewayError::Subscription(SubscriptionRefusal::Subscription(
-            SubscriptionCode::Duplicate,
-        )),
-        GatewayError::Subscription(SubscriptionRefusal::Subscription(
-            SubscriptionCode::Capacity,
-        )),
-        GatewayError::Subscription(SubscriptionRefusal::Subscription(SubscriptionCode::Unknown)),
+        GatewayError::Follow(FollowRefusal::LimitReached),
     ] {
         assert!(!asks_status(keeps), "{keeps:?}");
     }
