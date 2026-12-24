@@ -119,8 +119,6 @@ fn view(position: u64, during_pass: bool) -> Result<Wait, GatewayError> {
     })
 }
 
-/// Every follow refusal ends before any pass, keeping its typed code;
-/// authority codes are the ones `asks_status` names for the PC5 recheck.
 #[test]
 fn a_refused_follow_ends_before_any_pass() {
     for refusal in [
@@ -139,14 +137,11 @@ fn a_refused_follow_ends_before_any_pass() {
         assert_eq!(script.calls, [Call::Follow]);
         assert!(lines.is_empty());
     }
-    // A follow lost on the transport is not a refusal.
     let mut script = Script::new([], []);
     script.follow = Some(Err(GatewayError::Closed(None)));
     assert_eq!(run(&mut script, 3).0.reason, EndReason::ConnectionClosed);
 }
 
-/// A follow that ends in its first frame ends the run before any
-/// pass, with the refusal it carried.
 #[test]
 fn an_end_as_the_first_frame_runs_no_pass() {
     let cause = GatewayError::Follow(FollowRefusal::Forbidden);
@@ -341,9 +336,6 @@ fn pass_that_cannot_begin_ends_without_a_pass_line() {
     assert_eq!(lines, [Line::Following(2)]);
 }
 
-/// The follow's end, kept during a pass, stops the run at the next wait,
-/// after that pass's line. A refused end keeps its typed refusal, so an
-/// authority refusal asks the pinned status again.
 #[test]
 fn the_follows_end_stops_after_the_running_pass() {
     let revoked = GatewayError::Follow(FollowRefusal::Forbidden);
@@ -532,9 +524,6 @@ fn discovery(answers: &[Option<GatewayError>]) -> (Option<GatewayError>, u64) {
     (reported.outcome.failure, made)
 }
 
-/// Before following, a discovery answered `source_preparing` is
-/// asked again at once, and the attempt that succeeds is the one reported, so
-/// the follow loop goes on to follow instead of refusing.
 #[test]
 fn preparing_discovery_is_retried_until_it_succeeds() {
     let preparing = Some(GatewayError::Record(RecordReadErrorCode::SourcePreparing));

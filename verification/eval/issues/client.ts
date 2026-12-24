@@ -25,11 +25,14 @@ export async function ownerConnection<T>(
   gateway: GatewayEndpoint,
   instance: string,
   use: (client: PersonClient) => Promise<T>,
+  reconnect?: { readonly maxAttempts?: number },
 ): Promise<T> {
   const client = await connectPerson(
     gateway,
     `eval-issues-${instance}-${process.pid}`,
     readFileSync(gateway.ownerTokenFile, "utf8").trim(),
+    "panel",
+    reconnect,
   )
   try {
     return await use(client)

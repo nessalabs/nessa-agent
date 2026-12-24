@@ -3,7 +3,7 @@ import type { WebSocketRoute } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { tellList } from "../pages/list-follow.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
-import { tellView } from "../pages/view-follow.js"
+import { tellView } from "../pages/view-follow.ts"
 
 const CHAT_EASY = "33333333-4444-4555-8666-777777777771"
 const CHAT_COSTLY = "33333333-4444-4555-8666-777777777772"

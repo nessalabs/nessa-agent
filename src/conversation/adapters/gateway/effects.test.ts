@@ -280,10 +280,6 @@ const showing = (view: ConversationView): ConversationViewFollowed => ({
   view,
 })
 
-/**
- * A gateway whose view follows are recorded in order. `refusals` ends the
- * follow opened at that turn for good; the others wait for `tell`.
- */
 function followedGateway(refusals: Record<number, unknown> = {}) {
   const follows: { conversationId: string; shown?: boolean; link: ViewLink }[] = []
   const timing = new FakeFollowTiming()
@@ -292,7 +288,7 @@ function followedGateway(refusals: Record<number, unknown> = {}) {
       follow(conversationId: string, options?: FollowOptions) {
         const link: ViewLink = new FakeFollowGateway()
         const turn = follows.length
-        if (turn in refusals)
+        if (Object.hasOwn(refusals, turn))
           link.whenOpened = () => link.end({ again: false, refusal: refusals[turn] })
         follows.push({ conversationId, shown: options?.shown, link })
         return following(link, timing, options)

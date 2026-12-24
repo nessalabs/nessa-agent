@@ -8,7 +8,6 @@
  * NessaClient.connect(options)
  *      │
  *      ├── client.productSession (ProductSessionReady)
- *      ├── client.createThread() / sendMessage() / stopThread()
  *      ├── client.server.health()
  *      └── client.on("session.challenge", …)
  *

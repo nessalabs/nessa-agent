@@ -107,7 +107,6 @@ it("P8: a tab followed while its after-command single read is opening still sett
     .finally(() => (settled = true))
   // The control is answered and its result read once: the tab is not on screen.
   await vi.waitFor(() => expect(links).toHaveLength(1))
-  // Switched to before that read's first view.
   void store.dispatch(followConversation("c0"))
   await vi.waitFor(() => expect(links).toHaveLength(2))
   expect(links.map((link) => link.listeners)).toEqual([0, 1])

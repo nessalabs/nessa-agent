@@ -78,8 +78,9 @@ export async function connectPerson(
   instance: string,
   credential: string,
   surface: "panel" | "desktop" = "panel",
+  reconnect: { readonly maxAttempts?: number } = {},
 ): Promise<PersonClient> {
-  const { NessaClient } = await loadClient()
+  const { NessaClient, NessaClientConfig } = await loadClient()
   return NessaClient.connect({
     stage: "ci",
     url: gateway.url.replace(/^http/, "ws"),
@@ -88,6 +89,7 @@ export async function connectPerson(
     client: { id: instance, version: "0.1.0", platform: "node" },
     profile: "product",
     auth: { credential },
+    config: new NessaClientConfig({ reconnect }),
   })
 }
 

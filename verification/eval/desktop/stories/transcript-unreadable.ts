@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
-import { tellView } from "../pages/view-follow.js"
+import { tellView } from "../pages/view-follow.ts"
 
 const CONVERSATION_ID = "7d1e2f3a-4b5c-4d6e-8f0a-1b2c3d4e5f61"
 const SENTENCE = "Couldn't read this part of the conversation"

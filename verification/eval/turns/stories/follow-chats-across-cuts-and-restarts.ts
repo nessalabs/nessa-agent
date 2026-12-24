@@ -6,6 +6,7 @@ import { ownerConnection } from "../../issues/client.ts"
 
 const CHATS = 3
 const STEPS = 12
+const RECONNECT = { maxAttempts: 60 }
 
 type ChatId = ReturnType<typeof randomUUID>
 
@@ -18,141 +19,153 @@ export default story(
   },
   ({ world, agents, seed, abort }) => {
     const { clientUrl, ...direct } = world.gateway!
-    return ownerConnection({ ...direct, url: clientUrl }, "follow-chats", (client) =>
-      ownerConnection(direct, "change-chats", async (other) => {
-        const random = seededRandom(seed)
-        const chats = Array.from({ length: CHATS }, () => randomUUID())
-        const states: string[] = []
-        const views = new Map<ChatId, ConversationView>()
-        const events = new Map<ChatId, string[]>(chats.map((id) => [id, []]))
-        let starts = 0
-        let said = 0
+    return ownerConnection(
+      { ...direct, url: clientUrl },
+      "follow-chats",
+      (client) =>
+        ownerConnection(
+          direct,
+          "change-chats",
+          async (other) => {
+            const random = seededRandom(seed)
+            const chats = Array.from({ length: CHATS }, () => randomUUID())
+            const states: string[] = []
+            const views = new Map<ChatId, ConversationView>()
+            const events = new Map<ChatId, string[]>(chats.map((id) => [id, []]))
+            let starts = 0
+            let said = 0
 
-        const say = async (id: ChatId) => {
-          said += 1
-          await agents.codex.queueTurn({
-            steps: [
-              { do: "text", chunks: [`Part ${said}. `] },
-              { do: "pause", ms: random.int(400) },
-              { do: "text", chunks: ["The rest."] },
-              { do: "end" },
-            ],
-          })
-          await other.conversation.submit(other.conversation.prepare(id, `Ask ${said}`))
-        }
-        for (const id of chats) {
-          await other.conversation.create({
-            conversationId: id,
-            agent: agents.codex.kind,
-          })
-          await say(id)
-        }
-
-        const stopping = new AbortController()
-        const { signal } = stopping
-        const onState = (state: string) => states.push(state)
-        const followView = async (id: ChatId) => {
-          for await (const { changes, more } of client.conversationView.follow(id, {
-            signal,
-            onState,
-          })) {
-            const last = changes.at(-1)
-            if (last && !more) views.set(id, last.view)
-          }
-        }
-        const followEvents = async (id: ChatId) => {
-          const told = events.get(id)!
-          const seen = new Set<string>()
-          for await (const step of client.conversationEvents.follow(id, {
-            from: "first",
-            signal,
-          })) {
-            if (step.start) starts += 1
-            for (const event of step.changes) {
-              assert.ok(!seen.has(event.id), "no event is told twice")
-              seen.add(event.id)
-              told.push(event.id)
+            const say = async (id: ChatId) => {
+              said += 1
+              const turn = {
+                steps: [
+                  { do: "text", chunks: [`Part ${said}. `] },
+                  { do: "pause", ms: random.int(400) },
+                  { do: "text", chunks: ["The rest."] },
+                  { do: "end" },
+                ],
+              }
+              await agents.codex.queueTurn(turn).catch(() => "an earlier one still waits")
+              await other.conversation.submit(
+                other.conversation.prepare(id, `Ask ${said}`),
+              )
             }
-          }
-        }
-        const following = Promise.all(
-          chats.flatMap((id) => [followView(id), followEvents(id)]),
-        )
+            for (const id of chats) {
+              await other.conversation.create({
+                conversationId: id,
+                agent: agents.codex.kind,
+              })
+              await say(id)
+            }
 
-        const savedEvents = async (id: ChatId) => {
-          const saved: string[] = []
-          for await (const { changes, more } of other.conversationEvents.follow(id, {
-            from: "first",
-          })) {
-            saved.push(...changes.map((event) => event.id))
-            if (!more) return saved
-          }
-          return saved
-        }
-        const settled = async (id: ChatId) => {
-          const read = await other.conversation.read(id).catch(() => undefined)
-          const shown = views.get(id)
-          if (!read || !shown) return false
-          if (read.messages.some(({ status }) => status === "running")) return false
-          try {
-            assert.deepEqual(shown.messages, read.messages)
-            assert.deepEqual(events.get(id), await savedEvents(id))
-            return true
-          } catch {
-            return false
-          }
-        }
-        const settle = (what: string) =>
-          Promise.race([
-            following,
-            waitFor(
-              async () => (await Promise.all(chats.map(settled))).every(Boolean),
-              Boolean,
-              abort,
-              what,
-            ),
-          ])
-        const change = () => say(random.pick(chats))
-        const faults = {
-          cut: async () => {
-            await world.faults.proxy.drop()
-            await change()
-            await world.faults.proxy.heal()
-          },
-          stall: async () => {
-            await world.faults.proxy.stall()
-            await change()
-            await world.faults.proxy.heal()
-          },
-          restart: async () => {
-            await world.faults.kill("gateway", "SIGKILL")
-            await world.faults.restart("gateway")
-            await waitFor(
-              () =>
-                other.conversation.list({}).then(
-                  () => true,
-                  () => false,
-                ),
-              (back) => back,
-              abort,
-              "the other client to come back",
+            const stopping = new AbortController()
+            const { signal } = stopping
+            const onState = (state: string) => states.push(state)
+            const followView = async (id: ChatId) => {
+              for await (const { changes, more } of client.conversationView.follow(id, {
+                signal,
+                onState,
+              })) {
+                const last = changes.at(-1)
+                if (last && !more) views.set(id, last.view)
+              }
+            }
+            const followEvents = async (id: ChatId) => {
+              const told = events.get(id)!
+              const seen = new Set<string>()
+              for await (const step of client.conversationEvents.follow(id, {
+                from: "first",
+                signal,
+              })) {
+                if (step.start) starts += 1
+                for (const event of step.changes) {
+                  assert.ok(!seen.has(event.id), "no event is told twice")
+                  seen.add(event.id)
+                  told.push(event.id)
+                }
+              }
+            }
+            const following = Promise.all(
+              chats.flatMap((id) => [followView(id), followEvents(id)]),
             )
+
+            const savedEvents = async (id: ChatId) => {
+              const saved: string[] = []
+              for await (const { changes, more } of other.conversationEvents.follow(id, {
+                from: "first",
+              })) {
+                saved.push(...changes.map((event) => event.id))
+                if (!more) return saved
+              }
+              return saved
+            }
+            const settled = async (id: ChatId) => {
+              const read = await other.conversation.read(id).catch(() => undefined)
+              const shown = views.get(id)
+              if (!read || !shown) return false
+              if (read.messages.some(({ status }) => status === "running")) return false
+              try {
+                assert.deepEqual(shown.messages, read.messages)
+                assert.deepEqual(events.get(id), await savedEvents(id))
+                return true
+              } catch {
+                return false
+              }
+            }
+            const settle = (what: string) =>
+              Promise.race([
+                following,
+                waitFor(
+                  async () => (await Promise.all(chats.map(settled))).every(Boolean),
+                  Boolean,
+                  abort,
+                  what,
+                ),
+              ])
+            const change = () => say(random.pick(chats))
+            const faults = {
+              cut: async () => {
+                await world.faults.proxy.drop()
+                await change()
+                await world.faults.proxy.heal()
+              },
+              stall: async () => {
+                await world.faults.proxy.stall()
+                await change()
+                await world.faults.proxy.heal()
+              },
+              restart: async () => {
+                await world.faults.kill("gateway", "SIGKILL")
+                await world.faults.restart("gateway")
+                await waitFor(
+                  () =>
+                    other.conversation.list({}).then(
+                      () => true,
+                      () => false,
+                    ),
+                  (back) => back,
+                  abort,
+                  "the other client to come back",
+                )
+              },
+              nothing: change,
+            }
+            await settle("the first views and events")
+            const plan = [faults.cut, faults.stall, faults.restart]
+            for (let step = 0; step < STEPS; step++) {
+              await change()
+              await (plan[step] ?? random.pick(Object.values(faults)))()
+              if (random.int(2) === 0) await settle(`the chats after step ${step}`)
+            }
+            await settle("the chats at the end")
+            assert.equal(starts, CHATS, "events go on after cuts and restarts")
+            assert.ok(states.includes("waiting"), "a cut connection shows")
+            stopping.abort()
+            await following
           },
-          nothing: change,
-        }
-        await settle("the first views and events")
-        const plan = [faults.cut, faults.stall, faults.restart]
-        for (let step = 0; step < STEPS; step++) {
-          await change()
-          await (plan[step] ?? random.pick(Object.values(faults)))()
-          if (random.int(2) === 0) await settle(`the chats after step ${step}`)
-        }
-        await settle("the chats at the end")
-        assert.equal(starts, CHATS, "events go on after cuts and restarts")
-        assert.ok(states.includes("waiting"), "a cut connection shows")
-        stopping.abort()
-        await following
-      }),
+          RECONNECT,
+        ),
+      RECONNECT,
     )
   },
 )

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
-import { tellView } from "../pages/view-follow.js"
+import { tellView } from "../pages/view-follow.ts"
 
 const CONVERSATION_ID = "2a4c6e80-1357-49bd-a246-8ace02468ace"
 const SERVER_NAME = "mcptest"

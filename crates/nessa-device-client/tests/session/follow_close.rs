@@ -1,5 +1,3 @@
-//! A whole view followed by a refused stop still asks status, and the
-//! socket is gone before `take_settled` returns.
 use super::*;
 use crate::infrastructure::{Monotonic, Wall};
 use nessa_auth::adapters::pairing::{NativeIdentity, NativeTransport, OsEntropy};

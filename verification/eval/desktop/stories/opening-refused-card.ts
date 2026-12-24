@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 import { chatRow } from "../pages/rows.ts"
-import { tellView } from "../pages/view-follow.js"
+import { tellView } from "../pages/view-follow.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const CARD = `${FOCUSED_PANE} .agent-mark-card`

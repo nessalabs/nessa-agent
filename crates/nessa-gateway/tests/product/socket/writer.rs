@@ -1374,8 +1374,6 @@ async fn slotless_record_refusal_expires_under_continuously_ready_controls() {
     assert_eq!(records_written.load(Ordering::SeqCst), 0);
 }
 
-/// A follow's last frame, offered with its deadline `after` from now
-/// on a socket whose deliveries continue a fresh event numbering.
 fn offered_last_frame(
     after: Duration,
 ) -> (
@@ -1397,9 +1395,6 @@ fn offered_last_frame(
     (deliveries, deadline, written)
 }
 
-/// A follow frame's deadline passes while the writer is inside
-/// another frame's physical send: the writer abandons the socket, and the
-/// frame is never written.
 #[tokio::test(start_paused = true)]
 async fn a_pending_follow_deadline_expires_during_another_physical_frame() {
     let (captured, _guard) = limit_log();
@@ -1442,7 +1437,7 @@ async fn a_pending_follow_deadline_expires_during_another_physical_frame() {
         .unwrap()
         .unwrap();
     assert!(peer.output.try_recv().is_err()); // Abandoned frame never physically flushed.
-    assert!(peer.writing.try_recv().is_err()); // No follow frame or later send.
+    assert!(peer.writing.try_recv().is_err());
     assert_eq!(slots.available_permits(), 1);
     let logged = limit_text(&captured);
     assert!(
@@ -1456,9 +1451,6 @@ async fn a_pending_follow_deadline_expires_during_another_physical_frame() {
     deliveries.close();
 }
 
-/// Neither continuously ready controls nor continuously ready ordinary
-/// responses can starve a follow frame's deadline: the writer takes a
-/// follow frame last, so only the deadline ends it.
 #[tokio::test(start_paused = true)]
 async fn pending_follow_deadline_cannot_be_starved_by_continuously_ready_controls() {
     pending_follow_deadline_survives_a_continuously_ready_lane(false).await;

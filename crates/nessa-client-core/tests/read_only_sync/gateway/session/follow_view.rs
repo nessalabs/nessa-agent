@@ -1,5 +1,3 @@
-//! `conversation.followView` on the pinned session: a view that arrives before
-//! the answer or during another read, the end, refusals and the stop.
 use super::*;
 use crate::read_only_sync::application::follow::{Ended, ViewCursor, Wait};
 use crate::read_only_sync::application::FollowRefusal;

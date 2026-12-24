@@ -33,15 +33,6 @@ import {
   unfollowConversation,
 } from "./slice"
 
-/**
- * What a failed read becomes on the tab, and what the panel then says.
- *
- * The whole path, through the real adapter: the gateway's code, the client's
- * `Refusal`, the translation, the store, and the notice. The gateway sends
- * the code as the message as well, which is the coincidence the panel used to
- * rest on — so every message here is deliberately *not* the code, and a notice
- * that still appears is one that came from the typed answer.
- */
 const refusal = (code: string, message: string) =>
   new Refusal("conversation.followView", code, "no", { message, listed: true })
 
@@ -90,10 +81,6 @@ const view = (conversationId: string): ConversationView => ({
   unreadableTruncated: false,
 })
 
-/**
- * A client whose view follow answers what `read` does: a refusal, or one view.
- * Nothing comes after it, as from a conversation nobody changes.
- */
 const viewing = (read: () => Promise<ConversationView>) => ({
   follow(_conversationId: string, options?: FollowOptions) {
     const link = new FakeFollowGateway<ConversationViewFollowed, unknown>()

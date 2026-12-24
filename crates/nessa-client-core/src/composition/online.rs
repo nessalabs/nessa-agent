@@ -525,7 +525,6 @@ impl Run<'_> {
             self.access_epoch,
             conversation.clone(),
         );
-        // Before following, a preparing discovery is asked again.
         let discovery = discover(|| self.connection.run(|| source.discover()))
             .map_err(CommandError::Gateway)?;
         let scope = match discovery.result {

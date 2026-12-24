@@ -48,7 +48,7 @@ fn enrolled_peer_product_view_follows_only_its_current_grant() {
     );
     assert_ne!(principal.as_str(), setup.owner);
 
-    let mut follow = |client: &mut WireClient, follow_id: &str, conversation_id: &str| {
+    let follow = |client: &mut WireClient, follow_id: &str, conversation_id: &str| {
         let answer = client.call(
             names::CONVERSATION_FOLLOW_VIEW,
             &ConversationFollowViewParams {
@@ -716,8 +716,6 @@ fn follow_pass_report(child: &mut FollowChild, trigger: &str, facts: u64) -> (Va
     );
     (line["report"].clone(), at)
 }
-/// A view whose cursor moved. `during_pass` is `None`
-/// where the gateway's view may come before or after the pass ends.
 fn follow_view(child: &mut FollowChild, during_pass: Option<bool>) {
     let (line, _) = follow_line(child, "view");
     assert!(line["cursor"]["position"].is_string(), "{line}");
@@ -726,7 +724,6 @@ fn follow_view(child: &mut FollowChild, during_pass: Option<bool>) {
         assert_eq!(line["duringPass"], during_pass, "{line}");
     }
 }
-/// The follow is open.
 fn follow_opened(child: &mut FollowChild) {
     let (line, _) = follow_line(child, "following");
     assert_eq!(line["enrollment"]["phase"], "active", "{line}");
@@ -743,9 +740,6 @@ fn percentile(sorted: &[f64], percent: usize) -> f64 {
     sorted[rank - 1]
 }
 
-/// Row W16: `follow`'s discovery and cache-open refusals come before
-/// `following` and are the objects `sync-records` writes for them: one line,
-/// no `kind`, no `ended`; exit 1.
 #[test]
 fn online_follow_precondition_refusals_use_the_records_output() {
     let directory = tempfile::tempdir().unwrap();
@@ -785,9 +779,6 @@ fn online_follow_precondition_refusals_use_the_records_output() {
     assert_eq!(refused, run("sync-records", &setup.conversation));
 }
 
-/// Row W17 before following: `follow`'s discovery answered
-/// `source_preparing` is asked again, and the follow opens rather than
-/// reporting the row W16 discovery refusal.
 #[test]
 fn online_follow_opens_after_a_preparing_discovery() {
     let directory = tempfile::tempdir().unwrap();
@@ -852,12 +843,6 @@ fn online_two_devices_follow_live_views_and_converge() {
         view
     };
 
-    // Steps 2–3 (W2, W4, W6): A follows; a commit lands while its
-    // recheck pass is reading the head (the fixture holds that read until
-    // the commit is acknowledged). The recheck already holds it, and the
-    // view that moved causes exactly one more pass. That view is taken by
-    // the gateway's own follow, so it may reach the client during
-    // the pass or after it; the session test pins the during-pass case.
     gateway.act("hold");
     let mut a = follow(&profile_a, "2");
     follow_opened(&mut a);
@@ -868,8 +853,6 @@ fn online_two_devices_follow_live_views_and_converge() {
     follow_pass(&mut a, "view", 2);
     assert!(follow_end(a, "passesExhausted"));
 
-    // Step 4: two live followers on one gateway, each on its own
-    // connection; B's recheck is its initial replay.
     let mut a = follow(&profile_a, "11");
     let mut b = follow(&profile_b, "11");
     follow_opened(&mut a);
@@ -943,11 +926,6 @@ fn online_two_devices_follow_live_views_and_converge() {
     assert_eq!(view_a, view_b);
     assert_eq!(view_a, show(&fresh, &setup.receiver));
 
-    // Step 8 (W10, A2): revoking B's receiver ends B's follow
-    // `refused` with `unauthorized` before its next view. That authority
-    // refusal asks pinned status once. The receiver no longer holds the
-    // pairing, so the status is refused and nothing is purged. A goes on to
-    // its pass budget.
     let mut a = follow(&profile_a, "2");
     let mut b = follow(&profile_b, "5");
     follow_opened(&mut a);
@@ -960,7 +938,7 @@ fn online_two_devices_follow_live_views_and_converge() {
     follow_pass(&mut a, "view", 15);
     assert!(follow_end(a, "passesExhausted"));
     let (ended, _) = follow_line(&mut b, "ended");
-    assert_eq!(ended["reason"], "followEnded", "{ended}");
+    assert_eq!(ended["reason"], "followRefused", "{ended}");
     assert_eq!(ended["cause"]["code"], "follow", "{ended}");
     assert_eq!(ended["cause"]["productCode"], "unauthorized", "{ended}");
     assert_eq!(
@@ -1157,9 +1135,6 @@ fn online_two_devices_catch_up_after_restart_and_revocation_purges_only_the_vict
     let view = show(&cache_a, &setup.receiver);
     assert_eq!(view, show(&cache_b, &receiver_b));
 
-    // The gateway process is gone. Its follows die with it. The restarted
-    // process commits before either device connects, so that commit is never
-    // seen live; the next recheck is what recovers it.
     drop(gateway);
     let mut gateway = Gateway::start_live(&root);
     gateway.act("commit");

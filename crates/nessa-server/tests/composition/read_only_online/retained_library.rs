@@ -14,11 +14,10 @@ use nessa_auth::{
 use nessa_client_core::{
     pairing::NativeClientError,
     retained::{
-        FeedEvent, ReadFailure, ReadStop, ReaderAccess, ReaderRole, RetainedCache,
-        RetainedEnrollmentClient, RetainedTranscript,
+        ReadFailure, ReadStop, ReaderAccess, ReaderRole, RetainedCache, RetainedEnrollmentClient,
+        RetainedTranscript,
     },
 };
-use nessa_product_values::shapes::ConversationViewCursor;
 use nessa_protocol::{clock::Clock as MonotonicClock, pairing::wire::NativePairingStatus};
 use nessa_session_view::domain::ConversationId;
 use serde_json::Value;
@@ -398,71 +397,50 @@ fn paired_owner_subscription_feed_matches_the_retained_records_view() {
     };
     let retained = serde_json::to_value(snapshot.view()).unwrap();
     let mut feed = cache
-        .subscribe(
+        .follow(
             access(),
             &conversation,
-            None,
+            false,
             &ReadStop::new(),
             Duration::from_secs(5),
         )
         .unwrap();
-    let mut live = None;
-    for _ in 0..8 {
-        match feed.next_event().unwrap() {
-            FeedEvent::View { cursor, view } => {
-                let value = serde_json::to_value(&view).unwrap();
-                let stale = value["transcriptState"] == "stale";
-                live = Some((cursor.incarnation, cursor.position, value));
-                if !stale {
-                    break;
-                }
-            }
-            FeedEvent::Ended { reason, code, .. } => {
-                panic!("subscription ended before a settled view: {reason} {code:?}")
-            }
-        }
+    let mut told = feed.next_view().unwrap();
+    while told.more {
+        told = feed.next_view().unwrap();
     }
-    let (incarnation, position, view) = live.expect("the feed delivered a view");
+    let view = serde_json::to_value(&told.view).unwrap();
     assert_eq!(activity(&view), activity(&retained));
     feed.close().unwrap();
-    let mut resumed = cache
-        .subscribe(
+    let mut again = cache
+        .follow(
             access(),
             &conversation,
-            Some(ConversationViewCursor {
-                incarnation: incarnation.clone(),
-                position: position.clone(),
-            }),
+            true,
             &ReadStop::new(),
             Duration::from_secs(5),
         )
         .unwrap();
-    match resumed.next_event().unwrap() {
-        FeedEvent::View { cursor, .. } => {
-            assert_eq!(cursor.incarnation, incarnation);
-            let resumed_at: u64 = cursor.position.parse().unwrap();
-            let applied: u64 = position.parse().unwrap();
-            assert!(resumed_at >= applied);
-        }
-        FeedEvent::Ended { reason, code, .. } => {
-            panic!("resubscribe ended before a view: {reason} {code:?}")
-        }
-    }
-    resumed.close().unwrap();
+    let whole = again.next_view().unwrap();
+    assert!(!whole.more);
+    assert_eq!(
+        activity(&serde_json::to_value(&whole.view).unwrap()),
+        activity(&retained)
+    );
+    again.close().unwrap();
     let missing = ConversationId::new("00000000-0000-4000-8000-000000000099").unwrap();
-    let refused = match cache.subscribe(
-        access(),
-        &missing,
-        None,
-        &ReadStop::new(),
-        Duration::from_secs(5),
-    ) {
-        Err(error) => error,
-        Ok(feed) => {
-            drop(feed);
-            panic!("an ungranted conversation must be refused");
-        }
-    };
+    let refused = cache
+        .follow(
+            access(),
+            &missing,
+            false,
+            &ReadStop::new(),
+            Duration::from_secs(5),
+        )
+        .unwrap()
+        .next_view()
+        .err()
+        .expect("an ungranted conversation is refused");
     assert_eq!(refused.failure(), ReadFailure::Refused);
     assert!(!refused.asks_status());
     drop(cache);
@@ -470,7 +448,7 @@ fn paired_owner_subscription_feed_matches_the_retained_records_view() {
     runtime.block_on(device.shutdown());
 }
 
-/// Activity the retained records fold and the subscription view both own. The live
+/// Activity the retained records fold and the followed view both own. The live
 /// overlay (title, capabilities, approval mode, revision, gateway time) is
 /// not part of the retained records.
 fn activity(view: &Value) -> Value {

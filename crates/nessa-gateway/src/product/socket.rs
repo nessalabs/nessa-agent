@@ -213,8 +213,6 @@ async fn serve_authenticated<S>(
     super::installed_apps::attach_transfers(&mut state);
     super::issues::attach_slot_pages(&mut state);
     let (sink, mut incoming) = socket.split();
-    // The socket's one event numbering, continued by its follows
-    // and its review notices in the order the writer sends them.
     let sequence = Arc::new(EventSequence::default());
     let connection_id = state.connection_work.next();
     let focus = state.conversation.service.as_ref().map(|conversations| {
