@@ -48,7 +48,7 @@ const real = {
 }
 const facts = methodFacts(real)
 
-const METHODS_WITHOUT_LISTED_ERRORS = 217
+const METHODS_WITHOUT_LISTED_ERRORS = 150
 const CHANGES_WITHOUT_REQUEST_ID = 170
 
 const small = (fact, { hint, name = "things.rename", requestId = {} } = {}) =>
@@ -323,7 +323,7 @@ test("[CONTRACT-018|test|both-sides-have-the-codes] Rust and TypeScript name exa
     const entry = map.match(new RegExp(`^  "${method}": \\{([^}]*)\\}`, "m"))[1]
     assert.deepEqual(codesIn(entry.split("errors:")[1]), facts[method].errors, method)
   }
-  assert.doesNotMatch(map.match(/^ {2}"copies\.list": \{([^}]*)\}/m)[1], /errors/)
+  assert.doesNotMatch(map.match(/^ {2}"conversation\.create": \{([^}]*)\}/m)[1], /errors/)
 })
 
 test("[CONTRACT-018|test|no-codes-of-its-own] an empty list is a type without values", () => {

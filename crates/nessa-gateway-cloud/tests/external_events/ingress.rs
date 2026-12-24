@@ -10,11 +10,6 @@ use super::{
     domain::EventId,
     entrypoint::{router, SigningKey, MAX_EVENT_BYTES},
 };
-use nessa_conversation::application::*;
-use nessa_conversation_stores::conversation_test_support::{
-    only, AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, Provider,
-    ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
-};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use hmac::{Hmac, Mac};
 use nessa_agent_ports::agent_execution::{
@@ -28,6 +23,11 @@ use nessa_auth::{
         session::{AuthenticateSession, AuthenticatedSession},
     },
     domain::*,
+};
+use nessa_conversation::application::*;
+use nessa_conversation_stores::conversation_test_support::{
+    only, AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, Provider,
+    ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
 use nessa_conversation_stores::infrastructure::LocalConversationStore;
 use nessa_session_store::RecordStorage;
@@ -320,12 +320,15 @@ impl Fixture {
         let metadata = Arc::new(
             LocalConversationStore::open(&root.join("metadata.sqlite3"))
                 .unwrap()
-                .with_access_policy(nessa_conversation_stores::conversation_test_support::access_policy()),
+                .with_access_policy(
+                    nessa_conversation_stores::conversation_test_support::access_policy(),
+                ),
         );
         let service = ConversationService::new(
             ConversationDependencies {
                 input_files: None,
-                access_policy: nessa_conversation_stores::conversation_test_support::access_policy(),
+                access_policy: nessa_conversation_stores::conversation_test_support::access_policy(
+                ),
                 agents: only(Arc::new(Provider::new(provider.clone()))),
                 storage: records.clone(),
                 metadata: metadata.clone(),

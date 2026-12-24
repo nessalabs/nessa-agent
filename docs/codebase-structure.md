@@ -1195,12 +1195,12 @@ serializable state. Client regressions live in
 `adapters/store/prepared-operations.test.ts`. See
 [prepared submissions](design/prepared-submissions.md) for ordering and ownership.
 
-`crates/nessa-gateway/src/external_events/` owns optional inbound event admission.
+`crates/nessa-gateway-cloud/src/external_events/` owns optional inbound event admission.
 Its `domain/value_objects` bounds delivery identities, `application` rechecks the
 binding's current Auth/Cedar authority and asks the existing durable submit owner,
 and `entrypoint` verifies bounded signed HTTP envelopes. It creates no listener;
 production composition does not mount it. Tests under
-`crates/nessa-gateway/tests/external_events/` drive loopback HTTP through the SQLite
+`crates/nessa-gateway-cloud/tests/external_events/` drive loopback HTTP through the SQLite
 command store and deterministic SDK execution. See [external events](design/external-events.md).
 
 The `nessa-gateway` crate (`crates/nessa-gateway/src/`) is the gateway's request
@@ -3248,7 +3248,7 @@ and shared bounds are `protocol/defaults/github-relays.json` and
 [The runbook](../packages/github-webhooks/README.md) and
 [ADR 1117](adr/todo/1117-github-relay.md) describe limits and operations.
 
-The optional `crates/nessa-gateway/src/nessa_cloud` context owns signing in to
+The optional `crates/nessa-gateway-cloud/src/nessa_cloud` context owns signing in to
 Nessa Cloud, taking incoming webhooks from its inbox there, this computer's row in the account's
 list of devices and phone introductions
 ([contract](design/nessa-cloud.md)). `domain/` has the account and the sign-ins the
@@ -3332,7 +3332,7 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   for it ([how](state/services/gateway/sign-in-door.md)). `keeper.rs` runs the background work and the app's changes;
   `infrastructure/sqlite.rs` keeps the device's encrypted database and `vault_codes.rs`
   its recovery code. Its README says how to use it.
-- `crates/nessa-gateway/src/nessa_cloud/account_key`: device names, and the adapters from
+- `crates/nessa-gateway-cloud/src/nessa_cloud/account_key`: device names, and the adapters from
   the gateway's sign-in, history and clock. `product/account_key.rs` answers the app,
   `nessa-server/src/composition/account_key.rs` composes it. Rules:
   [account-key-connection.md](../design/features/gateway/account-key-connection.md).
@@ -3357,7 +3357,7 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   Nessa pages. `application/` has the steps and ports, `infrastructure/` the calls
   through `nessa-cloud-client`, the SQLite ledger and a stand-in for the service; `tests/pages/` runs over
   both.
-- `crates/nessa-gateway/src/nessa_cloud/publish`: the signed-in account, artifacts,
+- `crates/nessa-gateway-cloud/src/nessa_cloud/publish`: the signed-in account, artifacts,
   audit files and the agent's question. `product/publish.rs` is the wire, and
   `crates/nessa-server/src/composition/pages.rs` builds it.
 - `crates/nessa-conversation/src/application/agent_pages.rs` is the port behind the
@@ -3465,7 +3465,7 @@ People and agents edit one Markdown document at once through
 | `crates/nessa-docs/src/stand_ins` | An in-memory version of every port, with faults a test can order |
 | `crates/nessa-docs/src/application/tending.rs` | What runs beside open documents: recovery at start, and the tick |
 | `crates/nessa-conversation/src/application/service/publishing/live_documents.rs` | What a chat saves into a Markdown document: the caller's words for `LiveDocs::save`, and its refusals in the chat's. It also tells the chats that show a document of each new version |
-| `crates/nessa-gateway/src/live_docs` | One connection's open documents: their live ids, the parts of their state, and the events it is sent. `access.rs` asks the access policy about the artifact's owner |
+| `crates/nessa-gateway-cloud/src/live_docs` | One connection's open documents: their live ids, the parts of their state, and the events it is sent. `access.rs` asks the access policy about the artifact's owner |
 | `crates/nessa-server/src/composition/live_docs.rs` | Opens the change log and builds `LiveDocs` on the gateway's artifact store |
 | `crates/nessa-gateway/src/product/docs.rs` | The `doc.*` methods over that |
 
@@ -3521,7 +3521,7 @@ charts are [carrying edits](state/services/gateway/shared-doc.md),
 | `crates/nessa-shared-docs/src/domain` | What each refusal and end asks for, and a key's name |
 | `crates/nessa-shared-docs/src/infrastructure` | The live service over HTTP and a socket, and the account key |
 | `crates/nessa-shared-docs/src/stand_ins` | The live service and the other ports in memory, with faults a test can order |
-| `crates/nessa-gateway/src/nessa_cloud/shared_docs` | Which pages are followed, read from the publishing ledger and the artifact store, settling one for publishing, and `BuilderKeys` for the people who build together |
+| `crates/nessa-gateway-cloud/src/nessa_cloud/shared_docs` | Which pages are followed, read from the publishing ledger and the artifact store, settling one for publishing, and `BuilderKeys` for the people who build together |
 | `crates/nessa-server/src/composition/shared_docs.rs` | Starting it, once the account key, the live documents and the ledger are there |
 
 ## Building one app together
@@ -3541,7 +3541,7 @@ charts are [Build one app together](state/services/gateway/page-builders.md) and
 | `crates/nessa-gateway/src/product/page_people.rs`, `page_builds.rs` | The `page.*` requests of builders, mapped to `PageBuilders` |
 | `crates/nessa-gateway/src/product/page_refusal.rs` | What a page refusal tells the app: which limit was reached, or whether the pause is for everybody |
 | `crates/nessa-gateway/src/product/page_building.rs` | Opens one sign-in for each request and gives it to every part the request uses: the wire, the shelf, the release maker, the keys and the page views |
-| `crates/nessa-gateway/src/nessa_cloud/builders` | The builders' ports in the gateway: `shelf.rs` over the artifact store, `wire.rs` over the signed-in account, `maker.rs` over publishing, `keys.rs`, and `gate.rs`, where publishing asks whether a version may go live |
+| `crates/nessa-gateway-cloud/src/nessa_cloud/builders` | The builders' ports in the gateway: `shelf.rs` over the artifact store, `wire.rs` over the signed-in account, `maker.rs` over publishing, `keys.rs`, and `gate.rs`, where publishing asks whether a version may go live |
 | `crates/nessa-server/src/composition/pages.rs` | Puts publishing and `PageBuilders` together, over the leader's `page-builders.sqlite3` |
 
 ```text
@@ -3617,8 +3617,8 @@ key; this crate only asks for them. In the gateway:
 
 | Where | What it owns |
 | --- | --- |
-| `crates/nessa-gateway/src/nessa_cloud/copies/application/keeper.rs` | When the copies look again, and that signing out ends them |
-| `crates/nessa-gateway/src/nessa_cloud/copies/infrastructure` | The copies' ports, answered by the sign-in, the account key and the artifact store; `locks.rs` lets the account key lock copies again |
+| `crates/nessa-gateway-cloud/src/nessa_cloud/copies/application/keeper.rs` | When the copies look again, and that signing out ends them |
+| `crates/nessa-gateway-cloud/src/nessa_cloud/copies/infrastructure` | The copies' ports, answered by the sign-in, the account key and the artifact store; `locks.rs` lets the account key lock copies again |
 | `crates/nessa-gateway/src/product/copies.rs` | The `copies.*` methods, and who may use them |
 | `crates/nessa-gateway/src/product/copied_chats.rs` | A copy's comments, in the shape `artifact.comments` has |
 | `crates/nessa-server/src/composition/cloud_copies.rs` | Puts these together, over the leader's `cloud-copies.sqlite3` |

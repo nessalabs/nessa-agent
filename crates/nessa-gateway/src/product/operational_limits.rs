@@ -6,7 +6,6 @@
 //! second default. Fixed limits (a socket's record slot, the request frame)
 //! stay with their owners and are not fields here.
 use crate::conversation::application::READ_WORK_BUDGET;
-use crate::live_docs::DOC_EVENT_SLOTS;
 use crate::timer::clock;
 use std::time::Duration;
 
@@ -15,6 +14,8 @@ use std::time::Duration;
 const MAX_ADMISSION: u64 = 65_536;
 
 /// The numbers a configuration file stated, before they are checked.
+pub(crate) const EVENT_SLOTS: usize = 2;
+
 #[derive(Clone, Copy, Debug)]
 pub struct ConfiguredLimits {
     pub requests: u64,
@@ -241,7 +242,7 @@ impl OperationalLimits {
         self.app_calls_per_socket - 1
     }
     pub fn ordinary_lane(self) -> usize {
-        self.ordinary_slots + self.app_calls_per_socket + DOC_EVENT_SLOTS
+        self.ordinary_slots + self.app_calls_per_socket + EVENT_SLOTS
     }
     /// The control lane holds one frame per control slot.
     pub fn control_lane(self) -> usize {

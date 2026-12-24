@@ -108,6 +108,7 @@ export class NessaPagesError extends Error {
 
 const refusedBeforePages: ReadonlySet<string> = new Set([
   "forbidden",
+  "invalid_request",
   "unknown_method",
   "temporarily_unavailable",
 ])

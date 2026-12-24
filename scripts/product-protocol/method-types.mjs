@@ -62,7 +62,16 @@ export function constantName(name) {
     .toUpperCase()
 }
 
-const READ_BACK = new Set(["ConversationErrorCode"])
+const READ_BACK = new Set([
+  "AccountKeyErrorCode",
+  "CloudUsageErrorCode",
+  "ConversationErrorCode",
+  "CopiesErrorCode",
+  "DocErrorCode",
+  "NessaCloudErrorCode",
+  "NessaCloudHooksErrorCode",
+  "PageErrorCode",
+])
 
 const variantName = (code) => methodTypeName(code.replaceAll("_", "."))
 

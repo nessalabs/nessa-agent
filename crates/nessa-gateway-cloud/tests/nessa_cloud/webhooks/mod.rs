@@ -4,4 +4,4 @@ mod service_inbox;
 mod signatures;
 mod turns;
 mod vault;
-mod world;
+pub(crate) mod world;

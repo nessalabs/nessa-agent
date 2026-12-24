@@ -137,8 +137,6 @@ const refusals: Record<NessaCloudHooksErrorCode, string> = {
     "Nessa Cloud webhooks are not configured on this gateway.",
   [NessaCloudHooksErrorCode.NessaCloudNotConnected]:
     "Sign in to Nessa Cloud before creating webhooks.",
-  [NessaCloudHooksErrorCode.InvalidRequest]:
-    "Nessa couldn’t use that. Check what you typed and try again.",
   [NessaCloudHooksErrorCode.HookLimitReached]:
     "You have as many webhooks as you can have. Remove one first.",
   [NessaCloudHooksErrorCode.HookNotFound]:
@@ -205,7 +203,11 @@ export function nessaCloudHooksProblem(
   fallback: string,
 ): NessaCloudProblem {
   if (!(cause instanceof NessaCloudHooksError)) return { text: fallback }
-  return { text: nessaCloudHooksErrorText(cause.refusal, fallback), runId: cause.runId }
+  const text =
+    cause.code === "invalid_request"
+      ? "Nessa couldn’t use that. Check what you typed and try again."
+      : nessaCloudHooksErrorText(cause.refusal, fallback)
+  return { text, runId: cause.runId }
 }
 
 export function deadLetterTitle(entry: NessaCloudDeadLetter): string {

@@ -16,11 +16,11 @@ use nessa_conversation::application::{
 use nessa_device_pairing::tunnel::application::{DeviceTunnelSecrets, SecretRevocation};
 use nessa_gateway::browser_session::entrypoint::new_login_code;
 use nessa_gateway::guest_bridge::application::{DialRefusal, GuestBridges};
-use nessa_gateway_cloud::live_docs::DocHub;
 use nessa_gateway::product::visitor::VisitorRuntime;
 use nessa_gateway::product::{bridge_path, wire_summary, ProductRouteState, ServiceLinks};
 use nessa_gateway::webhooks::application::{AdmitDelivery, ShareWebhookConversation};
 use nessa_gateway::webhooks::infrastructure::WebhookRuntime;
+use nessa_gateway_cloud::live_docs::DocHub;
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_people::{
     AttestArea, BrowserLoginCodes, ChatGrant, ChatGrants, ChatGrantsArea, ChatRevoke,
@@ -42,6 +42,7 @@ pub(super) fn people(
     attest: Option<OrgAttest>,
     prover: Option<Arc<dyn GatewayProver>>,
     offers: Arc<EnterpriseOffers>,
+    documents: Option<DocHub>,
 ) -> Option<Routes> {
     let groups = product.accounts.groups.clone()?;
     let people = product.accounts.people.clone()?;
@@ -53,7 +54,7 @@ pub(super) fn people(
         owned_work,
         people: people.clone(),
         clock: product.clock.clone(),
-        reaches: Arc::new(LiveDocuments(product.live_docs.clone())),
+        reaches: Arc::new(LiveDocuments(documents)),
     };
     let people = PeopleArea {
         names: people,

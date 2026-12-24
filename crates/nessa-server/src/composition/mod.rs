@@ -29,6 +29,7 @@ mod areas;
 pub mod backup;
 mod backup_output;
 mod backup_verification;
+mod cloud_area;
 mod cloud_copies;
 pub mod conversation_receivers;
 mod restore_command;

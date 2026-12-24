@@ -63,11 +63,13 @@ nessa-cloud-client = { path = "../nessa-cloud-client", features = ["stand-in"] }
 nessa-conversation = { path = "../nessa-conversation", features = ["contract-tests", "test-support"] }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 nessa-device-pairing = { path = "../nessa-device-pairing", features = ["test-support"] }
+nessa-deployment = { path = "../nessa-deployment" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-publish = { path = "../nessa-publish", features = ["stand-in"] }
 nessa-publish-core = { path = "../nessa-publish-core" }
 nessa-session-store = { path = "../nessa-session-store", features = ["test-support"] }
 nessa-shared-docs = { path = "../nessa-shared-docs", features = ["stand-in"] }
+nessa-sql = { path = "../nessa-sql" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 nessa-vault = { path = "../nessa-vault", features = ["test-support"] }

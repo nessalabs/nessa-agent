@@ -167,6 +167,6 @@ owns the chart. The desktop approval is
 - Protocol: `crates/nessa-protocol/tests/nessa_cloud.rs` and `tests/pairing/wire/introduction.rs`.
 - Auth: `crates/nessa-auth/tests/domain/pairing/introduction.rs` and `src/adapters/local/registry/pairing/introductions_tests.rs`.
 - Native connection: `crates/nessa-server/tests/device_pairing/infrastructure/{introduction,listener}.rs`.
-- Gateway: `crates/nessa-gateway/tests/nessa_cloud/{device_introduction,directory}.rs`, `tests/product/socket/{vault,account_key}.rs`, `src/product/pairing_waiting.rs` (NDEV-057, NDEV-061) and `src/product/pairing.rs` (NDEV-060), `src/product/socket.rs` (NDEV-062, NDEV-063); auth: `src/application/ports.rs` (NDEV-063).
+- Gateway: `crates/nessa-gateway-cloud/tests/nessa_cloud/{device_introduction,directory}.rs`, `tests/product/socket/{vault,account_key}.rs`, `src/product/pairing_waiting.rs` (NDEV-057, NDEV-061) and `src/product/pairing.rs` (NDEV-060), `src/product/socket.rs` (NDEV-062, NDEV-063); auth: `src/application/ports.rs` (NDEV-063).
 - Models: [`AccountIntroducedPhone.tla`](../../../docs/state/tla/services/gateway/AccountIntroducedPhone.tla) and [`PairingWaiting.tla`](../../../docs/state/tla/services/gateway/PairingWaiting.tla) and [`AdmissionAnswers.tla`](../../../docs/state/tla/services/gateway/AdmissionAnswers.tla), with their negative controls in `scripts/state-docs/probes/account-introduced-phone.mjs` and `admission-answers.mjs`.
 - End to end: `crates/nessa-server/tests/device_pairing/{account_introduction,device_introduction}.rs`.

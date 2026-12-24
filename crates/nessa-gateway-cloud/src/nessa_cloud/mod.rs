@@ -16,7 +16,7 @@ mod sign_in_tests;
 
 #[cfg(test)]
 #[path = "../../tests/nessa_cloud/webhooks/mod.rs"]
-mod webhooks_tests;
+pub(crate) mod webhooks_tests;
 
 #[cfg(test)]
 #[path = "../../tests/nessa_cloud/seat.rs"]

@@ -75,7 +75,7 @@ Each check named `spec_pagepub_…` is in `crates/nessa-publish/tests/pages/`.
   steps, ports, the HTTP client, the ledger (SQLite) and a stand-in for Nessa
   pages that can refuse, go quiet, lose an answer or deliver late. The same
   tests run over the stand-in and the real client.
-- `crates/nessa-gateway/src/nessa_cloud/publish`: adapters to the signed-in
+- `crates/nessa-gateway-cloud/src/nessa_cloud/publish`: adapters to the signed-in
   account, the account key, artifacts, the audit files and Cedar. `product/publish.rs`: the wire.
 - Work is O(bytes of the version) for a publish and O(rows of a page) for a
   list. One artifact's changes take turns; others don't wait for them.

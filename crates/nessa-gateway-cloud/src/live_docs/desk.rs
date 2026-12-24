@@ -6,15 +6,13 @@ use nessa_auth::domain::{AppNamespace, OrganizationId, PrincipalId};
 use nessa_contract_cloud::shapes::DocPersonKind;
 use nessa_docs::application::{KeptDoc, LiveDocs, LiveEvent, LiveEvents, LiveId, Piece, WhenEnded};
 use nessa_docs::domain::{Author, AuthorKind, Caller, DocId, DocRefusal, PersonId, WriterId};
+use nessa_docs_core::admission::{MAX_JOINED, MAX_UNREAD_BYTES};
 use nessa_shared_docs::application::{is_guest, LocalNames};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::{mpsc, oneshot};
 use uuid::Uuid;
 
-pub const MAX_JOINED: usize = 32;
-pub const DOC_EVENT_SLOTS: usize = 2;
-pub const MAX_UNREAD_BYTES: usize = 32 * 1024 * 1024;
 const SIGNAL_LANE: usize = 16;
 const AGENT: &str = "Agent";
 const SOMEONE: &str = "Someone";

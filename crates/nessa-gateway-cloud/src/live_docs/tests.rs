@@ -1,6 +1,4 @@
-use super::{
-    DocDesk, DocHub, DocOwner, DocSignals, PersonKeys, MAX_JOINED, MAX_UNREAD_BYTES, PIECE_BYTES,
-};
+use super::{DocDesk, DocHub, DocOwner, DocSignals, PersonKeys, PIECE_BYTES};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
 use nessa_auth::application::ports::PortFuture;
@@ -13,6 +11,7 @@ use nessa_docs::domain::{
 };
 use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
+use nessa_docs_core::admission::{MAX_JOINED, MAX_UNREAD_BYTES};
 use nessa_docs_core::edits::{Splice, TextEdit};
 use serde_json::Value;
 use std::collections::BTreeMap;

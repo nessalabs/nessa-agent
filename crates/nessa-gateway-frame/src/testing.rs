@@ -13,8 +13,9 @@ use nessa_auth::application::ports::{
 };
 use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
 use nessa_auth::domain::{
-    AudienceId, Credential, CredentialId, Initiator, IssuanceCause, Membership, MembershipId,
-    MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
+    Action, AudienceId, Credential, CredentialId, Grant, Initiator, IssuanceCause, Membership,
+    MembershipId, MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
+    Resource,
 };
 use nessa_product_values::{ErrorCode, Method};
 use serde_json::Value;
@@ -121,7 +122,12 @@ pub async fn ask<M: Method>(
         })
 }
 
-fn snapshot(principal: &str, organization: &str, role: MembershipRole) -> AccessSnapshot {
+fn snapshot(
+    principal: &str,
+    organization: &str,
+    role: MembershipRole,
+    grants: Vec<Grant>,
+) -> AccessSnapshot {
     let principal = PrincipalId::new(principal).expect("a principal id");
     let organization = OrganizationId::new(organization).expect("an organization id");
     let credential = Credential::new(
@@ -131,7 +137,7 @@ fn snapshot(principal: &str, organization: &str, role: MembershipRole) -> Access
         AudienceId::new(GATEWAY).expect("an audience id"),
         NOW,
         NOW * 2,
-        Vec::new(),
+        grants,
     )
     .expect("a valid credential");
     let issued = credential
@@ -165,7 +171,22 @@ pub struct SignedIn(Result<AccessSnapshot, AccessError>);
 
 impl SignedIn {
     pub fn now(principal: &str, organization: &str, role: MembershipRole) -> Self {
-        Self(Ok(snapshot(principal, organization, role)))
+        Self(Ok(snapshot(principal, organization, role, Vec::new())))
+    }
+
+    pub fn granted(
+        principal: &str,
+        gateway: &Resource,
+        role: MembershipRole,
+        grants: &[&str],
+    ) -> Self {
+        let grant = |name: &&str| {
+            let action = Action::new(*name).expect("an action");
+            Grant::new(action, gateway.clone())
+        };
+        let organization = gateway.organization_id().as_str();
+        let grants = grants.iter().map(grant).collect();
+        Self(Ok(snapshot(principal, organization, role, grants)))
     }
 
     pub fn unreadable(error: AccessError) -> Self {

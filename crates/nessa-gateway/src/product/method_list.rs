@@ -1,5 +1,4 @@
 use nessa_product_values::{Method, ProductLane, TimeLimit};
-use serde_json::Value;
 
 pub const PRODUCT_READY_METHODS: &[&str] = &[
     "auth.session",
@@ -5297,7 +5296,8 @@ impl ProductMethod {
         }
     }
 
-    pub fn takes(self, params: Value) -> bool {
+    #[cfg(test)]
+    pub fn takes(self, params: serde_json::Value) -> bool {
         match self {
             ProductMethod::SessionAuthenticate => {
                 decodes::<nessa_contract_desk::methods::SessionAuthenticate>(params)
@@ -6643,6 +6643,7 @@ const fn within<M: Method>() -> TimeLimit {
     M::ANSWERED_WITHIN
 }
 
-fn decodes<M: Method>(params: Value) -> bool {
+#[cfg(test)]
+fn decodes<M: Method>(params: serde_json::Value) -> bool {
     serde_json::from_value::<M::Params>(params).is_ok()
 }

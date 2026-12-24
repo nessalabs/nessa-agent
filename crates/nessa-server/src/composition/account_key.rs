@@ -16,7 +16,7 @@ use nessa_gateway_cloud::nessa_cloud::{
     application::{CloudAudit, HeldConnections},
     directory::application::{AccountDevices, DeviceRemover},
 };
-use nessa_gateway::product::AccountKeyRoutes;
+use nessa_gateway_cloud::AccountKeyParts;
 use nessa_vault::application::Vault;
 
 use super::local_auth::conversation_root;
@@ -33,7 +33,7 @@ pub(super) struct Inputs<'a> {
 }
 
 pub(super) struct AccountKey {
-    pub(super) routes: Arc<AccountKeyRoutes>,
+    pub(super) parts: Arc<AccountKeyParts>,
     pub(super) keys: Arc<AccountKeys>,
     pub(super) readers: Arc<ReadersOnceKnown>,
     pub(super) signed_in: Arc<SignedIn>,
@@ -84,7 +84,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> AccountKey {
     ));
     let machine = Arc::new(HostMachineName);
     AccountKey {
-        routes: Arc::new(AccountKeyRoutes {
+        parts: Arc::new(AccountKeyParts {
             keeper,
             codes,
             devices: Arc::new(KnownDevices::new(

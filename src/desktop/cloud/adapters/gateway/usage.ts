@@ -2,6 +2,7 @@ import {
   CloudUsageErrorCode,
   failedRun,
   refusalAmong,
+  refusalCode,
   type ClientGroups,
   type NessaCloudUsage,
   type NessaCloudUsageAmount,
@@ -55,15 +56,22 @@ function meter({ used, limit }: NessaCloudUsageAmount): Meter {
 }
 
 const refusals: Readonly<Record<CloudUsageErrorCode, CloudRefusal["kind"]>> = {
-  [CloudUsageErrorCode.InvalidRequest]: "malformed",
   [CloudUsageErrorCode.VaultLocked]: "locked",
   [CloudUsageErrorCode.NessaCloudNotConfigured]: "not_available",
   [CloudUsageErrorCode.NessaCloudNotConnected]: "signed_out",
   [CloudUsageErrorCode.NessaCloudUpstreamUnavailable]: "unavailable",
 }
 
+const beforeTheUsage: ReadonlyMap<string | undefined, CloudRefusal["kind"]> = new Map([
+  ["invalid_request", "malformed"],
+  ["temporarily_unavailable", "unavailable"],
+])
+
 function refusalFrom(cause: unknown): CloudRefusal {
   const code = usageRefusal(cause)
-  const kind = code === undefined ? "unanswered" : refusals[code]
+  const kind =
+    code === undefined
+      ? (beforeTheUsage.get(refusalCode(cause)) ?? "unanswered")
+      : refusals[code]
   return inRun({ kind } as CloudRefusal, failedRun(cause))
 }

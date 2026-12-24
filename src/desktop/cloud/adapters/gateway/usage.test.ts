@@ -73,6 +73,7 @@ describe("usage read through the gateway", () => {
     ["nessa_cloud_not_configured", "not_available"],
     ["nessa_cloud_upstream_unavailable", "unavailable"],
     ["invalid_request", "malformed"],
+    ["temporarily_unavailable", "unavailable"],
     ["a_code_from_later", "unanswered"],
   ])("[CLOUDPLAN-007|test|gateway-refusals] %s is %s", async (code, kind) => {
     expect(await refusedWith(refusing(code))).toEqual({ kind })

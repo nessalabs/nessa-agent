@@ -1,7 +1,8 @@
 #![allow(clippy::enum_variant_names)]
 use std::time::Duration;
 
-use nessa_product_values::{Method, NoParams, ProductLane, TimeLimit};
+use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, ReadBack, TimeLimit};
+use serde_json::{json, Value};
 
 use crate::shapes;
 
@@ -143,6 +144,3386 @@ pub mod names {
         NESSA_CLOUD_USAGE,
     ];
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NessaCloudStatusError {
+    VaultLocked,
+    NessaCloudNotConfigured,
+    NessaCloudStorageUnavailable,
+}
+impl ErrorCode for NessaCloudStatusError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
+        }
+    }
+}
+impl ReadBack for NessaCloudStatusError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "nessa_cloud_storage_unavailable" => Some(Self::NessaCloudStorageUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NessaCloudSignInError {
+    VaultLocked,
+    NessaCloudNotConfigured,
+    NessaCloudStorageUnavailable,
+    NessaCloudAuditUnavailable,
+    NessaCloudCallbackUnavailable,
+}
+impl ErrorCode for NessaCloudSignInError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
+            Self::NessaCloudAuditUnavailable => "nessa_cloud_audit_unavailable",
+            Self::NessaCloudCallbackUnavailable => "nessa_cloud_callback_unavailable",
+        }
+    }
+}
+impl ReadBack for NessaCloudSignInError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "nessa_cloud_storage_unavailable" => Some(Self::NessaCloudStorageUnavailable),
+            "nessa_cloud_audit_unavailable" => Some(Self::NessaCloudAuditUnavailable),
+            "nessa_cloud_callback_unavailable" => Some(Self::NessaCloudCallbackUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NessaCloudCancelSignInError {
+    VaultLocked,
+    NessaCloudNotConfigured,
+    NessaCloudStorageUnavailable,
+    NessaCloudAuditUnavailable,
+}
+impl ErrorCode for NessaCloudCancelSignInError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
+            Self::NessaCloudAuditUnavailable => "nessa_cloud_audit_unavailable",
+        }
+    }
+}
+impl ReadBack for NessaCloudCancelSignInError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "nessa_cloud_storage_unavailable" => Some(Self::NessaCloudStorageUnavailable),
+            "nessa_cloud_audit_unavailable" => Some(Self::NessaCloudAuditUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NessaCloudDisconnectError {
+    VaultLocked,
+    NessaCloudNotConfigured,
+    NessaCloudStorageUnavailable,
+    NessaCloudAuditUnavailable,
+}
+impl ErrorCode for NessaCloudDisconnectError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
+            Self::NessaCloudAuditUnavailable => "nessa_cloud_audit_unavailable",
+        }
+    }
+}
+impl ReadBack for NessaCloudDisconnectError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "nessa_cloud_storage_unavailable" => Some(Self::NessaCloudStorageUnavailable),
+            "nessa_cloud_audit_unavailable" => Some(Self::NessaCloudAuditUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NessaCloudHooksListError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    NessaCloudStorageUnavailable,
+}
+impl ErrorCode for NessaCloudHooksListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
+        }
+    }
+}
+impl ReadBack for NessaCloudHooksListError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "nessa_cloud_storage_unavailable" => Some(Self::NessaCloudStorageUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NessaCloudHooksCreateError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    NessaCloudStorageUnavailable,
+    NessaCloudAuditUnavailable,
+    HookLimitReached,
+    ConversationNotFound,
+    ConversationForbidden,
+    WebhooksPaused,
+}
+impl ErrorCode for NessaCloudHooksCreateError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
+            Self::NessaCloudAuditUnavailable => "nessa_cloud_audit_unavailable",
+            Self::HookLimitReached => "hook_limit_reached",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationForbidden => "conversation_forbidden",
+            Self::WebhooksPaused => "webhooks_paused",
+        }
+    }
+}
+impl ReadBack for NessaCloudHooksCreateError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "nessa_cloud_storage_unavailable" => Some(Self::NessaCloudStorageUnavailable),
+            "nessa_cloud_audit_unavailable" => Some(Self::NessaCloudAuditUnavailable),
+            "hook_limit_reached" => Some(Self::HookLimitReached),
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_forbidden" => Some(Self::ConversationForbidden),
+            "webhooks_paused" => Some(Self::WebhooksPaused),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NessaCloudHooksSetSigningSecretError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    NessaCloudStorageUnavailable,
+    NessaCloudAuditUnavailable,
+    HookNotFound,
+}
+impl ErrorCode for NessaCloudHooksSetSigningSecretError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
+            Self::NessaCloudAuditUnavailable => "nessa_cloud_audit_unavailable",
+            Self::HookNotFound => "hook_not_found",
+        }
+    }
+}
+impl ReadBack for NessaCloudHooksSetSigningSecretError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "nessa_cloud_storage_unavailable" => Some(Self::NessaCloudStorageUnavailable),
+            "nessa_cloud_audit_unavailable" => Some(Self::NessaCloudAuditUnavailable),
+            "hook_not_found" => Some(Self::HookNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NessaCloudHooksRevokeError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    NessaCloudStorageUnavailable,
+    NessaCloudAuditUnavailable,
+    HookNotFound,
+    WebhooksPaused,
+}
+impl ErrorCode for NessaCloudHooksRevokeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
+            Self::NessaCloudAuditUnavailable => "nessa_cloud_audit_unavailable",
+            Self::HookNotFound => "hook_not_found",
+            Self::WebhooksPaused => "webhooks_paused",
+        }
+    }
+}
+impl ReadBack for NessaCloudHooksRevokeError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "nessa_cloud_storage_unavailable" => Some(Self::NessaCloudStorageUnavailable),
+            "nessa_cloud_audit_unavailable" => Some(Self::NessaCloudAuditUnavailable),
+            "hook_not_found" => Some(Self::HookNotFound),
+            "webhooks_paused" => Some(Self::WebhooksPaused),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NessaCloudHooksDeadLettersError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    NessaCloudStorageUnavailable,
+}
+impl ErrorCode for NessaCloudHooksDeadLettersError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
+        }
+    }
+}
+impl ReadBack for NessaCloudHooksDeadLettersError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "nessa_cloud_storage_unavailable" => Some(Self::NessaCloudStorageUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NessaCloudHooksDismissDeadLetterError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    NessaCloudStorageUnavailable,
+    NessaCloudAuditUnavailable,
+    DeadLetterNotFound,
+}
+impl ErrorCode for NessaCloudHooksDismissDeadLetterError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
+            Self::NessaCloudAuditUnavailable => "nessa_cloud_audit_unavailable",
+            Self::DeadLetterNotFound => "dead_letter_not_found",
+        }
+    }
+}
+impl ReadBack for NessaCloudHooksDismissDeadLetterError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "nessa_cloud_storage_unavailable" => Some(Self::NessaCloudStorageUnavailable),
+            "nessa_cloud_audit_unavailable" => Some(Self::NessaCloudAuditUnavailable),
+            "dead_letter_not_found" => Some(Self::DeadLetterNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocJoinError {
+    NotAvailableYet,
+    ArtifactNotFound,
+    NotADocument,
+    MissingChanges,
+    InvalidChange,
+    TooLarge,
+    LiveFull,
+    VersionCap,
+}
+impl ErrorCode for DocJoinError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::NotADocument => "not_a_document",
+            Self::MissingChanges => "missing_changes",
+            Self::InvalidChange => "invalid_change",
+            Self::TooLarge => "too_large",
+            Self::LiveFull => "live_full",
+            Self::VersionCap => "version_cap",
+        }
+    }
+}
+impl ReadBack for DocJoinError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
+            "not_a_document" => Some(Self::NotADocument),
+            "missing_changes" => Some(Self::MissingChanges),
+            "invalid_change" => Some(Self::InvalidChange),
+            "too_large" => Some(Self::TooLarge),
+            "live_full" => Some(Self::LiveFull),
+            "version_cap" => Some(Self::VersionCap),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocKeepError {
+    NotAvailableYet,
+    ArtifactNotFound,
+    NotADocument,
+    TooLarge,
+    LiveFull,
+    VersionCap,
+}
+impl ErrorCode for DocKeepError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::NotADocument => "not_a_document",
+            Self::TooLarge => "too_large",
+            Self::LiveFull => "live_full",
+            Self::VersionCap => "version_cap",
+        }
+    }
+}
+impl ReadBack for DocKeepError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
+            "not_a_document" => Some(Self::NotADocument),
+            "too_large" => Some(Self::TooLarge),
+            "live_full" => Some(Self::LiveFull),
+            "version_cap" => Some(Self::VersionCap),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocPersonKeyError {
+    NotAvailableYet,
+}
+impl ErrorCode for DocPersonKeyError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotAvailableYet => "not_available_yet",
+        }
+    }
+}
+impl ReadBack for DocPersonKeyError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocPartError {
+    NotAvailableYet,
+    LiveEnded,
+}
+impl ErrorCode for DocPartError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::LiveEnded => "live_ended",
+        }
+    }
+}
+impl ReadBack for DocPartError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            "live_ended" => Some(Self::LiveEnded),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocChangeError {
+    NotAvailableYet,
+    ArtifactNotFound,
+    ReadOnly,
+    MissingChanges,
+    InvalidChange,
+    TooLarge,
+    LiveFull,
+    LiveEnded,
+    VersionCap,
+}
+impl ErrorCode for DocChangeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ReadOnly => "read_only",
+            Self::MissingChanges => "missing_changes",
+            Self::InvalidChange => "invalid_change",
+            Self::TooLarge => "too_large",
+            Self::LiveFull => "live_full",
+            Self::LiveEnded => "live_ended",
+            Self::VersionCap => "version_cap",
+        }
+    }
+}
+impl ReadBack for DocChangeError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
+            "read_only" => Some(Self::ReadOnly),
+            "missing_changes" => Some(Self::MissingChanges),
+            "invalid_change" => Some(Self::InvalidChange),
+            "too_large" => Some(Self::TooLarge),
+            "live_full" => Some(Self::LiveFull),
+            "live_ended" => Some(Self::LiveEnded),
+            "version_cap" => Some(Self::VersionCap),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocPresenceError {
+    NotAvailableYet,
+    ArtifactNotFound,
+    ReadOnly,
+    TooLarge,
+    LiveFull,
+    LiveEnded,
+}
+impl ErrorCode for DocPresenceError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ReadOnly => "read_only",
+            Self::TooLarge => "too_large",
+            Self::LiveFull => "live_full",
+            Self::LiveEnded => "live_ended",
+        }
+    }
+}
+impl ReadBack for DocPresenceError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
+            "read_only" => Some(Self::ReadOnly),
+            "too_large" => Some(Self::TooLarge),
+            "live_full" => Some(Self::LiveFull),
+            "live_ended" => Some(Self::LiveEnded),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocDoneError {
+    NotAvailableYet,
+    ArtifactNotFound,
+    ReadOnly,
+    TooLarge,
+    LiveEnded,
+    VersionCap,
+}
+impl ErrorCode for DocDoneError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ReadOnly => "read_only",
+            Self::TooLarge => "too_large",
+            Self::LiveEnded => "live_ended",
+            Self::VersionCap => "version_cap",
+        }
+    }
+}
+impl ReadBack for DocDoneError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
+            "read_only" => Some(Self::ReadOnly),
+            "too_large" => Some(Self::TooLarge),
+            "live_ended" => Some(Self::LiveEnded),
+            "version_cap" => Some(Self::VersionCap),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocLeaveError {
+    NotAvailableYet,
+}
+impl ErrorCode for DocLeaveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotAvailableYet => "not_available_yet",
+        }
+    }
+}
+impl ReadBack for DocLeaveError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageListError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    PageStorageUnavailable,
+}
+impl ErrorCode for PageListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+        }
+    }
+}
+impl ReadBack for PageListError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageFindError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    PageStorageUnavailable,
+    ArtifactNotFound,
+}
+impl ErrorCode for PageFindError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::ArtifactNotFound => "artifact_not_found",
+        }
+    }
+}
+impl ReadBack for PageFindError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageReadError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    PageStorageUnavailable,
+}
+impl ErrorCode for PageReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+        }
+    }
+}
+impl ReadBack for PageReadError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageReleasesError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    PageStorageUnavailable,
+}
+impl ErrorCode for PageReleasesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+        }
+    }
+}
+impl ReadBack for PageReleasesError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageSavesError {
+    NotAvailableYet,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    PageStorageUnavailable,
+    SaveNotFound,
+}
+impl ErrorCode for PageSavesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::SaveNotFound => "save_not_found",
+        }
+    }
+}
+impl ReadBack for PageSavesError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            "save_not_found" => Some(Self::SaveNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageVisitsError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    PageStorageUnavailable,
+}
+impl ErrorCode for PageVisitsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+        }
+    }
+}
+impl ReadBack for PageVisitsError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PagePublishError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    StaleChange(Option<shapes::PageChangedDetails>),
+    AccessChanged,
+    PageLimitReached(Option<shapes::CloudLimitDetails>),
+    PublishingPaused(Option<shapes::PublishingPausedDetails>),
+    PageStopped,
+    RequestConflict,
+    PublishUnconfirmed,
+    PageStorageUnavailable,
+    PageAuditUnavailable,
+    AccountKeyMissing,
+    ArtifactNotFound,
+    NotPublishable,
+    PageTooLarge,
+    ReleaseNotFound,
+    UsernameNeeded,
+    AddressTaken,
+    SharedContentStays,
+    AlreadyPublished(Option<shapes::PageChangedDetails>),
+}
+impl ErrorCode for PagePublishError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::StaleChange(_) => "stale_change",
+            Self::AccessChanged => "access_changed",
+            Self::PageLimitReached(_) => "page_limit_reached",
+            Self::PublishingPaused(_) => "publishing_paused",
+            Self::PageStopped => "page_stopped",
+            Self::RequestConflict => "request_conflict",
+            Self::PublishUnconfirmed => "publish_unconfirmed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::PageAuditUnavailable => "page_audit_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::NotPublishable => "not_publishable",
+            Self::PageTooLarge => "page_too_large",
+            Self::ReleaseNotFound => "release_not_found",
+            Self::UsernameNeeded => "username_needed",
+            Self::AddressTaken => "address_taken",
+            Self::SharedContentStays => "shared_content_stays",
+            Self::AlreadyPublished(_) => "already_published",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::StaleChange(details) => details.as_ref().map(|details| json!(details)),
+            Self::PageLimitReached(details) => details.as_ref().map(|details| json!(details)),
+            Self::PublishingPaused(details) => details.as_ref().map(|details| json!(details)),
+            Self::AlreadyPublished(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for PagePublishError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "stale_change" => Some(Self::StaleChange(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "access_changed" => Some(Self::AccessChanged),
+            "page_limit_reached" => Some(Self::PageLimitReached(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "publishing_paused" => Some(Self::PublishingPaused(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "page_stopped" => Some(Self::PageStopped),
+            "request_conflict" => Some(Self::RequestConflict),
+            "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
+            "not_publishable" => Some(Self::NotPublishable),
+            "page_too_large" => Some(Self::PageTooLarge),
+            "release_not_found" => Some(Self::ReleaseNotFound),
+            "username_needed" => Some(Self::UsernameNeeded),
+            "address_taken" => Some(Self::AddressTaken),
+            "shared_content_stays" => Some(Self::SharedContentStays),
+            "already_published" => Some(Self::AlreadyPublished(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageRestoreError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    StaleChange(Option<shapes::PageChangedDetails>),
+    AccessChanged,
+    PageLimitReached(Option<shapes::CloudLimitDetails>),
+    PublishingPaused(Option<shapes::PublishingPausedDetails>),
+    PageStopped,
+    RequestConflict,
+    PublishUnconfirmed,
+    PageStorageUnavailable,
+    PageAuditUnavailable,
+    AccountKeyMissing,
+    ArtifactNotFound,
+    NotPublishable,
+    PageTooLarge,
+    ReleaseNotFound,
+    SharedContentStays,
+    NotLive,
+}
+impl ErrorCode for PageRestoreError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::StaleChange(_) => "stale_change",
+            Self::AccessChanged => "access_changed",
+            Self::PageLimitReached(_) => "page_limit_reached",
+            Self::PublishingPaused(_) => "publishing_paused",
+            Self::PageStopped => "page_stopped",
+            Self::RequestConflict => "request_conflict",
+            Self::PublishUnconfirmed => "publish_unconfirmed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::PageAuditUnavailable => "page_audit_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::NotPublishable => "not_publishable",
+            Self::PageTooLarge => "page_too_large",
+            Self::ReleaseNotFound => "release_not_found",
+            Self::SharedContentStays => "shared_content_stays",
+            Self::NotLive => "not_live",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::StaleChange(details) => details.as_ref().map(|details| json!(details)),
+            Self::PageLimitReached(details) => details.as_ref().map(|details| json!(details)),
+            Self::PublishingPaused(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for PageRestoreError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "stale_change" => Some(Self::StaleChange(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "access_changed" => Some(Self::AccessChanged),
+            "page_limit_reached" => Some(Self::PageLimitReached(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "publishing_paused" => Some(Self::PublishingPaused(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "page_stopped" => Some(Self::PageStopped),
+            "request_conflict" => Some(Self::RequestConflict),
+            "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
+            "not_publishable" => Some(Self::NotPublishable),
+            "page_too_large" => Some(Self::PageTooLarge),
+            "release_not_found" => Some(Self::ReleaseNotFound),
+            "shared_content_stays" => Some(Self::SharedContentStays),
+            "not_live" => Some(Self::NotLive),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageRestoreSaveError {
+    NotAvailableYet,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    StaleChange(Option<shapes::PageChangedDetails>),
+    AccessChanged,
+    PageLimitReached(Option<shapes::CloudLimitDetails>),
+    PublishingPaused(Option<shapes::PublishingPausedDetails>),
+    PageStopped,
+    RequestConflict,
+    PublishUnconfirmed,
+    PageStorageUnavailable,
+    PageAuditUnavailable,
+    AccountKeyMissing,
+    SaveNotFound,
+}
+impl ErrorCode for PageRestoreSaveError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::StaleChange(_) => "stale_change",
+            Self::AccessChanged => "access_changed",
+            Self::PageLimitReached(_) => "page_limit_reached",
+            Self::PublishingPaused(_) => "publishing_paused",
+            Self::PageStopped => "page_stopped",
+            Self::RequestConflict => "request_conflict",
+            Self::PublishUnconfirmed => "publish_unconfirmed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::PageAuditUnavailable => "page_audit_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::SaveNotFound => "save_not_found",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::StaleChange(details) => details.as_ref().map(|details| json!(details)),
+            Self::PageLimitReached(details) => details.as_ref().map(|details| json!(details)),
+            Self::PublishingPaused(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for PageRestoreSaveError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "stale_change" => Some(Self::StaleChange(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "access_changed" => Some(Self::AccessChanged),
+            "page_limit_reached" => Some(Self::PageLimitReached(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "publishing_paused" => Some(Self::PublishingPaused(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "page_stopped" => Some(Self::PageStopped),
+            "request_conflict" => Some(Self::RequestConflict),
+            "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "save_not_found" => Some(Self::SaveNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageSetAccessError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    StaleChange(Option<shapes::PageChangedDetails>),
+    AccessChanged,
+    PageLimitReached(Option<shapes::CloudLimitDetails>),
+    PublishingPaused(Option<shapes::PublishingPausedDetails>),
+    PageStopped,
+    RequestConflict,
+    PublishUnconfirmed,
+    PageStorageUnavailable,
+    PageAuditUnavailable,
+    AccountKeyMissing,
+    ArtifactNotFound,
+    NotPublishable,
+    PageTooLarge,
+    ReleaseNotFound,
+    UsernameNeeded,
+    AddressTaken,
+    SharedContentStays,
+    NotLive,
+}
+impl ErrorCode for PageSetAccessError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::StaleChange(_) => "stale_change",
+            Self::AccessChanged => "access_changed",
+            Self::PageLimitReached(_) => "page_limit_reached",
+            Self::PublishingPaused(_) => "publishing_paused",
+            Self::PageStopped => "page_stopped",
+            Self::RequestConflict => "request_conflict",
+            Self::PublishUnconfirmed => "publish_unconfirmed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::PageAuditUnavailable => "page_audit_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::NotPublishable => "not_publishable",
+            Self::PageTooLarge => "page_too_large",
+            Self::ReleaseNotFound => "release_not_found",
+            Self::UsernameNeeded => "username_needed",
+            Self::AddressTaken => "address_taken",
+            Self::SharedContentStays => "shared_content_stays",
+            Self::NotLive => "not_live",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::StaleChange(details) => details.as_ref().map(|details| json!(details)),
+            Self::PageLimitReached(details) => details.as_ref().map(|details| json!(details)),
+            Self::PublishingPaused(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for PageSetAccessError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "stale_change" => Some(Self::StaleChange(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "access_changed" => Some(Self::AccessChanged),
+            "page_limit_reached" => Some(Self::PageLimitReached(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "publishing_paused" => Some(Self::PublishingPaused(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "page_stopped" => Some(Self::PageStopped),
+            "request_conflict" => Some(Self::RequestConflict),
+            "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
+            "not_publishable" => Some(Self::NotPublishable),
+            "page_too_large" => Some(Self::PageTooLarge),
+            "release_not_found" => Some(Self::ReleaseNotFound),
+            "username_needed" => Some(Self::UsernameNeeded),
+            "address_taken" => Some(Self::AddressTaken),
+            "shared_content_stays" => Some(Self::SharedContentStays),
+            "not_live" => Some(Self::NotLive),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageReplaceLinkError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    StaleChange(Option<shapes::PageChangedDetails>),
+    AccessChanged,
+    PageLimitReached(Option<shapes::CloudLimitDetails>),
+    PublishingPaused(Option<shapes::PublishingPausedDetails>),
+    PageStopped,
+    RequestConflict,
+    PublishUnconfirmed,
+    PageStorageUnavailable,
+    PageAuditUnavailable,
+    NotLive,
+}
+impl ErrorCode for PageReplaceLinkError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::StaleChange(_) => "stale_change",
+            Self::AccessChanged => "access_changed",
+            Self::PageLimitReached(_) => "page_limit_reached",
+            Self::PublishingPaused(_) => "publishing_paused",
+            Self::PageStopped => "page_stopped",
+            Self::RequestConflict => "request_conflict",
+            Self::PublishUnconfirmed => "publish_unconfirmed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::PageAuditUnavailable => "page_audit_unavailable",
+            Self::NotLive => "not_live",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::StaleChange(details) => details.as_ref().map(|details| json!(details)),
+            Self::PageLimitReached(details) => details.as_ref().map(|details| json!(details)),
+            Self::PublishingPaused(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for PageReplaceLinkError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "stale_change" => Some(Self::StaleChange(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "access_changed" => Some(Self::AccessChanged),
+            "page_limit_reached" => Some(Self::PageLimitReached(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "publishing_paused" => Some(Self::PublishingPaused(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "page_stopped" => Some(Self::PageStopped),
+            "request_conflict" => Some(Self::RequestConflict),
+            "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
+            "not_live" => Some(Self::NotLive),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageSetOptionsError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    StaleChange(Option<shapes::PageChangedDetails>),
+    AccessChanged,
+    PageLimitReached(Option<shapes::CloudLimitDetails>),
+    PublishingPaused(Option<shapes::PublishingPausedDetails>),
+    PageStopped,
+    RequestConflict,
+    PublishUnconfirmed,
+    PageStorageUnavailable,
+    PageAuditUnavailable,
+    SharedContentStays,
+}
+impl ErrorCode for PageSetOptionsError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::StaleChange(_) => "stale_change",
+            Self::AccessChanged => "access_changed",
+            Self::PageLimitReached(_) => "page_limit_reached",
+            Self::PublishingPaused(_) => "publishing_paused",
+            Self::PageStopped => "page_stopped",
+            Self::RequestConflict => "request_conflict",
+            Self::PublishUnconfirmed => "publish_unconfirmed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::PageAuditUnavailable => "page_audit_unavailable",
+            Self::SharedContentStays => "shared_content_stays",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::StaleChange(details) => details.as_ref().map(|details| json!(details)),
+            Self::PageLimitReached(details) => details.as_ref().map(|details| json!(details)),
+            Self::PublishingPaused(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for PageSetOptionsError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "stale_change" => Some(Self::StaleChange(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "access_changed" => Some(Self::AccessChanged),
+            "page_limit_reached" => Some(Self::PageLimitReached(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "publishing_paused" => Some(Self::PublishingPaused(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "page_stopped" => Some(Self::PageStopped),
+            "request_conflict" => Some(Self::RequestConflict),
+            "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
+            "shared_content_stays" => Some(Self::SharedContentStays),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageSetLiveError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    StaleChange(Option<shapes::PageChangedDetails>),
+    AccessChanged,
+    PageLimitReached(Option<shapes::CloudLimitDetails>),
+    PublishingPaused(Option<shapes::PublishingPausedDetails>),
+    PageStopped,
+    RequestConflict,
+    PublishUnconfirmed,
+    PageStorageUnavailable,
+    PageAuditUnavailable,
+}
+impl ErrorCode for PageSetLiveError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::StaleChange(_) => "stale_change",
+            Self::AccessChanged => "access_changed",
+            Self::PageLimitReached(_) => "page_limit_reached",
+            Self::PublishingPaused(_) => "publishing_paused",
+            Self::PageStopped => "page_stopped",
+            Self::RequestConflict => "request_conflict",
+            Self::PublishUnconfirmed => "publish_unconfirmed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::PageAuditUnavailable => "page_audit_unavailable",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::StaleChange(details) => details.as_ref().map(|details| json!(details)),
+            Self::PageLimitReached(details) => details.as_ref().map(|details| json!(details)),
+            Self::PublishingPaused(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for PageSetLiveError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "stale_change" => Some(Self::StaleChange(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "access_changed" => Some(Self::AccessChanged),
+            "page_limit_reached" => Some(Self::PageLimitReached(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "publishing_paused" => Some(Self::PublishingPaused(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "page_stopped" => Some(Self::PageStopped),
+            "request_conflict" => Some(Self::RequestConflict),
+            "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageSetServerUnlockError {
+    NotAvailableYet,
+}
+impl ErrorCode for PageSetServerUnlockError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotAvailableYet => "not_available_yet",
+        }
+    }
+}
+impl ReadBack for PageSetServerUnlockError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageTakeDownError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    StaleChange(Option<shapes::PageChangedDetails>),
+    AccessChanged,
+    PageLimitReached(Option<shapes::CloudLimitDetails>),
+    PublishingPaused(Option<shapes::PublishingPausedDetails>),
+    PageStopped,
+    RequestConflict,
+    PublishUnconfirmed,
+    PageStorageUnavailable,
+    PageAuditUnavailable,
+    NotLive,
+}
+impl ErrorCode for PageTakeDownError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::StaleChange(_) => "stale_change",
+            Self::AccessChanged => "access_changed",
+            Self::PageLimitReached(_) => "page_limit_reached",
+            Self::PublishingPaused(_) => "publishing_paused",
+            Self::PageStopped => "page_stopped",
+            Self::RequestConflict => "request_conflict",
+            Self::PublishUnconfirmed => "publish_unconfirmed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::PageAuditUnavailable => "page_audit_unavailable",
+            Self::NotLive => "not_live",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::StaleChange(details) => details.as_ref().map(|details| json!(details)),
+            Self::PageLimitReached(details) => details.as_ref().map(|details| json!(details)),
+            Self::PublishingPaused(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for PageTakeDownError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "stale_change" => Some(Self::StaleChange(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "access_changed" => Some(Self::AccessChanged),
+            "page_limit_reached" => Some(Self::PageLimitReached(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "publishing_paused" => Some(Self::PublishingPaused(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "page_stopped" => Some(Self::PageStopped),
+            "request_conflict" => Some(Self::RequestConflict),
+            "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
+            "not_live" => Some(Self::NotLive),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageDeleteError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    StaleChange(Option<shapes::PageChangedDetails>),
+    AccessChanged,
+    PageLimitReached(Option<shapes::CloudLimitDetails>),
+    PublishingPaused(Option<shapes::PublishingPausedDetails>),
+    PageStopped,
+    RequestConflict,
+    PublishUnconfirmed,
+    PageStorageUnavailable,
+    PageAuditUnavailable,
+}
+impl ErrorCode for PageDeleteError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::StaleChange(_) => "stale_change",
+            Self::AccessChanged => "access_changed",
+            Self::PageLimitReached(_) => "page_limit_reached",
+            Self::PublishingPaused(_) => "publishing_paused",
+            Self::PageStopped => "page_stopped",
+            Self::RequestConflict => "request_conflict",
+            Self::PublishUnconfirmed => "publish_unconfirmed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::PageAuditUnavailable => "page_audit_unavailable",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::StaleChange(details) => details.as_ref().map(|details| json!(details)),
+            Self::PageLimitReached(details) => details.as_ref().map(|details| json!(details)),
+            Self::PublishingPaused(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for PageDeleteError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "stale_change" => Some(Self::StaleChange(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "access_changed" => Some(Self::AccessChanged),
+            "page_limit_reached" => Some(Self::PageLimitReached(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "publishing_paused" => Some(Self::PublishingPaused(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "page_stopped" => Some(Self::PageStopped),
+            "request_conflict" => Some(Self::RequestConflict),
+            "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageInviteError {
+    NotAvailableYet,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    StaleChange(Option<shapes::PageChangedDetails>),
+    AccessChanged,
+    PageLimitReached(Option<shapes::CloudLimitDetails>),
+    PublishingPaused(Option<shapes::PublishingPausedDetails>),
+    PageStopped,
+    RequestConflict,
+    PublishUnconfirmed,
+    PageStorageUnavailable,
+    PageAuditUnavailable,
+    AccountKeyMissing,
+    PersonNotFound,
+    AlreadyInvited,
+}
+impl ErrorCode for PageInviteError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::StaleChange(_) => "stale_change",
+            Self::AccessChanged => "access_changed",
+            Self::PageLimitReached(_) => "page_limit_reached",
+            Self::PublishingPaused(_) => "publishing_paused",
+            Self::PageStopped => "page_stopped",
+            Self::RequestConflict => "request_conflict",
+            Self::PublishUnconfirmed => "publish_unconfirmed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::PageAuditUnavailable => "page_audit_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::PersonNotFound => "person_not_found",
+            Self::AlreadyInvited => "already_invited",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::StaleChange(details) => details.as_ref().map(|details| json!(details)),
+            Self::PageLimitReached(details) => details.as_ref().map(|details| json!(details)),
+            Self::PublishingPaused(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for PageInviteError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "stale_change" => Some(Self::StaleChange(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "access_changed" => Some(Self::AccessChanged),
+            "page_limit_reached" => Some(Self::PageLimitReached(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "publishing_paused" => Some(Self::PublishingPaused(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "page_stopped" => Some(Self::PageStopped),
+            "request_conflict" => Some(Self::RequestConflict),
+            "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "person_not_found" => Some(Self::PersonNotFound),
+            "already_invited" => Some(Self::AlreadyInvited),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageSetRoleError {
+    NotAvailableYet,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    StaleChange(Option<shapes::PageChangedDetails>),
+    AccessChanged,
+    PageLimitReached(Option<shapes::CloudLimitDetails>),
+    PublishingPaused(Option<shapes::PublishingPausedDetails>),
+    PageStopped,
+    RequestConflict,
+    PublishUnconfirmed,
+    PageStorageUnavailable,
+    PageAuditUnavailable,
+    AccountKeyMissing,
+    PersonNotFound,
+}
+impl ErrorCode for PageSetRoleError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::StaleChange(_) => "stale_change",
+            Self::AccessChanged => "access_changed",
+            Self::PageLimitReached(_) => "page_limit_reached",
+            Self::PublishingPaused(_) => "publishing_paused",
+            Self::PageStopped => "page_stopped",
+            Self::RequestConflict => "request_conflict",
+            Self::PublishUnconfirmed => "publish_unconfirmed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::PageAuditUnavailable => "page_audit_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::PersonNotFound => "person_not_found",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::StaleChange(details) => details.as_ref().map(|details| json!(details)),
+            Self::PageLimitReached(details) => details.as_ref().map(|details| json!(details)),
+            Self::PublishingPaused(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for PageSetRoleError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "stale_change" => Some(Self::StaleChange(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "access_changed" => Some(Self::AccessChanged),
+            "page_limit_reached" => Some(Self::PageLimitReached(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "publishing_paused" => Some(Self::PublishingPaused(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "page_stopped" => Some(Self::PageStopped),
+            "request_conflict" => Some(Self::RequestConflict),
+            "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "person_not_found" => Some(Self::PersonNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageRemovePersonError {
+    NotAvailableYet,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    StaleChange(Option<shapes::PageChangedDetails>),
+    AccessChanged,
+    PageLimitReached(Option<shapes::CloudLimitDetails>),
+    PublishingPaused(Option<shapes::PublishingPausedDetails>),
+    PageStopped,
+    RequestConflict,
+    PublishUnconfirmed,
+    PageStorageUnavailable,
+    PageAuditUnavailable,
+    AccountKeyMissing,
+    PersonNotFound,
+}
+impl ErrorCode for PageRemovePersonError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::StaleChange(_) => "stale_change",
+            Self::AccessChanged => "access_changed",
+            Self::PageLimitReached(_) => "page_limit_reached",
+            Self::PublishingPaused(_) => "publishing_paused",
+            Self::PageStopped => "page_stopped",
+            Self::RequestConflict => "request_conflict",
+            Self::PublishUnconfirmed => "publish_unconfirmed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::PageAuditUnavailable => "page_audit_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::PersonNotFound => "person_not_found",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::StaleChange(details) => details.as_ref().map(|details| json!(details)),
+            Self::PageLimitReached(details) => details.as_ref().map(|details| json!(details)),
+            Self::PublishingPaused(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for PageRemovePersonError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "stale_change" => Some(Self::StaleChange(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "access_changed" => Some(Self::AccessChanged),
+            "page_limit_reached" => Some(Self::PageLimitReached(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "publishing_paused" => Some(Self::PublishingPaused(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "page_stopped" => Some(Self::PageStopped),
+            "request_conflict" => Some(Self::RequestConflict),
+            "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "person_not_found" => Some(Self::PersonNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PagePublishDraftError {
+    NotAvailableYet,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    StaleChange(Option<shapes::PageChangedDetails>),
+    AccessChanged,
+    PageLimitReached(Option<shapes::CloudLimitDetails>),
+    PublishingPaused(Option<shapes::PublishingPausedDetails>),
+    PageStopped,
+    RequestConflict,
+    PublishUnconfirmed,
+    PageStorageUnavailable,
+    PageAuditUnavailable,
+    AccountKeyMissing,
+    ArtifactNotFound,
+    NotPublishable,
+    PageTooLarge,
+    DraftNotFound,
+    ReleaseNotFound,
+    PersonNotFound,
+}
+impl ErrorCode for PagePublishDraftError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::StaleChange(_) => "stale_change",
+            Self::AccessChanged => "access_changed",
+            Self::PageLimitReached(_) => "page_limit_reached",
+            Self::PublishingPaused(_) => "publishing_paused",
+            Self::PageStopped => "page_stopped",
+            Self::RequestConflict => "request_conflict",
+            Self::PublishUnconfirmed => "publish_unconfirmed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::PageAuditUnavailable => "page_audit_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::NotPublishable => "not_publishable",
+            Self::PageTooLarge => "page_too_large",
+            Self::DraftNotFound => "draft_not_found",
+            Self::ReleaseNotFound => "release_not_found",
+            Self::PersonNotFound => "person_not_found",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::StaleChange(details) => details.as_ref().map(|details| json!(details)),
+            Self::PageLimitReached(details) => details.as_ref().map(|details| json!(details)),
+            Self::PublishingPaused(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for PagePublishDraftError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "stale_change" => Some(Self::StaleChange(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "access_changed" => Some(Self::AccessChanged),
+            "page_limit_reached" => Some(Self::PageLimitReached(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "publishing_paused" => Some(Self::PublishingPaused(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "page_stopped" => Some(Self::PageStopped),
+            "request_conflict" => Some(Self::RequestConflict),
+            "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
+            "not_publishable" => Some(Self::NotPublishable),
+            "page_too_large" => Some(Self::PageTooLarge),
+            "draft_not_found" => Some(Self::DraftNotFound),
+            "release_not_found" => Some(Self::ReleaseNotFound),
+            "person_not_found" => Some(Self::PersonNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageCloseDraftError {
+    NotAvailableYet,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    StaleChange(Option<shapes::PageChangedDetails>),
+    AccessChanged,
+    PageLimitReached(Option<shapes::CloudLimitDetails>),
+    PublishingPaused(Option<shapes::PublishingPausedDetails>),
+    PageStopped,
+    RequestConflict,
+    PublishUnconfirmed,
+    PageStorageUnavailable,
+    PageAuditUnavailable,
+    DraftNotFound,
+    ReleaseNotFound,
+}
+impl ErrorCode for PageCloseDraftError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::StaleChange(_) => "stale_change",
+            Self::AccessChanged => "access_changed",
+            Self::PageLimitReached(_) => "page_limit_reached",
+            Self::PublishingPaused(_) => "publishing_paused",
+            Self::PageStopped => "page_stopped",
+            Self::RequestConflict => "request_conflict",
+            Self::PublishUnconfirmed => "publish_unconfirmed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::PageAuditUnavailable => "page_audit_unavailable",
+            Self::DraftNotFound => "draft_not_found",
+            Self::ReleaseNotFound => "release_not_found",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::StaleChange(details) => details.as_ref().map(|details| json!(details)),
+            Self::PageLimitReached(details) => details.as_ref().map(|details| json!(details)),
+            Self::PublishingPaused(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for PageCloseDraftError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "stale_change" => Some(Self::StaleChange(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "access_changed" => Some(Self::AccessChanged),
+            "page_limit_reached" => Some(Self::PageLimitReached(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "publishing_paused" => Some(Self::PublishingPaused(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "page_stopped" => Some(Self::PageStopped),
+            "request_conflict" => Some(Self::RequestConflict),
+            "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
+            "draft_not_found" => Some(Self::DraftNotFound),
+            "release_not_found" => Some(Self::ReleaseNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PagePeopleError {
+    NotAvailableYet,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    PageStorageUnavailable,
+}
+impl ErrorCode for PagePeopleError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+        }
+    }
+}
+impl ReadBack for PagePeopleError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageCopyError {
+    NotAvailableYet,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    StaleChange(Option<shapes::PageChangedDetails>),
+    AccessChanged,
+    PageLimitReached(Option<shapes::CloudLimitDetails>),
+    PublishingPaused(Option<shapes::PublishingPausedDetails>),
+    PageStopped,
+    RequestConflict,
+    PublishUnconfirmed,
+    PageStorageUnavailable,
+    PageAuditUnavailable,
+    AccountKeyMissing,
+    ArtifactNotFound,
+    NotPublishable,
+    PageTooLarge,
+    FolderNotFound,
+    ProjectNotFound,
+    LibraryLimitReached,
+    VersionCap,
+    ReleaseNotFound,
+    CopiesOff,
+}
+impl ErrorCode for PageCopyError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::StaleChange(_) => "stale_change",
+            Self::AccessChanged => "access_changed",
+            Self::PageLimitReached(_) => "page_limit_reached",
+            Self::PublishingPaused(_) => "publishing_paused",
+            Self::PageStopped => "page_stopped",
+            Self::RequestConflict => "request_conflict",
+            Self::PublishUnconfirmed => "publish_unconfirmed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::PageAuditUnavailable => "page_audit_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::NotPublishable => "not_publishable",
+            Self::PageTooLarge => "page_too_large",
+            Self::FolderNotFound => "folder_not_found",
+            Self::ProjectNotFound => "project_not_found",
+            Self::LibraryLimitReached => "library_limit_reached",
+            Self::VersionCap => "version_cap",
+            Self::ReleaseNotFound => "release_not_found",
+            Self::CopiesOff => "copies_off",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::StaleChange(details) => details.as_ref().map(|details| json!(details)),
+            Self::PageLimitReached(details) => details.as_ref().map(|details| json!(details)),
+            Self::PublishingPaused(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for PageCopyError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "stale_change" => Some(Self::StaleChange(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "access_changed" => Some(Self::AccessChanged),
+            "page_limit_reached" => Some(Self::PageLimitReached(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "publishing_paused" => Some(Self::PublishingPaused(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "page_stopped" => Some(Self::PageStopped),
+            "request_conflict" => Some(Self::RequestConflict),
+            "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
+            "not_publishable" => Some(Self::NotPublishable),
+            "page_too_large" => Some(Self::PageTooLarge),
+            "folder_not_found" => Some(Self::FolderNotFound),
+            "project_not_found" => Some(Self::ProjectNotFound),
+            "library_limit_reached" => Some(Self::LibraryLimitReached),
+            "version_cap" => Some(Self::VersionCap),
+            "release_not_found" => Some(Self::ReleaseNotFound),
+            "copies_off" => Some(Self::CopiesOff),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageCheckOutError {
+    NotAvailableYet,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    StaleChange(Option<shapes::PageChangedDetails>),
+    AccessChanged,
+    PageLimitReached(Option<shapes::CloudLimitDetails>),
+    PublishingPaused(Option<shapes::PublishingPausedDetails>),
+    PageStopped,
+    RequestConflict,
+    PublishUnconfirmed,
+    PageStorageUnavailable,
+    PageAuditUnavailable,
+    AccountKeyMissing,
+    ArtifactNotFound,
+    NotPublishable,
+    PageTooLarge,
+    FolderNotFound,
+    ProjectNotFound,
+    LibraryLimitReached,
+    VersionCap,
+    UnpublishedVersions,
+    ReleaseNotFound,
+    CopiesOff,
+}
+impl ErrorCode for PageCheckOutError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::StaleChange(_) => "stale_change",
+            Self::AccessChanged => "access_changed",
+            Self::PageLimitReached(_) => "page_limit_reached",
+            Self::PublishingPaused(_) => "publishing_paused",
+            Self::PageStopped => "page_stopped",
+            Self::RequestConflict => "request_conflict",
+            Self::PublishUnconfirmed => "publish_unconfirmed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::PageAuditUnavailable => "page_audit_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::NotPublishable => "not_publishable",
+            Self::PageTooLarge => "page_too_large",
+            Self::FolderNotFound => "folder_not_found",
+            Self::ProjectNotFound => "project_not_found",
+            Self::LibraryLimitReached => "library_limit_reached",
+            Self::VersionCap => "version_cap",
+            Self::UnpublishedVersions => "unpublished_versions",
+            Self::ReleaseNotFound => "release_not_found",
+            Self::CopiesOff => "copies_off",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::StaleChange(details) => details.as_ref().map(|details| json!(details)),
+            Self::PageLimitReached(details) => details.as_ref().map(|details| json!(details)),
+            Self::PublishingPaused(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for PageCheckOutError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "stale_change" => Some(Self::StaleChange(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "access_changed" => Some(Self::AccessChanged),
+            "page_limit_reached" => Some(Self::PageLimitReached(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "publishing_paused" => Some(Self::PublishingPaused(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "page_stopped" => Some(Self::PageStopped),
+            "request_conflict" => Some(Self::RequestConflict),
+            "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            "page_audit_unavailable" => Some(Self::PageAuditUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
+            "not_publishable" => Some(Self::NotPublishable),
+            "page_too_large" => Some(Self::PageTooLarge),
+            "folder_not_found" => Some(Self::FolderNotFound),
+            "project_not_found" => Some(Self::ProjectNotFound),
+            "library_limit_reached" => Some(Self::LibraryLimitReached),
+            "version_cap" => Some(Self::VersionCap),
+            "unpublished_versions" => Some(Self::UnpublishedVersions),
+            "release_not_found" => Some(Self::ReleaseNotFound),
+            "copies_off" => Some(Self::CopiesOff),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageStandingError {
+    NotAvailableYet,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    PageNotFound,
+    NotAllowed,
+    PageStorageUnavailable,
+    ArtifactNotFound,
+    ReleaseNotFound,
+    StaleChange(Option<shapes::PageChangedDetails>),
+}
+impl ErrorCode for PageStandingError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::PageNotFound => "page_not_found",
+            Self::NotAllowed => "not_allowed",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ReleaseNotFound => "release_not_found",
+            Self::StaleChange(_) => "stale_change",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::StaleChange(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for PageStandingError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "page_not_found" => Some(Self::PageNotFound),
+            "not_allowed" => Some(Self::NotAllowed),
+            "page_storage_unavailable" => Some(Self::PageStorageUnavailable),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
+            "release_not_found" => Some(Self::ReleaseNotFound),
+            "stale_change" => Some(Self::StaleChange(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopiesStatusError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    CopiesStorageUnavailable,
+}
+impl ErrorCode for CopiesStatusError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::CopiesStorageUnavailable => "copies_storage_unavailable",
+        }
+    }
+}
+impl ReadBack for CopiesStatusError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "copies_storage_unavailable" => Some(Self::CopiesStorageUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopiesSetError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyMissing,
+    RequestConflict,
+    CopiesStorageUnavailable,
+}
+impl ErrorCode for CopiesSetError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::RequestConflict => "request_conflict",
+            Self::CopiesStorageUnavailable => "copies_storage_unavailable",
+        }
+    }
+}
+impl ReadBack for CopiesSetError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "request_conflict" => Some(Self::RequestConflict),
+            "copies_storage_unavailable" => Some(Self::CopiesStorageUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopiesSetArtifactError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyMissing,
+    ArtifactNotFound,
+    NotCopyable,
+    RequestConflict,
+    CopiesStorageUnavailable,
+}
+impl ErrorCode for CopiesSetArtifactError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::NotCopyable => "not_copyable",
+            Self::RequestConflict => "request_conflict",
+            Self::CopiesStorageUnavailable => "copies_storage_unavailable",
+        }
+    }
+}
+impl ReadBack for CopiesSetArtifactError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "artifact_not_found" => Some(Self::ArtifactNotFound),
+            "not_copyable" => Some(Self::NotCopyable),
+            "request_conflict" => Some(Self::RequestConflict),
+            "copies_storage_unavailable" => Some(Self::CopiesStorageUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopiesComputersError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyMissing,
+    CopiesStorageUnavailable,
+}
+impl ErrorCode for CopiesComputersError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::CopiesStorageUnavailable => "copies_storage_unavailable",
+        }
+    }
+}
+impl ReadBack for CopiesComputersError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "copies_storage_unavailable" => Some(Self::CopiesStorageUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopiesListError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyMissing,
+    ComputerNotFound,
+    CopiesStorageUnavailable,
+}
+impl ErrorCode for CopiesListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::ComputerNotFound => "computer_not_found",
+            Self::CopiesStorageUnavailable => "copies_storage_unavailable",
+        }
+    }
+}
+impl ReadBack for CopiesListError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "computer_not_found" => Some(Self::ComputerNotFound),
+            "copies_storage_unavailable" => Some(Self::CopiesStorageUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopiesFindError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    CopiesStorageUnavailable,
+}
+impl ErrorCode for CopiesFindError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::CopiesStorageUnavailable => "copies_storage_unavailable",
+        }
+    }
+}
+impl ReadBack for CopiesFindError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "copies_storage_unavailable" => Some(Self::CopiesStorageUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopiesReadError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyMissing,
+    ComputerNotFound,
+    CopyNotFound,
+    CopyUnreadable,
+    CopiesStorageUnavailable,
+}
+impl ErrorCode for CopiesReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::ComputerNotFound => "computer_not_found",
+            Self::CopyNotFound => "copy_not_found",
+            Self::CopyUnreadable => "copy_unreadable",
+            Self::CopiesStorageUnavailable => "copies_storage_unavailable",
+        }
+    }
+}
+impl ReadBack for CopiesReadError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "computer_not_found" => Some(Self::ComputerNotFound),
+            "copy_not_found" => Some(Self::CopyNotFound),
+            "copy_unreadable" => Some(Self::CopyUnreadable),
+            "copies_storage_unavailable" => Some(Self::CopiesStorageUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeyStatusError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyStorageUnavailable,
+    AccountKeyAuditUnavailable,
+}
+impl ErrorCode for AccountKeyStatusError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyStorageUnavailable => "account_key_storage_unavailable",
+            Self::AccountKeyAuditUnavailable => "account_key_audit_unavailable",
+        }
+    }
+}
+impl ReadBack for AccountKeyStatusError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_storage_unavailable" => Some(Self::AccountKeyStorageUnavailable),
+            "account_key_audit_unavailable" => Some(Self::AccountKeyAuditUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeyCreateError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyMissing,
+    AccountKeyReplaced,
+    RequestConflict,
+    AccountKeyStorageUnavailable,
+    AccountKeyAuditUnavailable,
+    AccountKeyExists,
+    RecoveryCodeMissing,
+}
+impl ErrorCode for AccountKeyCreateError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::AccountKeyReplaced => "account_key_replaced",
+            Self::RequestConflict => "request_conflict",
+            Self::AccountKeyStorageUnavailable => "account_key_storage_unavailable",
+            Self::AccountKeyAuditUnavailable => "account_key_audit_unavailable",
+            Self::AccountKeyExists => "account_key_exists",
+            Self::RecoveryCodeMissing => "recovery_code_missing",
+        }
+    }
+}
+impl ReadBack for AccountKeyCreateError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "account_key_replaced" => Some(Self::AccountKeyReplaced),
+            "request_conflict" => Some(Self::RequestConflict),
+            "account_key_storage_unavailable" => Some(Self::AccountKeyStorageUnavailable),
+            "account_key_audit_unavailable" => Some(Self::AccountKeyAuditUnavailable),
+            "account_key_exists" => Some(Self::AccountKeyExists),
+            "recovery_code_missing" => Some(Self::RecoveryCodeMissing),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeyRequestApprovalError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyMissing,
+    AccountKeyReplaced,
+    RequestConflict,
+    AccountKeyStorageUnavailable,
+    AccountKeyAuditUnavailable,
+    AccountKeyExists,
+    ApprovalNotFound,
+}
+impl ErrorCode for AccountKeyRequestApprovalError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::AccountKeyReplaced => "account_key_replaced",
+            Self::RequestConflict => "request_conflict",
+            Self::AccountKeyStorageUnavailable => "account_key_storage_unavailable",
+            Self::AccountKeyAuditUnavailable => "account_key_audit_unavailable",
+            Self::AccountKeyExists => "account_key_exists",
+            Self::ApprovalNotFound => "approval_not_found",
+        }
+    }
+}
+impl ReadBack for AccountKeyRequestApprovalError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "account_key_replaced" => Some(Self::AccountKeyReplaced),
+            "request_conflict" => Some(Self::RequestConflict),
+            "account_key_storage_unavailable" => Some(Self::AccountKeyStorageUnavailable),
+            "account_key_audit_unavailable" => Some(Self::AccountKeyAuditUnavailable),
+            "account_key_exists" => Some(Self::AccountKeyExists),
+            "approval_not_found" => Some(Self::ApprovalNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeyConfirmRequestError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyMissing,
+    AccountKeyReplaced,
+    RequestConflict,
+    AccountKeyStorageUnavailable,
+    AccountKeyAuditUnavailable,
+    ApprovalNotFound,
+    ApprovalNumberWrong,
+}
+impl ErrorCode for AccountKeyConfirmRequestError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::AccountKeyReplaced => "account_key_replaced",
+            Self::RequestConflict => "request_conflict",
+            Self::AccountKeyStorageUnavailable => "account_key_storage_unavailable",
+            Self::AccountKeyAuditUnavailable => "account_key_audit_unavailable",
+            Self::ApprovalNotFound => "approval_not_found",
+            Self::ApprovalNumberWrong => "approval_number_wrong",
+        }
+    }
+}
+impl ReadBack for AccountKeyConfirmRequestError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "account_key_replaced" => Some(Self::AccountKeyReplaced),
+            "request_conflict" => Some(Self::RequestConflict),
+            "account_key_storage_unavailable" => Some(Self::AccountKeyStorageUnavailable),
+            "account_key_audit_unavailable" => Some(Self::AccountKeyAuditUnavailable),
+            "approval_not_found" => Some(Self::ApprovalNotFound),
+            "approval_number_wrong" => Some(Self::ApprovalNumberWrong),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeyCancelRequestError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyMissing,
+    AccountKeyReplaced,
+    RequestConflict,
+    AccountKeyStorageUnavailable,
+    AccountKeyAuditUnavailable,
+    ApprovalNotFound,
+}
+impl ErrorCode for AccountKeyCancelRequestError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::AccountKeyReplaced => "account_key_replaced",
+            Self::RequestConflict => "request_conflict",
+            Self::AccountKeyStorageUnavailable => "account_key_storage_unavailable",
+            Self::AccountKeyAuditUnavailable => "account_key_audit_unavailable",
+            Self::ApprovalNotFound => "approval_not_found",
+        }
+    }
+}
+impl ReadBack for AccountKeyCancelRequestError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "account_key_replaced" => Some(Self::AccountKeyReplaced),
+            "request_conflict" => Some(Self::RequestConflict),
+            "account_key_storage_unavailable" => Some(Self::AccountKeyStorageUnavailable),
+            "account_key_audit_unavailable" => Some(Self::AccountKeyAuditUnavailable),
+            "approval_not_found" => Some(Self::ApprovalNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeyApprovalsError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyMissing,
+    AccountKeyReplaced,
+    AccountKeyStorageUnavailable,
+    AccountKeyAuditUnavailable,
+}
+impl ErrorCode for AccountKeyApprovalsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::AccountKeyReplaced => "account_key_replaced",
+            Self::AccountKeyStorageUnavailable => "account_key_storage_unavailable",
+            Self::AccountKeyAuditUnavailable => "account_key_audit_unavailable",
+        }
+    }
+}
+impl ReadBack for AccountKeyApprovalsError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "account_key_replaced" => Some(Self::AccountKeyReplaced),
+            "account_key_storage_unavailable" => Some(Self::AccountKeyStorageUnavailable),
+            "account_key_audit_unavailable" => Some(Self::AccountKeyAuditUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeyApproveError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyMissing,
+    AccountKeyReplaced,
+    RequestConflict,
+    AccountKeyStorageUnavailable,
+    AccountKeyAuditUnavailable,
+    ApprovalNotFound,
+    ApprovalNumberWrong,
+    RecoveryCodeNeeded,
+}
+impl ErrorCode for AccountKeyApproveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::AccountKeyReplaced => "account_key_replaced",
+            Self::RequestConflict => "request_conflict",
+            Self::AccountKeyStorageUnavailable => "account_key_storage_unavailable",
+            Self::AccountKeyAuditUnavailable => "account_key_audit_unavailable",
+            Self::ApprovalNotFound => "approval_not_found",
+            Self::ApprovalNumberWrong => "approval_number_wrong",
+            Self::RecoveryCodeNeeded => "recovery_code_needed",
+        }
+    }
+}
+impl ReadBack for AccountKeyApproveError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "account_key_replaced" => Some(Self::AccountKeyReplaced),
+            "request_conflict" => Some(Self::RequestConflict),
+            "account_key_storage_unavailable" => Some(Self::AccountKeyStorageUnavailable),
+            "account_key_audit_unavailable" => Some(Self::AccountKeyAuditUnavailable),
+            "approval_not_found" => Some(Self::ApprovalNotFound),
+            "approval_number_wrong" => Some(Self::ApprovalNumberWrong),
+            "recovery_code_needed" => Some(Self::RecoveryCodeNeeded),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeyDenyError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyMissing,
+    AccountKeyReplaced,
+    RequestConflict,
+    AccountKeyStorageUnavailable,
+    AccountKeyAuditUnavailable,
+    ApprovalNotFound,
+}
+impl ErrorCode for AccountKeyDenyError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::AccountKeyReplaced => "account_key_replaced",
+            Self::RequestConflict => "request_conflict",
+            Self::AccountKeyStorageUnavailable => "account_key_storage_unavailable",
+            Self::AccountKeyAuditUnavailable => "account_key_audit_unavailable",
+            Self::ApprovalNotFound => "approval_not_found",
+        }
+    }
+}
+impl ReadBack for AccountKeyDenyError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "account_key_replaced" => Some(Self::AccountKeyReplaced),
+            "request_conflict" => Some(Self::RequestConflict),
+            "account_key_storage_unavailable" => Some(Self::AccountKeyStorageUnavailable),
+            "account_key_audit_unavailable" => Some(Self::AccountKeyAuditUnavailable),
+            "approval_not_found" => Some(Self::ApprovalNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeyRecoverError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyMissing,
+    AccountKeyReplaced,
+    RequestConflict,
+    AccountKeyStorageUnavailable,
+    AccountKeyAuditUnavailable,
+    AccountKeyExists,
+    RecoveryCodeMissing,
+    RecoveryCodeWrong,
+}
+impl ErrorCode for AccountKeyRecoverError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::AccountKeyReplaced => "account_key_replaced",
+            Self::RequestConflict => "request_conflict",
+            Self::AccountKeyStorageUnavailable => "account_key_storage_unavailable",
+            Self::AccountKeyAuditUnavailable => "account_key_audit_unavailable",
+            Self::AccountKeyExists => "account_key_exists",
+            Self::RecoveryCodeMissing => "recovery_code_missing",
+            Self::RecoveryCodeWrong => "recovery_code_wrong",
+        }
+    }
+}
+impl ReadBack for AccountKeyRecoverError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "account_key_replaced" => Some(Self::AccountKeyReplaced),
+            "request_conflict" => Some(Self::RequestConflict),
+            "account_key_storage_unavailable" => Some(Self::AccountKeyStorageUnavailable),
+            "account_key_audit_unavailable" => Some(Self::AccountKeyAuditUnavailable),
+            "account_key_exists" => Some(Self::AccountKeyExists),
+            "recovery_code_missing" => Some(Self::RecoveryCodeMissing),
+            "recovery_code_wrong" => Some(Self::RecoveryCodeWrong),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeyDevicesError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyStorageUnavailable,
+    AccountKeyAuditUnavailable,
+}
+impl ErrorCode for AccountKeyDevicesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyStorageUnavailable => "account_key_storage_unavailable",
+            Self::AccountKeyAuditUnavailable => "account_key_audit_unavailable",
+        }
+    }
+}
+impl ReadBack for AccountKeyDevicesError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_storage_unavailable" => Some(Self::AccountKeyStorageUnavailable),
+            "account_key_audit_unavailable" => Some(Self::AccountKeyAuditUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeyRemoveDeviceError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyMissing,
+    AccountKeyReplaced,
+    RequestConflict,
+    AccountKeyStorageUnavailable,
+    AccountKeyAuditUnavailable,
+    DeviceNotFound,
+    LastDevice,
+    RecoveryCodeMissing,
+    RecoveryCodeNeeded,
+    RecoveryCodeWrong,
+}
+impl ErrorCode for AccountKeyRemoveDeviceError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::AccountKeyReplaced => "account_key_replaced",
+            Self::RequestConflict => "request_conflict",
+            Self::AccountKeyStorageUnavailable => "account_key_storage_unavailable",
+            Self::AccountKeyAuditUnavailable => "account_key_audit_unavailable",
+            Self::DeviceNotFound => "device_not_found",
+            Self::LastDevice => "last_device",
+            Self::RecoveryCodeMissing => "recovery_code_missing",
+            Self::RecoveryCodeNeeded => "recovery_code_needed",
+            Self::RecoveryCodeWrong => "recovery_code_wrong",
+        }
+    }
+}
+impl ReadBack for AccountKeyRemoveDeviceError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "account_key_replaced" => Some(Self::AccountKeyReplaced),
+            "request_conflict" => Some(Self::RequestConflict),
+            "account_key_storage_unavailable" => Some(Self::AccountKeyStorageUnavailable),
+            "account_key_audit_unavailable" => Some(Self::AccountKeyAuditUnavailable),
+            "device_not_found" => Some(Self::DeviceNotFound),
+            "last_device" => Some(Self::LastDevice),
+            "recovery_code_missing" => Some(Self::RecoveryCodeMissing),
+            "recovery_code_needed" => Some(Self::RecoveryCodeNeeded),
+            "recovery_code_wrong" => Some(Self::RecoveryCodeWrong),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeySignOutDeviceError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyStorageUnavailable,
+    AccountKeyAuditUnavailable,
+}
+impl ErrorCode for AccountKeySignOutDeviceError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyStorageUnavailable => "account_key_storage_unavailable",
+            Self::AccountKeyAuditUnavailable => "account_key_audit_unavailable",
+        }
+    }
+}
+impl ReadBack for AccountKeySignOutDeviceError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_storage_unavailable" => Some(Self::AccountKeyStorageUnavailable),
+            "account_key_audit_unavailable" => Some(Self::AccountKeyAuditUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeyReplaceCodeError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyMissing,
+    AccountKeyReplaced,
+    RequestConflict,
+    AccountKeyStorageUnavailable,
+    AccountKeyAuditUnavailable,
+    RecoveryCodeMissing,
+    RecoveryCodeNeeded,
+    RecoveryCodeWrong,
+}
+impl ErrorCode for AccountKeyReplaceCodeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::AccountKeyReplaced => "account_key_replaced",
+            Self::RequestConflict => "request_conflict",
+            Self::AccountKeyStorageUnavailable => "account_key_storage_unavailable",
+            Self::AccountKeyAuditUnavailable => "account_key_audit_unavailable",
+            Self::RecoveryCodeMissing => "recovery_code_missing",
+            Self::RecoveryCodeNeeded => "recovery_code_needed",
+            Self::RecoveryCodeWrong => "recovery_code_wrong",
+        }
+    }
+}
+impl ReadBack for AccountKeyReplaceCodeError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "account_key_replaced" => Some(Self::AccountKeyReplaced),
+            "request_conflict" => Some(Self::RequestConflict),
+            "account_key_storage_unavailable" => Some(Self::AccountKeyStorageUnavailable),
+            "account_key_audit_unavailable" => Some(Self::AccountKeyAuditUnavailable),
+            "recovery_code_missing" => Some(Self::RecoveryCodeMissing),
+            "recovery_code_needed" => Some(Self::RecoveryCodeNeeded),
+            "recovery_code_wrong" => Some(Self::RecoveryCodeWrong),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeyAcceptReplacedError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyMissing,
+    AccountKeyReplaced,
+    RequestConflict,
+    AccountKeyStorageUnavailable,
+    AccountKeyAuditUnavailable,
+    AccountKeyExists,
+}
+impl ErrorCode for AccountKeyAcceptReplacedError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::AccountKeyReplaced => "account_key_replaced",
+            Self::RequestConflict => "request_conflict",
+            Self::AccountKeyStorageUnavailable => "account_key_storage_unavailable",
+            Self::AccountKeyAuditUnavailable => "account_key_audit_unavailable",
+            Self::AccountKeyExists => "account_key_exists",
+        }
+    }
+}
+impl ReadBack for AccountKeyAcceptReplacedError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "account_key_replaced" => Some(Self::AccountKeyReplaced),
+            "request_conflict" => Some(Self::RequestConflict),
+            "account_key_storage_unavailable" => Some(Self::AccountKeyStorageUnavailable),
+            "account_key_audit_unavailable" => Some(Self::AccountKeyAuditUnavailable),
+            "account_key_exists" => Some(Self::AccountKeyExists),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeySetServerAccessError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+    AccountKeyMissing,
+    AccountKeyReplaced,
+    RequestConflict,
+    AccountKeyStorageUnavailable,
+    AccountKeyAuditUnavailable,
+    NotConfirmed,
+    RecoveryCodeMissing,
+}
+impl ErrorCode for AccountKeySetServerAccessError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::AccountKeyReplaced => "account_key_replaced",
+            Self::RequestConflict => "request_conflict",
+            Self::AccountKeyStorageUnavailable => "account_key_storage_unavailable",
+            Self::AccountKeyAuditUnavailable => "account_key_audit_unavailable",
+            Self::NotConfirmed => "not_confirmed",
+            Self::RecoveryCodeMissing => "recovery_code_missing",
+        }
+    }
+}
+impl ReadBack for AccountKeySetServerAccessError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "account_key_replaced" => Some(Self::AccountKeyReplaced),
+            "request_conflict" => Some(Self::RequestConflict),
+            "account_key_storage_unavailable" => Some(Self::AccountKeyStorageUnavailable),
+            "account_key_audit_unavailable" => Some(Self::AccountKeyAuditUnavailable),
+            "not_confirmed" => Some(Self::NotConfirmed),
+            "recovery_code_missing" => Some(Self::RecoveryCodeMissing),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeyUnlocksError {
+    NotAvailableYet,
+}
+impl ErrorCode for AccountKeyUnlocksError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotAvailableYet => "not_available_yet",
+        }
+    }
+}
+impl ReadBack for AccountKeyUnlocksError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "not_available_yet" => Some(Self::NotAvailableYet),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NessaCloudUsageError {
+    NessaCloudNotConfigured,
+    VaultLocked,
+    NessaCloudNotConnected,
+    NessaCloudUpstreamUnavailable,
+}
+impl ErrorCode for NessaCloudUsageError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+        }
+    }
+}
+impl ReadBack for NessaCloudUsageError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "nessa_cloud_not_configured" => Some(Self::NessaCloudNotConfigured),
+            "vault_locked" => Some(Self::VaultLocked),
+            "nessa_cloud_not_connected" => Some(Self::NessaCloudNotConnected),
+            "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
+            _ => None,
+        }
+    }
+}
 pub struct NessaCloudStatus;
 impl Method for NessaCloudStatus {
     const NAME: &'static str = names::NESSA_CLOUD_STATUS;
@@ -152,7 +3533,7 @@ impl Method for NessaCloudStatus {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::NessaCloudStatus;
-    type Error = shapes::NessaCloudErrorCode;
+    type Error = NessaCloudStatusError;
 }
 pub struct NessaCloudSignIn;
 impl Method for NessaCloudSignIn {
@@ -163,7 +3544,7 @@ impl Method for NessaCloudSignIn {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::NessaCloudStatus;
-    type Error = shapes::NessaCloudErrorCode;
+    type Error = NessaCloudSignInError;
 }
 pub struct NessaCloudCancelSignIn;
 impl Method for NessaCloudCancelSignIn {
@@ -174,7 +3555,7 @@ impl Method for NessaCloudCancelSignIn {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::NessaCloudStatus;
-    type Error = shapes::NessaCloudErrorCode;
+    type Error = NessaCloudCancelSignInError;
 }
 pub struct NessaCloudDisconnect;
 impl Method for NessaCloudDisconnect {
@@ -185,7 +3566,7 @@ impl Method for NessaCloudDisconnect {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::NessaCloudStatus;
-    type Error = shapes::NessaCloudErrorCode;
+    type Error = NessaCloudDisconnectError;
 }
 pub struct NessaCloudHooksList;
 impl Method for NessaCloudHooksList {
@@ -196,7 +3577,7 @@ impl Method for NessaCloudHooksList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::NessaCloudHooksListResult;
-    type Error = shapes::NessaCloudHooksErrorCode;
+    type Error = NessaCloudHooksListError;
 }
 pub struct NessaCloudHooksCreate;
 impl Method for NessaCloudHooksCreate {
@@ -207,7 +3588,7 @@ impl Method for NessaCloudHooksCreate {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::NessaCloudHookCreateParams;
     type Answer = shapes::NessaCloudHookCreateResult;
-    type Error = shapes::NessaCloudHooksErrorCode;
+    type Error = NessaCloudHooksCreateError;
 }
 pub struct NessaCloudHooksSetSigningSecret;
 impl Method for NessaCloudHooksSetSigningSecret {
@@ -218,7 +3599,7 @@ impl Method for NessaCloudHooksSetSigningSecret {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::NessaCloudHookSetSigningSecretParams;
     type Answer = shapes::NessaCloudHooksListResult;
-    type Error = shapes::NessaCloudHooksErrorCode;
+    type Error = NessaCloudHooksSetSigningSecretError;
 }
 pub struct NessaCloudHooksRevoke;
 impl Method for NessaCloudHooksRevoke {
@@ -229,7 +3610,7 @@ impl Method for NessaCloudHooksRevoke {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::NessaCloudHookRevokeParams;
     type Answer = shapes::NessaCloudHooksListResult;
-    type Error = shapes::NessaCloudHooksErrorCode;
+    type Error = NessaCloudHooksRevokeError;
 }
 pub struct NessaCloudHooksDeadLetters;
 impl Method for NessaCloudHooksDeadLetters {
@@ -240,7 +3621,7 @@ impl Method for NessaCloudHooksDeadLetters {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::NessaCloudDeadLettersResult;
-    type Error = shapes::NessaCloudHooksErrorCode;
+    type Error = NessaCloudHooksDeadLettersError;
 }
 pub struct NessaCloudHooksDismissDeadLetter;
 impl Method for NessaCloudHooksDismissDeadLetter {
@@ -251,7 +3632,7 @@ impl Method for NessaCloudHooksDismissDeadLetter {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::NessaCloudDismissDeadLetterParams;
     type Answer = shapes::NessaCloudDeadLettersResult;
-    type Error = shapes::NessaCloudHooksErrorCode;
+    type Error = NessaCloudHooksDismissDeadLetterError;
 }
 pub struct DocJoin;
 impl Method for DocJoin {
@@ -262,7 +3643,7 @@ impl Method for DocJoin {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DocJoinParams;
     type Answer = shapes::DocJoinResult;
-    type Error = shapes::DocErrorCode;
+    type Error = DocJoinError;
 }
 pub struct DocKeep;
 impl Method for DocKeep {
@@ -273,7 +3654,7 @@ impl Method for DocKeep {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DocKeepParams;
     type Answer = shapes::DocKeepResult;
-    type Error = shapes::DocErrorCode;
+    type Error = DocKeepError;
 }
 pub struct DocPersonKey;
 impl Method for DocPersonKey {
@@ -284,7 +3665,7 @@ impl Method for DocPersonKey {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::DocPersonKeyResult;
-    type Error = shapes::DocErrorCode;
+    type Error = DocPersonKeyError;
 }
 pub struct DocPart;
 impl Method for DocPart {
@@ -295,7 +3676,7 @@ impl Method for DocPart {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DocPartParams;
     type Answer = shapes::DocPartResult;
-    type Error = shapes::DocErrorCode;
+    type Error = DocPartError;
 }
 pub struct DocChange;
 impl Method for DocChange {
@@ -306,7 +3687,7 @@ impl Method for DocChange {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DocChangeParams;
     type Answer = shapes::DocChangeResult;
-    type Error = shapes::DocErrorCode;
+    type Error = DocChangeError;
 }
 pub struct DocPresence;
 impl Method for DocPresence {
@@ -317,7 +3698,7 @@ impl Method for DocPresence {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DocPresenceParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = shapes::DocErrorCode;
+    type Error = DocPresenceError;
 }
 pub struct DocDone;
 impl Method for DocDone {
@@ -328,7 +3709,7 @@ impl Method for DocDone {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DocDoneParams;
     type Answer = shapes::DocDoneResult;
-    type Error = shapes::DocErrorCode;
+    type Error = DocDoneError;
 }
 pub struct DocLeave;
 impl Method for DocLeave {
@@ -339,7 +3720,7 @@ impl Method for DocLeave {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DocLeaveParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = shapes::DocErrorCode;
+    type Error = DocLeaveError;
 }
 pub struct PageList;
 impl Method for PageList {
@@ -350,7 +3731,7 @@ impl Method for PageList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PageListParams;
     type Answer = shapes::PageListResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageListError;
 }
 pub struct PageFind;
 impl Method for PageFind {
@@ -361,7 +3742,7 @@ impl Method for PageFind {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PageFindParams;
     type Answer = shapes::PageFindResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageFindError;
 }
 pub struct PageRead;
 impl Method for PageRead {
@@ -372,7 +3753,7 @@ impl Method for PageRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PageReadParams;
     type Answer = shapes::PageResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageReadError;
 }
 pub struct PageReleases;
 impl Method for PageReleases {
@@ -383,7 +3764,7 @@ impl Method for PageReleases {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PageReleasesParams;
     type Answer = shapes::PageReleasesResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageReleasesError;
 }
 pub struct PageSaves;
 impl Method for PageSaves {
@@ -394,7 +3775,7 @@ impl Method for PageSaves {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PageSavesParams;
     type Answer = shapes::PageSavesResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageSavesError;
 }
 pub struct PageVisits;
 impl Method for PageVisits {
@@ -405,7 +3786,7 @@ impl Method for PageVisits {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PageVisitsParams;
     type Answer = shapes::PageVisitsResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageVisitsError;
 }
 pub struct PagePublish;
 impl Method for PagePublish {
@@ -416,7 +3797,7 @@ impl Method for PagePublish {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::PagePublishParams;
     type Answer = shapes::PageChangeResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PagePublishError;
 }
 pub struct PageRestore;
 impl Method for PageRestore {
@@ -427,7 +3808,7 @@ impl Method for PageRestore {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PageRestoreParams;
     type Answer = shapes::PageChangeResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageRestoreError;
 }
 pub struct PageRestoreSave;
 impl Method for PageRestoreSave {
@@ -438,7 +3819,7 @@ impl Method for PageRestoreSave {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PageRestoreSaveParams;
     type Answer = shapes::PageRestoreSaveResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageRestoreSaveError;
 }
 pub struct PageSetAccess;
 impl Method for PageSetAccess {
@@ -449,7 +3830,7 @@ impl Method for PageSetAccess {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::PageSetAccessParams;
     type Answer = shapes::PageChangeResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageSetAccessError;
 }
 pub struct PageReplaceLink;
 impl Method for PageReplaceLink {
@@ -460,7 +3841,7 @@ impl Method for PageReplaceLink {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PageReplaceLinkParams;
     type Answer = shapes::PageChangeResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageReplaceLinkError;
 }
 pub struct PageSetOptions;
 impl Method for PageSetOptions {
@@ -471,7 +3852,7 @@ impl Method for PageSetOptions {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PageSetOptionsParams;
     type Answer = shapes::PageChangeResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageSetOptionsError;
 }
 pub struct PageSetLive;
 impl Method for PageSetLive {
@@ -482,7 +3863,7 @@ impl Method for PageSetLive {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PageSetLiveParams;
     type Answer = shapes::PageChangeResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageSetLiveError;
 }
 pub struct PageSetServerUnlock;
 impl Method for PageSetServerUnlock {
@@ -493,7 +3874,7 @@ impl Method for PageSetServerUnlock {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PageSetServerUnlockParams;
     type Answer = shapes::PageChangeResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageSetServerUnlockError;
 }
 pub struct PageTakeDown;
 impl Method for PageTakeDown {
@@ -504,7 +3885,7 @@ impl Method for PageTakeDown {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PageTakeDownParams;
     type Answer = shapes::PageChangeResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageTakeDownError;
 }
 pub struct PageDelete;
 impl Method for PageDelete {
@@ -515,7 +3896,7 @@ impl Method for PageDelete {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PageDeleteParams;
     type Answer = shapes::PageDeleteResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageDeleteError;
 }
 pub struct PageInvite;
 impl Method for PageInvite {
@@ -526,7 +3907,7 @@ impl Method for PageInvite {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PageInviteParams;
     type Answer = shapes::PagePersonResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageInviteError;
 }
 pub struct PageSetRole;
 impl Method for PageSetRole {
@@ -537,7 +3918,7 @@ impl Method for PageSetRole {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PageSetRoleParams;
     type Answer = shapes::PagePersonResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageSetRoleError;
 }
 pub struct PageRemovePerson;
 impl Method for PageRemovePerson {
@@ -548,7 +3929,7 @@ impl Method for PageRemovePerson {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PageRemovePersonParams;
     type Answer = shapes::PageRemovePersonResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageRemovePersonError;
 }
 pub struct PagePublishDraft;
 impl Method for PagePublishDraft {
@@ -559,7 +3940,7 @@ impl Method for PagePublishDraft {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::PagePublishDraftParams;
     type Answer = shapes::PageChangeResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PagePublishDraftError;
 }
 pub struct PageCloseDraft;
 impl Method for PageCloseDraft {
@@ -570,7 +3951,7 @@ impl Method for PageCloseDraft {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PageCloseDraftParams;
     type Answer = shapes::PageChangeResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageCloseDraftError;
 }
 pub struct PagePeople;
 impl Method for PagePeople {
@@ -581,7 +3962,7 @@ impl Method for PagePeople {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PagePeopleParams;
     type Answer = shapes::PagePeopleResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PagePeopleError;
 }
 pub struct PageCopy;
 impl Method for PageCopy {
@@ -592,7 +3973,7 @@ impl Method for PageCopy {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::PageCopyParams;
     type Answer = shapes::PageArtifactResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageCopyError;
 }
 pub struct PageCheckOut;
 impl Method for PageCheckOut {
@@ -603,7 +3984,7 @@ impl Method for PageCheckOut {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::PageCheckOutParams;
     type Answer = shapes::PageArtifactResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageCheckOutError;
 }
 pub struct PageStanding;
 impl Method for PageStanding {
@@ -614,7 +3995,7 @@ impl Method for PageStanding {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PageStandingParams;
     type Answer = shapes::PageStandingResult;
-    type Error = shapes::PageErrorCode;
+    type Error = PageStandingError;
 }
 pub struct CopiesStatus;
 impl Method for CopiesStatus {
@@ -625,7 +4006,7 @@ impl Method for CopiesStatus {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::CopiesStatus;
-    type Error = shapes::CopiesErrorCode;
+    type Error = CopiesStatusError;
 }
 pub struct CopiesSet;
 impl Method for CopiesSet {
@@ -636,7 +4017,7 @@ impl Method for CopiesSet {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::CopiesSetParams;
     type Answer = shapes::CopiesChangeResult;
-    type Error = shapes::CopiesErrorCode;
+    type Error = CopiesSetError;
 }
 pub struct CopiesSetArtifact;
 impl Method for CopiesSetArtifact {
@@ -647,7 +4028,7 @@ impl Method for CopiesSetArtifact {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::CopiesSetArtifactParams;
     type Answer = shapes::CopiesChangeResult;
-    type Error = shapes::CopiesErrorCode;
+    type Error = CopiesSetArtifactError;
 }
 pub struct CopiesComputers;
 impl Method for CopiesComputers {
@@ -658,7 +4039,7 @@ impl Method for CopiesComputers {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::CopiesComputersParams;
     type Answer = shapes::CopiesComputersResult;
-    type Error = shapes::CopiesErrorCode;
+    type Error = CopiesComputersError;
 }
 pub struct CopiesList;
 impl Method for CopiesList {
@@ -669,7 +4050,7 @@ impl Method for CopiesList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::CopiesListParams;
     type Answer = shapes::CopiesListResult;
-    type Error = shapes::CopiesErrorCode;
+    type Error = CopiesListError;
 }
 pub struct CopiesFind;
 impl Method for CopiesFind {
@@ -680,7 +4061,7 @@ impl Method for CopiesFind {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::CopiesFindParams;
     type Answer = shapes::CopiesFindResult;
-    type Error = shapes::CopiesErrorCode;
+    type Error = CopiesFindError;
 }
 pub struct CopiesRead;
 impl Method for CopiesRead {
@@ -691,7 +4072,7 @@ impl Method for CopiesRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::CopiesReadParams;
     type Answer = shapes::CopiesReadResult;
-    type Error = shapes::CopiesErrorCode;
+    type Error = CopiesReadError;
 }
 pub struct AccountKeyStatus;
 impl Method for AccountKeyStatus {
@@ -702,7 +4083,7 @@ impl Method for AccountKeyStatus {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::AccountKeyStatus;
-    type Error = shapes::AccountKeyErrorCode;
+    type Error = AccountKeyStatusError;
 }
 pub struct AccountKeyCreate;
 impl Method for AccountKeyCreate {
@@ -713,7 +4094,7 @@ impl Method for AccountKeyCreate {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AccountKeyRequestParams;
     type Answer = shapes::AccountKeyChangeResult;
-    type Error = shapes::AccountKeyErrorCode;
+    type Error = AccountKeyCreateError;
 }
 pub struct AccountKeyRequestApproval;
 impl Method for AccountKeyRequestApproval {
@@ -724,7 +4105,7 @@ impl Method for AccountKeyRequestApproval {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AccountKeyRequestParams;
     type Answer = shapes::AccountKeyChangeResult;
-    type Error = shapes::AccountKeyErrorCode;
+    type Error = AccountKeyRequestApprovalError;
 }
 pub struct AccountKeyConfirmRequest;
 impl Method for AccountKeyConfirmRequest {
@@ -735,7 +4116,7 @@ impl Method for AccountKeyConfirmRequest {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AccountKeyConfirmParams;
     type Answer = shapes::AccountKeyChangeResult;
-    type Error = shapes::AccountKeyErrorCode;
+    type Error = AccountKeyConfirmRequestError;
 }
 pub struct AccountKeyCancelRequest;
 impl Method for AccountKeyCancelRequest {
@@ -746,7 +4127,7 @@ impl Method for AccountKeyCancelRequest {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AccountKeyRequestParams;
     type Answer = shapes::AccountKeyChangeResult;
-    type Error = shapes::AccountKeyErrorCode;
+    type Error = AccountKeyCancelRequestError;
 }
 pub struct AccountKeyApprovals;
 impl Method for AccountKeyApprovals {
@@ -757,7 +4138,7 @@ impl Method for AccountKeyApprovals {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AccountKeyApprovalsParams;
     type Answer = shapes::AccountKeyApprovalsResult;
-    type Error = shapes::AccountKeyErrorCode;
+    type Error = AccountKeyApprovalsError;
 }
 pub struct AccountKeyApprove;
 impl Method for AccountKeyApprove {
@@ -768,7 +4149,7 @@ impl Method for AccountKeyApprove {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AccountKeyApproveParams;
     type Answer = shapes::AccountKeyChangeResult;
-    type Error = shapes::AccountKeyErrorCode;
+    type Error = AccountKeyApproveError;
 }
 pub struct AccountKeyDeny;
 impl Method for AccountKeyDeny {
@@ -779,7 +4160,7 @@ impl Method for AccountKeyDeny {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AccountKeyDenyParams;
     type Answer = shapes::AccountKeyChangeResult;
-    type Error = shapes::AccountKeyErrorCode;
+    type Error = AccountKeyDenyError;
 }
 pub struct AccountKeyRecover;
 impl Method for AccountKeyRecover {
@@ -790,7 +4171,7 @@ impl Method for AccountKeyRecover {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AccountKeyRecoverParams;
     type Answer = shapes::AccountKeyChangeResult;
-    type Error = shapes::AccountKeyErrorCode;
+    type Error = AccountKeyRecoverError;
 }
 pub struct AccountKeyDevices;
 impl Method for AccountKeyDevices {
@@ -801,7 +4182,7 @@ impl Method for AccountKeyDevices {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AccountKeyDevicesParams;
     type Answer = shapes::AccountKeyDevicesResult;
-    type Error = shapes::AccountKeyErrorCode;
+    type Error = AccountKeyDevicesError;
 }
 pub struct AccountKeyRemoveDevice;
 impl Method for AccountKeyRemoveDevice {
@@ -812,7 +4193,7 @@ impl Method for AccountKeyRemoveDevice {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AccountKeyRemoveDeviceParams;
     type Answer = shapes::AccountKeyChangeResult;
-    type Error = shapes::AccountKeyErrorCode;
+    type Error = AccountKeyRemoveDeviceError;
 }
 pub struct AccountKeySignOutDevice;
 impl Method for AccountKeySignOutDevice {
@@ -823,7 +4204,7 @@ impl Method for AccountKeySignOutDevice {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AccountKeySignOutDeviceParams;
     type Answer = shapes::AccountKeyChangeResult;
-    type Error = shapes::AccountKeyErrorCode;
+    type Error = AccountKeySignOutDeviceError;
 }
 pub struct AccountKeyReplaceCode;
 impl Method for AccountKeyReplaceCode {
@@ -834,7 +4215,7 @@ impl Method for AccountKeyReplaceCode {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AccountKeyReplaceCodeParams;
     type Answer = shapes::AccountKeyChangeResult;
-    type Error = shapes::AccountKeyErrorCode;
+    type Error = AccountKeyReplaceCodeError;
 }
 pub struct AccountKeyAcceptReplaced;
 impl Method for AccountKeyAcceptReplaced {
@@ -845,7 +4226,7 @@ impl Method for AccountKeyAcceptReplaced {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AccountKeyAcceptReplacedParams;
     type Answer = shapes::AccountKeyChangeResult;
-    type Error = shapes::AccountKeyErrorCode;
+    type Error = AccountKeyAcceptReplacedError;
 }
 pub struct AccountKeySetServerAccess;
 impl Method for AccountKeySetServerAccess {
@@ -856,7 +4237,7 @@ impl Method for AccountKeySetServerAccess {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AccountKeySetServerAccessParams;
     type Answer = shapes::AccountKeyChangeResult;
-    type Error = shapes::AccountKeyErrorCode;
+    type Error = AccountKeySetServerAccessError;
 }
 pub struct AccountKeyUnlocks;
 impl Method for AccountKeyUnlocks {
@@ -867,7 +4248,7 @@ impl Method for AccountKeyUnlocks {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AccountKeyUnlocksParams;
     type Answer = shapes::AccountKeyUnlocksResult;
-    type Error = shapes::AccountKeyErrorCode;
+    type Error = AccountKeyUnlocksError;
 }
 pub struct NessaCloudUsage;
 impl Method for NessaCloudUsage {
@@ -878,5 +4259,5 @@ impl Method for NessaCloudUsage {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::CloudUsage;
-    type Error = shapes::CloudUsageErrorCode;
+    type Error = NessaCloudUsageError;
 }

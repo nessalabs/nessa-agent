@@ -116,7 +116,7 @@ function scriptedGateway(count = 3) {
     asked.push({ method, params })
     if (weather.kind === "slow")
       await new Promise<void>((resolve) => void ports.after(1, resolve))
-    if (weather.kind === "absent") throw refusing("not_available_yet")
+    if (weather.kind === "absent") throw refusing("nessa_cloud_not_configured")
     const answer = answers[method]?.(params)
     if (weather.kind === "malformed") return { nonsense: true }
     if (weather.kind === "lost") throw losing()
@@ -310,7 +310,6 @@ describe("the gateway's copies", () => {
     ["account_key_missing", "locked"],
     ["nessa_cloud_not_connected", "signed_out"],
     ["nessa_cloud_not_configured", "not_available"],
-    ["not_available_yet", "not_available"],
     ["not_copyable", "not_available"],
     ["copy_unreadable", "not_available"],
     ["copy_not_found", "gone"],
@@ -318,6 +317,8 @@ describe("the gateway's copies", () => {
     ["artifact_not_found", "gone"],
     ["request_conflict", "changed_since"],
     ["forbidden", "not_your_account"],
+    ["invalid_request", "malformed"],
+    ["temporarily_unavailable", "unavailable"],
     ["copies_storage_unavailable", "unavailable"],
     ["a_code_from_later", "unanswered"],
   ])("[CLOUDUI-014|test|gateway-refusals] %s is %s", async (code, kind) => {

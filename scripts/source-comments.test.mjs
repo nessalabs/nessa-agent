@@ -250,7 +250,7 @@ test("only a real missing_docs deny keeps a doc comment, including one on a pare
   )
   assert.equal(
     keepsDocumentation(
-      "crates/nessa-gateway/src/external_events/application/extra.rs",
+      "crates/nessa-gateway-cloud/src/external_events/application/extra.rs",
       "/// child\n",
     ),
     true,

@@ -28,6 +28,7 @@ export type NessaCloudHooksApi = {
 }
 
 export class NessaCloudHooksError extends Error {
+  readonly code: string | undefined
   readonly refusal: NessaCloudHooksErrorCode | undefined
   readonly runId: string | undefined
 
@@ -42,6 +43,7 @@ export class NessaCloudHooksError extends Error {
         : "Nessa Cloud webhooks unavailable",
     )
     this.name = "NessaCloudHooksError"
+    this.code = code
     this.refusal = refusal
     this.runId = failedRun(cause)
   }

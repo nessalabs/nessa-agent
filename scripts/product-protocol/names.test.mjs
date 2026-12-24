@@ -230,8 +230,8 @@ test("[NAMES-004|test|no-wider-holder] a permission stands for one decision of t
   }, /conversation\.send: sessions.change is not what the method asks for, issues\.change/)
   finds(({ policy }) => delete policy["pages.share"], /never permits pages\.share/)
   finds(({ names }) => {
-    names.secondChecks["page_builds.rs"]["artifacts.change"] = "artifacts.burn"
-  }, /secondChecks page_builds\.rs: artifacts.burn/)
+    names.secondChecks["second_right.rs"]["artifacts.change"] = "artifacts.burn"
+  }, /secondChecks second_right\.rs: artifacts.burn/)
   finds(({ secondChecks }) => {
     secondChecks["issues.rs"] = { "owner.surface": true }
   }, /second check issues\.rs owner\.surface has no row/)

@@ -38,13 +38,13 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Arc<CopyKeeper> {
             calls: account.calls.clone(),
         }),
         service: Arc::new(CloudCopies),
-        keys: Arc::new(AccountCopyKeys::new(account.routes.keeper.clone())),
+        keys: Arc::new(AccountCopyKeys::new(account.parts.keeper.clone())),
         source: artifacts,
         store: Arc::new(SqlCopies::new(store)),
         clock: Arc::new(WallClock),
         entropy: Arc::new(OsEntropy),
     };
-    let devices = account.routes.devices.clone();
+    let devices = account.parts.devices.clone();
     let signed_in = account.signed_in.clone();
     let keeper = Arc::new(CopyKeeper::new(ports, devices, signed_in));
     locks.bind(&keeper.copies);

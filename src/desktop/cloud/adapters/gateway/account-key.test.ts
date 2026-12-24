@@ -276,6 +276,8 @@ describe("the account key through the gateway", () => {
     ] as const)
       expect(await refused(source.change("id", change))).toEqual({ kind: "wrong_code" })
     expect(await refused(source.standing())).toEqual({ kind: "malformed" })
+    world.refusal = refusal("temporarily_unavailable")
+    expect(await refused(source.standing())).toEqual({ kind: "unavailable" })
     world.refusal = losing()
     expect(await refused(source.standing())).toEqual({ kind: "unanswered" })
   })

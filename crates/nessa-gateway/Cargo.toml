@@ -31,17 +31,8 @@ nessa-github = { path = "../nessa-github" }
 nessa-github-access = { path = "../nessa-github-access" }
 nessa-gateway-follows = { path = "../nessa-gateway-follows" }
 nessa-gateway-machines = { path = "../nessa-gateway-machines" }
-nessa-gateway-cloud = { path = "../nessa-gateway-cloud" }
 tempfile = "3"
 nessa-vault = { path = "../nessa-vault" }
-nessa-builders = { path = "../nessa-builders" }
-nessa-account-key = { path = "../nessa-account-key" }
-nessa-cloud-client = { path = "../nessa-cloud-client" }
-nessa-cloud-contract = { path = "../nessa-cloud-contract" }
-nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
-nessa-docs = { path = "../nessa-docs" }
-nessa-shared-docs = { path = "../nessa-shared-docs" }
-nessa-publish = { path = "../nessa-publish" }
 time = "0.3"
 nessa-catalog = { path = "../nessa-catalog" }
 nessa-attachments = { path = "../nessa-attachments" }
@@ -55,13 +46,11 @@ nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", optional = true }
 nessa-artifacts = { path = "../nessa-artifacts" }
-nessa-copies = { path = "../nessa-copies" }
 nessa-changes = { path = "../nessa-changes" }
 # Issues (nessa-agent#1540): only product/issues.rs and the IssueTools server use it.
 nessa-issues = { path = "../nessa-issues" }
 nessa-issues-wire = { path = "../nessa-issues-wire" }
 base64 = "0.22"
-ring = "=0.17.14"
 # The local-network announcement while native linking listens there
 # (device_pairing::infrastructure::announcer), so a phone that scanned the
 # desktop's code finds the gateway. No async runtime of its own.
@@ -98,8 +87,6 @@ nessa-browser-sessions = { path = "../nessa-browser-sessions" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-enterprise = { path = "../nessa-enterprise" }
 axum = { version = "0.8", features = ["ws"] }
-# Name the bounded HTTP-body rejection separately from transport read failures.
-http-body-util = "0.1"
 futures-util = "0.3"
 serde = { version = "1", features = ["derive"] }
 # `raw_value` keeps each mcpServers entry's original JSON so a repeated
@@ -127,10 +114,6 @@ hex = "0.4"
 # A resolved Windows path without the `\\?\` prefix, so a channel's folder is
 # kept, shown and handed to an agent as the person knows it.
 dunce = "1"
-# Keying each MCP server's configuration digest with a per-process secret,
-# so a stand-in's arguments say nothing about its variables' values.
-hmac = "0.12"
-subtle = "2.6"
 flate2 = "1"
 tar = "0.4"
 ruzstd = "0.9"

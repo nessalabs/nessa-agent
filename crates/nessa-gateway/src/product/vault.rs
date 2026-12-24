@@ -3,7 +3,6 @@ use super::{
     socket::{failure, success},
     state::ProductRouteState,
 };
-use crate::nessa_cloud::application::CloudConnectionWatcher;
 use crate::vault::application::{verify_and_retire, Migration, MigrationSnapshot};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_machines::shapes::{
@@ -23,6 +22,9 @@ pub struct VaultRoutes {
     pub vault: Arc<Vault>,
     pub migration: Arc<dyn Migration>,
     pub key_store: KeyStoreProbe,
+}
+pub trait OnVaultOpened: Send + Sync {
+    fn opened(&self, lease: Lease);
 }
 pub struct KeyStoreProbe(Arc<tokio::sync::Semaphore>);
 impl Default for KeyStoreProbe {
@@ -109,8 +111,9 @@ pub(super) async fn dispatch(
     let opens = operation.opens();
     let asks = matches!(operation, Operation::Status);
     let vault = routes.clone();
+    let asked_with = lease.clone();
     let (result, sealed) = nessa_telemetry::blocking(move || {
-        let result = run(&vault, &lease, operation);
+        let result = run(&vault, &asked_with, operation);
         (result, !asks && !vault.vault.is_unlocked())
     })
     .await
@@ -129,8 +132,8 @@ pub(super) async fn dispatch(
         Ok(Reply::Code(made)) => success(&frame.id, &made),
         Ok(Reply::Standing(standing)) => {
             if opens {
-                if let Some(hooks) = &state.accounts.nessa_cloud_hooks {
-                    hooks.connection_changed();
+                if let Some(told) = &state.accounts.vault_opened {
+                    told.opened(lease);
                 }
                 if let Some(github) = &state.accounts.github {
                     if github.restore().await.is_err() {

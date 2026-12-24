@@ -5,9 +5,7 @@ use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_publish::application::{ArtifactProblem, ArtifactVersion, ArtifactVersions, Caller};
 
-use nessa_conversation::application::{
-    ConversationCaller, ConversationError, ConversationService,
-};
+use nessa_conversation::application::{ConversationCaller, ConversationError, ConversationService};
 
 pub struct ConversationArtifacts {
     conversations: Arc<ConversationService>,

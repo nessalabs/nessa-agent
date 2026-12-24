@@ -219,15 +219,6 @@ pub struct ArtifactCommentsParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactCommentsResult {
-    pub artifact_id: ArtifactId,
-    pub comments: Vec<ArtifactComment>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub next: Option<ArtifactCommentCursor>,
-    pub change: u64,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactRepliesParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversation_id: Option<String>,
