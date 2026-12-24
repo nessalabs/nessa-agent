@@ -10,7 +10,7 @@ sources:
   - crates/nessa-away-core/src/lib.rs
   - crates/nessa-away/src/application/aways.rs
   - crates/nessa-away/src/application/keeper.rs
-sourceRevision: "f0b9b9fda741a7d4f30ef0da5728f827c631db32"
+sourceRevision: "710371a7caf9ce2a5a44bd9e5db95b524c7414b1"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AwayPlace.tla

@@ -13,18 +13,18 @@ sources:
   - crates/nessa-gateway-machines/src/away_keys/infrastructure/memory.rs
   - crates/nessa-away/src/application/aways.rs
   - crates/nessa-away/src/application/far_turn.rs
-sourceRevision: "5cf2d253c88ca6b7e0dc5a0054e4d4880903fc1a"
+sourceRevision: "710371a7caf9ce2a5a44bd9e5db95b524c7414b1"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ThreadKey.tla
   config: tla/services/gateway/ThreadKey.cfg
 modelCheck:
-  sourceRevision: "5cf2d253c88ca6b7e0dc5a0054e4d4880903fc1a"
+  sourceRevision: "710371a7caf9ce2a5a44bd9e5db95b524c7414b1"
   checker: tlc-1.7.4
-  date: 2026-12-24T06:19:08.507Z
+  date: 2026-12-24T06:54:00.169Z
   config: tla/services/gateway/ThreadKey.cfg
-  modelDigest: d24e80d18cd5bf55d61ccb6c5ff106af9775b53f775841d3afa529c1cb754d47
-  states: 795
+  modelDigest: 8e2ae2abb32474c65d7dc9e73756ca1230a5a1bee2037e492bc5930fcc2c59a3
+  states: 504
   held:
     - TypeOK
     - NothingWithoutAKey
