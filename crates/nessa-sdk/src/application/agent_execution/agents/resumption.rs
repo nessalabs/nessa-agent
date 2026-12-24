@@ -34,7 +34,7 @@ use crate::application::agent_execution::{
         TurnResumptionRecord,
     },
     permissions::ActionContext,
-    providers::ApprovalMode,
+    providers::{ApprovalMode, ExecutionReportSource},
     sessions::{
         InvocationRecord, InvocationSchedulingEvent, NoteCandidates, SessionManager, StorageError,
     },
@@ -443,18 +443,26 @@ fn missing_ending(
 }
 
 /// The result the running agent would have saved from the agent's report and
-/// last event. `None` while they leave open how the turn ended.
+/// last event. `None` while they leave open how the turn ended: nothing was
+/// said, or only that the turn was cut, which a stop nobody saved can explain.
 fn missing_result(record: &InvocationRecord) -> Option<Result<ExecutionOutcome, AgentError>> {
-    if record.result.is_some()
-        || record.local_cancellation.is_some()
-        || record.known_outcome() == Some(ExecutionOutcome::Cancelled)
-    {
+    if record.result.is_some() || record.local_cancellation.is_some() {
         return None;
     }
     let reported = record.events.iter().find_map(|event| match event.update() {
         ExecutionUpdate::Finished(reported) => Some(*reported),
         _ => None,
     });
+    let cut = record.provider_report.as_ref().is_none_or(|report| {
+        report.source() == ExecutionReportSource::LocalCancellation
+            || matches!(
+                report.provider_result(),
+                Some(Ok(ExecutionOutcome::Cancelled) | Err(AgentError::Closed))
+            )
+    });
+    if cut && matches!(reported, None | Some(ExecutionOutcome::Cancelled)) {
+        return None;
+    }
     let Some(report) = &record.provider_report else {
         return reported.map(Ok);
     };

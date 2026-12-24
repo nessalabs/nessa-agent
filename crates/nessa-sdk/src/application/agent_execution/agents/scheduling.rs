@@ -1315,19 +1315,14 @@ impl Agent {
             }
             Err(error) => Err(AgentError::Storage(error)),
         };
-        let cancellation = if !pending._work.execution_started()
-            || self.inner.manager.invocation_cancelled(pending.index).await
-            || matches!(&result, Err(AgentError::Closed))
-        {
-            pending._work.cancellation()
-        } else {
-            None
-        };
+        let cancellation = self
+            .stop_behind(pending.index, &pending._work, &result)
+            .await;
         // Preserve failure settlement even if dispatch never reached a provider.
         let finish_failure = self
             .inner
             .manager
-            .finish(pending.index, result.clone())
+            .finish_stopped(pending.index, result.clone(), cancellation.clone())
             .await
             .err();
         // Domain history chooses success/failed completion from known facts,

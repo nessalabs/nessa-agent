@@ -622,7 +622,9 @@ impl ConversationService {
                 let (outcome, reply) = saved.unwrap_or((INTERRUPTED, None));
                 ThreadTurn::Ended(outcome, reply)
             }
-            Found::Settling(_) | Found::Waiting(_) | Found::Continuing => ThreadTurn::Unfinished,
+            Found::Settling(_) | Found::Waiting(_) | Found::Continuing | Found::Unended => {
+                ThreadTurn::Unfinished
+            }
         }
     }
 
@@ -1124,7 +1126,7 @@ fn watched(
             restored_unfinished(child, execution, saved, limit)
         }
         Found::Settling(_) => Watched::Settling,
-        Found::Waiting(_) | Found::Continuing => Watched::Waiting,
+        Found::Waiting(_) | Found::Continuing | Found::Unended => Watched::Waiting,
     }
 }
 

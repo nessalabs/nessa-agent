@@ -2,13 +2,15 @@
 //! again; a person's stop does not (#970).
 use super::*;
 use crate::application::{
-    ConversationFuture, FailureBackoff, SubmittedMessage, UnfinishedMark, UnfinishedTurns,
+    ConversationFuture, FailureBackoff, PendingReport, SubmittedMessage, ThreadReport,
+    ThreadReportStore, UnfinishedMark, UnfinishedTurns,
 };
 use crate::conversation_test_support::{
     access_policy, claude_erasers, only, AcceptingCreationAudit, AcceptingDeletionAudit,
     MemoryListing, MemoryRepository, MemorySummaries, Provider, ProviderFactory,
     RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
+use crate::infrastructure::LocalThreadReports;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::view::ConversationMessageStatus;
 use nessa_sdk::application::agent_execution::providers::{
@@ -1160,9 +1162,7 @@ async fn a_turn_a_shutdown_cut_goes_on_though_the_process_died_right_after_its_r
     );
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_close_before_recovery_leaves_a_finished_turn_completed() {
-    let durable = Durable::new();
+async fn finished_as_the_process_died(durable: &Durable) -> ConversationId {
     let died = Arc::new(AtomicBool::new(false));
     let first = durable.start_on(
         Arc::new(DiesAfter {
@@ -1172,7 +1172,7 @@ async fn a_close_before_recovery_leaves_a_finished_turn_completed() {
         }),
         FailureBackoff::default(),
     );
-    let (id, release) = running_turn(&first, &durable).await;
+    let (id, release) = running_turn(&first, durable).await;
     *durable.provider.execution_reply.lock().unwrap() = None;
     durable.provider.execution_updates.lock().unwrap().clear();
     release.send(()).unwrap();
@@ -1185,6 +1185,13 @@ async fn a_close_before_recovery_leaves_a_finished_turn_completed() {
     .unwrap();
     let _ = tokio::time::timeout(BOUND, first.shutdown()).await.unwrap();
     drop(first);
+    id
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_close_before_recovery_leaves_a_finished_turn_completed() {
+    let durable = Durable::new();
+    let id = finished_as_the_process_died(&durable).await;
 
     let second = durable.start();
     second.read(id.clone(), caller("read")).await.unwrap();
@@ -1203,4 +1210,47 @@ async fn a_close_before_recovery_leaves_a_finished_turn_completed() {
     assert_eq!(shown, [ConversationMessageStatus::Completed]);
     assert_eq!(durable.texts().len(), 1);
     third.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_parent_hears_how_a_thread_ended_though_the_process_died_first() {
+    let durable = Durable::new();
+    let child = finished_as_the_process_died(&durable).await;
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("reports");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let reports = Arc::new(LocalThreadReports::open(&private.join("reports.sqlite3")).unwrap());
+
+    let second = durable.start();
+    let parent = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
+    second
+        .create(
+            parent.clone(),
+            caller("parent"),
+            crate::application::RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    reports
+        .save(&PendingReport {
+            child: child.clone(),
+            execution: "work".into(),
+            report: ThreadReport {
+                parent,
+                caller: caller("report"),
+                execution: "work-report".into(),
+            },
+        })
+        .await
+        .unwrap();
+    second.bind_thread_reports(reports.clone());
+    second.resume_thread_reports().await.unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(durable.texts().len(), 1);
+
+    second.read(child, caller("read")).await.unwrap();
+    until(|| durable.texts().len() > 1).await;
+    let report = durable.texts().pop().unwrap();
+    assert!(report.contains(": completed."), "{report}");
+    second.shutdown().await.unwrap();
 }

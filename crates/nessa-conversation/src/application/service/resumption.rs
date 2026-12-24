@@ -550,7 +550,6 @@ impl ConversationService {
         }
         drop(_submissions);
         drop(_threads);
-        self.turns_ended(id);
         for admission in resumed {
             self.watch_receipt(id, live.clone(), admission, true).await;
         }

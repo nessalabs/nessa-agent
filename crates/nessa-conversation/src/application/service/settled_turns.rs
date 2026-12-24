@@ -1,7 +1,7 @@
 use super::{ConversationCaller, ConversationError, ConversationService, Inner, LiveConversation};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{
-    agents::{owed_turn_ids, resumed_turn_id, AgentError},
+    agents::{has_unended_turn, owed_turn_ids, resumed_turn_id, AgentError},
     executions::ExecutionUpdate,
     hooks::{HookError, InvocationContext, InvocationHook},
     sessions::InvocationRecord,
@@ -110,6 +110,7 @@ pub(super) enum Found {
     Finished(&'static str, Option<String>),
     Settling(Option<Ended>),
     Waiting(Option<Ended>),
+    Unended,
 }
 
 pub(super) fn in_record(
@@ -157,6 +158,11 @@ pub(super) fn in_record(
             Some(result) => Found::Settling(Some((outcome(result), reply(record)))),
             None if failure && last.map(|event| event.stage) == Some(InvocationStage::Queued) => {
                 Found::Settling(None)
+            }
+            None if has_unended_turn(std::slice::from_ref(record))
+                && !owed_turn_ids(history).contains(&record.request.execution_id) =>
+            {
+                Found::Unended
             }
             None => Found::Waiting(None),
         },
