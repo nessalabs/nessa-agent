@@ -635,7 +635,6 @@ impl BoxCloud for LocalBoxCloud {
     }
 }
 
-/// and its token reaches nothing but [`LocalBoxHost`].
 pub struct LocalBoxSettings;
 
 #[async_trait]
