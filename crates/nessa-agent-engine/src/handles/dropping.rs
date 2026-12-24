@@ -6,7 +6,7 @@
 //! ```
 
 use crate::agent_execution::{
-    agents::{Agent as Engine, WeakAgent},
+    agents::{Agent as Engine, AgentError, WeakAgent},
     executions::ExecutionUpdate,
     permissions::{
         once_option, ActionContext, ApprovalAttribution, ApprovalBasis, ApprovalRuleReference,
@@ -48,8 +48,11 @@ pub(super) fn finish(engine: Engine, actor: ActionContext, runtime: &Handle) {
     let closing = engine.close_when_idle(actor);
     tokio::spawn(async move {
         tokio::select! {
-            closed = closing => if let Err(error) = closed {
-                tracing::warn!(?error, "an agent that nobody holds was not closed");
+            closed = closing => match closed {
+                Ok(_) | Err(AgentError::Closed) => {}
+                Err(error) => {
+                    tracing::warn!(?error, "an agent that nobody holds was not closed");
+                }
             },
             () = declining => {}
         }
@@ -68,7 +71,7 @@ async fn decline_all(engine: &WeakAgent, actor: &ActionContext) {
     let Some(engine) = engine.upgrade() else {
         return;
     };
-    let Ok((permissions, questions)) = engine.pending() else {
+    let Ok((permissions, questions)) = engine.pending().await else {
         return;
     };
     for permission in permissions {

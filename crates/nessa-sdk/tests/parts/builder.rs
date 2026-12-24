@@ -82,3 +82,30 @@ async fn spec_embed_016_an_access_the_model_does_not_offer_is_refused() {
         }
     ));
 }
+
+#[tokio::test]
+async fn spec_embed_028_the_mode_of_the_builder_stands_in_no_models_way() {
+    let folder = folder();
+    let records: Arc<dyn SessionStorage> = adapters::sessions_in_memory();
+    let session = || {
+        builder(folder.path())
+            .sessions(records.clone())
+            .session("kept")
+    };
+    drop(
+        session()
+            .model("claude-haiku-4-5-20251001")
+            .open()
+            .await
+            .unwrap(),
+    );
+    let auto = session()
+        .model("claude-sonnet-5")
+        .approval_mode(ApprovalMode::Auto);
+    let models = auto.parts().unwrap().models.unwrap();
+    for id in ["claude-haiku-4-5-20251001", "claude-opus-5"] {
+        assert_eq!(models(id).err(), None, "{id}");
+    }
+    let kept = session().model("claude-sonnet-5").open().await.unwrap();
+    assert_eq!(kept.settings().model(), "claude-haiku-4-5-20251001");
+}

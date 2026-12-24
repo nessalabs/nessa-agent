@@ -17,7 +17,7 @@ async fn listed_while_a_turn_ends(when: Reading, next: Option<&str>) -> Vec<Revi
     };
     let gate = program.meeting_a_reader(when);
     let reviews = agent.reviews();
-    let listing = std::thread::spawn(move || reviews.list());
+    let listing = tokio::spawn(async move { reviews.list().await });
     let meeting = gate.clone();
     let met = tokio::task::spawn_blocking(move || meeting.wait());
     within(met).await.unwrap();
@@ -26,11 +26,9 @@ async fn listed_while_a_turn_ends(when: Reading, next: Option<&str>) -> Vec<Revi
     if let Some(behind) = &mut behind {
         question(behind).await;
     }
-    let left = tokio::task::spawn_blocking(move || {
-        gate.wait();
-        listing.join().unwrap()
-    });
-    within(left).await.unwrap().unwrap()
+    let left = tokio::task::spawn_blocking(move || gate.wait());
+    within(left).await.unwrap();
+    within(listing).await.unwrap().unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -50,11 +48,12 @@ async fn spec_embed_026_a_list_never_fails_while_turns_come_and_go() {
     let agent = Host::new().start(Asking::new()).await;
     let reviews = agent.reviews();
     let (done, mut stop) = tokio::sync::oneshot::channel::<()>();
-    let reader = tokio::task::spawn_blocking(move || {
+    let reader = tokio::spawn(async move {
         let mut read = 0;
         while stop.try_recv() == Err(tokio::sync::oneshot::error::TryRecvError::Empty) {
-            assert!(reviews.list().unwrap().len() <= 1);
+            assert!(reviews.list().await.unwrap().len() <= 1);
             read += 1;
+            tokio::task::yield_now().await;
         }
         read
     });
@@ -69,6 +68,21 @@ async fn spec_embed_026_a_list_never_fails_while_turns_come_and_go() {
 }
 
 #[tokio::test]
+async fn spec_embed_026_a_review_is_listed_once_it_takes_an_answer() {
+    for asks in ["permission", "question"] {
+        let program = Asking::new();
+        let agent = Host::new().start(program.clone()).await;
+        program.hold_events();
+        let mut turn = agent.send(asks).await.unwrap();
+        within(program.asked()).await;
+        assert_eq!(agent.reviews().list().await, Ok(Vec::new()));
+        program.let_events_go();
+        while within(turn.next()).await.is_none() {}
+        assert_eq!(agent.reviews().list().await.unwrap().len(), 1);
+    }
+}
+
+#[tokio::test]
 async fn spec_embed_022_a_permission_is_withdrawn_with_a_reason() {
     let program = Asking::new();
     let agent = Host::new().start(program.clone()).await;
@@ -77,7 +91,7 @@ async fn spec_embed_022_a_permission_is_withdrawn_with_a_reason() {
     let reviews = agent.reviews();
     let unnamed = within(reviews.withdraw(&review, "")).await.unwrap_err();
     assert!(matches!(unnamed, ReviewError::Invalid(_)), "{unnamed:?}");
-    assert_eq!(reviews.list().unwrap().len(), 1);
+    assert_eq!(reviews.list().await.unwrap().len(), 1);
     within(reviews.withdraw(&review, "the task moved on"))
         .await
         .unwrap();

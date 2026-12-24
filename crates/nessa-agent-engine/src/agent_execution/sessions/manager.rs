@@ -25,8 +25,8 @@ use crate::agent_execution::{
     providers::{
         AgentProvider, ExecutionEventStream, ExecutionReport, ExecutionReportSource,
         FailedOpenCauseSource, FailedOpenCleanup, ModelChange, ModelChangeRecord,
-        ModelChangeTiming, ModelConfiguration, ProviderIdentity, ProviderOpenControl,
-        ProviderOpenRequest, ProviderSession, SessionConfigurationKind, SessionConfigurationRecord,
+        ModelChangeTiming, ModelConfiguration, ProviderOpenControl, ProviderOpenRequest,
+        ProviderSession, SessionConfigurationKind, SessionConfigurationRecord,
     },
     tools::ToolReviewInput,
 };
@@ -760,17 +760,16 @@ impl SessionManager {
             .map(|_| ())
     }
 
-    /// The provider and model the session runs, also while an initialization
-    /// is unfinished.
+    /// The session as it is saved, also while an initialization is unfinished.
     ///
     /// # Errors
     /// Returns storage validation failures.
-    pub(crate) async fn saved_provider(&self) -> Result<Option<ProviderIdentity>, AgentError> {
+    pub(crate) async fn saved_session(&self) -> Result<Option<SessionSnapshot>, AgentError> {
         let saved = catch_storage_operation(|| self.storage_lease.load())
             .await
             .map_err(AgentError::Storage)?;
         let (snapshot, _) = checked_load(saved, &self.id).map_err(AgentError::Storage)?;
-        Ok(snapshot.map(|snapshot| snapshot.provider))
+        Ok(snapshot)
     }
 
     /// Once this was refused for another provider or model it can be called again.

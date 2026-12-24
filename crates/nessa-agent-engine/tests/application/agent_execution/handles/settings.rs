@@ -100,6 +100,8 @@ async fn spec_embed_028_a_changed_setting_is_recorded_and_stays() {
         assert!(host.audit.naming(&["Applied", "owner"]) > 0);
         within(agent.close(Close::Now)).await.unwrap();
         setting.holds(&settings, true);
+        let late = setting.change(&settings).await;
+        assert_eq!(late, Err(SettingsError::Closed));
         drop((agent, settings));
         let agent = started(&host, &program).await;
         setting.holds(&agent.settings(), true);
@@ -130,11 +132,13 @@ async fn spec_embed_028_a_session_keeps_a_model_only_of_the_same_program() {
     });
     assert_eq!(other.await.unwrap_err().why(), &mismatch);
     let agent = Agent::open(AgentParts {
-        provider: Arc::new(program.running("large")),
+        provider: Arc::new(program.running("large").allowing(ApprovalMode::Full)),
         models: Some(Arc::new(move |id| Ok(Arc::new(program.running(id))))),
         ..host.parts(Arc::new(stand_in([])))
     });
-    assert_eq!(agent.await.unwrap().settings().model(), "small");
+    let settings = agent.await.unwrap().settings();
+    assert_eq!(settings.model(), "small");
+    assert_eq!(settings.approval_mode(), Some(ApprovalMode::Full));
 }
 
 #[tokio::test]
@@ -154,7 +158,10 @@ async fn spec_embed_028_a_change_during_a_turn_says_from_when_it_holds() {
         let changed = setting.change(&settings).await;
         assert_eq!(changed, said.ok_or(SettingsError::Busy));
         setting.holds(&settings, said.is_some());
-        assert_eq!(agent.reviews().list().unwrap().len(), 1);
+        if setting == Setting::Model {
+            assert_eq!(setting.change(&settings).await, changed);
+        }
+        assert_eq!(agent.reviews().list().await.unwrap().len(), 1);
         within(agent.reviews().deny(&review)).await.unwrap();
         assert!(within(turn.result()).await.is_ok());
     }

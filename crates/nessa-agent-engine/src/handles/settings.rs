@@ -1,12 +1,12 @@
 //! What an agent runs with, and changing it.
 
 use super::{
+    agent::with_settings,
     errors::{settings_failure, SettingsError},
     Agent,
 };
-use crate::agent_execution::providers::{
-    AgentProvider, ApprovalMode, ModelChangeTiming, ModelConfiguration,
-};
+use crate::agent_execution::agents::Stopped;
+use crate::agent_execution::providers::{AgentProvider, ApprovalMode, ModelChangeTiming};
 use nessa_agent_domain::model_metadata::value_objects::{EffortLevel, EffortLevels};
 use std::sync::Arc;
 
@@ -48,21 +48,26 @@ impl Settings {
     /// model still holds.
     pub async fn set_model(&self, id: impl Into<String>) -> Result<Holds, SettingsError> {
         let id = id.into();
-        if self.model() == id {
-            return Ok(Holds::FromNow);
-        }
         let engine = self.handle.engine();
+        if self.model() == id {
+            return if engine.stopped() == Some(Stopped::ByCaller) {
+                Err(SettingsError::Closed)
+            } else if engine.runs_another_model() {
+                Ok(Holds::NextTurn)
+            } else {
+                Ok(Holds::FromNow)
+            };
+        }
         let models = self.handle.models().ok_or_else(|| {
             SettingsError::Unsupported("this agent was opened without other models".into())
         })?;
         let provider = models(&id).map_err(|why| SettingsError::Refused(why.to_string()))?;
-        let effort = engine.effort_level().filter(|level| {
-            let offered = provider.capabilities().effort_levels();
-            offered.is_some_and(|offered| offered.contains(level))
-        });
-        let provider = ModelConfiguration::new(engine.approval_mode(), effort)
-            .configured_provider(provider.as_ref(), provider.traces())
-            .map_err(|error| SettingsError::Refused(error.to_string()))?;
+        let provider = with_settings(
+            provider.as_ref(),
+            engine.approval_mode(),
+            engine.effort_level(),
+        )
+        .map_err(|error| SettingsError::Refused(error.to_string()))?;
         self.use_provider(provider).await
     }
 

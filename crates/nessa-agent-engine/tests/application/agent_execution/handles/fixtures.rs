@@ -311,6 +311,8 @@ struct Session {
     sent: Mutex<Vec<String>>,
     reading: Mutex<Option<(Reading, Arc<Barrier>)>>,
     group: watch::Sender<u32>,
+    held: Mutex<Option<Vec<ExecutionEvent>>>,
+    asked: Notify,
     stopping: Mutex<Stopping>,
     asked_to_stop: Notify,
     dead: AtomicBool,
@@ -334,6 +336,8 @@ impl Asking {
             sent: Mutex::default(),
             reading: Mutex::default(),
             group: watch::Sender::new(7),
+            held: Mutex::default(),
+            asked: Notify::new(),
             stopping: Mutex::new(Stopping::Cannot),
             asked_to_stop: Notify::new(),
             dead: AtomicBool::new(false),
@@ -371,6 +375,31 @@ impl Asking {
     pub fn elsewhere(self) -> Self {
         Self {
             context: "elsewhere",
+            ..self
+        }
+    }
+
+    /// Say nothing until [`Self::let_events_go`].
+    pub fn hold_events(&self) {
+        *self.session.held.lock().unwrap() = Some(Vec::new());
+    }
+
+    pub fn let_events_go(&self) {
+        let held = self.session.held.lock().unwrap().take();
+        for event in held.into_iter().flatten() {
+            self.session.say(event);
+        }
+    }
+
+    /// Wait until the program waits on a person.
+    pub async fn asked(&self) {
+        self.session.asked.notified().await;
+    }
+
+    /// The same program with another approval mode.
+    pub fn allowing(self, mode: ApprovalMode) -> Self {
+        Self {
+            mode: Some(mode),
             ..self
         }
     }
@@ -561,6 +590,10 @@ impl Session {
     }
 
     fn say(&self, event: ExecutionEvent) {
+        if let Some(held) = self.held.lock().unwrap().as_mut() {
+            held.push(event);
+            return;
+        }
         let said = self.said.lock().unwrap();
         said.as_ref().unwrap().send(event).unwrap();
     }
@@ -610,6 +643,7 @@ impl Session {
                 .unwrap()
         };
         self.say(event);
+        self.asked.notify_one();
     }
 }
 

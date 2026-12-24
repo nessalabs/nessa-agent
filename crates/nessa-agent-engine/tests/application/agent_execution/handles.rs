@@ -309,7 +309,7 @@ async fn spec_embed_010_a_closed_agent_stays_closed() {
     let refused = agent.send("late").await.unwrap_err();
     assert!(matches!(refused, SendError::Closed), "{refused:?}");
     assert_eq!(refused.applied(), Applied::No);
-    assert_eq!(agent.reviews().list(), Ok(Vec::new()));
+    assert_eq!(agent.reviews().list().await, Ok(Vec::new()));
     assert_eq!(within(agent.close(Close::WhenIdle)).await, Ok(report));
     assert_eq!(program.opened().len(), 1);
 
@@ -535,7 +535,7 @@ async fn spec_embed_022_a_permission_is_answered_once() {
         assert_eq!((review.title(), review.tool()), ("Write", "Write"));
         assert_eq!(review.arguments_json(), "{\"path\":\"a\"}");
         assert_eq!((review.turn_id(), review.options().len()), (turn.id(), 2));
-        let waiting = agent.reviews().list().unwrap();
+        let waiting = agent.reviews().list().await.unwrap();
         let [Review::Permission(found)] = waiting.as_slice() else {
             panic!("{waiting:?}");
         };
@@ -559,7 +559,7 @@ async fn spec_embed_022_a_permission_is_answered_once() {
         let late = within(reviews.deny(&review)).await.unwrap_err();
         assert_eq!(late, ReviewError::NotWaiting);
         assert_eq!(late.applied(), Applied::No);
-        assert_eq!(reviews.list(), Ok(Vec::new()));
+        assert_eq!(reviews.list().await, Ok(Vec::new()));
     }
 }
 
@@ -570,7 +570,7 @@ async fn spec_embed_022_an_answer_that_is_not_offered_leaves_the_review() {
     let review = permission(&mut turn).await;
     let refused = within(agent.reviews().allow_once(&review)).await;
     assert!(matches!(refused, Err(ReviewError::Invalid(_))));
-    assert_eq!(agent.reviews().list().unwrap().len(), 1);
+    assert_eq!(agent.reviews().list().await.unwrap().len(), 1);
     within(agent.reviews().deny(&review)).await.unwrap();
     assert_eq!(within(turn.result()).await, Ok(ExecutionOutcome::Completed));
 }
@@ -584,7 +584,7 @@ async fn spec_embed_022_an_option_of_another_review_is_refused() {
     let other = PermissionOptionId::new("other").unwrap();
     let refused = within(reviews.choose(&review, &other)).await;
     assert!(matches!(refused, Err(ReviewError::Invalid(_))));
-    assert_eq!(reviews.list().unwrap().len(), 1);
+    assert_eq!(reviews.list().await.unwrap().len(), 1);
     let offered = review.options()[1].id();
     within(reviews.choose(&review, offered)).await.unwrap();
     assert_eq!(read(&mut turn).await, [text("yes")]);
@@ -621,7 +621,7 @@ async fn spec_embed_022_a_question_is_answered_or_declined() {
         let asked = question(&mut turn).await;
         assert_eq!(asked.asks(), &fixtures::asked());
         assert_eq!(asked.turn_id(), turn.id());
-        let waiting = agent.reviews().list().unwrap();
+        let waiting = agent.reviews().list().await.unwrap();
         let [Review::Question(found)] = waiting.as_slice() else {
             panic!("{waiting:?}");
         };

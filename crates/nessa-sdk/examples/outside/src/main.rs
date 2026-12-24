@@ -63,7 +63,7 @@ async fn leave(program: &str, records: &Arc<RecordStorage>) -> Result<(), Box<dy
         .await?;
     let mut turn = left.send("Write it down").await?;
     while !matches!(turn.next().await, Some(TurnEvent::Review(_)) | None) {}
-    println!("waits for an answer: {}", left.reviews().list()?.len());
+    println!("waits for an answer: {}", left.reviews().list().await?.len());
     drop(left);
     while let Some(event) = turn.next().await {
         if let TurnEvent::Text(text) = event {

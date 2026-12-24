@@ -14,6 +14,7 @@ use std::{
     future::{poll_fn, Future},
     sync::{atomic::Ordering, Arc},
     task::Poll,
+    time::Duration,
 };
 
 /// Open the session as soon as it is free.
@@ -79,6 +80,26 @@ async fn spec_embed_008_a_review_that_comes_after_the_drop_is_declined() {
 }
 
 #[tokio::test]
+async fn spec_embed_008_a_review_is_declined_only_once_it_is_kept() {
+    let host = Host::new();
+    let program = Asking::new();
+    let agent = host.start(program.clone()).await;
+    program.hold_events();
+    let mut first = agent.send("permission").await.unwrap();
+    let mut second = agent.send("permission").await.unwrap();
+    within(program.asked()).await;
+    drop(agent);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(program.sent().is_empty());
+    program.let_events_go();
+    for turn in [&mut first, &mut second] {
+        permission(turn).await;
+        assert_eq!(read(turn).await, [text("no")]);
+    }
+    open_again(&host, Asking::new()).await;
+}
+
+#[tokio::test]
 async fn spec_embed_008_an_agent_that_is_dropped_idle_is_closed() {
     let host = Host::new();
     let program = Asking::new();
@@ -101,8 +122,9 @@ async fn spec_embed_008_a_message_to_an_agent_that_is_dropped_unstarted_stays_ow
     drop(agent);
     let error = within(turn.result()).await.unwrap_err();
     assert_eq!((error.applied(), error.owed()), (Applied::Unknown, true));
-    open_again(&host, stand_in([])).await;
+    drop(open_again(&host, stand_in([])).await);
     assert!(program.received().is_empty());
+    host.resume_owed().await;
 }
 
 #[tokio::test]

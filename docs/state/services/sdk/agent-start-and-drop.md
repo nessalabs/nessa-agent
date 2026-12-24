@@ -104,12 +104,14 @@ stateDiagram-v2
 Declining is needed because a review may have no deadline, and after the last
 handle is gone nobody can answer it. The decline is recorded with that reason. A
 permission that offers no answer for no is ended without one, with the same reason.
+A review is declined once the session has kept it: before that an answer would name a
+review that no record has, which stops the agent.
 
 A view from `reviews()`, `queue()` or `settings()` counts as a handle, and so does
 one from `acting_as()`.
 
-The message left owed is recorded as stopped by the end of its host, the cause
-that today already leaves a turn owed. A second `agent.start()` joins the first
+The message left owed keeps the record of its sending and no ending, as after the end
+of a process, so recovery finds it. A second `agent.start()` joins the first
 and gets its answer; once the agent was closed, it answers that. After a failed start it gets that failure again; a new try
 is a new `Agent`. A start that failed with nothing left, and a close that released
 everything, answer only when no task of the agent is left. A failed start

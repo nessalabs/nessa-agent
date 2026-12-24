@@ -16,7 +16,7 @@ use crate::agent_execution::{
     executions::{ExecutionAudit, ExecutionRequest, Submitter},
     hooks::InvocationHook,
     permissions::ActionContext,
-    providers::{AgentProvider, ResourceCleanup},
+    providers::{AgentProvider, ApprovalMode, ModelConfiguration, ResourceCleanup},
     sessions::{MessageCommitClock, SessionManager, SessionStorage, StorageError},
 };
 use nessa_agent_domain::agent_execution::{
@@ -24,6 +24,7 @@ use nessa_agent_domain::agent_execution::{
     prompts::{PromptText, UserMessage},
     sessions::SessionId,
 };
+use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_ports::host_context::HostContext;
 use std::{
     fmt,
@@ -32,7 +33,7 @@ use std::{
 use tokio::runtime::Handle;
 
 /// Makes the provider that runs the same agent with the model of an id, or says why
-/// there is none.
+/// there is none. It is given its approval mode and its effort after that.
 pub type Models = Arc<dyn Fn(&str) -> Result<Arc<dyn AgentProvider>, StartFault> + Send + Sync>;
 
 /// What an [`Agent`] is made of. nessa-sdk's builder fills it in.
@@ -97,6 +98,17 @@ impl fmt::Debug for Agent {
     }
 }
 
+/// `provider` with this mode, and with this effort when its model offers that.
+pub(super) fn with_settings(
+    provider: &dyn AgentProvider,
+    mode: Option<ApprovalMode>,
+    effort: Option<EffortLevel>,
+) -> Result<Arc<dyn AgentProvider>, AgentError> {
+    let offered = provider.capabilities().effort_levels();
+    let effort = effort.filter(|level| offered.is_some_and(|offered| offered.contains(level)));
+    ModelConfiguration::new(mode, effort).configured_provider(provider, provider.traces())
+}
+
 /// `opens` with the model that the session has, when that is another one of the same
 /// agent program.
 async fn keeping(
@@ -104,25 +116,29 @@ async fn keeping(
     opens: &dyn AgentProvider,
     models: &Models,
 ) -> Result<Option<Arc<dyn AgentProvider>>, StartError> {
-    let saved = manager.saved_provider().await;
+    let saved = manager.saved_session().await;
     let saved = saved.map_err(|error| errors::start_failure(&error, None))?;
-    let Some(saved) = saved.filter(|saved| saved.name() == opens.identity().name()) else {
+    let Some(saved) = saved.filter(|saved| saved.provider.name() == opens.identity().name()) else {
         return Ok(None);
     };
-    let kept = models(saved.model_id()).map_err(|why| StartError::Failed {
+    let kept = models(saved.provider.model_id()).map_err(|why| StartError::Failed {
         why,
         also: Aftermath::default(),
     })?;
-    Ok(Some(kept))
+    if saved.current_configuration.is_some() {
+        return Ok(Some(kept));
+    }
+    let kept = with_settings(kept.as_ref(), opens.approval_mode(), opens.effort_level());
+    kept.map(Some)
+        .map_err(|error| errors::start_failure(&error, None))
 }
 
 impl Agent {
     /// Open the session, without starting the agent program. Messages can be sent
     /// already; they wait for [`Agent::start`].
     ///
-    /// A session that was opened before keeps its model, what it may do before it asks,
-    /// and its effort: those of `parts` are for a new one. [`Agent::settings`] changes
-    /// them.
+    /// A session that was opened before keeps its model and every setting that was
+    /// changed on it, whatever `parts` say. [`Agent::settings`] changes them.
     ///
     /// # Errors
     /// [`StartError::Failed`]: the session could not be opened, or a part does

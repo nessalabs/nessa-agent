@@ -38,8 +38,8 @@ use crate::agent_execution::providers::{
     SessionCloseRequest, SessionConfigurationKind,
 };
 use crate::agent_execution::sessions::{
-    AttachmentOpenFailureSource, HandoffId, InvocationCancellationEvent, MessageCommitSleep,
-    ProviderContext, SessionManager, StorageError,
+    AttachmentOpenFailureSource, HandoffId, InvocationCancellationEvent, InvocationRecord,
+    MessageCommitSleep, ProviderContext, SessionManager, StorageError,
 };
 use crate::agent_execution::tools::ToolReviewInput;
 use crate::agent_execution::traces::{GenAiSpan, LocalTraceStore};
@@ -533,6 +533,11 @@ impl Agent {
     pub(crate) fn downgrade(&self) -> WeakAgent {
         WeakAgent(Arc::downgrade(&self.inner))
     }
+    /// Whether the turn that runs goes on with another model than the next one gets.
+    pub(crate) fn runs_another_model(&self) -> bool {
+        let active = self.inner.lifecycle.active_configuration();
+        active.is_some_and(|active| active.configured.identity() != self.provider_identity())
+    }
     /// What this agent does now, in one reading.
     pub(crate) fn reading(&self) -> Reading {
         self.inner.lifecycle.reading()
@@ -623,7 +628,7 @@ impl Agent {
     /// # Errors
     /// Reports a poisoned owner, or a handle for another session.
     pub fn pending_reviews(&self) -> Result<Vec<PendingReview>, PermissionAuthorityError> {
-        Ok(self.pending()?.0)
+        Ok(self.listed()?.0)
     }
     /// Every question the active execution's agent is waiting on, as its
     /// adapter lists it, oldest first. Empty as for [`Self::pending_reviews`].
@@ -631,11 +636,42 @@ impl Agent {
     /// # Errors
     /// Reports a poisoned owner, or a handle for another session.
     pub fn pending_questions(&self) -> Result<Vec<PendingQuestion>, PermissionAuthorityError> {
-        Ok(self.pending()?.1)
+        Ok(self.listed()?.1)
+    }
+    /// Both of the live invocation that the session has kept. One that is not kept yet
+    /// takes no answer: its event is still to come, or a hook decides about it.
+    pub(crate) async fn pending(
+        &self,
+    ) -> Result<(Vec<PendingReview>, Vec<PendingQuestion>), PermissionAuthorityError> {
+        let (mut permissions, mut questions) = self.listed()?;
+        if permissions.is_empty() && questions.is_empty() {
+            return Ok((permissions, questions));
+        }
+        let kept = |records: &[InvocationRecord],
+                    turn: &ExecutionId,
+                    asks: &dyn Fn(&ExecutionUpdate) -> bool| {
+            let mut records = records.iter().rev();
+            let record = records.find(|record| &record.request.execution_id == turn);
+            record.is_some_and(|record| record.events.iter().any(|event| asks(event.update())))
+        };
+        let read = |records: &[InvocationRecord]| {
+            permissions.retain(|review| {
+                kept(records, &review.execution_id, &|update| {
+                    matches!(update, ExecutionUpdate::PermissionRequested { id, .. } if *id == review.id)
+                })
+            });
+            questions.retain(|question| {
+                kept(records, &question.execution_id, &|update| {
+                    matches!(update, ExecutionUpdate::QuestionAsked { id, .. } if *id == question.id)
+                })
+            });
+        };
+        self.inner.manager.read_invocations(read).await;
+        Ok((permissions, questions))
     }
     /// Both of the live invocation, read of one turn. A turn that begins or ends
     /// meanwhile is read again, and one that has ended waits on nothing.
-    pub(crate) fn pending(
+    fn listed(
         &self,
     ) -> Result<(Vec<PendingReview>, Vec<PendingQuestion>), PermissionAuthorityError> {
         let lifecycle = &self.inner.lifecycle;

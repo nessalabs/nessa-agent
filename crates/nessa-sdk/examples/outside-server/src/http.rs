@@ -62,7 +62,7 @@ async fn reviews(State(sessions): State<Arc<Sessions>>, Path(session): Path<Stri
     let Some(agent) = sessions.running(&session).await else {
         return Json(json!([])).into_response();
     };
-    let listed = agent.reviews().list();
+    let listed = agent.reviews().list().await;
     match listed {
         Ok(waiting) => Json(waiting.iter().map(shown).collect::<Value>()).into_response(),
         Err(error) => problem(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string(), false),
@@ -79,7 +79,7 @@ async fn answer(
         return gone();
     };
     let reviews = agent.reviews();
-    let waiting = match reviews.list() {
+    let waiting = match reviews.list().await {
         Ok(waiting) => waiting,
         Err(error) => return unanswered(&error),
     };

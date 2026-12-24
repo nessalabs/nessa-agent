@@ -77,15 +77,16 @@ impl AgentBuilder {
     /// Run the model with this exact id. It is not checked here, and an agent may
     /// start with one it doesn't have: then the first turn fails.
     ///
-    /// This is for a new session. One that was opened before keeps its model, and what
-    /// it may do before it asks: [`Agent::settings`] changes them.
+    /// This is for a new session. One that was opened before keeps its model:
+    /// [`Settings::set_model`](crate::Settings::set_model) changes it.
     pub fn model(mut self, id: impl Into<String>) -> Self {
         self.model = Some(id.into());
         self
     }
 
     /// What the agent may do before it asks. Not every model offers every
-    /// choice on every system; one that is not offered fails the opening.
+    /// choice on every system; one that is not offered fails the opening. A session on
+    /// which it was changed keeps what it was changed to.
     pub fn approval_mode(mut self, mode: ApprovalMode) -> Self {
         self.approval_mode = mode;
         self
@@ -162,6 +163,7 @@ impl AgentBuilder {
         let models = move |id: &str| {
             agent.provider(Wanted {
                 model: Some(id.to_owned()),
+                approval_mode: ApprovalMode::Ask,
                 ..wanted.clone()
             })
         };
