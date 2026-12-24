@@ -24,8 +24,8 @@ pub(super) fn in_parts<T: Serialize>(items: Vec<T>) -> Vec<Vec<T>> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::outlet::fits;
     use super::*;
-    use crate::product::subscription::fits;
     use serde_json::json;
 
     #[test]

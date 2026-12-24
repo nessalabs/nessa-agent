@@ -2146,19 +2146,15 @@
       "repeat": "safe",
       "errors": ["follow_limit_reached"]
     },
-    "conversation.subscribe": {
+    "conversation.followView": {
       "changes": false,
       "repeat": "safe",
-      "answeredWithin": "passiveRead"
+      "errors": ["follow_limit_reached"]
     },
     "conversation.followList": {
       "changes": false,
       "repeat": "safe",
       "errors": ["follow_limit_reached"]
-    },
-    "conversation.unsubscribe": {
-      "changes": false,
-      "repeat": "safe"
     },
     "conversation.share": {
       "changes": true,
@@ -2410,10 +2406,16 @@
       "changes": true,
       "repeat": "once"
     },
-    "conversation.subscribeEvents": {
+    "conversation.followEvents": {
       "changes": false,
       "repeat": "safe",
-      "answeredWithin": "passiveRead"
+      "errors": [
+        "follow_limit_reached",
+        "events_unsupported",
+        "event_history_pruned",
+        "event_history_gap",
+        "event_too_large"
+      ]
     },
     "conversation.readEarlier": {
       "changes": false,

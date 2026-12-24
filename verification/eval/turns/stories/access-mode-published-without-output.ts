@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import type { ConversationView } from "@nessa/client/internal"
 import {
   advancedMode,
   closeSettings,
@@ -34,13 +33,17 @@ export default story(
 
     const publishedModes: string[] = []
     const publishedRevisions: string[] = []
-    const sub = await client.subscriptions.view(conversationId, {
-      view: (frame: { readonly view: ConversationView }) => {
-        publishedModes.push(frame.view.approvalMode)
-        publishedRevisions.push(frame.view.revision)
-      },
-      ended: () => {},
-    })
+    const stop = new AbortController()
+    const following = (async () => {
+      const { signal } = stop
+      for await (const { changes } of client.sessions.followView(conversationId, {
+        signal,
+      })) {
+        publishedModes.push(...changes.map(({ view }) => view.approvalMode))
+        publishedRevisions.push(...changes.map(({ view }) => view.revision))
+      }
+    })()
+    following.catch(() => undefined)
 
     const window = await people.owner.window("chromium")
     try {
@@ -118,8 +121,9 @@ export default story(
       )
       assert.deepEqual(window.errors(), [])
     } finally {
-      await sub.close().catch(() => {})
+      stop.abort()
       await window.close()
+      await following
     }
   },
 )

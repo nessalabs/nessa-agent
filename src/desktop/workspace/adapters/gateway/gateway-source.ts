@@ -13,7 +13,6 @@ import {
   NessaRpcError,
   refusalCode,
   NessaSessionUnavailableError,
-  subscriptionLimits,
   CallFailed,
   Refusal,
   conversationCommandFailed,
@@ -38,17 +37,13 @@ import {
   type ConversationViewCursor,
   type ImageAttachment,
   type UploadedFileAttachment,
-  type ArtifactChanged,
   type PermissionReviewWaiting,
   type PreparedSubmission,
   type QuestionDetail,
   type QuestionDetails,
   type ReviewDetail,
   type ReviewDetails,
-  type Subscription,
-  type SubscriptionApi,
-  type SubscriptionEnd,
-  type ViewFrame,
+  type ConversationViewFollowed,
 } from "@nessa/client/internal"
 import type { ChatProfiles } from "../../model/team-chat-profile"
 import { HostRefusalError } from "../../../../host/startup-refusals"
@@ -129,13 +124,12 @@ export interface GatewayClient {
     | "addNote"
   >
   readonly files: UploadingClient["files"]
-  readonly subscriptions: Pick<SubscriptionApi, "view">
   readonly agents: Pick<ClientGroups["agents"], "list"> & ClientFollows["agents"]
   readonly projects: Pick<ClientGroups["projects"], "list">
   readonly organization: Pick<ClientGroups["organization"], "listAgentProfiles">
   readonly connection: Pick<ClientGroups["connection"], "setGatewayAutoContinue">
   readonly sessions: UploadingClient["sessions"] &
-    ClientFollows["sessions"] &
+    Pick<ClientFollows["sessions"], "followView" | "followList"> &
     Pick<
       ClientGroups["sessions"],
       | "create"
@@ -157,7 +151,6 @@ export interface GatewayClient {
     event: "permission.reviewWaiting",
     handler: (payload: PermissionReviewWaiting) => void,
   ): () => void
-  on(event: "artifact.changed", handler: (payload: ArtifactChanged) => void): () => void
   close(): void
 }
 
@@ -295,6 +288,7 @@ interface Read {
   readonly key: string
   readonly transcript: Transcript
   readonly cursor: ConversationViewCursor
+  readonly whole: boolean
 }
 
 /**
@@ -327,85 +321,33 @@ function waitsOnPerson(transcript: Transcript | undefined): boolean {
   )
 }
 
-/** A caller waiting for a subscription's first frame. */
 interface Waiter<T> {
   readonly snapshot?: "selection" | "preference"
   resolve(value: T): void
   reject(error: unknown): void
 }
 
-/**
- * One subscription the source keeps: the open on its way or the handle it
- * gave, and who waits for its first frame. `token` names the current open:
- * frames and the end of any other are let go (D13).
- */
-interface Followed<T> {
-  handle: Subscription | undefined
-  /** The ACK of a live open's close, retained across superseding opens. */
-  closing: Promise<void> | undefined
-  /**
-   * Gives the current open up: closed now, or once answered. The client sends
-   * the next subscribe to this target only after that close (D23).
-   */
-  giveUp: AbortController | undefined
-  /** Whether a frame of the current open has been applied. */
-  applied: boolean
-  opening: Promise<void> | undefined
-  /**
-   * The current open's subscribe, settled once the client has answered it
-   * and, when given up, closed it: what an open past the limit waits for
-   * (D25). Never rejects.
-   */
-  subscribing: Promise<void> | undefined
-  token: object
-  readonly waiters: Set<Waiter<T>>
-}
+const MOST_CHATS_FOLLOWED = 8
 
-type FollowedView = Followed<Transcript>
+interface FollowedView {
+  stop: AbortController | undefined
+  applied: boolean
+  readonly waiters: Set<Waiter<Transcript>>
+}
 
 interface ListedRows {
   readonly conversations: readonly ConversationSummary[]
   readonly complete: boolean
 }
 
-const followed = <T>(): Followed<T> => ({
-  handle: undefined,
-  closing: undefined,
-  giveUp: undefined,
-  applied: false,
-  opening: undefined,
-  subscribing: undefined,
-  token: {},
-  waiters: new Set(),
-})
-
-/**
- * Lets the current open of `follow` go, list or conversation alike: no frame
- * or end of it applies after, nothing is on its way, and its subscription is
- * closed — now, or once answered, and before this target is subscribed again
- * (D23, D24). Who waits for a frame keeps waiting for the next open's.
- */
-const letGo = <T>(follow: Followed<T>) => {
-  follow.token = {}
-  // Closing explicitly removes the live handle's abort listener. Its ACK
-  // must arrive before the next subscribe, as for an aborted pending open.
-  if (follow.handle) {
-    const closing = follow.handle.close()
-    follow.closing = Promise.all([follow.closing, closing]).then(noop)
-    // Disposal need not wait, but a replacement open must observe a failed
-    // close rather than treating it as permission to subscribe again.
-    void follow.closing.catch(noop)
-  }
-  follow.giveUp?.abort()
-  follow.giveUp = undefined
-  follow.handle = undefined
-  follow.opening = undefined
-  follow.subscribing = undefined
+const letGo = (follow: FollowedView) => {
+  follow.stop?.abort()
+  follow.stop = undefined
   follow.applied = false
 }
 
 const settle = <T>(
-  follow: Pick<Followed<T>, "waiters">,
+  follow: { readonly waiters: Set<Waiter<T>> },
   outcome: { value: T } | { error: unknown },
 ) => {
   const waiters = [...follow.waiters]
@@ -438,7 +380,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
    * are still waiting, each time that set changes. An empty list means none.
    */
   readonly onAsksWaiting?: (asks: readonly WaitingReview[]) => void
-  readonly onArtifactChanged?: (change: ArtifactChanged) => void
   /** Reads a message's images back to upload them; without it, a message with images is refused. */
   readonly imageBytes?: ImageBytes
   /**
@@ -715,13 +656,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       const reviews = waitingReviews(payload)
       if (reviews) noteReviews(reviews)
     })
-    const offArtifacts = connected.on("artifact.changed", (change) => {
-      options.onArtifactChanged?.(change)
-    })
     const off = connected.onConnectionStateChange((state) => {
       if (current?.client !== connected) return
       if (state.status === "connected") {
-        // Back: every subscription ended `disconnected` with the connection.
         restore()
         resync()
       } else if (state.status === "reconnecting" || state.status === "closed") {
@@ -745,7 +682,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     if (state.status === "closed") {
       off()
       offReviews()
-      offArtifacts()
       return connectFailure(state.error)
     }
     current = {
@@ -753,7 +689,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       off: () => {
         off()
         offReviews()
-        offArtifacts()
       },
     }
     for (const listener of clientListeners) listener(connected)
@@ -987,10 +922,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     string,
     { title: string; stored: boolean; before: ReadonlySet<string | null> }
   >()
-  // The subscribes of conversations let go past the limit while on their
-  // way: the gateway counts one against the limit until it is answered and
-  // closed, so the next open waits for them (D25).
-  let evicted: Promise<void> | undefined
   // How many list frames have come: only the newest queued is applied (D18).
   let listFrames = 0
   // The frame that last named each session, and the newest complete frame
@@ -1127,17 +1058,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     listing = settled
   }
 
-  /** The source's reason for a subscription's end, as a refusal of the call that waited on it. */
-  const endRefusal = (end: SubscriptionEnd): WorkspaceSourceError => {
-    if (end.reason !== "refused" || end.code === undefined)
-      return new WorkspaceSourceError(
-        end.reason === "too_large" || end.reason === "invalid_frame"
-          ? "not-supported"
-          : "unavailable",
-      )
-    return refusedWith(end.code)
-  }
-
   const openList = (who: Caller): void => {
     if (options.listed === false || listFollow) return
     listFollow = new AbortController()
@@ -1181,7 +1101,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
               return show()
             }
             notListed()
-            if (code !== undefined) failed(refusedWith(code), { code })
+            if (code !== undefined)
+              failed(refusedWith(code), new NessaRpcError(code, code))
           },
         },
       )
@@ -1199,7 +1120,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       listFollow = undefined
       notListed()
       const closed = error instanceof CallFailed && error.reason === "not_connected"
-      if (!closed) failed(listRefusal(error), error)
+      if (!closed) failed(followRefusal(error), error)
       scheduleRetry()
     }
   }
@@ -1344,7 +1265,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const reapply = (sessionId: string) => {
     const latest = reads.get(sessionId)
     if (!disposed && latest)
-      applyRead(sessionId, latest.sent, latest.cursor, latest.receivedAtMs)
+      applyRead(sessionId, latest.sent, latest.cursor, latest.receivedAtMs, latest.whole)
   }
 
   const forget = (sessionId: string) => {
@@ -1429,6 +1350,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     view: ConversationView,
     cursor: ConversationViewCursor,
     receivedAtMs: number,
+    whole: boolean,
   ): Transcript => {
     const sent = view
     // The turns read before the view's first one are drawn in front of it.
@@ -1467,7 +1389,15 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       details,
       asked,
     )
-    reads.set(sessionId, { sent, view: shown, receivedAtMs, key, transcript, cursor })
+    reads.set(sessionId, {
+      sent,
+      view: shown,
+      receivedAtMs,
+      key,
+      transcript,
+      cursor,
+      whole,
+    })
     tellApps(() => options.apps?.observe(sent))
     emit({ kind: "transcript", transcript })
     guestRefusals.delete(sessionId)
@@ -1476,31 +1406,35 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     return transcript
   }
 
-  /** A view frame of the current subscription: applied unless behind the cursor applied (D8). */
   const viewFrame = (
     sessionId: string,
     follow: FollowedView,
-    frame: ViewFrame,
-    snapshot: boolean,
+    { cursor, view }: ConversationViewFollowed,
+    whole: boolean,
   ) => {
-    // Read as the frame arrives: the moment its `serverNowMs` is paired with.
     const receivedAtMs = clock.now()
-    const held = reads.get(sessionId)
-    if (held && behind(frame.cursor, held.cursor)) return
-    if (
-      !follow.applied &&
-      ((snapshot && frame.view.conversationId !== sessionId) ||
-        ([...follow.waiters].some((waiter) => waiter.snapshot === "selection") &&
-          !usableSelection(frame.view.runtime?.agent, heldModel(frame.view))))
-    ) {
-      settle(follow, { error: new WorkspaceSourceError("unavailable") })
-      return
+    const choosing = [...follow.waiters].some((waiter) => waiter.snapshot === "selection")
+    if (!follow.applied && choosing) {
+      if (!usableSelection(view.runtime?.agent, heldModel(view))) {
+        settle(follow, { error: new WorkspaceSourceError("unavailable") })
+        return
+      }
     }
-    const transcript = applyRead(sessionId, frame.view, frame.cursor, receivedAtMs)
-    // Read back, it was made after all (its creation's answer was lost).
+    const transcript = applyRead(sessionId, view, cursor, receivedAtMs, whole)
     notCreated.delete(sessionId)
     follow.applied = true
     settle(follow, { value: transcript })
+  }
+
+  const stillShown = (sessionId: string, follow: FollowedView) => {
+    const last = reads.get(sessionId)
+    if (!last) return
+    if ([...follow.waiters].some((waiter) => waiter.snapshot === "selection")) {
+      settle(follow, { error: new WorkspaceSourceError("unavailable") })
+      return
+    }
+    follow.applied = true
+    settle(follow, { value: last.transcript })
   }
 
   /**
@@ -1512,15 +1446,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     if (takenOut(sessionId)) throw new WorkspaceSourceError("unknown-session")
   }
 
-  /**
-   * A refusal of a conversation's subscription: gone takes the session out
-   * (and a deletion its apps' calls with it); refused for good lets the
-   * subscription go until asked again (R11, D10); anything else is a gap, and
-   * the subscription is opened again on the retry clock.
-   */
   const refused = (
     sessionId: string,
-    follow: Followed<Transcript>,
+    follow: FollowedView,
     refusal: unknown,
     deleted: boolean,
   ) => {
@@ -1555,7 +1483,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       return
     }
     if (refusedForGood(refusal)) {
-      console.warn("[nessa] conversation subscription let go", { sessionId })
+      console.warn("[nessa] conversation follow let go", { sessionId })
       unfollow(sessionId, refusal)
       return
     }
@@ -1564,131 +1492,74 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     scheduleRetry()
   }
 
-  /** How a conversation's subscription ended decides what follows (D3, D4, D5, D10). */
-  const viewEnded = (sessionId: string, follow: FollowedView, end: SubscriptionEnd) => {
-    // Ended, even before its open finished: that open is let go.
-    follow.handle = undefined
-    follow.opening = undefined
-    follow.subscribing = undefined
-    follow.applied = false
-    follow.token = {}
-    if (end.reason === "disconnected") return
-    if (end.reason === "lagging") {
-      open(sessionId, follow, "stream")
-      return
-    }
-    refused(
-      sessionId,
-      follow,
-      endRefusal(end),
-      end.reason === "refused" && end.code === ConversationErrorCode.ConversationDeleted,
-    )
+  const open = (sessionId: string, follow: FollowedView, who: Caller) => {
+    if (follow.stop) return
+    follow.stop = new AbortController()
+    void followView(sessionId, follow, follow.stop, who)
   }
 
-  /**
-   * Opens `sessionId`'s subscription from the cursor last applied, unless one
-   * is open or on its way: the one place it is opened (D14). A cursor ahead
-   * of the history the gateway holds opens once more without it.
-   */
-  const open = (sessionId: string, follow: FollowedView, who: Caller) => {
-    if (follow.handle || follow.opening) return
-    const snapshot = [...follow.waiters].some((waiter) => waiter.snapshot !== undefined)
-    const token = {}
-    follow.token = token
-    follow.applied = false
-    const { signal } = (follow.giveUp = new AbortController())
-    const current = () =>
-      follow.token === token && views.get(sessionId) === follow && !disposed
-    let deleted = false
-    const subscribe = async (connected: C, after: ConversationViewCursor | undefined) =>
-      connected.subscriptions.view(
-        sessionId,
-        {
-          view: (frame) => {
-            if (current()) viewFrame(sessionId, follow, frame, snapshot)
-          },
-          ended: (end) => {
-            if (current()) viewEnded(sessionId, follow, end)
-          },
+  const followView = async (
+    sessionId: string,
+    follow: FollowedView,
+    stop: AbortController,
+    who: Caller,
+  ): Promise<void> => {
+    const current = () => follow.stop === stop && !disposed
+    const trace: ReadTrace = { subject: "conversation", sessionId }
+    noteReadAsked(trace)
+    let asked = false
+    try {
+      const held = await client(who)
+      const { sessions } = held
+      asked = true
+      const last = reads.get(sessionId)
+      const steps = sessions.followView(sessionId, {
+        shown: last?.whole ? last.cursor : undefined,
+        signal: stop.signal,
+        onState: (state, code) => {
+          if (!current() || state !== "waiting") return
+          follow.applied = false
+          if (code === undefined) {
+            if (held.connectionState.status !== "connected")
+              settle(follow, { error: new WorkspaceSourceError("unavailable") })
+            return
+          }
+          gap = true
+          const error = refusedWith(code)
+          noteTraced(trace, error, new NessaRpcError(code, code))
+          settle(follow, { error })
         },
-        after === undefined ? { signal } : { after, signal },
-      )
-    const opening = within(
-      async (live) => {
-        const connected = await client(who)
-        if (follow.closing) await follow.closing
-        if (!live() || !current()) throw new WorkspaceSourceError("unavailable")
-        if (evicted) {
-          await evicted
-          if (!live() || !current()) throw new WorkspaceSourceError("unavailable")
-        }
-        let handle: Subscription
-        try {
-          const subscribing = subscribe(
-            connected,
-            snapshot ? undefined : reads.get(sessionId)?.cursor,
-          ).catch((error: unknown) => {
-            if (!(error instanceof NessaRpcError) || error.code !== "cursor_ahead")
-              throw error
-            // The client is ahead of the history the gateway holds: start over.
-            reads.delete(sessionId)
-            forget(sessionId)
-            unpageable.delete(sessionId)
-            dropReviews(sessionId, true)
-            if (!live() || !current()) throw new WorkspaceSourceError("unavailable")
-            return subscribe(connected, undefined)
-          })
-          follow.subscribing = subscribing.then(noop, noop)
-          handle = await subscribing
-        } catch (error) {
-          // Given up on its way: the answer of an open let go once answered,
-          // as for the list.
-          if (signal.aborted) throw new WorkspaceSourceError("unavailable")
-          deleted = deletedConversation(error)
-          throw error
-        }
-        if (!live() || !current()) {
-          void handle.close().catch(noop)
-          throw new WorkspaceSourceError("unavailable")
-        }
-        follow.handle = handle
-      },
-      { subject: "conversation", sessionId },
-    )
-    follow.opening = opening
-    opening.then(
-      () => {
-        if (follow.opening === opening) follow.opening = undefined
-      },
-      (error: unknown) => {
-        if (follow.opening === opening) follow.opening = undefined
-        if (follow.token !== token || views.get(sessionId) !== follow) return
-        // Let go: anything it brings later is not this follow's.
-        follow.token = {}
-        refused(sessionId, follow, error, deleted)
-      },
-    )
+      })
+      for await (const { changes, more } of steps) {
+        if (!current()) return
+        const newest = changes.at(-1)
+        if (newest) viewFrame(sessionId, follow, newest, !more)
+        else stillShown(sessionId, follow)
+      }
+    } catch (error) {
+      if (!current()) return
+      letGo(follow)
+      if (error instanceof CallFailed && error.reason === "not_connected") {
+        settle(follow, { error: new WorkspaceSourceError("unavailable") })
+        return scheduleRetry()
+      }
+      const said = followRefusal(error)
+      const unreadable = asked && !(said instanceof WorkspaceSourceError)
+      const refusal = unreadable ? new WorkspaceSourceError("not-supported") : said
+      noteTraced(trace, refusal, error)
+      refused(sessionId, follow, refusal, deletedConversation(error))
+    }
   }
 
   const viewFollow = (sessionId: string): FollowedView => {
     let follow = views.get(sessionId)
     if (follow) views.delete(sessionId)
     else {
-      follow = followed<Transcript>()
-      while (views.size >= subscriptionLimits.conversationTargets) {
+      follow = { stop: undefined, applied: false, waiters: new Set() }
+      while (views.size >= MOST_CHATS_FOLLOWED) {
         // The least recently opened, passing over the one kept.
         const oldest = [...views.keys()].find((id) => id !== kept)
         if (oldest === undefined) break
-        // Answered and closed before this one is subscribed (D25); one
-        // already answered is closed at once, ahead of the next subscribe.
-        const leaving = views.get(oldest)
-        if (leaving?.opening && leaving.subscribing) {
-          const waiting = Promise.all([evicted, leaving.subscribing]).then(noop)
-          evicted = waiting
-          void waiting.then(() => {
-            if (evicted === waiting) evicted = undefined
-          })
-        }
         unfollow(oldest, new WorkspaceSourceError("unavailable"))
         // Not followed, it says only what its row says (`needs-you` is a frame's).
         reads.delete(oldest)
@@ -1737,7 +1608,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const creating = new Set<string>()
   const notCreated = new Set<string>()
 
-  /** The conversation as its subscription last said it, waiting for the first frame when none is held (D20). */
   const transcriptOf = (
     sessionId: string,
     who: Caller,
@@ -1771,12 +1641,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     if (options.listed !== false) void followAgents()
     for (const [sessionId, follow] of views) open(sessionId, follow, "stream")
   }
-  /** Closes every subscription; the conversations followed are opened again from their cursors (`restore`). */
   const stopStreams = () => {
     cancelRetry?.()
     cancelRetry = undefined
-    // An open on its way is let go too, so a listener back before it is
-    // answered opens anew, after its close (D24).
     listFollow?.abort()
     listFollow = undefined
     notListed()
@@ -2602,13 +2469,14 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
 function noop() {}
 
 function refusedWith(code: string): WorkspaceSourceError {
+  if (code === "response_too_large") return new WorkspaceSourceError("not-supported")
   const known = conversationErrorCode(code)
   return new WorkspaceSourceError(
     known === undefined ? "unavailable" : reasonFor(known, false),
   )
 }
 
-function listRefusal(error: unknown): unknown {
+function followRefusal(error: unknown): unknown {
   if (error instanceof Refusal) return refusedWith(error.code)
   if (error instanceof CallFailed)
     return new WorkspaceSourceError(
@@ -2627,19 +2495,6 @@ function chatProfiles(listed: ProfileListResult): ChatProfiles {
       access: approvalMode,
     })),
     ...(listed.conversationProfileId ? { bound: listed.conversationProfileId } : {}),
-  }
-}
-
-/** Whether `cursor` is behind `applied` in the same stored history (D8). Another history replaces. */
-function behind(
-  cursor: ConversationViewCursor,
-  applied: ConversationViewCursor,
-): boolean {
-  if (cursor.incarnation !== applied.incarnation) return false
-  try {
-    return BigInt(cursor.position) < BigInt(applied.position)
-  } catch {
-    return false
   }
 }
 
@@ -2852,7 +2707,7 @@ function noteReadRefused(
 function readTrace(subject: "index" | "conversation", sessionId?: string) {
   return {
     subject,
-    method: subject === "index" ? "conversation.followList" : "conversation.subscribe",
+    method: subject === "index" ? "conversation.followList" : "conversation.followView",
     ...(sessionId === undefined ? {} : { sessionId }),
   }
 }

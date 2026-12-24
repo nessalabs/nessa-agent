@@ -177,9 +177,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "remote.remove",
     "remote.credential",
     "grants.follow",
-    "conversation.subscribe",
+    "conversation.followView",
     "conversation.followList",
-    "conversation.unsubscribe",
     "conversation.share",
     "conversation.unshare",
     "conversation.shares",
@@ -207,7 +206,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "channel.folderSeed",
     "replyStyle.read",
     "replyStyle.set",
-    "conversation.subscribeEvents",
+    "conversation.followEvents",
     "conversation.readEarlier",
     "conversation.whoami",
     "conversation.readTranscript",
@@ -644,9 +643,8 @@ pub enum ProductMethod {
     RemoteRemove,
     RemoteCredential,
     GrantsFollow,
-    ConversationSubscribe,
+    ConversationFollowView,
     ConversationFollowList,
-    ConversationUnsubscribe,
     ConversationShare,
     ConversationUnshare,
     ConversationShares,
@@ -674,7 +672,7 @@ pub enum ProductMethod {
     ChannelFolderSeed,
     ReplyStyleRead,
     ReplyStyleSet,
-    ConversationSubscribeEvents,
+    ConversationFollowEvents,
     ConversationReadEarlier,
     ConversationWhoami,
     ConversationReadTranscript,
@@ -1108,9 +1106,8 @@ impl ProductMethod {
         ProductMethod::RemoteRemove,
         ProductMethod::RemoteCredential,
         ProductMethod::GrantsFollow,
-        ProductMethod::ConversationSubscribe,
+        ProductMethod::ConversationFollowView,
         ProductMethod::ConversationFollowList,
-        ProductMethod::ConversationUnsubscribe,
         ProductMethod::ConversationShare,
         ProductMethod::ConversationUnshare,
         ProductMethod::ConversationShares,
@@ -1138,7 +1135,7 @@ impl ProductMethod {
         ProductMethod::ChannelFolderSeed,
         ProductMethod::ReplyStyleRead,
         ProductMethod::ReplyStyleSet,
-        ProductMethod::ConversationSubscribeEvents,
+        ProductMethod::ConversationFollowEvents,
         ProductMethod::ConversationReadEarlier,
         ProductMethod::ConversationWhoami,
         ProductMethod::ConversationReadTranscript,
@@ -1574,9 +1571,8 @@ impl ProductMethod {
             "remote.remove" => Some(ProductMethod::RemoteRemove),
             "remote.credential" => Some(ProductMethod::RemoteCredential),
             "grants.follow" => Some(ProductMethod::GrantsFollow),
-            "conversation.subscribe" => Some(ProductMethod::ConversationSubscribe),
+            "conversation.followView" => Some(ProductMethod::ConversationFollowView),
             "conversation.followList" => Some(ProductMethod::ConversationFollowList),
-            "conversation.unsubscribe" => Some(ProductMethod::ConversationUnsubscribe),
             "conversation.share" => Some(ProductMethod::ConversationShare),
             "conversation.unshare" => Some(ProductMethod::ConversationUnshare),
             "conversation.shares" => Some(ProductMethod::ConversationShares),
@@ -1606,7 +1602,7 @@ impl ProductMethod {
             "channel.folderSeed" => Some(ProductMethod::ChannelFolderSeed),
             "replyStyle.read" => Some(ProductMethod::ReplyStyleRead),
             "replyStyle.set" => Some(ProductMethod::ReplyStyleSet),
-            "conversation.subscribeEvents" => Some(ProductMethod::ConversationSubscribeEvents),
+            "conversation.followEvents" => Some(ProductMethod::ConversationFollowEvents),
             "conversation.readEarlier" => Some(ProductMethod::ConversationReadEarlier),
             "conversation.whoami" => Some(ProductMethod::ConversationWhoami),
             "conversation.readTranscript" => Some(ProductMethod::ConversationReadTranscript),
@@ -2048,9 +2044,8 @@ impl ProductMethod {
             ProductMethod::RemoteRemove => "remote.remove",
             ProductMethod::RemoteCredential => "remote.credential",
             ProductMethod::GrantsFollow => "grants.follow",
-            ProductMethod::ConversationSubscribe => "conversation.subscribe",
+            ProductMethod::ConversationFollowView => "conversation.followView",
             ProductMethod::ConversationFollowList => "conversation.followList",
-            ProductMethod::ConversationUnsubscribe => "conversation.unsubscribe",
             ProductMethod::ConversationShare => "conversation.share",
             ProductMethod::ConversationUnshare => "conversation.unshare",
             ProductMethod::ConversationShares => "conversation.shares",
@@ -2078,7 +2073,7 @@ impl ProductMethod {
             ProductMethod::ChannelFolderSeed => "channel.folderSeed",
             ProductMethod::ReplyStyleRead => "replyStyle.read",
             ProductMethod::ReplyStyleSet => "replyStyle.set",
-            ProductMethod::ConversationSubscribeEvents => "conversation.subscribeEvents",
+            ProductMethod::ConversationFollowEvents => "conversation.followEvents",
             ProductMethod::ConversationReadEarlier => "conversation.readEarlier",
             ProductMethod::ConversationWhoami => "conversation.whoami",
             ProductMethod::ConversationReadTranscript => "conversation.readTranscript",
@@ -2513,9 +2508,8 @@ impl ProductMethod {
             ProductMethod::RemoteRemove => Some("machines.manage"),
             ProductMethod::RemoteCredential => Some("machines.manage"),
             ProductMethod::GrantsFollow => Some("sharing.read"),
-            ProductMethod::ConversationSubscribe => Some("sessions.read"),
+            ProductMethod::ConversationFollowView => Some("sessions.read"),
             ProductMethod::ConversationFollowList => Some("sessions.read"),
-            ProductMethod::ConversationUnsubscribe => Some("sessions.read"),
             ProductMethod::ConversationShare => Some("sharing.manage"),
             ProductMethod::ConversationUnshare => Some("sharing.manage"),
             ProductMethod::ConversationShares => Some("sharing.manage"),
@@ -2543,7 +2537,7 @@ impl ProductMethod {
             ProductMethod::ChannelFolderSeed => Some("projects.change"),
             ProductMethod::ReplyStyleRead => Some("projects.read"),
             ProductMethod::ReplyStyleSet => Some("projects.change"),
-            ProductMethod::ConversationSubscribeEvents => Some("sessions.read"),
+            ProductMethod::ConversationFollowEvents => Some("sessions.read"),
             ProductMethod::ConversationReadEarlier => Some("sessions.read"),
             ProductMethod::ConversationWhoami => Some("sessions.history"),
             ProductMethod::ConversationReadTranscript => Some("sessions.history"),
@@ -3160,9 +3154,8 @@ impl ProductMethod {
             }),
             ProductMethod::RemoteCredential => None,
             ProductMethod::GrantsFollow => None,
-            ProductMethod::ConversationSubscribe => None,
+            ProductMethod::ConversationFollowView => None,
             ProductMethod::ConversationFollowList => None,
-            ProductMethod::ConversationUnsubscribe => None,
             ProductMethod::ConversationShare => None,
             ProductMethod::ConversationUnshare => None,
             ProductMethod::ConversationShares => None,
@@ -3230,7 +3223,7 @@ impl ProductMethod {
             ProductMethod::ChannelFolderSeed => None,
             ProductMethod::ReplyStyleRead => None,
             ProductMethod::ReplyStyleSet => None,
-            ProductMethod::ConversationSubscribeEvents => None,
+            ProductMethod::ConversationFollowEvents => None,
             ProductMethod::ConversationReadEarlier => {
                 Some(nessa_types::app_rights::AppMethodRight {
                     group: nessa_types::app_rights::AppRightGroup::Chats,
@@ -3859,9 +3852,8 @@ impl ProductMethod {
             ProductMethod::RemoteRemove => false,
             ProductMethod::RemoteCredential => false,
             ProductMethod::GrantsFollow => false,
-            ProductMethod::ConversationSubscribe => true,
+            ProductMethod::ConversationFollowView => true,
             ProductMethod::ConversationFollowList => false,
-            ProductMethod::ConversationUnsubscribe => true,
             ProductMethod::ConversationShare => false,
             ProductMethod::ConversationUnshare => false,
             ProductMethod::ConversationShares => false,
@@ -3889,7 +3881,7 @@ impl ProductMethod {
             ProductMethod::ChannelFolderSeed => false,
             ProductMethod::ReplyStyleRead => false,
             ProductMethod::ReplyStyleSet => false,
-            ProductMethod::ConversationSubscribeEvents => true,
+            ProductMethod::ConversationFollowEvents => true,
             ProductMethod::ConversationReadEarlier => true,
             ProductMethod::ConversationWhoami => false,
             ProductMethod::ConversationReadTranscript => false,
@@ -4065,7 +4057,7 @@ impl ProductMethod {
             ProductMethod::ArtifactChats => false,
             ProductMethod::ArtifactLink => false,
             ProductMethod::ArtifactUnlink => false,
-            ProductMethod::ArtifactFollow => false,
+            ProductMethod::ArtifactFollow => true,
             ProductMethod::FolderList => false,
             ProductMethod::FolderCreate => false,
             ProductMethod::FolderRename => false,
@@ -4324,9 +4316,8 @@ impl ProductMethod {
             ProductMethod::RemoteRemove => true,
             ProductMethod::RemoteCredential => true,
             ProductMethod::GrantsFollow => false,
-            ProductMethod::ConversationSubscribe => false,
+            ProductMethod::ConversationFollowView => false,
             ProductMethod::ConversationFollowList => false,
-            ProductMethod::ConversationUnsubscribe => false,
             ProductMethod::ConversationShare => true,
             ProductMethod::ConversationUnshare => true,
             ProductMethod::ConversationShares => false,
@@ -4354,7 +4345,7 @@ impl ProductMethod {
             ProductMethod::ChannelFolderSeed => true,
             ProductMethod::ReplyStyleRead => false,
             ProductMethod::ReplyStyleSet => true,
-            ProductMethod::ConversationSubscribeEvents => false,
+            ProductMethod::ConversationFollowEvents => false,
             ProductMethod::ConversationReadEarlier => false,
             ProductMethod::ConversationWhoami => false,
             ProductMethod::ConversationReadTranscript => false,
@@ -4789,9 +4780,8 @@ impl ProductMethod {
             ProductMethod::RemoteRemove => ProductLane::Requests,
             ProductMethod::RemoteCredential => ProductLane::Requests,
             ProductMethod::GrantsFollow => ProductLane::Requests,
-            ProductMethod::ConversationSubscribe => ProductLane::Requests,
+            ProductMethod::ConversationFollowView => ProductLane::Requests,
             ProductMethod::ConversationFollowList => ProductLane::Requests,
-            ProductMethod::ConversationUnsubscribe => ProductLane::Requests,
             ProductMethod::ConversationShare => ProductLane::Requests,
             ProductMethod::ConversationUnshare => ProductLane::Requests,
             ProductMethod::ConversationShares => ProductLane::Requests,
@@ -4819,7 +4809,7 @@ impl ProductMethod {
             ProductMethod::ChannelFolderSeed => ProductLane::Requests,
             ProductMethod::ReplyStyleRead => ProductLane::Requests,
             ProductMethod::ReplyStyleSet => ProductLane::Requests,
-            ProductMethod::ConversationSubscribeEvents => ProductLane::Requests,
+            ProductMethod::ConversationFollowEvents => ProductLane::Requests,
             ProductMethod::ConversationReadEarlier => ProductLane::Requests,
             ProductMethod::ConversationWhoami => ProductLane::Requests,
             ProductMethod::ConversationReadTranscript => ProductLane::Requests,
@@ -5204,9 +5194,6 @@ impl ProductMethod {
             ProductMethod::PeerForget => within::<nessa_contract_machines::methods::PeerForget>(),
             ProductMethod::PeerRelay => within::<nessa_contract_machines::methods::PeerRelay>(),
             ProductMethod::PeerFollow => within::<nessa_contract_machines::methods::PeerFollow>(),
-            ProductMethod::ConversationSubscribe => {
-                within::<nessa_contract_sessions::methods::ConversationSubscribe>()
-            }
             ProductMethod::ChannelCreate => {
                 within::<nessa_contract_sessions::methods::ChannelCreate>()
             }
@@ -5215,9 +5202,6 @@ impl ProductMethod {
             }
             ProductMethod::ChannelFolderSeed => {
                 within::<nessa_contract_sessions::methods::ChannelFolderSeed>()
-            }
-            ProductMethod::ConversationSubscribeEvents => {
-                within::<nessa_contract_sessions::methods::ConversationSubscribeEvents>()
             }
             ProductMethod::ConversationPeek => {
                 within::<nessa_contract_sessions::methods::ConversationPeek>()
@@ -5899,14 +5883,11 @@ impl ProductMethod {
             ProductMethod::GrantsFollow => {
                 decodes::<nessa_contract_people::methods::GrantsFollow>(params)
             }
-            ProductMethod::ConversationSubscribe => {
-                decodes::<nessa_contract_sessions::methods::ConversationSubscribe>(params)
+            ProductMethod::ConversationFollowView => {
+                decodes::<nessa_contract_sessions::methods::ConversationFollowView>(params)
             }
             ProductMethod::ConversationFollowList => {
                 decodes::<nessa_contract_sessions::methods::ConversationFollowList>(params)
-            }
-            ProductMethod::ConversationUnsubscribe => {
-                decodes::<nessa_contract_sessions::methods::ConversationUnsubscribe>(params)
             }
             ProductMethod::ConversationShare => {
                 decodes::<nessa_contract_people::methods::ConversationShare>(params)
@@ -5989,8 +5970,8 @@ impl ProductMethod {
             ProductMethod::ReplyStyleSet => {
                 decodes::<nessa_contract_sessions::methods::ReplyStyleSet>(params)
             }
-            ProductMethod::ConversationSubscribeEvents => {
-                decodes::<nessa_contract_sessions::methods::ConversationSubscribeEvents>(params)
+            ProductMethod::ConversationFollowEvents => {
+                decodes::<nessa_contract_sessions::methods::ConversationFollowEvents>(params)
             }
             ProductMethod::ConversationReadEarlier => {
                 decodes::<nessa_contract_sessions::methods::ConversationReadEarlier>(params)

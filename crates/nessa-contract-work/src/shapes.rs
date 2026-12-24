@@ -275,40 +275,6 @@ pub struct ArtifactCommentResult {
     pub comment: ArtifactComment,
     pub change: u64,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum ArtifactChangeKind {
-    #[serde(rename = "version")]
-    Version,
-    #[serde(rename = "comments")]
-    Comments,
-    #[serde(rename = "renamed")]
-    Renamed,
-    #[serde(rename = "moved")]
-    Moved,
-    #[serde(rename = "unpublished")]
-    Unpublished,
-}
-impl ArtifactChangeKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Version => "version",
-            Self::Comments => "comments",
-            Self::Renamed => "renamed",
-            Self::Moved => "moved",
-            Self::Unpublished => "unpublished",
-        }
-    }
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactChanged {
-    pub conversation_id: String,
-    pub artifact_id: ArtifactId,
-    pub kind: ArtifactChangeKind,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version: Option<ArtifactVersion>,
-    pub change: u64,
-}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactReadResult {
@@ -3234,6 +3200,8 @@ pub struct ArtifactLinkParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactFollowParams {
     pub follow_id: FollowId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
     pub artifact_id: ArtifactId,
 }
 #[derive(Deserialize, Serialize)]

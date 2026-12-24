@@ -29,9 +29,8 @@ when {
     context.publishedAction == "sessions.read" &&
     ["conversation.read", "conversation.list", "conversation.observe",
      "conversation.receipt", "conversation.messageStatus", "conversation.permissionReview",
-     "conversation.questionReview", "conversation.subscribe", "conversation.followList",
-     "conversation.subscribeEvents", "conversation.peek", "conversation.readEarlier",
-     "conversation.unsubscribe"].contains(context.method)
+     "conversation.questionReview", "conversation.followView", "conversation.followList",
+     "conversation.followEvents", "conversation.peek", "conversation.readEarlier"].contains(context.method)
 };
 
 @id("owner-phone.chat-changes")

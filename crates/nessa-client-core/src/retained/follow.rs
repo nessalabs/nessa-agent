@@ -1,11 +1,7 @@
-//! The follower's choice of which granted conversations to replicate, and
-//! which of those stay subscribed on one connection.
+//! The follower's choice of which granted conversations to replicate.
 //!
 //! The rule is local. It does not grant a conversation, and it is not sent
 //! to the gateway that owns the chats. A missing rule follows nothing.
-//! The live set is still the connection's conversation cap: opening one more
-//! unsubscribes the least recently opened chat first.
-use nessa_product_values::limits::MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS;
 use nessa_session_view::domain::ConversationId;
 
 /// Smallest replica a follow rule may keep, in bytes.
@@ -13,8 +9,8 @@ pub const FOLLOW_KEEP_MIN: u64 = 1024 * 1024;
 /// Largest replica a follow rule may keep, in bytes. The retained cache's
 /// own ceiling.
 pub const FOLLOW_KEEP_MAX: u64 = 256 * 1024 * 1024;
-/// The most conversations one follow rule names. The live set on one
-/// connection is smaller; the rule may name chats that are not subscribed.
+/// The most conversations one follow rule names. It may name
+/// chats that no connection follows live.
 pub const FOLLOW_CONVERSATIONS: usize = 256;
 
 /// Why a follow rule was refused before it was stored.
@@ -99,67 +95,6 @@ impl FollowRule {
     }
 }
 
-/// What opening one chat on the live set does. The caller unsubscribes
-/// before it subscribes.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum LiveChoice {
-    /// This chat is already in the live set. It becomes the most recently opened.
-    AlreadyOpen,
-    /// Subscribe this chat after unsubscribing another, when the live set is full.
-    Subscribe {
-        /// The least recently opened chat to unsubscribe first. Absent when the live set has room.
-        unsubscribe: Option<String>,
-    },
-}
-
-/// The chats subscribed on one connection, oldest explicit open first.
-/// At most [`MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS`].
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct LiveFollow {
-    open: Vec<String>,
-}
-
-impl LiveFollow {
-    /// An empty live set.
-    pub fn new() -> Self {
-        Self { open: Vec::new() }
-    }
-
-    /// The chats in the live set, least recently opened first.
-    pub fn open_ids(&self) -> &[String] {
-        &self.open
-    }
-
-    /// Open `conversation`. A ninth chat unsubscribes the least recently
-    /// opened one first. The caller performs that unsubscribe before the
-    /// subscribe; this choice does not send either.
-    pub fn open(&mut self, conversation: &str) -> LiveChoice {
-        if let Some(index) = self.open.iter().position(|id| id == conversation) {
-            let id = self.open.remove(index);
-            self.open.push(id);
-            return LiveChoice::AlreadyOpen;
-        }
-        let unsubscribe = if self.open.len() >= MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS {
-            self.open.remove(0).into()
-        } else {
-            None
-        };
-        self.open.push(conversation.to_owned());
-        LiveChoice::Subscribe { unsubscribe }
-    }
-
-    /// Drop `conversation` from the live set so a later open can subscribe it again.
-    pub fn close(&mut self, conversation: &str) {
-        self.open.retain(|id| id != conversation);
-    }
-}
-
-impl Default for LiveFollow {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -212,53 +147,5 @@ mod tests {
         );
         assert!(FollowRule::none().conversations().is_empty());
         assert!(FollowRule::none().covers(std::iter::empty()));
-    }
-
-    #[test]
-    fn opening_a_ninth_chat_lets_the_oldest_go_first() {
-        let mut live = LiveFollow::new();
-        let mut ids = Vec::new();
-        for byte in 0..MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS {
-            let conversation = id(byte as u8);
-            assert_eq!(
-                live.open(&conversation),
-                LiveChoice::Subscribe { unsubscribe: None }
-            );
-            ids.push(conversation);
-        }
-        let ninth = id(8);
-        assert_eq!(
-            live.open(&ninth),
-            LiveChoice::Subscribe {
-                unsubscribe: Some(ids[0].clone())
-            }
-        );
-        assert_eq!(
-            live.open_ids().len(),
-            MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS
-        );
-        assert_eq!(live.open_ids()[0], ids[1]);
-        assert_eq!(live.open(&ids[1]), LiveChoice::AlreadyOpen);
-        assert_eq!(live.open_ids().last().unwrap(), &ids[1]);
-        let next = id(9);
-        assert_eq!(
-            live.open(&next),
-            LiveChoice::Subscribe {
-                unsubscribe: Some(ids[2].clone())
-            }
-        );
-    }
-
-    #[test]
-    fn closing_a_chat_lets_it_be_opened_again() {
-        let mut live = LiveFollow::new();
-        let conversation = id(1);
-        live.open(&conversation);
-        live.close(&conversation);
-        assert!(live.open_ids().is_empty());
-        assert_eq!(
-            live.open(&conversation),
-            LiveChoice::Subscribe { unsubscribe: None }
-        );
     }
 }

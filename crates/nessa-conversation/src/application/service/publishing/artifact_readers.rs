@@ -257,6 +257,16 @@ impl ConversationService {
         }
     }
 
+    pub async fn artifact_through(
+        &self,
+        reach: &ArtifactReach,
+        caller: &ConversationCaller,
+        id: ArtifactId,
+    ) -> Result<Artifact, ConversationError> {
+        self.reached_artifact(AccessAction::ArtifactRead, reach, caller, id)
+            .await
+    }
+
     pub async fn readable_artifact(
         &self,
         caller: &ConversationCaller,

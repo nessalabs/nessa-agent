@@ -623,38 +623,17 @@ rustPieces.limit(
 )
 ts += `export const maxIssueCountsProjects = ${maxIssueCountsProjects} as const\n`
 ts += `export const nessaRelay = ${JSON.stringify(nessaRelay)} as const\n`
-// Subscription capacity and delivery deadline are product policy too: the
-// server reads these constants, and the desktop keeps within the same limit.
-const subscriptionLimits = schema["x-subscriptionLimits"]
-const subscriptionLimitNames = ["conversationTargets", "deliveryTimeoutMs"]
-for (const name of subscriptionLimitNames) {
-  if (
-    !subscriptionLimits ||
-    !Object.hasOwn(subscriptionLimits, name) ||
-    !Number.isSafeInteger(subscriptionLimits[name]) ||
-    subscriptionLimits[name] <= 0
-  )
-    throw new Error(`Invalid subscription limit: ${name}`)
-}
-if (Object.keys(subscriptionLimits).length !== subscriptionLimitNames.length)
-  throw new Error("Invalid subscription limit: unknown policy key")
-rustPieces.limit(
-  `pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = ${subscriptionLimits.conversationTargets};\n`,
-)
-rustPieces.limit(
-  `pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = ${subscriptionLimits.deliveryTimeoutMs};\n`,
-)
-ts += `export const subscriptionLimits = ${JSON.stringify(subscriptionLimits)} as const\n`
 const followLimits = schema["x-followLimits"]
-for (const name of ["follows", "readsAtOnce", "askAgainMs"])
+for (const name of ["follows", "readsAtOnce", "askAgainMs", "writeMs"])
   if (!Number.isSafeInteger(followLimits?.[name]) || followLimits[name] <= 0)
     throw new Error(`Invalid follow limit: ${name}`)
-if (Object.keys(followLimits).length !== 3) throw new Error("Unknown follow limit")
+if (Object.keys(followLimits).length !== 4) throw new Error("Unknown follow limit")
 rustPieces.limit(`pub const MAX_CONNECTION_FOLLOWS: usize = ${followLimits.follows};\n`)
 rustPieces.limit(
   `pub const MAX_CONNECTION_FOLLOW_READS: usize = ${followLimits.readsAtOnce};\n`,
 )
 rustPieces.limit(`pub const FOLLOW_ASK_AGAIN_MS: u64 = ${followLimits.askAgainMs};\n`)
+rustPieces.limit(`pub const FOLLOW_WRITE_MS: u64 = ${followLimits.writeMs};\n`)
 const backgroundId = schema.$defs.ConversationTool.properties.backgroundTaskId
 rustPieces.limit(
   `pub const BACKGROUND_TASK_ID_PATTERN: &str = ${JSON.stringify(backgroundId.pattern)};\n`,
@@ -664,27 +643,6 @@ rustPieces.limit(
 )
 rustPieces.limit(
   `pub const MAX_BACKGROUND_TASK_ID_CHARACTERS: usize = ${backgroundId.maxLength};\n`,
-)
-const subscriptionId = schema.$defs.ConversationSubscriptionId
-if (
-  typeof subscriptionId.pattern !== "string" ||
-  !Number.isSafeInteger(subscriptionId.minLength) ||
-  !Number.isSafeInteger(subscriptionId.maxLength) ||
-  subscriptionId.minLength < 1 ||
-  subscriptionId.maxLength < subscriptionId.minLength
-)
-  throw new Error("Invalid subscription ID publication")
-// Published so the client checks the identities a frame names. Rust and
-// TypeScript both read these; neither retypes the schema.
-ts += `export const conversationSubscriptionIdPattern = ${JSON.stringify(subscriptionId.pattern)} as const\n`
-rustPieces.limit(
-  `pub const CONVERSATION_SUBSCRIPTION_ID_PATTERN: &str = ${JSON.stringify(subscriptionId.pattern)};\n`,
-)
-rustPieces.limit(
-  `pub const MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = ${subscriptionId.minLength};\n`,
-)
-rustPieces.limit(
-  `pub const MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = ${subscriptionId.maxLength};\n`,
 )
 const incarnation = schema.$defs.ConversationViewCursor.properties.incarnation
 if (
@@ -1324,52 +1282,20 @@ ts += `${doc(
 ts += `${doc(
   "Bounds the product schema puts on attachments and conversations, generated from it so no copy of a number can drift.",
 )}export const bounds = ${JSON.stringify(bounds)} as const\n`
-ts += `export const eventSubscriptionBounds = ${JSON.stringify({
-  maxCursorCharacters: schema.$defs.ConversationEventCursor.maxLength,
-  maxBatchEvents: schema.$defs.ConversationEvents.properties.events.maxItems,
-  minKinds: schema.$defs.ConversationSubscribeEventsParams.properties.kinds.minItems,
-  maxKinds: schema.$defs.ConversationSubscribeEventsParams.properties.kinds.maxItems,
-  uniqueKinds:
-    schema.$defs.ConversationSubscribeEventsParams.properties.kinds.uniqueItems,
-  ...Object.fromEntries(
-    ["executionId", "toolId", "name", "status", "outcome"].map((field) => [
-      `max${field[0].toUpperCase()}${field.slice(1)}Characters`,
-      schema.$defs.ConversationEvent.properties[field].maxLength,
-    ]),
-  ),
-})} as const\n`
-const eventKinds = schema.$defs.ConversationSubscribeEventsParams.properties.kinds
+const followedKinds = schema.$defs.ConversationFollowEventsParams.properties.kinds
 if (
-  !Number.isSafeInteger(eventKinds.minItems) ||
-  eventKinds.minItems < 1 ||
-  !Number.isSafeInteger(eventKinds.maxItems) ||
-  eventKinds.maxItems < eventKinds.minItems ||
-  typeof eventKinds.uniqueItems !== "boolean"
+  !Number.isSafeInteger(followedKinds.minItems) ||
+  followedKinds.minItems < 1 ||
+  !Number.isSafeInteger(followedKinds.maxItems) ||
+  followedKinds.maxItems < followedKinds.minItems ||
+  followedKinds.uniqueItems !== true
 )
-  throw new Error("Invalid event subscription filter bounds")
-const eventOptions = schema.$defs.ConversationSubscribeEventsParams
-function nonNullOptionalFields(definition) {
-  return Object.entries(definition.properties).flatMap(([name, node]) => {
-    if (definition.required.includes(name)) return []
-    const owner = node.$ref ? schema.$defs[node.$ref.split("/").at(-1)] : node
-    return owner.type === "null" ||
-      (Array.isArray(owner.type) && owner.type.includes("null"))
-      ? []
-      : [name]
-  })
-}
-const nonNullEventOptions = nonNullOptionalFields(eventOptions)
+  throw new Error("Invalid bounds of the followed event kinds")
 rustPieces.limit(
-  `pub const MIN_EVENT_SUBSCRIPTION_KINDS: usize = ${eventKinds.minItems};\n`,
+  `pub const MIN_FOLLOWED_EVENT_KINDS: usize = ${followedKinds.minItems};\n`,
 )
 rustPieces.limit(
-  `pub const MAX_EVENT_SUBSCRIPTION_KINDS: usize = ${eventKinds.maxItems};\n`,
-)
-rustPieces.limit(
-  `pub const UNIQUE_EVENT_SUBSCRIPTION_KINDS: bool = ${eventKinds.uniqueItems};\n`,
-)
-rustPieces.limit(
-  `pub const NON_NULL_EVENT_SUBSCRIPTION_OPTIONS: &[&str] = &${JSON.stringify(nonNullEventOptions)};\n`,
+  `pub const MAX_FOLLOWED_EVENT_KINDS: usize = ${followedKinds.maxItems};\n`,
 )
 ts += `/** Kind/metadata relationships derived from ConversationEvent's JSON Schema conditionals. */\nexport const conversationEventMetadataRules = ${JSON.stringify(eventMetadataRules(schema))} as const\n`
 for (const [kind, entries] of [
@@ -1542,7 +1468,7 @@ for (const [path, contents] of outputs) {
 }
 
 function endsAFollow(method) {
-  return ["follows.stop", "conversation.unsubscribe"].includes(method)
+  return method === "follows.stop"
 }
 
 function methodCatalog(methods) {

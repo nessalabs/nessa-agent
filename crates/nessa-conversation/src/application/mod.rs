@@ -101,11 +101,6 @@
 //! serialized per conversation (`ConversationRecords`), and a delete that waits
 //! behind another attempt answers from its tombstone without one of its own.
 //!
-//! A view subscription (`docs/design/record-subscriptions.md`) reads through
-//! `ConversationService::read_at`, the same fold as a one-shot read, and is
-//! woken by the SDK's committed-change watch and by `LiveChanges`, which the
-//! service publishes wherever a live fact of the view changes.
-//!
 //! An MCP App's calls (#348), and its messages and model context (#390), are
 //! the service's too (`service/app_calls.rs`, `docs/design/mcp-app-calls.md`):
 //! each conversation's apps — their reviews, the contexts they give the

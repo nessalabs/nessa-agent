@@ -4,6 +4,7 @@ use nessa_agent_domain::agent_execution::executions::{
 };
 use nessa_conversation::application::{AccessAction, ConversationCaller};
 use nessa_gateway_frame::{AdmittedAs, Caller, Refused};
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::UnlistedCode;
 use nessa_product_values::{ErrorCode, Method, ReadBack, SharedRefusal};
 use nessa_session_view::domain::ConversationId;
@@ -83,6 +84,12 @@ pub struct Commanded {
 impl From<Shut> for Refused<UnlistedCode> {
     fn from(shut: Shut) -> Self {
         shut.refused(|code| Some(UnlistedCode(code)))
+    }
+}
+
+impl From<NotOpened> for Refused<ConversationErrorCode> {
+    fn from(not_opened: NotOpened) -> Self {
+        not_opened.told()
     }
 }
 

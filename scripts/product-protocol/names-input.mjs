@@ -11,7 +11,7 @@ const programsIn = (folder) =>
 const json = (path) => JSON.parse(read(path))
 
 const flatCalls = {
-  subscribe: ["conversation.subscribeEvents", "conversation.unsubscribe"],
+  follow: ["conversation.followEvents"],
 }
 
 export function policyIn(policies) {

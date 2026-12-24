@@ -771,10 +771,6 @@
     "readOnly": false,
     "destructive": false
   },
-  "conversation.unsubscribe": {
-    "readOnly": false,
-    "destructive": false
-  },
   "conversation.share": {
     "readOnly": false,
     "destructive": false

@@ -88,7 +88,6 @@ A coverage run of this tree reports 305 direct models and 389 documents. The 108
 | [Managed connection](services/client/connection.md) | Direct model | 4 rules held; 15 states |
 | [Event handler registration generations](services/client/event-registration.md) | Direct model | 4 rules held; 13 states |
 | [Queue a native product submission](services/client/native-submissions.md) | Direct model | 6 rules held; 383 states |
-| [Subscription opening and bounded consumption](services/client/subscriptions.md) | Direct model | 4 rules held; 17 states |
 
 ## Credentials features
 

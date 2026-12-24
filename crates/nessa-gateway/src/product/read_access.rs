@@ -211,8 +211,6 @@ async fn unpaired_may_see_review(
     })
 }
 
-/// Admit a paired credential's peek, earlier-turns or subscription read through
-/// pairing's grant.
 pub(super) async fn admit_paired_read(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -222,12 +220,11 @@ pub(super) async fn admit_paired_read(
         method,
         "conversation.peek"
             | "conversation.readEarlier"
-            | "conversation.subscribe"
-            | "conversation.subscribeEvents"
+            | "conversation.followView"
+            | "conversation.followEvents"
             | "conversation.list"
             | "conversation.observe"
             | "conversation.followList"
-            | "conversation.unsubscribe"
             | "grants.follow"
     ) {
         return Ok(false);
@@ -457,16 +454,15 @@ fn paired_action(method: &str) -> AccessAction {
     }
 }
 
-const ADMITTED_BY_ITS_OWN_CHECK: [&str; 9] = [
+const ADMITTED_BY_ITS_OWN_CHECK: [&str; 8] = [
     "conversation.read",
     "conversation.readEarlier",
     "conversation.list",
     "conversation.observe",
-    "conversation.subscribe",
-    "conversation.subscribeEvents",
+    "conversation.followView",
+    "conversation.followEvents",
     "conversation.peek",
     "conversation.followList",
-    "conversation.unsubscribe",
 ];
 
 /// Admitted, a request is answered with who it is from: a turn it starts, or
@@ -498,8 +494,6 @@ pub(super) async fn admit_request(
     {
         return as_owner().await;
     }
-    // Ordinary reads and subscription tasks ask the same paired-read owner
-    // before the manifest's owner-surface fallback.
     if admit_paired_read(state, session, method).await? {
         return Ok(Initiation::owner());
     }

@@ -1,36 +1,14 @@
-//! Each subscription's one frame on its way to the connection's single writer.
-//!
-//! A subscription offers one frame at a time and waits for the writer to
-//! write it (`offer`, then the returned receiver). The writer takes the
-//! oldest offer (`take`), so one busy subscription cannot starve another, and
-//! says when it is written (`SubscriptionFrame::written`). An offer the writer
-//! has not taken can be withdrawn (`withdraw`, row S10) or retired with its
-//! subscription (`retire`, row S16): a frame the writer took first is written
-//! first (`the_oldest_offer_is_taken_first_and_one_at_a_time_per_subscription`);
-//! none is taken after (`a_retired_subscription_offers_nothing_more`).
-//!
-//! The subscribe reply and a terminal frame carry a deadline the writer
-//! keeps: missing it closes the socket. A view frame's deadline is its
-//! subscription's to keep, by withdrawing it.
-
-use super::super::event_sequence::EventSequence;
-use nessa_product_values::limits::MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS;
+use crate::product::event_sequence::EventSequence;
+use nessa_product_values::limits::MAX_CONNECTION_FOLLOWS;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use nessa_timer::clock::Instant;
 use serde_json::Value;
 use std::sync::{Arc, Mutex, PoisonError};
-use tokio::sync::{oneshot, Notify, OwnedSemaphorePermit};
+use tokio::sync::{oneshot, Notify};
 
-/// The deadline the writer keeps for a frame, and whether it is the last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::product) enum Deadline {
     None,
-    /// The subscribe reply: written by then or the socket closes, so a
-    /// client is never left without the identity of a live subscription
-    /// (row S31). The subscription goes on.
-    Reply(Instant),
-    /// The subscription's last frame (a refusal or its end): written by
-    /// then or the socket closes. Its place ends once it is written.
     Last(Instant),
 }
 
@@ -38,7 +16,7 @@ impl Deadline {
     pub(in crate::product) fn at(self) -> Option<Instant> {
         match self {
             Self::None => None,
-            Self::Reply(at) | Self::Last(at) => Some(at),
+            Self::Last(at) => Some(at),
         }
     }
 
@@ -46,8 +24,6 @@ impl Deadline {
         matches!(self, Self::Last(_))
     }
 }
-
-/// What a subscription sends: its reply, or one of its events.
 pub(in crate::product) enum Outgoing {
     Reply(OutgoingMessage),
     Event { name: &'static str, payload: Value },
@@ -58,8 +34,6 @@ struct Offered {
     order: u64,
     deadline: Deadline,
     written: oneshot::Sender<()>,
-    // The subscribe request's socket slot, held until its reply is written.
-    slot: Option<Arc<OwnedSemaphorePermit>>,
 }
 
 const ANSWER: &str = "answer-";
@@ -67,7 +41,6 @@ const ANSWER: &str = "answer-";
 struct Slot {
     id: String,
     offered: Option<Offered>,
-    // The deadline of the frame the writer is writing, if it keeps one.
     in_flight: Option<Option<Instant>>,
 }
 
@@ -77,40 +50,32 @@ struct State {
     closed: bool,
 }
 
-pub(in crate::product) struct SubscriptionDeliveries {
+pub(in crate::product) struct Deliveries {
     state: Mutex<State>,
     ready: Notify,
     sequence: Arc<EventSequence>,
 }
-
-/// One frame the writer took. Its request slot goes with it.
-pub(in crate::product) struct SubscriptionFrame {
+pub(in crate::product) struct FollowFrame {
     pub id: String,
     pub message: OutgoingMessage,
     pub deadline: Deadline,
     pub written: Written,
 }
-
-/// Told once the frame is written; dropped unwritten, its subscription learns
-/// that it never will be.
 pub(in crate::product) struct Written {
     sender: oneshot::Sender<()>,
-    _slot: Option<Arc<OwnedSemaphorePermit>>,
 }
 
 impl Written {
-    /// The writer wrote it: its subscription may read again.
     pub fn told(self) {
         let _ = self.sender.send(());
     }
 }
 
-impl SubscriptionDeliveries {
-    /// Events continue `sequence`, the socket's one event numbering.
+impl Deliveries {
     pub fn new(sequence: Arc<EventSequence>) -> Self {
         Self {
             state: Mutex::new(State {
-                slots: Vec::with_capacity(MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS),
+                slots: Vec::with_capacity(MAX_CONNECTION_FOLLOWS),
                 order: 0,
                 closed: false,
             }),
@@ -122,8 +87,6 @@ impl SubscriptionDeliveries {
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
-
-    /// A place for subscription `id`. False once the connection closed.
     pub fn reserve(&self, id: &str) -> bool {
         let mut state = self.lock();
         if state.closed {
@@ -136,24 +99,13 @@ impl SubscriptionDeliveries {
         });
         true
     }
-
-    /// Offer `id`'s next frame. The receiver resolves once the writer wrote
-    /// it, and fails if it never will be: withdrawn, retired, or the socket
-    /// gone. A subscription offers one frame at a time.
-    pub fn offer(
-        &self,
-        id: &str,
-        outgoing: Outgoing,
-        deadline: Deadline,
-        slot: Option<Arc<OwnedSemaphorePermit>>,
-    ) -> oneshot::Receiver<()> {
+    pub fn offer(&self, id: &str, outgoing: Outgoing, deadline: Deadline) -> oneshot::Receiver<()> {
         let (written, receiver) = oneshot::channel();
         let offered = Offered {
             outgoing,
             order: 0,
             deadline,
             written,
-            slot,
         };
         let mut state = self.lock();
         let order = state.order.wrapping_add(1);
@@ -168,12 +120,7 @@ impl SubscriptionDeliveries {
         receiver
     }
 
-    pub fn answer(
-        &self,
-        message: OutgoingMessage,
-        reply_by: Instant,
-        slot: Option<Arc<OwnedSemaphorePermit>>,
-    ) {
+    pub fn answer(&self, message: OutgoingMessage, reply_by: Instant) {
         let (written, _) = oneshot::channel();
         let mut state = self.lock();
         if state.closed {
@@ -188,7 +135,6 @@ impl SubscriptionDeliveries {
                 order,
                 deadline: Deadline::Last(reply_by),
                 written,
-                slot,
             }),
             in_flight: None,
         });
@@ -201,9 +147,6 @@ impl SubscriptionDeliveries {
         let answers = state.slots.iter();
         answers.filter(|slot| slot.id.starts_with(ANSWER)).count()
     }
-
-    /// Take back `id`'s offer if the writer has not taken it. True when it
-    /// was taken back: it will never be written.
     pub fn withdraw(&self, id: &str) -> bool {
         let mut state = self.lock();
         let withdrawn = state
@@ -214,9 +157,7 @@ impl SubscriptionDeliveries {
         drop(state);
         withdrawn.is_some()
     }
-
-    /// The oldest offer, for the writer to write now.
-    pub fn take(&self) -> Option<SubscriptionFrame> {
+    pub fn take(&self) -> Option<FollowFrame> {
         let mut state = self.lock();
         let position = state
             .slots
@@ -246,18 +187,15 @@ impl SubscriptionDeliveries {
             (None, Outgoing::Reply(reply)) => reply,
             (None, Outgoing::Event { .. }) => unreachable!("an event was framed above"),
         };
-        Some(SubscriptionFrame {
+        Some(FollowFrame {
             id: place.id.clone(),
             message,
             deadline: offered.deadline,
             written: Written {
                 sender: offered.written,
-                _slot: offered.slot,
             },
         })
     }
-
-    /// The writer finished `id`'s frame. The last one ends its place.
     pub fn sent(&self, id: &str, last: bool) {
         let mut state = self.lock();
         let mut ended = Vec::new();
@@ -272,8 +210,6 @@ impl SubscriptionDeliveries {
         drop(ended);
         self.ready.notify_one();
     }
-
-    /// End `id` here: its offer, if not taken, is never written.
     pub fn retire(&self, id: &str) {
         let mut state = self.lock();
         let mut retired = Vec::new();
@@ -284,8 +220,6 @@ impl SubscriptionDeliveries {
         drop(retired);
         self.ready.notify_one();
     }
-
-    /// The earliest deadline the writer keeps, offered or being written.
     pub fn deadline(&self) -> Option<Instant> {
         self.lock()
             .slots
@@ -302,23 +236,12 @@ impl SubscriptionDeliveries {
             .flatten()
             .min()
     }
-
-    /// Whether `id` still has a place: not yet ended, or its last frame not
-    /// yet written.
-    pub fn has(&self, id: &str) -> bool {
-        self.lock().slots.iter().any(|place| place.id == id)
-    }
-
     pub fn is_closed(&self) -> bool {
         self.lock().closed
     }
-
-    /// The single writer consumes stored permits before checking `take`.
     pub async fn changed(&self) {
         self.ready.notified().await;
     }
-
-    /// The connection is gone: nothing more is offered or written.
     pub fn close(&self) {
         let mut state = self.lock();
         state.closed = true;
@@ -339,24 +262,24 @@ mod tests {
     use super::*;
     use nessa_protocol::protocol::ResponseFrame;
 
-    fn deliveries() -> SubscriptionDeliveries {
-        SubscriptionDeliveries::new(Arc::new(EventSequence::default()))
+    fn deliveries() -> Deliveries {
+        Deliveries::new(Arc::new(EventSequence::default()))
     }
 
     fn event(n: u64) -> Outgoing {
         Outgoing::Event {
-            name: "conversation.view",
+            name: "follows.changed",
             payload: Value::from(n),
         }
     }
 
     #[test]
-    fn the_oldest_offer_is_taken_first_and_one_at_a_time_per_subscription() {
+    fn the_oldest_offer_is_taken_first_and_one_at_a_time_per_follow() {
         let deliveries = deliveries();
         assert!(deliveries.reserve("1"));
         assert!(deliveries.reserve("2"));
-        let _first = deliveries.offer("2", event(1), Deadline::None, None);
-        let _second = deliveries.offer("1", event(2), Deadline::None, None);
+        let _first = deliveries.offer("2", event(1), Deadline::None);
+        let _second = deliveries.offer("1", event(2), Deadline::None);
         let taken = deliveries.take().unwrap();
         assert_eq!(taken.id, "2");
         let OutgoingMessage::Event(frame) = &taken.message else {
@@ -365,7 +288,7 @@ mod tests {
         assert_eq!(frame.payload, Value::from(1));
         let next = deliveries.take().unwrap();
         assert_eq!(next.id, "1");
-        let _third = deliveries.offer("2", event(3), Deadline::None, None);
+        let _third = deliveries.offer("2", event(3), Deadline::None);
         assert!(
             deliveries.take().is_none(),
             "2 has a frame being written already"
@@ -378,11 +301,11 @@ mod tests {
     async fn a_withdrawn_offer_is_never_written_and_a_taken_one_cannot_be_withdrawn() {
         let deliveries = deliveries();
         assert!(deliveries.reserve("1"));
-        let withdrawn = deliveries.offer("1", event(1), Deadline::None, None);
+        let withdrawn = deliveries.offer("1", event(1), Deadline::None);
         assert!(deliveries.withdraw("1"));
         assert!(withdrawn.await.is_err(), "never written");
         assert!(deliveries.take().is_none());
-        let written = deliveries.offer("1", event(2), Deadline::None, None);
+        let written = deliveries.offer("1", event(2), Deadline::None);
         let frame = deliveries.take().unwrap();
         assert!(!deliveries.withdraw("1"));
         frame.written.told();
@@ -390,41 +313,26 @@ mod tests {
     }
 
     #[test]
-    fn a_retired_subscription_offers_nothing_more() {
+    fn a_retired_follow_offers_nothing_more() {
         let deliveries = deliveries();
         assert!(deliveries.reserve("1"));
-        let _offer = deliveries.offer("1", event(1), Deadline::None, None);
+        let _offer = deliveries.offer("1", event(1), Deadline::None);
         deliveries.retire("1");
         assert!(deliveries.take().is_none());
         assert_eq!(deliveries.places(), 0);
     }
 
     #[tokio::test(start_paused = true)]
-    async fn the_reply_and_the_last_frame_carry_a_deadline_through_their_write() {
+    async fn the_last_frame_carries_a_deadline_through_their_write() {
         let deliveries = deliveries();
         assert!(deliveries.reserve("1"));
-        let _view = deliveries.offer("1", event(1), Deadline::None, None);
+        let _view = deliveries.offer("1", event(1), Deadline::None);
         assert_eq!(deliveries.deadline(), None);
         let frame = deliveries.take().unwrap();
         deliveries.sent(&frame.id, false);
         let deadline = Instant::now() + std::time::Duration::from_secs(1);
         let reply = OutgoingMessage::Response(ResponseFrame::failure("r", "x", "x"));
-        // The subscribe reply keeps its deadline and leaves the place open.
-        let answer = OutgoingMessage::Response(ResponseFrame::failure("s", "x", "x"));
-        let _reply = deliveries.offer(
-            "1",
-            Outgoing::Reply(answer),
-            Deadline::Reply(deadline),
-            None,
-        );
-        assert_eq!(deliveries.deadline(), Some(deadline));
-        let replied = deliveries.take().unwrap();
-        assert_eq!(replied.deadline, Deadline::Reply(deadline));
-        assert_eq!(deliveries.deadline(), Some(deadline), "while it is written");
-        deliveries.sent(&replied.id, replied.deadline.last());
-        assert_eq!(deliveries.deadline(), None);
-        assert_eq!(deliveries.places(), 1);
-        let _end = deliveries.offer("1", Outgoing::Reply(reply), Deadline::Last(deadline), None);
+        let _end = deliveries.offer("1", Outgoing::Reply(reply), Deadline::Last(deadline));
         assert_eq!(deliveries.deadline(), Some(deadline));
         let terminal = deliveries.take().unwrap();
         assert_eq!(terminal.deadline, Deadline::Last(deadline));
@@ -437,10 +345,10 @@ mod tests {
     #[test]
     fn events_continue_the_shared_socket_sequence() {
         let sequence = Arc::new(EventSequence::default());
-        let deliveries = SubscriptionDeliveries::new(sequence.clone());
+        let deliveries = Deliveries::new(sequence.clone());
         assert!(deliveries.reserve("1"));
         let before = sequence.next().unwrap();
-        let _offer = deliveries.offer("1", event(1), Deadline::None, None);
+        let _offer = deliveries.offer("1", event(1), Deadline::None);
         let OutgoingMessage::Event(frame) = deliveries.take().unwrap().message else {
             panic!("an event")
         };

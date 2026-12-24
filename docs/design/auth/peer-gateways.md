@@ -1261,7 +1261,7 @@ take the set does not stop a read.
 `peer.follow` is the follower's rule for that peer: which granted
 conversations to replicate, and how many bytes of the local replica to keep.
 Nothing is stored until the person chooses. An Active peer then follows
-`grants.follow` for that receiver and `conversation.subscribe` for each
+`grants.follow` for that receiver and `conversation.followView` for each
 chat the rule names, up to the connection's conversation cap. The poll
 interval does not wake `catalogueHead`. A granted chat with no rule can
 still be opened, and that open does not write the replica. Changing the
@@ -1289,7 +1289,7 @@ sequenceDiagram
     P->>A: grants.follow for B's receiver, after the stored place
     A-->>P: follows.changed, each grant changed since that place, or all of them anew
     P->>C: the grants B's rule keeps, stored with the place once their chats are copied
-    P->>A: conversation.subscribe for each chat the rule names, within the connection cap
+    P->>A: conversation.followView for each chat the rule names, within the connection cap
     P->>A: recordsHead once for each of those chats, so the first copy is in the cache
     A-->>P: wrong_owner: no longer granted
     P->>C: withdraw it (grant row and transcript)

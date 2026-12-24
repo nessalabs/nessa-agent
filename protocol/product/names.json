@@ -517,7 +517,6 @@
     "suspend": "Shut out for now.",
     "sync": "Fetch what is new now.",
     "unarchive": "Bring back from the archive.",
-    "unfollow": "Stop following.",
     "uninstall": "Take a plugin and all it holds away.",
     "unlink": "Undo a link.",
     "unlock": "Open with a secret.",
@@ -1775,7 +1774,7 @@
       "permission": "sessions.change",
       "right": null
     },
-    "conversation.subscribeEvents": {
+    "conversation.followEvents": {
       "name": "sessions.follow",
       "area": "sessions",
       "client": "sessions.follow",
@@ -1789,7 +1788,7 @@
       "permission": "sessions.read",
       "right": null
     },
-    "conversation.subscribe": {
+    "conversation.followView": {
       "name": "sessions.followView",
       "area": "sessions",
       "client": "sessions.followView",
@@ -2008,13 +2007,6 @@
       "area": "sessions",
       "client": "sessions.unarchive",
       "permission": "sessions.change",
-      "right": null
-    },
-    "conversation.unsubscribe": {
-      "name": "sessions.unfollow",
-      "area": "sessions",
-      "client": "sessions.unfollow",
-      "permission": "sessions.read",
       "right": null
     },
     "conversation.remove": {
@@ -3803,18 +3795,6 @@
       "name": "connection.ended",
       "area": "desk"
     },
-    "conversation.view": {
-      "name": "sessions.viewChanged",
-      "area": "sessions"
-    },
-    "conversation.events": {
-      "name": "sessions.changed",
-      "area": "sessions"
-    },
-    "conversation.subscriptionEnded": {
-      "name": "sessions.followEnded",
-      "area": "sessions"
-    },
     "follows.changed": {
       "name": "follows.changed",
       "area": "desk"
@@ -3834,10 +3814,6 @@
     "workspace.command": {
       "name": "window.asked",
       "area": "desk"
-    },
-    "artifact.changed": {
-      "name": "artifacts.changed",
-      "area": "work"
     },
     "terminal.output": {
       "name": "terminals.outputAdded",
@@ -3870,11 +3846,6 @@
   },
   "undeclaredEvents": {},
   "moving": {
-    "conversation.unsubscribe": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
-    "conversation.view": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
-    "conversation.events": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
-    "conversation.subscriptionEnded": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
-    "artifact.changed": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "tab.open": "Gone from main: a page opens its own tabs through window.nessa.",
     "copies.computers": "The cloud area gets one noun, devices.",
     "accountKey.devices": "The cloud area gets one noun, devices.",
@@ -4144,13 +4115,12 @@
     "reads": [
       "conversation.peek",
       "conversation.readEarlier",
-      "conversation.subscribe",
-      "conversation.subscribeEvents",
+      "conversation.followEvents",
       "conversation.list",
       "conversation.observe",
       "conversation.followList",
-      "conversation.unsubscribe",
-      "grants.follow"
+      "grants.follow",
+      "conversation.followView"
     ],
     "commands": [
       "conversation.send",
@@ -4554,21 +4524,15 @@
     "PeerFollowParams": "PeerGatewaysSetCopiedParams",
     "PeerFollowResult": "PeerGatewaysSetCopiedResult",
     "PeerListResult": "PeerGatewaysListResult",
-    "ConversationSubscriptionId": "SessionFollowId",
     "ConversationViewCursor": "SessionViewCursor",
-    "ConversationSubscribeParams": "SessionsFollowViewParams",
+    "ConversationFollowViewParams": "SessionsFollowViewParams",
     "ConversationFollowListParams": "SessionsFollowListParams",
     "ConversationRow": "SessionRow",
     "ConversationLive": "SessionLive",
     "ConversationsLive": "SessionsLive",
     "ConversationsShared": "SessionsShared",
     "ConversationListFollowed": "SessionsListFollowed",
-    "ConversationSubscribeResult": "SessionFollowResult",
-    "ConversationUnsubscribeParams": "SessionsUnfollowParams",
-    "ConversationViewed": "SessionViewed",
-    "ConversationSubscriptionEndReason": "FollowEndReason",
-    "ConversationSubscriptionEnded": "FollowEnded",
-    "ConversationSubscriptionErrorCode": "SessionFollowErrorCode",
+    "ConversationViewFollowed": "SessionViewFollowed",
     "ConversationMessageDelivery": "SessionMessageDelivery",
     "ConversationMessageState": "SessionMessageState",
     "ConversationMessageRetiredReason": "SessionMessageRetiredReason",
@@ -4590,10 +4554,8 @@
     "ConversationRevokePermissionRuleParams": "PermissionRulesRevokeParams",
     "ConversationRevokePermissionRuleResult": "PermissionRulesRevokeResult",
     "ConversationEventKind": "SessionEventKind",
-    "ConversationEventCursor": "SessionEventCursor",
     "ConversationEvent": "SessionEvent",
-    "ConversationSubscribeEventsParams": "SessionsFollowParams",
-    "ConversationEvents": "SessionEvents",
+    "ConversationFollowEventsParams": "SessionsFollowParams",
     "ConversationSetModelParams": "SessionsSetModelParams",
     "ConversationStartFreshParams": "SessionsStartFreshParams",
     "ConversationSwitchAgentParams": "SessionsSetAgentParams",
@@ -5009,6 +4971,9 @@
     "ArtifactActor": {
       "executionId": "turnId"
     },
+    "ArtifactFollowParams": {
+      "conversationId": "sessionId"
+    },
     "ArtifactGetParams": {
       "conversationId": "sessionId"
     },
@@ -5091,10 +5056,6 @@
       "conversationId": "sessionId"
     },
     "ArtifactCommentResult": {
-      "change": "revision"
-    },
-    "ArtifactChanged": {
-      "conversationId": "sessionId",
       "change": "revision"
     },
     "ChangesReadParams": {
@@ -5608,18 +5569,8 @@
     "PeerSync": {
       "conversations": "sessions"
     },
-    "ConversationSubscribeParams": {
+    "ConversationFollowViewParams": {
       "conversationId": "sessionId"
-    },
-    "ConversationSubscribeResult": {
-      "subscriptionId": "followId"
-    },
-    "ConversationUnsubscribeParams": {
-      "subscriptionId": "followId"
-    },
-    "ConversationViewed": {
-      "subscriptionId": "followId",
-      "cursor": "place"
     },
     "ConversationRow": {
       "conversationId": "sessionId",
@@ -5633,10 +5584,6 @@
     },
     "ConversationsShared": {
       "conversations": "sessions"
-    },
-    "ConversationSubscriptionEnded": {
-      "subscriptionId": "followId",
-      "lastEventCursor": "lastPlace"
     },
     "ConversationAgentPlan": {
       "executionId": "turnId"
@@ -5676,15 +5623,10 @@
       "executionId": "turnId"
     },
     "ConversationEvent": {
-      "executionId": "turnId",
-      "cursor": "place"
+      "executionId": "turnId"
     },
-    "ConversationSubscribeEventsParams": {
+    "ConversationFollowEventsParams": {
       "conversationId": "sessionId"
-    },
-    "ConversationEvents": {
-      "subscriptionId": "followId",
-      "cursor": "place"
     },
     "ConversationSetModelParams": {
       "conversationId": "sessionId"
@@ -6508,11 +6450,6 @@
       "peer_unavailable": "unavailable",
       "peer_audit_unavailable": "audit_unavailable"
     },
-    "ConversationSubscriptionErrorCode": {
-      "subscription_capacity": "follow_limit_reached",
-      "subscription_duplicate": "follow_duplicate",
-      "unknown_subscription": "follow_not_found"
-    },
     "ChannelErrorCode": {
       "forbidden": "not_allowed",
       "conversations_not_configured": "not_supported",
@@ -6552,7 +6489,9 @@
       "vault_change_not_confirmed_audit_unavailable": "vault_change_unconfirmed_unrecorded",
       "vault_changed_audit_unavailable": "vault_changed_unrecorded"
     },
-    "AgentAccountErrorCode": { "account_store_unavailable": "unavailable" },
+    "AgentAccountErrorCode": {
+      "account_store_unavailable": "unavailable"
+    },
     "BoatErrorCode": {
       "boat_storage_unavailable": "unavailable",
       "boat_worker_unavailable": "unavailable"
@@ -6742,18 +6681,11 @@
       "forbidden": "not_allowed",
       "temporarily_unavailable": "busy"
     },
-    "TerminalErrorCode": {
-      "terminal_unavailable": "unavailable",
-      "channel_not_found": "project_not_found",
-      "conversation_not_found": "session_not_found",
-      "terminal_limit": "terminal_limit_reached",
-      "terminal_resume_rules_limit": "terminal_resume_rule_limit_reached",
-      "terminal_resume_storage_unavailable": "terminal_resume_unavailable"
-    },
-    "WindowErrorCode": { "conversation_not_found": "session_not_found" }
+    "WindowErrorCode": {
+      "conversation_not_found": "session_not_found"
+    }
   },
   "mergedErrors": {
-    "follow_limit_reached": ["follow_limit_reached", "subscription_capacity"],
     "audit_unavailable": [
       "account_key_audit_unavailable",
       "apps_audit_unavailable",

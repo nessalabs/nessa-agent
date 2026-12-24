@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 import { chatRow } from "../pages/rows.ts"
+import { tellView } from "../pages/view-follow.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const VOICE_KEY_DIALOG = '[data-voice-key="dialog"]'
@@ -25,7 +26,6 @@ export default story(
 
     let keySaved = false
     let callsStarted = 0
-    let subscriptions = 0
     const realtimeEvents: Array<{ type?: string }> = []
 
     const conversation = {
@@ -93,9 +93,9 @@ export default story(
         "auth.session",
         "workspace.publish",
         "conversation.followList",
-        "conversation.unsubscribe",
+        "follows.stop",
         "conversation.read",
-        "conversation.subscribe",
+        "conversation.followView",
         "channel.list",
         "mcpServers.list",
         "terminal.list",
@@ -128,17 +128,9 @@ export default story(
         if (method === "conversation.read") {
           return { ok: true, payload: view }
         }
-        if (method === "conversation.subscribe") {
-          subscriptions += 1
-          const subscriptionId = String(subscriptions)
-          queueMicrotask(() => {
-            emitEvent("conversation.view", {
-              subscriptionId,
-              cursor: { incarnation: "eval", position: "1" },
-              view,
-            })
-          })
-          return { ok: true, payload: { subscriptionId } }
+        if (method === "conversation.followView") {
+          queueMicrotask(() => tellView(emitEvent, params.followId, view))
+          return { ok: true, payload: {} }
         }
         if (method === "voice.status") {
           return { ok: true, payload: { keySaved, model: "gpt-realtime" } }

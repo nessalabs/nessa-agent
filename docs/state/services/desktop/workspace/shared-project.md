@@ -92,7 +92,7 @@ sequenceDiagram
     G->>C: conversation.read through the share, per chat
     G-->>S: chats, complete
     Note over S: an answer older than the one shown is dropped; a complete one replaces the list, a cut-short one adds to it
-    S->>G: view subscription on a chat it lists
+    S->>G: follow the view of a chat it lists
     G->>C: conversation.read through the share, now
     alt reached
         G-->>S: the chat, read only, comment or use as the share gives

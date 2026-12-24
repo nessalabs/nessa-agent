@@ -224,7 +224,7 @@ impl Followed for Issues {
         let last = changed.last().map_or(seq, |issue| issue.change_seq);
         let changes = reader.shown(&changed, &reach, place).await?;
         let then = if changed.len() == READ_AT_ONCE {
-            Then::ReadOn(place(last))
+            Then::ReadOn(Some(place(last)))
         } else {
             let Facts { told, unread } = reader.facts(&reach).await?;
             Then::Rest {

@@ -39,7 +39,7 @@ fn spec_appright_001_what_is_the_persons_alone_has_no_right() {
         "conversation.delete",
         "conversation.answer",
         "conversation.setApprovalMode",
-        "conversation.subscribe",
+        "conversation.followView",
         "issue.update",
         "issue.comment",
         "terminal.setResumeSettings",

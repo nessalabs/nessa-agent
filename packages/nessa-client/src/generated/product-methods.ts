@@ -227,7 +227,10 @@ import type {
   ConversationDecisionsResult,
   ConversationDeleteParams,
   ConversationEarlier,
+  ConversationEvent,
+  ConversationFollowEventsParams,
   ConversationFollowListParams,
+  ConversationFollowViewParams,
   ConversationForkParams,
   ConversationListFollowed,
   ConversationListParams,
@@ -282,14 +285,11 @@ import type {
   ConversationSharesResult,
   ConversationStartFreshParams,
   ConversationStopParams,
-  ConversationSubscribeEventsParams,
-  ConversationSubscribeParams,
-  ConversationSubscribeResult,
   ConversationSwitchAgentParams,
   ConversationSwitchAgentResult,
   ConversationUnshareParams,
-  ConversationUnsubscribeParams,
   ConversationView,
+  ConversationViewFollowed,
   ConversationWebhookCursorParams,
   ConversationWebhookCursorResult,
   ConversationWebhookResetParams,
@@ -2807,19 +2807,17 @@ export interface ProductMethods {
     change: GrantFollowed
     errors: "follow_limit_reached"
   }
-  "conversation.subscribe": {
-    params: ConversationSubscribeParams
-    result: ConversationSubscribeResult
+  "conversation.followView": {
+    params: ConversationFollowViewParams
+    result: EmptyResult
+    change: ConversationViewFollowed
+    errors: "follow_limit_reached"
   }
   "conversation.followList": {
     params: ConversationFollowListParams
     result: EmptyResult
     change: ConversationListFollowed
     errors: "follow_limit_reached"
-  }
-  "conversation.unsubscribe": {
-    params: ConversationUnsubscribeParams
-    result: ConversationSubscribeResult
   }
   "conversation.share": {
     params: Omit<ConversationShareParams, "requestId">
@@ -3041,9 +3039,16 @@ export interface ProductMethods {
   }
   "replyStyle.read": { params: ReplyStyleReadParams; result: ReplyStyles }
   "replyStyle.set": { params: ReplyStyleSetParams; result: ReplyStyles }
-  "conversation.subscribeEvents": {
-    params: ConversationSubscribeEventsParams
-    result: ConversationSubscribeResult
+  "conversation.followEvents": {
+    params: ConversationFollowEventsParams
+    result: EmptyResult
+    change: ConversationEvent
+    errors:
+      | "follow_limit_reached"
+      | "events_unsupported"
+      | "event_history_pruned"
+      | "event_history_gap"
+      | "event_too_large"
   }
   "conversation.readEarlier": {
     params: ConversationReadEarlierParams

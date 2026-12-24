@@ -4,16 +4,34 @@ import {
   ProductMethod,
   type AgentsListResult,
   type ArtifactFollowed,
+  type ConversationEvent,
+  type ConversationEventKind,
   type ConversationListFollowed,
+  type ConversationViewCursor,
+  type ConversationViewFollowed,
   type IssueFollowed,
   type IssueFollowParams,
 } from "../generated/product.js"
 import { agentsList } from "../protocol/agents-validate.js"
-import { conversationListFollowed } from "../protocol/conversation-validate.js"
+import {
+  conversationListFollowed,
+  conversationViewFollowed,
+} from "../protocol/conversation-validate.js"
+import { conversationEvent } from "../protocol/event-validate.js"
 import { issueFollowed } from "../protocol/issue-validate.js"
 import { checkedChange } from "../protocol/product-shape.js"
+import { neverBack } from "./never-back.js"
 
 export type IssuesFollowed = Omit<IssueFollowParams, "followId" | "after">
+
+export type SessionEventsOptions = Omit<FollowOptions, "shown"> & {
+  readonly from?: "first"
+  readonly kinds?: readonly ConversationEventKind[]
+}
+
+export type SessionViewOptions = Omit<FollowOptions, "after" | "shown"> & {
+  readonly shown?: ConversationViewCursor
+}
 
 export type ClientFollows = {
   readonly agents: {
@@ -22,13 +40,21 @@ export type ClientFollows = {
   readonly artifacts: {
     follow(
       artifactId: string,
-      options?: Omit<FollowOptions, "after">,
+      options?: Omit<FollowOptions, "after"> & { readonly conversationId?: string },
     ): Following<ArtifactFollowed>
   }
   readonly issues: {
     follow(what?: IssuesFollowed, options?: FollowOptions): Following<IssueFollowed>
   }
   readonly sessions: {
+    follow(
+      conversationId: string,
+      options?: SessionEventsOptions,
+    ): Following<ConversationEvent>
+    followView(
+      conversationId: string,
+      options?: SessionViewOptions,
+    ): Following<ConversationViewFollowed>
     followList(
       what?: { readonly archived?: boolean },
       options?: FollowOptions,
@@ -49,11 +75,11 @@ export const clientFollows = (follower: Follower): ClientFollows => ({
       ),
   },
   artifacts: {
-    follow: (artifactId, options) =>
+    follow: (artifactId, { conversationId, ...options } = {}) =>
       follower.follow(
         {
           method: ProductMethod.ArtifactFollow,
-          params: { artifactId },
+          params: { artifactId, ...(conversationId !== undefined && { conversationId }) },
           read: (change) => checkedChange("artifact.follow", change) as ArtifactFollowed,
         },
         options,
@@ -71,6 +97,31 @@ export const clientFollows = (follower: Follower): ClientFollows => ({
       ),
   },
   sessions: {
+    follow: (conversationId, { from, kinds, ...options } = {}) =>
+      follower.follow(
+        {
+          method: ProductMethod.ConversationFollowEvents,
+          params: {
+            conversationId,
+            ...(from === undefined ? {} : { from }),
+            ...(kinds === undefined ? {} : { kinds: [...kinds] }),
+          },
+          read: conversationEvent,
+        },
+        options,
+      ),
+    followView: (conversationId, { shown, ...options } = {}) =>
+      neverBack(
+        follower.follow(
+          {
+            method: ProductMethod.ConversationFollowView,
+            params: { conversationId },
+            read: (change) => conversationViewFollowed(change, conversationId),
+          },
+          { ...options, shown: shown !== undefined },
+        ),
+        shown,
+      ),
     followList: ({ archived } = {}, options) =>
       follower.follow(
         {

@@ -40,7 +40,7 @@ impl SourceHarness for ArtifactFixture {
     type Source = OneArtifact;
 
     async fn follow(&self) -> OneArtifact {
-        OneArtifact::new(&self.inner.state, self.id())
+        OneArtifact::new(&self.inner.state, self.id(), None)
     }
 
     fn caller(&self) -> AuthenticatedSession {
@@ -97,6 +97,10 @@ async fn spec_artstore_028_a_follower_hears_each_change() {
         (
             "artifact.move",
             json!({"requestId": "move", "artifactId": artifact, "place": {"folderId": folder}}),
+        ),
+        (
+            "folder.delete",
+            json!({"requestId": "empty", "folderId": folder}),
         ),
         (
             "artifact.comment",

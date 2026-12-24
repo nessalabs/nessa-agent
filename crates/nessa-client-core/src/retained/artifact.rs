@@ -293,7 +293,7 @@ fn file_step(step: FileStep) -> ArtifactFileStep {
 }
 
 /// A range that stayed busy through every retry is unreachable, the same
-/// outcome as a subscription that answers `temporarily_unavailable`.
+/// outcome as a follow that answers `temporarily_unavailable`.
 /// `fetch_held_file` has already asked the range again for each busy pause.
 /// Every other recognized conversation product code stays that code: a
 /// released file, an unreadable artifact, a missing conversation, and any

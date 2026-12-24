@@ -1,5 +1,5 @@
 //! Derives live-route demand from the existing view and window owners.
-//! A warm subscription outlives pane focus. Window publication releases the
+//! A follow outlives pane focus. Window publication releases the
 //! lease even while the view awaits a socket write.
 use crate::conversation::application::WindowFocus;
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
@@ -45,5 +45,5 @@ pub(super) async fn follow_visible_route<Lease: Send + 'static>(
 }
 
 #[cfg(test)]
-#[path = "../../../tests/product/socket/subscriptions/visible_route.rs"]
+#[path = "../../../tests/product/socket/following/visible_route.rs"]
 mod tests;

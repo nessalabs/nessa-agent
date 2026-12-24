@@ -77,16 +77,16 @@
       "reason": "Follows this receiver's grants by a stream of events after the answer. One call would drop the stream."
     },
     {
-      "method": "conversation.subscribe",
-      "reason": "Follows one conversation by a stream of events after the acknowledgement. One call would drop the stream."
+      "method": "conversation.followView",
+      "reason": "Follows one conversation by a stream of events after the answer. One call would drop the stream."
     },
     {
       "method": "conversation.followList",
       "reason": "Follows the conversation list by a stream of events after the answer. One call would drop the stream."
     },
     {
-      "method": "conversation.subscribeEvents",
-      "reason": "Follows one conversation's events by a stream after the acknowledgement. One call would drop the stream."
+      "method": "conversation.followEvents",
+      "reason": "Follows one conversation's events by a stream after the answer. One call would drop the stream."
     },
     {
       "method": "agents.follow",
@@ -1455,13 +1455,6 @@
       "grant": "machines.manage",
       "readOnly": false,
       "destructive": true
-    },
-    {
-      "name": "conversation.unsubscribe",
-      "params": "ConversationUnsubscribeParams",
-      "grant": "sessions.read",
-      "readOnly": false,
-      "destructive": false
     },
     {
       "name": "conversation.share",

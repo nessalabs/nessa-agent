@@ -81,7 +81,7 @@ is the state this plan started from.
    - `apps.installed` and `apps.read` currently require `plugins.manage`, blocking paired/read-only remote clients.
    - **Voice** (the client's `voice` group) only wraps RPCs (`voice.status`, `voice.startCall`, `voice.read`); WebRTC (`src/desktop/voice/adapters/webrtc-transport.ts`) is desktop-only, `nessa-app-host` deletes `RTCPeerConnection`, and `voice.startCall` returns an ephemeral OpenAI Realtime `clientSecret` that must **never** be handed to an untrusted app frame.
 2. **Required protocol & Cedar evolution (Slices 2–3):**
-   - Raise `MAX_REQUESTED_CAPABILITIES` and add explicit `AppCapability` variants for `channels`, `artifacts`, `issues`, `conversation.subscribe`, and `apps.kv`, with matching Cedar policies and `app_session.rs` dispatchers.
+   - Raise `MAX_REQUESTED_CAPABILITIES` and add explicit `AppCapability` variants for `channels`, `artifacts`, `issues`, `conversation.followView`, and `apps.kv`, with matching Cedar policies and `app_session.rs` dispatchers.
    - Split `apps.installed` / `apps.read` off `plugins.manage` so `OwnerPhoneReadWrite` can read/mount apps via `owner_phone_policy/cedar/policies.cedar` while keeping `DeviceRead` default-denied without explicit per-app `receiver_id` grants.
    - **Host-mediated Voice:** Mounted apps never touch `clientSecret` or `RTCPeerConnection`; instead they invoke a Cedar-gated host action (`nessa.startVoiceCall({ conversationId })`), and `src/desktop/voice/` (or the mobile native voice host) runs the WebRTC session.
 

@@ -55,10 +55,9 @@ fn cache_error(error: ReadFailure) -> NativeViewError {
         ReadFailure::CacheDamaged => NativeViewError::CacheDamaged,
         ReadFailure::ResetRequired => NativeViewError::ResetRequired,
         ReadFailure::Quota => NativeViewError::Quota,
-        ReadFailure::Protocol
-        | ReadFailure::CursorAhead
-        | ReadFailure::SubscriptionCapacity
-        | ReadFailure::Product(_) => NativeViewError::InvalidTarget,
+        ReadFailure::Protocol | ReadFailure::FollowLimit | ReadFailure::Product(_) => {
+            NativeViewError::InvalidTarget
+        }
         ReadFailure::Cache
         | ReadFailure::Refused
         | ReadFailure::Unreachable

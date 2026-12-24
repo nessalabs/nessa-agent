@@ -203,11 +203,11 @@ async fn warm_grant_fixture(revoke: bool) {
         thread::scope(|workers| {
             workers.spawn(move || {
                 let mut chat = accept();
-                let opened = admit(&mut chat, "1");
+                let opened = admit(&mut chat);
                 assert_eq!(opened.params["conversationId"], HOT);
-                send_view_of(&mut chat, "1", HOT, "1", "initial");
+                tell(&mut chat, HOT, "1", "initial");
                 wait_for_ready_view.recv_timeout(TEST_IO_BUDGET).unwrap();
-                send_view_of(&mut chat, "1", HOT, "2", "ready");
+                tell(&mut chat, HOT, "2", "ready");
                 view_queued.send(()).unwrap();
                 while chat.read_text().is_some() {}
             });
@@ -367,12 +367,12 @@ fn warm_grant_uses_a_product_slot_returned_by_an_existing_view() {
                 thread::scope(|view_workers| {
                     for (index, conversation) in views.iter().enumerate() {
                         let mut chat = accept();
-                        let admitted = admit(&mut chat, "1");
+                        let admitted = admit(&mut chat);
                         assert_eq!(admitted.params["conversationId"], *conversation);
                         if index + 1 == views.len() {
                             opened.send(()).unwrap();
                         }
-                        send_view_of(&mut chat, "1", conversation, "1", "held");
+                        tell(&mut chat, conversation, "1", "held");
                         let closed = closed.clone();
                         view_workers.spawn(move || {
                             assert!(chat.client_shut(), "the reader releases its Product socket");
@@ -458,8 +458,8 @@ fn first_copy(revoked: bool) {
             frame(&mut grants, 1, &[(HOT, false), (NEXT, false)]);
             workers.spawn(|| {
                 let mut chat = accept_product(&listener, &gateway);
-                assert_eq!(admit(&mut chat, "1").params["conversationId"], kept);
-                send_view_of(&mut chat, "1", kept, "1", "initial");
+                assert_eq!(admit(&mut chat).params["conversationId"], kept);
+                tell(&mut chat, kept, "1", "initial");
                 while chat.read_text().is_some() {}
             });
             while let Some(text) = grants.read_text() {
@@ -548,8 +548,8 @@ fn spec_follow_029_a_grant_that_keeps_changing_does_not_hold_up_the_first_copy()
             thread::scope(|workers| {
                 workers.spawn(|| {
                     let mut chat = accept_product(&listener, &gateway);
-                    let opened = admit(&mut chat, "1").params["conversationId"].clone();
-                    send_view_of(&mut chat, "1", opened.as_str().unwrap(), "1", "initial");
+                    let opened = admit(&mut chat).params["conversationId"].clone();
+                    tell(&mut chat, opened.as_str().unwrap(), "1", "initial");
                     while chat.read_text().is_some() {}
                 });
                 while let Some(text) = grants.read_text() {

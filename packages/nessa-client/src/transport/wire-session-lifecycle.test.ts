@@ -26,14 +26,14 @@ function fixture() {
 it("a throwing event subscriber does not suppress another subscriber's update", () => {
   const { session } = fixture()
   const received = vi.fn()
-  session.onEvent("artifact.changed", () => {
+  session.onEvent("follows.changed", () => {
     throw new Error("consumer failed")
   })
-  session.onEvent("artifact.changed", received)
+  session.onEvent("follows.changed", received)
   expect(() =>
     session.dispatchFrame({
       type: "event",
-      event: "artifact.changed",
+      event: "follows.changed",
       payload: { conversationId: "chat" },
       seq: 1,
       stateVersion: 0,
@@ -46,12 +46,12 @@ it("a throwing event subscriber does not suppress another subscriber's update", 
 it("event subscriptions added during delivery start with the next event", () => {
   const { session } = fixture()
   const late = vi.fn()
-  session.onEvent("artifact.changed", () => {
-    session.onEvent("artifact.changed", late)
+  session.onEvent("follows.changed", () => {
+    session.onEvent("follows.changed", late)
   })
   const frame = {
     type: "event" as const,
-    event: "artifact.changed",
+    event: "follows.changed",
     payload: {},
     seq: 1,
     stateVersion: 0,
@@ -66,11 +66,11 @@ it("event subscriptions added during delivery start with the next event", () => 
 it("an event subscriber removed before its turn does not receive the event", () => {
   const { session } = fixture()
   const received = vi.fn()
-  session.onEvent("artifact.changed", () => off())
-  const off = session.onEvent("artifact.changed", received)
+  session.onEvent("follows.changed", () => off())
+  const off = session.onEvent("follows.changed", received)
   session.dispatchFrame({
     type: "event",
-    event: "artifact.changed",
+    event: "follows.changed",
     payload: {},
     seq: 1,
     stateVersion: 0,
@@ -84,18 +84,18 @@ it("a removed and re-added event callback starts with the next event in registra
   const received: string[] = []
   const later = () => received.push("later")
   let replace = true
-  session.onEvent("artifact.changed", () => {
+  session.onEvent("follows.changed", () => {
     received.push("first")
     if (!replace) return
     replace = false
     off()
-    session.onEvent("artifact.changed", later)
+    session.onEvent("follows.changed", later)
   })
-  const off = session.onEvent("artifact.changed", later)
-  session.onEvent("artifact.changed", () => received.push("last"))
+  const off = session.onEvent("follows.changed", later)
+  session.onEvent("follows.changed", () => received.push("last"))
   const frame = {
     type: "event" as const,
-    event: "artifact.changed",
+    event: "follows.changed",
     payload: {},
     seq: 1,
     stateVersion: 0,
@@ -111,13 +111,13 @@ it("a removed and re-added event callback starts with the next event in registra
 it("an old unsubscribe handle cannot remove a replacement registration of the same function", () => {
   const { session } = fixture()
   const received = vi.fn()
-  const oldOff = session.onEvent("artifact.changed", received)
+  const oldOff = session.onEvent("follows.changed", received)
   oldOff()
-  const newOff = session.onEvent("artifact.changed", received)
+  const newOff = session.onEvent("follows.changed", received)
   oldOff()
   const frame = {
     type: "event" as const,
-    event: "artifact.changed",
+    event: "follows.changed",
     payload: {},
     seq: 1,
     stateVersion: 0,
@@ -133,11 +133,11 @@ it("an old unsubscribe handle cannot remove a replacement registration of the sa
 it("duplicate active subscriptions of one function keep one delivery and share removal", () => {
   const { session } = fixture()
   const received = vi.fn()
-  const firstOff = session.onEvent("artifact.changed", received)
-  const secondOff = session.onEvent("artifact.changed", received)
+  const firstOff = session.onEvent("follows.changed", received)
+  const secondOff = session.onEvent("follows.changed", received)
   const frame = {
     type: "event" as const,
-    event: "artifact.changed",
+    event: "follows.changed",
     payload: {},
     seq: 1,
     stateVersion: 0,
@@ -145,7 +145,7 @@ it("duplicate active subscriptions of one function keep one delivery and share r
   session.dispatchFrame(frame)
   expect(received).toHaveBeenCalledOnce()
   secondOff()
-  const replacementOff = session.onEvent("artifact.changed", received)
+  const replacementOff = session.onEvent("follows.changed", received)
   firstOff()
   secondOff()
   session.dispatchFrame(frame)
@@ -161,21 +161,21 @@ it("a replacement registration receives a nested event but not its interrupted o
   const received = vi.fn()
   const outer = {
     type: "event" as const,
-    event: "artifact.changed",
+    event: "follows.changed",
     payload: { name: "outer" },
     seq: 1,
     stateVersion: 0,
   }
   const nested = { ...outer, payload: { name: "nested" }, seq: 2 }
   let replace = true
-  session.onEvent("artifact.changed", () => {
+  session.onEvent("follows.changed", () => {
     if (!replace) return
     replace = false
     off()
-    session.onEvent("artifact.changed", received)
+    session.onEvent("follows.changed", received)
     session.dispatchFrame(nested)
   })
-  const off = session.onEvent("artifact.changed", received)
+  const off = session.onEvent("follows.changed", received)
   session.dispatchFrame(outer)
   expect(received.mock.calls).toEqual([[{ name: "nested" }]])
   session.close()
@@ -186,20 +186,20 @@ it.each(["client", "transport"] as const)(
   (closure) => {
     const { session } = fixture()
     const received = vi.fn()
-    session.onEvent("artifact.changed", () => {
+    session.onEvent("follows.changed", () => {
       if (closure === "client") session.close()
       else session.dispatchClose(1006, "connection lost")
     })
-    session.onEvent("artifact.changed", received)
+    session.onEvent("follows.changed", received)
     const frame = {
       type: "event" as const,
-      event: "artifact.changed",
+      event: "follows.changed",
       payload: {},
       seq: 1,
       stateVersion: 0,
     }
     session.dispatchFrame(frame)
-    session.onEvent("artifact.changed", received)
+    session.onEvent("follows.changed", received)
     session.dispatchFrame(frame)
     expect(received).not.toHaveBeenCalled()
     expect(session.termination?.code).toBe(closure === "client" ? 1000 : 1006)
@@ -349,9 +349,9 @@ it("a late waiting-review subscriber is handed the set the socket already receiv
   // is not kept.
   const removed = vi.fn()
   session.onEvent("permission.reviewWaiting", removed)()
-  session.dispatchFrame({ ...waiting("x"), event: "artifact.changed" })
+  session.dispatchFrame({ ...waiting("x"), event: "follows.changed" })
   const listed = vi.fn()
-  session.onEvent("artifact.changed", listed)
+  session.onEvent("follows.changed", listed)
   await Promise.resolve()
   expect(removed).not.toHaveBeenCalled()
   expect(listed).not.toHaveBeenCalled()

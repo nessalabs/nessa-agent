@@ -1,6 +1,6 @@
 use nessa_gateway_frame::Refused;
 use nessa_product_values::shapes::ConversationErrorCode;
-use nessa_product_values::{Applied, ErrorCode, ReadBack, SharedRefusal, UnlistedCode};
+use nessa_product_values::{Applied, ReadBack, SharedRefusal};
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -9,9 +9,8 @@ pub struct Failed {
     pub applied: Applied,
 }
 
-impl From<Failed> for Refused<UnlistedCode> {
+impl From<Failed> for Refused<ConversationErrorCode> {
     fn from(Failed { code, applied }: Failed) -> Self {
-        let code = UnlistedCode(code.as_str());
         match applied {
             Applied::No => Self::Because(code),
             Applied::Unknown => Self::Unknown(code),

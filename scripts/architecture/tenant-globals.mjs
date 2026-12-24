@@ -63,12 +63,6 @@ export const TENANT_GLOBALS = {
     ),
     RELEASED: capacity("Condvar", "wakes the waiters of HELD"),
   },
-  "crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/session.rs": {
-    PATTERN: fixed(
-      "std::sync::OnceLock<regex::Regex>",
-      "the subscription id pattern, compiled in",
-    ),
-  },
   "crates/nessa-client-core/src/retained.rs": {
     INSTALLED_TUNNEL_SECRET: cache(
       "Mutex<Option<TunnelSecret>>",
@@ -212,9 +206,9 @@ export const TENANT_GLOBALS = {
       "a tracing callsite: the log line's fixed name and level",
     ),
   },
-  "crates/nessa-gateway/src/product/subscription/target.rs": {
+  "crates/nessa-gateway/src/product/following/outlet.rs": {
     BYTES: fixed(
-      "std::sync::OnceLock<usize>",
+      "OnceLock<usize>",
       "the largest event envelope's size, computed from the event names",
     ),
   },

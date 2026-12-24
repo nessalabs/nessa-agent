@@ -8,8 +8,8 @@ use nessa_contract_sessions::shapes::{
 };
 use nessa_conversation::application::AccessAction;
 use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::shapes::ConversationMutationResult;
-use nessa_product_values::UnlistedCode;
 use nessa_product_values::{Method, SharedRefusal};
 use nessa_session_view::domain::ConversationTitle;
 
@@ -17,7 +17,7 @@ use super::UpkeepArea;
 use crate::door::open;
 use crate::failed::Failed;
 
-type Changed = Result<ConversationMutationResult, Refused<UnlistedCode>>;
+type Changed = Result<ConversationMutationResult, Refused<ConversationErrorCode>>;
 
 fn answer(request_id: String, changed: Result<bool, Failed>) -> Changed {
     Ok(ConversationMutationResult {

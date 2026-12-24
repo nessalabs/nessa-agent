@@ -8,7 +8,6 @@ const importLine = ["import type { ClientGroups }", "fr" + "om", '"@nessa/client
 )
 
 const secondChatClient = `
-let subscription: ThreadSubscription | undefined
 export function sharesGateway({ connected }) {
   return {
     async readChat(conversationId) {
@@ -18,7 +17,7 @@ export function sharesGateway({ connected }) {
     followChat(conversationId) {
       void (async () => {
         const client = await connected()
-        const subscription = await client.subscribe(conversationId)
+        for await (const seen of client.sessions.followView(conversationId)) void seen
       })()
     },
   }
@@ -36,12 +35,12 @@ test("a second conversation client in the window is refused", () => {
 
 test("each way of opening a conversation is caught on its own", () => {
   for (const line of [
-    "connected.subscriptions.view(id, handlers)",
+    "connected.sessions.followView(id, { signal })",
     "connected().sessions.followList({ archived })",
     "await conversation.readEarlier(id, before, after)",
-    "let stream: ThreadSubscription",
-    "const sub = await nessa.subscribe(id)",
-    'request({ method: "conversation.subscribe" })',
+    "client.sessions.follow(id)",
+    'request({ method: "conversation.followView" })',
+    'request({ method: "conversation.followEvents" })',
     "method: 'conversation.observe'",
     'send({ method: "conversation.read", params })',
   ])
@@ -84,14 +83,14 @@ test("the panel has its own owner, and the window's owner is not it", () => {
   assert.deepEqual(
     streamOwnerViolations(
       "src/conversation/adapters/gateway/effects.ts",
-      "connected().subscriptions.view(id)",
+      "connected().sessions.followView(id)",
     ),
     [],
   )
   assert.match(
     streamOwnerViolations(
       "src/panel/ui/app.tsx",
-      "connected().subscriptions.view(id)",
+      "connected().sessions.followView(id)",
     )[0],
     /effects\.ts already owns/,
   )
@@ -156,17 +155,13 @@ test("Nessa Cloud's webhooks have one owner", () => {
   assert.deepEqual(refused("(await connected()).cloud.getUsage()"), [])
 })
 
-test("reaching the subscriptions API another way is refused too", () => {
+test("reaching a chat another way is refused too", () => {
   for (const line of [
-    "const { view } = c.subscriptions",
-    "const s = (await connected()).subscriptions",
-    "readonly subscriptions: Pick<SubscriptionApi, 'view'>",
-    "const { subscriptions } = await connected()",
+    "const { followView } = c.sessions",
+    "const { follow } = (await connected()).sessions",
     "const { read } = c.conversation",
-    "(await connected()).subscribe(conversationId)",
     "createConversationReadTools({ conversation })",
     'readonly sessions: Pick<ClientGroups["sessions"], "rename" | "get">',
-    "const c = (await connected()).subscriptions\n",
     'import "./a.css"\nconst x = await gw.conversation.read(id)\n' + importLine,
     'const ui = import("./ui")\nconst x = await gw.conversation.read(id)\n' + importLine,
   ])
@@ -186,12 +181,9 @@ test("store subscriptions and code outside src are not gateway streams", () => {
       'sessions: Pick<ClientGroups["sessions"], "rename">',
     ],
     ["src/desktop/settings/adapters/rules.ts", importLine],
-    ["src/desktop/voice/adapters/calls.ts", "this.subscriptions.clear()"],
-    ["src/desktop/voice/adapters/calls.ts", "for (const s of this.subscriptions) s()"],
-    ["src/desktop/voice/adapters/calls.ts", "return this.subscriptions\n"],
     [
       "packages/nessa-client/src/entrances/connected-client.ts",
-      "openThreadSubscription(s, id)",
+      "client.sessions.followView(id)",
     ],
   ])
     assert.deepEqual(streamOwnerViolations(path, text), [], path)

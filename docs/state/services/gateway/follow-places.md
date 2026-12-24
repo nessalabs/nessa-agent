@@ -8,8 +8,8 @@ summary: Each open has a number of its own, chosen by the client, so follows of
   one thing stay apart and a stop frees its place in time.
 sources:
   - design/features/gateway/following.md
-  - packages/nessa-client/src/presentation/subscription-gate.ts
-  - crates/nessa-gateway/src/product/subscription/connection.rs
+  - packages/nessa-client/src/application/connection-follows.ts
+  - crates/nessa-gateway/src/product/following/connection.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/FollowPlaces.tla

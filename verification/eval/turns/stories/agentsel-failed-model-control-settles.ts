@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import type { ConversationView, ConversationViewCursor } from "@nessa/client/internal"
+import type { ConversationView } from "@nessa/client/internal"
 import { listedModels, otherModel } from "../pages/listed-models.ts"
 import {
   advancedMode,
@@ -58,24 +58,15 @@ export default story(
       const dock = await openChat(window.page, conversationId)
 
       let latest: ConversationView | null = null
-      let cursor: ConversationViewCursor | undefined
-      let following: { close(): Promise<void> } | null = null
-      const follow = async () => {
-        following = await client.subscriptions.view(
-          conversationId,
-          {
-            view: (frame) => {
-              latest = frame.view
-              cursor = frame.cursor
-            },
-            ended: () => {
-              following = null
-            },
-          },
-          cursor === undefined ? {} : { after: cursor },
-        )
-      }
-      await follow()
+      const stop = new AbortController()
+      const following = (async () => {
+        const { signal } = stop
+        for await (const { changes } of client.sessions.followView(conversationId, {
+          signal,
+        }))
+          latest = changes.at(-1)?.view ?? latest
+      })()
+      following.catch(() => undefined)
 
       try {
         await codex.queueTurn({
@@ -108,7 +99,6 @@ export default story(
 
         const quiet = await waitFor(
           async () => {
-            if (following === null) await follow().catch(() => {})
             const currentView = latest
             if (currentView === null) return undefined
             const unsettled =
@@ -123,8 +113,8 @@ export default story(
         assert.ok(quiet)
         await assertComposerSaysNothing(dock, "after failed model control")
       } finally {
-        const sub = following as { close(): Promise<void> } | null
-        await sub?.close().catch(() => {})
+        stop.abort()
+        await following
       }
 
       await codex.queueTurn({

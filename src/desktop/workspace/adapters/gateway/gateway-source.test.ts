@@ -152,11 +152,8 @@ const kinds = (updates: readonly WorkspaceUpdate[]) =>
 
 const quiet = () => vi.spyOn(console, "warn").mockImplementation(() => {})
 
-/** The subscriptions opened for one conversation, in order: each one's options. */
-const subscribesOf = (gateway: FakeGateway, id: string) =>
-  gateway.calls
-    .filter((call) => call.method === "subscribe" && call.args[0] === id)
-    .map((call) => call.args[1])
+const followsOf = (gateway: FakeGateway, id: string) =>
+  gateway.calls.filter((call) => call.method === "followView" && call.args[0] === id)
 
 const transcriptsOf = (updates: readonly WorkspaceUpdate[], id: string) =>
   updates.flatMap((update) =>
@@ -891,7 +888,7 @@ describe("the index and the list subscription", () => {
     await source.index()
     // The list opened again at once after it lagged is refused; so is the index.
     for (let i = 0; i < 2; i++)
-      gateway.once("followList", () => Promise.reject(rpcCode("temporarily_unavailable")))
+      gateway.once("followList", () => Promise.reject(rpcCode("forbidden")))
     gateway.endList({ again: true })
     await flush()
     await expect(source.index()).rejects.toMatchObject({ reason: "unavailable" })
@@ -948,7 +945,7 @@ describe("conversations", () => {
     gateway.views.set(conversationA, view(conversationA))
     const transcript = await source.transcript(conversationA)
     expect(transcript).toMatchObject({ sessionId: conversationA, revision: 1 })
-    expect(gateway.calls).toEqual([{ method: "subscribe", args: [conversationA, {}] }])
+    expect(gateway.calls).toEqual([{ method: "followView", args: [conversationA] }])
   })
 
   it("D20: a transcript of a conversation followed is the view held, with no second subscription", async () => {
@@ -959,7 +956,7 @@ describe("conversations", () => {
       sessionId: conversationA,
       revision: 1,
     })
-    expect(gateway.count("subscribe")).toBe(1)
+    expect(gateway.count("followView")).toBe(1)
   })
 
   it("R6, D2: a frame a person would see differently is the next transcript, whatever its revision; one that differs only in its revision is the same transcript", async () => {
@@ -1433,82 +1430,20 @@ describe("conversations", () => {
     })
   })
 
-  it("D3: a lagging subscription is opened again at once from the cursor last applied", async () => {
-    const { gateway, source, updates, follow } = started()
-    follow()
-    gateway.views.set(conversationA, view(conversationA))
-    await source.transcript(conversationA)
-    gateway.publish(conversationA)
-    gateway.publish(conversationA)
-    await flush()
-    gateway.end(conversationA, {
-      reason: "lagging",
-      lastDelivered: gateway.cursor(conversationA),
-    })
-    await flush()
-    expect(subscribesOf(gateway, conversationA)).toEqual([
-      {},
-      { after: { incarnation: "history-1", position: "3" } },
-    ])
-    expect(kinds(updates)).not.toContain("resync")
-  })
-
-  it("D8: a frame behind the cursor applied in the same history is not applied; one from another history is", async () => {
-    const { gateway, source, updates, follow } = started()
-    follow()
-    gateway.views.set(conversationA, view(conversationA, { revision: "1", title: "1" }))
-    await source.transcript(conversationA)
-    gateway.views.set(conversationA, view(conversationA, { revision: "2", title: "2" }))
-    gateway.publish(conversationA)
-    await flush()
-    gateway.rewind(conversationA, 0)
-    gateway.views.set(
-      conversationA,
-      view(conversationA, { revision: "behind", title: "behind" }),
-    )
-    gateway.publish(conversationA)
-    await flush()
-    expect(transcriptsOf(updates, conversationA).map((said) => said.revision)).toEqual([
-      1, 2,
-    ])
-    gateway.incarnation = "history-2"
-    gateway.views.set(
-      conversationA,
-      view(conversationA, { revision: "replaced", title: "replaced" }),
-    )
-    gateway.publish(conversationA)
-    await flush()
-    expect(transcriptsOf(updates, conversationA).map((said) => said.revision)).toEqual([
-      1, 2, 3,
-    ])
-  })
-
-  it("D19: a cursor ahead of the history the gateway holds opens once more without it", async () => {
+  it("D3: a view the gateway stops telling is asked for again, with no gap and no step back", async () => {
     const { gateway, source, updates, follow } = started()
     follow()
     gateway.views.set(conversationA, view(conversationA))
     await source.transcript(conversationA)
     gateway.publish(conversationA)
     await flush()
-    gateway.rewind(conversationA, 1)
-    gateway.setState({
-      status: "reconnecting",
-      attempt: 1,
-      error: new NessaConnectionClosedError(1006, ""),
-    })
-    gateway.setState({ status: "connected" })
+    const shown = transcriptsOf(updates, conversationA).length
+    gateway.endView(conversationA, { again: true })
     await flush()
-    expect(subscribesOf(gateway, conversationA)).toEqual([
-      {},
-      { after: { incarnation: "history-1", position: "2" } },
-      {},
-    ])
+    expect(followsOf(gateway, conversationA)).toHaveLength(2)
     expect(gateway.live(conversationA)).toBe(1)
-    // Started over: the view is said again, at the conversation's next count.
-    expect(transcriptsOf(updates, conversationA).map((said) => said.revision)).toEqual([
-      1, 2,
-    ])
-    expect(kinds(updates)).not.toContain("session-removed")
+    expect(transcriptsOf(updates, conversationA).length).toBeGreaterThanOrEqual(shown)
+    expect(kinds(updates)).not.toContain("resync")
   })
 
   it("D4: a subscription the gateway ends as not found takes the session out, and is opened no more", async () => {
@@ -1518,7 +1453,7 @@ describe("conversations", () => {
     follow()
     await source.index()
     await source.transcript(conversationA)
-    gateway.end(conversationA, { reason: "refused", code: "conversation_not_found" })
+    gateway.endView(conversationA, { again: false, code: "conversation_not_found" })
     await flush()
     expect(updates).toContainEqual({
       kind: "session-removed",
@@ -1530,7 +1465,7 @@ describe("conversations", () => {
       reason: "unknown-session",
     })
     await advance(timing.retryMs * 3)
-    expect(gateway.count("subscribe")).toBe(1)
+    expect(gateway.count("followView")).toBe(1)
     expect(kinds(updates)).not.toContain("resync")
   })
 
@@ -1543,39 +1478,45 @@ describe("conversations", () => {
     expect(kinds(updates)).toEqual(["session-removed"])
   })
 
-  it("D10: a subscription that ends too large, or with a frame the client could not read, is let go: no retry, no gap; asked again it follows again", async () => {
-    for (const reason of ["too_large", "invalid_frame"] as const) {
+  it.each<unknown>(["invalid_request", "response_too_large", new Error("no view")])(
+    "D10: a view refused for good while it is shown is let go: no retry, no gap; asked again it is followed again (%s)",
+    async (end) => {
       const warn = quiet()
       const { gateway, source, updates, follow, advance } = started()
       gateway.views.set(conversationA, view(conversationA))
       follow()
       await source.transcript(conversationA)
-      gateway.end(conversationA, { reason })
+      gateway.endView(
+        conversationA,
+        typeof end === "string"
+          ? { again: false, code: end }
+          : { again: false, error: end },
+      )
       await advance(timing.retryMs * 3)
-      expect(gateway.count("subscribe")).toBe(1)
+      expect(gateway.count("followView")).toBe(1)
       expect(kinds(updates)).not.toContain("resync")
       expect(warn).toHaveBeenCalled()
       await expect(source.transcript(conversationA)).resolves.toMatchObject({
         sessionId: conversationA,
       })
-      expect(gateway.count("subscribe")).toBe(2)
+      expect(gateway.count("followView")).toBe(2)
       warn.mockRestore()
-    }
-  })
+    },
+  )
 
   it("R11: a subscription refused for good is not followed, is no gap, and Try Again follows it again", async () => {
     const warn = quiet()
     const { gateway, source, updates, follow, advance } = started()
     gateway.views.set(conversationA, view(conversationA))
     follow()
-    gateway.once("subscribe", () =>
+    gateway.once("followView", () =>
       Promise.reject(rpcCode("conversation_state_unreadable")),
     )
     await expect(source.transcript(conversationA)).rejects.toMatchObject({
       reason: "not-supported",
     })
     await advance(timing.retryMs * 3)
-    expect(gateway.count("subscribe")).toBe(1)
+    expect(gateway.count("followView")).toBe(1)
     expect(kinds(updates)).not.toContain("resync")
     await expect(source.transcript(conversationA)).resolves.toMatchObject({
       sessionId: conversationA,
@@ -1584,67 +1525,60 @@ describe("conversations", () => {
     warn.mockRestore()
   })
 
-  it("R3, D15: a subscription that could not open is opened again on the retry clock, and the next list frame resyncs", async () => {
-    const { gateway, source, updates, follow, advance } = started()
+  it("R3, D3: a view that could not be read now is said so, followed on, and the next list frame resyncs", async () => {
+    const { gateway, source, updates, follow } = started()
     gateway.rows.set(conversationA, row(conversationA, { running: true }))
     gateway.views.set(conversationA, view(conversationA))
     follow()
     await source.index()
-    gateway.once("subscribe", () => Promise.reject(rpcCode("temporarily_unavailable")))
+    gateway.once("followView", () => Promise.reject(rpcCode("temporarily_unavailable")))
     await expect(source.transcript(conversationA)).rejects.toMatchObject({
       reason: "unavailable",
     })
-    await advance(timing.retryMs - 1)
-    expect(gateway.count("subscribe")).toBe(1)
-    await advance(1)
-    expect(gateway.count("subscribe")).toBe(2)
+    await flush()
+    expect(gateway.count("followView")).toBe(2)
     expect(transcriptsOf(updates, conversationA)).toEqual([
       expect.objectContaining({ sessionId: conversationA, revision: 1 }),
     ])
-    await advance(timing.retryMs * 3)
     expect(kinds(updates)).not.toContain("resync")
     gateway.publishList()
     await flush()
     expect(kinds(updates)).toContain("resync")
   })
 
-  it("D16: a subscription that ends as the gateway stops it waits the retry clock, then opens from its cursor", async () => {
-    const { gateway, source, follow, advance } = started()
+  it("D5: a chat opened while the connection is lost is said unavailable at once, and shown once it is back", async () => {
+    const { gateway, source, updates, follow } = started()
     gateway.views.set(conversationA, view(conversationA))
     follow()
-    await source.transcript(conversationA)
-    gateway.end(conversationA, { reason: "source_closed" })
-    await flush()
-    expect(gateway.count("subscribe")).toBe(1)
-    await advance(timing.retryMs)
-    expect(subscribesOf(gateway, conversationA)).toEqual([
-      {},
-      { after: { incarnation: "history-1", position: "1" } },
-    ])
-  })
-
-  it("D17: the retry clock runs only while someone listens, and stops when the last one leaves", async () => {
-    const { gateway, source, follow, advance } = started()
-    gateway.views.set(conversationA, view(conversationA))
-    gateway.views.set(conversationB, view(conversationB))
-    // No listener: nothing is opened again.
-    gateway.once("subscribe", () => Promise.reject(rpcCode("temporarily_unavailable")))
+    await source.index()
+    gateway.setState({
+      status: "reconnecting",
+      attempt: 1,
+      error: new NessaConnectionClosedError(1006, ""),
+    })
     await expect(source.transcript(conversationA)).rejects.toMatchObject({
       reason: "unavailable",
     })
-    await advance(timing.retryMs * 3)
-    expect(gateway.count("subscribe")).toBe(1)
-    // A listener who leaves before the clock runs takes it with them.
-    const stop = follow()
+    gateway.setState({ status: "connected" })
     await flush()
-    gateway.once("subscribe", () => Promise.reject(rpcCode("temporarily_unavailable")))
-    await expect(source.transcript(conversationB)).rejects.toMatchObject({
-      reason: "unavailable",
-    })
-    const opened = gateway.count("subscribe") + gateway.count("followList")
+    expect(transcriptsOf(updates, conversationA)).toHaveLength(1)
+    expect(gateway.live(conversationA)).toBe(1)
+  })
+
+  it("D17: what is followed is let go with the last listener, and followed again with the next", async () => {
+    const { gateway, source, follow, advance } = started()
+    gateway.views.set(conversationA, view(conversationA))
+    const stop = follow()
+    await source.transcript(conversationA)
     stop()
+    await flush()
+    expect(gateway.live(conversationA)).toBe(0)
+    const opened = gateway.count("followView") + gateway.count("followList")
     await advance(timing.retryMs * 3)
-    expect(gateway.count("subscribe") + gateway.count("followList")).toBe(opened)
+    expect(gateway.count("followView") + gateway.count("followList")).toBe(opened)
+    follow()
+    await flush()
+    expect(gateway.live(conversationA)).toBe(1)
   })
 
   it("D7: past the published limit the conversation opened least recently is let go, says only its row, and is followed again when opened", async () => {
@@ -1669,14 +1603,13 @@ describe("conversations", () => {
     await source.transcript("c8")
     await flush()
     expect(gateway.live("c0")).toBe(0)
-    expect(gateway.count("unsubscribe")).toBe(1)
     expect(updates).toContainEqual({
       kind: "session",
       session: expect.objectContaining({ id: "c0", status: "running" }),
     })
     await source.transcript("c0")
     await flush()
-    expect(subscribesOf(gateway, "c0")).toHaveLength(2)
+    expect(followsOf(gateway, "c0")).toHaveLength(2)
     expect(gateway.live("c1")).toBe(0)
     expect(ids.filter((id) => gateway.live(id) === 1)).toHaveLength(8)
   })
@@ -1705,7 +1638,7 @@ describe("conversations", () => {
     // Kept again after it was let go: followed again at once.
     source.keepFollowing("c0")
     await flush()
-    expect(subscribesOf(gateway, "c0")).toHaveLength(2)
+    expect(followsOf(gateway, "c0")).toHaveLength(2)
     expect(gateway.live("c0")).toBe(1)
     expect(ids.filter((id) => gateway.live(id) === 1)).toHaveLength(8)
   })
@@ -1744,21 +1677,21 @@ describe("conversations", () => {
     })
     const transcript = await source.transcript("shared")
     expect(transcript.sessionId).toBe("shared")
-    gateway.end("shared", { reason: "refused", code: "forbidden" })
+    gateway.endView("shared", { again: false, code: "forbidden" })
     await flush()
     expect(refusals).toEqual(["shared"])
     await advance(timing.retryMs)
-    expect(subscribesOf(gateway, "shared")).toHaveLength(2)
-    gateway.end("shared", { reason: "refused", code: "conversation_not_found" })
+    expect(followsOf(gateway, "shared")).toHaveLength(2)
+    gateway.endView("shared", { again: false, code: "conversation_not_found" })
     await flush()
     expect(refusals).toEqual(["shared", "shared"])
     expect(updates).not.toContainEqual(
       expect.objectContaining({ kind: "session-removed", sessionId: "shared" }),
     )
     await advance(timing.retryMs)
-    expect(subscribesOf(gateway, "shared")).toHaveLength(2)
+    expect(followsOf(gateway, "shared")).toHaveLength(2)
     await advance(timing.retryMs)
-    expect(subscribesOf(gateway, "shared")).toHaveLength(3)
+    expect(followsOf(gateway, "shared")).toHaveLength(3)
     source.guests([{ conversationId: "shared", title: "Theirs", access: "ended" }])
     await flush()
     expect(gateway.live("shared")).toBe(0)
@@ -1827,7 +1760,7 @@ describe("conversations", () => {
     expect(addNote).toHaveBeenCalledTimes(2)
   })
 
-  it("D23, D25: a conversation let go while its open is on its way is subscribed again only after that open is closed, and so is the one that took its place", async () => {
+  it("D23: a chat let go while it opens is followed again when opened again, and one follow of it is left", async () => {
     const { gateway, source, follow } = started()
     const ids = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8"]
     for (const id of ids) {
@@ -1837,36 +1770,17 @@ describe("conversations", () => {
     follow()
     await source.index()
     const held = deferred<void>()
-    gateway.once("subscribe", (normal) => held.promise.then(normal))
+    gateway.once("followView", (normal) => held.promise.then(normal))
     const first = source.transcript("c0").catch((error: unknown) => error)
     for (const id of ids.slice(1, 8)) await source.transcript(id)
-    // Past the limit: c0, still opening, is let go. The gateway counts it
-    // until it is answered and closed, so c8 waits for that (D25).
-    const eighth = source.transcript("c8")
+    await source.transcript("c8")
     expect(await first).toMatchObject({ reason: "unavailable" })
-    await flush()
-    expect(subscribesOf(gateway, "c8")).toHaveLength(0)
-    // Opened again (c1, answered, is let go and closed at once).
-    const again = source.transcript("c0")
-    await flush()
-    expect(subscribesOf(gateway, "c0")).toHaveLength(1)
-    // The first open is answered and closed; its close is held.
-    const closing = deferred<void>()
-    gateway.once("unsubscribe", (normal) => closing.promise.then(normal))
-    const before = gateway.count("unsubscribe")
+    await source.transcript("c0")
     held.resolve()
     await flush()
-    expect(gateway.count("unsubscribe")).toBe(before + 1)
-    expect(subscribesOf(gateway, "c0")).toHaveLength(1)
-    expect(subscribesOf(gateway, "c8")).toHaveLength(0)
-    closing.resolve()
-    await again
-    await eighth
-    await flush()
-    expect(subscribesOf(gateway, "c0")).toHaveLength(2)
-    expect(subscribesOf(gateway, "c8")).toHaveLength(1)
+    expect(followsOf(gateway, "c0")).toHaveLength(2)
     expect(gateway.live("c0")).toBe(1)
-    expect(gateway.live("c8")).toBe(1)
+    expect(ids.filter((id) => gateway.live(id) === 1)).toHaveLength(8)
   })
 
   it("D24: the last listener leaving while the list and a conversation are opening, then one back before they are answered, opens both again once the old opens are closed", async () => {
@@ -1876,26 +1790,25 @@ describe("conversations", () => {
     const listHeld = deferred<void>()
     const viewHeld = deferred<void>()
     gateway.once("followList", (normal) => listHeld.promise.then(normal))
-    gateway.once("subscribe", (normal) => viewHeld.promise.then(normal))
+    gateway.once("followView", (normal) => viewHeld.promise.then(normal))
     const stop = follow()
     const shown = source.transcript(conversationA)
     await flush()
     expect(gateway.count("followList")).toBe(1)
-    expect(subscribesOf(gateway, conversationA)).toHaveLength(1)
+    expect(followsOf(gateway, conversationA)).toHaveLength(1)
     // Mounted, unmounted and mounted again, as StrictMode does.
     stop()
     follow()
     await flush()
     expect(gateway.followedLists()).toBe(1)
-    expect(subscribesOf(gateway, conversationA)).toHaveLength(1)
+    expect(followsOf(gateway, conversationA)).toHaveLength(2)
     listHeld.resolve()
     viewHeld.resolve()
     await flush()
-    expect(gateway.count("unsubscribe")).toBe(1)
     expect(gateway.count("followAgents")).toBe(2)
     expect(gateway.followedAgents()).toBe(1)
     expect(gateway.count("followList")).toBe(2)
-    expect(subscribesOf(gateway, conversationA)).toHaveLength(2)
+    expect(followsOf(gateway, conversationA)).toHaveLength(2)
     expect(gateway.followedLists()).toBe(1)
     expect(gateway.live(conversationA)).toBe(1)
     expect((await shown).sessionId).toBe(conversationA)
@@ -1911,14 +1824,13 @@ describe("conversations", () => {
     follow()
     await source.index()
     const held = deferred<void>()
-    gateway.once("subscribe", (normal) => held.promise.then(normal))
+    gateway.once("followView", (normal) => held.promise.then(normal))
     const shown = source.transcript(conversationA).catch((error: unknown) => error)
     await flush()
     await source.archive(conversationA, "person")
     expect(await shown).toMatchObject({ reason: "unknown-session" })
     held.resolve()
     await flush()
-    expect(gateway.count("unsubscribe")).toBe(1)
     expect(gateway.live(conversationA)).toBe(0)
     expect(transcriptsOf(updates, conversationA)).toEqual([])
   })
@@ -1931,7 +1843,7 @@ describe("conversations", () => {
     follow()
     await Promise.all([shown, called])
     await flush()
-    expect(gateway.count("subscribe")).toBe(1)
+    expect(gateway.count("followView")).toBe(1)
   })
 })
 
@@ -1942,7 +1854,7 @@ describe("every call settles on its own timer (C4)", () => {
     gateway.views.set(conversationA, view(conversationA))
     gateway.views.set(conversationB, view(conversationB))
     await source.transcript(conversationA)
-    for (const method of ["followList", "subscribe", "send", "archive"] as const)
+    for (const method of ["followList", "followView", "send", "archive"] as const)
       gateway.once(method, () => new Promise(() => {}))
     const calls = [
       source.index(),
@@ -2468,7 +2380,6 @@ describe("a connection that could not be made says why (#419)", () => {
     const inner = gateway.client
     const client = {
       chat: inner.chat,
-      subscriptions: inner.subscriptions,
       get connectionState() {
         return inner.connectionState
       },
@@ -2595,7 +2506,6 @@ describe("a connection that could not be made says why (#419)", () => {
     const handingOver = {
       chat: inner.chat,
       sessions: inner.sessions,
-      subscriptions: inner.subscriptions,
       get connectionState() {
         return inner.connectionState
       },
@@ -2801,7 +2711,7 @@ describe("a connection that could not be made says why (#419)", () => {
     })
     await flush()
     expect(state.attempts).toBe(1)
-    expect(gateway.count("subscribe")).toBe(0)
+    expect(gateway.count("followView")).toBe(0)
     warn.mockRestore()
   })
 
@@ -2997,7 +2907,7 @@ describe("CATALOG-020: the models the gateway lists, followed", () => {
 })
 
 describe("the connection", () => {
-  it("C2, D5: a lost connection ends every subscription and nothing more; back, it resyncs once and opens each again from its cursor", async () => {
+  it("C2, D5: a lost connection ends every subscription and nothing more; back, it resyncs once and follows each again", async () => {
     const { gateway, source, updates, follow } = started()
     gateway.rows.set(conversationA, row(conversationA))
     gateway.views.set(conversationA, view(conversationA))
@@ -3014,15 +2924,12 @@ describe("the connection", () => {
     })
     await flush()
     expect(updates).toEqual([])
-    expect(gateway.count("subscribe") + gateway.count("followList")).toBe(2)
+    expect(gateway.count("followView") + gateway.count("followList")).toBe(2)
     gateway.setState({ status: "connected" })
     expect(updates).toEqual([{ kind: "resync" }])
     await flush()
     expect(gateway.count("followList")).toBe(2)
-    expect(subscribesOf(gateway, conversationA)).toEqual([
-      {},
-      { after: { incarnation: "history-1", position: "2" } },
-    ])
+    expect(followsOf(gateway, conversationA)).toHaveLength(2)
     expect(kinds(updates)).toEqual(["resync"])
   })
 
@@ -3062,9 +2969,7 @@ describe("the connection", () => {
     expect(attempts).toBe(2)
     expect(kinds(updates)).toEqual(["resync"])
     expect(next.count("followList")).toBe(1)
-    expect(subscribesOf(next, conversationA)).toEqual([
-      { after: { incarnation: "history-1", position: "1" } },
-    ])
+    expect(followsOf(next, conversationA)).toHaveLength(1)
   })
 
   it("C3, D22: dispose closes every subscription and the client, refuses later calls, and nothing applies after", async () => {
@@ -3077,7 +2982,6 @@ describe("the connection", () => {
     source.dispose()
     await flush()
     expect(gateway.closed()).toBe(true)
-    expect(gateway.count("unsubscribe")).toBe(1)
     expect(gateway.followedLists()).toBe(0)
     expect(gateway.followedAgents()).toBe(0)
     await expect(source.index()).rejects.toMatchObject({ reason: "unavailable" })
@@ -3133,7 +3037,7 @@ describe("writes", () => {
           },
         ],
       },
-      { method: "subscribe", args: [conversationS, {}] },
+      { method: "followView", args: [conversationS] },
     ])
   })
 
@@ -3244,7 +3148,7 @@ describe("writes", () => {
       "attachmentBegin",
       "attachmentUpload",
       "send",
-      "subscribe",
+      "followView",
     ])
     expect(gateway.calls[1].args).toEqual([
       conversationS,
@@ -3304,7 +3208,7 @@ describe("writes", () => {
       "attachmentBegin",
       "attachmentUpload",
       "send",
-      "subscribe",
+      "followView",
     ])
     expect(gateway.calls[3].args).toEqual([
       conversationS,
@@ -3441,7 +3345,7 @@ describe("writes", () => {
     })
     await advance(timing.retryMs)
     // Asked before its record was written: not there yet, and not gone.
-    expect(subscribesOf(gateway, conversationS)).toHaveLength(1)
+    expect(followsOf(gateway, conversationS)).toHaveLength(1)
     expect(
       updates.some(
         (update) =>
@@ -3451,7 +3355,7 @@ describe("writes", () => {
     // Written: the next try follows it while the machine is still being made.
     gateway.views.set(conversationS, view(conversationS))
     await advance(timing.retryMs)
-    expect(subscribesOf(gateway, conversationS)).toHaveLength(2)
+    expect(followsOf(gateway, conversationS)).toHaveLength(2)
     expect(transcriptsOf(updates, conversationS).length).toBeGreaterThan(0)
     expect(gateway.count("send")).toBe(0)
     made.resolve({ conversationId: conversationS })
@@ -3481,7 +3385,7 @@ describe("writes", () => {
       start: { channelId, title: "Hello" },
     })
     await advance(timing.retryMs)
-    expect(subscribesOf(gateway, conversationS)).toHaveLength(1)
+    expect(followsOf(gateway, conversationS)).toHaveLength(1)
     made.reject(rpcCode("environment_unavailable"))
     await expect(sent).rejects.toBeDefined()
     await advance(timing.retryMs * 3)
@@ -3492,9 +3396,9 @@ describe("writes", () => {
       ),
     ).toBe(false)
     // Let go: not asked for again on every retry.
-    const asked = subscribesOf(gateway, conversationS).length
+    const asked = followsOf(gateway, conversationS).length
     await advance(timing.retryMs * 3)
-    expect(subscribesOf(gateway, conversationS)).toHaveLength(asked)
+    expect(followsOf(gateway, conversationS)).toHaveLength(asked)
   })
 
   it("W2: a message sent again goes under its turn's id, so the gateway takes it once, as a command of its own", async () => {
@@ -3548,7 +3452,7 @@ describe("writes", () => {
       },
       "opt-a",
     ])
-    expect(gateway.count("subscribe")).toBe(1)
+    expect(gateway.count("followView")).toBe(1)
     gateway.views.set(
       conversationA,
       view(conversationA, { revision: "2", messages: [running()] }),
@@ -3897,7 +3801,7 @@ describe("writes", () => {
       "person",
       "opt-a",
     )
-    expect(subscribesOf(gateway, conversationA)).toHaveLength(2)
+    expect(followsOf(gateway, conversationA)).toHaveLength(2)
     expect(gateway.count("answer")).toBe(1)
   })
 
@@ -4282,8 +4186,9 @@ describe("writes", () => {
         if (method === "steer")
           expect(submissions()[0].args[4]).toMatchObject({ mode: "steering" })
         const before = submissions().length
+        const followed = followsOf(gateway, sessionId).length
         const fresh = deferred()
-        gateway.once("subscribe", async (normal) => {
+        gateway.once("followView", async (normal) => {
           await fresh.promise
           return normal()
         })
@@ -4302,7 +4207,7 @@ describe("writes", () => {
         )
         fresh.resolve()
         expect(await retried).toBe("sent")
-        expect(subscribesOf(gateway, sessionId).at(-1)).toEqual({})
+        expect(followsOf(gateway, sessionId).length).toBeGreaterThan(followed)
         expect(gateway.count("read")).toBe(0)
         expect(gateway.count("setModel")).toBe(method === "setModel" ? 1 : 0)
         expect(gateway.count("switchAgent")).toBe(restored ? 0 : 1)
@@ -4324,7 +4229,7 @@ describe("writes", () => {
     const start = { channelId: "gateway-conversations", title: "Hi" }
     // The first message's subscription is still on its way when the resend goes.
     const held = deferred<void>()
-    gateway.once("subscribe", (normal) => held.promise.then(normal))
+    gateway.once("followView", (normal) => held.promise.then(normal))
     await source.send({
       sessionId: conversationS,
       messageId: "m1",
@@ -4442,7 +4347,7 @@ describe("writes", () => {
     }
     // The conversation's subscription answers only after the approval's call has settled.
     const held = deferred<void>()
-    gateway.once("subscribe", (normal) => held.promise.then(normal))
+    gateway.once("followView", (normal) => held.promise.then(normal))
     const approving = source
       .approve(conversationA, approvalId(reviewEntry(asked)), "once", "person", "opt-a")
       .catch((error: unknown) => error)
@@ -4705,7 +4610,7 @@ describe("writes", () => {
     ).rejects.toMatchObject({ reason: "unknown-session" })
     follow()
     await advance(timing.retryMs * 3)
-    expect(gateway.count("subscribe")).toBe(0)
+    expect(gateway.count("followView")).toBe(0)
     expect(gateway.count("send")).toBe(0)
   })
 
@@ -4767,10 +4672,11 @@ it.each([false, true])(
     follow()
     await source.transcript("a")
     const firstFrame = deferred()
-    gateway.once("subscribe", async (normal) => {
-      await firstFrame.promise
-      return normal()
-    })
+    for (let held = overlap ? 2 : 1; held > 0; held--)
+      gateway.once("followView", async (normal) => {
+        await firstFrame.promise
+        return normal()
+      })
     const first = expect(source.transcript("a", "fresh")).rejects.toMatchObject({
       reason: "unavailable",
     })
@@ -4859,7 +4765,6 @@ describe("refusals are typed (F)", () => {
       rpc("temporarily_unavailable"),
       rpc("conversation_capacity"),
       rpc("submission_unresolved"),
-      rpc("subscription_capacity"),
       rpc("a_code_nobody_taught_this_build"),
       new NessaConnectionClosedError(1006, ""),
       new CallFailed("conversation.answer", "lost", "unknown"),
@@ -4943,42 +4848,23 @@ describe("refusals are typed (F)", () => {
     const warn = quiet()
     try {
       const { gateway, source } = started()
-      gateway.once("subscribe", () => Promise.reject(rpcCode("temporarily_unavailable")))
+      gateway.once("followView", () => Promise.reject(rpcCode("temporarily_unavailable")))
       await expect(source.transcript(conversationA)).rejects.toMatchObject({
         reason: "unavailable",
       })
       expect(debug).toHaveBeenCalledWith("[nessa] conversation read asked", {
         subject: "conversation",
-        method: "conversation.subscribe",
+        method: "conversation.followView",
         sessionId: conversationA,
       })
       expect(warn).toHaveBeenCalledWith("[nessa] conversation read refused", {
         subject: "conversation",
-        method: "conversation.subscribe",
+        method: "conversation.followView",
         sessionId: conversationA,
         reason: "unavailable",
         code: "temporarily_unavailable",
       })
       expect(JSON.stringify(warn.mock.calls)).not.toContain("message text nobody parses")
-
-      debug.mockClear()
-      warn.mockClear()
-      gateway.once("subscribe", () =>
-        Promise.reject(new NessaConnectionClosedError(1001, "going away")),
-      )
-      await expect(source.transcript(conversationA)).rejects.toMatchObject({
-        reason: "unavailable",
-      })
-      expect(warn).toHaveBeenCalledWith("[nessa] conversation read refused", {
-        subject: "conversation",
-        method: "conversation.subscribe",
-        sessionId: conversationA,
-        reason: "unavailable",
-        code: "1001",
-        closeReason: "transport_interrupted",
-        socket: "closed",
-      })
-      expect(JSON.stringify(warn.mock.calls)).not.toContain("going away")
 
       debug.mockClear()
       warn.mockClear()
@@ -5151,18 +5037,18 @@ describe("MCP Apps (#384)", () => {
     ])
   })
 
-  it("a subscription let go is not told: one whose open outlived its call", async () => {
+  it("a view that comes after its caller gave up is shown when it comes", async () => {
     const { gateway, source, told, advance } = withApps()
     gateway.views.set(conversationA, view(conversationA, { revision: "late" }))
     const held = deferred<void>()
-    gateway.once("subscribe", (normal) => held.promise.then(normal))
+    gateway.once("followView", (normal) => held.promise.then(normal))
     const call = source.transcript(conversationA).catch((error: unknown) => error)
     await advance(timing.callMs)
     expect(await call).toMatchObject({ reason: "unavailable" })
     held.resolve()
     await flush()
-    expect(told).toEqual([])
-    expect(gateway.live(conversationA)).toBe(0)
+    expect(told).toEqual([["observe", conversationA, "late"]])
+    expect(gateway.live(conversationA)).toBe(1)
   })
 
   it("an app's widget is named in its conversation, so two conversations' calls under one id are two widgets", async () => {
@@ -5230,7 +5116,7 @@ describe("MCP Apps (#384)", () => {
     await source.index()
     follow()
     await source.transcript(conversationA)
-    gateway.end(conversationA, { reason: "refused", code: "conversation_deleted" })
+    gateway.endView(conversationA, { again: false, code: "conversation_deleted" })
     await flush()
     expect(kinds(updates)).toContain("session-removed")
     expect(told).toEqual([
@@ -5252,7 +5138,7 @@ describe("MCP Apps (#384)", () => {
 
   it("a subscription refused as deleted is forgotten too", async () => {
     const { gateway, source, told } = withApps()
-    gateway.once("subscribe", () => Promise.reject(rpcCode("conversation_deleted")))
+    gateway.once("followView", () => Promise.reject(rpcCode("conversation_deleted")))
     await expect(source.transcript(conversationA)).rejects.toMatchObject({
       reason: "unknown-session",
     })
@@ -5462,7 +5348,7 @@ describe("an app's review is shown after its turn ended (#436)", () => {
     await expect(source.appCall(conversationA, asked)).resolves.toBe("answered")
     await flush()
     expect(asked).toHaveBeenCalledTimes(1)
-    expect(gateway.count("subscribe")).toBe(0)
+    expect(gateway.count("followView")).toBe(0)
   })
 })
 
@@ -5666,7 +5552,7 @@ it("keeps input attachments when a fresh desktop source reopens a retained conve
         ],
       },
     ])
-    expect(gateway.count("subscribe")).toBe(2)
+    expect(gateway.count("followView")).toBe(2)
   } finally {
     stopReopened()
   }
@@ -6242,8 +6128,6 @@ describe("the subscription after a model receipt", () => {
   })
   async function chat(busy = false) {
     const { gateway, source, advance } = started()
-    const subscribe = gateway.client.subscriptions.view
-    const views = vi.spyOn(gateway.client.subscriptions, "view")
     gateway.agentsCatalog = fixtureListing
     gateway.rows.set(sessionId, row(sessionId))
     gateway.views.set(sessionId, frame(a, busy))
@@ -6268,8 +6152,6 @@ describe("the subscription after a model receipt", () => {
       gateway,
       source,
       store,
-      subscribe,
-      views,
       advance,
       pick,
       send,
@@ -6381,9 +6263,9 @@ describe("the subscription after a model receipt", () => {
             .slice(before)
             .map((call) => call.method)
             .filter((name) =>
-              ["subscribe", "setModel", "switchAgent", "send"].includes(name),
+              ["followView", "setModel", "switchAgent", "send"].includes(name),
             ),
-        ).toEqual(["subscribe", "switchAgent", "subscribe", "send"])
+        ).toEqual(["followView", "switchAgent", "followView", "send"])
         expect(submit()[1].args[1]).toBe(text)
         expect(submit()[1].args[4]).toMatchObject({
           executionId: message.messageId,
@@ -6426,7 +6308,7 @@ describe("the subscription after a model receipt", () => {
           if (first === "view") await publish(b)
           return receipt
         })
-        gateway.once("subscribe", async (normal) => {
+        gateway.once("followView", async (normal) => {
           opened.resolve()
           await snapshot.promise
           return normal()
@@ -6462,21 +6344,10 @@ describe("the subscription after a model receipt", () => {
       "B already visible",
       "B receipt first",
     ])("routes from a fresh subscription with %s", async (order) => {
-      const {
-        gateway,
-        source,
-        store,
-        views,
-        pick,
-        send,
-        commit,
-        publish,
-        shown,
-        submit,
-      } = await chat()
+      const { gateway, source, store, pick, send, commit, publish, shown, submit } =
+        await chat()
       const initial = store.getState().workspace.transcripts[sessionId]
-      const before = subscribesOf(gateway, sessionId).length
-      const stale = views.mock.calls[0][1]
+      const before = followsOf(gateway, sessionId).length
       const latest =
         order === "B before C" || order === "B then silent C"
           ? c
@@ -6497,13 +6368,12 @@ describe("the subscription after a model receipt", () => {
       })
       pick(b)
       expect(await send("m")).toBe("sent")
-      expect(subscribesOf(gateway, sessionId).slice(before)).toEqual([{}])
+      expect(followsOf(gateway, sessionId).slice(before)).toHaveLength(1)
       expect(gateway.count("read")).toBe(0)
       if (latest === a) {
         expect(initial?.model).toEqual(model)
         expect(store.getState().workspace.transcripts[sessionId]).toBe(initial)
       }
-      stale.view({ cursor: gateway.cursor(sessionId), view: frame(latest === c ? a : c) })
       expect(shown()).toEqual({ provider: latest.provider, modelId: latest.modelId })
       expect(await send("follow")).toBe("sent")
       expect(submit().map((call) => call.args[4])).toMatchObject([
@@ -6515,22 +6385,15 @@ describe("the subscription after a model receipt", () => {
     })
 
     it("keeps C when it follows fresh B before the receipt continuation resumes", async () => {
-      const { gateway, source, subscribe, views, pick, send, submit, shown, commit } =
-        await chat()
-      views.mockImplementationOnce((id, handlers, options) =>
-        subscribe(
-          id,
-          {
-            ...handlers,
-            view: (fresh) => {
-              handlers.view(fresh)
-              commit(c)
-              handlers.view({ cursor: gateway.cursor(sessionId), view: frame(c) })
-            },
-          },
-          options,
-        ),
-      )
+      const { gateway, source, pick, send, submit, shown, commit } = await chat()
+      gateway.once("followView", (normal) => {
+        const told = Promise.resolve().then(normal)
+        void told.then(() => {
+          commit(c)
+          gateway.publish(sessionId)
+        })
+        return told
+      })
       pick(b)
       expect(await send("m")).toBe("sent")
       expect(shown()).toEqual({ provider: c.provider, modelId: c.modelId })
@@ -6578,7 +6441,7 @@ describe("the subscription after a model receipt", () => {
           shown,
         } = await chat()
         const stalled = deferred()
-        gateway.once("subscribe", async (normal) => {
+        gateway.once("followView", async (normal) => {
           if (failure === "timeout") await stalled.promise
           if (failure === "refusal") throw rpcCode("unavailable")
           if (failure === "missing pair") gateway.views.set(sessionId, view(sessionId))
@@ -6599,9 +6462,9 @@ describe("the subscription after a model receipt", () => {
         expect(failed.delivery).toMatchObject({ state: "failed", selectionApplied: true })
         expect(failed.attempt).toBeUndefined()
         commit(c)
-        const before = subscribesOf(gateway, sessionId).length
+        const before = followsOf(gateway, sessionId).length
         expect(await retry()).toBe("sent")
-        expect(subscribesOf(gateway, sessionId).slice(before)).toEqual([{}])
+        expect(followsOf(gateway, sessionId).slice(before)).toHaveLength(1)
         expect(gateway.count("setModel") + gateway.count("switchAgent")).toBe(1)
         expect(submit().map((call) => call.args[4])).toMatchObject([expected(b)])
         expect(shown()).toEqual({ provider: c.provider, modelId: c.modelId })

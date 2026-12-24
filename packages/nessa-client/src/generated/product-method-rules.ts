@@ -2325,11 +2325,11 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     requestId: false,
     errors: ["follow_limit_reached"],
   },
-  "conversation.subscribe": {
+  "conversation.followView": {
     changes: false,
     repeat: "safe",
     requestId: false,
-    answeredWithin: { ms: 40000 },
+    errors: ["follow_limit_reached"],
   },
   "conversation.followList": {
     changes: false,
@@ -2337,7 +2337,6 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     requestId: false,
     errors: ["follow_limit_reached"],
   },
-  "conversation.unsubscribe": { changes: false, repeat: "safe", requestId: false },
   "conversation.share": {
     changes: true,
     repeat: "remembered",
@@ -2568,11 +2567,17 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     answeredWithin: { ms: 120000 },
   },
   "replyStyle.read": { changes: false, repeat: "safe", requestId: false },
-  "conversation.subscribeEvents": {
+  "conversation.followEvents": {
     changes: false,
     repeat: "safe",
     requestId: false,
-    answeredWithin: { ms: 40000 },
+    errors: [
+      "follow_limit_reached",
+      "events_unsupported",
+      "event_history_pruned",
+      "event_history_gap",
+      "event_too_large",
+    ],
   },
   "conversation.readEarlier": {
     changes: false,

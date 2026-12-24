@@ -12,7 +12,7 @@ use crate::{
     session::{
         LocalEnrollment, LocalIssuedEnrollment, NativeSession, SessionArtifact,
         SessionCloseObservation, SessionFailure, SessionFollow, SessionRead, SessionRefresh,
-        SessionStatus,
+        SessionStatus, ViewPlace,
     },
 };
 use nessa_auth::{
@@ -27,10 +27,8 @@ use nessa_client_core::{
         ReadStop, RetainedCatalogueEntry, RetainedCataloguePage, RetainedPurge,
     },
 };
-use nessa_product_values::shapes::ConversationViewCursor;
 use nessa_protocol::{
-    pairing::wire::NativePairingStatus, product::passive_read::conforming_view_cursor,
-    relay::RelayAddress, tunnel::TunnelAddress,
+    pairing::wire::NativePairingStatus, relay::RelayAddress, tunnel::TunnelAddress,
 };
 use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::{catalogue::EntryKey, domain::Id};
@@ -500,7 +498,7 @@ impl NativeRefresh {
         })
     }
 }
-/// One admitted `conversation.subscribe` read. The view replaces what the
+/// One admitted `conversation.followView` read. The view replaces what the
 /// device shows; it does not advance a physical checkpoint.
 #[derive(uniffi::Object)]
 pub struct NativeFollow {
@@ -520,33 +518,22 @@ impl NativeFollow {
             .selection_failure()
             .map(|value| Arc::new(NativeEnrollmentFailure { value }))
     }
-    /// Product view JSON when the first frame was a view.
+    /// How far that view goes. Give it as `shown` when following again.
+    pub fn place(&self) -> Option<ViewPlace> {
+        let followed = self.value.followed()?.as_ref().ok()?;
+        Some(followed.place().clone())
+    }
+    /// Product view JSON when a view arrived.
     pub fn view_json(&self) -> Option<String> {
         self.value
             .followed()
             .and_then(|result| result.as_ref().ok())
             .map(|value| value.view_json().to_owned())
     }
-    /// Cursor incarnation on that view.
-    pub fn incarnation(&self) -> Option<String> {
-        self.value
-            .followed()
-            .and_then(|result| result.as_ref().ok())
-            .map(|value| value.incarnation().to_owned())
-    }
-    /// Cursor position on that view. A later follow passes it back as `after`.
-    pub fn position(&self) -> Option<String> {
-        self.value
-            .followed()
-            .and_then(|result| result.as_ref().ok())
-            .map(|value| value.position().to_owned())
-    }
     /// Why no view was delivered, when a reader was selected.
-    /// [`NativeReadFailure::CursorAhead`] means `after` is past the gateway
-    /// head: follow again with no cursor.
-    /// [`NativeReadFailure::SubscriptionCapacity`] means this connection's
-    /// subscription limit is full: stop following something first. Neither is an ungranted conversation,
-    /// and neither asks pinned status.
+    /// [`NativeReadFailure::FollowLimit`] means this connection follows as many
+    /// things as it may: stop following something first. It is not an
+    /// ungranted conversation, and it does not ask pinned status.
     pub fn failure(&self) -> Option<NativeReadFailure> {
         self.value
             .followed()
@@ -1198,25 +1185,21 @@ impl NativeDeviceSession {
             .map(|value| value.map(|value| Arc::new(NativeLocalEnrollment { value })))
             .map_err(Into::into)
     }
-    /// Run status, binding, one `conversation.subscribe`, and an authority recheck.
-    /// `after_incarnation` and `after_position` are both absent, or both a
-    /// published `ConversationViewCursor`: incarnation within its character
-    /// bound, position a decimal `u64`. Anything else is
-    /// [`NativeCallError::InvalidArgument`] before a follow starts. The first
-    /// view is returned and the subscription is closed. Checkpoints stay on
+    /// Run status, binding, one `conversation.followView`, and an authority
+    /// recheck. `shown` says that the caller already shows a whole view of
+    /// this conversation, so an unfinished one is not returned. One view is
+    /// returned and the follow is stopped. Checkpoints stay on
     /// [`Self::refresh`].
     pub fn follow(
         &self,
         conversation: String,
-        after_incarnation: Option<String>,
-        after_position: Option<String>,
+        shown: Option<ViewPlace>,
         stop: Arc<NativeReadStop>,
     ) -> Result<Arc<NativeFollow>, NativeCallError> {
         let conversation =
             ConversationId::new(&conversation).map_err(|_| NativeCallError::InvalidArgument)?;
-        let after = view_cursor(after_incarnation, after_position)?;
         self.value
-            .follow(&conversation, after, stop.value.clone())
+            .follow(&conversation, shown, stop.value.clone())
             .map(|value| Arc::new(NativeFollow { value }))
             .map_err(Into::into)
     }
@@ -1386,30 +1369,6 @@ impl NativeDeviceSession {
     /// Await physical work and release private scope on the dedicated worker.
     pub fn close(&self) -> Result<(), NativeCallError> {
         self.value.close().map_err(Into::into)
-    }
-}
-
-/// A restored or caller-supplied cursor, or none when both parts are absent.
-/// [`conforming_view_cursor`] is the check: the published incarnation bound,
-/// and a position `decimal_u64` accepts.
-fn view_cursor(
-    incarnation: Option<String>,
-    position: Option<String>,
-) -> Result<Option<ConversationViewCursor>, NativeCallError> {
-    match (incarnation, position) {
-        (None, None) => Ok(None),
-        (Some(incarnation), Some(position)) => {
-            let cursor = ConversationViewCursor {
-                incarnation,
-                position,
-            };
-            if conforming_view_cursor(&cursor) {
-                Ok(Some(cursor))
-            } else {
-                Err(NativeCallError::InvalidArgument)
-            }
-        }
-        _ => Err(NativeCallError::InvalidArgument),
     }
 }
 

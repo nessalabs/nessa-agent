@@ -51,9 +51,8 @@ pub mod names {
     pub const CONVERSATION_CATALOGUE_HEAD: &str = "conversation.catalogueHead";
     pub const CONVERSATION_CATALOGUE_MANIFEST: &str = "conversation.catalogueManifest";
     pub const CONVERSATION_CATALOGUE_RESOLVE: &str = "conversation.catalogueResolve";
-    pub const CONVERSATION_SUBSCRIBE: &str = "conversation.subscribe";
+    pub const CONVERSATION_FOLLOW_VIEW: &str = "conversation.followView";
     pub const CONVERSATION_FOLLOW_LIST: &str = "conversation.followList";
-    pub const CONVERSATION_UNSUBSCRIBE: &str = "conversation.unsubscribe";
     pub const CONVERSATION_PERMISSION_RULES: &str = "conversation.permissionRules";
     pub const CONVERSATION_REVOKE_PERMISSION_RULE: &str = "conversation.revokePermissionRule";
     pub const CHANNEL_CREATE: &str = "channel.create";
@@ -67,7 +66,7 @@ pub mod names {
     pub const CHANNEL_FOLDER_SEED: &str = "channel.folderSeed";
     pub const REPLY_STYLE_READ: &str = "replyStyle.read";
     pub const REPLY_STYLE_SET: &str = "replyStyle.set";
-    pub const CONVERSATION_SUBSCRIBE_EVENTS: &str = "conversation.subscribeEvents";
+    pub const CONVERSATION_FOLLOW_EVENTS: &str = "conversation.followEvents";
     pub const CONVERSATION_READ_EARLIER: &str = "conversation.readEarlier";
     pub const CONVERSATION_WHOAMI: &str = "conversation.whoami";
     pub const CONVERSATION_READ_TRANSCRIPT: &str = "conversation.readTranscript";
@@ -136,9 +135,8 @@ pub mod names {
         CONVERSATION_CATALOGUE_HEAD,
         CONVERSATION_CATALOGUE_MANIFEST,
         CONVERSATION_CATALOGUE_RESOLVE,
-        CONVERSATION_SUBSCRIBE,
+        CONVERSATION_FOLLOW_VIEW,
         CONVERSATION_FOLLOW_LIST,
-        CONVERSATION_UNSUBSCRIBE,
         CONVERSATION_PERMISSION_RULES,
         CONVERSATION_REVOKE_PERMISSION_RULE,
         CHANNEL_CREATE,
@@ -152,7 +150,7 @@ pub mod names {
         CHANNEL_FOLDER_SEED,
         REPLY_STYLE_READ,
         REPLY_STYLE_SET,
-        CONVERSATION_SUBSCRIBE_EVENTS,
+        CONVERSATION_FOLLOW_EVENTS,
         CONVERSATION_READ_EARLIER,
         CONVERSATION_WHOAMI,
         CONVERSATION_READ_TRANSCRIPT,
@@ -2477,6 +2475,18 @@ impl ErrorCode for ConversationCatalogueResolveError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationFollowViewError {
+    FollowLimitReached,
+}
+impl ErrorCode for ConversationFollowViewError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConversationFollowListError {
     FollowLimitReached,
 }
@@ -2766,6 +2776,26 @@ impl ReadBack for ChannelFolderSeedError {
             "channel_folder_too_large" => Some(Self::ChannelFolderTooLarge),
             "channel_copy_mismatch" => Some(Self::ChannelCopyMismatch),
             _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationFollowEventsError {
+    FollowLimitReached,
+    EventsUnsupported,
+    EventHistoryPruned,
+    EventHistoryGap,
+    EventTooLarge,
+}
+impl ErrorCode for ConversationFollowEventsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
+            Self::EventsUnsupported => "events_unsupported",
+            Self::EventHistoryPruned => "event_history_pruned",
+            Self::EventHistoryGap => "event_history_gap",
+            Self::EventTooLarge => "event_too_large",
         }
     }
 }
@@ -4385,7 +4415,7 @@ impl Method for ConversationArchive {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationArchiveParams;
     type Answer = nessa_product_values::shapes::ConversationMutationResult;
-    type Error = UnlistedCode;
+    type Error = nessa_product_values::shapes::ConversationErrorCode;
 }
 pub struct ConversationUnarchive;
 impl Method for ConversationUnarchive {
@@ -4396,7 +4426,7 @@ impl Method for ConversationUnarchive {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationArchiveParams;
     type Answer = nessa_product_values::shapes::ConversationMutationResult;
-    type Error = UnlistedCode;
+    type Error = nessa_product_values::shapes::ConversationErrorCode;
 }
 pub struct ConversationRename;
 impl Method for ConversationRename {
@@ -4407,7 +4437,7 @@ impl Method for ConversationRename {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationRenameParams;
     type Answer = nessa_product_values::shapes::ConversationMutationResult;
-    type Error = UnlistedCode;
+    type Error = nessa_product_values::shapes::ConversationErrorCode;
 }
 pub struct ConversationDecisions;
 impl Method for ConversationDecisions {
@@ -4418,7 +4448,7 @@ impl Method for ConversationDecisions {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationDecisionsParams;
     type Answer = shapes::ConversationDecisionsResult;
-    type Error = UnlistedCode;
+    type Error = nessa_product_values::shapes::ConversationErrorCode;
 }
 pub struct ConversationPauseAutoPick;
 impl Method for ConversationPauseAutoPick {
@@ -4429,7 +4459,7 @@ impl Method for ConversationPauseAutoPick {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationPauseAutoPickParams;
     type Answer = shapes::ConversationPauseAutoPickResult;
-    type Error = UnlistedCode;
+    type Error = nessa_product_values::shapes::ConversationErrorCode;
 }
 pub struct DecisionExplain;
 impl Method for DecisionExplain {
@@ -4440,7 +4470,7 @@ impl Method for DecisionExplain {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DecisionExplainParams;
     type Answer = shapes::DecisionExplainResult;
-    type Error = UnlistedCode;
+    type Error = nessa_product_values::shapes::ConversationErrorCode;
 }
 pub struct DecisionLog;
 impl Method for DecisionLog {
@@ -4451,7 +4481,7 @@ impl Method for DecisionLog {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DecisionLogParams;
     type Answer = shapes::DecisionLogResult;
-    type Error = UnlistedCode;
+    type Error = nessa_product_values::shapes::ConversationErrorCode;
 }
 pub struct DecisionOverview;
 impl Method for DecisionOverview {
@@ -4462,7 +4492,7 @@ impl Method for DecisionOverview {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DecisionOverviewParams;
     type Answer = shapes::DecisionOverviewResult;
-    type Error = UnlistedCode;
+    type Error = nessa_product_values::shapes::ConversationErrorCode;
 }
 pub struct DecisionHelperSettings;
 impl Method for DecisionHelperSettings {
@@ -4473,7 +4503,7 @@ impl Method for DecisionHelperSettings {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DecisionHelperSettingsParams;
     type Answer = shapes::DecisionHelperSettingsState;
-    type Error = UnlistedCode;
+    type Error = nessa_product_values::shapes::ConversationErrorCode;
 }
 pub struct DecisionSetHelper;
 impl Method for DecisionSetHelper {
@@ -4484,7 +4514,7 @@ impl Method for DecisionSetHelper {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DecisionSetHelperParams;
     type Answer = shapes::DecisionSetHelperResult;
-    type Error = UnlistedCode;
+    type Error = nessa_product_values::shapes::ConversationErrorCode;
 }
 pub struct DecisionHelperQueue;
 impl Method for DecisionHelperQueue {
@@ -4495,7 +4525,7 @@ impl Method for DecisionHelperQueue {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DecisionHelperQueueParams;
     type Answer = shapes::DecisionHelperQueueResult;
-    type Error = UnlistedCode;
+    type Error = nessa_product_values::shapes::ConversationErrorCode;
 }
 pub struct DecisionShowAnyway;
 impl Method for DecisionShowAnyway {
@@ -4506,7 +4536,7 @@ impl Method for DecisionShowAnyway {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DecisionShowAnywayParams;
     type Answer = shapes::DecisionShowAnywayResult;
-    type Error = UnlistedCode;
+    type Error = nessa_product_values::shapes::ConversationErrorCode;
 }
 pub struct DecisionForgetNote;
 impl Method for DecisionForgetNote {
@@ -4517,7 +4547,7 @@ impl Method for DecisionForgetNote {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DecisionForgetNoteParams;
     type Answer = shapes::DecisionForgetNoteResult;
-    type Error = UnlistedCode;
+    type Error = nessa_product_values::shapes::ConversationErrorCode;
 }
 pub struct ProjectRules;
 impl Method for ProjectRules {
@@ -4528,7 +4558,7 @@ impl Method for ProjectRules {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ProjectRulesParams;
     type Answer = shapes::ProjectRulesResult;
-    type Error = UnlistedCode;
+    type Error = nessa_product_values::shapes::ConversationErrorCode;
 }
 pub struct RuleChange;
 impl Method for RuleChange {
@@ -4539,7 +4569,7 @@ impl Method for RuleChange {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::RuleChangeParams;
     type Answer = shapes::RuleChangeResult;
-    type Error = UnlistedCode;
+    type Error = nessa_product_values::shapes::ConversationErrorCode;
 }
 pub struct ConversationDelete;
 impl Method for ConversationDelete {
@@ -4550,7 +4580,7 @@ impl Method for ConversationDelete {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(243000));
     type Params = shapes::ConversationDeleteParams;
     type Answer = nessa_product_values::shapes::ConversationMutationResult;
-    type Error = UnlistedCode;
+    type Error = nessa_product_values::shapes::ConversationErrorCode;
 }
 pub struct ConversationReorder;
 impl Method for ConversationReorder {
@@ -4632,16 +4662,16 @@ impl Method for ConversationCatalogueResolve {
     type Answer = shapes::ConversationCatalogueResolveResult;
     type Error = ConversationCatalogueResolveError;
 }
-pub struct ConversationSubscribe;
-impl Method for ConversationSubscribe {
-    const NAME: &'static str = names::CONVERSATION_SUBSCRIBE;
+pub struct ConversationFollowView;
+impl Method for ConversationFollowView {
+    const NAME: &'static str = names::CONVERSATION_FOLLOW_VIEW;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sessions.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
-    type Params = shapes::ConversationSubscribeParams;
-    type Answer = shapes::ConversationSubscribeResult;
-    type Error = nessa_product_values::shapes::ConversationErrorCode;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationFollowViewParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = ConversationFollowViewError;
 }
 pub struct ConversationFollowList;
 impl Method for ConversationFollowList {
@@ -4653,17 +4683,6 @@ impl Method for ConversationFollowList {
     type Params = shapes::ConversationFollowListParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
     type Error = ConversationFollowListError;
-}
-pub struct ConversationUnsubscribe;
-impl Method for ConversationUnsubscribe {
-    const NAME: &'static str = names::CONVERSATION_UNSUBSCRIBE;
-    const CHANGES: bool = false;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("sessions.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ConversationUnsubscribeParams;
-    type Answer = shapes::ConversationSubscribeResult;
-    type Error = nessa_product_values::shapes::ConversationErrorCode;
 }
 pub struct ConversationPermissionRules;
 impl Method for ConversationPermissionRules {
@@ -4808,16 +4827,16 @@ impl Method for ReplyStyleSet {
     type Answer = shapes::ReplyStyles;
     type Error = UnlistedCode;
 }
-pub struct ConversationSubscribeEvents;
-impl Method for ConversationSubscribeEvents {
-    const NAME: &'static str = names::CONVERSATION_SUBSCRIBE_EVENTS;
+pub struct ConversationFollowEvents;
+impl Method for ConversationFollowEvents {
+    const NAME: &'static str = names::CONVERSATION_FOLLOW_EVENTS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sessions.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
-    type Params = shapes::ConversationSubscribeEventsParams;
-    type Answer = shapes::ConversationSubscribeResult;
-    type Error = nessa_product_values::shapes::ConversationErrorCode;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationFollowEventsParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = ConversationFollowEventsError;
 }
 pub struct ConversationReadEarlier;
 impl Method for ConversationReadEarlier {

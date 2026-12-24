@@ -3,6 +3,7 @@ import type { WebSocketRoute } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { tellList } from "../pages/list-follow.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
+import { tellView } from "../pages/view-follow.ts"
 
 const CHAT_EASY = "33333333-4444-4555-8666-777777777771"
 const CHAT_COSTLY = "33333333-4444-4555-8666-777777777772"
@@ -167,7 +168,6 @@ export default story(
     let voice = null as WebSocketRoute | null
     let emitList = null as (() => void) | null
     let callOpen = false
-    let subscriptions = 0
 
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
@@ -177,9 +177,9 @@ export default story(
         "auth.session",
         "workspace.publish",
         "conversation.followList",
-        "conversation.unsubscribe",
+        "follows.stop",
         "conversation.read",
-        "conversation.subscribe",
+        "conversation.followView",
         "conversation.decisions",
         "decision.helperQueue",
         "conversation.pauseAutoPick",
@@ -251,18 +251,18 @@ export default story(
             ok: true,
             payload: { screening: 0, returned: [], answered: [], truncated: false },
           }
-        if (method === "conversation.subscribe") {
-          subscriptions += 1
-          const subscriptionId = String(subscriptions)
-          const cid = String(params.conversationId ?? CHAT_EASY)
+        if (method === "conversation.followView") {
           queueMicrotask(() =>
-            emitEvent("conversation.view", {
-              subscriptionId,
-              cursor: { incarnation: "eval", position: "1" },
-              view: makeView(cid, titles.get(cid) ?? "Chat"),
-            }),
+            tellView(
+              emitEvent,
+              params.followId,
+              makeView(
+                String(params.conversationId ?? CHAT_EASY),
+                titles.get(String(params.conversationId ?? CHAT_EASY)) ?? "Chat",
+              ),
+            ),
           )
-          return { ok: true, payload: { subscriptionId } }
+          return { ok: true, payload: {} }
         }
         if (method === "conversation.send") {
           sent.push(params)

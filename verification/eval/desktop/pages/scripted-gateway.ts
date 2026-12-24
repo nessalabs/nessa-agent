@@ -74,9 +74,8 @@ const DEFAULT_METHODS = [
   "auth.session",
   "workspace.publish",
   "conversation.followList",
-  "conversation.unsubscribe",
   "conversation.read",
-  "conversation.subscribe",
+  "conversation.followView",
   "conversation.answer",
   "agents.follow",
   "follows.stop",
@@ -290,11 +289,6 @@ export async function openScriptedGatewayPage(
           const conversations = options.conversations ?? []
           tellList(emitEvent, params.followId, conversations, options.now())
           return
-        } else if (frame.method === "conversation.unsubscribe") {
-          result = {
-            ok: true,
-            payload: { subscriptionId: String(params.subscriptionId ?? "") },
-          }
         } else if (frame.method === "auth.session") {
           result = { ok: true, payload: sessionReady }
         } else if (frame.method === "channel.list") {

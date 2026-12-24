@@ -40,7 +40,7 @@ or schema version bump is needed merely to change this repository's current cont
 | `conversation.list` | The caller's conversations, newest first, with title and last line said, at most 500, and `complete` saying whether that is all of them; archived ones only on request; opens no provider |
 | `conversation.observe` | One catalogue page of those same summaries, creation order, when the list is not all of them. `complete` is true only when the pass is finished. A false page, including one with no cursor, is not every stored summary. The page size is the catalogue bound. It does not raise the 500-row list, and it opens no provider |
 | `conversation.followList` | Follow the caller's conversations, active or archived: a start with every row, newest first, then each row that changed or left, with what runs now and what other gateways share. `follows.changed` and `follows.ended` carry it. See [the list's page](../docs/state/services/gateway/follow-list.md) |
-| `conversation.subscribe`, `conversation.unsubscribe` | Follow one conversation's view until unsubscribed: each `conversation.view` frame is what `conversation.read` would return now, sent when it changes, one at a time. A view frame carries its `cursor`; `after` resumes from one and nothing behind it is sent. `conversation.subscriptionEnded` is the one terminal frame: `lagging` (with `lastDelivered`) when a frame waited past `deliveryTimeoutMs`, `refused` with a code, `source_closed`, or `too_large`. The bound for each connection is in `x-subscriptionLimits`. See [record subscriptions](../docs/design/record-subscriptions.md) |
+| `conversation.followView`, `conversation.followEvents` | Follow one conversation's view, or its saved events, until `follows.stop`. Each view is what `conversation.read` would return now, told whole when it differs. Events are told once each, in order, with a place that `after` goes on from; `from: "first"` starts at the first event and `kinds` tells only those. Changes come in `follows.changed` and the one end in `follows.ended`, as for every follow ([following](../design/features/gateway/following.md)) |
 | `conversation.archive`, `conversation.unarchive`, `conversation.rename`, `conversation.delete` | Hide or restore a conversation in the list; rename it; delete permanently (history, uploads and summary erased, audit kept, identity never reused) |
 | `conversation.decisions` | What the conversation's agents asked its owner with `ask_owner` and what became of each (waiting, decided by the owner's next message, or replaced by a newer ask), newest first, at most 100; the owner's alone |
 | `decision.helperSettings` | The caller's decision settings for a project, or their defaults: whether the helper screens, may send back, and who settles an easy-to-undo ask (`easyChoices`: `you`, `wait` or `helper`) after what wait (`easyAfterSeconds`, 60 to 86,400). Until set: `wait`, 300 seconds. `decision.setHelper` changes them |
@@ -285,7 +285,7 @@ tool text. Diagnostics stay on stderr.
 
 `pnpm protocol:check` fails when a manifest method is neither in that generated
 list nor excluded with a written reason. The exclusions are the handshake, upload
-byte pieces, and the subscriptions whose events a single call would drop.
+byte pieces, and the follows whose changes a single call would drop.
 
 Credential lifecycle RPC errors distinguish `credential_conflict`,
 `credential_capacity`, and `credential_not_found` from

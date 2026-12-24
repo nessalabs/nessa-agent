@@ -52,7 +52,7 @@ pub(crate) enum Command {
         profile: PathBuf,
         pages: usize,
     },
-    /// Follow one conversation through `conversation.subscribe` on one
+    /// Follow one conversation through `conversation.followView` on one
     /// connection, copying its records into the cache for at most
     /// `max_passes` passes, the recheck pass included.
     Follow {

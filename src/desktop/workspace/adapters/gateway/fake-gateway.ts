@@ -1,23 +1,9 @@
-/**
- * A gateway client for tests (`gateway-source.test.ts`): conversations held
- * in memory, every call recorded, and any call made to wait, fail, or answer
- * something else — the orderings the adapter's tables on #248 and #702 name.
- * Its subscriptions behave as the gateway's (`docs/design/record-subscriptions.md`):
- * the reply, then a first frame; a frame whenever the test says the stored
- * conversation changed (`publish`, `publishList`); an end when the test says
- * (`end`); and every subscription ended `disconnected` when the connection is
- * lost, as `@nessa/client` does. An open given up on its way (its `signal`)
- * is closed once answered, and the next open of its target waits for that
- * close: the client's own gate (`createSubscriptionGate`), not a copy. For tests, and the browser fixtures of an
- * app's review and of message sync (`verification/desktop/fixtures/`).
- */
 import {
   preparedSubmissionFields,
   NessaRpcError,
   ProductMethod,
-  createSubscriptionGate,
+  clientFollows,
   following,
-  subscriptionLimits,
   viewEntryBounds,
   type AgentsListResult,
   NativeHooksAgent,
@@ -36,12 +22,9 @@ import {
   type ConversationReviewEntry,
   type ConversationSummary,
   type ConversationView,
-  type ConversationViewCursor,
-  type Subscription,
-  type SubscriptionEnd,
+  type ConversationViewFollowed,
   fromBase64,
   type TerminalSummary,
-  type ViewSubscriptionHandlers,
   type WorkspaceAnswerParams,
   type WorkspaceWindow,
 } from "@nessa/client/internal"
@@ -98,10 +81,9 @@ export const gatewayConversationIds = {
 } as const
 
 type Method =
-  | "subscribe"
+  | "followView"
   | "followList"
   | "followAgents"
-  | "unsubscribe"
   | "create"
   | "attachmentBegin"
   | "attachmentUpload"
@@ -138,9 +120,8 @@ type Method =
  * call the client makes off the product socket: the upload transport.
  */
 export const fakeCallMethods = {
-  subscribe: "conversation.subscribe",
+  followView: "conversation.followView",
   followList: "conversation.followList",
-  unsubscribe: "conversation.unsubscribe",
   create: "conversation.create",
   attachmentBegin: "attachment.begin",
   attachmentUpload: null,
@@ -477,8 +458,6 @@ export interface FakeGateway {
     readonly params: ChannelCreateParams
     readonly channel: WireChannel
   }[]
-  /** The stored history's incarnation: every cursor names it. */
-  incarnation: string
   sharedConversationIds: string[] | null
   sharedCanBeRead: boolean
   firstListParts: number | null
@@ -489,24 +468,16 @@ export interface FakeGateway {
   once(method: Exclude<Method, "answer">, behaviour: Behaviour): void
   /** Answer the next review with its captured SDK arguments, rather than a global last call. */
   onceAnswer(behaviour: AnswerBehaviour): void
-  /**
-   * The conversation's stored history moved on: its position is the next,
-   * and each live subscription to it is sent its view at that cursor.
-   */
   publish(conversationId: string): void
+  incarnation: string
   publishList(): void
-  end(target: string, end: SubscriptionEnd): void
+  endView(conversationId: string, end: ViewEnd): void
   tellList(...parts: Part<ConversationListFollowed>[]): void
   endList(end: Ending<unknown>): void
   followedLists(): number
   endAgents(again: boolean): void
   followedAgents(): number
   live(target: string): number
-  /** The cursor a frame of the conversation would carry now. */
-  cursor(conversationId: string): ConversationViewCursor
-  /** Sets the conversation's stored position, sending nothing: a history that went back. */
-  rewind(conversationId: string, position: number): void
-  /** Moves the connection to `state`, telling every observer; any but connected ends every subscription. */
   setState(state: ConnectionState): void
   /** Delivers a server push to the handlers registered on the client. A push with no handler is dropped. */
   publishEvent(event: string, payload: unknown): void
@@ -520,11 +491,20 @@ export interface FakeGateway {
 
 type TeamProfile = ProfileListResult["profiles"][number]
 
-/** One live subscription: its target, and how its frames and end are told. */
-type Live = {
-  readonly target: string
-  readonly handlers: ViewSubscriptionHandlers
-}
+type ViewEnd =
+  | { readonly again: true; readonly code?: string }
+  | { readonly again: false; readonly code: string }
+  | { readonly again: false; readonly error: unknown }
+
+const refusedForGood = new Set([
+  "conversation_deleted",
+  "conversation_not_found",
+  "conversation_state_unreadable",
+  "conversations_not_configured",
+  "conversation_configuration_changed",
+  "forbidden",
+  "invalid_request",
+])
 
 export function fakeGateway(
   options: {
@@ -558,13 +538,10 @@ export function fakeGateway(
     for (const handler of [...handlers]) handler(payload)
   }
   const positions = new Map<string, number>()
-  const subscriptions = new Map<string, Live>()
-  // View subscribes on their way, which the gateway counts against its limit.
-  let openingViews = 0
-  const gated = createSubscriptionGate()
+  type ViewLink = FakeFollowGateway<ConversationViewFollowed, unknown>
+  const viewLinks = new Map<ViewLink, string>()
   let state: ConnectionState = { status: "connected" }
   let closed = false
-  let ids = 0
   const fake = {
     incarnation: "history-1",
     // `null` omits the field. An array, including an empty one, is the
@@ -659,42 +636,60 @@ export function fakeGateway(
   const notFound = (): never => {
     throw new NessaRpcError("conversation_not_found", "No such conversation")
   }
-  const cursor = (conversationId: string): ConversationViewCursor => ({
-    incarnation: fake.incarnation,
-    position: String(positions.get(conversationId) ?? 1),
-  })
-  // A frame of a subscription still live, in a later task than the reply, as
-  // a socket delivers it.
-  const deliver = (id: string, send: (live: Live) => void) => {
-    void Promise.resolve()
-      .then(() => undefined)
-      .then(() => {
-        const live = subscriptions.get(id)
-        if (live) send(live)
-      })
-  }
-  const sendView = (id: string) =>
-    deliver(id, (live) => {
-      const held = views.get(live.target)
-      if (held)
-        live.handlers.view({
-          cursor: cursor(live.target),
+  const sendView = (link: ViewLink) =>
+    later(() => {
+      const conversationId = viewLinks.get(link)
+      const held = conversationId === undefined ? undefined : views.get(conversationId)
+      if (conversationId === undefined || held === undefined) return
+      link.tell({
+        whole: true,
+        change: {
+          cursor: {
+            incarnation: fake.incarnation,
+            position: String(positions.get(conversationId) ?? 1),
+          },
           view: options.now ? { ...held, serverNowMs: options.now() } : held,
-        })
+        },
+      })
     })
-  /** Takes `live` as a new subscription, and returns its handle. */
-  const opened = (live: Live) => {
-    const id = `sub-${++ids}`
-    subscriptions.set(id, live)
-    return {
-      id,
-      close: () => {
-        if (subscriptions.get(id) !== live) return Promise.resolve()
-        subscriptions.delete(id)
-        return answer("unsubscribe", [id], () => undefined).then(() => undefined)
-      },
-    }
+  const viewEnding = (end: ViewEnd): Ending<unknown> => {
+    if ("error" in end) return { again: false, refusal: end.error }
+    const { again, code } = end
+    return again
+      ? { again, ...(code !== undefined && { code }) }
+      : {
+          again,
+          refusal: new Refusal(ProductMethod.ConversationFollowView, code, "no", {
+            message: code,
+            listed: true,
+          }),
+        }
   }
+  const endingOf = (error: unknown): Ending<unknown> => {
+    const code = error instanceof NessaRpcError ? error.code : undefined
+    if (code === undefined) return { again: false, refusal: error }
+    return viewEnding(
+      refusedForGood.has(code) ? { again: false, code } : { again: true, code },
+    )
+  }
+  const viewLink = (conversationId: string): ViewLink => {
+    const link: ViewLink = new FakeFollowGateway(state.status === "connected")
+    if (state.status === "closed")
+      link.giveUp(new CallFailed("follow", "not_connected", "no"))
+    link.whenOpened = () => {
+      const open = link.newest()
+      answer("followView", [conversationId], () => {
+        if (!views.has(conversationId)) notFound()
+        sendView(link)
+      }).catch((error: unknown) => {
+        if (link.newest() !== open) return
+        link.end(endingOf(error))
+      })
+    }
+    viewLinks.set(link, conversationId)
+    return link
+  }
+  const everyLink = () => [...agentLinks, ...listLinks, ...viewLinks.keys()]
   const soon = (run: () => void) => {
     let over = false
     void Promise.resolve().then(() => {
@@ -715,11 +710,12 @@ export function fakeGateway(
     told: (link: FakeFollowGateway<Change, unknown>) => void,
   ): FakeFollowGateway<Change, unknown> => {
     const link = new FakeFollowGateway<Change, unknown>(state.status === "connected")
-    if (state.status === "closed") link.giveUp(state.error)
+    if (state.status === "closed")
+      link.giveUp(new CallFailed("follow", "not_connected", "no"))
     link.whenOpened = () => {
       const open = link.newest()
-      answer(method, args, () => told(link)).catch((refusal: unknown) => {
-        if (link.newest() === open) link.end({ again: false, refusal })
+      answer(method, args, () => told(link)).catch((error: unknown) => {
+        if (link.newest() === open) link.end(endingOf(error))
       })
     }
     links.add(link)
@@ -763,13 +759,6 @@ export function fakeGateway(
         if (link.newest() === open) tellWhole(link)
       })
     })
-  const endAll = (target: string | undefined, end: SubscriptionEnd) => {
-    for (const [id, live] of [...subscriptions])
-      if (target === undefined || live.target === target) {
-        subscriptions.delete(id)
-        live.handlers.ended(end)
-      }
-  }
   const createChannel = (params: ChannelCreateParams) =>
     answer("createChannel", [params], () => {
       const held = channels.find((entry) => entry.requestId === params.requestId)
@@ -993,6 +982,14 @@ export function fakeGateway(
         })),
     },
     sessions: {
+      followView: clientFollows({
+        follow: ({ params }, options) =>
+          following(
+            viewLink(String((params as { conversationId?: unknown }).conversationId)),
+            followTiming,
+            options,
+          ) as never,
+      }).sessions.followView,
       followList: (what = {}, options) =>
         following(
           linkTo(listLinks, "followList", [what], tellFirstList),
@@ -1174,38 +1171,6 @@ export function fakeGateway(
           size: file.bytes.size,
         })) as never,
     },
-    subscriptions: {
-      view: (conversationId, handlers, { signal, ...options } = {}) =>
-        gated(`view:${conversationId}`, signal, () => {
-          // As the gateway counts: a subscribe on its way holds its place
-          // until it is answered, and one past the limit is refused.
-          const inUse = openingViews + subscriptions.size
-          if (inUse >= subscriptionLimits.conversationTargets) {
-            calls.push({ method: "subscribe", args: [conversationId, options] })
-            return Promise.reject(
-              new NessaRpcError("subscription_capacity", "Past the subscription limit"),
-            )
-          }
-          openingViews += 1
-          return (
-            answer("subscribe", [conversationId, options], () => {
-              if (!views.has(conversationId)) notFound()
-              const after = options.after
-              if (
-                after &&
-                after.incarnation === fake.incarnation &&
-                BigInt(after.position) > BigInt(cursor(conversationId).position)
-              )
-                throw new NessaRpcError("cursor_ahead", "after names a later position")
-              const handle = opened({ target: conversationId, handlers })
-              sendView(handle.id)
-              return handle
-            }) as Promise<Subscription>
-          ).finally(() => {
-            openingViews -= 1
-          })
-        }) as never,
-    },
     get connectionState() {
       return state
     },
@@ -1223,9 +1188,8 @@ export function fakeGateway(
     },
     close() {
       closed = true
-      endAll(undefined, { reason: "disconnected" })
-      const error = new Error("The client was closed")
-      for (const link of [...agentLinks, ...listLinks]) link.giveUp(error)
+      for (const link of everyLink())
+        link.giveUp(new CallFailed("follow", "not_connected", "no"))
     },
   }
   return Object.assign(fake, {
@@ -1250,14 +1214,15 @@ export function fakeGateway(
     },
     publish(conversationId: string) {
       positions.set(conversationId, (positions.get(conversationId) ?? 1) + 1)
-      for (const [id, live] of subscriptions)
-        if (live.target === conversationId) sendView(id)
+      for (const [link, target] of viewLinks)
+        if (target === conversationId) sendView(link)
     },
     publishList() {
       for (const link of listLinks) tellList(link)
     },
-    end(target: string, end: SubscriptionEnd) {
-      endAll(target, end)
+    endView(conversationId: string, end: ViewEnd) {
+      for (const [link, target] of viewLinks)
+        if (target === conversationId) link.end(viewEnding(end))
     },
     tellList(...parts: Part<ConversationListFollowed>[]) {
       for (const link of listLinks) link.tell(...parts)
@@ -1268,25 +1233,22 @@ export function fakeGateway(
     followedLists: () =>
       [...listLinks].reduce((held, link) => held + link.served.size, 0),
     endAgents(again: boolean) {
-      const refusal = new NessaRpcError("forbidden", "Not permitted")
-      for (const link of agentLinks) link.end(again ? { again } : { again, refusal })
+      const end = again ? { again } : viewEnding({ again, code: "forbidden" })
+      for (const link of agentLinks) link.end(end)
     },
     followedAgents: () =>
       [...agentLinks].reduce((held, link) => held + link.served.size, 0),
     live: (target: string) =>
-      [...subscriptions.values()].filter((live) => live.target === target).length,
-    cursor,
-    rewind(conversationId: string, position: number) {
-      positions.set(conversationId, position)
-    },
+      [...viewLinks].reduce(
+        (held, [link, conversationId]) =>
+          held + (conversationId === target ? link.served.size : 0),
+        0,
+      ),
     setState(next: ConnectionState) {
       state = next
-      // The client ends its subscriptions before anyone hears the state.
-      if (next.status !== "connected") {
-        endAll(undefined, { reason: "disconnected" })
-      }
-      for (const link of [...agentLinks, ...listLinks])
-        if (next.status === "closed") link.giveUp(next.error)
+      for (const link of everyLink())
+        if (next.status === "closed")
+          link.giveUp(new CallFailed("follow", "not_connected", "no"))
         else link.connect(next.status === "connected")
       for (const observer of [...observers]) observer(next)
     },

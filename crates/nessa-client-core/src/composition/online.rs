@@ -6,7 +6,7 @@
 //!                     --> Terminal: purge the saved receiver, with receipt
 //!   --> an authority refusal during the run --> pinned status again
 //! ```
-//! `follow` holds the same session for its bounded loop: `conversation.subscribe`,
+//! `follow` holds the same session for its bounded loop: `conversation.followView`,
 //! then one finite records pass per operation, each from the durable
 //! checkpoint, whenever a view's cursor moves.
 //! `fetch` holds it for one held file, one `artifact.read` range per
@@ -23,7 +23,7 @@ use crate::read_only_sync::application::device::{
 };
 use crate::read_only_sync::application::driver::{run_catalogue, run_records};
 use crate::read_only_sync::application::follow::{
-    discover, follow, FollowPass, FollowSession, PassResult, Subscribed, Wait,
+    discover, follow, FollowPass, FollowSession, Following, PassResult, Wait,
 };
 use crate::read_only_sync::application::{
     CacheError, CachePolicy, Cancellation, GatewayError, GatewayPolicy,
@@ -525,7 +525,6 @@ impl Run<'_> {
             self.access_epoch,
             conversation.clone(),
         );
-        // Before subscribing, a preparing discovery is asked again.
         let discovery = discover(|| self.connection.run(|| source.discover()))
             .map_err(CommandError::Gateway)?;
         let scope = match discovery.result {
@@ -635,8 +634,8 @@ struct ConnectionFollow<'a> {
 }
 impl FollowSession for ConnectionFollow<'_> {
     type Report = Value;
-    fn subscribe(&mut self) -> Result<Subscribed, GatewayError> {
-        self.run.connection.subscribe(&self.conversation)
+    fn follow(&mut self) -> Result<Following, GatewayError> {
+        self.run.connection.follow_view(&self.conversation)
     }
     fn wait(&mut self) -> Result<Wait, GatewayError> {
         self.run.connection.wait_view()

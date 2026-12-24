@@ -64,8 +64,8 @@ export default story(
       })
 
       let latestIds: readonly string[] | undefined
-      let viewEnded = false
-      const following: { close(): Promise<void> }[] = []
+      let viewed = 0
+      let viewEnd: unknown
       const stop = new AbortController()
       const { signal } = stop
       const followList = async () => {
@@ -77,15 +77,16 @@ export default story(
         }
       }
       try {
+        const followView = async () => {
+          for await (const step of carl.sessions.followView(conversationId, {
+            signal,
+          }))
+            viewed += step.changes.length
+        }
         void followList()
-        following.push(
-          await carl.subscriptions.view(conversationId, {
-            view: () => {},
-            ended: () => {
-              viewEnded = true
-            },
-          }),
-        )
+        void followView().catch((error: unknown) => {
+          viewEnd = error
+        })
 
         await waitFor(
           async () => latestIds?.includes(conversationId) ?? false,
@@ -93,6 +94,14 @@ export default story(
           AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
           "carl's list subscription to show the group's conversation",
         )
+
+        await waitFor(
+          async () => viewed,
+          (views) => views > 0,
+          AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
+          "carl to be told the conversation's view",
+        )
+        assert.equal(viewEnd, undefined, "carl follows until the removal")
 
         assert.ok(people.carl.membershipId, "carl has a membership id")
         const current = await admin.organization.listGroups()
@@ -118,11 +127,12 @@ export default story(
           "carl's list subscription to drop the group's conversation",
         )
         await waitFor(
-          async () => viewEnded,
-          (ended) => ended,
+          async () => viewEnd,
+          (end) => end !== undefined,
           AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
-          "carl's view subscription to end",
+          "carl's follow of the view to end",
         )
+        assert.equal(await refusalCode(Promise.reject(viewEnd)), "conversation_not_found")
 
         const sent = await refusalCode(
           sendText(carl, conversationId, `removal refused ${seed}`),
@@ -134,7 +144,6 @@ export default story(
         )
       } finally {
         stop.abort()
-        for (const sub of following) await sub.close().catch(() => {})
       }
     })
   },

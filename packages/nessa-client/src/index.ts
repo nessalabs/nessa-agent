@@ -137,7 +137,7 @@ export type {
   CredentialListResult,
   CredentialRevokeResult,
 } from "./generated/product.js"
-export type { ArtifactChanged, SessionTermination } from "./generated/product.js"
+export type { SessionTermination } from "./generated/product.js"
 export type {
   EnterpriseOrganization,
   EnterpriseRole,
@@ -172,13 +172,11 @@ export type {
   RecordScope,
   RecordPageRequest,
 } from "./generated/product.js"
-export {
-  ConversationSubscriptionEndReason,
-  ConversationSubscriptionErrorCode,
-  subscriptionLimits,
-  nessaRelay,
+export { nessaRelay } from "./generated/product.js"
+export type {
+  ConversationViewCursor,
+  ConversationViewFollowed,
 } from "./generated/product.js"
-export type { ConversationViewCursor } from "./generated/product.js"
 export type {
   ProductMembership,
   ProductPrincipal,
@@ -523,7 +521,6 @@ export {
 export type {
   ConversationEvent,
   ConversationEventKind,
-  ConversationEvents,
   ConversationMessageReceipt,
 } from "./generated/product.js"
 export type {
@@ -735,7 +732,6 @@ export {
   type NessaCloudStatus,
 } from "./generated/product.js"
 export { conversationWorkspaceTimeoutMs, ordinaryWaitMs } from "./domain/method-waits.js"
-export { NessaThreadSubscriptionError } from "./presentation/thread-subscription.js"
 export { isLoopbackWebSocketUrl } from "./application/index.js"
 export { type McpServersRefusal } from "./application/mcp-servers-error.js"
 export {

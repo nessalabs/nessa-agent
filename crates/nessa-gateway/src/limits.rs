@@ -20,8 +20,8 @@ use crate::mcp_servers::infrastructure::{MAX_BUILT_IN_CALLS, MAX_BUILT_IN_LINE_B
 use crate::product::operational_limits::EVENT_SLOTS;
 use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
 use crate::product::{
-    OperationalLimits, SessionSettings, MOST_ANSWERS_WAITING, RECORD_LANE, RECORD_SLOT,
-    REFUSAL_LANE,
+    OperationalLimits, SessionSettings, MOST_ANSWERS_WAITING, MOST_EVENT_READERS, RECORD_LANE,
+    RECORD_SLOT, REFUSAL_LANE,
 };
 use crate::providers::slot_pages::MAX_CONNECTION_PAGES;
 use crate::providers::slots::MAX_PAGE_BYTES;
@@ -44,9 +44,8 @@ use nessa_peer_gateways::infrastructure::{
     WITHDRAWN_PER_READ,
 };
 use nessa_product_values::limits::{
-    MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_CONNECTION_FOLLOWS,
-    MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
-    MAX_RECORD_RESPONSE_BYTES, SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
+    FOLLOW_WRITE_MS, MAX_CONNECTION_FOLLOWS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
+    MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES,
 };
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 use std::collections::BTreeMap;
@@ -234,16 +233,10 @@ fn catalogue() -> &'static [Limit] {
             meaning: "a record response still queued at this deadline is noted and dropped",
         },
         Limit {
-            id: "socket.subscription_delivery_deadline",
+            id: "socket.follow_write_deadline",
             tier: "fixed",
-            owner: "protocol/product/v1.json x-subscriptionLimits.deliveryTimeoutMs",
-            meaning: "a subscription frame the writer has not taken by this ends that subscription as lagging; its end frame unwritten by this closes the socket",
-        },
-        Limit {
-            id: "socket.conversation_subscriptions",
-            tier: "fixed",
-            owner: "protocol/product/v1.json x-subscriptionLimits.conversationTargets",
-            meaning: "a conversation subscription past this on one socket is refused",
+            owner: "protocol/product/v1.json x-followLimits.writeMs",
+            meaning: "a change the writer has not taken by this ends that follow, and the client opens it again; an answer or an ending unwritten by this closes the socket",
         },
         Limit {
             id: "socket.follows",
@@ -256,6 +249,12 @@ fn catalogue() -> &'static [Limit] {
             tier: "fixed",
             owner: "MOST_ANSWERS_WAITING in crates/nessa-gateway/src/product/following/connection.rs",
             meaning: "a socket that asks to follow or stop while this many answers wait to be written is closed",
+        },
+        Limit {
+            id: "socket.event_readers",
+            tier: "fixed",
+            owner: "MOST_EVENT_READERS in crates/nessa-gateway/src/product/following/events.rs",
+            meaning: "how many follows of a chat's events one socket keeps read up at once; one past this lets its reader go when it rests and reads up again at the next event, and one that finds no room is ended with again",
         },
         Limit {
             id: "grant.log_retained",
@@ -514,7 +513,7 @@ fn catalogue() -> &'static [Limit] {
             id: "peer.poll_interval",
             tier: "fixed",
             owner: "POLL_INTERVAL in crates/nessa-peer-gateways/src/infrastructure/poller.rs",
-            meaning: "how often each peer is read again, jittered 80 to 120 percent; an Active peer holds grants.follow and the conversation.subscribe sessions its follow rule names until that peer stops or the follow ends, and that read does not call catalogueHead; a dropped follow resumes after this interval",
+            meaning: "how often each peer is read again, jittered 80 to 120 percent; an Active peer holds grants.follow and a conversation.followView for each session its follow rule names until that peer stops or the follow ends, and that read does not call catalogueHead; a dropped follow resumes after this interval",
         },
         Limit {
             id: "peer.poll_backoff_cap",
@@ -784,16 +783,10 @@ pub fn effective_json(
         "socket.record_delivery_deadline",
         millis(RECORD_SEND_TIMEOUT),
     );
-    put(
-        "socket.subscription_delivery_deadline",
-        SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
-    );
-    put(
-        "socket.conversation_subscriptions",
-        count(MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS),
-    );
+    put("socket.follow_write_deadline", FOLLOW_WRITE_MS);
     put("socket.follows", count(MAX_CONNECTION_FOLLOWS));
     put("socket.follow_answers", count(MOST_ANSWERS_WAITING));
+    put("socket.event_readers", count(MOST_EVENT_READERS));
     put(
         "grant.log_retained",
         crate::conversation::application::GRANT_LOG_RETAINED,

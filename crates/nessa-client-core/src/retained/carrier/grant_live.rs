@@ -85,8 +85,7 @@ impl GrantLiveSchedule {
             | ReadFailure::Cache
             | ReadFailure::CacheUncertain
             | ReadFailure::Quota
-            | ReadFailure::CursorAhead
-            | ReadFailure::SubscriptionCapacity
+            | ReadFailure::FollowLimit
             | ReadFailure::Product(_) => return Err(error),
         }
         Ok(())

@@ -23,10 +23,10 @@ use super::app_mounts::AppMountGuard;
 use super::failure;
 use crate::conversation::application::RecordReadLease;
 use crate::product::event_sequence::EventSequence;
+use crate::product::following::{Deliveries, FollowFrame};
 use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
 use crate::product::refusals::nothing_done;
 use crate::product::state::note_limit;
-use crate::product::subscription::{SubscriptionDeliveries, SubscriptionFrame};
 use crate::timer::clock;
 
 #[derive(Clone, Copy)]
@@ -151,7 +151,7 @@ pub(super) enum WriterResponse {
     Record(Box<QueuedRecordResponse>),
     Queued(Box<QueuedResponse>),
     Refusal(Box<OutgoingMessage>),
-    Subscription(Box<SubscriptionFrame>),
+    Follow(Box<FollowFrame>),
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -164,18 +164,18 @@ pub(super) async fn write_authenticated<S>(
     mut records: Receiver<QueuedRecordResponse>,
     write_timeout: Duration,
     sequence: Arc<EventSequence>,
-    subscriptions: Arc<SubscriptionDeliveries>,
+    follows: Arc<Deliveries>,
 ) where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin,
 {
     let mut pending_record: Option<QueuedRecordResponse> = None;
     let mut close = Some(close);
     loop {
-        let deadline = retained_delivery_deadline(&pending_record, &subscriptions);
+        let deadline = retained_delivery_deadline(&pending_record, &follows);
         let next = tokio::select! {
             biased;
             () = wait_for_record_deadline(deadline), if deadline.is_some() => {
-                note_elapsed_delivery(&pending_record, &subscriptions);
+                note_elapsed_delivery(&pending_record, &follows);
                 break;
             },
             Some(response) = records.recv(), if pending_record.is_none() => {
@@ -196,9 +196,9 @@ pub(super) async fn write_authenticated<S>(
             Some(response) = ordinary.recv() => Some(Ok(WriterResponse::Queued(Box::new(response)))),
             () = std::future::ready(()), if pending_record.is_some() =>
                 Some(Ok(WriterResponse::Record(Box::new(pending_record.take().expect("pending record selected"))))),
-            Some(frame) = async { subscriptions.take() }, if !subscriptions.is_closed() =>
-                Some(Ok(WriterResponse::Subscription(Box::new(frame)))),
-            () = subscriptions.changed(), if !subscriptions.is_closed() => continue,
+            Some(frame) = async { follows.take() }, if !follows.is_closed() =>
+                Some(Ok(WriterResponse::Follow(Box::new(frame)))),
+            () = follows.changed(), if !follows.is_closed() => continue,
             else => None,
         };
         let writing = async {
@@ -220,8 +220,8 @@ pub(super) async fn write_authenticated<S>(
                     };
                     send_queued(write_timeout, &mut sink, message).await.is_ok()
                 }
-                Some(Ok(WriterResponse::Subscription(frame))) => {
-                    frame.write(&mut sink, write_timeout, &subscriptions).await
+                Some(Ok(WriterResponse::Follow(frame))) => {
+                    frame.write(&mut sink, write_timeout, &follows).await
                 }
                 Some(Ok(WriterResponse::Refusal(message))) => {
                     send(write_timeout, &mut sink, *message).await.is_ok()
@@ -235,16 +235,16 @@ pub(super) async fn write_authenticated<S>(
         };
         tokio::pin!(writing);
         loop {
-            let deadline = retained_delivery_deadline(&pending_record, &subscriptions);
+            let deadline = retained_delivery_deadline(&pending_record, &follows);
             tokio::select! {
                 biased;
                 () = wait_for_record_deadline(deadline), if deadline.is_some() => {
-                    note_elapsed_delivery(&pending_record, &subscriptions);
+                    note_elapsed_delivery(&pending_record, &follows);
                     return;
                 },
                 Some(response) = records.recv(), if pending_record.is_none() =>
                     pending_record = Some(response),
-                () = subscriptions.changed(), if !subscriptions.is_closed() => {},
+                () = follows.changed(), if !follows.is_closed() => {},
                 succeeded = &mut writing => {
                     if !succeeded { return; }
                     break;
@@ -256,9 +256,9 @@ pub(super) async fn write_authenticated<S>(
 
 pub(super) fn retained_delivery_deadline(
     record: &Option<QueuedRecordResponse>,
-    subscriptions: &SubscriptionDeliveries,
+    follows: &Deliveries,
 ) -> Option<Instant> {
-    [queued_record_deadline(record), subscriptions.deadline()]
+    [queued_record_deadline(record), follows.deadline()]
         .into_iter()
         .flatten()
         .min()
@@ -301,15 +301,12 @@ pub(super) fn missed_record_deadline<T>(value: Option<T>) -> Option<T> {
     value
 }
 
-pub(super) fn note_elapsed_delivery(
-    record: &Option<QueuedRecordResponse>,
-    subscriptions: &SubscriptionDeliveries,
-) {
+pub(super) fn note_elapsed_delivery(record: &Option<QueuedRecordResponse>, follows: &Deliveries) {
     let now = clock::now();
     if queued_record_deadline(record).is_some_and(|deadline| now >= deadline) {
         note_limit("socket.record_delivery_deadline");
     }
-    subscriptions.note_elapsed(now);
+    follows.note_elapsed(now);
 }
 
 pub(super) fn rejected_lane<T>(

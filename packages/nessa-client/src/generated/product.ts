@@ -1637,29 +1637,6 @@ export interface ArtifactCommentResult {
   /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer acknowledges the write, the retry of one included; it is not merged into a view. A reader whose shown number is lower lists the threads again. */
   change: number
 }
-/** version: a new version was recorded. comments: a comment thread changed. renamed: it has another name. moved: it is in another folder or project. unpublished: this chat no longer shows the artifact. It was deleted, or only taken out of this chat; read the artifact to know which. */
-export const ArtifactChangeKind = {
-  Version: "version",
-  Comments: "comments",
-  Renamed: "renamed",
-  Moved: "moved",
-  Unpublished: "unpublished",
-} as const
-export type ArtifactChangeKind =
-  (typeof ArtifactChangeKind)[keyof typeof ArtifactChangeKind]
-/** One change to an artifact of a conversation the session follows, with the artifact's change number. Several changes made close together may come as one event of each kind. */
-export interface ArtifactChanged {
-  /** The followed conversation that holds the artifact, as a canonical lowercase hyphenated UUID. */
-  conversationId: string
-  /** The artifact. */
-  artifactId: ArtifactId
-  /** What changed. */
-  kind: ArtifactChangeKind
-  /** The newest version after the change; absent for unpublished. */
-  version?: ArtifactVersion
-  /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
-  change: number
-}
 /** An artifact a message asks the agent about (Ask agent): stored with the turn and given to the agent each time the turn's prompt is built, never copied into the message's text. */
 export interface ConversationArtifactReference {
   /** The artifact. */
@@ -2390,7 +2367,7 @@ export interface ConversationView {
   model: string
   /** The conversation this one is a side chat of (conversation.fork with `side`). Its agent was given that conversation's newest turns, as many as a copy holds, and `handoffs` does not list them. Absent for any other conversation. */
   sideOf?: string
-  /** The org sandbox this conversation runs in, carried by the existing conversation.view event. Absent for a conversation that does not run in an org sandbox. */
+  /** The org sandbox this conversation runs in, carried by its view. Absent for a conversation that does not run in an org sandbox. */
   sandbox?: ConversationSandbox
 }
 /** One version of an artifact its conversation records: a file read, verified by its digest, held, and recorded with its source as its cause. The record outlives the hold. The bytes are never in the view. */
@@ -5695,11 +5672,15 @@ export interface FollowsEnded {
   again: boolean
   refusal?: FollowRefusal
 }
-/** What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. issue_not_permitted: these issues are not, or no longer, the caller's to read. */
+/** What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. issue_not_permitted: these issues are not, or no longer, the caller's to read. events_unsupported: this gateway keeps no events of the conversation. event_history_pruned: the first events are gone, so from: first can't be told. event_history_gap: a part of the history can't be read. event_too_large: the next event is larger than one read. */
 export const FollowErrorCode = {
   FollowLimitReached: "follow_limit_reached",
   ArtifactNotFound: "artifact_not_found",
   IssueNotPermitted: "issue_not_permitted",
+  EventsUnsupported: "events_unsupported",
+  EventHistoryPruned: "event_history_pruned",
+  EventHistoryGap: "event_history_gap",
+  EventTooLarge: "event_too_large",
 } as const
 export type FollowErrorCode = (typeof FollowErrorCode)[keyof typeof FollowErrorCode]
 /** Change a conversation approval preset using the native harness boundary; existing reviews are not answered by this command. */
@@ -6821,8 +6802,6 @@ export const PeerErrorCode = {
   PeerAuditUnavailable: "peer_audit_unavailable",
 } as const
 export type PeerErrorCode = (typeof PeerErrorCode)[keyof typeof PeerErrorCode]
-/** Opaque identity of one subscription on this connection. It grants nothing and is discarded with the connection. */
-export type ConversationSubscriptionId = string
 /** Where in the committed history a view was read. Compare positions only within one incarnation. */
 export interface ConversationViewCursor {
   /** The stored history's incarnation. A different one means the history was replaced, and the frame is a replacement for everything held. */
@@ -6830,12 +6809,11 @@ export interface ConversationViewCursor {
   /** Decimal committed position the view was folded through, within this incarnation. */
   position: string
 }
-/** Follow one conversation's view: the reply comes after the first read, then a conversation.view frame whenever what the view shows changes, until conversation.subscriptionEnded or conversation.unsubscribe. */
-export interface ConversationSubscribeParams {
+/** Follow one conversation's view, without opening its agent. It is told whole at once and again each time what it shows changes. While a long history is still being read, what was read so far is told with more: true. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface ConversationFollowViewParams {
+  followId: FollowId
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
-  /** The cursor of the last view this client applied. No frame behind it in the same incarnation is sent; at least one frame at or past it is. */
-  after?: ConversationViewCursor
 }
 /** Follow the caller's list of conversations. A fresh start has every row, last changed first; then each row that changes or leaves. What runs and what other gateways share is told beside the rows, whole on every open and again where it differs. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
 export interface ConversationFollowListParams {
@@ -6845,17 +6823,8 @@ export interface ConversationFollowListParams {
   /** Follow only archived conversations when true; only unarchived ones when false or absent. */
   archived?: boolean
 }
-/** The subscription is live. Its first frame follows this reply. */
-export interface ConversationSubscribeResult {
-  subscriptionId: ConversationSubscriptionId
-}
-/** Stop one subscription of this connection: conversation.unsubscribe stops one made by conversation.subscribe and answers unknown_subscription for another kind's. A frame already being written may arrive before the reply; none arrives after it. */
-export interface ConversationUnsubscribeParams {
-  subscriptionId: ConversationSubscriptionId
-}
 /** The conversation's current view, read after a committed or live change. Replace what was held with it. */
-export interface ConversationViewed {
-  subscriptionId: ConversationSubscriptionId
+export interface ConversationViewFollowed {
   cursor: ConversationViewCursor
   /** The same bounded replacement conversation.read returns. */
   view: ConversationView
@@ -6922,26 +6891,6 @@ export interface ConversationListFollowed {
   /** The conversations other gateways share with the caller. */
   shared?: ConversationsShared
 }
-/** Why a subscription ended. lagging: a frame waited longer than x-subscriptionLimits.deliveryTimeoutMs to be written; subscribe again from lastDelivered. refused: a read or its access check was refused, with code. source_closed: the change source closed; subscribe again. too_large: a frame would not fit the frame bound. */
-export const ConversationSubscriptionEndReason = {
-  Lagging: "lagging",
-  Refused: "refused",
-  SourceClosed: "source_closed",
-  TooLarge: "too_large",
-} as const
-export type ConversationSubscriptionEndReason =
-  (typeof ConversationSubscriptionEndReason)[keyof typeof ConversationSubscriptionEndReason]
-/** The subscription's one terminal frame. Nothing of it follows. */
-export interface ConversationSubscriptionEnded {
-  subscriptionId: ConversationSubscriptionId
-  reason: ConversationSubscriptionEndReason
-  /** For refused: the conversation error code, or unauthorized or forbidden when access was refused. */
-  code?: string
-  /** Last semantic event cursor written, or the supplied after cursor if no batch was written. A written cursor records socket delivery, not application processing. Resume from your application's own last-applied batch cursor. */
-  lastEventCursor?: ConversationEventCursor
-  /** Where a view subscription resumes from: the cursor of the last view frame written or, when none was, the after it was opened with. Absent for a view subscription opened without after that wrote no frame. */
-  lastDelivered?: ConversationViewCursor
-}
 /** Follow what is shared with this paired gateway. A fresh start has each session shared with it now; then each grant that is given, changed or taken away. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
 export interface GrantsFollowParams {
   followId: FollowId
@@ -6961,15 +6910,6 @@ export interface GrantFollowed {
   /** The grant as it stands. Absent when it was taken away. */
   grant?: GrantHeld
 }
-/** Refusals of subscribe and unsubscribe beside the conversation error codes a refused first read carries. subscription_capacity: the connection's published limit is full. subscription_duplicate: this connection already follows that target. unknown_subscription: no such live subscription on this connection. cursor_ahead: after names a position past the stored history. */
-export const ConversationSubscriptionErrorCode = {
-  SubscriptionCapacity: "subscription_capacity",
-  SubscriptionDuplicate: "subscription_duplicate",
-  UnknownSubscription: "unknown_subscription",
-  CursorAhead: "cursor_ahead",
-} as const
-export type ConversationSubscriptionErrorCode =
-  (typeof ConversationSubscriptionErrorCode)[keyof typeof ConversationSubscriptionErrorCode]
 /** What becomes of a note once it is saved. record_only saves it with its author and never hands it to the model by itself. next_turn saves it pending and hands it to the model, labelled with its author, with the next turn a person starts with conversation.send while the agent is idle: never with a steer, a turn queued behind another, or an app's message. That turn takes at most 8 notes, the oldest first, and only those whose author still holds the right to leave them, checked as the turn is admitted; a note whose author's grant was revoked or lowered below comment is retired permission_lost instead, and one still pending 24 hours after it was accepted is retired expired. */
 export const ConversationMessageDelivery = {
   RecordOnly: "record_only",
@@ -7226,14 +7166,10 @@ export const ConversationEventKind = {
 } as const
 export type ConversationEventKind =
   (typeof ConversationEventKind)[keyof typeof ConversationEventKind]
-/** Opaque SDK cursor bound to one conversation and stream incarnation. Save only after applying the batch. Reuse unchanged to resume; socket sequence numbers are not cursors. */
-export type ConversationEventCursor = string
-/** Metadata projected from one complete committed semantic fact. No prompt, thinking, tool arguments or results are included. */
+/** One saved fact of a conversation: what happened, without prompts, thinking, or a tool's arguments and results. */
 export interface ConversationEvent {
-  /** Stable semantic event identity, identical on replay. */
-  id: ConversationEventCursor
-  /** Opaque checkpoint after applying this event or batch. */
-  cursor: ConversationEventCursor
+  /** The event's own identity, the same each time it is told. */
+  id: string
   /** The semantic event kind. */
   kind: ConversationEventKind
   /** Execution this fact belongs to, when any. */
@@ -7248,25 +7184,17 @@ export interface ConversationEvent {
   outcome?:
     "completed" | "output_limit" | "request_limit" | "refused" | "cancelled" | "failed"
 }
-/** Follow committed semantic events without opening an Agent. Replay uses complete saved facts and explicit gap refusals; default is future events. Stop with conversation.unsubscribe. */
-export interface ConversationSubscribeEventsParams {
+/** Follow what happens in one conversation, without opening its agent: each saved event once and in order. A history with a part that can't be read ends the follow for good. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface ConversationFollowEventsParams {
+  followId: FollowId
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
-  /** Resume strictly after the last applied semantic cursor. */
-  after?: ConversationEventCursor
-  /** Start at the beginning when true. Omitted starts at the captured committed head. Mutually exclusive with after. */
-  replay?: boolean
-  /** Event kinds to deliver; omitted delivers all supported kinds. Filtered batches still advance their cursor. */
+  /** The place of the last event taken. Without it, or when it no longer counts, the follow begins with a fresh start. */
+  after?: FollowPlace
+  /** Where a fresh start begins. first: at the conversation's first event. Without it, after the last event saved now. */
+  from?: "first"
+  /** The kinds of events to be told. Without it, every kind. */
   kinds?: ConversationEventKind[]
-}
-/** An ordered bounded semantic event batch. An empty batch advances the checkpoint past filtered facts. Application checkpoints belong to the consumer. */
-export interface ConversationEvents {
-  /** The connection-local subscription this batch belongs to. */
-  subscriptionId: ConversationSubscriptionId
-  /** Opaque checkpoint after applying this event or batch. */
-  cursor: ConversationEventCursor
-  /** Committed semantic events in source order; empty advances filtered progress. */
-  events: ConversationEvent[]
 }
 /** Select a model on the current agent. A live change follows provider timing. A handoff carries earlier turns into a new session and takes effect on the next turn. */
 export interface ConversationSetModelParams {
@@ -11292,9 +11220,11 @@ export interface ArtifactLinkParams {
   /** The chat to link or unlink. */
   conversationId: string
 }
-/** Follow one artifact, without following a chat. Where it stands is told at once and each time it changed. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+/** Follow one artifact, without following a chat's messages. Where it stands is told at once and each time it changed. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
 export interface ArtifactFollowParams {
   followId: FollowId
+  /** The chat it is followed through, by whoever may read that chat. Absent, the gateway uses any way the caller may reach the artifact. Only a session signed in as a person on their own gateway may leave it out. */
+  conversationId?: string
   /** The artifact. */
   artifactId: ArtifactId
 }
@@ -12973,11 +12903,6 @@ export interface ComputeJobRead {
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const nessaRelay = "relay.nessalabs.ai:443" as const
-export const subscriptionLimits = {
-  conversationTargets: 8,
-  deliveryTimeoutMs: 10000,
-} as const
-export const conversationSubscriptionIdPattern = "^[1-9][0-9]{0,19}$" as const
 export const maxViewCursorIncarnationLength = 128 as const
 export const maxLibraryPage = 200 as const
 export const maxLibraryQueryCharacters = 128 as const
@@ -13142,18 +13067,6 @@ export const bounds = {
   maxMcpCspDomainBytes: 512,
   maxMcpDomainBytes: 512,
   maxMcpRemoteMessageCharacters: 512,
-} as const
-export const eventSubscriptionBounds = {
-  maxCursorCharacters: 4096,
-  maxBatchEvents: 64,
-  minKinds: 1,
-  maxKinds: 5,
-  uniqueKinds: true,
-  maxExecutionIdCharacters: 256,
-  maxToolIdCharacters: 256,
-  maxNameCharacters: 1024,
-  maxStatusCharacters: 256,
-  maxOutcomeCharacters: 256,
 } as const
 /** Kind/metadata relationships derived from ConversationEvent's JSON Schema conditionals. */
 export const conversationEventMetadataRules = [
@@ -13461,9 +13374,8 @@ export const ProductMethod = {
   RemoteRemove: "remote.remove",
   RemoteCredential: "remote.credential",
   GrantsFollow: "grants.follow",
-  ConversationSubscribe: "conversation.subscribe",
+  ConversationFollowView: "conversation.followView",
   ConversationFollowList: "conversation.followList",
-  ConversationUnsubscribe: "conversation.unsubscribe",
   ConversationShare: "conversation.share",
   ConversationUnshare: "conversation.unshare",
   ConversationShares: "conversation.shares",
@@ -13491,7 +13403,7 @@ export const ProductMethod = {
   ChannelFolderSeed: "channel.folderSeed",
   ReplyStyleRead: "replyStyle.read",
   ReplyStyleSet: "replyStyle.set",
-  ConversationSubscribeEvents: "conversation.subscribeEvents",
+  ConversationFollowEvents: "conversation.followEvents",
   ConversationReadEarlier: "conversation.readEarlier",
   ConversationWhoami: "conversation.whoami",
   ConversationReadTranscript: "conversation.readTranscript",
@@ -13748,15 +13660,11 @@ export const ProductMethod = {
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
   SessionTerminated: "session.terminated",
-  ConversationView: "conversation.view",
   FollowsChanged: "follows.changed",
   FollowsEnded: "follows.ended",
-  ConversationSubscriptionEnded: "conversation.subscriptionEnded",
   PermissionReviewWaiting: "permission.reviewWaiting",
   PairingWaiting: "pairing.waiting",
   WorkspaceCommand: "workspace.command",
-  ConversationEvents: "conversation.events",
-  ArtifactChanged: "artifact.changed",
   TerminalOutput: "terminal.output",
   BrowserAgent: "browser.agent",
   TerminalListed: "terminal.listed",
@@ -14156,9 +14064,8 @@ export const productReadyMethods = [
   "remote.remove",
   "remote.credential",
   "grants.follow",
-  "conversation.subscribe",
+  "conversation.followView",
   "conversation.followList",
-  "conversation.unsubscribe",
   "conversation.share",
   "conversation.unshare",
   "conversation.shares",
@@ -14186,7 +14093,7 @@ export const productReadyMethods = [
   "channel.folderSeed",
   "replyStyle.read",
   "replyStyle.set",
-  "conversation.subscribeEvents",
+  "conversation.followEvents",
   "conversation.readEarlier",
   "conversation.whoami",
   "conversation.readTranscript",
@@ -14619,9 +14526,8 @@ export const productMethodGrants = {
   "remote.remove": "machines.manage",
   "remote.credential": "machines.manage",
   "grants.follow": "sharing.read",
-  "conversation.subscribe": "sessions.read",
+  "conversation.followView": "sessions.read",
   "conversation.followList": "sessions.read",
-  "conversation.unsubscribe": "sessions.read",
   "conversation.share": "sharing.manage",
   "conversation.unshare": "sharing.manage",
   "conversation.shares": "sharing.manage",
@@ -14649,7 +14555,7 @@ export const productMethodGrants = {
   "channel.folderSeed": "projects.change",
   "replyStyle.read": "projects.read",
   "replyStyle.set": "projects.change",
-  "conversation.subscribeEvents": "sessions.read",
+  "conversation.followEvents": "sessions.read",
   "conversation.readEarlier": "sessions.read",
   "conversation.whoami": "sessions.history",
   "conversation.readTranscript": "sessions.history",
