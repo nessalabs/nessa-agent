@@ -11,6 +11,7 @@ sources:
   - crates/nessa-away-core/src/lib.rs
   - crates/nessa-away/src/application/keeper.rs
   - crates/nessa-away/src/application/steps.rs
+sourceRevision: "ff7fdef4d07989e559dcb006c0db98f2db565f36"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AwayThread.tla
