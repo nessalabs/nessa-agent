@@ -31,8 +31,8 @@ Sources, each quoted where a rule below rests on it:
   scroll and undo; the next message shows pills. Leaving the box is no sign that
   it is done with: a press on Send leaves it, and the quick switcher comes back.
 - The text box is always drawn first, and the editor takes its place in the same
-  frame. An editor drawn as part of a slow update, such as a pane filling in, is
-  thrown away by its library before it is shown, and the window fails with it.
+  frame. An editor drawn as part of a slow update, such as a pane filling in, can
+  be thrown away by its library before it is shown, and the window fails with it.
 - The Agents overview's one-line reply stays a text box.
 
 ## Requirements
@@ -54,6 +54,8 @@ Sources, each quoted where a rule below rests on it:
   it hands on, that its room is kept until the editor is laid out, and that the
   editor is drawn in an update of its own. LONGMSG-002 and DASHBOARD-007 fail in
   the window without the last two.
+- [x] `unit` `src/desktop/ui/composer-editor.test.tsx`: an editor handed the focus
+  puts the caret after the draft.
 
 ## Verification
 
@@ -61,3 +63,4 @@ Sources, each quoted where a rule below rests on it:
 - `verification/eval/desktop/stories/composer-pills.ts`
 - `verification/eval/desktop/stories/composer-window-pills.ts`
 - `src/desktop/ui/composer-field.test.tsx`
+- `src/desktop/ui/composer-editor.test.tsx`

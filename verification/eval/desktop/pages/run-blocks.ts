@@ -70,30 +70,30 @@ export async function replyWithRunBlocks(
 
 type Place = { readonly x: number; readonly y: number }
 
-async function centre(button: Locator): Promise<Place> {
+async function centre(button: Locator, name = "Open Beside"): Promise<Place> {
   const box = await button.boundingBox()
-  assert.ok(box, "Open Beside is drawn")
+  assert.ok(box, `${name} is drawn`)
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
 async function settledCentre(
   button: Locator,
   abort: AbortSignal,
-  name = "Open Beside",
+  name?: string,
 ): Promise<Place> {
   const transcript = button.page().locator(".workspace-transcript")
   let last: Place | null = null
   return waitFor(
     async () => {
       const atEnd = await isAtEnd(transcript)
-      const place = await centre(button)
+      const place = await centre(button, name)
       const still = last !== null && last.x === place.x && last.y === place.y
       last = place
       return { place, atEnd, still }
     },
     ({ atEnd, still }) => atEnd && still,
     abort,
-    `${name} to stand still with the chat at its end`,
+    `${name ?? "Open Beside"} to stand still with the chat at its end`,
   ).then(({ place }) => place)
 }
 
@@ -191,7 +191,7 @@ export async function runBlockButtonsStay(
   ) => {
     const terminalId = await startRun()
     const place = await settledCentre(beside, abort)
-    const pointer = await centre(on)
+    const pointer = await centre(on, "the button to press")
     await page.mouse.move(pointer.x, pointer.y)
     const places = await followEveryFrame(beside)
     await end(terminalId)
