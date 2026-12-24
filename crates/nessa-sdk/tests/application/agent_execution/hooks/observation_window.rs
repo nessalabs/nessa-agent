@@ -1,5 +1,6 @@
 use super::super::agents::MemoryStorage;
 use super::super::support::*;
+use nessa_sdk::application::agent_execution::agents::owed_turn_ids;
 use nessa_sdk::application::agent_execution::hooks::{
     AfterInvocation, AfterInvocationEvent, BeforeInvocation, BeforePermissionReview, HookError,
     HookRegistration, InvocationContext, InvocationHook, InvocationObservationWindow,
@@ -80,6 +81,7 @@ struct ScriptedBackend {
     closes: Arc<Mutex<Vec<SessionCloseRequest>>>,
     answers: Arc<Mutex<Vec<PermissionAnswer>>>,
     withdrawals: Arc<Mutex<Vec<PermissionCancellationRequest>>>,
+    withdrawn: Arc<Mutex<Vec<PermissionCancellation>>>,
     controller: Arc<Mutex<ExecutionController>>,
     authority: PermissionAuthoritySource,
     reviews: Arc<Vec<ExecutionEvent>>,
@@ -264,6 +266,7 @@ impl ProviderSessionBackend for ScriptedBackend {
     ) -> ProviderOperationFuture<'_, PermissionCancellation> {
         let cancelled = self.cancelled.clone();
         let withdrawals = self.withdrawals.clone();
+        let recorded = self.withdrawn.clone();
         let controller = self.controller.clone();
         let fail = self.fail_delivery;
         let failure_state = self.failure_state.lock().unwrap().clone();
@@ -297,6 +300,9 @@ impl ProviderSessionBackend for ScriptedBackend {
                 .map_err(|error| {
                     ProviderOperationFailure::new(error, ProviderSessionState::Usable)
                 });
+            if let Ok(withdrawn) = &withdrawn {
+                recorded.lock().unwrap().push(withdrawn.clone());
+            }
             if handshake.settles_execution.load(Ordering::SeqCst) {
                 release.notify_waiters();
             }
@@ -346,6 +352,7 @@ struct ScriptedProvider {
     closes: Arc<Mutex<Vec<SessionCloseRequest>>>,
     answers: Arc<Mutex<Vec<PermissionAnswer>>>,
     withdrawals: Arc<Mutex<Vec<PermissionCancellationRequest>>>,
+    withdrawn: Arc<Mutex<Vec<PermissionCancellation>>>,
     controller: Arc<Mutex<ExecutionController>>,
     authority: PermissionAuthoritySource,
     release: Arc<tokio::sync::Notify>,
@@ -388,6 +395,7 @@ impl AgentProvider for ScriptedProvider {
                         closes: self.closes.clone(),
                         answers: self.answers.clone(),
                         withdrawals: self.withdrawals.clone(),
+                        withdrawn: self.withdrawn.clone(),
                         controller: self.controller.clone(),
                         authority: self.authority.clone(),
                         reviews,
@@ -475,6 +483,7 @@ struct Fixture {
     closes: Arc<Mutex<Vec<SessionCloseRequest>>>,
     answers: Arc<Mutex<Vec<PermissionAnswer>>>,
     withdrawals: Arc<Mutex<Vec<PermissionCancellationRequest>>>,
+    withdrawn: Arc<Mutex<Vec<PermissionCancellation>>>,
     authority: PermissionAuthoritySource,
     /// Lets the scripted provider settle its execution.
     release: Arc<tokio::sync::Notify>,
@@ -524,6 +533,7 @@ async fn open_on_clock(
     let closes = Arc::new(Mutex::new(Vec::new()));
     let answers = Arc::new(Mutex::new(Vec::new()));
     let withdrawals = Arc::new(Mutex::new(Vec::new()));
+    let withdrawn = Arc::new(Mutex::new(Vec::new()));
     let controller = ExecutionController::new(ExecutionSessionId::new("context").unwrap());
     let authority = controller.permission_authority_source();
     let release = Arc::new(tokio::sync::Notify::new());
@@ -542,6 +552,7 @@ async fn open_on_clock(
             closes: closes.clone(),
             answers: answers.clone(),
             withdrawals: withdrawals.clone(),
+            withdrawn: withdrawn.clone(),
             controller: Arc::new(Mutex::new(controller)),
             authority: authority.clone(),
             release: release.clone(),
@@ -568,6 +579,7 @@ async fn open_on_clock(
         closes,
         answers,
         withdrawals,
+        withdrawn,
         authority,
         release,
         failure_state,
@@ -1171,6 +1183,45 @@ async fn close_session_is_a_policy_refusal() {
         matches!(second, Err(AgentError::AttachmentUnavailable(_))),
         "closing the session left it usable: {second:?}"
     );
+}
+
+#[tokio::test]
+async fn a_turn_a_hook_stopped_is_not_owed_wherever_the_process_dies() {
+    let mut owed = Vec::new();
+    for outcome in [RefusalOutcome::EndTurn, RefusalOutcome::CloseSession] {
+        let fixture = agent_with(
+            script(),
+            vec![Arc::new(ReviewHook {
+                seen: Arc::new(Mutex::new(Vec::new())),
+                verdict: ToolVerdict::refuse("stop", outcome),
+            })],
+        )
+        .await;
+        let _ = fixture
+            .agent
+            .enqueue(request(), Submitter::owner(close_action()))
+            .await
+            .unwrap()
+            .wait()
+            .await;
+        assert_eq!(fixture.cancelled.load(Ordering::SeqCst), 1);
+        let mut history = fixture.storage.snapshot().invocations;
+        let withdrawn = fixture.withdrawn.lock().unwrap()[0].clone();
+        history[0].events.push(ExecutionEvent::new(
+            request().execution_id,
+            ExecutionUpdate::PermissionCancelled(withdrawn),
+        ));
+        owed.push((outcome, "ended", owed_turn_ids(&history).len()));
+        history[0].scheduling.pop();
+        owed.push((outcome, "no ending", owed_turn_ids(&history).len()));
+        history[0].result = None;
+        history[0].local_outcome = None;
+        owed.push((outcome, "no result", owed_turn_ids(&history).len()));
+        history[0].provider_report = None;
+        history[0].local_cancellation = None;
+        owed.push((outcome, "no report", owed_turn_ids(&history).len()));
+    }
+    assert!(owed.iter().all(|(_, _, owed)| *owed == 0), "{owed:?}");
 }
 
 struct SlowToolHook {

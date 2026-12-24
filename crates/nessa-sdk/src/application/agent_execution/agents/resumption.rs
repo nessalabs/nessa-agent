@@ -16,7 +16,8 @@
 //! its own failure or the runner's that stopped behind another's; or when it
 //! is still Queued or Running with nothing in this process running it, and what
 //! was saved of it says it was cut off or failed so. A turn the agent finished
-//! is not owed: [`Agent::prepare`] saves its result and ending. In each case no successor has been saved for it yet. A person's
+//! is not owed: [`Agent::prepare`] saves its result and ending. Nor is one a
+//! policy stopped by refusing a tool, whatever else ended with it. In each case no successor has been saved for it yet. A person's
 //! stop or a session close captured on that unfinished turn is owed only so
 //! the missing scheduling edge can be recorded; it is not continued. Nessa
 //! never re-runs a tool: the successor gives the model a notice and the
@@ -453,13 +454,14 @@ fn missing_result(record: &InvocationRecord) -> Option<Result<ExecutionOutcome, 
         ExecutionUpdate::Finished(reported) => Some(*reported),
         _ => None,
     });
-    let cut = record.provider_report.as_ref().is_none_or(|report| {
-        report.source() == ExecutionReportSource::LocalCancellation
-            || matches!(
-                report.provider_result(),
-                Some(Ok(ExecutionOutcome::Cancelled) | Err(AgentError::Closed))
-            )
-    });
+    let cut = !record.stopped_by_policy()
+        && record.provider_report.as_ref().is_none_or(|report| {
+            report.source() == ExecutionReportSource::LocalCancellation
+                || matches!(
+                    report.provider_result(),
+                    Some(Ok(ExecutionOutcome::Cancelled) | Err(AgentError::Closed))
+                )
+        });
     if cut && matches!(reported, None | Some(ExecutionOutcome::Cancelled)) {
         return None;
     }
@@ -543,13 +545,14 @@ fn recorded_resume_stop(
     edge: &InvocationSchedulingEvent,
     superseded: bool,
 ) -> bool {
-    (edge.stage == InvocationStage::Cancelled && edge.cause.leaves_work_owed())
+    let owed = (edge.stage == InvocationStage::Cancelled && edge.cause.leaves_work_owed())
         || (matches!(
             edge.stage,
             InvocationStage::Cancelled | InvocationStage::Settled
         ) && edge.cause.stopped_by_failure()
             && !superseded
-            && failure_owed(record))
+            && failure_owed(record));
+    owed && !record.stopped_by_policy()
 }
 
 /// Shared saved-history eligibility for an original decline preparation.

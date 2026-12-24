@@ -18,6 +18,7 @@ use crate::domain::agent_execution::{
         ExecutionOutcome, InvocationHistory, InvocationObservation, InvocationStage, QueueMutation,
         SchedulingCause,
     },
+    permissions::{PermissionCancellationReasonView, PermissionStateView, RefusalOutcome},
     tools::{McpTool, ToolCallId},
 };
 use observations::{ObservationUndo, Observations};
@@ -502,6 +503,35 @@ impl InvocationRecord {
                 .any(|event| matches!(event.update(), ExecutionUpdate::Finished(_)));
         told.then(|| invocation_history(self).ok()?.known_outcome())
             .flatten()
+    }
+
+    /// Whether a policy refused a tool and stopped this turn for it: the
+    /// refusal saved with the turn says so, or the provider's report does.
+    pub(crate) fn stopped_by_policy(&self) -> bool {
+        self.provider_report
+            .as_ref()
+            .is_some_and(|report| report.source() == ExecutionReportSource::PolicyStop)
+            || self.events.iter().any(|event| {
+                let outcome = match event.update() {
+                    ExecutionUpdate::ReviewDeclined(review) => Some(review.decline().outcome()),
+                    ExecutionUpdate::PermissionCancelled(cancellation) => {
+                        match cancellation.request().state() {
+                            PermissionStateView::Cancelled { reason } => match reason.view() {
+                                PermissionCancellationReasonView::Custom(custom) => {
+                                    custom.hook_stop()
+                                }
+                                _ => None,
+                            },
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
+                matches!(
+                    outcome,
+                    Some(RefusalOutcome::EndTurn | RefusalOutcome::CloseSession)
+                )
+            })
     }
 }
 

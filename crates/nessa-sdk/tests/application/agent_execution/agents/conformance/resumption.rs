@@ -2611,6 +2611,18 @@ async fn a_turn_a_refusal_stopped_does_not_go_on_wherever_the_process_dies() {
 }
 
 #[tokio::test]
+async fn a_turn_a_refusal_stopped_with_its_session_does_not_go_on() {
+    for event in [None, Some(ExecutionOutcome::Cancelled)] {
+        let report = ExecutionReport::stopped_by_policy(ProviderSessionState::CleanupRequired);
+        let endings = endings_after(event, report, false).await;
+        assert!(endings.iter().any(|(has_result, _, _)| *has_result));
+        for (has_result, ending, continued) in endings {
+            assert_eq!(continued, 0, "{has_result} {ending:?}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn a_turn_told_two_endings_does_not_go_on_wherever_the_process_dies() {
     let report = ExecutionReport::new(
         Some(Ok(ExecutionOutcome::Cancelled)),
