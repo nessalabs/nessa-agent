@@ -9,15 +9,15 @@ use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
 use super::application::{
-    AgentsHere, AwayKeys, Before, Borrowing, KeyAction, KeyAudit, KeyEntry, KeyError, KeyEvent,
-    KeyUse,
+    AgentsHere, AwayKeys, Before, Borrowing, KeyAction, KeyAudit, KeyCause, KeyEntry, KeyError,
+    KeyEvent, KeyUse,
 };
 use super::infrastructure::{CedarKeyPolicy, DurableKeyAudit, LentAgentCredentials};
 use super::AwayKeysArea;
 use crate::agents::application::{AgentCredentialKind, AgentCredentialSource, NoCredential};
 
-const KEY: &str = "sk-made-up-0123456789abcdef";
-const NEXT: &str = "sk-made-up-fedcba9876543210";
+const KEY: &str = "sk-made-up-0123456789-abcdef-0123";
+const NEXT: &str = "sk-made-up-fedcba9876543210-32100";
 
 struct Noon;
 
@@ -184,7 +184,8 @@ impl Desk {
 fn wanted(who: &str) -> KeyUse {
     KeyUse {
         thread: "t1".to_owned(),
-        machine: "m1".to_owned(),
+        machine: Some("m1".to_owned()),
+        cause: KeyCause::MessageStarted,
         made_for_it: true,
         agent: "claude".to_owned(),
         who: who.to_owned(),
@@ -278,6 +279,8 @@ async fn spec_threadkey_003_another_persons_thread_is_lent_nothing() {
         keys.is_there(&wanted("bob")).await,
         Err(KeyError::NotAllowed)
     );
+    let events = desk.record.events.lock().unwrap().clone();
+    assert!(events.iter().all(|event| event.policies == Some(vec![])));
     let mut theirs = wanted("ada");
     theirs.made_for_it = false;
     assert_eq!(keys.take(&theirs).await, Err(KeyError::NotAllowed));
@@ -319,6 +322,8 @@ async fn spec_threadkey_005_every_change_and_use_is_on_record() {
     assert_eq!(lent.thread.as_deref(), Some("t1"));
     assert_eq!(lent.machine.as_deref(), Some("m1"));
     assert_eq!(lent.by, "ada");
+    let named = Some(vec!["away-key.own-thread-on-its-own-machine".to_owned()]);
+    assert_eq!(events[2].policies, named);
     assert_eq!(events[0].before, Some(Before::Nothing));
     assert_eq!(events[0].request.as_deref(), Some("r1"));
     assert_eq!(
@@ -414,8 +419,8 @@ fn spec_threadkey_006_the_protocol_takes_the_same_keys() {
     let protocol: Value =
         serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
     for (params, field, shortest, longest) in [
-        ("AwayKeySaveParams", "key", 20, 512),
-        ("AwayKeyLendParams", "key", 20, 512),
+        ("AwayKeySaveParams", "key", 32, 512),
+        ("AwayKeyLendParams", "key", 32, 512),
         ("AwayKeySaveParams", "requestId", 1, 256),
     ] {
         let field = &protocol["$defs"][params]["properties"][field];

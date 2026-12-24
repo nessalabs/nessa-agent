@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use zeroize::{Zeroize, Zeroizing};
 
-const SHORTEST_KEY: usize = 20;
+const SHORTEST_KEY: usize = 32;
 const LONGEST_KEY: usize = 512;
 
 #[derive(Clone, PartialEq, Eq)]
@@ -39,6 +39,7 @@ pub enum KeyError {
     NotTaken,
     NotSaved,
     NotAllowed,
+    PolicyUnavailable,
     Unreadable,
     VaultLocked,
     StorageUnavailable,
@@ -51,6 +52,7 @@ impl KeyError {
             Self::NotTaken => "not_taken",
             Self::NotSaved => "not_saved",
             Self::NotAllowed => "not_allowed",
+            Self::PolicyUnavailable => "policy_unavailable",
             Self::Unreadable => "unreadable",
             Self::VaultLocked => "vault_locked",
             Self::StorageUnavailable => "storage_unavailable",
@@ -90,6 +92,13 @@ pub struct Asked<'a> {
     pub by: &'a str,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyCause {
+    Asked,
+    ThreadPlaced,
+    MessageStarted,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Before {
     Nothing,
@@ -99,6 +108,7 @@ pub enum Before {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyEvent {
+    pub cause: KeyCause,
     pub request: Option<String>,
     pub agent: String,
     pub action: KeyAction,
@@ -106,6 +116,7 @@ pub struct KeyEvent {
     pub thread: Option<String>,
     pub machine: Option<String>,
     pub by: String,
+    pub policies: Option<Vec<String>>,
 }
 
 #[async_trait]
@@ -115,15 +126,25 @@ pub trait KeyAudit: Send + Sync {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyUse {
+    pub cause: KeyCause,
     pub thread: String,
-    pub machine: String,
+    pub machine: Option<String>,
     pub made_for_it: bool,
     pub agent: String,
     pub who: String,
 }
 
-pub trait KeyPolicy: Send + Sync {
-    fn may_use(&self, owner: &str, wanted: &KeyUse) -> bool;
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyDecision {
+    pub allowed: bool,
+    pub policies: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeyPolicyUnavailable;
+
+pub trait AwayKeyPolicyEvaluator: Send + Sync {
+    fn may_use(&self, owner: &str, wanted: &KeyUse) -> Result<KeyDecision, KeyPolicyUnavailable>;
 }
 
 pub struct KeyEntry {
@@ -168,7 +189,7 @@ pub fn takes_a_key(agent: AgentId) -> bool {
 
 pub struct AwayKeys {
     entries: Vec<KeyEntry>,
-    policy: Arc<dyn KeyPolicy>,
+    policy: Arc<dyn AwayKeyPolicyEvaluator>,
     audit: Arc<dyn KeyAudit>,
     changing: Mutex<()>,
 }
@@ -185,7 +206,7 @@ async fn on_entry<T: Send + 'static>(
 impl AwayKeys {
     pub fn new(
         entries: Vec<KeyEntry>,
-        policy: Arc<dyn KeyPolicy>,
+        policy: Arc<dyn AwayKeyPolicyEvaluator>,
         audit: Arc<dyn KeyAudit>,
     ) -> Self {
         let entries = entries.into_iter();
@@ -222,6 +243,8 @@ impl AwayKeys {
     ) -> Result<(), KeyError> {
         let _changing = self.changing.lock().await;
         let event = |action, before| KeyEvent {
+            cause: KeyCause::Asked,
+            policies: None,
             request: Some(asker.request.to_owned()),
             agent: agent.chars().take(32).collect(),
             action,
@@ -281,12 +304,31 @@ impl AwayKeys {
         .await
     }
 
-    async fn allowed(&self, wanted: &KeyUse) -> Result<TakenKey, KeyError> {
+    async fn allowed(&self, wanted: &KeyUse) -> Result<(TakenKey, KeyEvent), KeyError> {
+        let mut policies = None;
+        match self.looked_up(wanted, &mut policies).await {
+            Ok(taken) => Ok((taken, used(wanted, KeyAction::LendAsked, policies))),
+            Err(error) => {
+                let event = used(wanted, KeyAction::NotLent(error.word()), policies);
+                self.note(event, false).await?;
+                Err(error)
+            }
+        }
+    }
+
+    async fn looked_up(
+        &self,
+        wanted: &KeyUse,
+        policies: &mut Option<Vec<String>>,
+    ) -> Result<TakenKey, KeyError> {
         let entry = self.entry(&wanted.agent)?;
         let bytes = on_entry(entry, |entry| entry.read()).await?;
         let bytes = bytes.ok_or(KeyError::NotSaved)?;
         let mut saved = SavedKey::read(&bytes)?;
-        if !self.policy.may_use(&saved.owner, wanted) {
+        let decision = self.policy.may_use(&saved.owner, wanted);
+        let decision = decision.map_err(|KeyPolicyUnavailable| KeyError::PolicyUnavailable)?;
+        *policies = Some(decision.policies);
+        if !decision.allowed {
             return Err(KeyError::NotAllowed);
         }
         let key = Zeroizing::new(std::mem::take(&mut saved.key));
@@ -298,20 +340,13 @@ impl AwayKeys {
     }
 
     pub async fn is_there(&self, wanted: &KeyUse) -> Result<(), KeyError> {
-        match self.allowed(wanted).await {
-            Ok(_) => Ok(()),
-            Err(error) => Err(self.not_lent(wanted, error).await),
-        }
+        self.allowed(wanted).await.map(|_| ())
     }
 
     pub async fn take(&self, wanted: &KeyUse) -> Result<TakenKey, KeyError> {
-        match self.allowed(wanted).await {
-            Ok(key) => {
-                self.note(used(wanted, KeyAction::LendAsked), false).await?;
-                Ok(key)
-            }
-            Err(error) => Err(self.not_lent(wanted, error).await),
-        }
+        let (taken, event) = self.allowed(wanted).await?;
+        self.note(event, false).await?;
+        Ok(taken)
     }
 
     pub async fn lent(
@@ -320,12 +355,7 @@ impl AwayKeys {
         ended: Result<(), &'static str>,
     ) -> Result<(), KeyError> {
         let action = ended.map_or_else(KeyAction::LendFailed, |()| KeyAction::Lent);
-        self.note(used(wanted, action), true).await
-    }
-
-    async fn not_lent(&self, wanted: &KeyUse, error: KeyError) -> KeyError {
-        let event = used(wanted, KeyAction::NotLent(error.word()));
-        self.note(event, false).await.err().unwrap_or(error)
+        self.note(used(wanted, action, None), true).await
     }
 
     async fn note(&self, event: KeyEvent, done: bool) -> Result<(), KeyError> {
@@ -333,14 +363,16 @@ impl AwayKeys {
     }
 }
 
-fn used(wanted: &KeyUse, action: KeyAction) -> KeyEvent {
+fn used(wanted: &KeyUse, action: KeyAction, policies: Option<Vec<String>>) -> KeyEvent {
     KeyEvent {
+        cause: wanted.cause,
+        policies,
         request: None,
         agent: wanted.agent.clone(),
         action,
         before: None,
         thread: Some(wanted.thread.clone()),
-        machine: Some(wanted.machine.clone()),
+        machine: wanted.machine.clone(),
         by: wanted.who.clone(),
     }
 }
@@ -386,6 +418,8 @@ impl Borrowing {
         asked: Asked<'_>,
     ) -> Result<(), KeyError> {
         let event = |action| KeyEvent {
+            cause: KeyCause::Asked,
+            policies: None,
             request: Some(asked.request.to_owned()),
             agent: agent.chars().take(32).collect(),
             action,

@@ -100,6 +100,60 @@ async fn spec_threadkey_002_a_changed_key_gets_a_session_of_its_own() {
     assert_eq!(anew, [false, false, true, false]);
 }
 
+async fn cut_off(world: &mut World, execution: &'static str) {
+    world.cloud.far.does([Does::Runs]);
+    let aways = world.aways.clone();
+    let heard = std::sync::Arc::new(Heard::default());
+    let told = heard.clone();
+    let (_stop, stopped) = watch::channel(false);
+    let running = tokio::spawn(async move { aways.turn(&turn(execution), &*told, stopped).await });
+    while heard.text().is_empty() {
+        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+    }
+    running.abort();
+    assert!(running.await.is_err());
+    world.again(|_| {});
+}
+
+#[tokio::test]
+async fn spec_threadkey_002_a_message_that_still_runs_on_the_key_before_is_stopped_first() {
+    let mut world = World::new();
+    keeps(&world, KEY);
+    let place = world.ask(THREAD, Place::New);
+    world.aways.admit(place).await.unwrap();
+    cut_off(&mut world, "one").await;
+    assert_eq!(world.record().away.work(), Work::There);
+    assert_eq!(world.record().running.as_deref(), Some("one"));
+
+    keeps(&world, OTHER);
+    let refused = AwayError::Refused("busy".into());
+    refuses(&world, "conversation.send", refused.clone());
+    assert_eq!(world.turn("two").await.0, Err(refused));
+    let calls = world.cloud.far.calls.lock().unwrap().clone();
+    let methods = |wanted: &str| {
+        let found = calls.iter().enumerate();
+        let found = found.filter(|(_, (method, _))| method == wanted);
+        found.map(|(at, _)| at).collect::<Vec<_>>()
+    };
+    let stopped = methods("conversation.stop")[0];
+    let created = methods("conversation.create");
+    assert_eq!(created.len(), 2);
+    assert!(stopped < created[1], "{stopped} {created:?}");
+    assert_eq!(calls[stopped].1["executionId"], "one");
+    let first = &calls[created[0]].1["conversationId"];
+    assert_eq!(&calls[stopped].1["conversationId"], first);
+
+    world.turn("three").await.0.unwrap();
+    world.turn("four").await.0.unwrap();
+    let sent = world.cloud.far.asked("conversation.send");
+    let anew = |sent: &serde_json::Value| {
+        let text = sent["text"].as_str().unwrap();
+        text.contains("in a new session")
+    };
+    let anew: Vec<bool> = sent.iter().map(anew).collect();
+    assert_eq!(anew, [false, true, false]);
+}
+
 #[tokio::test]
 async fn spec_threadkey_005_a_loan_is_recorded_as_it_ended_with_the_machine_it_reached() {
     let world = World::new();
@@ -109,19 +163,19 @@ async fn spec_threadkey_005_a_loan_is_recorded_as_it_ended_with_the_machine_it_r
     let loans = || std::mem::take(&mut *world.keys.ended.lock().unwrap());
     world.turn("one").await.0.unwrap();
     let first = world.record().machine.id;
-    assert_eq!(loans(), [(first.clone(), Ok(()))]);
+    assert_eq!(loans(), [(Some(first.clone()), Ok(()))]);
 
     world.cloud.boxes.lock().unwrap().remove(&first);
     world.turn("two").await.0.unwrap();
     let second = world.record().machine.id;
     assert_ne!(first, second);
-    assert_eq!(loans(), [(second.clone(), Ok(()))]);
+    assert_eq!(loans(), [(Some(second.clone()), Ok(()))]);
 
     let refused = AwayError::Refused("not_supported".into());
     refuses(&world, "awayKey.lend", refused.clone());
     let sent = world.cloud.far.asked("conversation.send").len();
     assert_eq!(world.turn("three").await.0, Err(refused));
-    assert_eq!(loans(), [(second, Err("refused"))]);
+    assert_eq!(loans(), [(Some(second), Err("refused"))]);
 
     *world.keys.unrecorded.lock().unwrap() = true;
     assert!(world.turn("four").await.0.is_err());
@@ -140,8 +194,8 @@ async fn spec_threadkey_003_a_machine_of_a_person_is_lent_nothing() {
     assert_eq!(taken.len(), 1);
     assert!(!taken[0].made_for_it);
     assert_eq!(
-        (taken[0].machine.as_str(), taken[0].agent.as_str()),
-        (THEIRS, "claude")
+        (taken[0].machine.as_deref(), taken[0].agent.as_str()),
+        (Some(THEIRS), "claude")
     );
 }
 

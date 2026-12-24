@@ -145,10 +145,15 @@ impl Aways {
         turn: &Turn,
     ) -> Result<(String, bool), AwayError> {
         let key = hand.sign_in.id();
-        hand.record.far.take_if(|far| far.key != key);
+        if hand.record.far.as_ref().is_some_and(|far| far.key != key) {
+            let far = self.reach(hand).await?;
+            self.settled_there(hand, far.as_ref()).await?;
+            hand.record.far = None;
+        }
         if let Some(far) = hand.record.far.clone().filter(|far| far.open) {
             self.set_as_here(hand, turn, &far).await?;
-            return Ok((far.conversation, false));
+            let starts_over = hand.record.starts_over(&far.conversation);
+            return Ok((far.conversation, starts_over));
         }
         let conversation = match &hand.record.far {
             Some(far) if far.mode == turn.mode && far.model == turn.model => {
@@ -207,7 +212,8 @@ impl Aways {
             key,
         });
         self.records.save(&hand.record)?;
-        Ok((conversation, hand.record.away.trips() > 1))
+        let starts_over = hand.record.starts_over(&conversation);
+        Ok((conversation, starts_over))
     }
 
     async fn set_as_here(
@@ -289,6 +295,8 @@ impl Aways {
             }),
         )
         .await?;
+        hand.record.spoken_in = Some(conversation.clone());
+        self.records.save(&hand.record)?;
         let mut heard = Heard::default();
         let mut declined = HashSet::new();
         let mut stopping = false;
@@ -398,13 +406,16 @@ impl Aways {
             let answer = far
                 .call("conversation.read", read_params(&session.conversation))
                 .await;
-            let running = match answer {
+            let running = match hand.sign_in.hide_in(answer) {
                 Err(AwayError::NoSession) => {
                     hand.record.far = None;
                     false
                 }
                 answer => {
                     let view: View = read(answer?)?;
+                    if view.message(&execution).is_some() {
+                        hand.record.spoken_in = Some(session.conversation.clone());
+                    }
                     view.message(&execution)
                         .is_some_and(|message| ended(message).is_none())
                         || view.is_waiting(&execution)

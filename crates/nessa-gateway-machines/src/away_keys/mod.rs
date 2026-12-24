@@ -74,6 +74,7 @@ fn code(error: &KeyError) -> AwayKeyErrorCode {
         KeyError::StorageUnavailable
         | KeyError::NotSaved
         | KeyError::NotAllowed
+        | KeyError::PolicyUnavailable
         | KeyError::Unreadable => AwayKeyErrorCode::AwayKeyStorageUnavailable,
     }
 }

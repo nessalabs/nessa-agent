@@ -6,7 +6,9 @@ use cedar_policy::{
 };
 use serde_json::json;
 
-use crate::away_keys::application::{KeyPolicy, KeyUse};
+use crate::away_keys::application::{
+    AwayKeyPolicyEvaluator, KeyDecision, KeyPolicyUnavailable as PolicyUnavailable, KeyUse,
+};
 
 const SCHEMA: &str = include_str!("schema.json");
 const POLICIES: &str = include_str!("policies.cedar");
@@ -18,9 +20,6 @@ pub struct CedarKeyPolicy {
     policies: PolicySet,
     authorizer: Authorizer,
 }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PolicyUnavailable;
 
 fn uid(kind: &str, id: &str) -> Result<EntityUid, PolicyUnavailable> {
     let kind = EntityTypeName::from_str(kind).map_err(|_| PolicyUnavailable)?;
@@ -55,7 +54,7 @@ impl CedarKeyPolicy {
         })
     }
 
-    fn decide(&self, owner: &str, wanted: &KeyUse) -> Result<bool, PolicyUnavailable> {
+    fn decide(&self, owner: &str, wanted: &KeyUse) -> Result<KeyDecision, PolicyUnavailable> {
         let entities = json!([
             { "uid": { "type": PERSON, "id": wanted.who }, "attrs": {}, "parents": [] },
             {
@@ -84,19 +83,31 @@ impl CedarKeyPolicy {
         if answer.diagnostics().errors().next().is_some() {
             return Err(PolicyUnavailable);
         }
-        Ok(answer.decision() == Decision::Allow)
+        Ok(KeyDecision {
+            allowed: answer.decision() == Decision::Allow,
+            policies: answer
+                .diagnostics()
+                .reason()
+                .map(ToString::to_string)
+                .collect(),
+        })
     }
 }
 
-impl KeyPolicy for CedarKeyPolicy {
-    fn may_use(&self, owner: &str, wanted: &KeyUse) -> bool {
-        self.decide(owner, wanted).unwrap_or(false)
+impl AwayKeyPolicyEvaluator for CedarKeyPolicy {
+    fn may_use(&self, owner: &str, wanted: &KeyUse) -> Result<KeyDecision, PolicyUnavailable> {
+        let decided = self.decide(owner, wanted);
+        if decided.is_err() {
+            tracing::error!("the policy for lent keys gave no answer, so no key is lent");
+        }
+        decided
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::away_keys::application::KeyCause;
     use nessa_policy_table::{check, Decision, Row};
 
     #[test]
@@ -105,8 +116,9 @@ mod tests {
         for made_for_it in [true, false] {
             for who in ["p1", "p2"] {
                 let wanted = KeyUse {
+                    cause: KeyCause::MessageStarted,
                     thread: "t1".to_owned(),
-                    machine: "m1".to_owned(),
+                    machine: Some("m1".to_owned()),
                     made_for_it,
                     agent: "claude".to_owned(),
                     who: who.to_owned(),
@@ -127,11 +139,24 @@ mod tests {
             POLICIES,
             |policies| CedarKeyPolicy::from_sources(SCHEMA, policies),
             &rows,
-            |policy: &CedarKeyPolicy, row: &Row<KeyUse>| match policy.may_use("p1", &row.request) {
+            |policy: &CedarKeyPolicy, row: &Row<KeyUse>| match policy
+                .may_use("p1", &row.request)
+                .unwrap()
+                .allowed
+            {
                 true => Decision::Allow,
                 false => Decision::Deny,
             },
         );
         report.assert_every_policy_caught(&[]);
+        let policy = CedarKeyPolicy::new().unwrap();
+        for row in &rows {
+            let named: &[&str] = match row.expected {
+                Decision::Allow => &["away-key.own-thread-on-its-own-machine"],
+                Decision::Deny => &[],
+            };
+            let decided = policy.may_use("p1", &row.request).unwrap();
+            assert_eq!(decided.policies, named);
+        }
     }
 }

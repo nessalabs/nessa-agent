@@ -1,7 +1,7 @@
 use super::{
     steps::{Hand, Steps},
-    AskForSignIn, AwayAudit, AwayEvent, AwayRecords, Files, Machines, SignIns, Threads, Told,
-    Worktrees,
+    AskForSignIn, AsksFor, AwayAudit, AwayEvent, AwayRecords, Files, Machines, SignIns, Threads,
+    Told, Worktrees,
 };
 use crate::domain::{branch_of, AwayError, AwayMachine, AwayRecord, KnownMachine, Placed};
 use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
@@ -180,8 +180,9 @@ impl Aways {
         };
         self.sign_ins
             .is_there(&AskForSignIn {
+                asks_for: AsksFor::Place,
                 thread: ask.thread.clone(),
-                machine: id.clone(),
+                machine: (ask.place != Place::New).then(|| id.clone()),
                 made_for_it: ask.place == Place::New,
                 agent: ask.agent.clone(),
                 who: ask.who.clone(),
@@ -211,6 +212,7 @@ impl Aways {
             arrived: 0,
             notices: Vec::new(),
             running: None,
+            spoken_in: None,
             trouble: None,
             failures: 0,
             waits_until_ms: 0,

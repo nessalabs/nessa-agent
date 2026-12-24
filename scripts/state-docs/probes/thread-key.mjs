@@ -38,6 +38,11 @@ export const probes = [
     [`IF session = read /\\ agent # "none"`, `IF agent # "none"`],
   ),
   control(
+    "Start the new session while a message still runs in the one before",
+    ["OneAtWork"],
+    [`  /\\ session = read \\/ busy = "no"\n`, ""],
+  ),
+  control(
     "Keep the key on a machine that rests",
     ["GoneWithTheMachine"],
     [`machine' = "rests" /\\ there' = "none"`, `machine' = "rests" /\\ there' = there`],

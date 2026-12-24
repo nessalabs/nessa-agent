@@ -20,10 +20,17 @@ pub trait Machines: Send + Sync {
     async fn delete(&self, id: &str, who: &str) -> Result<bool, AwayError>;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AsksFor {
+    Place,
+    Message,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AskForSignIn {
+    pub asks_for: AsksFor,
     pub thread: String,
-    pub machine: String,
+    pub machine: Option<String>,
     pub made_for_it: bool,
     pub agent: String,
     pub who: String,

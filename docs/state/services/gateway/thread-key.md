@@ -19,16 +19,17 @@ model:
   spec: tla/services/gateway/ThreadKey.tla
   config: tla/services/gateway/ThreadKey.cfg
 modelCheck:
-  sourceRevision: "f0b9b9fda741a7d4f30ef0da5728f827c631db32"
+  sourceRevision: "5cf2d253c88ca6b7e0dc5a0054e4d4880903fc1a"
   checker: tlc-1.7.4
-  date: 2026-12-24T05:49:40.355Z
+  date: 2026-12-24T06:19:08.507Z
   config: tla/services/gateway/ThreadKey.cfg
-  modelDigest: d7990fb9a17df7bb178303a34a329e09581b98392cc596107ff8c2a9d787bae9
-  states: 555
+  modelDigest: d24e80d18cd5bf55d61ccb6c5ff106af9775b53f775841d3afa529c1cb754d47
+  states: 795
   held:
     - TypeOK
     - NothingWithoutAKey
     - ThePickedKeyRuns
+    - OneAtWork
     - GoneWithTheMachine
   broke: []
   unchecked: []
@@ -59,7 +60,9 @@ that machine rests.
 
 An agent keeps the key that it was started with. So a session there belongs to one
 saved key: the thread's record holds that key's id, and a message with another one
-gets a new session, whose agent starts on the key that was just lent.
+gets a new session, whose agent starts on the key that was just lent. When Nessa here
+stopped in the middle of a message, that one can still run there. It is stopped
+before the new session is made, so that two agents never write in one folder.
 
 ## Rules
 
@@ -67,12 +70,14 @@ gets a new session, whose agent starts on the key that was just lent.
 | --- | --- |
 | `NothingWithoutAKey` | No machine is made for a message that has no key, and none is sent when the key was removed on the way. |
 | `ThePickedKeyRuns` | A message runs on the key that was read right before it was sent, or fails without one. |
+| `OneAtWork` | No message starts on a new key while an earlier one still runs on the key before. |
 | `GoneWithTheMachine` | A machine that rests or is gone holds no key, and no agent that has one. |
 
 ## Scenario
 
 One thread and two keys. The person can save another key or remove it at any
-moment. The machine can stop, rest or be deleted at any moment.
+moment. The machine can stop, rest or be deleted at any moment, and
+Nessa here can stop in the middle of a message.
 
 ## Negative controls
 
@@ -82,4 +87,5 @@ moment. The machine can stop, rest or be deleted at any moment.
 | Send a message whose key was removed after it started | `NothingWithoutAKey` |
 | Lend a key only to a machine that has none | `ThePickedKeyRuns` |
 | Go on in the same session after the key changed | `ThePickedKeyRuns` |
+| Start the new session while a message still runs in the one before | `OneAtWork` |
 | Keep the key on a machine that rests | `GoneWithTheMachine` |

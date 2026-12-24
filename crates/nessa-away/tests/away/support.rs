@@ -333,11 +333,13 @@ impl AwayAudit for Notes {
     }
 }
 
+pub type Loan = (Option<String>, Result<(), &'static str>);
+
 #[derive(Default)]
 pub struct Keys {
     pub saved: Mutex<Option<Result<String, String>>>,
     pub taken: Mutex<Vec<AskForSignIn>>,
-    pub ended: Mutex<Vec<(String, Result<(), &'static str>)>>,
+    pub ended: Mutex<Vec<Loan>>,
     pub unrecorded: Mutex<bool>,
 }
 

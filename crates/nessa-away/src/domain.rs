@@ -36,6 +36,7 @@ pub struct AwayRecord {
     pub arrived: u32,
     pub notices: Vec<String>,
     pub running: Option<String>,
+    pub spoken_in: Option<String>,
     pub trouble: Option<String>,
     pub failures: u32,
     pub waits_until_ms: u64,
@@ -45,6 +46,11 @@ pub struct AwayRecord {
 impl AwayRecord {
     pub fn counts(&self) -> bool {
         self.site.is_kept() && self.away.machine() == Machine::Held
+    }
+
+    pub fn starts_over(&self, conversation: &str) -> bool {
+        let last = self.spoken_in.as_deref();
+        last.is_some_and(|last| last != conversation)
     }
 
     pub fn is_unused(&self) -> bool {

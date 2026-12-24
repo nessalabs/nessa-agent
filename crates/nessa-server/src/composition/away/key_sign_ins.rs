@@ -2,10 +2,10 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_away::{
-    application::{AskForSignIn, SignIn, SignIns},
+    application::{AskForSignIn, AsksFor, SignIn, SignIns},
     domain::{AwayError, LentKey},
 };
-use nessa_gateway_machines::away_keys::application::{AwayKeys, KeyError, KeyUse};
+use nessa_gateway_machines::away_keys::application::{AwayKeys, KeyCause, KeyError, KeyUse};
 use nessa_types::agents::{vendors::compiled, AgentId};
 
 pub(super) struct KeySignIns {
@@ -33,6 +33,10 @@ fn known(agent: &str) -> Known {
 
 fn wanted(ask: &AskForSignIn) -> KeyUse {
     KeyUse {
+        cause: match ask.asks_for {
+            AsksFor::Place => KeyCause::ThreadPlaced,
+            AsksFor::Message => KeyCause::MessageStarted,
+        },
         thread: ask.thread.clone(),
         machine: ask.machine.clone(),
         made_for_it: ask.made_for_it,
@@ -52,6 +56,9 @@ fn refused(agent: &str, error: KeyError) -> AwayError {
         KeyError::NotAllowed => format!(
             "The key for {agent} was saved by someone else, so this thread can't use it. {add}"
         ),
+        KeyError::PolicyUnavailable => {
+            "Nessa couldn't check whether this thread may use the key, so nothing ran.".into()
+        }
         KeyError::Unreadable => format!("The saved key for {agent} can't be read. {add}"),
         KeyError::NotTaken => format!(
             "{agent} can't sign in on a new machine with a key. Run it on a machine of yours \
@@ -114,7 +121,7 @@ mod tests {
     use std::sync::Mutex;
     use zeroize::Zeroizing;
 
-    const KEY: &str = "sk-made-up-0123456789abcdef";
+    const KEY: &str = "sk-made-up-0123456789-abcdef-0123";
 
     #[derive(Default)]
     struct Entry(Mutex<Option<Vec<u8>>>, Mutex<Option<SecretUnavailable>>);
@@ -188,8 +195,9 @@ mod tests {
 
     fn ask(agent: &str, made_for_it: bool) -> AskForSignIn {
         AskForSignIn {
+            asks_for: AsksFor::Message,
             thread: "t".into(),
-            machine: "m".into(),
+            machine: Some("m".into()),
             made_for_it,
             agent: agent.into(),
             who: "ada".into(),

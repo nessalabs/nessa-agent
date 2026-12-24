@@ -8,8 +8,8 @@ import {
   withOtherMachines,
 } from "../away-threads.ts"
 
-const KEY = "sk-ant-made-up-0123456789-first"
-const NEXT_KEY = "sk-ant-made-up-0123456789-second"
+const KEY = "sk-ant-made-up-0123456789-the-first"
+const NEXT_KEY = "sk-ant-made-up-0123456789-the-second"
 const ROW = '[data-setting="away-keys"]'
 const tailOf = (key: string) => `ANTHROPIC_API_KEY:${key.slice(-4)}`
 

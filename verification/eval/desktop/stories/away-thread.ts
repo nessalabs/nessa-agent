@@ -28,7 +28,7 @@ export default story(
 
       await client.agents.setAwayKey({
         agent: "claude",
-        key: "sk-ant-made-up-0123456789",
+        key: "sk-ant-made-up-0123456789-abcdef-0",
       })
 
       await claude.queueTurn({

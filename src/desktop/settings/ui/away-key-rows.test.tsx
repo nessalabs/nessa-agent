@@ -110,7 +110,7 @@ it("keeps the dialog and the typed key when the vault is locked", async () => {
   await submit()
   const open = must(dialog())
   expect(open.querySelector("input")?.value).toBe("sk-ant-made-up-0123456789")
-  expect(open.querySelector('[role="alert"]')?.textContent).toBe("Nessa is locked.")
+  expect(open.querySelector('[role="alert"]')?.textContent).toContain("Nessa is locked")
 })
 
 it("reads the keys again when it is unknown whether one was saved", async () => {

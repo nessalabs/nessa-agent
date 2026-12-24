@@ -41,7 +41,7 @@ const words: Record<AwayKeyRefusal, string> = {
   away_key_storage_unavailable: "Couldn’t read or change the saved key. Try again.",
   away_key_audit_unavailable:
     "Couldn’t keep a record of this. Check whether the key changed, then try again.",
-  vault_locked: "Nessa is locked.",
+  vault_locked: "Nessa is locked. Unlock it, then try again.",
   invalid_request: "That doesn’t look like a whole API key. Copy it again.",
   forbidden: "This window isn’t allowed to change keys.",
   unauthorized: "This window isn’t allowed to change keys.",

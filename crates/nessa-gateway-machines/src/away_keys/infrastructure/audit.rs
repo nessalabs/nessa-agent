@@ -7,7 +7,7 @@ use nessa_telemetry::{Fact, Run};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::away_keys::application::{Before, KeyAction, KeyAudit, KeyEvent};
+use crate::away_keys::application::{Before, KeyAction, KeyAudit, KeyCause, KeyEvent};
 
 #[derive(Clone)]
 pub struct DurableKeyAudit {
@@ -30,15 +30,14 @@ impl DurableKeyAudit {
             Some(Before::SavedBy(who)) => (Some("a_key"), Some(who)),
             Some(Before::Unreadable) => (Some("unreadable"), None),
         };
-        let (cause, initiator) = match &event.thread {
-            Some(thread) => (
-                "message_started",
-                json!({ "kind": "thread", "threadId": thread, "threadOf": event.by }),
-            ),
-            None => (
-                "caller_requested",
-                json!({ "kind": "principal", "principalId": event.by }),
-            ),
+        let cause = match event.cause {
+            KeyCause::Asked => "caller_requested",
+            KeyCause::ThreadPlaced => "thread_placed",
+            KeyCause::MessageStarted => "message_started",
+        };
+        let initiator = match &event.thread {
+            Some(thread) => json!({ "kind": "thread", "threadId": thread, "threadOf": event.by }),
+            None => json!({ "kind": "principal", "principalId": event.by }),
         };
         let value = json!({
             "recordId": id,
@@ -52,6 +51,7 @@ impl DurableKeyAudit {
             "savedBeforeBy": saved_by,
             "machineId": event.machine,
             "cause": cause,
+            "policies": event.policies,
             "initiator": initiator,
         });
         create_directory(&self.directory)?;

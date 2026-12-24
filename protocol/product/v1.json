@@ -15428,7 +15428,7 @@
         },
         "key": {
           "type": "string",
-          "minLength": 20,
+          "minLength": 32,
           "maxLength": 512,
           "pattern": "^[!-~]+$",
           "description": "The provider's API key: printable ASCII with no spaces."
@@ -15479,7 +15479,7 @@
         },
         "key": {
           "type": "string",
-          "minLength": 20,
+          "minLength": 32,
           "maxLength": 512,
           "pattern": "^[!-~]+$",
           "description": "The provider's API key: printable ASCII with no spaces."

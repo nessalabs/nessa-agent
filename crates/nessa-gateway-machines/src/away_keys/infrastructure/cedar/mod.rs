@@ -1,2 +1,2 @@
 mod evaluator;
-pub use evaluator::{CedarKeyPolicy, PolicyUnavailable};
+pub use evaluator::CedarKeyPolicy;
