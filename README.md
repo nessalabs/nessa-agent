@@ -41,7 +41,7 @@ You can use Nessa completely locally without signing in or creating an account.
 
 **Privacy & why sign-in is asked:**
 
-- **Zero telemetry:** Nessa sends no usage analytics or telemetry to Nessa Cloud, and never your chats with agents or your prompts. Your files and documents go there only when you publish a page or turn on copies yourself. Signing in gives this device a token of its own, stored encrypted in your local Nessa vault. The device also signs every request with its own key, so a copied token is worth nothing without it.
+- **Zero telemetry:** Nessa sends no usage analytics or telemetry to Nessa Cloud, and never your chats with agents or your prompts. Your files and documents go there only when you publish a page or turn on copies yourself. A copy also carries, encrypted, its comments with their authors' names, and the title and id of the chat it was made in. Signing in gives this device a token of its own, stored encrypted in your local Nessa vault. The device also signs every request with its own key, so a copied token is worth nothing without it.
 - **End-to-end sealed:** Paired device traffic is end-to-end encrypted between your devices, and Nessa Cloud locks each incoming webhook for your Mac's own key as it arrives (it never stores one unlocked, and deletes it once your Mac has saved it, or after 14 days).
 - **Per-account limits to prevent fraud and abuse:** Sign-in is asked on hosted endpoints solely to enforce sensible per-user limits on shared infrastructure. For webhooks, each account starts with:
   - **10,000** incoming webhooks a day (**1,000** in the first 7 days)

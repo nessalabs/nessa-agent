@@ -94,8 +94,8 @@ The numbers themselves are [LIVEDOC-022](../gateway/live-docs.md).
   are kept, so a document can only be read after typing in it in four starts
   without a connection.
 - **An artifact view of a chat that was never listed stays open.** The chats of a
-  gateway that is away aren't listed after a restart. The view closes when a chat
-  that was listed goes away, as before.
+  gateway that is away aren't listed after a restart. When the view closes is
+  [LIBRARY-027](../gateway/artifact-library.md#requirements).
 - **The keychain waits at most two seconds.** A keychain that asks the person
   something would hold up every document. After that a document opens as if
   nothing were kept.
