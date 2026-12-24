@@ -272,7 +272,7 @@ const tryOut: Action = {
       pageId: here.page,
       artifactId: here.artifactId,
       version: newest,
-      ...(draft === undefined ? {} : { replaces: draft.release }),
+      ...(draft === undefined ? {} : { ifDraft: draft.release }),
     }
     const tried = await asked(() => client.cloud.publishPageDraft(...sameAsk(params)), [])
     assert.equal(tried?.page.draft?.hasLive, hasLive, "a draft says what its version has")

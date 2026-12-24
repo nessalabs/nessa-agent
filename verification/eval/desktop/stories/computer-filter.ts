@@ -130,7 +130,7 @@ export default story(
             payload: {
               items: [
                 {
-                  id: "remote-dev-1",
+                  remoteGatewayId: "remote-dev-1",
                   sshAlias: "dev-desktop",
                   gatewayId: GATEWAY_ID,
                   buildVersion: "0.0.3",

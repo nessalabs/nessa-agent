@@ -149,7 +149,7 @@ export default story(
       [CHAT_EASY, CHAT_COSTLY, CHAT_ELSEWHERE].map((conversationId, index) => {
         const ask = asksByChat.get(conversationId)
         return {
-          conversationId,
+          sessionId: conversationId,
           title: titles.get(conversationId)!,
           preview: "Waiting for decision",
           createdAtMs: 1_000 + index * 100,

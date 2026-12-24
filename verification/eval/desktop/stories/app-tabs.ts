@@ -164,7 +164,7 @@ export default story(
 
     await press("page")
     await home.waitFor({ state: "hidden" })
-    await said("page+chat")
+    await said("page+session")
     assert.equal(
       await page.evaluate(() => document.activeElement?.getAttribute("aria-selected")),
       "true",
@@ -201,7 +201,7 @@ export default story(
     await press("other")
     const told = page.getByText(`${TITLE} couldn’t open a tab`)
     await told.waitFor()
-    await said("page+chat page+chat page+chat plugin_tab_not_its_own")
+    await said("page+session page+session page+session plugin_tab_not_its_own")
     assert.equal(
       await tabs.count(),
       3,
@@ -231,7 +231,7 @@ export default story(
         await beside.locator("#page").click()
         return beside.locator("#said").textContent()
       },
-      (text) => text?.includes("page+chat") === true,
+      (text) => text?.includes("page+session") === true,
       abort,
       "the page in the pane to be told its tab opened",
     )

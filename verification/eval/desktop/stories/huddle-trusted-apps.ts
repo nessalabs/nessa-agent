@@ -55,7 +55,7 @@ export default story(
               attachments: [],
               files: [],
               status: "completed",
-              app: {
+              mcpApp: {
                 turnId: "run-1",
                 toolId: "call-1",
                 server: SERVER_NAME,

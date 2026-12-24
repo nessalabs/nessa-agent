@@ -40,7 +40,10 @@ export default story(
       .click()
     await opened.page
       .locator("[data-artifact-view]")
-      .getByRole("heading", { name: "CS 220 Systems & Algorithms: study sheet" })
+      .getByRole("heading", {
+        level: 1,
+        name: "CS 220 Systems & Algorithms: study sheet",
+      })
       .waitFor({ timeout: 15_000 })
     assert.deepEqual(opened.errors(), [])
   },
