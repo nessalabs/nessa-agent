@@ -1,32 +1,3 @@
-//! The owner's commands over this gateway's peers: enroll into another
-//! gateway's peer invitation, list what is kept, and forget a peer.
-//!
-//! ```text
-//! enroll: audit intent --> PeerConnector (bounded by the deadline clock)
-//!         --> NativeEnrollmentClient (PeerRead, PeerSlot)
-//!         --> peer gateway's listener --> PeerRecords (pending record) --> audit outcome
-//! forget: audit intent --> PeerRecords (before) --> remove --> audit outcome
-//! list:   PeerRecords
-//! ```
-//!
-//! Each peer has its own turn, held by the cycle reading that peer or by the
-//! owner command that names it (`peerGateways.remove`, `peerGateways.setRelay`, `peerGateways.setCopied`).
-//! The command stops that peer's cycle (its read's sockets shut, its waits
-//! woken) and takes the turn once given back; the read carries on at the
-//! next cycle. A cycle of any other peer is left running. Enroll, forget,
-//! relay, and follow share one separate turn, the record set, and the
-//! second is `Busy` at once: enroll and forget both change how many records
-//! are kept, and
-//! `MAX_PEERS` is checked against that set, and a relay that cannot take
-//! the set must not stop a read. A read does not hold the record set. Only
-//! another command already holding the turn being asked for makes it
-//! `Busy`. A cycle holds its peer's turn only for
-//! its own peer I/O and local writes: it hands each change's record to the
-//! audit under the turn, which queues it at once, and waits for it to be
-//! kept only after it gives the turn back, so a change the cycle made is
-//! ahead of the command that stopped it, and a slow audit never holds the
-//! turn. Records from cycles running side by side land in the order they
-//! were handed to the audit's one writer.
 use super::audit::AUDIT_HEADROOM;
 use super::connector::raced;
 use super::records::{
@@ -118,8 +89,6 @@ pub enum PeerError {
     /// Storage, the key, or a worker failed, or the gateway is stopping;
     /// retrying may help.
     Unavailable,
-    /// The command's audit record could not be kept. Before the effect,
-    /// nothing changed; after it, the effect stands and `peerGateways.list` shows it.
     AuditUnavailable,
 }
 impl PeerError {
@@ -166,7 +135,6 @@ pub enum SyncState {
     Quota,
 }
 
-/// A peer's sync, for `peerGateways.list`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PeerSync {
     /// How the last read went.
@@ -556,14 +524,6 @@ impl PeerCommands {
             },
         }
     }
-    /// Close the commands for shutdown, once the poller is joined: a command
-    /// asked from now is refused `unavailable` before its intent; one
-    /// already past its intent no longer takes a turn (it answers
-    /// `unavailable`, its outcome kept, before any effect); and every
-    /// command already between
-    /// its intent and its outcome is waited for, until the injected clock
-    /// has moved `limit` past now, so its outcome reaches the audit before
-    /// the audit closes. `true` when none was left running.
     pub async fn close(&self, limit: Duration) -> bool {
         self.running
             .send_modify(|admission| admission.closed = true);
@@ -1596,7 +1556,6 @@ impl Command {
     }
 }
 
-/// What `peerGateways.setCopied` stored.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FollowChoice {
     pub rule: FollowRule,
@@ -1610,7 +1569,6 @@ struct Evidence {
     peer: Option<DeviceKey>,
     before: PeerState,
     after: PeerState,
-    /// Set by `peerGateways.setCopied`: the rule before and after, when either was stored.
     follow: Option<FollowAudit>,
 }
 impl Evidence {
@@ -1657,7 +1615,6 @@ impl Evidence {
     }
 }
 
-/// The follow rule a `peerGateways.setCopied` call found and left.
 #[derive(Clone)]
 struct FollowAudit {
     before: Option<FollowRule>,

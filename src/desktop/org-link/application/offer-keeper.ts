@@ -1,14 +1,3 @@
-/**
- * The window's one keeper of its Mac's organization offers
- * (`docs/state/services/desktop/workspace/org-offer-keeper.md`, checked as
- * `OrgOfferKeeper.tla`). A run reads the Mac (`organization.getLink`) and, for each
- * organization the window is signed in to, the person's own offers there,
- * then posts and withdraws until the organization offers exactly one
- * pointer per person or team the Mac shares with. A run that changed
- * anything runs once more, against fresh reads; one asked for while a run
- * goes runs after it. A link with less than half its registration left is
- * renewed in the same run.
- */
 import {
   OrganizationErrorCode,
   OrganizationLinkErrorCode,

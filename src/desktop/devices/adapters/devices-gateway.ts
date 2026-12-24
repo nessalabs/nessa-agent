@@ -29,7 +29,6 @@ export interface PairingNews {
 /** An answer, or that none came that this window can read. */
 export type Outcome<T> = { readonly ok: true; readonly value: T } | { readonly ok: false }
 
-/** What `machines.getOverview` said of the hub. */
 export interface DevicesRead {
   readonly hub?: DeviceMachine
   /** The address the hub listens on, such as `0.0.0.0:47650`. */

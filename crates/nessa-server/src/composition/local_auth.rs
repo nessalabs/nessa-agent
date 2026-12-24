@@ -182,8 +182,6 @@ pub(super) struct LocalProduct {
     /// the root after the browser listener; `None` unless `config.json` names
     /// a native listen address (design row S1).
     pub(super) native: Option<super::native_pairing::PreparedNative>,
-    /// Asked by `pairings.setLinking` once it saved a change this run does
-    /// not match: the root stops this run and starts the gateway again.
     #[cfg(unix)]
     pub(super) restart: Arc<crate::core::self_restart::SelfRestart>,
     pub(super) sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,

@@ -76,7 +76,7 @@ export default story(
     await page.keyboard.type(" more")
     await artifact.locator('[data-artifact-action="edit"]').click()
     await waitFor(
-      () => artifact.locator('[data-artifact-refusal="version_limit_reached"]').count(),
+      () => artifact.locator('[data-artifact-refusal="version_cap"]').count(),
       (count) => count === 1,
       abort,
       "the window to say the artifact holds all the versions it can",

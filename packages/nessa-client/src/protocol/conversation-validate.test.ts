@@ -1942,8 +1942,6 @@ describe("the view's lease", () => {
   })
 
   it("accepts the view a real gateway serves for a leased conversation", () => {
-    // The gateway's own sessions.get answer, written by its test
-    // (`read_joins_the_fixed_selection_to_the_authenticated_catalog`), never by hand.
     const served = protocolFile("samples/conversation-read.json")
     const parsed = conversationView(served, served.sessionId)
     expect(parsed.lease?.state).toBe("live")

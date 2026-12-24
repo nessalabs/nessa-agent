@@ -9,7 +9,6 @@ function invalid(what: string): never {
   throw new Error(`github response has invalid ${what}`)
 }
 
-/** The answer to `github.getStatus`, `github.connect`, `github.cancelConnect` and `github.disconnect`. */
 export function githubConnection(value: unknown): GithubConnection {
   const item = value as GithubConnection
   const state = item.state

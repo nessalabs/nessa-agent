@@ -276,7 +276,7 @@ export default story(
         tools: afterStale.tools,
         frames: (await codex.frames()).slice(beforeStaleFrames),
       })
-      assert.ok(staleOutput.includes("rule_basis_moved"))
+      assert.ok(staleOutput.includes("stale_rule_basis"))
       assert.ok(staleOutput.includes(editedRuleV2))
       assert.match(staleOutput, /rev 2|currentRev.{0,8}2/)
 

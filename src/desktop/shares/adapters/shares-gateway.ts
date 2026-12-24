@@ -23,7 +23,6 @@ import {
 } from "../model/shares"
 import { ShareRefused, type ShareRefusal } from "../model/share-refusal"
 
-/** One chat of a shared project, as `shares.listSessions` answers it on the wire. */
 export type SharedChatSummary = SessionSummary
 
 const lostCodes = new Set([
@@ -84,7 +83,6 @@ export interface SharesGateway {
   /** The organization's people and teams; with `query`, only those it matches. */
   candidates(query?: string): Promise<Candidates>
   change(change: ShareChange): Promise<void>
-  /** The chats of a project shared with the person that a share reaches now (`shares.listSessions`). */
   chats(
     channelId: string,
   ): Promise<{ rows: readonly SharedChatSummary[]; complete: boolean }>
@@ -139,7 +137,6 @@ export async function readReceived(
   return { shares: all, nowMs, ...(cursor ? { more: true } : {}) }
 }
 
-/** The chats of one project shared with the person, on the gateway `shares` speaks to (`shares.listSessions`). */
 export async function readChats(
   { sharing }: SharesCalls,
   channelId: string,

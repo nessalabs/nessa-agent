@@ -1,10 +1,3 @@
-/**
- * The decisions an agent asked the person in one chat (`ask_owner`), and
- * what became of each: still waiting, decided by the person's message,
- * replaced by a newer question before anyone answered, or withdrawn when
- * the person it was for could no longer use the chat. The gateway keeps
- * them (`sessions.listDecisions`); this is how the window says them.
- */
 import { ago } from "../../model/when"
 import type { OwnerAsk } from "./workspace-index"
 import { isScreeningAsk, screeningLabel } from "./waiting-decisions"

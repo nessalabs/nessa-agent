@@ -1,12 +1,3 @@
-//! An MCP App in its conversation (#390): `mcpApps.sendMessage` and
-//! `mcpApps.setModelContext` through the conversation service, at least one
-//! test per row of the tables in `docs/design/mcp-app-calls.md` ("An app in
-//! its conversation: the gateway"), named by row — a message asked about
-//! every time, sent as the person's turn and attributed to the app, refused
-//! while a turn runs; a context held per mount, taken by the next message
-//! admitted while the conversation is idle — and on record as dropped should
-//! that message then be refused — replaced, cleared, bounded, and dropped
-//! with its mount or its opening — and the audit each leaves.
 use super::*;
 use crate::app_call_test_support::{
     caller, Fixture, Hold, INSTANCE, OTHER_INSTANCE, SERVER, UI_TOOL,
@@ -322,8 +313,6 @@ async fn running(fixture: &Fixture, execution: &str) -> oneshot::Sender<()> {
     .unwrap();
     finish
 }
-
-// --- mcpApps.sendMessage ------------------------------------------------------
 
 #[tokio::test]
 async fn m1_c1_messages_and_contexts_take_one_of_the_gateways_app_call_slots() {
@@ -2037,8 +2026,6 @@ async fn a_person_resending_an_apps_turn_as_theirs_is_a_conflict() {
         "{resent:?}"
     );
 }
-
-// --- mcpApps.setModelContext -------------------------------------------------
 
 #[tokio::test]
 async fn c2_a_context_from_no_app_another_server_or_a_released_mount_is_refused() {

@@ -1,4 +1,3 @@
-//! This machine's folders and login shell, for `terminals.open`.
 use super::TerminalHost;
 use std::path::{Path, PathBuf};
 

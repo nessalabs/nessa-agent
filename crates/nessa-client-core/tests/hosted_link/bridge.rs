@@ -21,7 +21,6 @@ enum Answer {
     Ends,
 }
 
-/// The gateway serves product sessions at `/connection` and nowhere else.
 #[allow(clippy::result_large_err)]
 fn session_path(
     request: &tokio_tungstenite::tungstenite::handshake::server::Request,
@@ -34,8 +33,6 @@ fn session_path(
     Ok(response)
 }
 
-/// A hosted gateway on loopback serving `/connection`. The receiver hears
-/// `true` once its WebSocket has ended.
 async fn gateway(answer: Answer) -> (HostedAddress, tokio::sync::mpsc::Receiver<bool>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();

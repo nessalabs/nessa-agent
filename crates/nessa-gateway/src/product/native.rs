@@ -1,14 +1,3 @@
-//! The product session over a protected native connection.
-//!
-//! ```text
-//! ProtectedConnection (frames) --> NativeSocket (product messages)
-//!     --> socket::serve_session(proof = device credentials + TLS key proof)
-//! ```
-//! Arrows are wrapping and calls. Only the credential verifier differs from the
-//! browser socket: the credential id presented in `connection.authenticate` is
-//! checked against the key this connection's TLS handshake proved. Every read
-//! after ready is admitted by the same socket loop and passive-read owners
-//! (design rows PR1, PR3, PR4).
 use super::socket::{serve_session, SessionProof};
 use super::state::ProductRouteState;
 use axum::extract::ws::Message;
@@ -187,10 +176,6 @@ impl CredentialVerifier for ProvedKey<'_> {
     }
 }
 
-/// Product messages over protected frames: one UTF-8 text message per frame.
-/// A close ends the connection after the frames before it are written. When
-/// its payload is a session termination, that payload is written as
-/// `connection.ended` and then the socket closes.
 struct NativeSocket {
     connection: ProtectedConnection,
     phase: Phase,

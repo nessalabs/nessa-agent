@@ -1,9 +1,3 @@
-/**
- * A change one of the person's agents, or their own CLI, asks this window
- * to make (`window.asked` on the gateway): what a click or a shortcut
- * here would do, carried out by the same rules
- * (`adapters/store/window-commands.ts`).
- */
 import type { WidgetRef } from "../../widgets/model/widget-ref"
 
 /** Where a conversation opens, relative to the focused pane. */

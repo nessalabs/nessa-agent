@@ -118,7 +118,9 @@ export default story(
         "custom",
       )
 
-      await writer.locator('[data-reply-style-save="session"]').click({ timeout: STEP_MS })
+      await writer
+        .locator('[data-reply-style-save="session"]')
+        .click({ timeout: STEP_MS })
       await writer.waitFor({ state: "detached", timeout: STEP_MS })
       await waitFor(
         () => client.projects.getReplyStyle(),

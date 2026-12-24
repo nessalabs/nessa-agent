@@ -1,5 +1,3 @@
-//! A minimal authenticated `/connection` client for the owner pairing methods:
-//! the real WebSocket handshake, one request at a time.
 use serde_json::{json, Value};
 #[cfg(unix)]
 use std::io::ErrorKind;

@@ -562,9 +562,6 @@ fn online_terminal_status_purges_with_one_receipt() {
         .unwrap();
     assert_eq!(fenced, 1);
 }
-/// `fetch` end to end, through the client process: this gateway keeps no
-/// held files, so its `artifacts.read` refusal comes back typed on one line,
-/// the exit is a failure, and nothing is written beside the output.
 #[test]
 fn online_fetch_refusal_writes_nothing_beside_its_output() {
     let directory = tempfile::tempdir().unwrap();

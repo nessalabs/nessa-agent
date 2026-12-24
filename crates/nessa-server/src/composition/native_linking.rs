@@ -1,35 +1,3 @@
-//! `pairings.setLinking`: native linking turned on or off from Settings, saved
-//! in `config.json` and applied by starting the gateway again.
-//!
-//! ```text
-//! NativeLinking::set ──record requested──▶ LinkingAudit
-//!                    ──lock / read───────▶ ConfigJson (config.json and its lock, shared with the MCP server settings)
-//!                    ──bind once─────────▶ the listen address (turning on, when this run does not listen)
-//!                    ──publish───────────▶ ConfigJson, only `native` changed
-//!                    ──record outcome────▶ LinkingAudit, still holding the lock
-//!                    ──schedule──────────▶ SelfRestart, when the running gateway differs
-//!                    ◀─restart ended─────  SelfRestart, recorded as the change's restart
-//! ```
-//!
-//! Turning it on keeps a listen address already in the file, or names
-//! [`DEFAULT_NATIVE_LISTEN`]; the loopback address Settings itself used to
-//! name ([`SUPERSEDED_NATIVE_LISTEN`]) is replaced by it, since no phone
-//! could reach it. With no `relay` key in `native` yet, turning it on also
-//! names [`DEFAULT_NATIVE_RELAY`]; an existing `relay` (a custom `host:port`
-//! or explicit `null` opt-out) is left untouched. Turning it off writes
-//! `"enabled": false` and keeps the addresses, so on again finds them. An address this machine cannot
-//! bind is refused before anything is saved: a saved one would leave a gateway
-//! that cannot start (design row S10 stops startup on a native bind failure).
-//! A change is refused busy while a restart is held or the gateway is
-//! stopping, so the gateway that comes back is the one the last answer named.
-//!
-//! `pairings.setTunnel` changes `native.tunnel` the same way, under the same
-//! lock and audit (its own subject): a named tunnel's token is written to
-//! its private file first (`tunnel::infrastructure::files`), then the
-//! section, so a saved named tunnel never lacks its token; turning it on
-//! needs linking on, and an ingress this run does not hold is bind-checked.
-//! It restarts when the saved tunnel's identity differs from the one this
-//! run serves.
 use super::runtime_config::{TunnelSection, DEFAULT_NATIVE_LISTEN, SUPERSEDED_NATIVE_LISTEN};
 use crate::core::self_restart::{RestartEnd, RestartReport, SelfRestart};
 use crate::mcp_servers::application::StoreError;

@@ -3278,9 +3278,6 @@ fn a_version_5_database_is_refused_without_erasing_its_grants() {
     assert_eq!(kept, "drive");
 }
 
-/// A comment grant written through the store, past `grants.set`, is
-/// a legal capability set. Cedar lets the device and the gateway comment.
-/// Neither may drive: the set does not contain `drive`.
 #[tokio::test]
 async fn a_hand_built_comment_grant_lets_a_gateway_comment_and_not_drive() {
     use crate::application::{

@@ -119,11 +119,6 @@ type StagingOptions = {
   wait: (ms: number) => Promise<void>
 }
 
-/**
- * Upload `bytes` into conversation `sessionId` and answer what the
- * gateway stored them as — the one upload every staging shares. Rejects with
- * {@link AttachmentStagingError}, whatever went wrong.
- */
 async function stageStored(
   client: () => UploadingClient,
   conversationId: string,
@@ -176,15 +171,6 @@ export async function stageImage(
   return image
 }
 
-/**
- * Upload any file into conversation `sessionId`, which must already
- * exist on the gateway, and answer the original stored input a message names
- * it by (`conversation.prepare`'s `uploads`): what the gateway stored, under
- * the name the person sees. The gateway places it where the agent works —
- * on this machine, or in the cloud computer or host the conversation runs
- * on — when the message is sent. Rejects with {@link AttachmentStagingError},
- * whatever went wrong.
- */
 export async function stageFile(
   client: () => UploadingClient,
   conversationId: string,

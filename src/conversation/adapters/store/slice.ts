@@ -308,17 +308,6 @@ export const retryFailedTurn = createAsyncThunk<
 })
 
 /**
- * Put one draft image's original bytes on the gateway, and record how that went
- * on the file itself — including what the gateway stored them as, which is what
- * a message will name and may be nothing like the file.
- *
- * Runs at attach time, so it is also what first creates the gateway conversation
- * for a new tab: `attachments.beginUpload` needs one to upload into. It never throws —
- * every ending is an upload state on the tile — and it changes only a file
- * still in a draft, so an upload that settles after its tile was removed
- * changes nothing.
- */
-/**
  * Ask for one step of a file's upload state, and say whether it was taken.
  *
  * The rules refuse a step that does not start where the file is, by leaving

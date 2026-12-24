@@ -199,7 +199,11 @@ export default story(
             })
             server.onMessage((raw) => {
               const frame = JSON.parse(String(raw))
-              if (teamModel && frame.payload?.items?.[0]?.projectId && !frame.payload.items[0].sessionId) {
+              if (
+                teamModel &&
+                frame.payload?.items?.[0]?.projectId &&
+                !frame.payload.items[0].sessionId
+              ) {
                 frame.payload.items[0].owner = { kind: "group", id: teamId }
                 socket.send(JSON.stringify(frame))
                 return

@@ -31,13 +31,6 @@ pub(super) struct Attachments {
     pub images: Arc<dyn UserImageSource>,
 }
 
-/// Compose attachments under `root`, a private directory beside `conversations/`.
-///
-/// `conversations` is the conversation context's own repository: beginning an
-/// upload asks it who owns a conversation, and never opens an agent to find out.
-/// `access` is the conversation access policy that answers: an upload acts on
-/// the conversation, and a read back of a held file is `artifacts.read`.
-/// `normalizer` is how an uploaded image becomes the image that is kept.
 pub(super) fn attachments(
     root: &Path,
     conversations: Arc<dyn ConversationRepository>,

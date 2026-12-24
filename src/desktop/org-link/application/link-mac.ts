@@ -1,10 +1,3 @@
-/**
- * The calls the window makes to link its Mac to an organization and to keep
- * the organization's offers in step with the Mac: the Mac's own client for
- * `organization.*` on the Mac, and the client of each organization the window signed
- * in to (Add device › Organization) for `organization.*` and `shareOffers.create*` there.
- * Nothing here decides who may link, offer or read: each gateway does.
- */
 import {
   NessaRpcError,
   OrganizationErrorCode,

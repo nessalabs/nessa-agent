@@ -18,18 +18,12 @@ export const MAX_IMAGE_ATTACHMENT_BYTES = bounds.maxImageBytes
 export const MAX_MESSAGE_IMAGES = bounds.maxMessageImages
 /** Total image bytes one message may refer to: base64 of it must fit one 16 MiB agent frame. */
 export const MAX_MESSAGE_IMAGE_BYTES = bounds.maxMessageImageBytes
-/** `AttachmentsBeginUploadParams.size` maximum: what the upload path takes, whatever it becomes. */
 export const MAX_UPLOAD_BYTES = bounds.maxUploadBytes
 /** `files` maxItems on send, steer, messages, and pending input. */
 export const MAX_MESSAGE_FILES = bounds.maxMessageFiles
 /** `LinkedFile.path` maximum, in UTF-8 bytes. */
 export const MAX_FILE_PATH_BYTES = bounds.maxFilePathBytes
 
-/**
- * The four encodings a message's image may be in — `ImageAttachment.mediaType`.
- * Exported once from this package. Storage is wider than this: see
- * {@link StoredAttachment}.
- */
 export const IMAGE_ATTACHMENT_TYPES = bounds.imageMimeTypes
 
 const digestPattern = /^sha256:[0-9a-f]{64}$/
@@ -213,23 +207,10 @@ export function storedAttachment(value: unknown): StoredAttachment {
   return { digest, mediaType, size }
 }
 
-/** What `attachments.beginUpload` answered, with each state carrying only what it means. */
 export type AttachmentBeginReply =
   | { state: "stored"; stored: StoredAttachment }
   | { state: "upload_required"; ticket: string; expiresAtMs: number }
 
-/**
- * The answer to `attachments.beginUpload`, with its fields checked against each other.
- *
- * Its shape is checked against the product schema where it arrives: every
- * field is always present, and "not here" is written as null. The stored
- * reference is non-null exactly when the state is `stored`, and the ticket and
- * its expiry exactly when it is `upload_required`. Each of the other
- * combinations — stored with a ticket, stored with no reference, a ticket owed
- * and absent, a ticket beside a reference — is built from individually valid
- * fields and describes nothing that can have happened, so it is refused rather
- * than interpreted. Messages here never include the ticket.
- */
 export function attachmentBegin(value: unknown, requestId: string): AttachmentBeginReply {
   const item = value as Record<string, unknown>
   if (item.requestId !== requestId)
@@ -264,14 +245,6 @@ export function attachmentBegin(value: unknown, requestId: string): AttachmentBe
   throw new Error("Invalid attachment state")
 }
 
-/**
- * The bytes of one `artifacts.read` answer, checked as far as one range can
- * be: at the offset asked, and `data` canonical
- * standard base64 of exactly `length` bytes — what the gateway answers for a
- * range of the held file that starts there. Whether they are the file's bytes
- * is a question only the whole can answer (its size and SHA-256), and the
- * caller asks it.
- */
 export function artifactReadRange(
   value: unknown,
   offset: number,

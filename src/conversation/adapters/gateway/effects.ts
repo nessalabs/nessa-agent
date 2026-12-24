@@ -232,9 +232,6 @@ const failures: Partial<Record<SessionErrorCode, CommandFailure>> = {
   deferred_source_changed: "source-changed",
   invalid_request: "invalid-request",
   session_deleted: "conversation-deleted",
-  // Answer only `grants.set` and `.unshare`, which the panel never
-  // sends; one that met a command would be a request this panel had no
-  // business making.
   share_comment_only: "share-comment-only",
   // Cedar denied the capabilities a share would write. Nothing was written.
   // The panel does not send that share; one that met another command is a
@@ -242,8 +239,6 @@ const failures: Partial<Record<SessionErrorCode, CommandFailure>> = {
   capabilities_refused: "invalid-request",
   device_not_paired: "invalid-request",
   artifact_limit_reached: "invalid-request",
-  // Answer only `sessions.addNote`, which the panel does not send yet;
-  // either meeting another command is a request it had no business making.
   note_limit_reached: "invalid-request",
   // Answers only a Drive grant's send or steer, which the panel, as the
   // owner, never makes.
@@ -283,15 +278,6 @@ const failures: Partial<Record<SessionErrorCode, CommandFailure>> = {
  * code the read path can raise, the socket's own access and routing codes, a
  * transport failure, a view the client would not validate, and any code this
  * build has never heard of — is `unavailable`.
- *
- * `busy` and `agent_startup_deadline` are deliberately not
- * here, although both read as "not yet". The gateway retains a conversation's
- * slot when a failed launch could not be confirmed stopped, and answers every
- * later read from the cached failure without attempting the provider again, so
- * the same two codes also carry "blocked until this gateway restarts" — and the
- * gateway cannot tell the two apart in the code it sends. See {@link
- * ReadFailure} for the evidence. Nothing here may promise a recovery on their
- * behalf.
  */
 const readFailures: Record<SessionErrorCode, ReadFailure> = {
   session_setup_changed: "configuration-changed",

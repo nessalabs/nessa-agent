@@ -1,5 +1,3 @@
-/// `attachments.beginUpload` through the authenticated socket, and the upload route
-/// through the real router.
 mod attachment_gateway {
     use super::gateway::{chat_request, chat_session, chat_state, response, send_command};
     use super::*;

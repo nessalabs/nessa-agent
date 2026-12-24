@@ -130,12 +130,6 @@ export interface FoundCloudBox {
 
 /** Process-boundary port for persistent Cloud Box VM lifecycle orchestration (#1420). */
 export interface CloudBoxesLifecyclePort {
-  /**
-   * The person's box of `cloud`, as the Mac's gateway holds it: the one it
-   * already has, resumed, or a new one when it has none (`boxes.ensure`).
-   * Asked again, it is the same box. Rejects with an error whose `refusal`
-   * names a gateway refusal code, or none for a transport failure or a timeout.
-   */
   ensure(cloud: CloudKind): Promise<FoundCloudBox>
   tryAgain(box: CloudBox): Promise<FoundCloudBox>
   list(): Promise<CloudBoxListing>
@@ -172,7 +166,6 @@ export interface GatewayRegistryOptions {
   readonly connectRemote?: RemoteClientConnector
   /** Optional wake provider seam for sleeping Cloud VM gateways (Phase 3). */
   readonly wakeGateway?: (gatewayId: string) => Promise<void>
-  /** Optional Cloud Box orchestration port backed by `boxes.*` (#1420). */
   readonly cloudBoxes?: CloudBoxesLifecyclePort
 }
 

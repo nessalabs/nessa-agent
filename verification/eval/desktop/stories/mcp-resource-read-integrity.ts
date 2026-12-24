@@ -128,7 +128,7 @@ async function readFixtureInBrowser(input: {
                       contents: [
                         {
                           uri,
-                          mediaType: "text/html;profile=mcp-app",
+                          mimeType: "text/html;profile=mcp-app",
                           text: new TextDecoder().decode(bytes),
                           _meta: { ui: {} },
                         },

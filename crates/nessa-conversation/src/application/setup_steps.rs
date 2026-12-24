@@ -1,22 +1,3 @@
-//! What getting a conversation's cloud machine ready is doing now, step by
-//! step, for its view: making or waking the machine, putting this build on
-//! it, reaching it, starting the agent there. A send to a chat on a cloud
-//! machine can wait a minute or more on these, and a person shown only
-//! "Thinking" cannot tell setup from work.
-//!
-//! This is the one owner of that fact. Only the conversation service begins
-//! an opening ([`SetupSteps::begin`]), as it starts opening the agent, and
-//! only it ends one, ready or failed, as the agent attached or did not; the
-//! machine's connector (`infrastructure::workspaces`) says when each machine
-//! step begins inside it. A step said with no opening under way (a command's
-//! link redialed while the agent works) is not setup, and is not recorded. Views
-//! read it (`SessionView::setup`), and each change wakes their readers
-//! through [`LiveChanges`].
-//!
-//! It is kept in memory only: a step is about now, and the last finished
-//! opening is kept only so a reply can say how long its machine took. A
-//! gateway that restarts starts with none.
-
 use super::LiveChanges;
 use nessa_auth::application::ports::Clock;
 use nessa_conversation_core::ConversationId;

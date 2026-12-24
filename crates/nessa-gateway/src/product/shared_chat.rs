@@ -1,11 +1,3 @@
-//! A granted chat, opened on the follower from the peer cache.
-//!
-//! The cache is the replica. It is not copied into this gateway's
-//! conversation metadata, and a message composed here is not sent to the
-//! grantor. The owner's existing `sessions.get` and `sessions.list`
-//! are the view. Cedar already admitted that owner surface; this module
-//! does not grant a write. The peer-write slice is what asks the grantor.
-
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -79,7 +71,6 @@ pub struct SharedCatalogue {
     pub complete: bool,
 }
 
-/// A file range the transcript named, as `artifacts.read` asks it.
 pub struct SharedFileRequest {
     /// The digest the view carries.
     pub digest: String,

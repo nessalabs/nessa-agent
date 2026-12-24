@@ -102,11 +102,6 @@ pub struct LaneFull {
     pub limit_id: &'static str,
 }
 
-/// A frame that was read, with the manifest method it names.
-///
-/// A frame naming no manifest method is still a request: it waits in the
-/// `requests` lane, as any unknown method always has, and authorization
-/// refuses it `not_supported`.
 pub struct Request {
     frame: RequestFrame,
     method: Option<ProductMethod>,

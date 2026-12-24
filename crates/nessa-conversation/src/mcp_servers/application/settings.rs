@@ -1,74 +1,3 @@
-//! `mcpServers.list`, `mcpServers.save`, `mcpServers.delete` and
-//! `mcpServers.check`: the stored servers read, and changed under the
-//! configuration's lock, with the live set replaced after each publish and
-//! every change audited; and one stored server started once and looked at.
-//!
-//! ```text
-//! save, remove, inspect ─▶ admitted (or stopping) ─▶ a task this owns, tracked until its outcome record
-//! edit    ─▶ audit requested ─▶ store.lock (bounded wait) ─▶ read ─▶ revision? ─▶ ServerEdit::apply
-//!         ─▶ LiveServerSet::problem (the SDK's rules) ─▶ store.write (revision again, parse, bound, publish)
-//!         ─▶ authorization fence ─▶ LiveServerSet::replace ─▶ unlock ─▶ audit outcome
-//! inspect ─▶ a slot (or busy) ─▶ read ─▶ the stored server ─▶ audit requested
-//!         ─▶ ServerInspector::inspect (deadline, caps, the stop; stopped after) ─▶ audit outcome
-//! close    ─▶ admit no more ─▶ stop the inspections        (as the gateway's cleanup begins)
-//! shutdown ─▶ close ─▶ wait for every admitted task (bounded) ─▶ the servers may stop
-//! ```
-//!
-//! Arrows are order. An admitted save, remove or inspection has one owner:
-//! a task spawned and tracked here, which runs from its requested record to
-//! its outcome record whether or not its caller still waits for the answer.
-//! A caller gone mid-write leaves a change that still publishes, replaces
-//! the live set and records its outcome
-//! (`a_caller_gone_mid_write_still_replaces_the_live_set_and_records_the_outcome`),
-//! so no record depends on the response, and an admitted change that runs
-//! to completion leaves the file and the live set agreeing — one published
-//! while the gateway stops excepted, which the next start reads
-//! (`a_publish_during_stop_answers_success_and_leaves_the_live_set`). A
-//! publish whose directory sync fails is applied all the same: the file is
-//! new, so the live set is replaced, and the outcome says `durable: false`
-//! (`s_sync_a_publish_whose_directory_sync_fails_is_applied_not_durable`).
-//!
-//! Closing — as the gateway's cleanup begins, before the conversations
-//! drain (`ProductRouteState::close_mcp_server_admission`) — admits no more:
-//! a later request is refused [`McpServerSettingsError::Stopping`],
-//! unaudited, as it starts nothing. It stops the inspections under way at
-//! once, as they change nothing (one not yet started is recorded
-//! `stopping`, one started `cut: stopping`, its process group killed)
-//! (`x_early_admission_closes_and_inspections_are_cut_while_conversations_drain`).
-//! Shutdown closes, if that has not happened, and then waits for every
-//! admitted task, bounded by the store's lock wait and a grace for the file
-//! system ([`drain_bound`])
-//! (`shutdown_during_a_save_returns_after_its_outcome_is_recorded`,
-//! `shutdown_stops_a_running_inspection_and_records_it_cut`). The gateway
-//! drains it before it stops the servers (`composition::mcp_servers::stop`).
-//!
-//! A task that panics answers by how far it got, which it marks as it goes:
-//! past the publish — or, for an inspection, once its server's launch has
-//! begun — it is `AuditUnavailable { applied: true }`, as its outcome record
-//! was not written; before it, `StorageUnavailable { applied: false }`, with
-//! a `failed` outcome record, reason `panicked`, written for it once its
-//! requested record was
-//! (`a_panic_after_the_publish_answers_applied_and_before_it_storage_unavailable`).
-//!
-//! The lock is held from the read to the replacement, so two changes publish
-//! and replace in the same order
-//! (`s3_two_saves_at_one_revision_are_serialised_and_the_second_conflicts`). It
-//! travels into each blocking read and write and back out of it, so nothing
-//! is written outside it. The write checks the revision of what it
-//! re-reads, which narrows — does not close — the window for an edit made
-//! outside the lock: one that lands after the re-read and before the publish
-//! is overwritten; one that lands earlier is a conflict, not lost
-//! (`a_change_made_outside_the_lock_after_the_read_is_a_conflict`). A publish
-//! that lands while the gateway stops answers success with the live set not
-//! replaced: the file is the gateway's, and the next start reads it
-//! (`a_publish_during_stop_answers_success_and_leaves_the_live_set`).
-//!
-//! An inspection is audited because it runs an executable the admin chose,
-//! with the server's variables — credentials among them — outside any
-//! conversation, so no other record says the gateway ran it. What starts
-//! nothing is not audited: a reserved or unknown name, no free slot, an
-//! unreadable configuration, a gateway stopping before admission. When its
-//! first record cannot be written, nothing is started.
 use super::ports::{
     AuditUnavailable, AuditedServer, InspectBounds, InspectCut, InspectFailure, InspectStop,
     Inspection, LaunchBegun, LiveServerSet, LiveSetOutcome, McpServerAction, McpServerAudit,
@@ -139,8 +68,6 @@ pub struct ServerList {
 
 pub type ListFits = fn(&ServerList) -> bool;
 
-/// What a published `mcpServers.save` or `mcpServers.delete` answers: the
-/// new revision, and what it did to the live set.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Edited {
     pub revision: String,

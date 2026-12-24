@@ -1,26 +1,3 @@
-/**
- * The `WindowCommandInbox` over the window's gateway client: the changes the
- * person's agents, or their CLI, ask of this window (`window.asked`),
- * handed to the window to carry out, and answered once the gateway holds
- * what the window shows after (`window.answer`).
- *
- * ```text
- * window.asked { windowId, commandId, action }
- *   ─▶ for another window, or not a change this window knows ─▶ not answered (the gateway times out)
- *   ─▶ carryOut(change) ─▶ refused { code } ─────────────────────────────▶ answer refused
- *                      └─▶ applied | unchanged ─▶ publisher.settled() ─▶ answer with that revision
- * ```
- *
- * Changes run one at a time, in the order sent, so each is measured against
- * the window the one before it left.
- *
- * The gateway sends a change to the connection that holds the window's
- * newest publication, so the inbox listens on each client the publisher
- * publishes on (`clientsSeen`), as it gets it and before it publishes: a
- * connection that closes and comes back as a new client is listened on
- * again, and a window that could not connect at first starts listening when
- * it does.
- */
 import type {
   ClientGroups,
   WorkspaceAction,

@@ -237,10 +237,6 @@ describe("conversation notification", () => {
   })
   it("explains a configuration mismatch without offering an ineffective retry", () => {
     const value = conversation("tab")
-    // The panel's own word, decided in the gateway adapter. Nothing here
-    // compares a message against `session_setup_changed`, so a
-    // gateway that started sending a human sentence beside that code would not
-    // quietly take this notice away.
     value.readError = "configuration-changed"
     expect(conversationNotice(value)).toEqual({
       title: "Conversation setup changed",
@@ -250,9 +246,6 @@ describe("conversation notification", () => {
   })
   it("promises no recovery for a gateway that may never serve this conversation again", () => {
     const value = conversation("tab")
-    // `busy` and `agent_startup_deadline` both land here, and
-    // the gateway sends both for a conversation whose slot it has deliberately
-    // retained. Nothing may say it will catch up.
     value.readError = "unavailable"
     const notice = conversationNotice(value)
     expect(notice?.description).not.toMatch(/catch(es)? up|in a moment|shortly|soon/)

@@ -48,7 +48,6 @@ pub(crate) fn write_fetch(
 
 fn fetch_failure(cause: FetchCause) -> Value {
     match cause {
-        // An older gateway that has no `artifacts.read`.
         FetchCause::Gateway(error @ GatewayError::HeldFile(HeldFileRefusal::UnknownMethod)) => {
             json!({"code":"unsupported","transportFailure":gateway_failure(error)})
         }

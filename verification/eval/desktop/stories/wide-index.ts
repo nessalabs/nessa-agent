@@ -93,7 +93,7 @@ export default story(
     const asked: string[] = []
     const order: string[] = []
     const onWebSocket = (socket: PlaywrightWebSocket) => {
-      if (!new URL(socket.url()).pathname.endsWith("/connection")) return
+      if (!new URL(socket.url()).pathname.endsWith("/browser/session")) return
       sockets.push(socket)
       socket.on("framereceived", ({ payload }) => {
         const frame = parseFrame(payload)

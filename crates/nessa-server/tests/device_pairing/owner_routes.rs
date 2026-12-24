@@ -1,6 +1,3 @@
-//! Owner pairing methods over the real `/connection` route, registry, Cedar and
-//! native enrollment runtime. Design rows O1–O4, W1 and S1 in
-//! `docs/design/auth/device-pairing.md` ("Owner routes and mounting").
 use super::product_client::ProductClient;
 use super::support::{pending, Fixture, Time, WAIT};
 use nessa_auth::domain::pairing::ConsentClass;
@@ -51,8 +48,6 @@ use std::{
     },
 };
 
-/// What `pairings.setLinking` and `pairings.setTunnel` asked, answering
-/// `answer` to each.
 struct Linking {
     asked: std::sync::Mutex<Vec<(LinkingCaller, bool)>>,
     tunnels: std::sync::Mutex<Vec<TunnelRequest>>,
@@ -125,7 +120,6 @@ pub(super) async fn serve(fixture: &Fixture, pairing: bool) -> SocketAddr {
     serve_with(fixture, pairing, None).await
 }
 
-/// [`serve`], with `linking` behind `pairings.setLinking`.
 async fn serve_with(fixture: &Fixture, pairing: bool, linking: Option<Arc<Linking>>) -> SocketAddr {
     serve_relaying(fixture, pairing, linking, None).await
 }
@@ -553,9 +547,6 @@ async fn owner_route_hides_another_owners_invitation() {
     assert_eq!(fixture.registry.pending_pairings().unwrap(), before);
 }
 
-/// Row O3: an administrator whose credential does not allow what the consent
-/// grants (`sessions.get`) passes socket admission and is refused by
-/// Auth's exact consent check, as `not_allowed`, with nothing created.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn owner_route_without_the_consent_grant_is_forbidden() {
     let fixture = Fixture::with_read(false).await;
@@ -619,8 +610,6 @@ async fn owner_route_refuses_malformed_params_before_the_store() {
     assert!(fixture.registry.pending_pairings().unwrap().is_empty());
 }
 
-/// Row S1 (route side): without native pairing every pairing method answers
-/// `not_supported`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn owner_route_without_native_pairing_is_not_configured() {
     let fixture = Fixture::new().await;
@@ -640,10 +629,6 @@ async fn owner_route_without_native_pairing_is_not_configured() {
     assert!(fixture.registry.pending_pairings().unwrap().is_empty());
 }
 
-/// Row L23 (route side): `pairings.setLinking` is answered while native
-/// pairing is off — turning it on is how it comes to run — with the caller
-/// named to the port, and each refusal said as its own code. Without a port
-/// it is unavailable.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn set_linking_is_answered_while_pairing_is_off() {
     let fixture = Fixture::new().await;
@@ -778,10 +763,6 @@ impl FenceCapture for FlagCapture {
     }
 }
 
-/// Tunnel rows T7 and T8 (route side): `pairings.setTunnel` reaches the port
-/// with a checked request, a hostname or token that is not one is refused
-/// before it, each refusal is its own code, and `pairings.getTunnel` never
-/// carries the token. With no tunnel running, it is off.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn set_tunnel_reaches_the_port_checked_and_the_saved_tunnel_reads_without_its_token() {
     let fixture = Fixture::new().await;

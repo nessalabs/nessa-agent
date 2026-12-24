@@ -1,26 +1,3 @@
-//! The web tunnel, composed with native pairing when `config.json` turns it
-//! on (`docs/design/auth/tunnel.md`): the setting read with its token, the
-//! loopback ingress bound with the native listener, and the provider's
-//! program kept up beside it.
-//!
-//! ```text
-//! prepare: native.tunnel + <namespace>/tunnel/token ──▶ TunnelSetting, status Starting
-//!          (a named tunnel whose token cannot be read: Failed("token"), nothing runs)
-//! bind:    the ingress address (loopback) ──▶ TunnelIngress, beside the native listener
-//! start:   TunnelIngress::serve
-//!          shepherd ServiceSupervisor(CloudflareService, kept in <tunnel>/kept)
-//!            ──▶ its status, a failure by the step that failed (a refused launch by
-//!                the reason CloudflareService recorded, LaunchRefusal)
-//!            ──▶ TunnelStatus ──▶ pairings.getTunnel, gateway.getReach
-//! stop:    both asked to stop; the provider's program is left running
-//!          (ServiceStop::Leave) for the next run to take back when its spec
-//!          and revision still match
-//! off:     a program a last run left running is ended (release)
-//! ```
-//!
-//! Arrows are construction and the order things start. The ingress forwards
-//! into the native listener, whose tunnel edge admits only paired keys
-//! (`device_pairing::infrastructure::connection`).
 use super::runtime_config::TunnelConfig;
 use nessa_device_pairing::tunnel::application::{
     CloudflareTunnel, LaunchRefusal, TunnelFailure, TunnelMode, TunnelProvider, TunnelSetting,

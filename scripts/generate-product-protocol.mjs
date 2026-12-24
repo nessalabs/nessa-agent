@@ -224,10 +224,6 @@ if (mcpAppCallTiming.callDeadlineMs > 2_147_483_647)
 if (mcpAppCallTiming.readTimeoutMs > mcpAppCallTiming.callTimeoutMs)
   throw new Error("MCP App read timeout outlasts a call")
 
-// How long, how far and how many at once mcpServers.check runs, with one
-// owner: the gateway reads the bounds as generated constants, and the client
-// waits the deadline plus its allowance (the server's stop and the audit
-// records come after the deadline).
 const recheckBudget = schema["x-recheckBudget"]
 if (
   !recheckBudget ||
@@ -1206,7 +1202,6 @@ for (const name of [
   "maxListedCredentials",
   "maxListedDirectoryGrants",
   "maxSharePage",
-  // The most of a review one reviews.read answers.
   "maxReviewRangeBytes",
   // The most reviews a view lists, the agent's and the apps' together.
   "maxListedReviews",

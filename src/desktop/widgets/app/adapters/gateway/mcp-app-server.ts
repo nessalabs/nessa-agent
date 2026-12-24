@@ -266,7 +266,6 @@ export function gatewayAppServer(
   newId: () => string,
 ): McpAppServer {
   return {
-    // The longest the client waits for `mcpApps.callTool`: a review, then the call.
     callWithin: mcpAppDeadlines.callToolMs,
 
     async callTool(address: AppAddress, tool: string, args: JsonObject) {

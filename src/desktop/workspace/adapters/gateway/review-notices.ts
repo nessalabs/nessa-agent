@@ -109,7 +109,6 @@ function text(record: object, name: string): string | null {
   return typeof value === "string" && value.length > 0 ? value : null
 }
 
-/** The reviews in a `reviews.waitingChanged` payload, or null when it is not one. */
 export function waitingReviews(payload: unknown): readonly WaitingReview[] | null {
   if (
     typeof payload !== "object" ||
@@ -142,7 +141,6 @@ export function waitingReviews(payload: unknown): readonly WaitingReview[] | nul
 /** The reviews the gateway last said are waiting, whichever notices show them. */
 let waitingNow: readonly WaitingReview[] = []
 
-/** Whether a review still waits in `sessionId`, by the last set the gateway sent. */
 export function reviewWaitsIn(conversationId: string): boolean {
   return waitingNow.some((review) => review.conversationId === conversationId)
 }

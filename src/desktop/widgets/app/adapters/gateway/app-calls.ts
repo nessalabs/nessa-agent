@@ -1,36 +1,3 @@
-/**
- * The tool calls an app's widgets name, read from a gateway conversation's
- * view (`SessionTool`): the `McpAppCalls` of each server's app plugin,
- * from the transcript's real MCP tool calls (the state table on #384, rows
- * C1–C11). The transcript names a call's widget with the same identities
- * (`workspace/adapters/gateway/tool-widget.ts`, `appWidget`), so the widget a
- * message draws and the call it reads here are one fact.
- *
- * What the view says of a call is mapped, not inferred:
- * - its status: `completed` is a result, `failed` an error result, anything
- *   else still running;
- * - its arguments: `mcp.argumentsJson` when the gateway's connection carried
- *   them, and otherwise `input` when that is a JSON object. A running call
- *   whose arguments are not yet known carries none, so `tool-input` waits;
- *   a finished call whose view never carried any is told `{}`, and the
- *   result follows;
- * - its result: the text in `details`, and `structuredContent` when it is a
- *   JSON object.
- *
- * Each server's calls are its own: a widget id read through another server's
- * plugin is `missing` (C9). A widget id names its conversation, so two
- * conversations' calls are never one (C10).
- *
- * A view is bounded — the gateway keeps its latest tools, and drops the oldest
- * — so a call missing from a later view has not ended: it keeps the last state
- * a view reported, and its app stays (C11, `app-calls.test.ts`). A
- * conversation's calls go only with the conversation (`forget`, which the
- * gateway source calls when a read says it was deleted); a forgotten
- * conversation is not brought back by a view of it arriving late. The order
- * of a conversation's views is its source's to keep (`gateway-source.ts`
- * tells them in the order read): `SessionView.revision` is for
- * equality, not order.
- */
 import type { SessionTool, SessionView } from "@nessa/client/internal"
 import type { CallRead, McpAppCalls } from "../../application/ports"
 import { appWidget } from "../../model/app-ref"
@@ -98,7 +65,6 @@ function phaseOf(tool: SessionTool): CallPhase {
   return { kind: "done", arguments: args ?? {}, result }
 }
 
-/** The app call `tool` is, in conversation `sessionId`, or `null` for a call with no UI (C1, C2). */
 export function gatewayAppCall(
   conversationId: string,
   tool: SessionTool,
@@ -127,9 +93,6 @@ export function gatewayAppCalls(): GatewayAppCalls {
   }
   // Each conversation's calls, by server and widget id (`keyOf`).
   const conversations = new Map<string, Map<string, Known>>()
-  // Conversations deleted. Their ids are never used again (the protocol's
-  // `session_deleted`), so a view of one arriving late is ignored rather
-  // than bringing its calls back: kept as ids alone.
   const forgotten = new Set<string>()
   const listeners = new Map<string, Set<() => void>>()
   const keyOf = (server: string, widgetId: string) => JSON.stringify([server, widgetId])

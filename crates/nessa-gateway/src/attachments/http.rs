@@ -33,17 +33,6 @@ impl UploadRoute {
     }
 }
 
-/// `PUT /attachments`: the bytes of one upload, under the ticket
-/// `attachments.beginUpload` issued for them.
-///
-/// The route authenticates nobody. The ticket is the whole authority: the
-/// authenticated socket decided who may upload what into which conversation,
-/// and this route learns only what the ticket says. The body is streamed; it
-/// is never collected here.
-///
-/// `200` answers with the file the conversation now keeps, which is what
-/// `sessions.send` must refer to. For an image that is the normalized
-/// image, so its digest, type, and size can all differ from what was sent.
 pub async fn handle_upload(
     State(route): State<UploadRoute>,
     State(served): State<ServedOrigin>,
@@ -82,7 +71,6 @@ async fn upload(attachments: &AttachmentService, headers: &HeaderMap, body: Body
     }
 }
 
-/// The stored file, named the way `sessions.send` names an attachment.
 fn stored_reference(stored: &Attachment) -> serde_json::Value {
     json!({
         "digest": stored.digest().to_string(),
@@ -117,7 +105,6 @@ fn rejected(error: UploadError) -> Response {
                     (StatusCode::BAD_REQUEST, "upload_interrupted")
                 }
                 UploadRejection::UploadTimeout => (StatusCode::REQUEST_TIMEOUT, "upload_timeout"),
-                // The same words `sessions.send` uses for the same fact.
                 UploadRejection::ImageInputUnsupported => (
                     StatusCode::UNSUPPORTED_MEDIA_TYPE,
                     "image_input_unsupported",

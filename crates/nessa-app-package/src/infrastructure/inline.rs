@@ -124,12 +124,6 @@ pub fn scaffold_inline_page_package(
     encode_inline_package(&scaffold_page_package(app_id, package_version, page)?)
 }
 
-/// Encode verified bytes in the inline profile, as `plugins.getPackage` hands an
-/// installed package back. A package larger than the profile is refused
-/// rather than cut.
-///
-/// # Errors
-/// Rejects a package outside the small inline profile.
 pub fn encode_inline_package(package: &VerifiedPackage) -> Result<InlinePackage, InlineRefusal> {
     let mut total = package.manifest().json().len();
     let mut count = 0;

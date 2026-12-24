@@ -1055,7 +1055,6 @@ export async function onLinkNotOpened(handler: (link: LinkNotOpened) => void) {
 export const NOTICE_ACCESS = ["unsupported", "not-asked", "allowed", "denied"] as const
 export type NoticeAccess = (typeof NOTICE_ACCESS)[number]
 
-/** Which waiting review a notice is for, as `reviews.waitingChanged` names it. */
 export interface NoticeReview {
   readonly conversationId: string
   readonly executionId: string

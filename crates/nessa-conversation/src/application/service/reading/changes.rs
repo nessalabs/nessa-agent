@@ -45,7 +45,6 @@ impl From<ChangesError> for ChangesFailure {
     }
 }
 
-/// What `changes.list` answers: the change, or why there is none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConversationChanges {
     Read(ChangesRead),
@@ -64,13 +63,6 @@ impl ConversationService {
         let _ = self.inner.reading.changes.set(changes);
     }
 
-    /// `changes.list` for a person.
-    ///
-    /// # Errors
-    /// `NotFound` when Cedar `changes.list` refuses or the conversation does
-    /// not exist; git failures as [`ChangesError`].
-    /// `page` names a kept listing by its version; without one the change
-    /// is listed afresh.
     pub async fn read_changes(
         &self,
         caller: &ConversationCaller,
@@ -82,7 +74,6 @@ impl ConversationService {
         self.changes_of(id, page).await
     }
 
-    /// `changes.readFile` for a person.
     pub async fn read_change_file(
         &self,
         caller: &ConversationCaller,
@@ -95,8 +86,6 @@ impl ConversationService {
         Ok(changes.file(&folder, request).await?)
     }
 
-    /// `changes.getGuide` for a person: `None` when the folder is in no
-    /// repository, else its root and the guide kept for it.
     pub async fn read_change_guide(
         &self,
         caller: &ConversationCaller,
@@ -111,7 +100,6 @@ impl ConversationService {
         }
     }
 
-    /// `changes.setGuide` for a person.
     pub async fn set_change_guide(
         &self,
         caller: &ConversationCaller,

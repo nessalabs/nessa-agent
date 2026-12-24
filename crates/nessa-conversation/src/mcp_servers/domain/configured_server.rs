@@ -1,19 +1,3 @@
-//! A user's MCP server as the gateway stores it — the SDK's server, whether it
-//! is on, and the variables it is given — and the edits `mcpServers.save` and
-//! `mcpServers.delete` make to the stored list.
-//!
-//! ```text
-//! stored list ──ServerEdit::apply──▶ edited list (or an EditRefusal)
-//!                 │ save: upsert by name, rename by previous name, keep a
-//!                 │       stored value for each variable given without one
-//!                 └ remove: by name
-//! ```
-//!
-//! The SDK's rules for a server and a set (`StdioMcpServer::problem`,
-//! `McpServerLaunch::problem_in`) are not repeated here: the application asks
-//! them of the edited list, through its live set port. This owns only what
-//! the SDK does not know — the reserved name, which entry an edit names, and
-//! a kept value.
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},

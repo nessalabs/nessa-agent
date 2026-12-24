@@ -137,9 +137,6 @@ pub(crate) struct WireClient {
     // Frames that arrived while a call waited for its own response, in order.
     held: VecDeque<Frame>,
 }
-/// One frame as it arrived: its decoded text, or the end of the connection.
-/// A named native close arrives first as `connection.ended`; the read
-/// after that event is the end.
 enum Frame {
     Text { value: Value },
     Closed,

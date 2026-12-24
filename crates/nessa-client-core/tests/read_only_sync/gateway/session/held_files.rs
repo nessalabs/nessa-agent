@@ -1,6 +1,3 @@
-//! `artifacts.read` against a real native peer: the request names the file as
-//! the view does, a busy answer keeps the connection for the same range,
-//! refusals stay typed, and only canonical base64 is decoded.
 use super::super::super::held_files::decode;
 use super::*;
 use crate::read_only_sync::application::held_file::{HeldFileSource, RangeAnswer};
@@ -142,7 +139,6 @@ fn refusals_are_typed_and_end_the_connection() {
             "not_signed_in",
             GatewayError::HeldFile(HeldFileRefusal::Unauthorized),
         ),
-        // An older gateway without `artifacts.read`: its own case.
         (
             SessionErrorCode::NotSupported.as_str(),
             GatewayError::HeldFile(HeldFileRefusal::UnknownMethod),

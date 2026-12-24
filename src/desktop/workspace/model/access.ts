@@ -1,17 +1,3 @@
-/**
- * Access: the approval preset a session's agent runs at — ask before tools,
- * approve automatically, or full access (Claude's `bypassPermissions`). The
- * gateway owns it (`sessions.setApprovalMode`, `SessionView.approvalMode`);
- * the composer's shield shows it and asks for another.
- *
- * Two facts, two owners. What the session runs at is the source's
- * (`SessionAccess`, on the transcript). What the person asked for waits beside
- * it (`AccessChoice`, in `WorkspaceState.accessChoices`) until the source's
- * conversation says the same, as an answer to an approval does. The shield
- * shows the choice only while it is the newer word — chosen for a session not
- * begun yet, on its way, or taken and not yet in a conversation — and the
- * source's mode otherwise, so a refused change never shows as made.
- */
 import type { WorkspaceFailureReason } from "./failure"
 import { atWork, type Transcript } from "./transcript"
 

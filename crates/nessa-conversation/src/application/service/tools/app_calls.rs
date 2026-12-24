@@ -1,21 +1,3 @@
-//! An MCP App's calls (#348): `mcpApps.callTool`, `mcpApps.getResource` and
-//! `mcpApps.release`, through the conversation's own MCP sessions; and its
-//! messages and model context (#390): `mcpApps.sendMessage`, submitted as the
-//! person's turn written by the app, and `mcpApps.setModelContext`, held for
-//! the next message admitted while the conversation is idle. The policy is
-//! Cedar's, asked through `McpAppPorts::policy` (`app_call_policy`); the
-//! other rules are `mcp_servers::domain::app_call`'s and the SDK's; this is
-//! their flow —
-//! every step audited before its effect is reported, a destructive call and
-//! every message held on a review the person answers, and each refusal one
-//! protocol code (`docs/design/mcp-app-calls.md`).
-//!
-//! Each call runs on a task of its own, so that a caller going away cannot
-//! leave a step unrecorded: a call already sent finishes and is recorded, and
-//! a review still waiting is withdrawn and recorded as withdrawn. Nothing is
-//! opened or issued for a mount released or a conversation ended: the
-//! conversation's [`AppReviews`](super::super::app_reviews::AppReviews) lock
-//! decides it.
 use super::super::super::app_reviews::{
     new_review_id, AppReviews, ContextRefusal, ReviewAnswerer, ReviewAsk, ReviewEnd, ReviewRefusal,
     APP_REVIEW_DEADLINE,
@@ -59,15 +41,9 @@ use std::{fmt, sync::Arc};
 use tokio::sync::{oneshot, OwnedSemaphorePermit};
 use uuid::Uuid;
 
-/// The most MCP App calls running at once, across every caller. Past it a
-/// call is refused `busy` before anything is asked.
 pub const MAX_APP_CALLS: usize = 32;
-/// The most a resource's URI, CSP and domain may take, encoded: what a
-/// `mcpApps.getResource` answer carries besides fixed-size fields, with room
-/// left for those within one socket message.
 pub const MAX_RESOURCE_META_BYTES: usize = 48 * 1024;
 
-/// An app's `mcpApps.callTool`.
 #[derive(Clone, Debug)]
 pub struct McpAppCall {
     pub app: McpAppRef,
@@ -77,7 +53,6 @@ pub struct McpAppCall {
     pub arguments_json: Option<String>,
 }
 
-/// An app's `mcpApps.getResource`.
 #[derive(Clone, Debug)]
 pub struct McpAppRead {
     pub app: McpAppRef,
@@ -85,8 +60,6 @@ pub struct McpAppRead {
     pub uri: String,
 }
 
-/// An app's `mcpApps.sendMessage` (`ui/message`): text for its conversation, as
-/// the person.
 #[derive(Clone, Debug)]
 pub struct McpAppMessage {
     pub app: McpAppRef,
@@ -94,8 +67,6 @@ pub struct McpAppMessage {
     pub text: String,
 }
 
-/// An app's `mcpApps.setModelContext` (`ui/update-model-context`): what it
-/// gives the model now. Neither part is no context: what it held is cleared.
 #[derive(Clone, Debug)]
 pub struct McpAppContextUpdate {
     pub app: McpAppRef,
@@ -1374,20 +1345,6 @@ impl From<AppRefusal> for McpAppError {
     }
 }
 
-/// The view, bounded, listing every review waiting on a person: the
-/// agent's own (`agent`, as its live invocation holds them), then the open
-/// app reviews (`apps`), each oldest first; and every question the agent
-/// waits on (`questions`), listed and read the same way.
-///
-/// - **Every one is listed.** An entry is small and of fixed size, and room
-///   for the most a view lists is kept out of its budget
-///   (`MAX_INTERACTION_LIST_BYTES`): the view gives up its transcript, tool calls
-///   and queue before any entry, and never gives one up. What each review
-///   shows is read with `reviews.read`.
-/// - **The revision.** Replaced by a digest of it and every key listed, so
-///   any change in which reviews wait changes it. The digest is no longer
-///   than the revision it replaces — the view needs no room for it — and,
-///   all hex, never equal to a revision listing none.
 pub(in crate::application::service) fn with_reviews(
     mut view: ConversationView,
     agent: Vec<ConversationReviewEntry>,

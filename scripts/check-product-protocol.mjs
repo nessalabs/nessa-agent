@@ -595,9 +595,6 @@ for (const invalid of [{ archived: "yes" }, { archived: true, after: "x" }]) {
   if (validateListParams(invalid))
     throw new Error("Product conversation list accepts invalid params")
 }
-// Observation pages are the catalogue bound, not a larger list. A page that
-// omits `complete`, or that carries more rows than the schema allows, is not
-// a pass. An unfinished page may omit `next`; that is not exhaustion.
 const validateObserve = ajv.getSchema(`${schema.$id}#/$defs/SessionsListAllResult`)
 const validateObserveParams = ajv.getSchema(`${schema.$id}#/$defs/SessionsListAllParams`)
 const pageMax = schema.$defs.SessionsListAllResult.properties.items.maxItems

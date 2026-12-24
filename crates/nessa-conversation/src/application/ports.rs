@@ -1671,15 +1671,6 @@ pub struct SubmittedFile {
 /// became permanently unsendable while reporting a sink failure that had not
 /// happened.
 ///
-/// Nothing is lost by it. `sessions.send` carries `requestId` and
-/// `executionId` together, so a stored record still joins to the requests that
-/// produced it — through the submission they were all attempts at, rather than
-/// through whichever attempt happened to be the one that wrote. That is the
-/// more useful join anyway: the interesting question about a naming is which
-/// message named it, and the interesting question about a *failed* attempt is
-/// answered by the transport log, which has every request identity and this
-/// never did.
-///
 /// [`ConversationCreationAuditRecord`] and [`AttachmentRelease`] do carry one,
 /// and the asymmetry is the rule rather than an exception to it: a record may
 /// name the request when the record is *of* that request, and may not when the

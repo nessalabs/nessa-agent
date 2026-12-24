@@ -1,10 +1,3 @@
-//! Durable evidence of each `pairings.setLinking` and `pairings.setTunnel`
-//! change, in
-//! `<namespace>/conversations/audit/native-linking`: one private JSON file per
-//! record, named by its change and phase, published once and synced, as the
-//! MCP server settings' audit beside it is. The requested record and its
-//! outcome share the change's id; between changes the only order is
-//! `observedAtMs`, on the wall clock.
 use crate::application::{
     LinkingApply, LinkingAudit, LinkingAuditPhase, LinkingAuditRecord, LinkingAuditUnavailable,
     LinkingError, LinkingRestart, LinkingSubject, TunnelSnapshot,

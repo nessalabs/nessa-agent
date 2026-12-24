@@ -242,9 +242,6 @@ pub(super) async fn admit_paired_read(
     }
 }
 
-/// Whether `session` may read conversation `id` (`sessions.get`). An
-/// ungranted id answers `session_not_found`, as one that does not exist
-/// does (row G12).
 pub(super) async fn admit_conversation(
     state: &ProductRouteState,
     session: &AuthenticatedSession,

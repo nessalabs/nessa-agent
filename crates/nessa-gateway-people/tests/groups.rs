@@ -13,7 +13,7 @@ use nessa_auth::domain::{
     OrganizationId, Owner, PersonName, PrincipalId,
 };
 use nessa_contract_people::methods::{
-    GroupsAddMember, GroupsCreate, GroupsDelete, GroupsList, GroupsListError, GroupsListMembers,
+    GroupsAddMember, GroupsCreate, GroupsDelete, GroupsList, GroupsListMembers,
     GroupsListMembersError, GroupsMove, GroupsRemoveMember, GroupsRename,
 };
 use nessa_contract_people::shapes::{GroupChangeResult, GroupsListMembersResult, GroupsListResult};

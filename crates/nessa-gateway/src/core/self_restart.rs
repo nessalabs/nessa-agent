@@ -1,26 +1,3 @@
-//! A gateway that starts itself again, to apply configuration it just saved
-//! (`pairings.setLinking`).
-//!
-//! The run stops the way a signal stops it — the same drain, the same report —
-//! and then this process replaces itself with the same executable, arguments
-//! and environment (`execve`). The process id stays, so whatever supervises
-//! it (launchd, systemd, the developer loop, the stress harness) sees one
-//! process that never exited. By then the drain has closed the stores and
-//! listeners, and what is left does not cross into the new image: Rust's
-//! standard library and tokio open every descriptor close-on-exec, so no
-//! socket or lock is inherited.
-//!
-//! ```text
-//! pairings.setLinking ──schedule──▶ SelfRestart ◀──stop── SIGTERM / Ctrl-C (any time, drain included)
-//!          (after the answer) ──request──▶ │ ──requested──▶ stop signal ──▶ drain
-//!                                          └─ restarts ──▶ exec_again, unless a stop came first
-//! ```
-//!
-//! The order is one state, owned here: a stop from outside wins over a
-//! restart at every point, so a gateway asked to stop never comes back by
-//! itself. An exec that fails ends the run as a serve failure: non-zero, so
-//! a managed gateway is started again by launchd and a standalone one says
-//! why it ended.
 // Not yet behind a process port: on the burn-down list in
 // scripts/workspace-lints.test.mjs, which only shrinks.
 #![allow(clippy::disallowed_types)]

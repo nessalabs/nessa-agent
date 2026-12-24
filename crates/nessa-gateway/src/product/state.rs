@@ -108,8 +108,6 @@ pub struct ProductRouteState {
     pub(super) provider_connections:
         Arc<nessa_gateway_frame::PerConnection<super::provider_connection::ProviderConnection>>,
     pub(super) browsers: Arc<nessa_gateway_frame::PerConnection<BrowserRoutes>>,
-    /// Issues (`issues.*`, nessa-agent#1540). Without it every method answers
-    /// `unavailable`.
     pub issues: Option<Arc<nessa_issues::application::IssuesService>>,
 }
 
@@ -151,8 +149,6 @@ pub struct ConversationRoutes {
     pub service: Option<Arc<ConversationService>>,
     /// Remembered permission rules, and the board a waiting review notifies.
     pub permission_rules: Option<Arc<dyn RememberedRules>>,
-    /// Reconciles the deletion inventory after `grants.revoke`.
-    /// Absent, the grant is still revoked.
     pub fence_capture: Option<Arc<dyn FenceCapture>>,
 }
 
@@ -184,7 +180,6 @@ pub struct ReadRoutes {
 #[derive(Clone, Default)]
 pub struct FileRoutes {
     pub attachments: Option<AttachmentService>,
-    /// Where `artifacts.read` reads a held file back, over the same store.
     pub held_reads: Option<HeldReads>,
 }
 
@@ -197,11 +192,6 @@ pub struct McpRoutes {
     /// redemption in the audit beside it before serving. `None` when no MCP server is
     /// composed, and then that route answers every ticket `404`.
     pub resource_tickets: Option<(Arc<ResourceTicketStore>, Arc<dyn McpAppAudit>)>,
-    /// What `mcpServers.list`, `.save`, `.remove` and `.inspect` manage;
-    /// `None` where this gateway holds no live MCP server set — not Unix, no
-    /// agents configured, or MCP off this run because its relay socket could
-    /// not be bound, a path was not UTF-8 or no key for its digests could be
-    /// drawn — which they answer `not_supported`.
     pub settings: Option<Arc<McpServerSettings>>,
     /// Remote MCP authorization. `None` when this gateway is not managing
     /// stored servers. `mcpServers.authorize` and `mcpServers.revoke` use it.
@@ -216,8 +206,6 @@ pub struct McpRoutes {
 #[derive(Clone, Default)]
 pub struct LinkingRoutes {
     pub commands: Option<Arc<PairingOwnerCommands>>,
-    /// The web tunnel this run serves (`pairings.getTunnel`, `gateway.getReach`).
-    /// `None` when it runs none.
     pub tunnel: Option<nessa_device_pairing::tunnel::application::TunnelView>,
     pub relay: Option<nessa_protocol::relay::RelayAddress>,
     /// Paired devices' tunnel secrets. `None` when this gateway does not pair devices.
@@ -243,8 +231,6 @@ pub struct AccountRoutes {
     pub group_admission: Option<Arc<dyn nessa_auth::application::ports::AccessAdmission>>,
     pub webhooks: Option<Arc<WebhookRuntime>>,
     pub github: Option<Arc<nessa_github_access::GithubConnections>>,
-    /// The owner's installed apps (`plugins.createStarter` … `plugins.uninstall`).
-    /// `None` answers `not_supported`.
     pub apps: Option<Arc<nessa_installed_apps::application::InstalledApps>>,
     pub held_transfers: Arc<
         nessa_gateway_frame::PerConnection<
@@ -335,12 +321,6 @@ impl ProductRouteState {
         let _ = closing.wait_for(|closing| *closing).await;
     }
 
-    /// Admit no more `mcpServers.save`, `.remove` or `.inspect` — each later
-    /// one answers `mcp_server_stopping` — and stop the inspections under
-    /// way now, as cleanup begins rather than after the conversations drain
-    /// ([`McpServerSettings::close`]). The changes admitted run on until the
-    /// MCP stop drains them before the servers stop
-    /// ([`McpServerSettings::shutdown`]).
     pub fn close_mcp_server_admission(&self) {
         if let Some(settings) = &self.mcp.settings {
             settings.close();
@@ -439,7 +419,6 @@ impl ProductRouteState {
             .filter(|probe| probe.matches(session))
     }
 
-    /// Serve `issues.*` from `service`.
     pub fn with_issues(mut self, service: Arc<nessa_issues::application::IssuesService>) -> Self {
         self.issues = Some(service);
         self
@@ -664,15 +643,11 @@ impl ProductRouteState {
         self
     }
 
-    /// Register what manages this gateway's stored MCP servers. Without it
-    /// the `mcpServers.*` methods answer `not_supported`.
     pub fn with_mcp_server_settings(mut self, settings: Arc<McpServerSettings>) -> Self {
         self.mcp.settings = Some(settings);
         self
     }
 
-    /// Register the remote authorization owner. Without it, authorize and
-    /// revoke answer `not_supported`.
     pub fn with_mcp_authorization(
         mut self,
         authorization: Arc<nessa_mcp_authorization::application::AuthorizationOwner>,

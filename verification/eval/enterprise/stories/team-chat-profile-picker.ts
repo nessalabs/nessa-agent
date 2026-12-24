@@ -308,8 +308,7 @@ export default story(
             this: WebSocket,
             data: string | ArrayBufferLike | Blob | ArrayBufferView,
           ) {
-            let frame:
-              { method?: string; params?: { sessionId?: string } } | undefined
+            let frame: { method?: string; params?: { sessionId?: string } } | undefined
             try {
               frame = JSON.parse(String(data)) as {
                 method?: string

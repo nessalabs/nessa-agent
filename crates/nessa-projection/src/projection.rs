@@ -5,6 +5,20 @@ use nessa_agent_domain::agent_execution::leases::{
     EnvironmentRef, LeaseCleanup, LeaseEndCause, LeasePhase, LeaseRefusal, LeaseRevision,
     SandboxProfile,
 };
+use nessa_agent_domain::agent_execution::prompts::MessageSender;
+use nessa_agent_domain::agent_execution::tools::{McpTool, MAX_TOOL_INPUT_BYTES};
+use nessa_agent_domain::agent_execution::{
+    executions::{
+        ExecutionId, ExecutionOutcome, InvocationStage, MessageChunk, MessageKind, Resumption,
+    },
+    permissions::{
+        PendingQuestion, PendingReview, PermissionCancellationReasonView, PermissionEffect,
+        PermissionReviewDeadline, PermissionScope, PermissionStateView, RefusalOutcome,
+        ReviewDecline, ReviewDeclineId, ReviewDeclineReason, ReviewDeclineStage,
+    },
+    questions::{AnswerShape, MAX_OPEN_QUESTIONS},
+    tools::{ToolContentView, ToolKind, ToolStatus},
+};
 use nessa_agent_launch::protocol::{
     BudgetPeriodKind, BudgetScopeKind, PayerKind, TurnFactsRecord, TurnOutcomeRecord,
 };
@@ -43,23 +57,6 @@ use nessa_session_view::view::{
     ConversationUsageLimitRecovery, ConversationView, NativeHooksChoice,
     MAX_STRUCTURED_CONTENT_BYTES, MAX_TOOL_CHANGES, MAX_TOOL_CHANGE_PATH_BYTES,
     MAX_TOOL_CHANGE_SIDE_BYTES, MAX_TOOL_STEPS,
-};
-// The schema's bound on `SessionTool.input` is the SDK's bound on the
-// input an agent reports. A review's input past it is left off the tool row;
-// the review still offers all of it.
-use nessa_agent_domain::agent_execution::prompts::MessageSender;
-use nessa_agent_domain::agent_execution::tools::{McpTool, MAX_TOOL_INPUT_BYTES};
-use nessa_agent_domain::agent_execution::{
-    executions::{
-        ExecutionId, ExecutionOutcome, InvocationStage, MessageChunk, MessageKind, Resumption,
-    },
-    permissions::{
-        PendingQuestion, PendingReview, PermissionCancellationReasonView, PermissionEffect,
-        PermissionReviewDeadline, PermissionScope, PermissionStateView, RefusalOutcome,
-        ReviewDecline, ReviewDeclineId, ReviewDeclineReason, ReviewDeclineStage,
-    },
-    questions::{AnswerShape, MAX_OPEN_QUESTIONS},
-    tools::{ToolContentView, ToolKind, ToolStatus},
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -321,9 +318,6 @@ pub struct Projection {
     /// clipped tool id, so a call's later updates find it without a scan.
     /// Rows only leave with their message, and the map is rebuilt then.
     tool_rows: HashMap<(String, String), usize>,
-    /// The plan the conversation's history holds ([`SessionSnapshot::plan`]),
-    /// as `update_plan` recorded it. Read into [`SessionView::plan`]
-    /// when the view is read; the projection never makes one.
     plan: Option<SavedPlan>,
     turn_plans: HashMap<String, TurnPlan>,
     /// Each turn's budget refusal, as the leader recorded it on the turn
@@ -2861,13 +2855,6 @@ fn input_fits_a_page(conversation_id: &str, message: &ConversationMessage) -> bo
 /// The most turns one page of earlier turns lists, as the schema allows.
 const MAX_PAGE_TURNS: usize = nessa_projection_core::pagination::MAX_EARLIER_PAGE_TURNS;
 
-/// What came before `before` in `snapshot` — after `after`, when given — as
-/// `sessions.getEarlier` answers: the turns nearest `before` that fit one
-/// frame, each projected whole as a view projects it, then cut where the
-/// points fall. `None` when a point names no turn of this history, a place
-/// its turn does not have, or `after` is not before `before`. A turn with no
-/// result that is not `live` — running or queued here — is shown as one a
-/// restart left unresolved, as a view shows it.
 pub fn earlier_turns(
     conversation_id: &str,
     snapshot: &SessionSnapshot,
@@ -3017,12 +3004,6 @@ pub fn earlier_turns(
     })
 }
 
-/// Keeps the part of `message` from `from` up to `to`, each a place among
-/// its parts (`SessionPoint::at`); absent means the turn's own start or
-/// end. Content before `from` goes, the person's message with it, and the
-/// message then starts there. Tool rows go with their parts. `None` when a
-/// place is not in the turn, splits a tool call or a character, or `from`
-/// comes after `to`.
 fn cut_turn(
     message: &mut ConversationMessage,
     tools: &mut Vec<ConversationTool>,

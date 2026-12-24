@@ -1,11 +1,3 @@
-/**
- * Boots the desktop window on a seeded in-memory workspace (#595).
- *
- * The page query is `seededWorkspaceSpec`'s. This module publishes the
- * builder's report and the module URL, then hands `inMemorySource` the
- * built index. It does not open a gateway and it does not call
- * `sessions.list`.
- */
 import {
   inMemorySource,
   learnFixtureAgents,

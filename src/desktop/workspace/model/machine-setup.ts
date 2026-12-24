@@ -1,11 +1,5 @@
 import { agentChoice, type AgentId } from "../../../onboarding/model/onboarding"
 
-/**
- * Getting a chat's cloud machine ready, as the gateway reports it
- * (`SessionView.setup`): each step on the window's clock. The gateway
- * owns which step it is on; this module owns only the words for it and when
- * a finished one is worth a line.
- */
 export type MachineSetupStepKind =
   "creating" | "waking" | "installing" | "connecting" | "starting"
 

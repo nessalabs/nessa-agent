@@ -267,11 +267,6 @@ pub trait McpAppAudit: Send + Sync {
     fn record(&self, record: McpAppAuditRecord) -> ConversationFuture<'_, ()>;
 }
 
-/// A resource's bytes, held for one redemption, and the audit record of the
-/// `mcpApps.getResource` call that read them: its conversation, app, call and
-/// initiator, whatever its phase. Each end of the ticket is recorded against
-/// that call. Whose the bytes are is read from the record, so there is one
-/// answer to it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeldResource {
     pub record: McpAppAuditRecord,
@@ -334,17 +329,12 @@ pub trait ResourceTickets: Send + Sync {
     fn release_app(&self, conversation: &ConversationId, app: &McpAppRef, by: &McpAppInitiator);
 }
 
-/// How long a resource ticket can be redeemed: the protocol's
-/// `McpAppsGetResourceResult.expiresInMs`, its one statement.
 pub const RESOURCE_TICKET_LIFETIME_MS: u64 = MCP_RESOURCE_TICKET_MS;
 /// The most a conversation may hold behind tickets at once.
 pub const MAX_HELD_RESOURCE_BYTES: usize = 16 * 1024 * 1024;
 /// The most tickets a conversation may hold at once, whatever their size.
 pub const MAX_HELD_TICKETS: usize = 64;
 
-/// Why an app's call was refused, or failed once sent. [`Self::code`] is the
-/// protocol's [`SessionErrorCode`], which audit records and the wire
-/// answers with (`each_app_refusal_is_on_the_wire_by_the_code_audit_names_it_with`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum McpAppError {
     AppUnknown,

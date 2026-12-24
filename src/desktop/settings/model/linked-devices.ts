@@ -23,7 +23,6 @@ export type Linking = "unknown" | "off" | "on" | "refused"
 /** What the host knows about a code it was shown. Expiry is the clock's. */
 export type CodeState = "open" | "used" | "cancelled"
 
-/** A code `pairings.create` returned. It is shown once; a later read has none. */
 export interface ShownCode {
   readonly invitationId: string
   readonly code: string
@@ -66,7 +65,6 @@ export interface Enrollment {
   readonly introduced?: IntroducedPhone
 }
 
-/** How a saved linking change takes effect, as `pairings.setLinking` answered. */
 export type LinkingApply = "unchanged" | "restarting"
 
 /** A linking change the gateway saved. */

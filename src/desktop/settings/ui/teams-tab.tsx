@@ -1,10 +1,3 @@
-/**
- * Settings › Teams (Advanced): the organization's teams as a tree, and one
- * team's page. Lists, people and every change are the gateway's: a change
- * names the revision last read, a refusal shows the gateway's reason and the
- * list is read again (TeamOwners.tla). The projects a team owns are the
- * index's, as the gateway listed them; moving one is `owners.set`.
- */
 import { useCallback, useContext, useMemo, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import {

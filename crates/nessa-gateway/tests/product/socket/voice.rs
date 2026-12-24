@@ -1,6 +1,3 @@
-// The voice methods at the socket: refused without the manifest's grant,
-// shape-checked before anything is kept, `not_supported` without
-// voice, and no answer ever holding the key (`docs/design/voice-chat.md`).
 use super::*;
 use crate::product::chat_access::tests::with_calls;
 use nessa_gateway_sessions::voice::application::{

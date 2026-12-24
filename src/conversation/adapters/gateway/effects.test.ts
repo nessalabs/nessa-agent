@@ -898,12 +898,6 @@ it.each([
 it.each([SessionErrorCode.Busy, SessionErrorCode.AgentStartupDeadline] as const)(
   "promises no recovery for %s, which the gateway also sends for a blocked conversation",
   async (code) => {
-    // Both read as "not yet" and usually are. But `ConversationService` retains
-    // a conversation's slot when a failed launch could not be confirmed stopped
-    // — `a_startup_deadline_with_unconfirmed_cleanup_retains_its_slot` asserts
-    // the provider is never attempted again — and an adapter panic during
-    // opening reaches `busy` the same way. The gateway
-    // cannot tell the two apart in the code it sends, so neither may this.
     const error = await reading(refusal(code, code))
     expect(error).toMatchObject({ reason: "unavailable" })
   },
@@ -1306,20 +1300,6 @@ const answerRefused = (code: string, selectionState: string) =>
     details: { selectionState },
   })
 
-/** What the client says about a control it refused, by wire code.
- *
- * A control resolves its conversation before anything is dispatched, so it
- * meets exactly the refusals a creation meets and meets them just as early:
- * `session_not_found` is therefore `refused` — the gateway does not have
- * this conversation, so nothing was done — rather than an outcome nobody can
- * describe. `attachment_cleanup_unavailable` is the one that genuinely stays
- * unknown, because the close itself may already have applied.
- *
- * The message is the refusal's own sentence where the client has one, and the
- * general one where it does not: `invalid_request` has nothing to add beyond
- * what the sentence already says, and a cleanup failure is not a refusal at
- * all.
- */
 const CONTROL_REFUSED =
   "Conversation control did not return a trustworthy acknowledgement"
 
@@ -1461,7 +1441,10 @@ it("gives every code the gateway refuses before a message's work a word of its o
     "crates/nessa-conversation/src/application/error_timing.rs",
     "utf8",
   )
-  const before = timing.slice(timing.indexOf("match error_code(error) {"), timing.indexOf("=> true"))
+  const before = timing.slice(
+    timing.indexOf("match error_code(error) {"),
+    timing.indexOf("=> true"),
+  )
   const codes = [...before.matchAll(/Code::(\w+)/gu)].map(([, name]) => name!)
   expect(codes.length).toBeGreaterThan(40)
   for (const name of codes) {

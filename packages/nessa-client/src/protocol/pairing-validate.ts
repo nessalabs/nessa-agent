@@ -1,9 +1,3 @@
-/**
- * The answers of the owner `pairings.*` methods, held to the schema's shape
- * before anyone believes them. Whether an enrollment may take a step is the
- * gateway's rule, answered as a typed refusal; this only checks that an
- * answer is one the schema describes.
- */
 import {
   PairingActivationStop,
   PairingInitiatorKind,
@@ -63,7 +57,6 @@ function millis(value: unknown, what: string): number {
   return value as number
 }
 
-/** One enrollment as `pairings.get`, `pairings.deny` and `pairings.cancel` answer it. */
 export function pairingOwnerStatus(value: unknown): PairingOwnerStatus {
   const item = record(value)
   const phase = member(PairingOwnerPhase, own(item, "phase"))
@@ -183,7 +176,6 @@ export function pairingWaiting(value: unknown): PairingWaiting {
   return { items: items.map(pairingOwnerStatus) }
 }
 
-/** The answer to `pairings.create`: the code, shown once, and the invitation it belongs to. */
 export function pairingCreateResult(value: unknown): PairingsCreateResult {
   const item = record(value)
   const code = own(item, "code")
@@ -191,7 +183,6 @@ export function pairingCreateResult(value: unknown): PairingsCreateResult {
   return { code, status: pairingOwnerStatus(own(item, "status")) }
 }
 
-/** The answer to `pairings.list`. */
 export function pairingPendingResult(value: unknown): PairingsListResult {
   const item = record(value)
   const items = own(item, "items")
@@ -199,7 +190,6 @@ export function pairingPendingResult(value: unknown): PairingsListResult {
   return { complete: true, items: items.map(pairingOwnerStatus) }
 }
 
-/** The answer to `pairings.approve`. */
 export function pairingApproveResult(value: unknown): PairingsApproveResult {
   const item = record(value)
   const stopped = own(item, "activationStopped")
@@ -219,10 +209,6 @@ function optionalText(item: Record<string, unknown>, key: string): string | unde
   return value
 }
 
-/**
- * The answer to `pairings.getTunnel`. An address is believed only while the
- * tunnel is ready, and a failure only while it failed, as the schema says.
- */
 export function pairingTunnelResult(value: unknown): PairingsGetTunnelResult {
   const item = record(value)
   const enabled = own(item, "enabled")

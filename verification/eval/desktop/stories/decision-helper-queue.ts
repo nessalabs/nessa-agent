@@ -164,7 +164,10 @@ export default story(
         steps: [{ do: "text", chunks: ["Delaying."] }, { do: "end" }],
       })
       await sayAndWait(client, page, refundChat, "Delay 5m", abort)
-      assert.equal((await outcomeOf(client, refundChat, refund.askId))?.settledBy, "session")
+      assert.equal(
+        (await outcomeOf(client, refundChat, refund.askId))?.settledBy,
+        "session",
+      )
       await waitForHelperTurn(claude, learnPrompt(refund.askId), abort)
 
       const asked = await client.projects.changeRule({

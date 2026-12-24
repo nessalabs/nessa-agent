@@ -3,7 +3,8 @@ import type { VaultFailure } from "../application/ports"
 export const vaultFailureCopy: Record<VaultFailure, string> = {
   vault_forbidden:
     "This connection cannot manage your vault. Use the owning app session.",
-  unavailable: "Secure storage is unavailable. Make sure this computer’s own password store is unlocked, then try again.",
+  unavailable:
+    "Secure storage is unavailable. Make sure this computer’s own password store is unlocked, then try again.",
   vault_locked: "Your vault is locked.",
   vault_passphrase_policy:
     "That’s too short or too easy to guess. Pick another password.",

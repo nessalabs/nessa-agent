@@ -948,7 +948,6 @@ impl SubscriptionFixture {
             let reply = self.call(method, json!({})).await;
             assert_eq!(reply["error"]["code"], "not_allowed", "{method}: {reply}");
         }
-        // A refused subscribe answers `not_allowed` and leaves no watch (row S29).
         let held = self.storage.committed_watches();
         let mut client = self.connect();
         assert_eq!(client.refused_list().await, "not_allowed");
@@ -1053,16 +1052,6 @@ async fn a_paired_reader_follows_a_granted_conversation_with_the_read_grant() {
     assert_eq!(fixture.listed().await.len(), 1);
 }
 
-/// Row H8 (`docs/design/auth/peer-gateways.md`): a session whose receiver
-/// binding's owner is not the session's principal is a paired reader on the
-/// socket like a device: `binding_of` matches its binding by credential and
-/// organization, not by owner, and its read and view subscription then ask
-/// the access policy, which reads by the grant its receiver holds on its
-/// grantor's conversations. Ungranted, both answer `session_not_found`.
-/// Granted, a conversation that is not the binding owner's still answers
-/// `session_not_found`: a grant reads only its grantor's conversations
-/// (`grant.read`). Its lists are refused by the peer catalogue policy. A paired
-/// reader is admitted on `sessions.get` before that share check.
 #[tokio::test]
 async fn a_binding_owned_by_another_principal_reads_only_its_grantors_grants() {
     let fixture = SubscriptionFixture::new().await;
@@ -1088,12 +1077,6 @@ async fn a_binding_owned_by_another_principal_reads_only_its_grantors_grants() {
     fixture.assert_lists_refused().await;
 }
 
-/// Slice D2: `artifacts.read` admits a paired reader as `sessions.get`
-/// does. Ungranted, a held file in the conversation answers
-/// `session_not_found`; granted, its bytes; an inactive binding is
-/// refused; and a binding owned by another principal, the shape a peer
-/// gateway has, is granted the conversation but not the caller's to read
-/// files in, as its own principal owns none.
 #[tokio::test]
 async fn a_paired_reader_reads_back_a_held_file_only_where_it_was_granted() {
     use nessa_attachments::application::AttachmentLimits;
@@ -1735,9 +1718,6 @@ async fn a_peer_command_is_refused_when_its_admission_audit_cannot_be_recorded()
     );
 }
 
-/// Row J1: a device holding a Comment or a Drive grant reads on the
-/// socket exactly as one holding Read (G12): `sessions.get` and a view
-/// subscription and grant-scoped lists are admitted.
 #[tokio::test]
 async fn a_comment_or_drive_grant_reads_on_the_socket_as_read_does() {
     use crate::conversation::application::ShareGrantTransition;
@@ -1875,11 +1855,6 @@ fn admitted(answer: &Value) -> bool {
     .any(|refused| code == refused)
 }
 
-/// Row J11: a device holding pairing's `sessions.get` and a Drive grant
-/// drives the conversation the grant names. Its message starts a turn there
-/// as the owner's would, and each of the other Drive commands reaches its
-/// handler. The same commands naming another of the owner's conversations
-/// are refused `session_not_found`, as reading it is.
 #[tokio::test]
 async fn a_drive_grant_drives_only_the_conversation_it_names() {
     let fixture = SubscriptionFixture::new().await;
@@ -2023,10 +1998,6 @@ async fn a_paired_session_writes_only_what_a_drive_grant_admits() {
     }
 }
 
-/// A peer gateway signs in as its own principal. A missing id and a
-/// conversation it holds no grant on both answer `session_not_found`,
-/// so a command is no oracle for which ids exist. The conversation it holds
-/// Drive on admits the command.
 #[tokio::test]
 async fn a_peer_gateway_learns_no_more_from_a_refused_command_than_from_a_read() {
     use crate::conversation::application::ShareGrantTransition;
@@ -2070,10 +2041,6 @@ async fn a_peer_gateway_learns_no_more_from_a_refused_command_than_from_a_read()
     }
 }
 
-/// A paired party the access policy cannot decide about is told
-/// `busy` by every question the socket asks for it: a
-/// read, a Drive command, a note, the owner's list, and any other owner
-/// command. None is told it is refused, or that a conversation is missing.
 #[tokio::test]
 async fn a_paired_party_the_policy_cannot_decide_is_told_temporarily_unavailable() {
     use crate::conversation::application::ShareGrantTransition;
@@ -2112,9 +2079,6 @@ async fn a_paired_party_the_policy_cannot_decide_is_told_temporarily_unavailable
     assert!(policy.asked() > 0);
 }
 
-/// Row J13: the role is read at each command. Lowered to Read, the next
-/// command is refused `not_allowed`; revoked, `session_not_found`; and a
-/// device unpaired is refused `not_signed_in` whatever it was granted.
 #[tokio::test]
 async fn a_drive_grant_lowered_revoked_or_unpaired_drives_no_more() {
     use crate::conversation::application::ShareGrantTransition;
@@ -2158,11 +2122,6 @@ async fn a_drive_grant_lowered_revoked_or_unpaired_drives_no_more() {
     assert_eq!(answer["error"]["code"], "not_signed_in", "{answer}");
 }
 
-/// A device holding a grant on a conversation its owner then deleted is
-/// told `session_deleted` for a read, a Drive command and a Comment
-/// note, as the owner's own surface is: it signs in as the owner, and the
-/// catalogue shows it the tombstone. Revoked, it is told the conversation
-/// does not exist.
 #[tokio::test]
 async fn a_granted_device_is_told_its_conversation_was_deleted() {
     let fixture = SubscriptionFixture::new().await;
@@ -2209,10 +2168,6 @@ async fn a_granted_device_is_told_its_conversation_was_deleted() {
     assert_eq!(read["error"]["code"], "session_not_found", "{read}");
 }
 
-/// Row J14: a driver sends text. A message naming an image or a linked
-/// file is refused `not_allowed`, since either names something of the owner's
-/// that was never shared, and so is the receipt of a create, which Drive
-/// never makes.
 #[tokio::test]
 async fn a_driver_sends_text_and_names_nothing_of_the_owners() {
     let fixture = SubscriptionFixture::new().await;
@@ -2339,8 +2294,6 @@ async fn a_turn_is_saved_with_who_started_it() {
     assert_eq!(owner.initiation_of("paired").await, Initiation::owner());
 }
 
-/// `sessions.addNote` params leaving `text` in conversation `id` under
-/// request `request`.
 fn note_params(id: &ConversationId, request: &str, text: &str) -> Value {
     json!({
         "sessionId": id.to_string(),
@@ -2462,12 +2415,6 @@ async fn the_owner_leaves_a_note_saved_with_who_left_it_and_no_turn() {
     );
 }
 
-/// Row J17: a device holding pairing's `sessions.get` and a Comment
-/// grant leaves notes on the conversation it names, saved with the grant and
-/// the revision read for it; a Drive grant does too. A Read grant is
-/// refused `not_allowed`; no grant, or another of the owner's conversations,
-/// `session_not_found`; a party signed in as another principal, or
-/// without pairing's grant, `not_allowed`. A Comment grant drives nothing.
 #[tokio::test]
 async fn a_comment_or_drive_grant_leaves_notes_on_the_conversation_it_names() {
     use crate::conversation::application::{ShareGrantTransition, ShareGrants};
@@ -2618,9 +2565,6 @@ async fn a_comment_or_drive_grant_leaves_notes_on_the_conversation_it_names() {
     assert_eq!(send["error"]["code"], "not_allowed", "{send}");
 }
 
-/// Row J18: the same request again answers its first receipt, unchanged and
-/// saving nothing more; another note under the same request, from the same
-/// or another authority, is refused `request_reused`.
 #[tokio::test]
 async fn a_retried_note_answers_its_first_receipt_and_another_conflicts() {
     use crate::conversation::application::{ShareGrantTransition, ShareGrants};
@@ -2709,9 +2653,6 @@ async fn a_retried_note_answers_its_first_receipt_and_another_conflicts() {
     );
 }
 
-/// Row J19: one author leaves at most its rate of notes in any window; the
-/// next is refused `note_limit_reached` and saves nothing. Another
-/// author, a device under its grant, is counted apart.
 #[tokio::test]
 async fn an_author_past_its_note_rate_is_refused_and_another_is_not() {
     use crate::conversation::application::ShareGrantTransition;
@@ -2770,9 +2711,6 @@ async fn an_author_past_its_note_rate_is_refused_and_another_is_not() {
     );
 }
 
-/// Row J20: `sessions.getNote` finds the caller's own saved note
-/// by its request, with the receipt it was answered with, and answers
-/// `found: false` for a request that left none. It writes nothing.
 #[tokio::test]
 async fn message_status_finds_the_callers_own_note_by_its_request() {
     let fixture = SubscriptionFixture::new().await;
@@ -2799,10 +2737,6 @@ async fn message_status_finds_the_callers_own_note_by_its_request() {
     assert_eq!(fixture.notes().await.len(), 1);
 }
 
-/// Row J21: a note's text is 1 to 8192 bytes and not all blank, and its
-/// delivery is `record_only` or `next_turn`; anything else is refused `invalid_request`
-/// and saves nothing. A deleted conversation refuses a note
-/// `session_deleted`.
 #[tokio::test]
 async fn a_note_outside_its_bounds_or_on_a_deleted_conversation_is_refused() {
     use nessa_agent_ports::agent_execution::sessions::NoteText;
@@ -3022,14 +2956,12 @@ async fn retained_stopping_publication_refuses_wire_and_follow_until_cleanup() {
     }
 }
 
-/// `sessions.addNote` params leaving `text` for the next turn.
 fn next_turn_params(id: &ConversationId, request: &str, text: &str) -> Value {
     let mut params = note_params(id, request, text);
     params["delivery"] = json!("next_turn");
     params
 }
 
-/// `sessions.getNote` params for request `request`.
 fn status_params(id: &ConversationId, request: &str) -> Value {
     json!({"sessionId": id.to_string(), "ofRequestId": request})
 }
@@ -3585,10 +3517,6 @@ async fn a_queued_drive_turn_is_sent_when_the_agents_hooks_are_allowed_meanwhile
         .any(|execution| execution == "queued"));
 }
 
-/// A waiting-review notice names its conversation by the title
-/// `sessions.list` shows, read from the gateway when the set is
-/// published: a client can hear of the review before its list names the
-/// conversation, and then had only the id to show.
 #[tokio::test]
 async fn a_review_notice_is_titled_as_the_list_titles_its_conversation() {
     let fixture = SubscriptionFixture::new().await;
@@ -4144,8 +4072,6 @@ async fn a_host_marked_note_is_taken_at_most_once_by_the_turn_its_gate_allows() 
     assert_eq!(reasons, ["withdrawn", "withdrawn"], "{view}");
 }
 
-/// folderGrants.set names an active paired device of the owner, by its
-/// canonical folder; a revoked grant stays listed, without its folder.
 #[cfg(unix)]
 #[tokio::test]
 async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {

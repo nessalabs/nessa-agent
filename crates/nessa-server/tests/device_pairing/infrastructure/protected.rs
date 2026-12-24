@@ -436,10 +436,6 @@ async fn protected_session_reads_with_the_issued_credential() {
     fixture.gateway.shutdown().await;
 }
 
-/// An owner's phone paired by code, with full access, acts as the owner
-/// phone: it reads an owned conversation it was never shared and calls
-/// owner methods such as `gateway.getHealth`. A device paired the ordinary way on
-/// the same gateway is refused both.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_phone_paired_by_code_reads_every_owned_conversation() {
     let fixture = Fixture::phone_owner().await;
@@ -811,12 +807,6 @@ async fn an_environment_is_paired_but_never_shared_with() {
     listener.await.unwrap().unwrap();
 }
 
-/// Row K3 (`docs/design/auth/peer-gateways.md`): a hosted worker holds no
-/// read grant outside its leases. Paired as an environment, its key and
-/// credential open a session on the gateway it serves, holding
-/// `environment.serve` alone, and the catalogue head and a conversation's
-/// records head are each refused `not_allowed`. A device the owner shared that
-/// conversation with is let past the same checks with the same calls.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn k3_a_worker_reads_nothing_on_the_gateway_it_serves() {
     let fixture = Fixture::new().await;

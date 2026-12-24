@@ -173,7 +173,6 @@ export type ChannelFailure =
   | "invalid"
   | "not_allowed"
   | "unavailable"
-  /** Where it runs changed since the window read it (`projects.setHome`). */
   | "place-changed"
   /** The box it would start on is not the person's any more. */
   | "box-not-found"

@@ -140,10 +140,6 @@ fn prepare_then_start_does_not_start_peer_after_preparation_error() {
     assert_eq!(result, Err("preparation failed"));
     assert!(!started.load(Ordering::SeqCst));
 }
-/// How long a scripted peer waits for the client, and how long one test
-/// operation may take. A 32KiB `artifacts.read` on a busy Windows runner
-/// does not finish inside a couple of seconds, and the peer then reports
-/// a missing frame instead of the client's own outcome.
 const TEST_IO_BUDGET: Duration = Duration::from_secs(15);
 
 fn bounded_accept(listener: &TcpListener) -> (TcpStream, SocketAddr) {
@@ -704,9 +700,6 @@ fn bounded_event_and_frame_refusals_preserve_actual_typed_cause() {
     }
 }
 
-/// A retained refresh or follow reads `connection.ended` as the close.
-/// The following EOF is not a second, untyped close. A payload
-/// `accepted_termination` refuses is a protocol failure and is not queued.
 #[test]
 fn terminated_session_is_the_close_reason_and_a_malformed_one_is_protocol() {
     let (revoked, revoked_peer) = peer(|socket| {

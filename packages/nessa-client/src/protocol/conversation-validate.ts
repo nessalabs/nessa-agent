@@ -151,10 +151,6 @@ function imagesKey(images: readonly ImageAttachment[]) {
     images.map((image) => [image.digest, image.mediaType, image.size]),
   )
 }
-/**
- * The app that wrote a turn (`SessionMessageMcpApp`), checked against the
- * schema, as a key: absent is the person's own.
- */
 function messageAppKey(value: unknown, what: string): string {
   if (value === undefined) return ""
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -1341,8 +1337,6 @@ function summaryRow(
   flag(row, "running")
   flag(row, "archived")
   if (row.archived !== archived) throw new Error(filter)
-  // A conversation in the default channel carries no projectId; one in a made
-  // channel names it, and naming "default" would be a second way to say none.
   if (
     Object.hasOwn(row, "projectId") &&
     (typeof row.projectId !== "string" || !madeChannelIdPattern.test(row.projectId))
@@ -1589,13 +1583,6 @@ function lines(
   })
 }
 
-/**
- * A conversation's decisions as `sessions.listDecisions` listed them, newest
- * first: each ask held to `ownerAsk`'s bounds, and its outcome to the
- * schema's. A decided one carries the answer's text and, when it names one,
- * a choice the ask has; a replaced one names a different ask that took its
- * place. An ask listed twice is refused: the list is keyed by ask.
- */
 function settlerOf(
   outcome: Record<string, unknown>,
 ): "session" | "pill" | "voice" | "auto_pick" | "helper" {
@@ -2210,11 +2197,6 @@ export function conversationListFollowed(
   return change
 }
 
-/**
- * One page of `sessions.listAll`. The row checks are the list's. A page
- * longer than the catalogue bound is refused. `complete: false` is kept,
- * including when the page has no cursor: that page is not every stored summary.
- */
 export function conversationObserve(
   value: unknown,
   archived: boolean,
@@ -2284,11 +2266,6 @@ export const viewEntryBounds = {
   messageBytes: bounds.maxQuestionEntryMessageBytes,
 } as const
 
-/**
- * How `grants.list` is read: one answer holds at most `limit`
- * grants, and a conversation holds at most `grants`. A later page echoes the
- * cursor the previous page returned.
- */
 export const sharePage = {
   limit: bounds.maxSharePage,
   grants: bounds.maxShareGrants,
@@ -2311,7 +2288,6 @@ function policyNames(
   return value as string[]
 }
 
-/** A Drive grant's tool policy as `grants.list` lists it, within the published bounds. */
 function toolPolicy(value: unknown) {
   const policy = record(value)
   if (policy.preset !== undefined) {
@@ -2361,12 +2337,6 @@ function capabilitySet(item: Record<string, unknown>): SessionCapability[] {
   return names as SessionCapability[]
 }
 
-/**
- * Validate one page of `grants.list`: each grant once, a policy
- * exactly when the capability set includes drive, the catalogue revision the
- * page was read at, and a cursor only when it names this page's last grant.
- * A page holds at most the published page size.
- */
 export function conversationShares(value: unknown): GrantsListResult {
   const result = record(value)
   // Read with the grants. A later page belongs to the same read only when it
@@ -2399,11 +2369,6 @@ export function conversationShares(value: unknown): GrantsListResult {
   return result as unknown as GrantsListResult
 }
 
-/**
- * A page of earlier turns (`sessions.getEarlier`): its turns and tool
- * calls checked as a view's, the fork it may end on, and whether more came
- * before. A steering message's target may be earlier still.
- */
 export function conversationEarlier(value: unknown, expected: string): SessionEarlier {
   const item = record(value)
   if (identity(item, "sessionId") !== expected)

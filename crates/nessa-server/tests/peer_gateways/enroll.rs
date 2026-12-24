@@ -1,7 +1,3 @@
-//! The dialing side of a peer gateway over the real `/connection` route, Cedar,
-//! and a real peer: gateway B enrolls, with its own native key, into gateway
-//! A's peer invitation, keeping a reference to that key and never a copy.
-//! Rows P1–P16 in `docs/design/auth/peer-gateways.md` ("The dialing side").
 use super::product_client::ProductClient;
 use super::support::{private_root, Fixture, Time, WAIT};
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -400,10 +396,6 @@ async fn a_gateway_enrolls_into_a_peer_with_its_own_key_and_keeps_only_a_referen
     listener.await.unwrap().unwrap();
 }
 
-/// Issue #266, slice R2b-2: `peerGateways.add` keeps the relay it is given
-/// beside the address it dialed, and `peerGateways.setRelay` sets and clears it, each
-/// audited with the relay before and after. A record without a relay keeps
-/// the shape it had before relays.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_peer_keeps_its_relay_and_peer_relay_changes_it() {
     let fixture = Fixture::new().await;
@@ -565,9 +557,6 @@ async fn a_refused_or_wrong_class_invitation_saves_nothing() {
     listener.await.unwrap().unwrap();
 }
 
-/// Row P8: without native pairing there is no key to enroll with, so every
-/// peer method answers `not_supported`; with it, a member is refused by
-/// Cedar and malformed params are refused before any effect.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn peer_routes_refuse_before_any_effect() {
     let fixture = Fixture::new().await;
@@ -893,8 +882,6 @@ async fn a_record_takes_only_the_gateways_key_and_an_unreadable_one_can_be_forgo
     listener.await.unwrap().unwrap();
 }
 
-/// Row P11: forgetting while an enrollment runs is `busy`, so it cannot
-/// remove the record that enrollment is saving; once it ends, forget runs.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn forgetting_waits_for_a_running_enrollment() {
     let fixture = Fixture::new().await;
@@ -1349,11 +1336,6 @@ fn assert_pair(records: &[Value], operation: &str, expected: &Expected) {
     assert_eq!(finished["outcome"], outcome, "{row}");
 }
 
-/// Row P14: every way peerGateways.add, peerGateways.remove and peerGateways.setRelay can answer, success and
-/// each typed refusal, keeps exactly one intent and one outcome under one
-/// operation id, naming the initiator, the target and the peer once known.
-/// The table must cover every answer, so a new path that skips the audit,
-/// or a new refusal left out of this table, fails here.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn every_peer_command_answer_keeps_one_intent_and_one_outcome() {
     use nessa_auth::{adapters::pairing::ManualCode, domain::PrincipalId};
@@ -1686,9 +1668,6 @@ impl nessa_auth::adapters::pairing::RngCore for NoEntropy {
 }
 impl nessa_auth::adapters::pairing::CryptoRng for NoEntropy {}
 
-/// Row P15: each enrollment takes its entropy from the injected source. One
-/// that fails ends the enrollment `unavailable`, saving nothing, with
-/// its intent and outcome kept like any other.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_enrollment_whose_entropy_fails_is_unavailable_and_audited() {
     use nessa_auth::{adapters::pairing::ManualCode, domain::PrincipalId};
@@ -1743,10 +1722,6 @@ async fn until_hung(audit: &Audit) {
     .expect("the audit is handed the record");
 }
 
-/// Row P16: each audit record gets `AUDIT_DEADLINE` by the injected clock.
-/// An intent never acknowledged ends the call `audit_unavailable` once
-/// the clock passes it, with nothing dialed; an outcome never acknowledged
-/// does the same while the effect stands.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_audit_that_never_answers_ends_the_call_at_its_deadline() {
     use nessa_auth::{adapters::pairing::ManualCode, domain::PrincipalId};

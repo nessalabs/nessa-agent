@@ -27,11 +27,6 @@ function member<T extends string>(
     : undefined
 }
 
-/**
- * The mcpServers refusal code this build knows by that name, or `undefined`
- * for any other string — including codes refused before dispatch, such as
- * `not_allowed`, which are the session's and not these methods'.
- */
 export const mcpServersErrorCode = (code: unknown): McpServersErrorCode | undefined =>
   member(McpServersErrorCode, code)
 
@@ -55,7 +50,6 @@ export function mcpServersListResult(value: unknown): McpServersListResult {
   return list
 }
 
-/** The answer to `mcpServers.check`. `cut` is present exactly when `complete` is false. */
 export function mcpServersInspectResult(value: unknown): McpServersCheckResult {
   const inspection = value as McpServersCheckResult
   if ((inspection.cut === undefined) !== inspection.complete)
@@ -67,19 +61,12 @@ function details<T>(value: unknown, shape: ProductShapeName): T | undefined {
   return fitsProductShape(value, shape) ? (value as T) : undefined
 }
 
-/** `mcp_server_invalid`'s details, or undefined when they are not that shape. */
 export const mcpServersInvalidDetails = (value: unknown) =>
   details<McpServersInvalidDetails>(value, "McpServersInvalidDetails")
 
-/** `mcp_config_moved`'s details, or undefined when they are not that shape. */
 export const mcpServersRevisionConflictDetails = (value: unknown) =>
   details<McpServersRevisionConflictDetails>(value, "McpServersRevisionConflictDetails")
 
-/**
- * `mcp_config_too_large`'s details from `mcpServers.list`, or
- * undefined when they are not that shape. A save refused on the same code
- * carries none, and neither does a config.json that itself passes 64 KiB.
- */
 export const mcpServersConfigTooLargeDetails = (value: unknown) =>
   details<McpServersConfigTooLargeDetails>(value, "McpServersConfigTooLargeDetails")
 
@@ -100,7 +87,6 @@ export function mcpServersAuditUnavailableDetails(
   return details<McpServersAuditUnavailableDetails>(rest, shape)
 }
 
-/** `mcp_config_unavailable`'s details, or undefined when they are not that shape. */
 export const mcpServersStorageUnavailableDetails = (value: unknown) =>
   details<McpServersStorageUnavailableDetails>(
     value,

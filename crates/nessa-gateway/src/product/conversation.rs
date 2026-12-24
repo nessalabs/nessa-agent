@@ -313,8 +313,6 @@ pub(super) async fn read_list(
             scope.policy.as_deref(),
         )
         .await;
-    // The desktop's index asks this list first. An incomplete list continues
-    // as sessions.listAll. The subject tells a list from a read.
     trace_conversation_index(listed.as_ref().err());
     let (listed, head) = listed?;
     let mut listed = list_result(listed, state.view_clock.unix_milliseconds());
@@ -871,13 +869,6 @@ fn observe_result(observed: ConversationObservation) -> SessionsListAllResult {
     }
 }
 
-/// A `sessions.get` on the process tracing subscriber.
-///
-/// The ask is a debug event on a `sessions.get` span. A watched
-/// conversation is read every poll, so the ask stays out of the default
-/// gateway log; the span is info, and a refusal is a warning on it, so that
-/// log keeps the conversation, the wire code, and a hint the code collapses
-/// — busy, a socket — and never the error's text.
 fn trace_conversation_read(id: &ConversationId, error: Option<&ConversationError>) {
     let span = tracing::info_span!(
         "sessions.get",
@@ -900,7 +891,6 @@ fn trace_conversation_read(id: &ConversationId, error: Option<&ConversationError
     );
 }
 
-/// A `sessions.list` — the desktop's index — on the same subscriber.
 pub(super) fn trace_conversation_index(error: Option<&ConversationError>) {
     let span = tracing::info_span!("sessions.list", method = "sessions.list", subject = "index",);
     let _entered = span.enter();
@@ -917,8 +907,6 @@ pub(super) fn trace_conversation_index(error: Option<&ConversationError>) {
     );
 }
 
-/// A `sessions.listAll` page — the rest of the desktop's index — on the
-/// same subscriber. The list span stays the bounded newest-first read.
 fn trace_conversation_observe(error: Option<&ConversationError>) {
     let span = tracing::info_span!(
         "sessions.listAll",

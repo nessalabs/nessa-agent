@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The gateway source's access: the composer shield's choice reaches the
- * gateway (`sessions.create`'s `approvalMode`, `sessions.setApprovalMode`),
- * and the conversation's committed mode is what the transcript says.
- */
 import { NessaRpcError } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import type { WorkspaceUpdate } from "../../application/ports"
