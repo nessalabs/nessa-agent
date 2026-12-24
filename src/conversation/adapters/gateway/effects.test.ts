@@ -19,11 +19,11 @@ import {
   CallFailed,
   Refusal,
   deadlinePendingLine,
-  createConversationViewApi,
+  clientFollows,
   following,
   type ConversationView,
   type ConversationViewFollowed,
-  type ConversationViewApi,
+  type SessionViewOptions,
   type ConversationViewCursor,
 } from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
@@ -121,7 +121,7 @@ const panelNow = () => SERVER_NOW_MS
 const effectsOf = (client: () => ChatConnection | null) =>
   gatewayEffects(client, unexpectedWait, panelNow)
 const clientAnswering = (answers: Answers) =>
-  answeringClient(answers) as unknown as ChatConnection
+  answeringClient(answers).client as unknown as ChatConnection
 const effectsAnswering = (answers: Answers) => {
   const client = clientAnswering(answers)
   return effectsOf(() => client)
@@ -290,19 +290,16 @@ function followedGateway(refusals: Record<number, unknown> = {}) {
   }[] = []
   const timing = new FakeFollowTiming()
   const client = {
-    conversationView: {
-      follow(
-        conversationId: string,
-        options?: Parameters<ConversationViewApi["follow"]>[1],
-      ) {
+    sessions: {
+      followView(conversationId: string, options?: SessionViewOptions) {
         const link: ViewLink = new FakeFollowGateway()
         const turn = follows.length
         if (Object.hasOwn(refusals, turn))
           link.whenOpened = () => link.end({ again: false, refusal: refusals[turn] })
         follows.push({ conversationId, shown: options?.shown, link })
-        return createConversationViewApi({
+        return clientFollows({
           follow: (_call, loop) => following(link, timing, loop) as never,
-        }).follow(conversationId, options)
+        }).sessions.followView(conversationId, options)
       },
     },
   } as unknown as ChatConnection
@@ -312,7 +309,12 @@ function followedGateway(refusals: Record<number, unknown> = {}) {
     await settle()
   }
   const live = () => follows.flatMap(({ link }, turn) => (link.listeners ? [turn] : []))
-  return { client, follows, timing, tell, live }
+  const answer = (answers: Answers) => {
+    const { sessions, ...groups } = answeringClient(answers).client
+    Object.assign(client, groups)
+    Object.assign(client.sessions, { ...sessions, ...client.sessions })
+  }
+  return { client, answer, follows, timing, tell, live }
 }
 
 const storingThePreference: Answers = {
@@ -330,15 +332,12 @@ it.each([true, false])(
   async (winner) => {
     const gateway = followedGateway()
     const rpc = deferred<{ enabled: boolean }>()
-    Object.assign(
-      gateway.client,
-      answeringClient({
-        "conversation.setUsageLimitAutoContinue": async ({ requestId }) => ({
-          requestId,
-          ...(await rpc.promise),
-        }),
+    gateway.answer({
+      "conversation.setUsageLimitAutoContinue": async ({ requestId }) => ({
+        requestId,
+        ...(await rpc.promise),
       }),
-    )
+    })
     const effects = effectsOf(() => gateway.client)
     const applied: boolean[] = []
     const stop = effects.follow(gatewayView().conversationId, {
@@ -373,7 +372,7 @@ it.each([true, false])(
 
 it("a preference refresh is settled by a whole view, never by an unfinished one", async () => {
   const gateway = followedGateway()
-  Object.assign(gateway.client, answeringClient(storingThePreference))
+  gateway.answer(storingThePreference)
   const effects = effectsOf(() => gateway.client)
   const { said, follower } = told()
   const stop = effects.follow(gatewayView().conversationId, follower)
@@ -394,7 +393,7 @@ it("a preference refresh is settled by a whole view, never by an unfinished one"
 
 it("a superseded preference refresh is settled by the follow that replaced it", async () => {
   const gateway = followedGateway()
-  Object.assign(gateway.client, answeringClient(storingThePreference))
+  gateway.answer(storingThePreference)
   const effects = effectsOf(() => gateway.client)
   const stop = effects.follow(gatewayView().conversationId, told().follower)
   await settle()
@@ -422,7 +421,7 @@ it.each(["stopped", "refused"])(
     const gateway = followedGateway(
       failure === "refused" ? { 1: refusal("conversation_deleted") } : {},
     )
-    Object.assign(gateway.client, answeringClient(storingThePreference))
+    gateway.answer(storingThePreference)
     const effects = gatewayEffects(
       () => gateway.client,
       () => new Promise<void>(() => {}),
@@ -442,7 +441,7 @@ it.each(["stopped", "refused"])(
 
 it("overlapping preference completions keep their waiters across every current follow owner", async () => {
   const gateway = followedGateway()
-  Object.assign(gateway.client, answeringClient(storingThePreference))
+  gateway.answer(storingThePreference)
   const effects = effectsOf(() => gateway.client)
   const firstId = gatewayView().conversationId
   const secondId = "00000000-0000-4000-8000-000000000002"
@@ -475,15 +474,12 @@ it("overlapping preference completions keep their waiters across every current f
 it("keeps preference RPC failures and no-follow completions independent of refresh", async () => {
   const gateway = followedGateway()
   let refuse = true
-  Object.assign(
-    gateway.client,
-    answeringClient({
-      "conversation.setUsageLimitAutoContinue": ({ requestId, enabled }) => {
-        if (refuse) throw refusing("audit_unavailable", { applied: "no" })
-        return { requestId, enabled }
-      },
-    }),
-  )
+  gateway.answer({
+    "conversation.setUsageLimitAutoContinue": ({ requestId, enabled }) => {
+      if (refuse) throw refusing("audit_unavailable", { applied: "no" })
+      return { requestId, enabled }
+    },
+  })
   const effects = effectsOf(() => gateway.client)
   await expect(effects.setUsageLimitAutoContinue(true)).rejects.toMatchObject({
     name: "ControlFailedError",
@@ -565,10 +561,7 @@ it("lists a 100 KB Write review as loading, reads what it shows from its live ow
   const permissionReview = vi.fn((range: { offset: number; maxBytes: number }) =>
     loading.then(() => ranges(review)(range)),
   )
-  Object.assign(
-    gateway.client,
-    answeringClient({ "conversation.permissionReview": permissionReview }),
-  )
+  gateway.answer({ "conversation.permissionReview": permissionReview })
   const effects = gatewayEffects(
     () => gateway.client,
     unexpectedWait,
@@ -627,10 +620,7 @@ it("lists a question as loading, reads all it asks from its live owner, and only
   const questionReview = vi.fn((range: { offset: number; maxBytes: number }) =>
     loading.then(() => ranges(asked)(range)),
   )
-  Object.assign(
-    gateway.client,
-    answeringClient({ "conversation.questionReview": questionReview }),
-  )
+  gateway.answer({ "conversation.questionReview": questionReview })
   const effects = gatewayEffects(
     () => gateway.client,
     unexpectedWait,
@@ -696,10 +686,7 @@ it("puts a review's deadline on the panel's clock as the view arrives, so skew b
         stopsTurn: false,
       },
     })
-    Object.assign(
-      gateway.client,
-      answeringClient({ "conversation.permissionReview": permissionReview }),
-    )
+    gateway.answer({ "conversation.permissionReview": permissionReview })
     await gateway.tell(0, {
       ...gatewayView(),
       permissions: [{ review: key, origin: "harness", toolName: "bash" }],
@@ -978,7 +965,7 @@ function staging(
 ) {
   const { calls } = answeringClient({ "attachment.begin": begin })
   return gatewayEffects(
-    () => ({ calls, files: { upload } }) as unknown as ChatConnection,
+    () => ({ ...calls, files: { upload } }) as unknown as ChatConnection,
     wait,
     panelNow,
   )
@@ -1234,7 +1221,7 @@ it("sends each control as its own call, with exactly what it was given", async (
     "conversation.reorder": ({ requestId }) => ({ requestId, outcome: "applied" }),
     "conversation.setApprovalMode": ({ requestId, mode }) => ({ requestId, mode }),
   })
-  const effects = effectsOf(() => ({ calls, chat }) as unknown as ChatConnection)
+  const effects = effectsOf(() => ({ ...calls, chat }) as unknown as ChatConnection)
   const [turn] = executionTargets({
     conversationId,
     messages: [],
@@ -1712,7 +1699,7 @@ it("stops offering the ticket when the session went away during the wait", async
     () =>
       ({
         connectionState: { status },
-        calls,
+        ...calls,
         files: { upload },
       }) as unknown as ChatConnection,
     clock.wait,
@@ -1774,7 +1761,7 @@ it("tells a begin nobody answered in time as a gateway not reached", async () =>
   const effects = gatewayEffects(
     () =>
       ({
-        calls: { sessions: { beginAttachmentUpload } },
+        sessions: { beginAttachmentUpload },
         files: { upload },
       }) as unknown as ChatConnection,
     unexpectedWait,
@@ -1811,7 +1798,7 @@ it("reports staging with no live connection as unavailable, asking nothing", asy
     () =>
       ({
         connectionState: { status: "reconnecting" },
-        calls: answeringClient({ "attachment.begin": begin }).calls,
+        ...answeringClient({ "attachment.begin": begin }).calls,
       }) as unknown as ChatConnection,
   )
   await expect(

@@ -52,7 +52,7 @@ export default story(
       "both attachments to stage in composer",
     )
 
-    const beforeView = await client.calls.sessions.get({ conversationId: chatId })
+    const beforeView = await client.sessions.get({ conversationId: chatId })
     const seen = new Set(beforeView.messages.map((message) => message.executionId))
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["Attachments received."] }, { do: "end" }],
@@ -64,7 +64,7 @@ export default story(
     await dock.getByRole("button", { name: "Send", exact: true }).click()
 
     await waitFor(
-      () => client.calls.sessions.get({ conversationId: chatId }),
+      () => client.sessions.get({ conversationId: chatId }),
       (view) =>
         view.messages.some(
           (message) => !seen.has(message.executionId) && message.status === "completed",

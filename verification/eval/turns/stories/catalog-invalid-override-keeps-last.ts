@@ -70,9 +70,7 @@ export default story(
     ])
 
     await world.server.restart()
-    const restarted = await (
-      await people.owner.connect({ app: true })
-    ).calls.agents.list()
+    const restarted = await (await people.owner.connect({ app: true })).agents.list()
     assert.equal(restarted.catalog.overrideState, "invalid")
     assert.ok(addedModel(restarted), "the last accepted override holds across a restart")
     const afterStart = await toldWhen(namespace, 3, abort)

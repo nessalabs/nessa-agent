@@ -193,7 +193,7 @@ export default story(
       await sendText(client, chatId, label)
       await waitFor(
         async () => {
-          const view = await client.calls.sessions.get({ conversationId: chatId })
+          const view = await client.sessions.get({ conversationId: chatId })
           return view.messages.some(
             (message) => message.userText === label && message.status === "running",
           )

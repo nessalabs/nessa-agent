@@ -35,7 +35,7 @@ There is **no second mini-app system**, **no second runtime**, and **no second s
 ## Static vs. Dynamic Apps & Security Boundaries
 
 ### Static page apps (Slice 1)
-- Loaded via `gateway.read(appId)`. Because `@nessa/client`'s `apps.read` (`packages/nessa-client/src/presentation/apps-api.ts`) checks only the RPC transfer SHA-256 and JSON shape, the desktop verifies `sha256(manifestBytes) === review.digest` and every asset's `sha256` and `sizeBytes` in TypeScript before passing HTML to `appDocument()`.
+- Loaded via `gateway.read(appId)`. Because `@nessa/client`'s `plugins.getPackage` checks only the RPC transfer SHA-256 and JSON shape, the desktop verifies `sha256(manifestBytes) === review.digest` and every asset's `sha256` and `sizeBytes` in TypeScript before passing HTML to `appDocument()`.
 - **Multi-asset resolution under `cspPolicy()`:** `proxy.html` serves only `/proxy.html` (`src-tauri/src/app_sandbox.rs:38`, `src/desktop/widgets/app/sandbox/serve.ts:45`), and `cspPolicy()` (`csp.ts:113-119`) allows `'unsafe-inline'` for `script-src`/`style-src` (not `data:`), `data:` for `img-src`/`media-src`, and `'self'` only for `font-src`. Therefore, before `appDocument()`:
   1. Verified relative `<link rel="stylesheet" href="...">` and classic `<script src="...">` references are inlined directly into `<style>` / `<script>` elements (escaping `</style>` / `</script>`).
   2. Verified relative `img` / `media` references are rewritten to `data:` URIs.
@@ -79,7 +79,7 @@ is the state this plan started from.
    - `crates/nessa-gateway/src/product/app_session.rs:53-64` rejects (`forbidden`) every method outside the 10 `APP_METHODS` (`conversation.*`).
    - Cedar `@id("app_call.shape")` (`policies.cedar:325-335`) forbids `channel`, `environment`, `linkedFiles`, and `fullAccess` on app-created conversations.
    - `apps.installed` and `apps.read` currently require `plugins.manage`, blocking paired/read-only remote clients.
-   - **Voice** (`packages/nessa-client/src/presentation/voice-api.ts`) only wraps RPCs (`voice.status`, `voice.startCall`, `voice.read`); WebRTC (`src/desktop/voice/adapters/webrtc-transport.ts`) is desktop-only, `nessa-app-host` deletes `RTCPeerConnection`, and `voice.startCall` returns an ephemeral OpenAI Realtime `clientSecret` that must **never** be handed to an untrusted app frame.
+   - **Voice** (the client's `voice` group) only wraps RPCs (`voice.status`, `voice.startCall`, `voice.read`); WebRTC (`src/desktop/voice/adapters/webrtc-transport.ts`) is desktop-only, `nessa-app-host` deletes `RTCPeerConnection`, and `voice.startCall` returns an ephemeral OpenAI Realtime `clientSecret` that must **never** be handed to an untrusted app frame.
 2. **Required protocol & Cedar evolution (Slices 2–3):**
    - Raise `MAX_REQUESTED_CAPABILITIES` and add explicit `AppCapability` variants for `channels`, `artifacts`, `issues`, `conversation.followView`, and `apps.kv`, with matching Cedar policies and `app_session.rs` dispatchers.
    - Split `apps.installed` / `apps.read` off `plugins.manage` so `OwnerPhoneReadWrite` can read/mount apps via `owner_phone_policy/cedar/policies.cedar` while keeping `DeviceRead` default-denied without explicit per-app `receiver_id` grants.

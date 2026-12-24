@@ -18,10 +18,6 @@ export type Note = {
    * `retired` will be given to none, for `retiredReason`.
    */
   deliveryState: "recorded" | "pending" | "assigned" | "retired"
-  /**
-   * Why no turn will take it. The view carries it exactly when the note is
-   * `retired`: the client refuses one that does not (`conversation-api.test.ts`).
-   */
   retiredReason?: "expired" | "permission_lost" | "withdrawn"
   /**
    * The last turn the conversation had accepted when the note was left, so it

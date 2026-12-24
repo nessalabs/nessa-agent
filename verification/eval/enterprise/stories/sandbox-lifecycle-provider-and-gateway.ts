@@ -202,7 +202,7 @@ export default story(
       const assertParked = async (label: string) => {
         await waitFor(
           async () =>
-            (await stack.client.calls.sessions.get({ conversationId })).lease?.state ===
+            (await stack.client.sessions.get({ conversationId })).lease?.state ===
             "ended",
           (ended) => ended,
           AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
@@ -224,7 +224,7 @@ export default story(
       await stack.typeInChat(conversationId, stopPrompt, abort)
       await waitFor(
         async () =>
-          (await stack.client.calls.sessions.get({ conversationId })).messages.some(
+          (await stack.client.sessions.get({ conversationId })).messages.some(
             (each) => each.userText === stopPrompt && each.status === "running",
           ) && stack.agentProcesses(firstGen).length > 0,
         (running) => running,
@@ -241,8 +241,7 @@ export default story(
       assert.notEqual(stopped.status, "completed", "Stop ended turn without completing")
       await assertParked("after Stop")
 
-      const afterStop = (await stack.client.calls.sessions.get({ conversationId }))
-        .sandbox
+      const afterStop = (await stack.client.sessions.get({ conversationId })).sandbox
       assert.equal(afterStop?.state, "awake")
       assert.equal(afterStop?.generation, firstGen)
 

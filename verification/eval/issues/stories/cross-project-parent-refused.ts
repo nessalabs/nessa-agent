@@ -14,11 +14,10 @@ export default story(
   async ({ people }) => {
     await asOwner(people, async (client) => {
       const other = await secondProject(client)
-      const parent = (
-        await client.calls.issues.create({ projectId: "default", title: "Here" })
-      ).issue
+      const parent = (await client.issues.create({ projectId: "default", title: "Here" }))
+        .issue
       const opened = await refusal(
-        client.calls.issues
+        client.issues
           .create({ projectId: other, title: "There", parent: parent.issueId })
           .then(({ issue }) => issue),
       )
@@ -28,11 +27,10 @@ export default story(
         [],
         "the refused issue was opened in the other project",
       )
-      const there = (
-        await client.calls.issues.create({ projectId: other, title: "There" })
-      ).issue
+      const there = (await client.issues.create({ projectId: other, title: "There" }))
+        .issue
       const moved = await refusal(
-        client.calls.issues
+        client.issues
           .update({
             issue: there.issueId,
             version: there.version,
@@ -41,11 +39,11 @@ export default story(
           .then(({ issue }) => issue),
       )
       assert.equal(moved?.code, "issue_parent_other_project")
-      const after = (await client.calls.issues.get({ issue: there.issueId })).issue
+      const after = (await client.issues.get({ issue: there.issueId })).issue
       assert.equal(after.version, there.version)
       assert.equal(after.parentId, undefined)
       assert.equal(
-        (await client.calls.issues.get({ issue: parent.issueId })).issue.version,
+        (await client.issues.get({ issue: parent.issueId })).issue.version,
         parent.version,
       )
     })

@@ -26,7 +26,7 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const listed = await client.calls.agents.list()
+    const listed = await client.agents.list()
     const opencode = listed.agents.find((agent) => agent.agent === "opencode")
     assert.ok(opencode, "OpenCode is configured beside Claude")
     assert.ok(
@@ -34,7 +34,7 @@ export default story(
       "no OpenCode model takes images",
     )
     const begin = (conversationId: string, bytes = TINY_PNG) =>
-      client.calls.sessions.beginAttachmentUpload(
+      client.sessions.beginAttachmentUpload(
         {
           conversationId,
           digest: "sha256:" + createHash("sha256").update(bytes).digest("hex"),
@@ -61,8 +61,8 @@ export default story(
         approvalMode: "ask",
       })
       assert.equal(
-        (await client.calls.sessions.get({ conversationId: chat.conversationId }))
-          .capabilities.imageInput,
+        (await client.sessions.get({ conversationId: chat.conversationId })).capabilities
+          .imageInput,
         true,
       )
       const original = agent === "codex" ? PNG_4096_BY_64 : TINY_PNG
@@ -95,7 +95,7 @@ export default story(
       assert.equal(turn.status, "completed")
       assert.ok(replyText(turn).includes(`image/png ${uploaded.size} bytes`))
       if (agent === "codex") {
-        const image = await client.calls.sessions.readAttachment({
+        const image = await client.sessions.readAttachment({
           conversationId: chat.conversationId,
           attachmentId: uploaded.digest,
         })
@@ -111,7 +111,7 @@ export default story(
       approvalMode: "ask",
     })
     assert.equal(
-      (await client.calls.sessions.get({ conversationId: imageless.conversationId }))
+      (await client.sessions.get({ conversationId: imageless.conversationId }))
         .capabilities.imageInput,
       false,
     )

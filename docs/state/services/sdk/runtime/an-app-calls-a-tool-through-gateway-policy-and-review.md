@@ -11,11 +11,11 @@ sources:
   - "crates/nessa-conversation/src/mcp_servers/domain/app_call.rs"
   - "crates/nessa-conversation/src/application/app_reviews.rs"
   - "crates/nessa-conversation/src/mcp_servers/infrastructure/apps.rs"
-  - "packages/nessa-client/src/presentation/mcp-apps-api.ts"
+  - "packages/nessa-client/src/application/client-files.ts"
   - "crates/nessa-conversation/tests/conversation/app_calls.rs"
   - "crates/nessa-conversation/tests/conversation/app_reviews.rs"
   - "crates/nessa-conversation-stores/tests/conversation/mcp_app_audit.rs"
-  - "packages/nessa-client/src/presentation/mcp-apps-api.test.ts"
+  - "packages/nessa-client/src/protocol/mcp-app-validate.test.ts"
 diagramLinks: {}
 ---
 

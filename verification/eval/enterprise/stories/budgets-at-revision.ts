@@ -16,17 +16,17 @@ export default story(
     const admin = await people.owner.client()
     const scope = {
       kind: "person" as const,
-      id: (await admin.calls.connection.get()).principalId,
+      id: (await admin.connection.get()).principalId,
     }
-    const read = await admin.calls.account.listBudgets()
-    const set = await admin.calls.account.setBudget(
+    const read = await admin.account.listBudgets()
+    const set = await admin.account.setBudget(
       { revision: read.revision, scope, period: "day", limitMicros: 2_500_000 },
       { requestId: "set" },
     )
     assert.equal(set.revision, read.revision + 1)
     assert.equal(
       await refused(
-        admin.calls.account.setBudget(
+        admin.account.setBudget(
           { revision: read.revision, scope, period: "month", limitMicros: 1 },
           { requestId: "stale" },
         ),
@@ -35,7 +35,7 @@ export default story(
       "revision_conflict",
       "a change from a revision already passed is refused",
     )
-    const listed = await admin.calls.account.listBudgets()
+    const listed = await admin.account.listBudgets()
     const mine = listed.limits.filter(
       (limit) =>
         limit.scope.kind === scope.kind &&
@@ -55,12 +55,12 @@ export default story(
     )
     assert.equal(limit.spentMicros, 0)
     assert.equal(limit.reservedMicros, 0)
-    const removed = await admin.calls.account.deleteBudget(
+    const removed = await admin.account.deleteBudget(
       { revision: listed.revision, scope, period: "day" },
       { requestId: "drop" },
     )
     assert.equal(removed.revision, listed.revision + 1)
-    const gone = await admin.calls.account.listBudgets()
+    const gone = await admin.account.listBudgets()
     assert.equal(gone.revision, removed.revision)
     assert.ok(
       !gone.limits.some((each) => each.scope.id === scope.id && each.period === "day"),

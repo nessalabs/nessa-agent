@@ -1,5 +1,4 @@
-use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions};
-use nessa_contract_work::shapes::{McpAppReference, McpUiCsp, McpUiPermissions};
+use nessa_contract_work::shapes::McpAppReference;
 use nessa_product_values::shapes::McpRemoteErrorDetails;
 use uuid::Uuid;
 
@@ -12,25 +11,6 @@ pub fn names_an_app(app: &McpAppReference) -> bool {
     let is_mount = Uuid::try_parse(&app.instance_id)
         .is_ok_and(|mount| mount.hyphenated().to_string() == app.instance_id);
     is_identity(&app.execution_id) && is_identity(&app.tool_id) && is_mount
-}
-
-pub fn ui_csp(csp: &UiCsp) -> McpUiCsp {
-    let list = |values: &[Box<str>]| values.iter().map(|value| value.to_string()).collect();
-    McpUiCsp {
-        connect_domains: list(csp.connect_domains()),
-        resource_domains: list(csp.resource_domains()),
-        frame_domains: list(csp.frame_domains()),
-        base_uri_domains: list(csp.base_uri_domains()),
-    }
-}
-
-pub fn ui_permissions(permissions: UiPermissions) -> McpUiPermissions {
-    McpUiPermissions {
-        camera: permissions.camera,
-        microphone: permissions.microphone,
-        geolocation: permissions.geolocation,
-        clipboard_write: permissions.clipboard_write,
-    }
 }
 
 pub fn remote_details(code: i64, message: &str) -> Option<McpRemoteErrorDetails> {

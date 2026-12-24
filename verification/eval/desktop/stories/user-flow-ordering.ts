@@ -32,7 +32,7 @@ export default story(
       await sendText(client, chat, opening)
       await waitFor(
         async () =>
-          (await client.calls.sessions.get({ conversationId: chat })).messages.some(
+          (await client.sessions.get({ conversationId: chat })).messages.some(
             (msg) => msg.userText === opening && msg.status === "completed",
           ),
         (done) => done,
@@ -66,7 +66,7 @@ export default story(
     )
     await waitFor(
       async () => {
-        const view = await client.calls.sessions.get({ conversationId: chatA })
+        const view = await client.sessions.get({ conversationId: chatA })
         return view.messages.some(
           (msg) => msg.userText === "turn in chat A" && msg.status === "completed",
         )
@@ -97,7 +97,7 @@ export default story(
     )
     await waitFor(
       async () => {
-        const view = await client.calls.sessions.get({ conversationId: chatA })
+        const view = await client.sessions.get({ conversationId: chatA })
         return view.messages.some(
           (msg) => msg.userText === "second turn in chat A" && msg.status === "completed",
         )

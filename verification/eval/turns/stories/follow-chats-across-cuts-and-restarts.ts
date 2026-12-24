@@ -66,12 +66,16 @@ export default story(
                 ],
               }
               await agents.codex.queueTurn(turn).catch(() => "an earlier one still waits")
-              await other.conversation.submit(
-                other.conversation.prepare(id, `Ask ${said}`),
-              )
+              await other.sessions.send({
+                conversationId: id,
+                executionId: randomUUID(),
+                text: `Ask ${said}`,
+                attachments: [],
+                files: [],
+              })
             }
             for (const id of chats) {
-              await other.conversation.create({
+              await other.sessions.create({
                 conversationId: id,
                 agent: agents.codex.kind,
               })
@@ -83,7 +87,7 @@ export default story(
             const onState = (state: string) => states.push(state)
             const followView = async (id: ChatId) => {
               let whole: ConversationViewCursor | undefined
-              for await (const { changes, more } of client.conversationView.follow(id, {
+              for await (const { changes, more } of client.sessions.followView(id, {
                 signal,
                 onState,
               })) {
@@ -103,7 +107,7 @@ export default story(
             const followEvents = async (id: ChatId) => {
               const told = events.get(id)!
               const seen = new Set<string>()
-              for await (const step of client.conversationEvents.follow(id, {
+              for await (const step of client.sessions.follow(id, {
                 from: "first",
                 signal,
               })) {
@@ -121,7 +125,7 @@ export default story(
 
             const savedEvents = async (id: ChatId) => {
               const saved: ConversationEvent[] = []
-              for await (const { changes, more } of other.conversationEvents.follow(id, {
+              for await (const { changes, more } of other.sessions.follow(id, {
                 from: "first",
               })) {
                 saved.push(...changes)
@@ -130,7 +134,9 @@ export default story(
               return saved
             }
             const settled = async (id: ChatId) => {
-              const read = await other.conversation.read(id).catch(() => undefined)
+              const read = await other.sessions
+                .get({ conversationId: id })
+                .catch(() => undefined)
               const shown = views.get(id)
               if (!read || !shown) return false
               if (read.messages.some(({ status }) => status === "running")) return false
@@ -170,7 +176,7 @@ export default story(
                 await world.faults.restart("gateway")
                 await waitFor(
                   () =>
-                    other.conversation.list({}).then(
+                    other.sessions.list({}).then(
                       () => true,
                       () => false,
                     ),

@@ -1,5 +1,8 @@
-export { NessaClient, connect } from "./entrances/nessa-client.js"
-export type { ConnectedClient } from "./entrances/connected-client.js"
+export {
+  connectClient as connect,
+  type ConnectedClient,
+} from "./entrances/connected-client.js"
+export { defaultUrl } from "./entrances/session.js"
 export { FileMismatch } from "./application/client-files.js"
 export type {
   AppResourceParams,
@@ -174,7 +177,6 @@ export type {
   ConversationViewCursor,
   ConversationViewFollowed,
 } from "./generated/product.js"
-export { NessaMutationError } from "./application/mutation-error.js"
 export type {
   ProductMembership,
   ProductPrincipal,
@@ -188,12 +190,7 @@ export type {
   IdentityProviderDiscovery,
   AuthorizeParameter,
 } from "./generated/product.js"
-export {
-  NessaAttachmentError,
-  type AttachmentBeginRefusal,
-  type AttachmentFailureCode,
-  type UploadRefusalCode,
-} from "./application/attachment-upload.js"
+export { type UploadRefusalCode } from "./application/attachment-upload.js"
 export {
   GithubConnectEnd,
   GithubConnectState,
@@ -502,10 +499,6 @@ export {
 } from "./generated/product.js"
 export { conversationErrorCode } from "./domain/conversation-error-code.js"
 export type { ConversationLease } from "./generated/product.js"
-export {
-  NessaConversationMutationError,
-  NessaConversationControlError,
-} from "./application/conversation-mutation-error.js"
 export { isRetryableConnectionError } from "./application/connect-retry.js"
 export type {
   CataloguePass,
@@ -634,6 +627,7 @@ export type { ConversationArtifactReference } from "./generated/product.js"
 export {
   ChangedStatus,
   ChangesErrorCode,
+  type ChangesErrorDetails,
   type ChangedFile,
   type ChangeGuide,
   type ChangesFileParams,
@@ -738,47 +732,14 @@ export {
   type NessaCloudStatus,
 } from "./generated/product.js"
 export { conversationWorkspaceTimeoutMs, ordinaryWaitMs } from "./domain/method-waits.js"
-export { NessaHeldFileError } from "./application/held-file-read.js"
-export { NessaMcpAppError } from "./application/mcp-app-call.js"
-export { NessaGithubError } from "./application/github-error.js"
-export { NessaComputeError } from "./application/compute-error.js"
-export { NessaVoiceError } from "./application/voice-error.js"
-export { NessaPairingError } from "./application/pairing-error.js"
-export { NessaMcpServersError } from "./application/mcp-servers-error.js"
-export { NessaMcpResourceError } from "./application/mcp-resource-fetch.js"
-export { NessaVaultError } from "./application/vault-error.js"
-export { NessaLibraryError } from "./presentation/library-api.js"
-export { NessaAgent37Error } from "./presentation/agent37-api.js"
-export { NessaCloudError, NessaCloudBoxError } from "./presentation/cloud-api.js"
-export { NessaBoatError } from "./presentation/boat-api.js"
-export { NessaAccountKeyError } from "./presentation/account-key-api.js"
-export { NessaDocError } from "./presentation/docs-api.js"
-export { NessaCopiesError } from "./presentation/copies-api.js"
-export { NessaPagesError } from "./presentation/pages-api.js"
-export {
-  NessaCloudAccountError,
-  NessaCloudUsageError,
-} from "./presentation/nessa-cloud-api.js"
-export { NessaCloudHooksError } from "./presentation/nessa-cloud-hooks-api.js"
 export { isLoopbackWebSocketUrl } from "./application/index.js"
-export type { ConversationApi } from "./presentation/conversation-api.js"
-export { type HeldFileFailureCode } from "./application/held-file-read.js"
-export { mcpAppDeadlines } from "./presentation/mcp-apps-api.js"
-export { carriesMcpServersGrant } from "./presentation/mcp-servers-api.js"
-export { GithubRefusalCode } from "./application/github-error.js"
-export { ComputeRefusalCode, computeReason } from "./application/compute-error.js"
-export { VoiceRefusalCode } from "./application/voice-error.js"
-export { PairingRefusalCode } from "./application/pairing-error.js"
 export { type McpServersRefusal } from "./application/mcp-servers-error.js"
-export { type McpResourceFailureCode } from "./application/mcp-resource-fetch.js"
 export {
   MAX_MCP_ARGUMENTS_BYTES,
   MAX_MCP_CONTEXT_BYTES,
   MAX_MCP_MESSAGE_BYTES,
   MAX_MCP_RESOURCE_BYTES,
-  MAX_MCP_RESULT_BYTES,
   mcpAppRequestProblem,
 } from "./protocol/mcp-app-validate.js"
 export { type StoredAttachment } from "./protocol/attachment-validate.js"
-export type { PagesFailure } from "./presentation/pages-api.js"
 export type { ServerHealthResult } from "./generated/product.js"

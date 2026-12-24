@@ -1,6 +1,8 @@
+mod changes;
 mod decisions;
 mod permission_rules;
 mod project_rules;
+mod projects;
 mod reply_styles;
 mod running;
 mod upkeep;
@@ -11,8 +13,10 @@ use nessa_conversation::refused_command::{applied, ChatCommand};
 use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::Applied;
 
+pub use changes::ServiceChanges;
 pub use permission_rules::CatalogRules;
 pub use project_rules::ServiceProjectRules;
+pub use projects::{ServiceProjects, SourcesOfIssues};
 pub use reply_styles::ServiceReplyStyles;
 pub use running::ServiceRunning;
 pub use upkeep::ServiceUpkeep;

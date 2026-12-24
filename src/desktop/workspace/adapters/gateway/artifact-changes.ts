@@ -1,4 +1,4 @@
-import type { NessaClient } from "@nessa/client/internal"
+import type { ClientFollows } from "@nessa/client/internal"
 import { Refusal } from "@nessa/client/internal"
 import type { ArtifactChanges } from "../../application/ports"
 import {
@@ -11,7 +11,7 @@ import { withOrWithoutChat } from "./without-chat"
 type Listener = (change: ArtifactChange) => void
 
 export interface ArtifactFollowClient {
-  readonly artifacts: Pick<NessaClient["artifacts"], "follow">
+  readonly artifacts: ClientFollows["artifacts"]
 }
 
 export interface ArtifactFollowPorts {

@@ -75,7 +75,7 @@ export default story(
       await approveVersion(owner, LAB, lab.review.digest, lab.package),
       "the team approves the version with its bytes",
     )
-    const shipped = (await owner.calls.plugins.listCatalog()).entries.find(
+    const shipped = (await owner.plugins.listCatalog()).entries.find(
       (each) => each.appId === STUDENT,
     )
     assert.ok(shipped, "the gateway offers Student workspace")

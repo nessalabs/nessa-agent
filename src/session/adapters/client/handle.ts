@@ -1,17 +1,9 @@
-import type { NessaClient } from "@nessa/client/internal"
+import type { WindowClient } from "@nessa/client/internal"
 
 export type PanelSession = Pick<
-  NessaClient,
-  | "calls"
-  | "chat"
-  | "conversationList"
-  | "conversationView"
-  | "files"
-  | "connectionState"
-  | "close"
-> & {
-  readonly agents: Pick<NessaClient["agents"], "follow">
-}
+  WindowClient,
+  "agents" | "sessions" | "connection" | "chat" | "files" | "connectionState" | "close"
+> & {}
 
 /** One live transport per application instance, never a process-global service. */
 export function createSessionHandle() {

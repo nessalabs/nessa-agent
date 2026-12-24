@@ -117,7 +117,7 @@ export async function findReviewByTitle(
   conversationId: string,
   expectedTitle: string,
 ): Promise<string | undefined> {
-  const view = await client.calls.sessions.get({ conversationId })
+  const view = await client.sessions.get({ conversationId })
   for (const entry of view.permissions ?? []) {
     const detail = await client.chat
       .readReview({ conversationId, review: entry.review })
@@ -143,7 +143,7 @@ export async function answerReviewCard(
       if (expectedTitle !== undefined) {
         return findReviewByTitle(client, conversationId, expectedTitle)
       }
-      const view = await client.calls.sessions.get({ conversationId })
+      const view = await client.sessions.get({ conversationId })
       return view.permissions?.[0]?.review
     },
     (found) => found !== undefined,
@@ -160,7 +160,7 @@ export async function answerReviewCard(
 
   await waitFor(
     async () => {
-      const view = await client.calls.sessions.get({ conversationId })
+      const view = await client.sessions.get({ conversationId })
       return !(view.permissions ?? []).some((each) => each.review === review)
     },
     (cleared) => cleared,
@@ -198,7 +198,7 @@ export async function waitForAccessMode(
   abort: AbortSignal,
 ): Promise<void> {
   await waitFor(
-    async () => (await client.calls.sessions.get({ conversationId })).approvalMode,
+    async () => (await client.sessions.get({ conversationId })).approvalMode,
     (current) => current === mode,
     abort,
     `gateway approvalMode to become ${mode}`,

@@ -100,55 +100,33 @@ fn a_wire_source_names_nessa_alone_or_github_with_its_repository() {
 }
 
 #[test]
-fn each_source_refusal_has_its_code_on_issue_methods_and_on_channel_create() {
-    for (refusal, issue, channel) in [
-        (
-            SourceRefused::NotExternal,
-            "issue_project_not_external",
-            "channel_storage_unavailable",
-        ),
-        (
-            SourceRefused::Pending,
-            "issue_source_pending",
-            "channel_storage_unavailable",
-        ),
-        (
-            SourceRefused::Stale,
-            "issue_source_stale",
-            "channel_storage_unavailable",
-        ),
+fn each_source_refusal_has_its_code() {
+    for (refusal, issue) in [
+        (SourceRefused::NotExternal, "issue_project_not_external"),
+        (SourceRefused::Pending, "issue_source_pending"),
+        (SourceRefused::Stale, "issue_source_stale"),
         (
             SourceRefused::Source(SourceError::NotConnected),
             "issue_source_not_connected",
-            "channel_issues_source_not_connected",
         ),
         (
             SourceRefused::Source(SourceError::NotFound),
             "issue_source_not_found",
-            "channel_issues_source_not_found",
         ),
         (
             SourceRefused::Source(SourceError::Unauthorized),
             "issue_source_unauthorized",
-            "channel_issues_source_unauthorized",
         ),
         (
             SourceRefused::Source(SourceError::Unreachable),
             "issue_source_unreachable",
-            "channel_issues_source_unreachable",
         ),
         (
             SourceRefused::Source(SourceError::RateLimited),
             "issue_source_unreachable",
-            "channel_issues_source_unreachable",
         ),
-        (
-            SourceRefused::Unavailable,
-            "issues_unavailable",
-            "channel_storage_unavailable",
-        ),
+        (SourceRefused::Unavailable, "issues_unavailable"),
     ] {
         assert_eq!(refused(refusal).as_str(), issue, "{refusal:?}");
-        assert_eq!(channel_code(refusal).as_str(), channel, "{refusal:?}");
     }
 }

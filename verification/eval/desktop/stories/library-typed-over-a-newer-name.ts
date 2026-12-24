@@ -20,11 +20,11 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.app()
-    const { folder } = await owner.calls.artifacts.createFolder(
+    const { folder } = await owner.artifacts.createFolder(
       { name: "Trips", place: {} },
       { requestId: randomUUID() },
     )
-    const { artifactId } = await owner.calls.artifacts.createBlank(
+    const { artifactId } = await owner.artifacts.createBlank(
       { name: "plan.md", place: {} },
       { requestId: randomUUID() },
     )
@@ -37,11 +37,11 @@ export default story(
     await menuItem(page, "Rename").click()
     const name = page.getByRole("textbox", { name: "Name" })
     await name.fill("Mine")
-    await owner.calls.artifacts.rename(
+    await owner.artifacts.rename(
       { artifactId, expectedName: "plan.md", name: "theirs.md" },
       { requestId: randomUUID() },
     )
-    await owner.calls.artifacts.move(
+    await owner.artifacts.move(
       { artifactId, place: { folderId: folder.folderId } },
       { requestId: randomUUID() },
     )
@@ -60,11 +60,11 @@ export default story(
     await tile(page, "Trips").focus()
     await page.keyboard.press("F2")
     await nameField(page).fill("Mine")
-    await owner.calls.artifacts.renameFolder(
+    await owner.artifacts.renameFolder(
       { folderId: folder.folderId, expectedName: "Trips", name: "Theirs" },
       { requestId: randomUUID() },
     )
-    await owner.calls.artifacts.createFolder(
+    await owner.artifacts.createFolder(
       { name: "Later", place: {} },
       { requestId: randomUUID() },
     )
@@ -78,7 +78,7 @@ export default story(
       rows.map((row) => row.name),
       ["theirs.md"],
     )
-    const { folders } = await owner.calls.artifacts.listFolders()
+    const { folders } = await owner.artifacts.listFolders()
     assert.deepEqual(folders.map((each) => each.name).sort(), ["Later", "Theirs"])
   },
 )

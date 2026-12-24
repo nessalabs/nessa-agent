@@ -31,7 +31,7 @@ export default story(
     await waitFor(
       async () =>
         (
-          await client.calls.sessions.get({ conversationId: created.conversationId })
+          await client.sessions.get({ conversationId: created.conversationId })
         ).messages.at(-1)?.status,
       (status) => status === "completed",
       abort,

@@ -27,7 +27,7 @@ export default story(
       await runTurn(owner, agent, chat, "write the plan", steps, "written", abort)
       const [plan] = await artifactsNamed(owner, chat, "plan.md")
       assert.ok(plan)
-      const { page } = await owner.calls.cloud.publishPage(
+      const { page } = await owner.cloud.publishPage(
         {
           artifactId: plan.artifactId,
           version: 1,
@@ -41,7 +41,7 @@ export default story(
         { requestId: "publish-the-plan" },
       )
       const room = cloud.roomOf(page.summary.pageId)
-      await owner.calls.cloud.setPageLive(
+      await owner.cloud.setPageLive(
         {
           pageId: page.summary.pageId,
           expectedLiveChange: page.live.change,
@@ -59,7 +59,7 @@ export default story(
       const [changes, joins] = [cloud.rooms.changes(room), cloud.rooms.joins(room)]
       await world.server.restart({ env })
       const again = await people.owner.client()
-      await again.calls.account.unlockVault({ passphrase: "eval-pages-vault-passphrase" })
+      await again.account.unlockVault({ passphrase: "eval-pages-vault-passphrase" })
       await waitFor(
         () => cloud.rooms.joins(room),
         (count) => count > joins,

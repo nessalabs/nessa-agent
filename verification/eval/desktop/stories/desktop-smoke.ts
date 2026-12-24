@@ -44,9 +44,9 @@ export default story(
     const waitForReplyCompleted = async (replyText: string) => {
       await waitFor(
         async () => {
-          const listed = await client.calls.sessions.list()
+          const listed = await client.sessions.list()
           for (const item of listed.conversations) {
-            const view = await client.calls.sessions.get({
+            const view = await client.sessions.get({
               conversationId: item.conversationId,
             })
             if (

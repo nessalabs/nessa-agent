@@ -75,8 +75,8 @@ it("P8: a tab followed while its after-command single read is opening still sett
   const timing = new FakeFollowTiming()
   const client = {
     connectionState: { status: "connected" },
-    conversationView: {
-      follow(_id: string, options?: FollowOptions) {
+    sessions: {
+      followView(_id: string, options?: FollowOptions) {
         const link: ViewLink = new FakeFollowGateway()
         links.push(link)
         return following(link, timing, options)

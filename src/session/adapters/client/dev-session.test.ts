@@ -8,10 +8,8 @@ describe("connectDevSession", () => {
     const close = vi.fn()
     const connect = vi.fn().mockResolvedValue({
       productSession: { version: 1 },
-      calls: {
-        connection: {
-          getGatewayHealth: vi.fn().mockRejectedValue(new Error("health boom")),
-        },
+      connection: {
+        getGatewayHealth: vi.fn().mockRejectedValue(new Error("health boom")),
       },
       close,
     })
@@ -41,7 +39,7 @@ describe("connectDevSession", () => {
     const health = { ok: true, runtimeStatus: "ready", uptimeMs: 1 }
     const client = {
       productSession: hello,
-      calls: { connection: { getGatewayHealth: vi.fn().mockResolvedValue(health) } },
+      connection: { getGatewayHealth: vi.fn().mockResolvedValue(health) },
       close,
     }
     const connect = vi.fn().mockResolvedValue(client)
@@ -65,7 +63,7 @@ describe("connectDevSession", () => {
     const endpointSource = { load: vi.fn(async () => "ws://127.0.0.1:9137") }
     const connect = vi.fn().mockResolvedValue({
       productSession: {},
-      calls: { connection: { getGatewayHealth: vi.fn(async () => ({})) } },
+      connection: { getGatewayHealth: vi.fn(async () => ({})) },
       close: vi.fn(),
     })
     await connectDevSession({
@@ -89,7 +87,7 @@ describe("connectDevSession", () => {
     const endpointSource = { load: vi.fn(async () => "ws://127.0.0.1:9137") }
     const connect = vi.fn().mockResolvedValue({
       productSession: {},
-      calls: { connection: { getGatewayHealth: vi.fn(async () => ({})) } },
+      connection: { getGatewayHealth: vi.fn(async () => ({})) },
       close: vi.fn(),
     })
 
@@ -108,7 +106,7 @@ describe("connectDevSession", () => {
   it("keeps browser-cookie sessions on their supplied browser URL", async () => {
     const connect = vi.fn().mockResolvedValue({
       productSession: {},
-      calls: { connection: { getGatewayHealth: vi.fn(async () => ({})) } },
+      connection: { getGatewayHealth: vi.fn(async () => ({})) },
       close: vi.fn(),
     })
 

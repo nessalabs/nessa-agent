@@ -11,7 +11,7 @@ export const NEW_SESSION_KEY = process.platform === "darwin" ? "Meta+n" : "Contr
 export const COORDINATOR_JOB = "You are this channel's coordinator."
 
 export type ListedChannel = Awaited<
-  ReturnType<PersonClient["channels"]["list"]>
+  ReturnType<PersonClient["projects"]["list"]>
 >["channels"][number]
 
 export async function makeChannel(
@@ -122,7 +122,7 @@ export async function sendFromHome(
   abort: AbortSignal,
 ): Promise<string> {
   const beforeIds = new Set(
-    (await client.calls.sessions.list()).conversations.map((each) => each.conversationId),
+    (await client.sessions.list()).conversations.map((each) => each.conversationId),
   )
   const selectedBefore = page.locator('[data-session-row][aria-selected="true"]').first()
   const previousSelected =

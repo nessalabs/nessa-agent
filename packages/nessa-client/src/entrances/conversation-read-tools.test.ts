@@ -2,17 +2,11 @@ import { afterEach, expect, it, vi } from "vitest"
 import type { AddressInfo } from "node:net"
 import { WebSocket, WebSocketServer } from "ws"
 import sampleView from "../../../../protocol/product/samples/conversation-read.json"
-import {
-  createConversationReadTools,
-  NessaClient,
-  NessaClientConfig,
-  NessaConnectionClosedError,
-  NessaRpcError,
-  NessaSessionUnavailableError,
-} from "../index.js"
+import { Refusal, createConversationReadTools, NessaClientConfig } from "../index.js"
+import { connectWindow, type WindowClient } from "./connected-client.js"
 
 let server: WebSocketServer | undefined
-let client: NessaClient | undefined
+let client: WindowClient | undefined
 afterEach(async () => {
   client?.close()
   client = undefined
@@ -118,7 +112,7 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
       else throw new Error(`Unexpected fixture method ${frame.method}`)
     })
   })
-  client = await NessaClient.connect({
+  client = await connectWindow({
     profile: "product",
     stage: "ci",
     role: "surface",
@@ -142,7 +136,7 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
     tools.call("nessa_conversation_read", {
       conversationId: sampleView.conversationId,
     }),
-  ).rejects.toBeInstanceOf(NessaRpcError)
+  ).rejects.toBeInstanceOf(Refusal)
   await expect(tools.call("nessa_conversations_list", {})).rejects.toMatchObject({
     code: "forbidden",
     details: { fixture: true },
@@ -150,17 +144,17 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
   expect(requests).toHaveLength(4)
   revoked = false
   drop = true
-  await expect(tools.call("nessa_conversations_list", {})).rejects.toBeInstanceOf(
-    NessaConnectionClosedError,
-  )
+  const dropped = tools.call("nessa_conversations_list", {})
   await vi.waitFor(() => expect(releaseAuthentication).toBeTypeOf("function"))
-  await expect(tools.call("nessa_conversations_list", {})).rejects.toBeInstanceOf(
-    NessaSessionUnavailableError,
-  )
+  await expect(tools.call("nessa_conversations_list", {})).rejects.toMatchObject({
+    reason: "not_connected",
+    applied: "no",
+  })
   expect(requests).toHaveLength(5)
   releaseAuthentication!()
   await vi.waitFor(() => expect(client!.connectionState.status).toBe("connected"))
-  expect(requests).toHaveLength(5)
+  await expect(dropped).resolves.toEqual(listed)
+  expect(requests).toHaveLength(6)
   await expect(tools.call("nessa_conversations_list", {})).resolves.toEqual(listed)
   expect(requests).toEqual([
     { method: "conversation.list", params: {} },
@@ -175,12 +169,14 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
     { method: "conversation.list", params: {} },
     { method: "conversation.list", params: {} },
     { method: "conversation.list", params: {} },
+    { method: "conversation.list", params: {} },
   ])
   expect(connections).toBe(2)
   expect(credentials).toEqual(["synthetic-fixture-only", "synthetic-fixture-only"])
   client.close()
-  await expect(tools.call("nessa_conversations_list", {})).rejects.toBeInstanceOf(
-    NessaSessionUnavailableError,
-  )
-  expect(requests).toHaveLength(6)
+  await expect(tools.call("nessa_conversations_list", {})).rejects.toMatchObject({
+    reason: "not_connected",
+    applied: "no",
+  })
+  expect(requests).toHaveLength(7)
 }, 10_000)

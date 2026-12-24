@@ -460,7 +460,7 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   sample's both ask (`app-message.ts`) (`app/application/`); the frame transport, the page's
   style variables, where the sandbox proxy is and its frame's sandbox flags
   (`app/adapters/dom/`); the server port over the gateway's
-  `client.calls.plugins` and `client.files` (`app-gateway.ts`) — the typed outcomes, the resource ticket redeemed once,
+  `client.plugins` and `client.files` (`app-gateway.ts`) — the typed outcomes, the resource ticket redeemed once,
   each mount's release — the conversation port over the same client, an
   app's messages and its model context, sent in the order each mount gave
   them and answered through the server port's one table of the gateway's
@@ -1165,8 +1165,7 @@ private-file adapter through physical-write observer loss, failure and recovery.
 
 Client permission controls capture related IDs through
 `packages/nessa-client/src/domain/permission-target.ts` and consume those
-opaque targets in `application/client-chat.ts` and the older
-`presentation/conversation-api.ts`. Panel effects and control
+opaque targets in `application/client-chat.ts`. Panel effects and control
 arguments carry the same target; the desktop gateway source captures it from its
 enclosing read. The factory's tests sit beside it, and panel routing/interleaving
 tests live in `src/conversation/adapters/store/permission-targets.test.ts`.
@@ -1539,7 +1538,7 @@ the one authority, a registry keyed by agent and filled at one site in
 (`claude_acp`, `codex_acp`, `opencode_acp`) over the shared ACP exchange in
 `acp/sessions/deletion.rs`. The ownership record and every audit store
 are kept; see [ADR 182](adr/done/182-conversation-deletion.md).
-The floating panel uses injected conversation effects and NessaClient; neither
+The floating panel uses injected conversation effects and the client; neither
 owns SDK scheduling. Its `application/saved-tabs.ts` restores durable references
 with fresh local identities from the existing allocator; old callbacks retain the
 retired tab name ([local tab lifetimes](design/local-tab-identities.md)).
@@ -1547,7 +1546,7 @@ See [gateway chat](guides/gateway-chat.md).
 
 Image input follows the same split. `@nessa/client` owns the wire: the
 `AttachmentUploadTransport` port in `ports/attachment-upload.ts`, its
-`fetch` adapter in `transport/`, and `presentation/attachment-api.ts`. The
+`fetch` adapter in `transport/`, and `application/client-files.ts`. The
 conversation vertical owns a draft file's upload state and the
 `stageAttachment` effect, which answers with the reference the gateway stored;
 the panel owns the original bytes and the order of one upload. Image conversion
@@ -1729,9 +1728,8 @@ a launch), `infrastructure/inspector.rs` (one server started once with
 real processes in `tests/mcp_servers/inspect.rs`) and
 `nessa-conversation-local/src/mcp_servers/settings_audit.rs`
 ([design](design/mcp-connections.md#managing-the-stored-servers)); in
-`@nessa/client` they are `presentation/mcp-servers-api.ts`
-(`client.mcpServers`), its refusals `NessaMcpServersError`
-(`application/mcp-servers-error.ts`) and its answers checked by
+`@nessa/client` they are in `client.plugins`, its refusals in
+`application/mcp-servers-error.ts` and its answers checked by
 `protocol/mcp-servers-validate.ts`;
 `crates/nessa-mcp-authorization/` (crate `nessa-mcp-authorization`) owns one remote server's consent, token
 generation, refresh and revoke (ADR 392): the domain statechart, the
@@ -1774,7 +1772,7 @@ which composition stops after the conversations — and their wire methods
 one origin rule, CORS and preflight (`server/entrypoint/origin.rs`); in
 `@nessa/client` they share `application/gateway-http.ts` (the origin, the
 deadline clock, and how one request ends), and an app's calls are
-`presentation/mcp-apps-api.ts` over the `McpResourceTransport` port in
+`client.plugins`, with its page read by `application/client-files.ts` over the `McpResourceTransport` port in
 `ports/mcp-resource-fetch.ts` and its `fetch` adapter in `transport/`. The SDK's ACP binding reads a provider open's MCP servers
 once (`McpServerList` in `acp/sessions/config.rs`, beside the one owner of
 the server rules, `StdioMcpServer::problem_in`), holds the open's grant
@@ -2347,7 +2345,8 @@ for a conversation deleted while its bytes were still arriving is taken back;
 the SDK's `UserImageSource` on top of this context. `entrypoint/http.rs` is
 `PUT /attachments` and its preflight: it authenticates nobody, acts only on a
 ticket the authenticated socket issued, streams the body, and answers with the
-stored reference. `product/attachment.rs` maps `attachment.begin`.
+stored reference. `crates/nessa-gateway-sessions/src/attachments` answers
+`attachment.begin` and `attachment.write`.
 Composition builds the store once in `composition/attachments.rs` and hands out
 the service (shared by the socket and the route through a narrow `FromRef`), the
 conversation port, and the image source; it is composed only when an agent is.
@@ -2731,8 +2730,8 @@ files.
 
 `crates/nessa-gateway/src/product/method_list.rs` is the one list of all methods: the
 decoded params, the grant each needs and what the gateway advertises.
-`crates/nessa-product-codecs` holds the reads, the phone sign-in and the wire form of
-an app's page, which several crates translate the same way. The close policy (`ConnectionOutcome`) stays in
+`crates/nessa-product-codecs` holds the reads, the phone sign-in, and an app window's
+name and its server's error, which several crates translate the same way. The close policy (`ConnectionOutcome`) stays in
 `crates/nessa-protocol/src/product_contract/`; the frames in its `src/protocol/`.
 The conversation's error codes are mapped once, in
 `crates/nessa-conversation/src/application/error_code.rs`, and both wire responses and
@@ -2760,7 +2759,7 @@ source files to it. Tests may cross layers.
 | `ports/` | What the client needs from outside, and the errors an adapter may raise. `ports/testing/` has the fakes, and the wire tests that the fake and the WebSocket both pass |
 | `application/` | Connecting, reconnecting, sign-in and what a refusal means |
 | `transport/` | The WebSocket, HTTP and private file adapters |
-| `presentation/` | `client-groups.ts` makes the [groups](../design/features/client/groups.md) from the generated table. `GatewayClient` and its API files are the older form, until our screens have moved |
+| `presentation/` | `client-groups.ts` makes the [groups](../design/features/client/groups.md) from the generated table. |
 | `entrances/` | Picks the real adapters. The only folder that does |
 
 The two HTTP ports, `ports/attachment-upload.ts` and `ports/mcp-resource-fetch.ts`,
@@ -2769,25 +2768,22 @@ always comes back. An upload body comes back only when it was small JSON, and a
 resource body only for a `200`, cut off one byte past `maxBytes`. The caller of the
 port decides what either means. After an abort, the ticket may
 or may not be spent. A ticket is a secret and is never logged.
-`application/client-files.ts` is that caller at `client.files`, for new code and for
-each screen as it moves. The older API files `attachment-api.ts` and `mcp-apps-api.ts`
-still are for the class, which our screens use until then, and for a plugin's page.
+`application/client-files.ts` is that caller, at `client.files`.
 
 The client has four entrances. `entrances/session.ts` puts a connected session
-together for the first two, and `entrances/connected-client.ts` makes from it what
-`connect` answers and the class both extend. Each has its own `connect` and
-`NessaClient`, so nothing in one connects through the other.
+together, and `entrances/connected-client.ts` makes the client from it: `connect` for
+everyone, and `connectWindow` for our own windows, which adds what only they use.
 
 | Import | File | For |
 | --- | --- | --- |
-| `@nessa/client` | `index.ts`, `entrances/nessa-client.ts` | Programs outside Nessa, in any host: connecting, the groups, the contract's types and the errors. Reads no files. Needs a credential, or a source for one, and a URL outside `dev`. In `dev` the URL falls back to `defaultUrl` |
+| `@nessa/client` | `index.ts`, `entrances/connected-client.ts` | Programs outside Nessa, in any host: connecting, the groups, the contract's types and the errors. Reads no files. Needs a credential, or a source for one, and a URL outside `dev`. In `dev` the URL falls back to `defaultUrl` |
 | `@nessa/client/node` | `entrances/node.ts` | Node: the same, and it finds the local gateway and its credential file. A plugin's own server gets this one as `@nessa/client` (`scripts/desktop/app-client-bundle.mjs`) |
 | `@nessa/client/page` | `entrances/page.ts`, `entrances/page-client.ts` | A plugin's page. It speaks to its window only, has no socket, and stays under a size limit |
-| `@nessa/client/internal` | `entrances/internal.ts`, `entrances/guest-reach.ts` | Our own apps in `src/` and the evaluation suite, which never import `@nessa/client`. All of `@nessa/client`, and the parts we don't promise to others: the old API objects' types, limits, guest reach and hosted sign-in. `scripts/eslint/client-entrance.mjs` holds each side to its entrance |
+| `@nessa/client/internal` | `entrances/internal.ts`, `entrances/guest-reach.ts` | Our own apps in `src/` and the evaluation suite, which never import `@nessa/client`. All of `@nessa/client`, and the parts we don't promise to others: `connectWindow`, limits, guest reach and hosted sign-in. `scripts/eslint/client-entrance.mjs` holds each side to its entrance |
 
-`NessaClient.defaultUrl` uses port 7421, the `dev` port in
+`defaultUrl` uses port 7421, the `dev` port in
 `protocol/defaults/gateway-ports.json`. An installed Nessa owns 7420.
-`entrances/nessa-client.test.ts` holds the two together.
+`entrances/connected-client.test.ts` holds the two together.
 
 ### Device client core
 

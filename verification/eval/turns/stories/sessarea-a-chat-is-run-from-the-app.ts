@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import type { ExecutionTarget } from "@nessa/client/internal"
+import { preparedMessage } from "../../src/client-steps.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { listedModels, otherModel } from "../pages/listed-models.ts"
 import { seedConversation, waitForTurn } from "../turns.ts"
@@ -15,7 +16,7 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const chats = client.conversation
+    const chats = client.sessions
     const claude = world.agent("claude")
     const { conversationId } = await seedConversation(
       client,
@@ -26,25 +27,28 @@ export default story(
       "ask",
     )
 
-    assert.equal((await chats.setApprovalMode(conversationId, "auto")).mode, "auto")
-    assert.equal((await chats.read(conversationId)).approvalMode, "auto")
-    await assert.rejects(chats.startFresh(conversationId), (error) => {
+    assert.equal(
+      (await chats.setApprovalMode({ conversationId, mode: "auto" })).mode,
+      "auto",
+    )
+    assert.equal((await chats.get({ conversationId })).approvalMode, "auto")
+    await assert.rejects(chats.startFresh({ conversationId }), (error) => {
       assert.equal(code(error), "invalid_request")
       return true
     })
 
     const seen = new Set(
-      (await chats.read(conversationId)).messages.map((each) => each.executionId),
+      (await chats.get({ conversationId })).messages.map((each) => each.executionId),
     )
     await claude.queueTurn({ steps: [{ do: "pause", ms: 8_000 }, { do: "end" }] })
     const sent = async (text: string) => {
-      const message = chats.prepare(conversationId, text)
-      await chats.submit(message)
+      const message = await preparedMessage(conversationId, text)
+      await client.chat.send(message)
       return message.target
     }
     await sent("take your time")
     await waitFor(
-      () => chats.read(conversationId),
+      () => chats.get({ conversationId }),
       (view) => view.messages.some((each) => each.status === "running"),
       abort,
       "the slow turn to run",
@@ -56,16 +60,16 @@ export default story(
     ]
     const order = async (...turns: ExecutionTarget[]) =>
       (
-        await chats.reorder(
+        await chats.reorderTurns({
           conversationId,
-          turns.map((turn) => turn.executionId),
-        )
+          executionIds: turns.map((turn) => turn.executionId),
+        })
       ).outcome
     assert.equal(await order(third, second, first), "applied")
     assert.equal(await order(third, second, first), "unchanged")
     assert.equal(await order(third), "queue_changed")
-    assert.equal((await chats.remove(second)).applied, true)
-    assert.equal((await chats.remove(second)).applied, false)
+    assert.equal((await chats.removeTurn(second)).applied, true)
+    assert.equal((await chats.removeTurn(second)).applied, false)
 
     await waitForTurn(client, conversationId, seen, "turn-first", abort, "the last turn")
     const heard = (await claude.frames())
@@ -76,21 +80,24 @@ export default story(
     assert.deepEqual(heard, ["turn-third", "turn-first"])
 
     const listed = await listedModels(client)
-    const model = (await chats.read(conversationId)).runtime?.model
+    const model = (await chats.get({ conversationId })).runtime?.model
     const other = otherModel(
       listed,
       listed.find((row) => row.agent === "claude" && row.modelId === model),
     )
     assert.ok(other, "the gateway lists a second model")
-    const chosen = await chats.setModel(conversationId, other.modelId)
+    const chosen = await chats.setModel({ conversationId, model: other.modelId })
     assert.equal(chosen.model, other.modelId)
-    assert.equal((await chats.read(conversationId)).runtime?.model, other.modelId)
-    await assert.rejects(chats.setModel(conversationId, other.modelId), (error) => {
-      assert.equal(code(error), "model_change_not_applied")
-      return true
-    })
+    assert.equal((await chats.get({ conversationId })).runtime?.model, other.modelId)
+    await assert.rejects(
+      chats.setModel({ conversationId, model: other.modelId }),
+      (error) => {
+        assert.equal(code(error), "model_change_not_applied")
+        return true
+      },
+    )
 
-    assert.equal((await chats.close(conversationId)).applied, true)
-    assert.equal((await chats.read(conversationId)).conversationId, conversationId)
+    assert.equal((await chats.close({ conversationId })).applied, true)
+    assert.equal((await chats.get({ conversationId })).conversationId, conversationId)
   },
 )

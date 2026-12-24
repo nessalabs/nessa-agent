@@ -82,7 +82,7 @@ const view = (conversationId: string): ConversationView => ({
 })
 
 const viewing = (read: () => Promise<ConversationView>) => ({
-  follow(_conversationId: string, options?: FollowOptions) {
+  followView(_conversationId: string, options?: FollowOptions) {
     const link = new FakeFollowGateway<ConversationViewFollowed, unknown>()
     link.whenOpened = () =>
       void read().then(
@@ -103,7 +103,7 @@ const viewing = (read: () => Promise<ConversationView>) => ({
 const never = () => new Promise<void>(() => {})
 
 function reading(read: () => Promise<ConversationView>) {
-  const client = { conversationView: viewing(read) } as unknown as ChatConnection
+  const client = { sessions: viewing(read) } as unknown as ChatConnection
   const store = makeStore(
     createDependencies({
       conversation: gatewayEffects(
@@ -314,14 +314,15 @@ it("lets the next view clear the read failure, notice and all", async () => {
 
 /** A close whose acknowledgement is lost, with the refresh behind it failing too. */
 function closedWithFailingRead(readCause: unknown) {
+  const { client: answering } = answeringClient({
+    "conversation.create": ({ conversationId }) => ({ conversationId }),
+    "conversation.close": () => {
+      throw losing()
+    },
+  })
   const client = {
-    ...answeringClient({
-      "conversation.create": ({ conversationId }) => ({ conversationId }),
-      "conversation.close": () => {
-        throw losing()
-      },
-    }),
-    conversationView: viewing(() => Promise.reject(readCause)),
+    ...answering,
+    sessions: { ...answering.sessions, ...viewing(() => Promise.reject(readCause)) },
   } as unknown as ChatConnection
   const store = makeStore(
     createDependencies({

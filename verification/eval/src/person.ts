@@ -80,8 +80,8 @@ export async function connectPerson(
   surface: "panel" | "desktop" = "panel",
   reconnect: { readonly maxAttempts?: number } = {},
 ): Promise<PersonClient> {
-  const { NessaClient, NessaClientConfig } = await loadClient()
-  return NessaClient.connect({
+  const { connectWindow, NessaClientConfig } = await loadClient()
+  return connectWindow({
     stage: "ci",
     url: gateway.url.replace(/^http/, "ws"),
     role: "surface",
@@ -120,7 +120,7 @@ export async function issueCredential(
   if (role === "admin") throw new NotReachedError(["world.hosted"])
   const principalId = principalOf(name)
   const membershipId = membershipOf(principalId)
-  const result = await owner.calls.organization.issueCredential({
+  const result = await owner.organization.issueCredential({
     principal: { id: principalId, kind: "human", displayName: displayNameOf(name) },
     membership: {
       id: membershipId,
@@ -388,7 +388,7 @@ export function createPeople(options: PeopleOptions): People {
     async issue() {
       if (owner === undefined) return
       const ownerClient = await clients.client(owner)
-      const session = await ownerClient.calls.connection.get()
+      const session = await ownerClient.connection.get()
       issued.set(owner, {
         principalId: session.principalId,
         membershipId: session.membershipId,
@@ -403,7 +403,7 @@ export function createPeople(options: PeopleOptions): People {
           issued.set(name, { principalId: "", membershipId: undefined, secret })
           try {
             const personClient = await clients.client(name)
-            const personSession = await personClient.calls.connection.get()
+            const personSession = await personClient.connection.get()
             issued.set(name, {
               principalId: personSession.principalId,
               membershipId: personSession.membershipId,

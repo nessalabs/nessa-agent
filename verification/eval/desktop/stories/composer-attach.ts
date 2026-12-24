@@ -59,7 +59,7 @@ export default story(
       "composer to stage notes.txt as file and picked.png as image",
     )
 
-    const beforeView = await client.calls.sessions.get({ conversationId: chatId })
+    const beforeView = await client.sessions.get({ conversationId: chatId })
     const seen = new Set(beforeView.messages.map((message) => message.executionId))
     const promptText = "inspect attached image and notes"
     await agent.queueTurn({
@@ -82,7 +82,7 @@ export default story(
     )
 
     const settledView = await waitFor(
-      () => client.calls.sessions.get({ conversationId: chatId }),
+      () => client.sessions.get({ conversationId: chatId }),
       (view) =>
         view.messages.some(
           (message) => !seen.has(message.executionId) && message.status === "completed",
@@ -145,7 +145,7 @@ export default story(
       `composer to stage ${fileOnlyName}`,
     )
 
-    const preFileOnly = await client.calls.sessions.get({ conversationId: chatId })
+    const preFileOnly = await client.sessions.get({ conversationId: chatId })
     const prior = new Set(preFileOnly.messages.map((message) => message.executionId))
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["file-only received"] }, { do: "end" }],
@@ -154,7 +154,7 @@ export default story(
     await dock.getByRole("button", { name: "Send", exact: true }).click()
 
     const fileOnlyView = await waitFor(
-      () => client.calls.sessions.get({ conversationId: chatId }),
+      () => client.sessions.get({ conversationId: chatId }),
       (view) =>
         view.messages.some(
           (message) => !prior.has(message.executionId) && message.status === "completed",

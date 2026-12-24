@@ -5099,6 +5099,12 @@ impl ProductMethod {
                 within::<nessa_contract_sessions::methods::ConversationReorder>()
             }
             ProductMethod::ArtifactSave => within::<nessa_contract_work::methods::ArtifactSave>(),
+            ProductMethod::AttachmentBegin => {
+                within::<nessa_contract_sessions::methods::AttachmentBegin>()
+            }
+            ProductMethod::AttachmentWrite => {
+                within::<nessa_contract_sessions::methods::AttachmentWrite>()
+            }
             ProductMethod::ConversationSetApprovalMode => {
                 within::<nessa_contract_sessions::methods::ConversationSetApprovalMode>()
             }
@@ -5161,6 +5167,15 @@ impl ProductMethod {
             ProductMethod::GithubUnreactComment => {
                 within::<nessa_contract_work::methods::GithubUnreactComment>()
             }
+            ProductMethod::ChannelCreate => {
+                within::<nessa_contract_sessions::methods::ChannelCreate>()
+            }
+            ProductMethod::ChannelFolderPack => {
+                within::<nessa_contract_sessions::methods::ChannelFolderPack>()
+            }
+            ProductMethod::ChannelFolderSeed => {
+                within::<nessa_contract_sessions::methods::ChannelFolderSeed>()
+            }
             ProductMethod::ConversationPeek => {
                 within::<nessa_contract_sessions::methods::ConversationPeek>()
             }
@@ -5212,6 +5227,14 @@ impl ProductMethod {
                 within::<nessa_contract_sessions::methods::ConversationResetSandbox>()
             }
             ProductMethod::IssueHandOff => within::<nessa_contract_work::methods::IssueHandOff>(),
+            ProductMethod::ChangesRead => within::<nessa_contract_sessions::methods::ChangesRead>(),
+            ProductMethod::ChangesFile => within::<nessa_contract_sessions::methods::ChangesFile>(),
+            ProductMethod::ChangesGuideRead => {
+                within::<nessa_contract_sessions::methods::ChangesGuideRead>()
+            }
+            ProductMethod::ChangesGuideSet => {
+                within::<nessa_contract_sessions::methods::ChangesGuideSet>()
+            }
             ProductMethod::IssueReadGithub => {
                 within::<nessa_contract_work::methods::IssueReadGithub>()
             }

@@ -97,25 +97,24 @@ export default story(
 
       const ownerId = owner.client.productSession!.principalId!
       const teammateId = teammate.client.productSession!.principalId!
-      const teammateMembershipId = (await teammate.client.calls.connection.get())
-        .membershipId
+      const teammateMembershipId = (await teammate.client.connection.get()).membershipId
 
-      const listedGroups = await admin.client.calls.organization.listGroups()
+      const listedGroups = await admin.client.organization.listGroups()
       const rootGroup = listedGroups.groups.find((group) => group.parentId === null)
       assert.ok(rootGroup, "root organization group exists")
-      const createdGroup = await admin.client.calls.organization.createGroup({
+      const createdGroup = await admin.client.organization.createGroup({
         revision: listedGroups.revision,
         parentId: rootGroup.id,
         name: `guest-team-${seed}`,
       })
       const groupId = createdGroup.groupId
-      await admin.client.calls.organization.addGroupMember({
-        revision: (await admin.client.calls.organization.listGroups()).revision,
+      await admin.client.organization.addGroupMember({
+        revision: (await admin.client.organization.listGroups()).revision,
         groupId,
         membershipId: teammateMembershipId,
       })
 
-      const keys = await owner.client.calls.organization.listKeys()
+      const keys = await owner.client.organization.listKeys()
       relay = await startOrgRelay(
         gatewayBin,
         { PATH: process.env.PATH ?? "" },
@@ -167,7 +166,7 @@ export default story(
       await sendText(personal.client, chatId, hello)
       await waitFor(
         async () => {
-          const view = await personal!.client.calls.sessions.get({
+          const view = await personal!.client.sessions.get({
             conversationId: chatId,
           })
           return view.messages.length > 0
@@ -184,11 +183,11 @@ export default story(
         id: teammateId,
         organizationId: keys.organizationId,
       }
-      await personal.client.calls.sharing.setShare(
+      await personal.client.sharing.setShare(
         { resource, subject: personSubject, access: "read" },
         { requestId: requestId("read") },
       )
-      await owner.client.calls.sharing.createShareOffer(
+      await owner.client.sharing.createShareOffer(
         {
           gatewayKey,
           subject: { kind: "person", id: teammateId },
@@ -214,7 +213,7 @@ export default story(
       stopReaches = () => reaches.stop()
 
       const readOffers = async () => {
-        reaches.read(await teammate!.client.calls.sharing.listShareOffers())
+        reaches.read(await teammate!.client.sharing.listShareOffers())
       }
       await readOffers()
 
@@ -233,7 +232,7 @@ export default story(
       }
 
       let session = await live("initially")
-      const readView = await session.calls.sessions.get({ conversationId: chatId })
+      const readView = await session.sessions.get({ conversationId: chatId })
       assert.ok(
         JSON.stringify(readView.messages ?? []).includes(hello),
         "teammate reads shared chat over guest bridge",
@@ -242,7 +241,7 @@ export default story(
       const remark = `guest comment ${seed}`
       assert.notEqual(
         await refusalOf(
-          session.calls.sessions.addNote({
+          session.sessions.addNote({
             conversationId: chatId,
             text: remark,
             delivery: "record_only",
@@ -252,14 +251,14 @@ export default story(
       )
       assert.notEqual(await refusalOf(sendText(session, chatId, remark)), "allowed")
 
-      await personal.client.calls.sharing.setShare(
+      await personal.client.sharing.setShare(
         { resource, subject: personSubject, access: "comment" },
         { requestId: requestId("comment") },
       )
       await waitFor(
         async () =>
           (await refusalOf(
-            session.calls.sessions.addNote({
+            session.sessions.addNote({
               conversationId: chatId,
               text: remark,
               delivery: "record_only",
@@ -271,7 +270,7 @@ export default story(
       )
       const kept = await waitFor(
         async () => {
-          const view = await personal!.client.calls.sessions.get({
+          const view = await personal!.client.sessions.get({
             conversationId: chatId,
           })
           return view.notes.find((note) => note.text === remark) ?? null
@@ -283,7 +282,7 @@ export default story(
       assert.ok(kept)
       assert.equal(kept.deliveryState, "recorded")
 
-      const used = await personal.client.calls.sharing.setShare(
+      const used = await personal.client.sharing.setShare(
         { resource, subject: personSubject, access: "use" },
         { requestId: requestId("use") },
       )
@@ -300,13 +299,13 @@ export default story(
       )
       assert.equal(drove, "forbidden")
 
-      await personal.client.calls.sharing.revokeShare(
+      await personal.client.sharing.revokeShare(
         { resource, subject: personSubject, expectedRevision: used.revision },
         { requestId: requestId("revoke") },
       )
       await waitFor(
         async () =>
-          (await refusalOf(session.calls.sessions.get({ conversationId: chatId }))) !==
+          (await refusalOf(session.sessions.get({ conversationId: chatId }))) !==
           "allowed",
         (stopped) => stopped,
         AbortSignal.any([abort, AbortSignal.timeout(CALL_TIMEOUT_MS)]),
@@ -318,42 +317,42 @@ export default story(
         id: groupId,
         organizationId: keys.organizationId,
       }
-      await personal.client.calls.sharing.setShare(
+      await personal.client.sharing.setShare(
         { resource, subject: teamSubject, access: "read" },
         { requestId: requestId("team") },
       )
       await waitFor(
         async () =>
-          (await refusalOf(session.calls.sessions.get({ conversationId: chatId }))) ===
+          (await refusalOf(session.sessions.get({ conversationId: chatId }))) ===
           "allowed",
         (allowed) => allowed,
         AbortSignal.any([abort, AbortSignal.timeout(CALL_TIMEOUT_MS)]),
         "team share to allow teammate read over bridge",
       )
 
-      await admin.client.calls.organization.removeGroupMember({
-        revision: (await admin.client.calls.organization.listGroups()).revision,
+      await admin.client.organization.removeGroupMember({
+        revision: (await admin.client.organization.listGroups()).revision,
         groupId,
         membershipId: teammateMembershipId,
       })
-      const fresh = await teammate.client.calls.organization.attestGuest({
+      const fresh = await teammate.client.organization.attestGuest({
         gatewayKey,
-        guestKey: (await laptop.client.calls.sharing.getGuestKey()).guestKey,
+        guestKey: (await laptop.client.sharing.getGuestKey()).guestKey,
       })
-      await laptop.client.calls.sharing.dialGuest({
+      await laptop.client.sharing.dialGuest({
         gatewayKey,
         statement: fresh.statement,
       })
       await waitFor(
         async () =>
-          (await refusalOf(session.calls.sessions.get({ conversationId: chatId }))) !==
+          (await refusalOf(session.sessions.get({ conversationId: chatId }))) !==
           "allowed",
         (blocked) => blocked,
         AbortSignal.any([abort, AbortSignal.timeout(CALL_TIMEOUT_MS)]),
         "removing teammate from team to block bridge read after refresh",
       )
-      await admin.client.calls.organization.addGroupMember({
-        revision: (await admin.client.calls.organization.listGroups()).revision,
+      await admin.client.organization.addGroupMember({
+        revision: (await admin.client.organization.listGroups()).revision,
         groupId,
         membershipId: teammateMembershipId,
       })
@@ -369,7 +368,7 @@ export default story(
       }, abort)
       session = await live("after personal gateway returned")
 
-      await personal.client.calls.organization.unlink()
+      await personal.client.organization.unlink()
       await waitFor(
         async () => views.get(gatewayKey)?.shown === "ended",
         (ended) => ended,

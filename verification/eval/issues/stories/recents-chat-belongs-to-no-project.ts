@@ -35,7 +35,7 @@ export default story(
     const chat = await waitFor(
       () =>
         asApp(people, async (client) =>
-          (await client.calls.sessions.list()).conversations.find((each) =>
+          (await client.sessions.list()).conversations.find((each) =>
             each.title?.includes(said),
           ),
         ),

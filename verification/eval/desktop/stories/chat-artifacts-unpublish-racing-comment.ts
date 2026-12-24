@@ -27,7 +27,7 @@ export default story(
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
     const comment = (text: string) =>
-      owner.calls.artifacts.addComment(
+      owner.artifacts.addComment(
         { conversationId: chat, artifactId: plan.artifactId, version: 1, text },
         { requestId: randomUUID() },
       )
@@ -48,7 +48,7 @@ export default story(
     )
     assert.equal(
       await refusal(
-        owner.calls.artifacts.listComments({
+        owner.artifacts.listComments({
           conversationId: chat,
           artifactId: plan.artifactId,
         }),

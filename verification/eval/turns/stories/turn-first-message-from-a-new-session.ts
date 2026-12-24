@@ -35,14 +35,12 @@ export default story(
   },
   async ({ people, abort }) => {
     const primary = await people.owner.app()
-    const catalog = await primary.calls.agents.list()
+    const catalog = await primary.agents.list()
     const expectedModel = catalog.agents.find(
       (agent) => agent.agent === "codex",
     )?.defaultModel
     const before = new Set(
-      (await primary.calls.sessions.list()).conversations.map(
-        (row) => row.conversationId,
-      ),
+      (await primary.sessions.list()).conversations.map((row) => row.conversationId),
     )
 
     const clients: PersonClient[] = []
@@ -65,11 +63,11 @@ export default story(
 
       const listed = await waitFor(
         async () => {
-          const rows = (await primary.calls.sessions.list()).conversations.filter(
+          const rows = (await primary.sessions.list()).conversations.filter(
             (row) => !before.has(row.conversationId),
           )
           for (const row of rows) {
-            const view = await primary.calls.sessions.get({
+            const view = await primary.sessions.get({
               conversationId: row.conversationId,
             })
             if (view.messages.some((each) => each.userText === WINDOW_MESSAGE))

@@ -22,11 +22,11 @@ export default story(
     )
     const { conversationId: parent } = await forkChat(client, root)
     const { conversationId: child } = await forkChat(client, parent)
-    const identity = await client.calls.sessions.getIdentity({ conversationId: child })
+    const identity = await client.sessions.getIdentity({ conversationId: child })
     assert.equal(identity.rootConversationId, root)
     assert.equal(identity.parentConversationId, parent)
     assert.equal(identity.delegatedBy, undefined)
-    const page = await client.calls.sessions.getTranscript({ conversationId: child })
+    const page = await client.sessions.getTranscript({ conversationId: child })
     assert.equal(page.rootConversationId, root)
     assert.equal(page.parentConversationId, parent)
     assert.equal(page.turns[0].said, "Initial plan")
@@ -66,7 +66,7 @@ export default story(
       "the fork to read its copied turns",
     )
     assert.equal(replyText(turn), `${child} found Initial plan`)
-    const tools = await client.calls.sessions.searchTranscript({
+    const tools = await client.sessions.searchTranscript({
       conversationId: child,
       query: "look up previous turns",
     })
@@ -75,7 +75,7 @@ export default story(
     )
     assert.deepEqual(
       (
-        await client.calls.sessions.searchTranscript({
+        await client.sessions.searchTranscript({
           conversationId: root,
           query: prompt,
         })

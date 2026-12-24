@@ -11,9 +11,6 @@ const programsIn = (folder) =>
 const json = (path) => JSON.parse(read(path))
 
 const flatCalls = {
-  createThread: ["conversation.create"],
-  sendMessage: ["conversation.send"],
-  stopThread: ["conversation.stop"],
   follow: ["conversation.followEvents"],
 }
 

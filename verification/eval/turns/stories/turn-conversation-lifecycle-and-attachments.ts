@@ -47,7 +47,7 @@ export default story(
     })
 
     const digest = `sha256:${createHash("sha256").update(TINY_PNG).digest("hex")}`
-    const beginning = await client.calls.sessions.beginAttachmentUpload(
+    const beginning = await client.sessions.beginAttachmentUpload(
       { conversationId, digest, mimeType: "image/png", size: TINY_PNG.length },
       { requestId: `eval-attachment-${world.id}` },
     )
@@ -85,7 +85,7 @@ export default story(
     await client.chat.send(prepared)
 
     const reviewEntry = await waitFor(
-      async () => (await client.calls.sessions.get({ conversationId })).permissions[0],
+      async () => (await client.sessions.get({ conversationId })).permissions[0],
       (entry) => entry !== undefined,
       abort,
       "permission review to open on attachment turn",
@@ -167,7 +167,7 @@ export default story(
     const restarted = await people.owner.app()
     const reread = await waitFor(
       async () => {
-        const snapshot = await restarted.calls.sessions
+        const snapshot = await restarted.sessions
           .get({ conversationId })
           .catch(() => null)
         return snapshot?.messages.find((each) => each.executionId === turn.executionId)

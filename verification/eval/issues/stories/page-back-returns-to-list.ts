@@ -20,8 +20,8 @@ export default story(
   },
   async ({ people }) => {
     await asApp(people, async (client) => {
-      await client.calls.issues.create({ projectId: "default", title: "Opened by Enter" })
-      await client.calls.issues.create({
+      await client.issues.create({ projectId: "default", title: "Opened by Enter" })
+      await client.issues.create({
         projectId: "default",
         title: "Opened by a click",
       })

@@ -28,6 +28,7 @@ export type Asked = { readonly method: string; readonly params: unknown }
 export type AnsweringClient = {
   readonly calls: ClientGroups
   readonly chat: ClientChat
+  readonly client: ClientGroups & { readonly chat: ClientChat }
   readonly asked: readonly Asked[]
 }
 
@@ -105,9 +106,12 @@ export function answeringClient(
     longestWait,
     readAnswer: checkedAnswer,
   })
+  const calls = clientGroups(requester)
+  const chat = clientChat(requester, ordinaryMs)
   return {
-    calls: clientGroups(requester),
-    chat: clientChat(requester, ordinaryMs),
+    calls,
+    chat,
+    client: Object.freeze({ ...calls, chat }),
     asked,
   }
 }

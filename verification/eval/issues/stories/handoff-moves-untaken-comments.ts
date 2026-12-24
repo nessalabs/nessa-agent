@@ -35,7 +35,7 @@ export default story(
       }
 
       const created = (
-        await client.calls.issues.create({
+        await client.issues.create({
           projectId: "default",
           title: "Comments racing hand-off",
           leadThreadId: oldLead,
@@ -51,7 +51,7 @@ export default story(
           : `${marker} from the person`,
       )
       const notesOf = async (id: string) =>
-        (await client.calls.sessions.get({ conversationId: id })).notes ?? []
+        (await client.sessions.get({ conversationId: id })).notes ?? []
       const markerOf = (text: string) =>
         markers.find((marker) => text.includes(`${marker} `))
 
@@ -64,7 +64,7 @@ export default story(
       })
       const holdingPrompt = "Hold turn during hand-off race"
       const [handed, , ...commented] = await Promise.allSettled([
-        client.calls.issues
+        client.issues
           .setLead({
             issue: created.issueId,
             version: created.version,
@@ -73,7 +73,7 @@ export default story(
           .then(({ issue }) => issue),
         sendText(client, oldLead, holdingPrompt),
         ...bodies.map((body) =>
-          client.calls.issues.addComment({ issue: created.issueId, body }),
+          client.issues.addComment({ issue: created.issueId, body }),
         ),
       ])
       assert.equal(handed.status, "fulfilled", "hand-off in race was refused")
@@ -81,7 +81,7 @@ export default story(
         assert.equal(result.status, "fulfilled", "comment in race was refused")
 
       await waitFor(
-        () => client.calls.sessions.get({ conversationId: oldLead }),
+        () => client.sessions.get({ conversationId: oldLead }),
         (view) =>
           view.messages.some(
             (each) =>

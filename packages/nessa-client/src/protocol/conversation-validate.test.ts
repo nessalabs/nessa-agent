@@ -6,17 +6,12 @@ import {
   conversationId as readConversationId,
   conversationView as readConversationView,
   decisionExplain,
-  decisionForgetNote,
   decisionLog,
   decisionOverview,
-  decisionSetHelper,
   decisionShowAnyway,
   decisionWordsKept,
-  maxPolicyRevision,
-  minExpectedPolicyRevision,
   minPolicyRevision,
   projectRules,
-  ruleChanged,
   conversationPermission as readConversationPermission,
   conversationQuestion as readConversationQuestion,
   permissionReviewRange as readPermissionReviewRange,
@@ -2128,19 +2123,8 @@ describe("the view's artifacts", () => {
 })
 
 describe("a share's policy revision", () => {
-  it("is bounded as the schema states, for what a change names and what a share answers", () => {
+  it("starts where the schema says", () => {
     const defs = protocolFile("v1.json").$defs
-    for (const params of ["ConversationShareParams", "ConversationUnshareParams"])
-      expect(defs[params].properties.expectedPolicyRevision.maximum, params).toBe(
-        maxPolicyRevision,
-      )
-    expect(defs.ConversationShareResult.properties.policyRevision.maximum).toBe(
-      maxPolicyRevision,
-    )
-    for (const params of ["ConversationShareParams", "ConversationUnshareParams"])
-      expect(defs[params].properties.expectedPolicyRevision.minimum, params).toBe(
-        minExpectedPolicyRevision,
-      )
     // A share answers, and a grant is listed at, a revision the journal gave, never 0.
     expect(defs.ConversationShareResult.properties.policyRevision.minimum).toBe(
       minPolicyRevision,
@@ -2584,7 +2568,7 @@ describe("decision schema string validation", () => {
     ).toThrow("Unexpected rule reference on non-rule assumption")
   })
 
-  it("validates projectRules, ruleChange, decisionSetHelper, extended decisionOverview, and ruleChanged", () => {
+  it("validates projectRules, ruleChange and the extended decisionOverview", () => {
     const source = {
       kind: "decision_ask" as const,
       label: "From decision",
@@ -2723,38 +2707,6 @@ describe("decision schema string validation", () => {
       askWhy: true,
       ruleQuestions: true,
     }
-    const ownFlags = {
-      screen: true,
-      sendBack: true,
-      easyChoices: "wait" as const,
-      easyAfterSeconds: 300,
-      askWhy: false,
-      ruleQuestions: true,
-      agent: "claude",
-      model: "claude-sonnet-4",
-    }
-    expect(
-      decisionSetHelper({
-        helper: {
-          defaults: baseFlags,
-          own: ownFlags,
-          rev: 2,
-        },
-      }),
-    ).toEqual({
-      helper: {
-        defaults: baseFlags,
-        own: ownFlags,
-        rev: 2,
-      },
-    })
-
-    expect(() =>
-      decisionSetHelper({
-        helper: { defaults: baseFlags, rev: 0 },
-      }),
-    ).toThrow("Invalid decision helper rev")
-
     const extended = decisionOverview(
       overview({
         proposals: [proposal],
@@ -2821,8 +2773,6 @@ describe("decision schema string validation", () => {
       }).ask.whyYou,
     ).toBe("Affects deployment footprint.")
 
-    expect(decisionForgetNote({ deleted: true })).toEqual({ deleted: true })
-
     expect(() =>
       decisionOverview(
         overview({
@@ -2830,24 +2780,5 @@ describe("decision schema string validation", () => {
         }),
       ),
     ).toThrow("Repeated project rule proposal id")
-
-    expect(
-      ruleChanged({
-        projectId: "payments",
-        ruleId: "rul_order",
-        rev: 2,
-      }),
-    ).toEqual({
-      projectId: "payments",
-      ruleId: "rul_order",
-      rev: 2,
-    })
-
-    expect(() =>
-      ruleChanged({
-        projectId: "",
-        rev: 1,
-      }),
-    ).toThrow()
   })
 })

@@ -18,7 +18,7 @@ export default story(
   async ({ world, people, abort }) => {
     assert.ok(world.gateway)
     const client = await people.owner.app()
-    const before = await client.calls.agents.list()
+    const before = await client.agents.list()
     assert.equal(addedModel(before), undefined, `${ADDED_MODEL} is not in the baseline`)
     assert.equal(before.catalog.overrideState, "none")
 

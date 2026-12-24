@@ -41,7 +41,7 @@ export default story(
         ],
       })
       const before = new Set(
-        (await client.calls.sessions.get({ conversationId })).messages.map(
+        (await client.sessions.get({ conversationId })).messages.map(
           (each) => each.executionId,
         ),
       )
@@ -57,7 +57,7 @@ export default story(
       assert.equal(turn.status, "completed")
     }
 
-    const view = await client.calls.sessions.get({ conversationId })
+    const view = await client.sessions.get({ conversationId })
     const lastAnswer = view.messages.find((each) => each.userText === lastPrompt)
     assert.ok(lastAnswer)
     const said = replyText(lastAnswer)
@@ -75,7 +75,7 @@ export default story(
     client = await people.owner.app()
     const reopened = await waitFor(
       async () => {
-        const read = await client.calls.sessions.get({ conversationId }).catch(() => null)
+        const read = await client.sessions.get({ conversationId }).catch(() => null)
         return read?.transcriptState === "complete" ? read : undefined
       },
       (read) => read !== undefined,
@@ -101,7 +101,7 @@ export default story(
     )
     const oversizedDone = await waitFor(
       async () => {
-        const shown = await client.calls.sessions.get({ conversationId })
+        const shown = await client.sessions.get({ conversationId })
         const found = shown.messages.find((each) => each.executionId === oversizedId)
         return found !== undefined && isEnded(found.status) ? found : undefined
       },

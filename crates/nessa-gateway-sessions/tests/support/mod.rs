@@ -1,5 +1,9 @@
 use std::sync::Arc;
 
+use nessa_auth::application::{
+    app_credential::{AppReach, AppReaches, AppRights, APP_PRINCIPAL_PREFIX},
+    ports::AccessError,
+};
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_conversation::application::{
     ConversationCaller, ConversationDependencies, ConversationLimits, ConversationRepository,
@@ -7,14 +11,16 @@ use nessa_conversation::application::{
 };
 use nessa_conversation::domain::{Conversation, Creation};
 use nessa_conversation_stores::conversation_test_support::{
-    access_policy, claude_erasers, in_process_environment, only, runtime_message_commit_clock,
+    claude_erasers, in_process_environment, only, runtime_message_commit_clock,
     AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, InMemoryStorage, Provider,
     ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
 use nessa_conversation_stores::infrastructure::{
-    LocalChannelFolders, LocalChannelStore, LocalConversationStore,
+    CedarConversationAccessPolicy, LocalChannelFolders, LocalChannelStore, LocalConversationStore,
 };
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
+use nessa_types::app_identity::ExtensionAppId;
+use nessa_types::app_rights::AppRight;
 
 pub const NOW_MS: u64 = 1_700_000_000_123;
 
@@ -30,6 +36,32 @@ pub fn person(principal: &str, request_id: &str) -> ConversationCaller {
 
 pub fn new_id() -> ConversationId {
     ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap()
+}
+
+struct NotesApps;
+
+impl AppReaches for NotesApps {
+    fn reach(
+        &self,
+        _: &OrganizationId,
+        principal: &PrincipalId,
+        _: u64,
+    ) -> Result<Option<AppReach>, AccessError> {
+        let named = principal.as_str().strip_prefix(APP_PRINCIPAL_PREFIX);
+        let Some((person, app)) = named.and_then(|named| named.split_once(':')) else {
+            return Ok(None);
+        };
+        Ok(Some(AppReach {
+            app: ExtensionAppId::new(app).unwrap(),
+            acts_for: PrincipalId::new(person).unwrap(),
+            rights: AppRights::new(AppRight::ProjectsChangeEverywhere, &[]),
+        }))
+    }
+}
+
+fn access_policy() -> Arc<CedarConversationAccessPolicy> {
+    let policy = CedarConversationAccessPolicy::new().unwrap();
+    Arc::new(policy.with_apps(Arc::new(NotesApps)))
 }
 
 pub struct OnDisk {
@@ -74,6 +106,7 @@ impl OnDisk {
         .unwrap();
         let channels = LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap();
         let folders = LocalChannelFolders::with_system(&root, None, Vec::new()).unwrap();
+        service.bind_app_reaches(Arc::new(NotesApps));
         service.bind_channels(Arc::new(channels), Arc::new(folders));
         Self {
             service,

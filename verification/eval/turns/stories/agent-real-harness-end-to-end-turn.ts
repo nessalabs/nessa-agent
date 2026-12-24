@@ -24,7 +24,7 @@ export default story(
 
     const turn = await waitFor(
       async () => {
-        const view = await client.calls.sessions.get({ conversationId })
+        const view = await client.sessions.get({ conversationId })
         const match = view.messages.find((each) => each.userText === PROMPT)
         if (match?.status === "failed" || match?.status === "cancelled") {
           throw new Error(

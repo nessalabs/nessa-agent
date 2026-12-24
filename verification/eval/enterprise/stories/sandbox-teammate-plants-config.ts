@@ -123,7 +123,7 @@ export default story(
         "completed",
       )
 
-      const plantView = await owner.calls.sessions.get({ conversationId })
+      const plantView = await owner.sessions.get({ conversationId })
       const plantTurn = plantView.messages.find((each) => each.userText === plantPrompt)
       assert.ok(plantTurn)
       const plantedText = plantTurn.parts
@@ -149,7 +149,7 @@ export default story(
         "completed",
       )
 
-      const tripView = await owner.calls.sessions.get({ conversationId })
+      const tripView = await owner.sessions.get({ conversationId })
       const tripTurn = tripView.messages.find((each) => each.userText === tripPrompt)
       assert.ok(tripTurn)
       const trippedText = tripTurn.parts

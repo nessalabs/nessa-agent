@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs"
-import type { IssueCard, IssueCursor, NessaClient } from "@nessa/client/internal"
+import type { IssueCard, IssueCursor, WindowClient } from "@nessa/client/internal"
 import type { GatewayEndpoint, Person, PersonClient } from "../src/api.ts"
 import { connectPerson } from "../src/person.ts"
 
@@ -69,13 +69,13 @@ export async function refusal(attempt: Promise<unknown>): Promise<Refusal | unde
 }
 
 export async function everyIssue(
-  client: NessaClient,
+  client: WindowClient,
   projectId?: string,
 ): Promise<readonly IssueCard[]> {
   const cards: IssueCard[] = []
   let before: IssueCursor | undefined
   for (;;) {
-    const page = await client.calls.issues.list({
+    const page = await client.issues.list({
       includeClosed: true,
       ...(projectId === undefined ? {} : { projectId }),
       ...(before === undefined ? {} : { before }),

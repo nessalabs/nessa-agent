@@ -24,7 +24,7 @@ export default story(
     const projectId = await asApp(people, (client) => secondProject(client))
     const title = "Task opened behind by cmd-click"
     await asApp(people, (client) =>
-      client.calls.issues.create({ projectId, title }).then(({ issue }) => issue),
+      client.issues.create({ projectId, title }).then(({ issue }) => issue),
     )
     const name = await asApp(people, async (client) => {
       const listed = await everyProject(client)

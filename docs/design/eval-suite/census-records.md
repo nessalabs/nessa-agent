@@ -16,7 +16,7 @@ Common stores (named once, then used by name below):
 - **EXEC-AUDIT**: one JSON file per record at `<agent dir>/audit/<recordId>.json` (`nessa-server/src/composition/agent.rs:1613`, `nessa-conversation-stores/src/infrastructure/audit.rs:192-240`). The variants are listed at `nessa-agent-ports/src/agent_execution/executions/audit.rs:623-663`.
   - **Order key:** `(writerId, sequence)`. `writerId` is a fresh UUID for each process (`audit.rs:182-184`), and `sequence` is an `AtomicU64` that starts at 0 (`audit.rs:230`). So the order holds only inside one process lifetime.
 - **FILE-AUDIT(x)**: files written once, at `conversations/audit/<x>/<id>.json` (`nessa-server/src/composition/local_auth.rs:1916-2270`). They carry `observedAtMs` and **no sequence number**.
-- **Read today**: `client.conversation.read` (`nessa-gateway/src/product/conversation.rs:332`) returns `ConversationView` (`nessa-contract-sessions/src/shapes.rs`). `subscribeEvents` returns `ConversationEvent {cursor, kind, executionId, status, outcome}` (`shapes.rs`, event kinds at `:4932`). The CLI equivalent is `nessa call <method> --params` (`nessa-gateway/src/cli/entrypoint/arguments.rs:76`).
+- **Read today**: `client.sessions.get` (`nessa-gateway/src/product/conversation.rs:332`) returns `ConversationView` (`nessa-contract-sessions/src/shapes.rs`). `subscribeEvents` returns `ConversationEvent {cursor, kind, executionId, status, outcome}` (`shapes.rs`, event kinds at `:4932`). The CLI equivalent is `nessa call <method> --params` (`nessa-gateway/src/cli/entrypoint/arguments.rs:76`).
 
 ## Turns
 

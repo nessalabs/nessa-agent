@@ -3,11 +3,9 @@ import test from "node:test"
 
 import { streamOwnerViolations } from "./stream-owners.mjs"
 
-const importLine = [
-  "import type { ConversationApi }",
-  "fr" + "om",
-  '"@nessa/client"',
-].join(" ")
+const importLine = ["import type { ClientGroups }", "fr" + "om", '"@nessa/client"'].join(
+  " ",
+)
 
 const secondChatClient = `
 export function sharesGateway({ connected }) {
@@ -19,7 +17,7 @@ export function sharesGateway({ connected }) {
     followChat(conversationId) {
       void (async () => {
         const client = await connected()
-        for await (const seen of client.conversationView.follow(conversationId)) void seen
+        for await (const seen of client.sessions.followView(conversationId)) void seen
       })()
     },
   }
@@ -37,10 +35,10 @@ test("a second conversation client in the window is refused", () => {
 
 test("each way of opening a conversation is caught on its own", () => {
   for (const line of [
-    "connected.conversationView.follow(id, { signal })",
-    "connected().conversationList.follow({ archived })",
+    "connected.sessions.followView(id, { signal })",
+    "connected().sessions.followList({ archived })",
     "await conversation.readEarlier(id, before, after)",
-    "client.conversationEvents.follow(id)",
+    "client.sessions.follow(id)",
     'request({ method: "conversation.followView" })',
     'request({ method: "conversation.followEvents" })',
     "method: 'conversation.observe'",
@@ -85,14 +83,14 @@ test("the panel has its own owner, and the window's owner is not it", () => {
   assert.deepEqual(
     streamOwnerViolations(
       "src/conversation/adapters/gateway/effects.ts",
-      "connected().conversationView.follow(id)",
+      "connected().sessions.followView(id)",
     ),
     [],
   )
   assert.match(
     streamOwnerViolations(
       "src/panel/ui/app.tsx",
-      "connected().conversationView.follow(id)",
+      "connected().sessions.followView(id)",
     )[0],
     /effects\.ts already owns/,
   )
@@ -130,19 +128,40 @@ test("the issue feed and the agent catalogue have one owner per window", () => {
   )
 })
 
+test("Nessa Cloud's webhooks have one owner", () => {
+  const refused = (line) =>
+    streamOwnerViolations("src/desktop/home/adapters/hooks.ts", line).filter(
+      (violation) => violation.includes("Nessa Cloud webhooks"),
+    )
+  for (const action of [
+    "listWebhooks",
+    "createWebhook",
+    "setWebhookSigningSecret",
+    "revokeWebhook",
+    "listWebhookDeadLetters",
+    "removeWebhookDeadLetter",
+  ]) {
+    const line = `(await connected()).cloud.${action}(params)`
+    assert.equal(refused(line).length, 1, line)
+    assert.deepEqual(
+      streamOwnerViolations(
+        "src/desktop/settings/adapters/nessa-cloud-webhooks-gateway.ts",
+        line,
+      ),
+      [],
+      line,
+    )
+  }
+  assert.deepEqual(refused("(await connected()).cloud.getUsage()"), [])
+})
+
 test("reaching a chat another way is refused too", () => {
   for (const line of [
-    "const { follow } = c.conversationView",
-    "const s = (await connected()).conversationEvents",
-    "const { conversationView } = await connected()",
+    "const { followView } = c.sessions",
+    "const { follow } = (await connected()).sessions",
     "const { read } = c.conversation",
     "createConversationReadTools({ conversation })",
-    'readonly conversation: Pick<ConversationApi, "shares" | "read">',
-    "connected: () => Promise<{ conversation: ConversationApi }>",
-    "interface Api extends ConversationApi {}",
-    "const byId: Record<string, ConversationApi> = {}",
-    "const api = value as ConversationApi",
-    "const api = value satisfies ConversationApi",
+    'readonly sessions: Pick<ClientGroups["sessions"], "rename" | "get">',
     'import "./a.css"\nconst x = await gw.conversation.read(id)\n' + importLine,
     'const ui = import("./ui")\nconst x = await gw.conversation.read(id)\n' + importLine,
   ])
@@ -159,16 +178,12 @@ test("store subscriptions and code outside src are not gateway streams", () => {
     ["src/desktop/installed-apps/model/outside-keys.ts", 'chats: ["conversation.read"]'],
     [
       "src/desktop/settings/adapters/rules.ts",
-      'conversation: Pick<ConversationApi, "permissionRules">',
+      'sessions: Pick<ClientGroups["sessions"], "rename">',
     ],
     ["src/desktop/settings/adapters/rules.ts", importLine],
-    ["src/desktop/settings/adapters/rules.ts", 'type A = ConversationApi["answer"]'],
-    ["src/desktop/voice/adapters/calls.ts", "this.subscriptions.clear()"],
-    ["src/desktop/voice/adapters/calls.ts", "for (const s of this.subscriptions) s()"],
-    ["src/desktop/voice/adapters/calls.ts", "return this.subscriptions\n"],
     [
-      "packages/nessa-client/src/presentation/gateway-client.ts",
-      "openThreadSubscription(s, id)",
+      "packages/nessa-client/src/entrances/connected-client.ts",
+      "client.sessions.followView(id)",
     ],
   ])
     assert.deepEqual(streamOwnerViolations(path, text), [], path)

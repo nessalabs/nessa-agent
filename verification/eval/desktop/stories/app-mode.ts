@@ -105,8 +105,8 @@ export default story(
     await closeSettings(page, abort)
     await waitRow(false, "composer controls to fold under + in Simple mode")
 
-    const before = await client.calls.sessions.get({ conversationId: chatId })
-    const { agents } = await client.calls.agents.list()
+    const before = await client.sessions.get({ conversationId: chatId })
+    const { agents } = await client.agents.list()
     const runs = agents.find(
       (entry) =>
         entry.agent === before.runtime?.agent &&
@@ -182,7 +182,7 @@ export default story(
     await page.getByRole("button", { name: "Send" }).first().click()
     await waitFor(
       async () => {
-        const view = await client.calls.sessions.get({ conversationId: chatId })
+        const view = await client.sessions.get({ conversationId: chatId })
         return (
           view.runtime?.model === target.modelId &&
           !view.modelChange &&

@@ -2523,6 +2523,7 @@ mod admission {
         }
 
         async fn sign_in_to(&self, state: ProductRouteState) -> (TestPeer, Value) {
+            let state = crate::product::chat_access::tests::with_sessions_area(&state);
             let (socket, mut peer) = test_socket(None);
             tokio::spawn(crate::product::socket::handle_socket(socket, state));
             let challenge = text(peer.message().await);
@@ -4053,7 +4054,8 @@ mod admission {
         let gateway = with_an_app_that(AppRight::Everything).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
-        let waiting = board.state.methods_not_set_up();
+        let served = crate::product::chat_access::tests::with_sessions_area(&board.state);
+        let waiting = served.methods_not_set_up();
         let open: Vec<_> = ProductMethod::ALL
             .iter()
             .filter(|method| method.right().is_some())

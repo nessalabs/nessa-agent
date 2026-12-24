@@ -1,4 +1,3 @@
-import type { ProfileDraft as WireProfileDraft } from "@nessa/client/internal"
 import { personName } from "../../../conversation"
 import {
   groupRefusal,
@@ -147,7 +146,9 @@ export function teamsGateway({
         ...(draft.id ? { profileId: draft.id } : {}),
         ownerId: teamId,
         name: draft.name,
-        agent: draft.agent as WireProfileDraft["agent"],
+        agent: draft.agent as Parameters<
+          ClientGroups["organization"]["saveAgentProfile"]
+        >[0]["agent"],
         model: draft.model,
         approvalMode: draft.access,
       })

@@ -19,18 +19,18 @@ export default story(
     await withFakeGithub(world, people, abort, async () => {
       const { projectId, name } = await asApp(people, async (client) => {
         const id = await secondProject(client)
-        await client.calls.issues.setSource({
+        await client.issues.setSource({
           projectId: id,
           source: { kind: "github", repository: FAKE_REPO.fullName },
         })
         await waitFor(
-          () => client.calls.issues.getSource({ projectId: id }),
+          () => client.issues.getSource({ projectId: id }),
           (source) => source.sync.lastOutcome === "complete",
           abort,
           "GitHub project initial sync to complete",
         )
         const refused = await refusal(
-          client.calls.issues
+          client.issues
             .create({ projectId: id, title: "Refused top-level issue" })
             .then(({ issue }) => issue),
         )

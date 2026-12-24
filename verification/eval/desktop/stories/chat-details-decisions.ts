@@ -49,7 +49,7 @@ export default story(
     const naming = "prepare chat for details card"
     await sendText(client, conversationId, naming)
     const named = await waitFor(
-      () => client.calls.sessions.get({ conversationId }),
+      () => client.sessions.get({ conversationId }),
       (view) => view.messages.some((message) => message.status === "completed"),
       abort,
       "initial chat turn to settle",
@@ -71,7 +71,7 @@ export default story(
     })
     await sendText(client, conversationId, asking)
     const asked = await waitFor(
-      () => client.calls.sessions.get({ conversationId }),
+      () => client.sessions.get({ conversationId }),
       (view) =>
         view.messages.some(
           (message) =>
@@ -82,7 +82,7 @@ export default story(
     )
 
     const readRowAsk = async () => {
-      const { conversations } = await client.calls.sessions.list()
+      const { conversations } = await client.sessions.list()
       return conversations.find((each) => each.conversationId === conversationId)?.ask
     }
     const ask = await waitFor(
@@ -272,7 +272,7 @@ export default story(
     await view.locator("[data-decisions-send]").click()
 
     await waitFor(
-      () => client.calls.sessions.get({ conversationId }),
+      () => client.sessions.get({ conversationId }),
       (current) =>
         current.messages.some(
           (message) =>

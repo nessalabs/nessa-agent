@@ -12,12 +12,10 @@ export default story(
   },
   async ({ world, people }) => {
     const client = await people.owner.app()
-    const described = (await client.calls.agents.listDetails()).agents
+    const described = (await client.agents.listDetails()).agents
     const names = described.map((agent) => agent.name)
     assert.equal(new Set(names).size, names.length, `agents.describe repeats: ${names}`)
-    const configured = (await client.calls.agents.list()).agents.map(
-      (agent) => agent.agent,
-    )
+    const configured = (await client.agents.list()).agents.map((agent) => agent.agent)
     assert.ok(configured.length > 0, "the world configured no agent")
     assert.deepEqual(
       configured.filter((name) => !names.includes(name)),

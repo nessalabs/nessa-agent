@@ -23,7 +23,7 @@ export default story(
       owner.productSession.principalId,
       "the app was installed from another of the owner's sign-ins",
     )
-    const read = await owner.calls.artifacts.get({
+    const read = await owner.artifacts.get({
       conversationId: sheet.conversationId,
       artifactId: sheet.artifactId,
     })
@@ -35,11 +35,11 @@ export default story(
     await openLibrary(opened.page)
     await opened.page.locator(`[data-library-card="${sheet.name}"]`).waitFor()
 
-    const project = (await terminal.calls.plugins.list()).apps.find(
+    const project = (await terminal.plugins.list()).apps.find(
       (app) => app.appId === "student-workspace",
     )?.setup?.projectId
     assert.ok(project)
-    await terminal.calls.plugins.uninstall(
+    await terminal.plugins.uninstall(
       { appId: "student-workspace" },
       { requestId: randomUUID() },
     )
@@ -48,7 +48,7 @@ export default story(
       "PLUGIN-021: uninstalled from the other sign-in, its project is gone",
     )
     assert.notEqual(
-      await refusal(owner.calls.sessions.get({ conversationId: sheet.conversationId })),
+      await refusal(owner.sessions.get({ conversationId: sheet.conversationId })),
       "allowed",
       "PLUGIN-021: and so is the chat that held the sheet",
     )

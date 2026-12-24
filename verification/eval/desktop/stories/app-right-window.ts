@@ -29,18 +29,15 @@ export default story(
       "workspace.change.everywhere",
     ])
     try {
-      assert.equal(await refusal(opener.calls.window.get()), "forbidden")
+      assert.equal(await refusal(opener.window.get()), "forbidden")
       await waitFor(
-        async () => (await reader.calls.window.get()).windows.length,
+        async () => (await reader.window.get()).windows.length,
         (open) => open === 1,
         abort,
         "the plugin to see the person's one window",
       )
       const fold = { kind: "sidebar", open: false } as const
-      assert.equal(
-        await refusal(reader.calls.window.arrange({ action: fold })),
-        "forbidden",
-      )
+      assert.equal(await refusal(reader.window.arrange({ action: fold })), "forbidden")
 
       const hidden = () =>
         page.evaluate(
@@ -48,7 +45,7 @@ export default story(
           SIDEBAR,
         )
       assert.notEqual(await hidden(), "true")
-      await arranger.calls.window.arrange({ action: fold })
+      await arranger.window.arrange({ action: fold })
       await waitFor(
         hidden,
         (value) => value === "true",
@@ -57,7 +54,7 @@ export default story(
       )
 
       const chat = randomUUID()
-      const project = (await owner.calls.plugins.list()).apps.find(
+      const project = (await owner.plugins.list()).apps.find(
         (each) => each.appId === "arranger",
       )?.setup?.projectId
       assert.ok(project, "setup made the plugin's own project")
@@ -71,7 +68,7 @@ export default story(
       await waitFor(
         () =>
           refusal(
-            arranger.calls.window.arrange({
+            arranger.window.arrange({
               action: {
                 kind: "open_conversation",
                 conversationId: chat,
@@ -87,11 +84,11 @@ export default story(
         "the window to list the plugin's new chat and open it",
       )
       const shown = async () =>
-        (await reader.calls.window.get()).windows
+        (await reader.window.get()).windows
           .flatMap(({ window }) => window.columns.flatMap((column) => column.panes))
           .filter((pane) => pane.item.conversationId === chat).length
       assert.equal(await shown(), 1, "the chat is on screen")
-      await arranger.calls.window.closePane({ conversationId: chat })
+      await arranger.window.closePane({ conversationId: chat })
       assert.equal(await shown(), 0, "its pane is closed")
 
       const closed = (await world.records.read<AuditRecord>(WINDOW_CONTROL_AUDIT))

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
+import { sendText } from "../../src/client-steps.ts"
 import { story, waitFor } from "../../src/index.ts"
 import { AGENT, appWorld, installedApp } from "../apps.ts"
 import { LAMBDA_KEY as KEY, listenAsLambda, openVault } from "../compute.ts"
@@ -50,7 +51,7 @@ export default story(
       const owner = await people.owner.app()
       await openVault(owner)
       const cloud = "lambda" as const
-      await owner.compute.connect({ cloud, key: KEY })
+      await owner.machines.connectComputeAccount({ cloud, key: KEY })
       const { app: none } = await installedApp(world, owner, "none", ["chats.change"])
       const { app: reader } = await installedApp(world, owner, "reader", [
         "compute.read.everywhere",
@@ -60,15 +61,15 @@ export default story(
         "compute.change.everywhere",
       ])
       try {
-        assert.equal(await refusal(none.compute.prices()), "forbidden")
-        const read = await reader.compute.prices()
+        assert.equal(await refusal(none.machines.listComputePrices()), "forbidden")
+        const read = await reader.machines.listComputePrices()
         assert.equal(read.checkedOn, LIST.checkedOn, "the list is read, not built in")
         assert.equal(read.prices[0]?.microsPerHour, 1_290_000)
         const ask = { cloud, group: "far", size: 1, shape: "gpu_1x_a10", seconds: 3600 }
-        assert.equal(await refusal(reader.compute.start(ask)), "forbidden")
+        assert.equal(await refusal(reader.machines.startComputeGroup(ask)), "forbidden")
         for (const closed of [
-          renter.compute.connect({ cloud, key: KEY }),
-          renter.compute.disconnect({ cloud }),
+          renter.machines.connectComputeAccount({ cloud, key: KEY }),
+          renter.machines.disconnectComputeAccount({ cloud }),
         ])
           assert.equal(await refusal(closed), "forbidden")
 
@@ -78,16 +79,16 @@ export default story(
           abort,
           "a machine whose time was up before to be ended",
         )
-        await renter.compute.start(ask)
+        await renter.machines.startComputeGroup(ask)
         assert.equal(lambda.running(), 1)
 
         const asked = async (app: typeof renter, appId: string) => {
-          const project = (await owner.apps.installed()).find(
+          const project = (await owner.plugins.list()).apps.find(
             (each) => each.appId === appId,
           )?.setup?.projectId
           assert.ok(project, `${appId} has its own project`)
           const conversationId = randomUUID()
-          await app.createThread({
+          await app.sessions.create({
             conversationId,
             channelId: project,
             agent: AGENT,
@@ -109,9 +110,9 @@ export default story(
               { do: "end" },
             ],
           })
-          await app.sendMessage(conversationId, "Look at the machine.")
+          await sendText(app, conversationId, "Look at the machine.")
           const view = await waitFor(
-            () => app.conversation.read(conversationId),
+            () => app.sessions.get({ conversationId }),
             ({ messages }) => messages.some((each) => each.status === "completed"),
             abort,
             "the agent to look at the machine",
@@ -126,7 +127,10 @@ export default story(
         assert.match(await asked(renter, "renter"), /Ready: true/)
         assert.match(await asked(none, "none"), /machines_not_allowed/)
 
-        assert.equal((await renter.compute.stop({ cloud, group: "far" })).stopped, 1)
+        assert.equal(
+          (await renter.machines.stopComputeGroup({ cloud, group: "far" })).stopped,
+          1,
+        )
         const records = await world.records.read<AuditRecord>(COMPUTE_AUDIT)
         assert.ok(
           records.some(

@@ -48,61 +48,29 @@ Sources:
 
 ## Domain rules
 
-- **DSCR-001**: Talk through (or V) starts one call over the whole queue;
-  while it is on, the page's pill becomes the call pill (wave, time, what it
-  is doing, transcript toggle, End) and the window tells the call which
-  decision is in front. End or V ends it. With a call port, the old per-ask
-  talk button is not shown.
+- **DSCR-001**: Talk through (or V) starts one call over the whole queue; while it is on, the page's pill becomes the call pill (wave, time, what it is doing, transcript toggle, End) and the window tells the call which decision is in front. End or V ends it. With a call port, the old per-ask talk button is not shown.
   Required scenarios: talk-through
-- **DSCR-002**: The call moves only connecting → listening ⇄ speaking →
-  dropped or ended; lines are kept only while it is live, newest 200.
+- **DSCR-002**: The call moves only connecting → listening ⇄ speaking → dropped or ended; lines are kept only while it is live, newest 200.
   Required scenarios: call-transitions
-- **DSCR-003**: The voice fills a pick (with a note) through the viewer
-  reducer, and sends only an easy-to-undo choice of an agent's ask, through
-  the same hold and Undo as the pill; anything else it only fills, and the
-  person sends it. Undo by voice takes back the held answer.
+- **DSCR-003**: The voice fills a pick (with a note) through the viewer reducer, and sends only an easy-to-undo choice of an agent's ask, through the same hold and Undo as the pill; anything else it only fills, and the person sends it. Undo by voice takes back the held answer.
   Required scenarios: voice-sends-easy-only
-- **DSCR-004**: The transcript is not shown over the page: the pill's
-  transcript toggle opens it as a column beside the page (a bottom sheet
-  under 700 px), with every line said.
+- **DSCR-004**: The transcript is not shown over the page: the pill's transcript toggle opens it as a column beside the page (a bottom sheet under 700 px), with every line said.
   Required scenarios: transcript-toggle
-- **DSCR-005**: Once an answer against the recommendation is sent (not
-  while it is held), the pill asks "Why X?" (optional, with a mic, Skip), at
-  most 3 times a window session and only when the helper's Ask me why is
-  on. A saved reason is offered as a rule for the project when rule
-  questions are on; Make it a rule saves it, Just this once does not.
+- **DSCR-005**: Once an answer against the recommendation is sent (not while it is held), the pill asks "Why X?" (optional, with a mic, Skip), at most 3 times a window session and only when the helper's Ask me why is on. A saved reason is offered as a rule for the project when rule questions are on; Make it a rule saves it, Just this once does not.
   Required scenarios: why-against-recommendation
-- **DSCR-006**: Each assumption shows its basis: the rule it rests on (its
-  current text, or that it changed or was retired), a guess with no rule
-  (its ⋯ menu holds Make it a rule and Not true, so the row shows one
-  action), or found by the agent. A rule question shows
-  "Rule question" and sorts after asks that hold up an agent.
+- **DSCR-006**: Each assumption shows its basis: the rule it rests on (its current text, or that it changed or was retired), a guess with no rule (its ⋯ menu holds Make it a rule and Not true, so the row shows one action), or found by the agent. A rule question shows "Rule question" and sorts after asks that hold up an agent.
   Required scenarios: rule-basis-read-live
-- **DSCR-007**: The Overview's project filter is a searchable dropdown
-  (All projects and each project with its count); Esc closes it.
+- **DSCR-007**: The Overview's project filter is a searchable dropdown (All projects and each project with its count); Esc closes it.
   Required scenarios: project-filter-search
-- **DSCR-008**: A project with no helper settings of its own shows the
-  defaults from All projects as inherited, read-only, until "Use the
-  defaults" is turned off.
+- **DSCR-008**: A project with no helper settings of its own shows the defaults from All projects as inherited, read-only, until "Use the defaults" is turned off.
   Required scenarios: inherited-settings
-- **DSCR-009**: The Overview shows Decided, Against the recommendation,
-  Helper guessed your pick, and Rules (or Sent back), decisions per day as
-  one button per day with its date and counts (arrow keys move), and, for
-  All projects, the projects table, the helper's default settings and its
-  notes; for one project, its rules (Edit, Retire), proposals (Make it a
-  rule, Edit, Not a rule), where agents still guess with the next rule
-  question, recent decisions and its helper settings.
+- **DSCR-009**: The Overview shows Decided, Against the recommendation, Helper guessed your pick, and Rules (or Sent back), decisions per day as one button per day with its date and counts (arrow keys move), and, for All projects, the projects table, the helper's default settings and its notes; for one project, its rules (Edit, Retire), proposals (Make it a rule, Edit, Not a rule), where agents still guess with the next rule question, recent decisions and its helper settings.
   Required scenarios: overview
-- **DSCR-010**: The queue shows when the helper is screening new asks,
-  the answers it gave (Decided for you, with why and Change, which sends a
-  change of plan) and the asks it sent back (with why and Show me anyway).
+- **DSCR-010**: The queue shows when the helper is screening new asks, the answers it gave (Decided for you, with why and Change, which sends a change of plan) and the asks it sent back (with why and Show me anyway).
   Required scenarios: helper-rows
-- **DSCR-011**: On the page, the pill folds into a Decide button when the
-  person scrolls down, and opens on scroll up, a click, or a decision key;
-  only while nothing is being typed, held or decided.
+- **DSCR-011**: On the page, the pill folds into a Decide button when the person scrolls down, and opens on scroll up, a click, or a decision key; only while nothing is being typed, held or decided.
   Required scenarios: pill-folds
-- **DSCR-012**: Rethink takes the person's spoken words into its field from
-  a mic beside it.
+- **DSCR-012**: Rethink takes the person's spoken words into its field from a mic beside it.
   Required scenarios: rethink-mic
 
 ## Checks

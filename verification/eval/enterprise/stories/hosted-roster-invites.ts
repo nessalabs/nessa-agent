@@ -39,11 +39,11 @@ function refusalCode(promise: Promise<unknown>): Promise<string> {
 }
 
 async function waitingInvites(client: PersonClient) {
-  return (await client.calls.organization.listInvites()).invites
+  return (await client.organization.listInvites()).invites
 }
 
 async function nameOf(client: PersonClient, principalId: string) {
-  return (await client.calls.sharing.getShareCandidates()).people.find(
+  return (await client.sharing.getShareCandidates()).people.find(
     (each) => each.principalId === principalId,
   )?.displayName
 }
@@ -137,13 +137,13 @@ export default story(
       sessions.push(admin)
       const adminId = admin.client.productSession!.principalId!
       assert.ok(adminId.startsWith("pe_"))
-      const membership = await admin.client.calls.organization.getMembershipSource()
+      const membership = await admin.client.organization.getMembershipSource()
       assert.equal(membership.source, "roster")
       assert.deepEqual(await waitingInvites(admin.client), [])
       assert.equal(await nameOf(admin.client, adminId), adminName)
       await expectRefused(STRANGER, "stranger with no invite")
 
-      const { inviteId } = await admin.client.calls.organization.createInvite({
+      const { inviteId } = await admin.client.organization.createInvite({
         email: invitedAsTyped,
         role: "member",
         displayName: invitedName,
@@ -178,7 +178,7 @@ export default story(
 
       assert.equal(
         await refusalCode(
-          member.client.calls.organization.createInvite({
+          member.client.organization.createInvite({
             email: `other.${tag}@roster.example`,
             role: "member",
           }),
@@ -202,7 +202,7 @@ export default story(
       })
 
       const preRemovalToken = idp.token(MEMBER)
-      await admin.client.calls.organization.removePerson({ principalId: memberId })
+      await admin.client.organization.removePerson({ principalId: memberId })
       await waitFor(
         async () => member.closedAt !== undefined,
         (closed) => closed,
@@ -214,8 +214,8 @@ export default story(
       assert.equal(admin.closedAt, undefined)
       await expectRefused(MEMBER, "removed member signing in again")
 
-      const { NessaClient } = await nessaClient()
-      const late = await NessaClient.connect({
+      const { connectWindow } = await nessaClient()
+      const late = await connectWindow({
         stage: "ci",
         url: gatewayUrl.replace(/^http/, "ws"),
         role: "surface",
@@ -232,7 +232,7 @@ export default story(
       )
       assert.equal(late, "refused", "pre-removal token is refused")
 
-      await admin.client.calls.organization.restorePerson({
+      await admin.client.organization.restorePerson({
         principalId: memberId,
         role: "member",
       })
@@ -244,7 +244,7 @@ export default story(
       )
       sessions.push(restored)
       assert.equal(restored.client.productSession?.principalId, memberId)
-      const kept = await restored.client.calls.sessions.get({ conversationId })
+      const kept = await restored.client.sessions.get({ conversationId })
       assert.ok(kept.messages.some((each) => each.userText === firstPrompt))
       await replyTurn({
         client: restored.client,
@@ -257,13 +257,13 @@ export default story(
 
       assert.equal(
         await refusalCode(
-          admin.client.calls.organization.removePerson({ principalId: adminId }),
+          admin.client.organization.removePerson({ principalId: adminId }),
         ),
         "person_last_admin",
       )
       assert.equal(
         await refusalCode(
-          admin.client.calls.organization.setPersonRole({
+          admin.client.organization.setPersonRole({
             principalId: adminId,
             role: "member",
           }),
@@ -272,22 +272,21 @@ export default story(
       )
       assert.equal(admin.closedAt, undefined)
 
-      await admin.client.calls.organization.setPersonRole({
+      await admin.client.organization.setPersonRole({
         principalId: memberId,
         role: "admin",
       })
       await waitFor(
         async () =>
-          (await refusalCode(
-            restored.client.calls.organization.getMembershipSource(),
-          )) === "accepted",
+          (await refusalCode(restored.client.organization.getMembershipSource())) ===
+          "accepted",
         (promoted) => promoted,
         AbortSignal.any([abort, AbortSignal.timeout(CLOSE_BOUND_MS)]),
         "promoted member to gain admin access",
       )
       assert.equal(
         await refusalCode(
-          restored.client.calls.organization.setPersonRole({
+          restored.client.organization.setPersonRole({
             principalId: adminId,
             role: "member",
           }),
@@ -296,28 +295,28 @@ export default story(
       )
       assert.equal(
         await refusalCode(
-          restored.client.calls.organization.removePerson({ principalId: memberId }),
+          restored.client.organization.removePerson({ principalId: memberId }),
         ),
         "person_last_admin",
       )
-      await restored.client.calls.organization.setPersonRole({
+      await restored.client.organization.setPersonRole({
         principalId: adminId,
         role: "admin",
       })
       await waitFor(
         async () =>
-          (await refusalCode(admin.client.calls.organization.getMembershipSource())) ===
+          (await refusalCode(admin.client.organization.getMembershipSource())) ===
           "accepted",
         (restoredAdmin) => restoredAdmin,
         AbortSignal.any([abort, AbortSignal.timeout(CLOSE_BOUND_MS)]),
         "re-promoted original admin to regain admin access",
       )
 
-      const taken = await admin.client.calls.organization.createInvite({
+      const taken = await admin.client.organization.createInvite({
         email: withdrawn,
         role: "member",
       })
-      await admin.client.calls.organization.revokeInvite({ inviteId: taken.inviteId })
+      await admin.client.organization.revokeInvite({ inviteId: taken.inviteId })
       assert.deepEqual(await waitingInvites(admin.client), [])
       await expectRefused(WITHDRAWN, "person whose invite was withdrawn")
 
@@ -329,7 +328,7 @@ export default story(
           viewport: ownerWindow.page.viewportSize() ?? undefined,
         })
         try {
-          const root = (await admin.client.calls.organization.listGroups()).groups.find(
+          const root = (await admin.client.organization.listGroups()).groups.find(
             (group) => group.parentId === null,
           )
           assert.ok(root, "organization root team exists")

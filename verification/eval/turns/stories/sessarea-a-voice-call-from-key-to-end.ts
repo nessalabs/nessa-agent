@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import type { VoiceCall } from "@nessa/client/internal"
 import { openVault } from "../../desktop/compute.ts"
+import { sendText } from "../../src/client-steps.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { seedConversation, waitForTurn } from "../turns.ts"
 
@@ -22,10 +23,7 @@ const ASK = {
 
 function refusedAs(refusal: string) {
   return (error: unknown) =>
-    typeof error === "object" &&
-    error !== null &&
-    Object.hasOwn(error, "refusal") &&
-    (error as { readonly refusal: unknown }).refusal === refusal
+    error instanceof Error && "code" in error && error.code === refusal
 }
 
 async function listenAsVoice() {
@@ -73,7 +71,7 @@ export default story(
       writeFileSync(file, JSON.stringify(realtime.provider))
       await world.server.restart({ env: { NESSA_VOICE_REALTIME: file } })
       const client = await people.owner.app()
-      const { voice, conversation: chats } = client
+      const { voice, sessions: chats } = client
       const codex = world.agent("codex")
       const { conversationId } = await seedConversation(
         client,
@@ -83,30 +81,30 @@ export default story(
         abort,
       )
 
-      await assert.rejects(voice.status(), refusedAs("vault_locked"))
+      await assert.rejects(voice.getStatus(), refusedAs("vault_locked"))
       await openVault(client)
-      assert.equal((await voice.status()).keySaved, false)
+      assert.equal((await voice.getStatus()).keySaved, false)
       await assert.rejects(
-        voice.startCall(conversationId),
+        voice.startCall({ conversationId }),
         refusedAs("voice_key_missing"),
       )
-      await voice.saveKey("a-key-nobody-knows")
+      await voice.setKey({ key: "a-key-nobody-knows" })
       await assert.rejects(
-        voice.startCall(conversationId),
+        voice.startCall({ conversationId }),
         refusedAs("voice_key_rejected"),
       )
-      assert.equal((await voice.saveKey(KEY)).keySaved, true)
-      const about: VoiceCall = await voice.startCall(conversationId)
+      assert.equal((await voice.setKey({ key: KEY })).keySaved, true)
+      const about: VoiceCall = await voice.startCall({ conversationId })
       assert.equal(about.clientSecret, "ek_eval")
       assert.equal(about.grantId, undefined)
 
-      const { rev } = await chats.decisionHelperSettings()
+      const { rev } = await chats.getDecisionHelper()
       await chats.setDecisionHelper({
         change: { kind: "set", key: "screen", value: false },
         baseRev: rev,
       })
       const seen = new Set(
-        (await chats.read(conversationId)).messages.map((each) => each.executionId),
+        (await chats.get({ conversationId })).messages.map((each) => each.executionId),
       )
       await codex.queueTurn({
         steps: [
@@ -120,7 +118,7 @@ export default story(
           { do: "end" },
         ],
       })
-      await chats.submit(chats.prepare(conversationId, "ask about the tokens"))
+      await sendText(client, conversationId, "ask about the tokens")
       await waitForTurn(
         client,
         conversationId,
@@ -141,30 +139,46 @@ export default story(
       assert.ok(ask)
 
       const paused = async () =>
-        (await chats.decisions(conversationId)).decisions[0]?.autoPickPaused === true
+        (await chats.listDecisions({ conversationId })).decisions[0]?.autoPickPaused ===
+        true
       assert.equal(await paused(), false)
-      const call = await voice.startDecisionsCall()
+      const call = await voice.startCall({ place: "decisions" })
       assert.equal(await paused(), true)
       const grantId = call.grantId
       assert.ok(grantId)
       const brief = realtime.briefs.at(-1)
       assert.ok(brief?.includes(ask.askId))
       assert.ok(brief?.includes(ASK.question))
-      const read = await voice.read(grantId, ask.askId, "read_chat", {})
+      const read = await voice.callTool({
+        grantId,
+        askId: ask.askId,
+        tool: "read_chat",
+        arguments: {},
+      })
       assert.ok(read.text.length > 0)
       await assert.rejects(
-        voice.read(NO_GRANT, ask.askId, "read_chat", {}),
+        voice.callTool({
+          grantId: NO_GRANT,
+          askId: ask.askId,
+          tool: "read_chat",
+          arguments: {},
+        }),
         refusedAs("voice_grant_unknown"),
       )
       await assert.rejects(
-        voice.read(grantId, "f".repeat(32), "read_chat", {}),
+        voice.callTool({
+          grantId,
+          askId: "f".repeat(32),
+          tool: "read_chat",
+          arguments: {},
+        }),
         refusedAs("decision_not_waiting"),
       )
-      assert.ok((await voice.renewCall(grantId)).expiresAt > 0)
-      await voice.endCall(grantId)
+      assert.ok((await voice.renewCall({ grantId })).expiresAt > 0)
+      await voice.endCall({ grantId })
       assert.equal(await paused(), false)
-      await assert.rejects(voice.renewCall(grantId), refusedAs("voice_grant_unknown"))
-      assert.equal((await voice.forgetKey()).keySaved, false)
+      await assert.rejects(voice.renewCall({ grantId }), refusedAs("voice_grant_unknown"))
+      assert.equal((await voice.deleteKey()).keySaved, false)
     } finally {
       realtime.close()
     }

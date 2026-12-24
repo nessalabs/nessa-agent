@@ -329,7 +329,7 @@ interleavings checked by `ModelChangeSettle.tla` and `ConversationAccount.tla`.
 | Gateway: `switchAgent` applied carries `approvalMode`, not-applied carries none, for both first answer and replay | `spec_model_070_switch_agent_result_applied_and_not_applied` |
 | Gateway: `selection_changed` for `send`, for `steer`, and for `setModel` with a stale `agent` | `spec_model_070_selection_changed_send_steer_set_model` |
 | Schema fixture: rejects `{applied: true}` without `approvalMode` and `{applied: false, approvalMode}` | `spec_model_070_schema_rejects_invalid_switch_result` |
-| Client (`conversation-api.test.ts`): rejects both invalid switch result pairs and decodes the other fifteen `ConversationMutationResult` users unchanged | `[MODEL-070\|test\|client-decodes-switch-result-and-mutation-users]` |
+| Client (`answers-fit.test.ts`): rejects both invalid switch result pairs and decodes the other `ConversationMutationResult` users unchanged | `[MODEL-070\|test\|client-decodes-switch-result-and-mutation-users]` |
 
 ### Desktop intent, attempt identity, and retry (D)
 

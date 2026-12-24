@@ -76,7 +76,7 @@ export default story(
     assert.equal(askingTurn.status, "completed")
 
     const rowAsk = async () => {
-      const { conversations } = await client.calls.sessions.list()
+      const { conversations } = await client.sessions.list()
       return conversations.find((each) => each.conversationId === conversationId)?.ask
     }
     const ask = await waitFor(
@@ -101,10 +101,7 @@ export default story(
     assert.ok((await card.getByText(ask.question).count()) > 0)
     assert.ok((await card.getByText(ACCESS.reason).count()) > 0)
     assert.equal(await card.locator("[data-slot=access-request-grants]").count(), 0)
-    assert.equal(
-      (await client.calls.sessions.get({ conversationId })).approvalMode,
-      "ask",
-    )
+    assert.equal((await client.sessions.get({ conversationId })).approvalMode, "ask")
 
     await codex.queueTurn({
       steps: [

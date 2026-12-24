@@ -108,54 +108,51 @@ function makeClient(
     changeRule = vi.fn().mockResolvedValue({ projectId: "default", truncated: false }),
     ...sessions
   }: Partial<
-    DecisionInsightsClient["calls"]["sessions"] &
-      DecisionInsightsClient["calls"]["projects"]
+    DecisionInsightsClient["sessions"] & DecisionInsightsClient["projects"]
   > = {},
   on?: DecisionInsightsClient["on"],
 ): DecisionInsightsClient {
   return {
-    calls: {
-      projects: { listRules, changeRule },
-      sessions: {
-        explainDecision: vi.fn(),
-        getDecisionOverview: vi.fn().mockResolvedValue(makeOverview()),
-        getDecisionHelper: vi.fn().mockResolvedValue(makeOverview().helper),
-        setDecisionHelper: vi.fn().mockResolvedValue({
-          helper: {
-            defaults: {
-              screen: true,
-              sendBack: false,
-              easyChoices: "wait" as const,
-              easyAfterSeconds: 300,
-              askWhy: true,
-              ruleQuestions: true,
-            },
-            rev: 2,
+    projects: { listRules, changeRule },
+    sessions: {
+      explainDecision: vi.fn(),
+      getDecisionOverview: vi.fn().mockResolvedValue(makeOverview()),
+      getDecisionHelper: vi.fn().mockResolvedValue(makeOverview().helper),
+      setDecisionHelper: vi.fn().mockResolvedValue({
+        helper: {
+          defaults: {
+            screen: true,
+            sendBack: false,
+            easyChoices: "wait" as const,
+            easyAfterSeconds: 300,
+            askWhy: true,
+            ruleQuestions: true,
           },
-        }),
-        getDecisionHelperQueue: vi.fn().mockResolvedValue({
-          screening: 0,
-          returned: [],
-          answered: [],
-          truncated: false,
-        }),
-        showDecisionAnyway: vi.fn().mockResolvedValue({
-          ask: {
-            askId: "c".repeat(32),
-            question: "Re-shown question",
-            choices: [
-              { label: "Yes", consequence: "Proceed." },
-              { label: "No", consequence: "Stop." },
-            ],
-            recommended: 0,
-            reason: "Re-surfaced",
-            askedAtMs: 2_000,
-            shownAtMs: 2_000,
-          },
-        }),
-        deleteDecisionHelperNote: vi.fn().mockResolvedValue({ deleted: true }),
-        ...sessions,
-      },
+          rev: 2,
+        },
+      }),
+      getDecisionHelperQueue: vi.fn().mockResolvedValue({
+        screening: 0,
+        returned: [],
+        answered: [],
+        truncated: false,
+      }),
+      showDecisionAnyway: vi.fn().mockResolvedValue({
+        ask: {
+          askId: "c".repeat(32),
+          question: "Re-shown question",
+          choices: [
+            { label: "Yes", consequence: "Proceed." },
+            { label: "No", consequence: "Stop." },
+          ],
+          recommended: 0,
+          reason: "Re-surfaced",
+          askedAtMs: 2_000,
+          shownAtMs: 2_000,
+        },
+      }),
+      deleteDecisionHelperNote: vi.fn().mockResolvedValue({ deleted: true }),
+      ...sessions,
     },
     ...(on ? { on } : {}),
   }

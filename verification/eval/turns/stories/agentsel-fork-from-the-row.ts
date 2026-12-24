@@ -53,14 +53,12 @@ export default story(
     await openChat(page, sourceId)
 
     const beforeForkIds = new Set(
-      (await client.calls.sessions.list()).conversations.map(
-        (each) => each.conversationId,
-      ),
+      (await client.sessions.list()).conversations.map((each) => each.conversationId),
     )
     await chooseRowAction(page, sourceId, "Fork", abort)
     const forkId = await waitFor(
       async () =>
-        (await client.calls.sessions.list()).conversations.find(
+        (await client.sessions.list()).conversations.find(
           (each) => !beforeForkIds.has(each.conversationId),
         )?.conversationId,
       (id) => id !== undefined,
@@ -69,7 +67,7 @@ export default story(
     )
     assert.ok(forkId !== undefined)
 
-    const forked = await client.calls.sessions.get({ conversationId: forkId })
+    const forked = await client.sessions.get({ conversationId: forkId })
     assert.equal(forked.model, sourceModel)
     const copied = forked.handoffs.find((each) => each.kind === "fork")
     assert.equal(copied?.turns?.length, 2)
@@ -112,7 +110,7 @@ export default story(
       .first()
       .waitFor({ state: "visible", timeout: STEP_MS })
 
-    const sourceAfter = await client.calls.sessions.get({ conversationId: sourceId })
+    const sourceAfter = await client.sessions.get({ conversationId: sourceId })
     assert.equal(sourceAfter.messages.length, 2)
     assert.deepEqual(window.errors(), [])
   },

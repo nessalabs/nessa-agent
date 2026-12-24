@@ -26,13 +26,9 @@ export default story(
       assert.equal(await settled(before, id, `first in ${id}`, abort), "completed")
     }
     const listed = async (client: typeof before) =>
-      (await client.calls.sessions.list()).conversations
-        .map((row) => row.conversationId)
-        .sort()
+      (await client.sessions.list()).conversations.map((row) => row.conversationId).sort()
     const ids = await listed(before)
-    const history = transcript(
-      await before.calls.sessions.get({ conversationId: elsewhere }),
-    )
+    const history = transcript(await before.sessions.get({ conversationId: elsewhere }))
     await world.faults.kill("gateway", "SIGTERM")
     asOlderHere(world.server.directory, here)
     asPlacedOnWorker(world.server.directory, elsewhere)
@@ -44,7 +40,7 @@ export default story(
       "the upgraded gateway lists every chat it listed",
     )
     assert.deepEqual(
-      transcript(await owner.calls.sessions.get({ conversationId: elsewhere })),
+      transcript(await owner.sessions.get({ conversationId: elsewhere })),
       history,
       "a chat an older build placed on a worker keeps its history",
     )
@@ -54,7 +50,7 @@ export default story(
       "a message to a chat placed on a worker is refused",
     )
     assert.deepEqual(
-      transcript(await owner.calls.sessions.get({ conversationId: elsewhere })),
+      transcript(await owner.sessions.get({ conversationId: elsewhere })),
       history,
       "the refused send changes nothing",
     )

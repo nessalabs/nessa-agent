@@ -31,13 +31,10 @@ export default story(
         await choose(page, "Me and Nessa")
         await press(page, "Allow")
         await rowSays(page, "Our servers can unlock them", abort)
-        assert.equal((await owner().calls.cloud.getAccountKeyStatus()).serverAccess, true)
+        assert.equal((await owner().cloud.getAccountKeyStatus()).serverAccess, true)
         await choose(page, "Only me")
         await rowSays(page, "Nessa can’t read them", abort)
-        assert.equal(
-          (await owner().calls.cloud.getAccountKeyStatus()).serverAccess,
-          false,
-        )
+        assert.equal((await owner().cloud.getAccountKeyStatus()).serverAccess, false)
       })
     }),
 )

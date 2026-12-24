@@ -44,7 +44,7 @@ export default story(
     )
     await waitFor(
       async () => {
-        const listed = await client.calls.sessions.list()
+        const listed = await client.sessions.list()
         return ids.every((id) =>
           listed.conversations.some((each) => each.conversationId === id),
         )

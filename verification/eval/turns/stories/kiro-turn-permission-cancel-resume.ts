@@ -42,7 +42,7 @@ export default story(
     })
     await sendText(client, conversationId, "read and ask")
     const reviewView = await waitFor(
-      () => client.calls.sessions.get({ conversationId }),
+      () => client.sessions.get({ conversationId }),
       (view) => view.permissions.length > 0,
       abort,
       "kiro permission request to appear",
@@ -57,7 +57,7 @@ export default story(
     })
     await client.chat.answerReview(review, "allow_once")
     const afterAllow = await waitFor(
-      () => client.calls.sessions.get({ conversationId }),
+      () => client.sessions.get({ conversationId }),
       (view) =>
         view.messages.at(-1)?.status === "completed" &&
         JSON.stringify(view.messages).includes("kiro allowed"),
@@ -68,7 +68,7 @@ export default story(
 
     const waitSettled = async (beforeCount: number, what: string) =>
       waitFor(
-        () => client.calls.sessions.get({ conversationId }),
+        () => client.sessions.get({ conversationId }),
         (view) => {
           const status = view.messages.at(-1)?.status
           return (
@@ -88,7 +88,7 @@ export default story(
       what: string,
     ) => {
       const runningView = await waitFor(
-        () => client.calls.sessions.get({ conversationId }),
+        () => client.sessions.get({ conversationId }),
         (view) => {
           const latestTurn = view.messages.at(-1)
           return (
@@ -157,7 +157,7 @@ export default story(
     })
     await sendText(client, conversationId, "resume now")
     const resumed = await waitFor(
-      () => client.calls.sessions.get({ conversationId }),
+      () => client.sessions.get({ conversationId }),
       (view) =>
         view.messages.at(-1)?.status === "completed" &&
         JSON.stringify(view.messages).includes("kiro resumed"),

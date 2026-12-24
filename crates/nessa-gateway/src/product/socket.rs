@@ -952,17 +952,6 @@ fn dispatch_authorized<'a>(
         ProductMethod::ConversationWebhookCursor | ProductMethod::ConversationWebhookReset => {
             Box::pin(async move { super::webhook_reset::dispatch(state, session, frame).await })
         }
-        ProductMethod::ChannelCreate
-        | ProductMethod::ChannelList
-        | ProductMethod::ChannelSetCoordinator
-        | ProductMethod::ChannelSetDefaults
-        | ProductMethod::ChannelSetHome
-        | ProductMethod::ChannelFolderPack
-        | ProductMethod::ChannelFolderRead
-        | ProductMethod::ChannelFolderSeed
-        | ProductMethod::ChannelIcon => {
-            Box::pin(async move { super::channel::dispatch(state, session, frame).await })
-        }
         super::areas::answered_by_an_area!() => {
             Box::pin(async move { failure(&frame.id, "unknown_method") })
         }
@@ -1041,20 +1030,8 @@ fn dispatch_authorized<'a>(
             })
         }
         ProductMethod::TabOpen => Box::pin(async move { nothing_done(&frame.id, "forbidden") }),
-        ProductMethod::AttachmentWrite => {
-            Box::pin(async move { super::attachment::dispatch_write(state, frame).await })
-        }
-        ProductMethod::AttachmentBegin => {
-            Box::pin(async move { super::attachment::dispatch(state, session, frame).await })
-        }
         ProductMethod::ArtifactRead => {
             Box::pin(async move { super::attachment::dispatch_read(state, session, frame).await })
-        }
-        ProductMethod::ChangesRead
-        | ProductMethod::ChangesFile
-        | ProductMethod::ChangesGuideRead
-        | ProductMethod::ChangesGuideSet => {
-            Box::pin(async move { super::changes::dispatch(state, session, frame).await })
         }
         ProductMethod::CloudBoxesList
         | ProductMethod::CloudBoxesCreate

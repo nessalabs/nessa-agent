@@ -34,7 +34,7 @@ export default story(
     )
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
-    const { comment } = await owner.calls.artifacts.addComment(
+    const { comment } = await owner.artifacts.addComment(
       {
         conversationId: chat,
         artifactId: plan.artifactId,
@@ -68,7 +68,7 @@ export default story(
 
     await row.getByText("is working…").waitFor()
     const { executionTargets } = await nessaClient()
-    const view = await owner.calls.sessions.get({ conversationId: chat })
+    const view = await owner.sessions.get({ conversationId: chat })
     const asked = view.messages.find((message) =>
       message.userText?.includes("@agent check this"),
     )
