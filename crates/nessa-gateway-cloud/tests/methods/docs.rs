@@ -2,14 +2,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
+use nessa_auth::domain::PrincipalId;
+use nessa_contract_cloud::methods::DocJoin;
 use nessa_docs::application::{AccessAsk, DocMerge, DocPorts, LiveDocs, MAX_KEPT_NUMBERS};
 use nessa_docs::domain::{DocId, PersonId, WriterId};
 use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
 use nessa_docs_core::edits::Splice;
-use nessa_gateway_frame::testing::{connected, StandInConnection};
-use nessa_gateway_frame::{Connected, ConnectionIds, OnConnection, UntilItEnds};
+use nessa_gateway_frame::testing::{admitted_on, ask, connected, Happened, StandInConnection};
+use nessa_gateway_frame::{AdmittedAs, Connected, ConnectionIds, OnConnection, UntilItEnds};
 use nessa_product_values::SharedRefusal;
+use nessa_types::app_identity::ExtensionAppId;
 use serde_json::{json, Value};
 
 use super::front::{signed_in, Front, Shut, ORGANIZATION};
@@ -60,15 +63,12 @@ async fn event(window: &mut Window, name: &str) -> Value {
     told.unwrap_or_else(|_| panic!("{name} was not told"))
 }
 
-#[tokio::test]
-async fn spec_livedoc_014_through_the_methods() {
-    let session = signed_in("person");
+fn a_document_for(person: &PersonId) -> DocHub {
     let doc = DocId::new(ARTIFACT);
     let versions = MemoryVersions::new(200);
     versions.publish(&doc, "plan");
     let access = MemoryAccess::default();
-    let person = PersonId::new(session.context().principal_id().as_str());
-    access.allow(&doc, &person, Some(AccessAsk::Write));
+    access.allow(&doc, person, Some(AccessAsk::Write));
     let docs = Arc::new(LiveDocs::new(DocPorts {
         merge: Arc::new(YrsMerge),
         log: Arc::new(MemoryDocLog::default()),
@@ -77,7 +77,17 @@ async fn spec_livedoc_014_through_the_methods() {
         clock: Arc::new(ManualClock::default()),
         document_bytes: 1 << 20,
     }));
-    let hub = DocHub::new(docs, None).with_person_keys(PersonKeys::new(b"root"));
+    DocHub::new(docs, None).with_person_keys(PersonKeys::new(b"root"))
+}
+
+fn the_person() -> PersonId {
+    PersonId::new(signed_in("person").context().principal_id().as_str())
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_through_the_methods() {
+    let person = the_person();
+    let hub = a_document_for(&person);
     let front = Arc::new(Front::with_documents(hub));
     let ids = ConnectionIds::default();
     let (mut one, mut two) = (Window::on(&front, &ids), Window::on(&front, &ids));
@@ -144,7 +154,10 @@ async fn spec_livedoc_014_through_the_methods() {
     assert_eq!(done["payload"]["version"], 2);
     let bad = json!({"liveId": live, "data": "////", "piece": 0});
     let bad = answer(&mut one, "doc.change", bad).await;
-    assert_eq!(bad["error"]["code"], "invalid_change");
+    assert_eq!(
+        bad["error"],
+        json!({"code": "invalid_change", "applied": "unknown"})
+    );
     let long = STANDARD.encode(vec![0; PIECE_BYTES + 1]);
     let long = json!({"liveId": live, "data": long, "piece": 0});
     let long = answer(&mut one, "doc.change", long).await;
@@ -156,6 +169,22 @@ async fn spec_livedoc_014_through_the_methods() {
     let ended = json!({"liveId": live, "data": "AA=="});
     let ended = answer(&mut one, "doc.presence", ended).await;
     assert_eq!(ended["error"]["code"], "live_ended");
+}
+
+#[tokio::test]
+async fn an_app_opens_no_live_document() {
+    let front = Arc::new(Front::with_documents(a_document_for(&the_person())));
+    let window = Window::on(&front, &ConnectionIds::default());
+    let as_app = AdmittedAs::App {
+        app: ExtensionAppId::new("app_00000000000000000000000000000001").unwrap(),
+        person: PrincipalId::new("person").unwrap(),
+        project: None,
+    };
+    let app = admitted_on(&window.connection, signed_in("person"), as_app);
+    let joins = json!({"artifactId": ARTIFACT});
+    let refused = ask::<DocJoin>(&*front.documents, &app, joins).await;
+    let (happened, code, _) = refused.unwrap_err();
+    assert_eq!((happened, code), (Happened::Nothing, "not_available_yet"));
 }
 
 #[test]

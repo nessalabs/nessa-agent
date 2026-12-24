@@ -72,7 +72,10 @@ async fn a_call_that_waited_through_an_unlock_changes_nothing() {
     status.await.unwrap();
 
     let refused = disconnect.await;
-    assert_eq!(refused["error"]["code"], "vault_locked");
+    assert_eq!(
+        refused["error"],
+        json!({"code": "vault_locked", "applied": "unknown"})
+    );
     assert_eq!(seat.audit.events(), recorded);
     assert_eq!(seat.kept.person().as_deref(), Some("maya"));
 }

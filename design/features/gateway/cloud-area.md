@@ -86,6 +86,8 @@ Tests named without a path are in `crates/nessa-gateway-cloud/tests/methods/`.
   `spec_cloudui_015_a_limit_reaches_the_app_and_an_agent_as_the_service_said_it`,
   where the page was made and its release refused,
   `the_same_request_after_a_lost_answer_publishes_once`,
+  `spec_copy_020_each_refusal_has_its_own_code`,
+  `a_call_that_waited_through_an_unlock_changes_nothing`,
   `what_is_not_there_is_refused_by_its_own_name`,
   `a_hook_that_could_not_be_saved_may_have_been_made`,
   `a_hook_whose_address_cannot_be_used_was_made_all_the_same` and

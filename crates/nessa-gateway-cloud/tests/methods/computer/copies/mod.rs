@@ -641,7 +641,11 @@ async fn spec_copy_020_each_refusal_has_its_own_code() {
     has_a_key(&first).await;
     let gone = format!("{:032x}", 7);
     let one = json!({"requestId": "one", "artifactId": gone, "copy": false});
-    has_code(&first, "copies.setArtifact", one, "artifact_not_found").await;
+    let refused = first.answers("copies.setArtifact", one).await;
+    assert_eq!(
+        refused["error"],
+        json!({"code": "artifact_not_found", "applied": "unknown"})
+    );
     first.turns_copies_on("on").await;
     let reused = json!({"requestId": "on", "on": false});
     has_code(&first, "copies.set", reused, "request_conflict").await;
