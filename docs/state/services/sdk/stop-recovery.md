@@ -8,7 +8,7 @@ summary: "A restarted source with no ending and no live process is given the
   without successors; owed work admits a successor only if no persisted decline
   won first."
 parent: sdk
-sourceRevision: "c2517463bd8e5723c4be1f32e8bd9ff6a122b66e"
+sourceRevision: "a0a2f01b9a6a7625bb10e3ebf119b9336ebe97df"
 sources:
   - crates/nessa-sdk/src/application/agent_execution/agents/resumption.rs
   - crates/nessa-sdk/src/application/agent_execution/agents/scheduling.rs
@@ -24,9 +24,9 @@ model:
   config: tla/services/sdk/StopRecovery.cfg
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "c2517463bd8e5723c4be1f32e8bd9ff6a122b66e"
+  sourceRevision: "a0a2f01b9a6a7625bb10e3ebf119b9336ebe97df"
   checker: tlc-1.7.4
-  date: 2026-12-24T07:24:30.003Z
+  date: 2026-12-24T07:40:44.291Z
   config: tla/services/sdk/StopRecovery.cfg
   modelDigest: aa346b2f31c5b9af7beceda338862967b15c037214ff5f15fadf561a81937d23
   states: 165
@@ -47,6 +47,7 @@ A turn's outcome is saved in steps: the agent's report and last event, the resul
 
 | What was saved | Ending | Goes on |
 | --- | --- | --- |
+| A policy's refusal that stopped the turn | The one the rows below give | No, whatever else was saved |
 | A captured stop | Cancelled, with that stop's cause and caller | No for a person's Stop or a session close; yes for the host's shutdown; for a runner stop as for a failure |
 | The agent's outcome, other than cancelled, a refusal, or a result that says how the turn ended | Settled, `ExecutionSettled` | No |
 | A failed report or result, and no outcome | Settled, `ExecutionFailed` | When a retry can fix the failure and nothing came after it |
@@ -78,4 +79,4 @@ Cause classifications are fixed inputs, and an outcome of which nothing was save
 
 ## Source reconciliation
 
-Reviewed the owning source and regression assertions at `c2517463bd8e5723c4be1f32e8bd9ff6a122b66e`. The engine and conversation tests ran at that commit, and TURN-018's two stories killed a real gateway between the saves. The checkpoint covers this page's narrow complete owner narrative; it does not recertify other SDK pages.
+Reviewed the owning source and regression assertions at `a0a2f01b9a6a7625bb10e3ebf119b9336ebe97df`. The engine and conversation tests ran at that commit, and TURN-018's two stories killed a real gateway between the saves. The checkpoint covers this page's narrow complete owner narrative; it does not recertify other SDK pages.
