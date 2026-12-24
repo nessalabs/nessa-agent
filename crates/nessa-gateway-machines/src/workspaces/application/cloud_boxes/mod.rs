@@ -39,6 +39,7 @@ pub struct BoxTiming {
     pub ask_again: Duration,
     pub after_removal: Duration,
     pub between_sweeps: Duration,
+    pub machine_stops_after: Lifetime,
 }
 
 impl Default for BoxTiming {
@@ -49,6 +50,7 @@ impl Default for BoxTiming {
             ask_again: Duration::from_secs(3),
             after_removal: Duration::from_secs(120),
             between_sweeps: Duration::from_secs(30 * 60),
+            machine_stops_after: Lifetime::Unlimited,
         }
     }
 }
@@ -463,11 +465,11 @@ fn summary(record: &CloudBoxRecord, listing: Option<&Listing>) -> CloudBoxSummar
     }
 }
 
-fn request(record: &CloudBoxRecord) -> Result<MachineRequest, CloudBoxError> {
+fn request(record: &CloudBoxRecord, ends: Lifetime) -> Result<MachineRequest, CloudBoxError> {
     let labels = BTreeMap::from([(BOX_LABEL.to_owned(), record.box_id.as_str().to_owned())]);
     Labels::new(labels)
         .and_then(|labels| {
-            MachineRequest::builder(&record.made_from.template, Lifetime::Unlimited)
+            MachineRequest::builder(&record.made_from.template, ends)
                 .labels(labels)
                 .build()
         })

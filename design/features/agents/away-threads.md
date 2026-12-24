@@ -137,7 +137,7 @@ place elsewhere). A turn is read every second; a read costs O(what is new).
   is deleted here.
 - How the agent on a new machine signs in: [the sign-in of a thread's own
   machine](thread-keys.md).
-- A run on a real cloud. It costs money and is Saurav's decision.
+- A run on a real cloud: `node verification/eval/desktop/real-cloud-thread.ts --spend-money`. It costs money and is Saurav's decision. The same script with `--pretend` rehearses it for free.
 
 ## Verification
 

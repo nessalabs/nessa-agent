@@ -119,6 +119,27 @@ async fn put_in_box(
     run(machine, &command, Some(file)).await.map(|_| ())
 }
 
+async fn carried(
+    machine: &dyn IConnection,
+    release: BoxRelease,
+) -> Result<BoxRelease, CloudBoxError> {
+    let Some(here) = release.bundle_url.strip_prefix("file://") else {
+        return Ok(release);
+    };
+    let bundle = std::fs::File::open(here).map_err(failed)?;
+    let there = format!("{BOX_DIR}/bundle");
+    let command =
+        format!("cat > {there}.new && mv -f {there}.new {there} && printf 'file://%s' {there}");
+    let bundle_url = run(machine, &command, Some(bundle))
+        .await?
+        .trim()
+        .to_owned();
+    Ok(BoxRelease {
+        bundle_url,
+        ..release
+    })
+}
+
 pub struct HelperBoxSetup {
     releases: Arc<dyn BoxReleases>,
 }
@@ -148,6 +169,7 @@ impl BoxSetup for HelperBoxSetup {
         put_in_box(machine, "bin/nessa-gateway-bootstrap", "0755", BOX_HELPER).await?;
         put_in_box(machine, "gateway.env", "0644", &gateway_env(made_for)).await?;
         put_in_box(machine, "install-cloud-box", "0755", BOX_INSTALLER).await?;
+        let release = carried(machine, release).await?;
         let command = release.install_command(&format!("{BOX_DIR}/install-cloud-box"))?;
         run(machine, &command, None).await.map(|_| ())
     }
