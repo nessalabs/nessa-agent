@@ -26,7 +26,7 @@ diagramLinks: {}
 modelCheck:
   sourceRevision: "f70acad9d999cf7a623410676b8debf600c9a017"
   checker: tlc-1.7.4
-  date: 2026-12-24T06:26:39.315Z
+  date: 2026-12-24T07:05:50.978Z
   config: tla/services/sdk/StopRecovery.cfg
   modelDigest: aa346b2f31c5b9af7beceda338862967b15c037214ff5f15fadf561a81937d23
   states: 165
@@ -48,12 +48,12 @@ A turn's outcome is saved in steps: the agent's report and last event, the resul
 | What was saved | Ending | Goes on |
 | --- | --- | --- |
 | A captured stop | Cancelled, with that stop's cause and caller | No for a person's Stop or a session close; yes for the host's shutdown; for a runner stop as for a failure |
-| The agent's outcome, other than cancelled, or a result that says how the turn ended | Settled, `ExecutionSettled` | No |
+| The agent's outcome, other than cancelled, a refusal, or a result that says how the turn ended | Settled, `ExecutionSettled` | No |
 | A failed report or result, and no outcome | Settled, `ExecutionFailed` | When a retry can fix the failure and nothing came after it |
-| Only a cancelled report, which does not say who asked for it | Cancelled, `Interrupted` | Yes |
+| Only that the turn was cut, by a cancelled or closed report or a cancelled last event, which does not say who asked for it | Cancelled, `Interrupted` | Yes |
 | None of these | Cancelled, `Interrupted` | Yes |
 
-`Agent::prepare` does this when it opens the history, before anything can read it as live. It first saves the missing result that the report and last event give. It then saves the ending of each dispatched turn that owes no work. `owed_turns` answers the turns that go on, and `resume_turn` saves their ending before a successor is admitted. A captured person's Stop or session close whose ending is missing is answered too, and resume or decline saves that ending and admits nothing. They do not append NotResumed after a final captured stop. A second restart finds the source settled.
+`Agent::prepare` does this when it opens the history, before anything can read it as live. It first saves the missing result that the report and last event give. It then saves the ending of each dispatched turn that owes no work. `owed_turns` answers the turns that go on, and `resume_turn` saves their ending before a successor is admitted. A captured person's Stop or session close whose ending is missing is answered too, and resume or decline saves that ending and admits nothing. They do not append NotResumed after a final captured stop. A second restart finds the source settled. A host that reads the history before it is opened sees such a turn as not ended yet, so a report waiting on it waits for the opening.
 
 Interrupted or retryable-failure work is different: settlement can precede successor admission. After that save releases the scheduler, a waiting decline can persist NotResumed first. Successor admission reacquires the same scheduler and checks that durable decision before saving anything. If decline won, resume returns NotOwed; it cannot undo the decline. Ordinary input that happens to choose the derived successor ID does not acquire resumption provenance.
 
