@@ -69,7 +69,9 @@ pub use error::{
 pub use initialization::AgentInitializationError;
 pub use lifetime::{lifetime_disposition, LifetimeDisposition, OwnedCleanupScope, OwnedLifetime};
 pub(crate) use resumption::{decline_stop_is_owed, validate_saved_resumption};
-pub use resumption::{owed_turn_ids, resumed_request, resumed_turn_id, OwedTurn, Resumed};
+pub use resumption::{
+    has_unended_turn, owed_turn_ids, resumed_request, resumed_turn_id, OwedTurn, Resumed,
+};
 pub use scheduling::{
     AdmissionEvidence, AdmissionEvidenceFailure, QueueAdmission, QueueRemoval, QueueReorder,
     SteeringDelivery, SteeringEvidence,

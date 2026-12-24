@@ -344,16 +344,22 @@ impl InvocationHistory {
         })
     }
 
+    /// How the turn ended, from the first retained fact that says so: the local
+    /// outcome, the provider's result, then its terminal event. `None` when it
+    /// failed or nothing recorded an ending.
+    pub fn known_outcome(&self) -> Option<ExecutionOutcome> {
+        self.local_outcome
+            .or(self.provider_result.and_then(Result::ok))
+            .or(self.terminal_event)
+    }
+
     /// Choose the execution ending cause from retained facts, without changing history.
     /// An exact local/provider outcome or terminal event yields `ExecutionSettled`.
     /// Otherwise a recorded local failure yields `ExecutionFailed`; `None` means
     /// neither fact is recorded yet. Failed admission remains the separate
     /// `DispatchFailed` cause and is not inferred by this method.
     pub fn settlement_cause(&self) -> Option<SchedulingCause> {
-        if self.local_outcome.is_some()
-            || self.provider_result.is_some_and(|result| result.is_ok())
-            || self.terminal_event.is_some()
-        {
+        if self.known_outcome().is_some() {
             Some(SchedulingCause::ExecutionSettled)
         } else if self.local_result.is_some() {
             Some(SchedulingCause::ExecutionFailed)

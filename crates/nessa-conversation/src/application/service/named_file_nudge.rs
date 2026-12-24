@@ -129,7 +129,7 @@ impl ConversationService {
         }
         let (outcome, reply) = match in_record(&history, start, false) {
             Found::Finished(outcome, reply) => (outcome, reply),
-            Found::Settling(_) | Found::Waiting(_) => return Look::Settling,
+            Found::Settling(_) | Found::Waiting(_) | Found::Unended => return Look::Settling,
             Found::Continuing => return Look::Over,
         };
         let mut records = vec![start.clone()];

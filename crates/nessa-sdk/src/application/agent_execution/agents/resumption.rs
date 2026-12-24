@@ -4,7 +4,7 @@
 //! ```text
 //! host opens the Agent again -> owed_turns -> OwedTurn per cut-off turn
 //! host checks who may resume it -> resume_turn
-//!     |-> cut off (no result, nothing running it): record Cancelled(Interrupted)
+//!     |-> cut off (no ending, nothing running it): record its ending
 //!     |-> derived successor id (Resumption) -> accept_work as an ordinary queued turn
 //!     '-> TurnResumed audit: Continued { successor } | Exhausted
 //! ```
@@ -14,8 +14,9 @@
 //! ([`SchedulingCause::leaves_work_owed`]); when a failure ended it and its
 //! retained error is one a retry can fix ([`AgentError::leaves_work_owed`]),
 //! its own failure or the runner's that stopped behind another's; or when it
-//! has no result and is still Queued or Running with nothing in this process
-//! running it. In each case no successor has been saved for it yet. A person's
+//! is still Queued or Running with nothing in this process running it, and what
+//! was saved of it says it was cut off or failed so. A turn the agent finished
+//! is not owed: [`Agent::prepare`] saves its result and ending. In each case no successor has been saved for it yet. A person's
 //! stop or a session close captured on that unfinished turn is owed only so
 //! the missing scheduling edge can be recorded; it is not continued. Nessa
 //! never re-runs a tool: the successor gives the model a notice and the
@@ -23,16 +24,20 @@
 //! says it is finished.
 #![deny(missing_docs)]
 
+use super::agent::told_two_endings;
 use super::scheduling::Scheduler;
 use super::{Agent, AgentError, QueueAdmission};
 use crate::application::agent_execution::caller_wake::{contain_caller_wake, CallerWaiter};
 use crate::application::agent_execution::{
     executions::{
-        ExecutionAuditRecord, ExecutionRequest, Submitter, TurnResumption, TurnResumptionRecord,
+        ExecutionAuditRecord, ExecutionRequest, ExecutionUpdate, Submitter, TurnResumption,
+        TurnResumptionRecord,
     },
     permissions::ActionContext,
-    providers::ApprovalMode,
-    sessions::{InvocationRecord, InvocationSchedulingEvent, NoteCandidates, StorageError},
+    providers::{ApprovalMode, ExecutionReportSource},
+    sessions::{
+        InvocationRecord, InvocationSchedulingEvent, NoteCandidates, SessionManager, StorageError,
+    },
 };
 use crate::domain::agent_execution::{
     executions::{
@@ -332,8 +337,8 @@ impl<'a, F: Fn(&ExecutionId) -> bool> OwedHistory<'a, F> {
 enum Stop {
     /// Its last edge is this owed cancellation, or this failure.
     Recorded(InvocationSchedulingEvent),
-    /// No result and still Queued or Running: the process that ran it ended.
-    /// Resuming records the cancellation first, with this cause and caller.
+    /// Still Queued or Running: the process that ran it ended before saving
+    /// how it ended. Resuming records that ending first.
     CutOff { edge: InvocationSchedulingEvent },
 }
 
@@ -368,52 +373,11 @@ fn owed(
         {
             Some(Stop::Recorded(last.clone()))
         }
-        // Queued or Running here is this process's own work, not owed.
-        InvocationStage::Queued | InvocationStage::Running
-            if record.result.is_none() && !live(id) =>
-        {
-            // A stop already captured keeps its own cause. The host's shutdown
-            // and a retryable runner stop are continued. A person's stop or a
-            // session close is unfinished until its scheduling edge is recorded,
-            // and that edge is the whole decision: nothing continues it.
-            let (cause, actor) = match &record.local_cancellation {
-                Some(stop)
-                    if stop.cause.leaves_work_owed()
-                        || (stop.cause == SchedulingCause::RunnerStopped
-                            && !superseded
-                            && failure_owed(record))
-                        || completes_without_successor(stop.cause) =>
-                {
-                    (stop.cause, stop.actor.clone())
-                }
-                Some(_) => return None,
-                None => (SchedulingCause::Interrupted, None),
-            };
-            let transition = SchedulingTransition::new(
-                last.kind,
-                last.target.clone(),
-                Some(last.stage),
-                InvocationStage::Cancelled,
-                cause,
-                if actor.is_some() {
-                    SchedulingInitiator::Caller
-                } else {
-                    SchedulingInitiator::Automatic
-                },
-            )
-            .ok()?;
-            Some(Stop::CutOff {
-                edge: InvocationSchedulingEvent {
-                    kind: transition.kind(),
-                    target: transition.target().cloned(),
-                    before: transition.before(),
-                    stage: transition.stage(),
-                    cause: transition.cause(),
-                    actor,
-                    steering_failure: None,
-                    at_ms: None,
-                },
-            })
+        InvocationStage::Queued | InvocationStage::Running if !live(id) => {
+            let edge = missing_ending(record, last)?;
+            (recorded_resume_stop(record, &edge, superseded)
+                || completes_without_successor(edge.cause))
+            .then_some(Stop::CutOff { edge })
         }
         _ => None,
     };
@@ -427,6 +391,151 @@ fn owed(
         }
         other => other,
     }
+}
+
+/// The ending a turn that no process holds was never given. A captured stop is
+/// saved with the result, so a cancelled result without one is the agent's own
+/// answer. A cancelled report alone does not say who asked for it, and the turn
+/// is read as cut off.
+fn missing_ending(
+    record: &InvocationRecord,
+    last: &InvocationSchedulingEvent,
+) -> Option<InvocationSchedulingEvent> {
+    if last.stage == InvocationStage::Queued && record.result.is_some() {
+        return None;
+    }
+    let (stage, cause, actor) = match &record.local_cancellation {
+        Some(stop) => (InvocationStage::Cancelled, stop.cause, stop.actor.clone()),
+        None => {
+            let (stage, cause) = match (record.known_outcome(), &record.result) {
+                (Some(ExecutionOutcome::Cancelled) | None, None) => {
+                    (InvocationStage::Cancelled, SchedulingCause::Interrupted)
+                }
+                (Some(_), _) => (InvocationStage::Settled, SchedulingCause::ExecutionSettled),
+                (None, Some(_)) => (InvocationStage::Settled, SchedulingCause::ExecutionFailed),
+            };
+            (stage, cause, None)
+        }
+    };
+    let transition = SchedulingTransition::new(
+        last.kind,
+        last.target.clone(),
+        Some(last.stage),
+        stage,
+        cause,
+        if actor.is_some() {
+            SchedulingInitiator::Caller
+        } else {
+            SchedulingInitiator::Automatic
+        },
+    )
+    .ok()?;
+    Some(InvocationSchedulingEvent {
+        kind: transition.kind(),
+        target: transition.target().cloned(),
+        before: transition.before(),
+        stage: transition.stage(),
+        cause: transition.cause(),
+        actor,
+        steering_failure: None,
+        at_ms: None,
+    })
+}
+
+/// The result the running agent would have saved from the agent's report and
+/// last event. `None` while they leave open how the turn ended: nothing was
+/// said, or only that the turn was cut, which a stop nobody saved can explain.
+fn missing_result(record: &InvocationRecord) -> Option<Result<ExecutionOutcome, AgentError>> {
+    if record.result.is_some() || record.local_cancellation.is_some() {
+        return None;
+    }
+    let reported = record.events.iter().find_map(|event| match event.update() {
+        ExecutionUpdate::Finished(reported) => Some(*reported),
+        _ => None,
+    });
+    let cut = record.provider_report.as_ref().is_none_or(|report| {
+        report.source() == ExecutionReportSource::LocalCancellation
+            || matches!(
+                report.provider_result(),
+                Some(Ok(ExecutionOutcome::Cancelled) | Err(AgentError::Closed))
+            )
+    });
+    if cut && matches!(reported, None | Some(ExecutionOutcome::Cancelled)) {
+        return None;
+    }
+    let Some(report) = &record.provider_report else {
+        return reported.map(Ok);
+    };
+    let settled = report.clone().into_result();
+    let conflict = reported
+        .zip(report.provider_result())
+        .and_then(|(reported, answered)| told_two_endings(reported, answered));
+    Some(match conflict {
+        Some(error) => Err(AgentError::ExecutionObservation {
+            error: Box::new(error),
+            execution_result: Some(Box::new(settled)),
+        }
+        .bounded()),
+        None => settled,
+    })
+}
+
+/// Save what an earlier process left unsaved about the turns it ran, before
+/// anything reads them: the result the agent's report gives, then the ending
+/// of each turn that owes no work. An owed turn's ending is saved when it is
+/// resumed or declined.
+pub(super) async fn settle_abandoned_turns(manager: &SessionManager) -> Result<(), StorageError> {
+    let results: Vec<_> = manager
+        .read_invocations(|history| {
+            abandoned(history)
+                .filter_map(|(index, record, _)| Some((index, missing_result(record)?)))
+                .collect()
+        })
+        .await;
+    for (index, result) in results {
+        kept_or_skipped(manager.finish(index, result).await)?;
+    }
+    let endings: Vec<_> = manager
+        .read_invocations(|history| {
+            let read = OwedHistory::new(history, |_| false);
+            abandoned(history)
+                .filter(|(index, _, _)| read.at(*index).is_none())
+                .filter_map(|(index, record, last)| Some((index, missing_ending(record, last)?)))
+                .collect()
+        })
+        .await;
+    for (index, ending) in endings {
+        kept_or_skipped(manager.record_scheduling(index, ending).await)?;
+    }
+    Ok(())
+}
+
+/// A turn whose saved facts refuse the ending stays as it was saved. One such
+/// turn must not keep its whole conversation from opening.
+fn kept_or_skipped(saved: Result<(), StorageError>) -> Result<(), StorageError> {
+    match saved {
+        Err(StorageError::Corrupt(error)) => {
+            tracing::warn!(%error, "an abandoned turn could not be ended");
+            Ok(())
+        }
+        saved => saved,
+    }
+}
+
+fn abandoned(
+    history: &[InvocationRecord],
+) -> impl Iterator<Item = (usize, &InvocationRecord, &InvocationSchedulingEvent)> {
+    history.iter().enumerate().filter_map(|(index, record)| {
+        let last = record.scheduling.last()?;
+        (last.stage == InvocationStage::Running && record.decline.is_none())
+            .then_some((index, record, last))
+    })
+}
+
+/// Whether a turn in `history` still says it runs. No turn does once an Agent
+/// has opened the history and settled or resumed what an earlier process left.
+pub fn has_unended_turn(history: &[InvocationRecord]) -> bool {
+    abandoned(history).next().is_some()
 }
 
 fn recorded_resume_stop(
@@ -667,8 +776,8 @@ impl Agent {
     /// Continue `turn` with a successor turn, resumed by the host's verified
     /// `actor`.
     ///
-    /// A turn cut off with no result is first recorded cancelled with
-    /// [`SchedulingCause::Interrupted`]. The successor is then queued as an
+    /// A turn with no ending is first given the one its saved facts call for:
+    /// its captured stop, its failure, or [`SchedulingCause::Interrupted`]. The successor is then queued as an
     /// ordinary turn under the original caller and initiation: a notice that
     /// the turn was cut off, and the original request, so the model checks
     /// what is already done and carries on or says it is finished. Its

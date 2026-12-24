@@ -72,6 +72,17 @@ use std::{
 };
 use tokio::sync::{broadcast, watch, Mutex};
 
+/// The failure of an agent whose last event and whose reply disagree about how
+/// the turn ended.
+pub(super) fn told_two_endings(
+    reported: ExecutionOutcome,
+    settled: &Result<ExecutionOutcome, AgentError>,
+) -> Option<AgentError> {
+    (settled != &Ok(reported)).then(|| {
+        AgentError::Protocol("terminal observation contradicts execution settlement".into())
+    })
+}
+
 fn hook_verdict_label(verdict: &ToolVerdict) -> &'static str {
     match verdict {
         ToolVerdict::Allow => "allow",
@@ -1199,6 +1210,9 @@ impl Agent {
             .prepare(provider.as_ref())
             .await
             .map_err(|cause| AgentInitializationError::new(cause, None))?;
+        super::resumption::settle_abandoned_turns(&session_manager)
+            .await
+            .map_err(|error| AgentInitializationError::new(AgentError::Storage(error), None))?;
         let traces = provider.traces();
         // A switch leaves the earlier provider's settings behind: they name
         // that provider, which the new native session never had.
@@ -1791,6 +1805,44 @@ impl Agent {
         Ok(())
     }
 
+    /// The captured stop that ended this turn, if one did.
+    pub(super) async fn stop_behind(
+        &self,
+        index: usize,
+        work: &WorkPermit,
+        result: &Result<ExecutionOutcome, AgentError>,
+    ) -> Option<InvocationCancellationEvent> {
+        if !work.execution_started()
+            || matches!(
+                result,
+                Ok(ExecutionOutcome::Cancelled) | Err(AgentError::Closed)
+            )
+            || self.inner.manager.invocation_cancelled(index).await
+        {
+            work.cancellation()
+        } else {
+            None
+        }
+    }
+
+    /// Save a result, for a scheduled turn together with the stop behind it.
+    async fn finish_invocation(
+        &self,
+        index: usize,
+        saved_index: Option<usize>,
+        work: &WorkPermit,
+        result: &Result<ExecutionOutcome, AgentError>,
+    ) -> Result<(), StorageError> {
+        let stop = match saved_index {
+            Some(_) => self.stop_behind(index, work, result).await,
+            None => None,
+        };
+        self.inner
+            .manager
+            .finish_stopped(index, result.clone(), stop)
+            .await
+    }
+
     async fn settle_undispatched_invocation(
         &self,
         index: usize,
@@ -1809,7 +1861,10 @@ impl Agent {
             .bounded();
         }
         let result = Err(error);
-        let result = match self.inner.manager.finish(index, result.clone()).await {
+        let finished = self
+            .finish_invocation(index, saved_index, work, &result)
+            .await;
+        let result = match finished {
             Ok(()) => result,
             Err(error) => Err(AgentError::StorageAfterExecution {
                 error,
@@ -1954,7 +2009,10 @@ impl Agent {
                     }
                     .bounded();
                 }
-                return match self.inner.manager.finish(index, Err(error.clone())).await {
+                let finished = self
+                    .finish_invocation(index, saved_index, work, &Err(error.clone()))
+                    .await;
+                return match finished {
                     Ok(()) => Err(error),
                     Err(storage) => Err(AgentError::StorageAfterExecution {
                         error: storage,
@@ -2022,7 +2080,10 @@ impl Agent {
                     .bounded();
                 }
                 let result = Err(error);
-                let settled = match self.inner.manager.finish(index, result.clone()).await {
+                let finished = self
+                    .finish_invocation(index, saved_index, work, &result)
+                    .await;
+                let settled = match finished {
                     Ok(()) => result,
                     Err(error) => Err(AgentError::StorageAfterExecution {
                         error,
@@ -2554,10 +2615,7 @@ impl Agent {
         }
         if observation_failure.is_none() {
             if let (Some(reported), Some(settled)) = (terminal, provider_result.as_ref()) {
-                if settled != &Ok(reported) {
-                    let error = AgentError::Protocol(
-                        "terminal observation contradicts execution settlement".into(),
-                    );
+                if let Some(error) = told_two_endings(reported, settled) {
                     observation_failure = Some(
                         match self
                             .shutdown_after_failure(SessionCloseRequest::ExecutionFailed)
@@ -2589,7 +2647,10 @@ impl Agent {
             None => result.expect("backend settled"),
         }
         .map_err(AgentError::bounded);
-        if let Err(error) = self.inner.manager.finish(index, result.clone()).await {
+        if let Err(error) = self
+            .finish_invocation(index, saved_index, work, &result)
+            .await
+        {
             storage_failure.get_or_insert(error);
         }
         let result = match storage_failure {

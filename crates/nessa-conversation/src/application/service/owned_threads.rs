@@ -17,7 +17,9 @@ use async_trait::async_trait;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationApprovalMode;
-use nessa_sdk::application::agent_execution::agents::{owed_turn_ids, Agent, OwnedLifetime};
+use nessa_sdk::application::agent_execution::agents::{
+    has_unended_turn, owed_turn_ids, Agent, OwnedLifetime,
+};
 use nessa_sdk::application::agent_execution::commands::{
     CreationFailure, CreationReceipt, CreationStorage, CreationTaskFault, MutationFailure,
 };
@@ -1020,6 +1022,7 @@ impl Resources {
                                 .as_ref()
                                 .is_some_and(|decision| !decision.acknowledged())
                     }) || !owed_turn_ids(&snapshot.invocations).is_empty()
+                        || has_unended_turn(&snapshot.invocations)
                 });
             if !has_decline {
                 let acknowledged = self.sdk_cleanup_acknowledged(service, acquisition).await?;
@@ -1077,6 +1080,7 @@ impl Resources {
         // This writer has acknowledged its own history. The existing Resources
         // adapter, not a redundant storage lease, retains the other obligations.
         *history = None;
+        service.turns_ended(&self.id);
         if !self.sdk_cleanup_acknowledged(service, acquisition).await? {
             return Ok(false);
         }

@@ -91,6 +91,8 @@ struct WorkflowBackend {
     receiver: Mutex<Option<mpsc::UnboundedReceiver<Option<ExecutionEvent>>>>,
     dispatched: Notify,
     execution_gate: Mutex<Option<oneshot::Receiver<()>>>,
+    prepare_gate: Mutex<Option<oneshot::Receiver<()>>>,
+    preparing: Notify,
     target: Mutex<Option<ExecutionId>>,
     executions: Mutex<Vec<ExecutionId>>,
     steering: Mutex<Vec<(ExecutionId, ExecutionId)>>,
@@ -169,6 +171,11 @@ impl ProviderSessionBackend for WorkflowBackend {
     fn prepare_invocation(&self) -> ProviderOperationFuture<'_, ()> {
         Box::pin(async {
             self.closed.send_replace(false);
+            let gate = self.prepare_gate.lock().unwrap().take();
+            if let Some(gate) = gate {
+                self.preparing.notify_one();
+                let _ = gate.await;
+            }
             if self.exhaust_prepare_budget.load(Ordering::SeqCst) != 0 {
                 poll_fn(|cx| {
                     for _ in 0..256 {
@@ -394,6 +401,8 @@ fn workflow_backend() -> Arc<WorkflowBackend> {
         receiver: Mutex::new(Some(receiver)),
         dispatched: Notify::new(),
         execution_gate: Mutex::new(None),
+        prepare_gate: Mutex::new(None),
+        preparing: Notify::new(),
         target: Mutex::new(None),
         executions: Mutex::new(Vec::new()),
         steering: Mutex::new(Vec::new()),
