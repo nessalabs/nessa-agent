@@ -1,10 +1,11 @@
 use super::*;
 use crate::workspaces::application::BoxFuture;
-use std::sync::Mutex;
+use std::{io::Read, sync::Mutex};
 use workspace_sdk::ports::{ConnectionStream, FileChannel, RunOutput};
 
 struct Machine {
     ran: Mutex<Vec<String>>,
+    read: Mutex<Vec<String>>,
     says: &'static str,
     ends: ProcessEnd,
     ends_only: Option<&'static str>,
@@ -14,6 +15,7 @@ impl Machine {
     fn saying(says: &'static str) -> Self {
         Self {
             ran: Mutex::default(),
+            read: Mutex::default(),
             says,
             ends: ProcessEnd::Exited(0),
             ends_only: None,
@@ -38,9 +40,14 @@ impl IConnection for Machine {
     async fn run(
         &self,
         command: &str,
-        _input: Option<std::fs::File>,
+        input: Option<std::fs::File>,
         _timeout: Duration,
     ) -> workspace_sdk::Result<RunOutput> {
+        let mut text = String::new();
+        if let Some(mut input) = input {
+            input.read_to_string(&mut text).unwrap();
+        }
+        self.read.lock().unwrap().push(text);
         self.ran.lock().unwrap().push(command.to_owned());
         let applies = self.ends_only.is_none_or(|part| command.contains(part));
         Ok(RunOutput {
@@ -80,7 +87,7 @@ fn setup() -> HelperBoxSetup {
 #[tokio::test]
 async fn a_new_box_gets_the_helper_and_then_this_builds_release() {
     let machine = Machine::saying("");
-    setup().install(&machine).await.unwrap();
+    setup().install(&machine, MadeFor::Person).await.unwrap();
     let ran = machine.ran.lock().unwrap().clone();
     assert_eq!(ran.len(), 4);
     assert!(ran[0].contains("bin/nessa-gateway-bootstrap.new"));
@@ -96,10 +103,27 @@ async fn a_new_box_gets_the_helper_and_then_this_builds_release() {
 }
 
 #[tokio::test]
+async fn spec_threadkey_003_only_a_machine_of_a_thread_is_told_that_it_is_one() {
+    for (made_for, told) in [(MadeFor::Person, false), (MadeFor::Thread, true)] {
+        let machine = Machine::saying("");
+        setup().install(&machine, made_for).await.unwrap();
+        let settings = machine.read.lock().unwrap()[1].clone();
+        assert!(settings.ends_with('\n') && settings.contains("NESSA_PORT=7420\n"));
+        let says = settings
+            .lines()
+            .any(|line| line == "NESSA_THREAD_MACHINE=yes");
+        assert_eq!(says, told, "{settings}");
+    }
+}
+
+#[tokio::test]
 async fn a_command_that_ended_badly_or_was_lost_is_a_failure() {
     for ends in [ProcessEnd::Exited(1), ProcessEnd::Lost] {
         let machine = Machine::saying("").ending(ends, Some("bash "));
-        let error = setup().install(&machine).await.unwrap_err();
+        let error = setup()
+            .install(&machine, MadeFor::Person)
+            .await
+            .unwrap_err();
         assert!(matches!(error, CloudBoxError::SetupFailed(_)));
         let machine = Machine::saying(r#"{"drained":true}"#).ending(ProcessEnd::Exited(2), None);
         assert!(setup().drain(&machine).await.is_err());
@@ -142,7 +166,7 @@ async fn a_build_without_a_release_says_so_before_anything_runs() {
     let machine = Machine::saying("");
     let unreleased = HelperBoxSetup::new(Arc::new(Releases(None)));
     assert!(unreleased.check().await.is_err());
-    assert!(unreleased.install(&machine).await.is_err());
+    assert!(unreleased.install(&machine, MadeFor::Person).await.is_err());
     assert!(machine.ran.lock().unwrap().is_empty());
     assert!(setup().check().await.is_ok());
 }

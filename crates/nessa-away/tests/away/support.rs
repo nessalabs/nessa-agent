@@ -337,6 +337,8 @@ impl AwayAudit for Notes {
 pub struct Keys {
     pub saved: Mutex<Option<Result<String, String>>>,
     pub taken: Mutex<Vec<AskForSignIn>>,
+    pub ended: Mutex<Vec<(String, Result<(), &'static str>)>>,
+    pub unrecorded: Mutex<bool>,
 }
 
 #[async_trait]
@@ -351,9 +353,24 @@ impl SignIns for Keys {
         self.is_there(ask).await?;
         self.taken.lock().unwrap().push(ask.clone());
         Ok(match &*self.saved.lock().unwrap() {
-            Some(Ok(key)) => SignIn::Lent(LentKey::new(key.clone().into()).unwrap()),
+            Some(Ok(key)) if ask.made_for_it => SignIn::Lent {
+                id: key[key.len() - 4..].to_owned(),
+                key: LentKey::new(key.clone().into()).unwrap(),
+            },
             _ => SignIn::ItsOwn,
         })
+    }
+    async fn lent(
+        &self,
+        ask: &AskForSignIn,
+        ended: Result<(), &'static str>,
+    ) -> Result<(), AwayError> {
+        let mut all = self.ended.lock().unwrap();
+        all.push((ask.machine.clone(), ended));
+        match *self.unrecorded.lock().unwrap() {
+            true => Err(AwayError::NoSignIn("Not on record.".into())),
+            false => Ok(()),
+        }
     }
 }
 

@@ -1,7 +1,5 @@
 use std::{path::Path, sync::Arc};
 
-use async_trait::async_trait;
-use nessa_conversation::application::ConversationService;
 use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_frame::Routes;
 use nessa_gateway_machines::{
@@ -56,18 +54,11 @@ pub(super) fn compose(namespace: &Path, vault: &Arc<Vault>) -> Result<AwayKeyDes
     })
 }
 
-struct Here {
-    conversations: Option<ConversationService>,
-    readiness: Arc<AgentReadinessCache>,
-}
+struct Here(Arc<AgentReadinessCache>);
 
-#[async_trait]
 impl AgentsHere for Here {
-    async fn start_again_on_the_new_key(&self) {
-        if let Some(conversations) = &self.conversations {
-            conversations.park_every_idle_agent().await;
-        }
-        self.readiness.refresh();
+    fn look_whether_they_are_signed_in(&self) {
+        self.0.refresh();
     }
 }
 
@@ -75,15 +66,13 @@ pub(super) fn routes(
     desk: AwayKeyDesk,
     lent: Arc<LentAgentCredentials>,
     product: &ProductRouteState,
-    conversations: Option<ConversationService>,
+    for_a_thread: bool,
 ) -> Routes {
-    let here = Arc::new(Here {
-        conversations,
-        readiness: product.agent_readiness.clone(),
-    });
+    let here = Arc::new(Here(product.agent_readiness.clone()));
+    let borrowing = for_a_thread.then(|| Arc::new(Borrowing::new(lent, here, desk.audit)));
     AwayKeysArea {
         keys: desk.keys,
-        borrowing: Arc::new(Borrowing::new(lent, here, desk.audit)),
+        borrowing,
     }
     .routes()
 }

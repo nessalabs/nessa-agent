@@ -1,7 +1,8 @@
 use super::box_release::{BoxRelease, BoxReleases};
+use crate::away_keys::THREAD_MACHINE;
 use crate::workspaces::{
     application::{BoxSetup, SetUp},
-    domain::{CloudBoxError, CloudBoxUrl},
+    domain::{CloudBoxError, CloudBoxUrl, MadeFor},
 };
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -27,6 +28,13 @@ const BOX_INSTALLER: &str =
     include_str!("../../../../../docs/guides/headless-gateway/install-cloud-box");
 const COMMAND_WAIT: Duration = Duration::from_secs(15 * 60);
 const MAX_STDERR_LINES: usize = 32;
+
+fn gateway_env(made_for: MadeFor) -> String {
+    match made_for {
+        MadeFor::Person => BOX_GATEWAY_ENV.to_owned(),
+        MadeFor::Thread => format!("{BOX_GATEWAY_ENV}{THREAD_MACHINE}=yes\n"),
+    }
+}
 
 pub(crate) fn box_gateway_port() -> Option<u16> {
     BOX_GATEWAY_ENV
@@ -131,10 +139,14 @@ impl BoxSetup for HelperBoxSetup {
         self.release().await.map(|_| ())
     }
 
-    async fn install(&self, machine: &dyn IConnection) -> Result<(), CloudBoxError> {
+    async fn install(
+        &self,
+        machine: &dyn IConnection,
+        made_for: MadeFor,
+    ) -> Result<(), CloudBoxError> {
         let release = self.release().await?;
         put_in_box(machine, "bin/nessa-gateway-bootstrap", "0755", BOX_HELPER).await?;
-        put_in_box(machine, "gateway.env", "0644", BOX_GATEWAY_ENV).await?;
+        put_in_box(machine, "gateway.env", "0644", &gateway_env(made_for)).await?;
         put_in_box(machine, "install-cloud-box", "0755", BOX_INSTALLER).await?;
         let command = release.install_command(&format!("{BOX_DIR}/install-cloud-box"))?;
         run(machine, &command, None).await.map(|_| ())

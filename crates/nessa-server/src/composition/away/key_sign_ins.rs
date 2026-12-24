@@ -65,7 +65,7 @@ fn refused(agent: &str, error: KeyError) -> AwayError {
             format!("Nessa couldn't read the key for {agent}. Try again.")
         }
         KeyError::Unrecorded { .. } => {
-            "Nessa couldn't write down that the key is used, so it wasn't lent. Try again.".into()
+            "Nessa couldn't write down that the key is used, so nothing ran. Try again.".into()
         }
     })
 }
@@ -87,9 +87,160 @@ impl SignIns for KeySignIns {
             return Ok(SignIn::ItsOwn);
         }
         let taken = self.keys.take(&wanted(ask)).await;
-        let key = taken.map_err(|error| refused(&agent.called, error))?;
-        LentKey::new(key.into_text())
-            .map(SignIn::Lent)
+        let taken = taken.map_err(|error| refused(&agent.called, error))?;
+        LentKey::new(taken.key.into_text())
+            .map(|key| SignIn::Lent { id: taken.id, key })
             .ok_or_else(|| refused(&agent.called, KeyError::Unreadable))
+    }
+
+    async fn lent(
+        &self,
+        ask: &AskForSignIn,
+        ended: Result<(), &'static str>,
+    ) -> Result<(), AwayError> {
+        let kept = self.keys.lent(&wanted(ask), ended).await;
+        kept.map_err(|error| refused(&known(&ask.agent).called, error))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nessa_gateway_machines::away_keys::{
+        application::{Asked, KeyAudit, KeyEntry, KeyEvent, KeyText},
+        infrastructure::CedarKeyPolicy,
+    };
+    use nessa_vault::application::{SecretStore, SecretUnavailable};
+    use std::sync::Mutex;
+    use zeroize::Zeroizing;
+
+    const KEY: &str = "sk-made-up-0123456789abcdef";
+
+    #[derive(Default)]
+    struct Entry(Mutex<Option<Vec<u8>>>, Mutex<Option<SecretUnavailable>>);
+
+    impl SecretStore for Entry {
+        fn read(&self) -> Result<Option<Zeroizing<Vec<u8>>>, SecretUnavailable> {
+            let problem = *self.1.lock().unwrap();
+            problem.map_or_else(|| Ok(self.0.lock().unwrap().clone().map(Into::into)), Err)
+        }
+        fn write(&self, bytes: &[u8]) -> Result<(), SecretUnavailable> {
+            *self.0.lock().unwrap() = Some(bytes.to_vec());
+            Ok(())
+        }
+        fn delete(&self) -> Result<(), SecretUnavailable> {
+            *self.0.lock().unwrap() = None;
+            Ok(())
+        }
+    }
+
+    #[derive(Default)]
+    struct Record(Mutex<usize>, Mutex<bool>);
+
+    #[async_trait]
+    impl KeyAudit for Record {
+        async fn record(&self, _: KeyEvent) -> Result<(), String> {
+            *self.0.lock().unwrap() += 1;
+            match *self.1.lock().unwrap() {
+                true => Err("full".into()),
+                false => Ok(()),
+            }
+        }
+    }
+
+    struct World {
+        entry: Arc<Entry>,
+        record: Arc<Record>,
+        keys: Arc<AwayKeys>,
+        sign_ins: KeySignIns,
+    }
+
+    fn world() -> World {
+        let (entry, record) = (Arc::<Entry>::default(), Arc::<Record>::default());
+        let entries = vec![KeyEntry {
+            agent: AgentId::CLAUDE,
+            entry: entry.clone(),
+        }];
+        let policy = Arc::new(CedarKeyPolicy::new().unwrap());
+        let keys = Arc::new(AwayKeys::new(entries, policy, record.clone()));
+        World {
+            entry,
+            record,
+            sign_ins: KeySignIns::new(keys.clone()),
+            keys,
+        }
+    }
+
+    impl World {
+        async fn saved_by(self, by: &str) -> Self {
+            let key = KeyText::new(KEY.to_owned().into()).unwrap();
+            let asked = Asked { request: "r", by };
+            self.keys.save("claude", key, asked).await.unwrap();
+            self
+        }
+
+        async fn says(&self, ask: &AskForSignIn) -> String {
+            let first = self.sign_ins.is_there(ask).await.unwrap_err();
+            assert_eq!(self.sign_ins.take(ask).await, Err(first.clone()));
+            first.to_string()
+        }
+    }
+
+    fn ask(agent: &str, made_for_it: bool) -> AskForSignIn {
+        AskForSignIn {
+            thread: "t".into(),
+            machine: "m".into(),
+            made_for_it,
+            agent: agent.into(),
+            who: "ada".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_threadkey_003_a_machine_of_a_person_is_never_lent_the_saved_key() {
+        let world = world().saved_by("ada").await;
+        let recorded = *world.record.0.lock().unwrap();
+        for agent in ["claude", "codex"] {
+            let theirs = ask(agent, false);
+            assert_eq!(world.sign_ins.is_there(&theirs).await, Ok(()));
+            assert_eq!(world.sign_ins.take(&theirs).await, Ok(SignIn::ItsOwn));
+        }
+        assert_eq!(*world.record.0.lock().unwrap(), recorded);
+        let taken = world.sign_ins.take(&ask("claude", true)).await.unwrap();
+        assert!(matches!(taken, SignIn::Lent { key, .. } if key.expose() == KEY));
+    }
+
+    #[tokio::test]
+    async fn spec_threadkey_001_each_refusal_says_what_to_do() {
+        let add = "Add Claude's key in Settings under Accounts.";
+        let claude = ask("claude", true);
+        let new = world();
+        let says = new.says(&claude).await;
+        assert!(
+            says.contains("isn't signed in") && says.contains(add),
+            "{says}"
+        );
+        let says = new.says(&ask("codex", true)).await;
+        assert!(says.contains("can't sign in on a new machine"), "{says}");
+
+        let says = world().saved_by("bob").await.says(&claude).await;
+        assert!(
+            says.contains("someone else") && says.contains(add),
+            "{says}"
+        );
+
+        let world = world().saved_by("ada").await;
+        *world.entry.1.lock().unwrap() = Some(SecretUnavailable::Locked);
+        assert!(world.says(&claude).await.contains("Unlock it first"));
+        *world.entry.1.lock().unwrap() = Some(SecretUnavailable::Unavailable);
+        assert!(world.says(&claude).await.contains("Try again"));
+        *world.entry.1.lock().unwrap() = None;
+        *world.record.1.lock().unwrap() = true;
+        let unrecorded = world.sign_ins.take(&claude).await.unwrap_err();
+        assert!(unrecorded.to_string().contains("nothing ran"));
+        assert!(world.sign_ins.lent(&claude, Ok(())).await.is_err());
+        *world.record.1.lock().unwrap() = false;
+        world.entry.write(b"{}").unwrap();
+        assert!(world.says(&claude).await.contains("can't be read"));
     }
 }

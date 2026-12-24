@@ -5,7 +5,7 @@ use super::{
 };
 use crate::domain::{branch_of, AwayError, AwayMachine, AwayRecord, KnownMachine, Placed};
 use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
-use nessa_away_core::{has_room, Away, Machine, Quiet, Seen, Site, SiteEvent, Step, Work};
+use nessa_away_core::{has_room, Away, Quiet, Seen, Site, SiteEvent, Step, Work};
 use nessa_timer::clock;
 use std::{
     collections::HashMap,
@@ -347,7 +347,8 @@ impl Aways {
         let who = record.made_by.clone();
         let mut hand = Hand::new(record, &who);
         let mut steps = Steps::new(told, &turn.execution);
-        let mut ended = self.signed_in(&mut hand, &turn.agent).await.err().map(Err);
+        let asked = self.sign_ins.is_there(&hand.asks_for(&turn.agent)).await;
+        let mut ended = asked.err().map(Err);
         let mut tries = 0;
         loop {
             let seen = Seen {
@@ -415,18 +416,6 @@ impl Aways {
             tracing::warn!(%error, thread = turn.thread, "a turn on another machine failed");
         }
         ended.unwrap_or(Ok(ExecutionOutcome::Cancelled))
-    }
-
-    async fn signed_in(&self, hand: &mut Hand, agent: &str) -> Result<(), AwayError> {
-        let ask = AskForSignIn {
-            thread: hand.record.thread.clone(),
-            machine: hand.record.machine.id.clone(),
-            made_for_it: hand.record.away.machine() != Machine::Theirs,
-            agent: agent.to_owned(),
-            who: hand.who.clone(),
-        };
-        hand.sign_in = self.sign_ins.take(&ask).await?;
-        Ok(())
     }
 
     pub(super) fn note(

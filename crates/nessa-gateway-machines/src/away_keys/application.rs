@@ -76,7 +76,9 @@ pub enum KeyAction {
     ForgetAsked,
     Forgotten,
     ForgetFailed(&'static str),
+    LendAsked,
     Lent,
+    LendFailed(&'static str),
     NotLent(&'static str),
     Borrowed,
     NotBorrowed(&'static str),
@@ -89,11 +91,18 @@ pub struct Asked<'a> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Before {
+    Nothing,
+    SavedBy(String),
+    Unreadable,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyEvent {
     pub request: Option<String>,
     pub agent: String,
     pub action: KeyAction,
-    pub had_one: Option<bool>,
+    pub before: Option<Before>,
     pub thread: Option<String>,
     pub machine: Option<String>,
     pub by: String,
@@ -124,8 +133,21 @@ pub struct KeyEntry {
 
 #[derive(Serialize, Deserialize)]
 struct SavedKey {
+    id: String,
     owner: String,
     key: String,
+}
+
+impl SavedKey {
+    fn read(bytes: &[u8]) -> Result<Self, KeyError> {
+        serde_json::from_slice(bytes).map_err(|_| KeyError::Unreadable)
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct TakenKey {
+    pub id: String,
+    pub key: KeyText,
 }
 
 impl Drop for SavedKey {
@@ -199,21 +221,27 @@ impl AwayKeys {
         act: impl FnOnce(&dyn SecretStore) -> Result<(), SecretUnavailable> + Send + 'static,
     ) -> Result<(), KeyError> {
         let _changing = self.changing.lock().await;
-        let event = |action, had_one| KeyEvent {
+        let event = |action, before| KeyEvent {
             request: Some(asker.request.to_owned()),
             agent: agent.chars().take(32).collect(),
             action,
-            had_one,
+            before,
             thread: None,
             machine: None,
             by: asker.by.to_owned(),
         };
         let looked = async {
             let entry = self.entry(agent)?;
-            let had_one = on_entry(entry, |entry| Ok(entry.read()?.is_some())).await?;
-            Ok((entry, had_one))
+            let before = match on_entry(entry, |entry| entry.read()).await? {
+                None => Before::Nothing,
+                Some(bytes) => match SavedKey::read(&bytes) {
+                    Ok(saved) => Before::SavedBy(saved.owner.clone()),
+                    Err(_) => Before::Unreadable,
+                },
+            };
+            Ok((entry, before))
         };
-        let (entry, had_one) = match looked.await {
+        let (entry, before) = match looked.await {
             Ok(found) => found,
             Err(error) => {
                 self.note(event(failed(KeyError::word(error)), None), false)
@@ -221,18 +249,19 @@ impl AwayKeys {
                 return Err(error);
             }
         };
-        self.note(event(asked, Some(had_one)), false).await?;
+        self.note(event(asked, Some(before.clone())), false).await?;
         let ended = on_entry(entry, act).await;
         let action = match ended {
             Ok(()) => done,
             Err(error) => failed(error.word()),
         };
-        let kept = self.note(event(action, Some(had_one)), true).await;
+        let kept = self.note(event(action, Some(before)), true).await;
         ended.and(kept)
     }
 
     pub async fn save(&self, agent: &str, key: KeyText, asked: Asked<'_>) -> Result<(), KeyError> {
         let saved = SavedKey {
+            id: uuid::Uuid::new_v4().to_string(),
             owner: asked.by.to_owned(),
             key: key.expose().to_owned(),
         };
@@ -252,17 +281,20 @@ impl AwayKeys {
         .await
     }
 
-    async fn allowed(&self, wanted: &KeyUse) -> Result<KeyText, KeyError> {
+    async fn allowed(&self, wanted: &KeyUse) -> Result<TakenKey, KeyError> {
         let entry = self.entry(&wanted.agent)?;
         let bytes = on_entry(entry, |entry| entry.read()).await?;
         let bytes = bytes.ok_or(KeyError::NotSaved)?;
-        let mut saved: SavedKey =
-            serde_json::from_slice(&bytes).map_err(|_| KeyError::Unreadable)?;
+        let mut saved = SavedKey::read(&bytes)?;
         if !self.policy.may_use(&saved.owner, wanted) {
             return Err(KeyError::NotAllowed);
         }
         let key = Zeroizing::new(std::mem::take(&mut saved.key));
-        KeyText::new(key).ok_or(KeyError::Unreadable)
+        let key = KeyText::new(key).ok_or(KeyError::Unreadable)?;
+        Ok(TakenKey {
+            id: saved.id.clone(),
+            key,
+        })
     }
 
     pub async fn is_there(&self, wanted: &KeyUse) -> Result<(), KeyError> {
@@ -272,14 +304,23 @@ impl AwayKeys {
         }
     }
 
-    pub async fn take(&self, wanted: &KeyUse) -> Result<KeyText, KeyError> {
+    pub async fn take(&self, wanted: &KeyUse) -> Result<TakenKey, KeyError> {
         match self.allowed(wanted).await {
             Ok(key) => {
-                self.note(used(wanted, KeyAction::Lent), false).await?;
+                self.note(used(wanted, KeyAction::LendAsked), false).await?;
                 Ok(key)
             }
             Err(error) => Err(self.not_lent(wanted, error).await),
         }
+    }
+
+    pub async fn lent(
+        &self,
+        wanted: &KeyUse,
+        ended: Result<(), &'static str>,
+    ) -> Result<(), KeyError> {
+        let action = ended.map_or_else(KeyAction::LendFailed, |()| KeyAction::Lent);
+        self.note(used(wanted, action), true).await
     }
 
     async fn not_lent(&self, wanted: &KeyUse, error: KeyError) -> KeyError {
@@ -297,7 +338,7 @@ fn used(wanted: &KeyUse, action: KeyAction) -> KeyEvent {
         request: None,
         agent: wanted.agent.clone(),
         action,
-        had_one: None,
+        before: None,
         thread: Some(wanted.thread.clone()),
         machine: Some(wanted.machine.clone()),
         by: wanted.who.clone(),
@@ -312,12 +353,11 @@ async fn note(audit: &dyn KeyAudit, event: KeyEvent, done: bool) -> Result<(), K
 }
 
 pub trait KeysInMemory: Send + Sync {
-    fn hold(&self, agent: AgentId, key: KeyText) -> bool;
+    fn hold(&self, agent: AgentId, key: KeyText);
 }
 
-#[async_trait]
 pub trait AgentsHere: Send + Sync {
-    async fn start_again_on_the_new_key(&self);
+    fn look_whether_they_are_signed_in(&self);
 }
 
 pub struct Borrowing {
@@ -349,7 +389,7 @@ impl Borrowing {
             request: Some(asked.request.to_owned()),
             agent: agent.chars().take(32).collect(),
             action,
-            had_one: None,
+            before: None,
             thread: None,
             machine: None,
             by: asked.by.to_owned(),
@@ -362,9 +402,8 @@ impl Borrowing {
             return Err(error);
         };
         note(audit, event(KeyAction::Borrowed), false).await?;
-        if self.held.hold(agent, key) {
-            self.agents.start_again_on_the_new_key().await;
-        }
+        self.held.hold(agent, key);
+        self.agents.look_whether_they_are_signed_in();
         Ok(())
     }
 }

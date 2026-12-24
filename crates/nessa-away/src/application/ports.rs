@@ -32,13 +32,18 @@ pub struct AskForSignIn {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SignIn {
     ItsOwn,
-    Lent(LentKey),
+    Lent { id: String, key: LentKey },
 }
 
 #[async_trait]
 pub trait SignIns: Send + Sync {
     async fn is_there(&self, ask: &AskForSignIn) -> Result<(), AwayError>;
     async fn take(&self, ask: &AskForSignIn) -> Result<SignIn, AwayError>;
+    async fn lent(
+        &self,
+        ask: &AskForSignIn,
+        ended: Result<(), &'static str>,
+    ) -> Result<(), AwayError>;
 }
 
 #[async_trait]

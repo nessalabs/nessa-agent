@@ -5617,7 +5617,7 @@ export interface AwayKeyForgetParams {
   /** The agent whose key goes. */
   agent: string
 }
-/** Let this gateway start an agent on a key until the gateway stops (awayKey.lend). It is kept in memory only. Another Nessa calls this on the machine it made for a thread, before each message. */
+/** Let this gateway start an agent on a key until the gateway stops (awayKey.lend). It is kept in memory only. Only a gateway on a machine that was made for a thread takes one (not_supported elsewhere): the Nessa that made the machine calls this before each message. */
 export interface AwayKeyLendParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -5626,7 +5626,7 @@ export interface AwayKeyLendParams {
   /** The provider's API key: printable ASCII with no spaces. */
   key: string
 }
-/** Why a key for threads on machines of their own was refused. away_key_not_taken: this agent can't run on a key. away_key_storage_unavailable: the vault could not be read or written. away_key_audit_unavailable: it could not be recorded, so nothing was done. vault_locked: unlock the vault first. */
+/** Why a key for threads on machines of their own was refused. away_key_not_taken: this agent can't run on a key. away_key_storage_unavailable: the vault could not be read or written. away_key_audit_unavailable: it could not be recorded. Nothing was done, unless the answer says that the outcome is unknown: then list the keys. vault_locked: unlock the vault first. */
 export const AwayKeyErrorCode = {
   AwayKeyNotTaken: "away_key_not_taken",
   AwayKeyStorageUnavailable: "away_key_storage_unavailable",

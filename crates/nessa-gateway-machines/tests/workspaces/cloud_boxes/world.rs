@@ -6,7 +6,7 @@ use crate::workspaces::{
     domain::{
         BoatConnection, BoatGrant, Cloud, CloudBoxEnrollment, CloudBoxError, CloudBoxId,
         CloudBoxName, CloudBoxRecord, CloudBoxState, CloudBoxUrl, CloudConnection, Failure,
-        MadeFrom, PublicOrigin,
+        MadeFor, MadeFrom, PublicOrigin,
     },
 };
 use async_trait::async_trait;
@@ -97,7 +97,7 @@ impl BoxSetup for Helper {
             false => Ok(()),
         }
     }
-    async fn install(&self, _machine: &dyn IConnection) -> Result<(), CloudBoxError> {
+    async fn install(&self, _machine: &dyn IConnection, _: MadeFor) -> Result<(), CloudBoxError> {
         if self.install_fails.load(Ordering::SeqCst) {
             return Err(CloudBoxError::SetupFailed("no room".into()));
         }

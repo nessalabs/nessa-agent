@@ -1,5 +1,5 @@
 use serde_json::Value;
-use std::fmt;
+use std::{collections::HashSet, fmt, ops::Range};
 use zeroize::Zeroizing;
 
 const HIDDEN: u8 = b'*';
@@ -25,36 +25,57 @@ impl LentKey {
     }
 
     pub fn hide_in(&self, value: &mut Value) {
-        match value {
-            Value::String(text) => {
-                let mut bytes = std::mem::take(text).into_bytes();
-                self.hide(&mut bytes);
-                *text = String::from_utf8_lossy(&bytes).into_owned();
-            }
-            Value::Array(values) => values.iter_mut().for_each(|value| self.hide_in(value)),
-            Value::Object(fields) => fields.values_mut().for_each(|value| self.hide_in(value)),
-            _ => {}
-        }
+        hide_all(value, &self.pieces());
     }
 
     pub fn hide(&self, bytes: &mut [u8]) {
-        let key = self.0.as_bytes();
-        let mut from = 0;
-        while let Some(at) = bytes[from..]
-            .windows(key.len())
-            .position(|part| part == key)
-        {
-            let start = from + at;
-            from = start + key.len();
-            bytes[start..from].fill(HIDDEN);
+        hide(bytes, &self.pieces());
+    }
+
+    pub fn hidden(&self, text: String) -> String {
+        let mut bytes = text.into_bytes();
+        self.hide(&mut bytes);
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
+    fn pieces(&self) -> HashSet<&[u8]> {
+        self.0.as_bytes().windows(TELLING).collect()
+    }
+}
+
+fn hide_all(value: &mut Value, pieces: &HashSet<&[u8]>) {
+    match value {
+        Value::String(text) => {
+            let mut bytes = std::mem::take(text).into_bytes();
+            hide(&mut bytes, pieces);
+            *text = String::from_utf8_lossy(&bytes).into_owned();
         }
-        let pieces = || (TELLING..key.len()).rev();
-        if let Some(end) = pieces().find(|size| bytes.ends_with(&key[..*size])) {
-            let start = bytes.len() - end;
-            bytes[start..].fill(HIDDEN);
+        Value::Array(values) => {
+            for value in values {
+                hide_all(value, pieces);
+            }
         }
-        if let Some(end) = pieces().find(|size| bytes.starts_with(&key[key.len() - size..])) {
-            bytes[..end].fill(HIDDEN);
+        Value::Object(fields) => {
+            for value in fields.values_mut() {
+                hide_all(value, pieces);
+            }
         }
+        _ => {}
+    }
+}
+
+fn hide(bytes: &mut [u8], pieces: &HashSet<&[u8]>) {
+    let mut told: Vec<Range<usize>> = Vec::new();
+    for (at, piece) in bytes.windows(TELLING).enumerate() {
+        if pieces.contains(piece) {
+            let end = at + TELLING;
+            match told.last_mut() {
+                Some(last) if at <= last.end => last.end = end,
+                _ => told.push(at..end),
+            }
+        }
+    }
+    for part in told {
+        bytes[part].fill(HIDDEN);
     }
 }

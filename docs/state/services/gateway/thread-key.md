@@ -21,10 +21,10 @@ model:
 modelCheck:
   sourceRevision: "f0b9b9fda741a7d4f30ef0da5728f827c631db32"
   checker: tlc-1.7.4
-  date: 2026-12-24T04:44:48.234Z
+  date: 2026-12-24T05:49:40.355Z
   config: tla/services/gateway/ThreadKey.cfg
-  modelDigest: 08e8fc51eef58de5709285ba8b88b225933c76ca82fed6264ffc160d1eedaf16
-  states: 165
+  modelDigest: d7990fb9a17df7bb178303a34a329e09581b98392cc596107ff8c2a9d787bae9
+  states: 555
   held:
     - TypeOK
     - NothingWithoutAKey
@@ -57,13 +57,17 @@ that was changed in between is the one that runs, and nobody has to remember whi
 machine holds which key. A key that is removed while a message runs stays until
 that machine rests.
 
+An agent keeps the key that it was started with. So a session there belongs to one
+saved key: the thread's record holds that key's id, and a message with another one
+gets a new session, whose agent starts on the key that was just lent.
+
 ## Rules
 
 | Rule | Meaning |
 | --- | --- |
-| `NothingWithoutAKey` | No machine is made for a message that has no key. |
-| `ThePickedKeyRuns` | A message runs on the key that was saved when it started, or fails without one. |
-| `GoneWithTheMachine` | A machine that rests or is gone holds no key. |
+| `NothingWithoutAKey` | No machine is made for a message that has no key, and none is sent when the key was removed on the way. |
+| `ThePickedKeyRuns` | A message runs on the key that was read right before it was sent, or fails without one. |
+| `GoneWithTheMachine` | A machine that rests or is gone holds no key, and no agent that has one. |
 
 ## Scenario
 
@@ -75,5 +79,7 @@ moment. The machine can stop, rest or be deleted at any moment.
 | Control | Breaks |
 | --- | --- |
 | Start a message without a key | `NothingWithoutAKey` |
+| Send a message whose key was removed after it started | `NothingWithoutAKey` |
 | Lend a key only to a machine that has none | `ThePickedKeyRuns` |
+| Go on in the same session after the key changed | `ThePickedKeyRuns` |
 | Keep the key on a machine that rests | `GoneWithTheMachine` |

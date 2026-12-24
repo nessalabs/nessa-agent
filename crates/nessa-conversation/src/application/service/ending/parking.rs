@@ -155,10 +155,6 @@ impl ConversationService {
         }
     }
 
-    pub async fn park_every_idle_agent(&self) -> usize {
-        self.sweep(Some(Duration::ZERO)).await
-    }
-
     /// One look at every live conversation, parking those nobody watches
     /// that sat untouched for `park_after`. Returns how many it parked.
     #[cfg(test)]

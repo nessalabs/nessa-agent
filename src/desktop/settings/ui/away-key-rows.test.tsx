@@ -102,6 +102,34 @@ it("keeps the dialog and the typed key when saving is refused", async () => {
   expect(row().dataset.awayKey).toBe("missing")
 })
 
+it("keeps the dialog and the typed key when the vault is locked", async () => {
+  const gateway = fake({ save: async () => ({ ok: false, refusal: "vault_locked" }) })
+  await render(gateway)
+  await press("add")
+  await type("sk-ant-made-up-0123456789")
+  await submit()
+  const open = must(dialog())
+  expect(open.querySelector("input")?.value).toBe("sk-ant-made-up-0123456789")
+  expect(open.querySelector('[role="alert"]')?.textContent).toBe("Nessa is locked.")
+})
+
+it("reads the keys again when it is unknown whether one was saved", async () => {
+  const read = vi.fn(async () => told(false))
+  const gateway = fake({
+    read,
+    save: async () => {
+      read.mockResolvedValue(told(true))
+      return { ok: false, refusal: "away_key_audit_unavailable" }
+    },
+  })
+  await render(gateway)
+  await press("add")
+  await type("sk-ant-made-up-0123456789")
+  await submit()
+  expect(must(dialog()).textContent).toContain("Check whether the key changed")
+  expect(row().dataset.awayKey).toBe("saved")
+})
+
 it("says why the keys can't be read and reads again", async () => {
   let answer: AwayKeysTold = { ok: false, refusal: "unanswered" }
   await render(fake({ read: async () => answer }))

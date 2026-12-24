@@ -7,7 +7,7 @@ use nessa_telemetry::{Fact, Run};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::away_keys::application::{KeyAction, KeyAudit, KeyEvent};
+use crate::away_keys::application::{Before, KeyAction, KeyAudit, KeyEvent};
 
 #[derive(Clone)]
 pub struct DurableKeyAudit {
@@ -24,7 +24,22 @@ impl DurableKeyAudit {
         let at = self.clock.unix_milliseconds();
         let id = format!("away-key-{at:013}-{}", Uuid::new_v4());
         let (action, fact, failure) = acted(event.action);
-        let lending = event.thread.is_some();
+        let (saved_before, saved_by) = match &event.before {
+            None => (None, None),
+            Some(Before::Nothing) => (Some("nothing"), None),
+            Some(Before::SavedBy(who)) => (Some("a_key"), Some(who)),
+            Some(Before::Unreadable) => (Some("unreadable"), None),
+        };
+        let (cause, initiator) = match &event.thread {
+            Some(thread) => (
+                "message_started",
+                json!({ "kind": "thread", "threadId": thread, "threadOf": event.by }),
+            ),
+            None => (
+                "caller_requested",
+                json!({ "kind": "principal", "principalId": event.by }),
+            ),
+        };
         let value = json!({
             "recordId": id,
             "requestId": event.request,
@@ -33,11 +48,11 @@ impl DurableKeyAudit {
             "agent": event.agent,
             "action": action,
             "failure": failure,
-            "savedBefore": event.had_one,
-            "threadId": event.thread,
+            "savedBefore": saved_before,
+            "savedBeforeBy": saved_by,
             "machineId": event.machine,
-            "cause": if lending { "message_started" } else { "caller_requested" },
-            "initiator": { "kind": "principal", "principalId": event.by },
+            "cause": cause,
+            "initiator": initiator,
         });
         create_directory(&self.directory)?;
         let mut file = PrivateTempFile::new_in(&self.directory)?;
@@ -67,6 +82,8 @@ const fn acted(action: KeyAction) -> (&'static str, &'static str, Option<&'stati
             "machines.away_key_forget_failed",
             Some(why),
         ),
+        KeyAction::LendAsked => ("lend_asked", "machines.away_key_lend_requested", None),
+        KeyAction::LendFailed(why) => ("lend_failed", "machines.away_key_lend_failed", Some(why)),
         KeyAction::Lent => ("lent", "machines.away_key_lent", None),
         KeyAction::NotLent(why) => ("not_lent", "machines.away_key_not_lent", Some(why)),
         KeyAction::Borrowed => ("borrowed", "machines.away_key_borrowed", None),

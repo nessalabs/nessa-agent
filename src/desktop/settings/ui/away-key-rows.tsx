@@ -54,6 +54,10 @@ function useAwayKeys(gateway: AwayKeysGateway | undefined) {
       const told = await call(gateway)
       newest.current += 1
       take(told)
+      if (!told.ok) {
+        const now = await gateway.read()
+        if (now.ok) setKeys(now.keys)
+      }
       return told.ok
     } finally {
       acting.current = false
@@ -72,16 +76,30 @@ export function AwayKeyRows() {
   const gateway = useContext(AwayKeysContext)
   const keys = useAwayKeys(gateway)
   const found = useContext(FoundSetting) === SETTING
-  const locked = keys.refusal === "vault_locked"
+  const [asking, setAsking] = useState<string>()
+  const locked = keys.refusal === "vault_locked" && asking === undefined
   if (gateway && keys.keys && !locked)
-    return keys.keys.map((standing, at) => (
-      <AwayKeyRow
-        key={standing.agent}
-        standing={standing}
-        keys={keys}
-        found={found && at === 0}
-      />
-    ))
+    return (
+      <>
+        {keys.keys.map((standing, at) => (
+          <AwayKeyRow
+            key={standing.agent}
+            standing={standing}
+            keys={keys}
+            found={found && at === 0}
+            asking={asking === standing.agent}
+            onAsk={setAsking}
+          />
+        ))}
+        {asking === undefined ? null : (
+          <AwayKeyDialog
+            agent={asking}
+            keys={keys}
+            onClose={() => setAsking(undefined)}
+          />
+        )}
+      </>
+    )
   return (
     <ItemRow
       unavailable={!gateway}
@@ -115,56 +133,54 @@ function AwayKeyRow({
   standing: { agent, saved },
   keys,
   found,
+  asking,
+  onAsk,
 }: {
   standing: AwayKeyStanding
   keys: Keys
   found: boolean
+  asking: boolean
+  onAsk: (agent: string) => void
 }) {
-  const [asking, setAsking] = useState(false)
   const label = `${agentName(agent)} on new machines`
   return (
-    <>
-      <ItemRow
-        setting={SETTING}
-        found={found}
-        label={label}
-        data-away-key={saved ? "saved" : "missing"}
-        detail={
-          keys.refusal && !asking
-            ? awayKeyWords(keys.refusal)
-            : saved
-              ? "Connected"
-              : "Not connected"
-        }
-        control={
-          saved ? (
-            <RowAction
-              disabled={keys.busy}
-              aria-label={`Disconnect ${label}`}
-              data-away-key-action="remove"
-              onClick={() => void keys.act((gateway) => gateway.remove(agent))}
-            >
-              Disconnect
-            </RowAction>
-          ) : (
-            <RowAction
-              disabled={keys.busy}
-              aria-label={`Connect ${label}…`}
-              data-away-key-action="add"
-              onClick={() => {
-                keys.clear()
-                setAsking(true)
-              }}
-            >
-              Connect…
-            </RowAction>
-          )
-        }
-      />
-      {asking ? (
-        <AwayKeyDialog agent={agent} keys={keys} onClose={() => setAsking(false)} />
-      ) : null}
-    </>
+    <ItemRow
+      setting={SETTING}
+      found={found}
+      label={label}
+      data-away-key={saved ? "saved" : "missing"}
+      detail={
+        keys.refusal && !asking
+          ? awayKeyWords(keys.refusal)
+          : saved
+            ? "Connected"
+            : "Not connected"
+      }
+      control={
+        saved ? (
+          <RowAction
+            disabled={keys.busy}
+            aria-label={`Disconnect ${label}`}
+            data-away-key-action="remove"
+            onClick={() => void keys.act((gateway) => gateway.remove(agent))}
+          >
+            Disconnect
+          </RowAction>
+        ) : (
+          <RowAction
+            disabled={keys.busy}
+            aria-label={`Connect ${label}…`}
+            data-away-key-action="add"
+            onClick={() => {
+              keys.clear()
+              onAsk(agent)
+            }}
+          >
+            Connect…
+          </RowAction>
+        )
+      }
+    />
   )
 }
 

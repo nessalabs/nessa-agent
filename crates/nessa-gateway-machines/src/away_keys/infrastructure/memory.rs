@@ -25,9 +25,9 @@ impl LentAgentCredentials {
 }
 
 impl KeysInMemory for LentAgentCredentials {
-    fn hold(&self, agent: AgentId, key: KeyText) -> bool {
+    fn hold(&self, agent: AgentId, key: KeyText) {
         let mut lent = self.lent.lock().unwrap_or_else(PoisonError::into_inner);
-        lent.insert(agent, key.clone()) != Some(key)
+        lent.insert(agent, key);
     }
 }
 

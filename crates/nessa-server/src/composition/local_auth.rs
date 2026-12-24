@@ -1088,12 +1088,8 @@ pub(super) async fn product_state(
         product = product.with_github(github.connections);
     }
     product = product.with_areas(super::machines_area::rented_machines(compute.clone()));
-    let away_key_routes = super::away_keys::routes(
-        away_keys,
-        lent_keys,
-        &product,
-        conversations.as_ref().map(|built| built.0.clone()),
-    );
+    let away_key_routes =
+        super::away_keys::routes(away_keys, lent_keys, &product, config.thread_machine());
     product = product.with_areas(away_key_routes);
     let publishing = nessa_cloud
         .as_ref()

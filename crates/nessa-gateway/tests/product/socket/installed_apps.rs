@@ -3458,7 +3458,7 @@ mod admission {
             async fn check(&self) -> Result<(), CloudBoxError> {
                 Ok(())
             }
-            async fn install(&self, _: &dyn IConnection) -> Result<(), CloudBoxError> {
+            async fn install(&self, _: &dyn IConnection, _: MadeFor) -> Result<(), CloudBoxError> {
                 Err(CloudBoxError::NotActive)
             }
             async fn enroll(&self, _: &dyn IConnection) -> Result<SetUp, CloudBoxError> {

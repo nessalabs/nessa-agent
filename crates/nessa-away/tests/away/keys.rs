@@ -14,6 +14,11 @@ fn keeps(world: &World, key: &str) {
     *world.keys.saved.lock().unwrap() = Some(Ok(key.into()));
 }
 
+fn refuses(world: &World, method: &'static str, error: AwayError) {
+    let mut refuses = world.cloud.far.refuses.lock().unwrap();
+    refuses.insert(method, error);
+}
+
 fn has_none(world: &World) {
     *world.keys.saved.lock().unwrap() = Some(Err("Add a key first.".into()));
 }
@@ -70,8 +75,63 @@ async fn spec_threadkey_002_each_message_is_lent_the_key_that_is_saved_now() {
 }
 
 #[tokio::test]
+async fn spec_threadkey_002_a_changed_key_gets_a_session_of_its_own() {
+    let mut world = World::new();
+    keeps(&world, KEY);
+    let place = world.ask(THREAD, Place::New);
+    world.aways.admit(place).await.unwrap();
+    let mut sessions = Vec::new();
+    for key in [KEY, KEY, OTHER, OTHER] {
+        world.again(|_| {});
+        keeps(&world, key);
+        world
+            .turn(&format!("turn-{}", sessions.len()))
+            .await
+            .0
+            .unwrap();
+        let sent = world.cloud.far.asked("conversation.send").pop().unwrap();
+        let begins_anew = sent["text"].as_str().unwrap().contains("in a new session");
+        sessions.push((sent["conversationId"].clone(), begins_anew));
+    }
+    assert_eq!(sessions[0], sessions[1]);
+    assert_ne!(sessions[1].0, sessions[2].0);
+    assert_eq!(sessions[2].0, sessions[3].0);
+    let anew: Vec<bool> = sessions.iter().map(|session| session.1).collect();
+    assert_eq!(anew, [false, false, true, false]);
+}
+
+#[tokio::test]
+async fn spec_threadkey_005_a_loan_is_recorded_as_it_ended_with_the_machine_it_reached() {
+    let world = World::new();
+    keeps(&world, KEY);
+    let place = world.ask(THREAD, Place::New);
+    world.aways.admit(place).await.unwrap();
+    let loans = || std::mem::take(&mut *world.keys.ended.lock().unwrap());
+    world.turn("one").await.0.unwrap();
+    let first = world.record().machine.id;
+    assert_eq!(loans(), [(first.clone(), Ok(()))]);
+
+    world.cloud.boxes.lock().unwrap().remove(&first);
+    world.turn("two").await.0.unwrap();
+    let second = world.record().machine.id;
+    assert_ne!(first, second);
+    assert_eq!(loans(), [(second.clone(), Ok(()))]);
+
+    let refused = AwayError::Refused("not_supported".into());
+    refuses(&world, "awayKey.lend", refused.clone());
+    let sent = world.cloud.far.asked("conversation.send").len();
+    assert_eq!(world.turn("three").await.0, Err(refused));
+    assert_eq!(loans(), [(second, Err("refused"))]);
+
+    *world.keys.unrecorded.lock().unwrap() = true;
+    assert!(world.turn("four").await.0.is_err());
+    assert_eq!(world.cloud.far.asked("conversation.send").len(), sent);
+}
+
+#[tokio::test]
 async fn spec_threadkey_003_a_machine_of_a_person_is_lent_nothing() {
     let world = World::without_moves();
+    keeps(&world, KEY);
     let place = world.ask(THREAD, Place::Machine(THEIRS.into()));
     world.aways.admit(place).await.unwrap();
     world.turn("one").await.0.unwrap();
@@ -119,6 +179,11 @@ async fn spec_threadkey_004_a_key_that_is_said_there_is_hidden() {
     }
     let key = LentKey::new(KEY.to_owned().into()).unwrap();
     assert!(!format!("{key:?}").contains("made-up"));
+
+    let said = AwayError::Refused(format!("no such file: {KEY}"));
+    refuses(&world, "conversation.send", said);
+    let hidden = AwayError::Refused(format!("no such file: {stars}"));
+    assert_eq!(world.turn("two").await.0, Err(hidden));
 }
 
 #[test]
@@ -134,6 +199,14 @@ fn spec_threadkey_004_a_key_that_arrives_in_pieces_is_hidden() {
         for shown in [first, then] {
             let told = (0..KEY.len() - 16).any(|at| shown.contains(&KEY[at..at + 16]));
             assert!(!told, "{cut}: {shown}");
+        }
+    }
+    for size in 16..KEY.len() {
+        for piece in [&KEY[..size], &KEY[KEY.len() - size..]] {
+            let around = |middle: &str| format!("before {middle}\n[Output truncated]");
+            let mut cut_inside = around(piece).into_bytes();
+            key.hide(&mut cut_inside);
+            assert_eq!(cut_inside, around(&"*".repeat(size)).into_bytes());
         }
     }
     for short in ["", "sixteen-letters-", "with a space in the middle of it"] {

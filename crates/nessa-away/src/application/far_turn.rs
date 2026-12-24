@@ -74,6 +74,28 @@ fn ended(message: &Message) -> Option<Result<ExecutionOutcome, AwayError>> {
     }
 }
 
+impl SignIn {
+    fn id(&self) -> Option<String> {
+        match self {
+            Self::ItsOwn => None,
+            Self::Lent { id, .. } => Some(id.clone()),
+        }
+    }
+
+    fn hide_in(&self, answer: Result<Value, AwayError>) -> Result<Value, AwayError> {
+        let Self::Lent { key, .. } = self else {
+            return answer;
+        };
+        match answer {
+            Ok(mut answer) => {
+                key.hide_in(&mut answer);
+                Ok(answer)
+            }
+            Err(error) => Err(error.with_words(|words| key.hidden(words))),
+        }
+    }
+}
+
 impl Aways {
     async fn ask(&self, hand: &mut Hand, method: &str, params: Value) -> Result<Value, AwayError> {
         let mut calls = 0;
@@ -82,6 +104,7 @@ impl Aways {
                 Ok(far) => far.call(method, params.clone()).await,
                 Err(error) => Err(error),
             };
+            let answer = hand.sign_in.hide_in(answer);
             match answer {
                 Err(AwayError::Lost(why)) if calls < CALLS => {
                     calls += 1;
@@ -94,19 +117,15 @@ impl Aways {
                     self.records.save(&hand.record)?;
                     return Err(AwayError::NoSession);
                 }
-                Ok(mut answer) => {
-                    if let SignIn::Lent(key) = &hand.sign_in {
-                        key.hide_in(&mut answer);
-                    }
-                    return Ok(answer);
-                }
-                Err(error) => return Err(error),
+                answer => return answer,
             }
         }
     }
 
     async fn lend(&self, hand: &mut Hand, agent: &str) -> Result<(), AwayError> {
-        let SignIn::Lent(key) = &hand.sign_in else {
+        let ask = hand.asks_for(agent);
+        hand.sign_in = self.sign_ins.take(&ask).await?;
+        let SignIn::Lent { key, .. } = &hand.sign_in else {
             return Ok(());
         };
         let lent = json!({
@@ -114,7 +133,10 @@ impl Aways {
             "agent": agent,
             "key": key.expose(),
         });
-        self.ask(hand, "awayKey.lend", lent).await.map(|_| ())
+        let ended = self.ask(hand, "awayKey.lend", lent).await;
+        let word = ended.as_ref().map(|_| ()).map_err(AwayError::word);
+        let kept = self.sign_ins.lent(&ask, word).await;
+        ended.and(kept)
     }
 
     async fn session_there(
@@ -122,6 +144,8 @@ impl Aways {
         hand: &mut Hand,
         turn: &Turn,
     ) -> Result<(String, bool), AwayError> {
+        let key = hand.sign_in.id();
+        hand.record.far.take_if(|far| far.key != key);
         if let Some(far) = hand.record.far.clone().filter(|far| far.open) {
             self.set_as_here(hand, turn, &far).await?;
             return Ok((far.conversation, false));
@@ -137,6 +161,7 @@ impl Aways {
             open: false,
             model: turn.model.clone(),
             mode: turn.mode.clone(),
+            key: key.clone(),
         });
         self.records.save(&hand.record)?;
         let home = self.reach(hand).await?.home().await?;
@@ -179,6 +204,7 @@ impl Aways {
             open: true,
             model: turn.model.clone(),
             mode: turn.mode.clone(),
+            key,
         });
         self.records.save(&hand.record)?;
         Ok((conversation, hand.record.away.trips() > 1))
@@ -428,7 +454,7 @@ impl Aways {
             let empty = part.is_empty();
             bytes.extend(part);
             if empty || bytes.len() as u64 >= range.total_bytes {
-                if let SignIn::Lent(key) = &hand.sign_in {
+                if let SignIn::Lent { key, .. } = &hand.sign_in {
                     key.hide(&mut bytes);
                 }
                 return Ok(bytes);

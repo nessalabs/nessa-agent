@@ -21,17 +21,20 @@ use application::{Asked, AwayKeys, Borrowing, KeyError, KeyText};
 
 pub struct AwayKeysArea {
     pub keys: Arc<AwayKeys>,
-    pub borrowing: Arc<Borrowing>,
+    pub borrowing: Option<Arc<Borrowing>>,
 }
 
 impl AwayKeysArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
-        Routes::new()
+        let routes = Routes::new()
             .on::<AwayKeyList, _>(&area)
             .on::<AwayKeySave, _>(&area)
-            .on::<AwayKeyForget, _>(&area)
-            .on::<AwayKeyLend, _>(&area)
+            .on::<AwayKeyForget, _>(&area);
+        match &area.borrowing {
+            Some(borrowing) => routes.on::<AwayKeyLend, _>(borrowing),
+            None => routes.not_set_up::<AwayKeyLend>(),
+        }
     }
 
     async fn listed(&self) -> Result<Listed, KeyError> {
@@ -46,6 +49,8 @@ impl AwayKeysArea {
         })
     }
 }
+
+pub const THREAD_MACHINE: &str = "NESSA_THREAD_MACHINE";
 
 struct Odd;
 
@@ -150,7 +155,7 @@ impl Handle<AwayKeyForget> for AwayKeysArea {
 }
 
 #[async_trait]
-impl Handle<AwayKeyLend> for AwayKeysArea {
+impl Handle<AwayKeyLend> for Borrowing {
     async fn handle(
         &self,
         caller: &Caller,
@@ -158,7 +163,7 @@ impl Handle<AwayKeyLend> for AwayKeysArea {
     ) -> Result<EmptyResult, Refused<AwayKeyLendError>> {
         let key = text(params.key)?;
         let asked = asked(&params.request_id, caller)?;
-        self.borrowing.borrow(&params.agent, key, asked).await?;
+        self.borrow(&params.agent, key, asked).await?;
         Ok(EmptyResult {})
     }
 }

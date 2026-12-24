@@ -1,6 +1,6 @@
 use super::{
     aways::{now_ms, Aways},
-    FarMachine, MoveFailure, SignIn, Told,
+    AskForSignIn, FarMachine, MoveFailure, SignIn, Told,
 };
 use crate::domain::{AwayError, AwayMachine, AwayRecord};
 use nessa_agent_domain::agent_execution::{
@@ -29,6 +29,16 @@ impl Hand {
             reached: None,
             sign_in: SignIn::ItsOwn,
             who: who.to_owned(),
+        }
+    }
+
+    pub fn asks_for(&self, agent: &str) -> AskForSignIn {
+        AskForSignIn {
+            thread: self.record.thread.clone(),
+            machine: self.record.machine.id.clone(),
+            made_for_it: self.record.away.machine() != Machine::Theirs,
+            agent: agent.to_owned(),
+            who: self.who.clone(),
         }
     }
 }

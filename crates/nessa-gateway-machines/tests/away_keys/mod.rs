@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
 use super::application::{
-    AgentsHere, AwayKeys, Borrowing, KeyAction, KeyAudit, KeyEntry, KeyError, KeyEvent, KeyText,
+    AgentsHere, AwayKeys, Before, Borrowing, KeyAction, KeyAudit, KeyEntry, KeyError, KeyEvent,
     KeyUse,
 };
 use super::infrastructure::{CedarKeyPolicy, DurableKeyAudit, LentAgentCredentials};
@@ -105,11 +105,10 @@ impl KeyAudit for Record {
 }
 
 #[derive(Default)]
-struct Restarts(Mutex<usize>);
+struct Looks(Mutex<usize>);
 
-#[async_trait::async_trait]
-impl AgentsHere for Restarts {
-    async fn start_again_on_the_new_key(&self) {
+impl AgentsHere for Looks {
+    fn look_whether_they_are_signed_in(&self) {
         *self.0.lock().unwrap() += 1;
     }
 }
@@ -119,13 +118,13 @@ struct Desk {
     entry: Arc<Entry>,
     record: Arc<Record>,
     lent: Arc<LentAgentCredentials>,
-    restarts: Arc<Restarts>,
+    looks: Arc<Looks>,
 }
 
 fn desk_on(audit: Arc<dyn KeyAudit>, record: Arc<Record>) -> Desk {
     let entry = Arc::new(Entry::default());
     let lent = Arc::new(LentAgentCredentials::new(Arc::new(NoCredential)));
-    let restarts = Arc::new(Restarts::default());
+    let looks = Arc::new(Looks::default());
     let entries = [AgentId::CLAUDE, AgentId::CODEX].map(|agent| KeyEntry {
         agent,
         entry: entry.clone(),
@@ -134,12 +133,12 @@ fn desk_on(audit: Arc<dyn KeyAudit>, record: Arc<Record>) -> Desk {
     Desk {
         area: AwayKeysArea {
             keys: Arc::new(AwayKeys::new(entries.into(), policy, audit.clone())),
-            borrowing: Arc::new(Borrowing::new(lent.clone(), restarts.clone(), audit)),
+            borrowing: Some(Arc::new(Borrowing::new(lent.clone(), looks.clone(), audit))),
         },
         entry,
         record,
         lent,
-        restarts,
+        looks,
     }
 }
 
@@ -167,7 +166,12 @@ impl Desk {
 
     async fn lend(&self, agent: &str, key: &str) -> Answer {
         let params = json!({ "requestId": "r1", "agent": agent, "key": key });
-        ask::<AwayKeyLend>(&self.area, &owner(person("ada", "o1")), params).await
+        ask::<AwayKeyLend>(
+            self.area.borrowing.as_deref().unwrap(),
+            &owner(person("ada", "o1")),
+            params,
+        )
+        .await
     }
 
     fn runs_on(&self) -> Option<String> {
@@ -211,7 +215,8 @@ async fn spec_threadkey_004_the_key_is_only_in_the_vault() {
         desk.lend("claude", KEY).await.unwrap(),
     ];
     let key = desk.area.keys.take(&wanted("ada")).await.unwrap();
-    assert_eq!(key.expose(), KEY);
+    assert_eq!(key.key.expose(), KEY);
+    desk.area.keys.lent(&wanted("ada"), Ok(())).await.unwrap();
     assert!(!format!("{key:?}").contains(KEY));
     assert!(desk.entry.holds(KEY));
     said.push(desk.forget("claude").await.unwrap());
@@ -222,11 +227,15 @@ async fn spec_threadkey_004_the_key_is_only_in_the_vault() {
         let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
         assert!(!text.contains(KEY), "{text}");
         let record: Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(record["initiator"]["principalId"], "ada");
+        let initiator = match record["action"].as_str().unwrap() {
+            "lent" | "lend_asked" => json!({"kind": "thread", "threadId": "t1", "threadOf": "ada"}),
+            _ => json!({"kind": "principal", "principalId": "ada"}),
+        };
+        assert_eq!(record["initiator"], initiator);
         assert_eq!(record["agent"], "claude");
         kept += 1;
     }
-    assert_eq!(kept, 6);
+    assert_eq!(kept, 7);
 }
 
 #[tokio::test]
@@ -276,7 +285,7 @@ async fn spec_threadkey_003_another_persons_thread_is_lent_nothing() {
         desk.record.actions(),
         [KeyAction::NotLent("not_allowed"); 3]
     );
-    assert_eq!(keys.take(&wanted("ada")).await.unwrap().expose(), KEY);
+    assert_eq!(keys.take(&wanted("ada")).await.unwrap().key.expose(), KEY);
 }
 
 #[tokio::test]
@@ -287,10 +296,9 @@ async fn spec_threadkey_002_a_lent_key_is_kept_in_memory_only() {
     assert_eq!(desk.runs_on().as_deref(), Some(KEY));
     assert!(desk.entry.kept.lock().unwrap().is_none());
     desk.lend("claude", KEY).await.unwrap();
-    assert_eq!(*desk.restarts.0.lock().unwrap(), 1);
     desk.lend("claude", NEXT).await.unwrap();
     assert_eq!(desk.runs_on().as_deref(), Some(NEXT));
-    assert_eq!(*desk.restarts.0.lock().unwrap(), 2);
+    assert_eq!(*desk.looks.0.lock().unwrap(), 3);
     assert_eq!(desk.record.actions(), [KeyAction::Borrowed; 3]);
 }
 
@@ -298,24 +306,42 @@ async fn spec_threadkey_002_a_lent_key_is_kept_in_memory_only() {
 async fn spec_threadkey_005_every_change_and_use_is_on_record() {
     let desk = desk();
     desk.save("claude", KEY).await.unwrap();
-    desk.area.keys.take(&wanted("ada")).await.unwrap();
+    let first = desk.area.keys.take(&wanted("ada")).await.unwrap();
+    let again = desk.area.keys.take(&wanted("ada")).await.unwrap();
+    assert_eq!(first, again);
+    desk.area
+        .keys
+        .lent(&wanted("ada"), Err("refused"))
+        .await
+        .unwrap();
     let events = desk.record.events.lock().unwrap().clone();
     let lent = events.last().unwrap();
     assert_eq!(lent.thread.as_deref(), Some("t1"));
     assert_eq!(lent.machine.as_deref(), Some("m1"));
     assert_eq!(lent.by, "ada");
-    assert_eq!(events[0].had_one, Some(false));
+    assert_eq!(events[0].before, Some(Before::Nothing));
     assert_eq!(events[0].request.as_deref(), Some("r1"));
     assert_eq!(
         desk.record.actions(),
-        [KeyAction::SaveAsked, KeyAction::Saved, KeyAction::Lent]
+        [
+            KeyAction::SaveAsked,
+            KeyAction::Saved,
+            KeyAction::LendAsked,
+            KeyAction::LendAsked,
+            KeyAction::LendFailed("refused"),
+        ]
     );
+    desk.save("claude", KEY).await.unwrap();
+    let anew = desk.area.keys.take(&wanted("ada")).await.unwrap();
+    assert_ne!(first.id, anew.id);
+    desk.record.actions();
     *desk.entry.refuses_changes.lock().unwrap() = true;
     let failed = unknown("away_key_storage_unavailable");
     assert_eq!(desk.save("claude", NEXT).await, failed);
     assert_eq!(desk.forget("claude").await, failed);
     let events = desk.record.events.lock().unwrap().clone();
-    assert!(events.iter().all(|event| event.had_one == Some(true)));
+    let hers = Some(Before::SavedBy("ada".into()));
+    assert!(events.iter().all(|event| event.before == hers));
     assert_eq!(
         desk.record.actions(),
         [
@@ -367,6 +393,33 @@ async fn spec_threadkey_006_a_locked_vault_is_said() {
         Err(KeyError::Unreadable)
     );
     assert_eq!(desk.save("claude", NEXT).await.unwrap(), told(true));
-    let key = KeyText::new(Zeroizing::new(NEXT.to_owned())).unwrap();
-    assert_eq!(desk.area.keys.take(&wanted("ada")).await, Ok(key));
+    let taken = desk.area.keys.take(&wanted("ada")).await.unwrap();
+    assert_eq!(taken.key.expose(), NEXT);
+}
+
+#[tokio::test]
+async fn spec_threadkey_003_only_a_machine_of_a_thread_can_be_lent_a_key() {
+    let AwayKeysArea { keys, borrowing } = desk().area;
+    let here = AwayKeysArea {
+        keys: keys.clone(),
+        borrowing: None,
+    };
+    assert!(here.routes().waits("awayKey.lend"));
+    let there = AwayKeysArea { keys, borrowing };
+    assert!(!there.routes().waits("awayKey.lend"));
+}
+
+#[test]
+fn spec_threadkey_006_the_protocol_takes_the_same_keys() {
+    let protocol: Value =
+        serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
+    for (params, field, shortest, longest) in [
+        ("AwayKeySaveParams", "key", 20, 512),
+        ("AwayKeyLendParams", "key", 20, 512),
+        ("AwayKeySaveParams", "requestId", 1, 256),
+    ] {
+        let field = &protocol["$defs"][params]["properties"][field];
+        assert_eq!(field["minLength"], shortest, "{params}");
+        assert_eq!(field["maxLength"], longest, "{params}");
+    }
 }

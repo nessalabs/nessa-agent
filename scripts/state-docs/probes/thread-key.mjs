@@ -20,12 +20,22 @@ export const probes = [
   control(
     "Start a message without a key",
     ["NothingWithoutAKey"],
-    [`  /\\ saved # "none"\n`, ""],
+    [`  /\\ saved # "none"\n  /\\ turn' = "started"`, `  /\\ turn' = "started"`],
+  ),
+  control(
+    "Send a message whose key was removed after it started",
+    ["NothingWithoutAKey"],
+    [`  /\\ saved # "none"\n  /\\ read' = saved`, `  /\\ read' = saved`],
   ),
   control(
     "Lend a key only to a machine that has none",
     ["ThePickedKeyRuns"],
-    [`there' = read\n`, `there' = IF there = "none" THEN read ELSE there\n`],
+    [`there' = saved\n`, `there' = IF there = "none" THEN saved ELSE there\n`],
+  ),
+  control(
+    "Go on in the same session after the key changed",
+    ["ThePickedKeyRuns"],
+    [`IF session = read /\\ agent # "none"`, `IF agent # "none"`],
   ),
   control(
     "Keep the key on a machine that rests",

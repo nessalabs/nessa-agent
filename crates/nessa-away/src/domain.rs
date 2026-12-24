@@ -16,6 +16,7 @@ pub struct FarSession {
     pub open: bool,
     pub model: String,
     pub mode: String,
+    pub key: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,6 +137,30 @@ pub enum AwayError {
 }
 
 impl AwayError {
+    pub fn with_words(self, change: impl FnOnce(String) -> String) -> Self {
+        match self {
+            Self::NoCloud(why) => Self::NoCloud(change(why)),
+            Self::NoSignIn(why) => Self::NoSignIn(change(why)),
+            Self::Machine(why) => Self::Machine(change(why)),
+            Self::Lost(why) => Self::Lost(change(why)),
+            Self::Files(why) => Self::Files(change(why)),
+            Self::Refused(why) => Self::Refused(change(why)),
+            Self::Unreadable(why) => Self::Unreadable(change(why)),
+            Self::Git(why) => Self::Git(change(why)),
+            Self::Record(why) => Self::Record(change(why)),
+            Self::TurnFailed(why) => Self::TurnFailed(change(why)),
+            error @ (Self::UnknownPlace(_)
+            | Self::NoProject
+            | Self::NotGit
+            | Self::NoCommit
+            | Self::TooMany(_)
+            | Self::NotPlaced
+            | Self::TakenBack
+            | Self::MachineGone
+            | Self::NoSession) => error,
+        }
+    }
+
     pub fn word(&self) -> &'static str {
         match self {
             Self::UnknownPlace(_) => "unknown_place",

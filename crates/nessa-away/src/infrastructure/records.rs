@@ -47,6 +47,7 @@ struct StoredFar {
     open: bool,
     model: String,
     mode: String,
+    key: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -106,6 +107,7 @@ impl From<&AwayRecord> for Stored {
                 open: far.open,
                 model: far.model.clone(),
                 mode: far.mode.clone(),
+                key: far.key.clone(),
             }),
             running: record.running.clone(),
             trouble: record.trouble.clone(),
@@ -159,6 +161,7 @@ impl TryFrom<Stored> for AwayRecord {
                 open: far.open,
                 model: far.model,
                 mode: far.mode,
+                key: far.key,
             }),
             running: stored.running,
             trouble: stored.trouble,
