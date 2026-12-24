@@ -200,7 +200,15 @@ impl Worktrees for GitWorktrees {
                 ]),
             )
             .await?;
-        if !open.is_empty() {
+        let named = words([
+            "for-each-ref",
+            "--count=1",
+            "--contains=HEAD",
+            "refs/heads",
+            "refs/tags",
+            "refs/remotes",
+        ]);
+        if !open.is_empty() || self.run(folder, None, named).await?.is_empty() {
             return Ok(false);
         }
         let gone = [OsStr::new("--force"), folder.as_os_str()];

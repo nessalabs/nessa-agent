@@ -33,10 +33,18 @@ impl Hand {
 
 impl Aways {
     pub(super) async fn stands(&self, hand: &Hand) -> Result<Stands, AwayError> {
-        if hand.record.away.machine() == Machine::NotHeld {
-            return Ok(Stands::Gone);
-        }
-        self.machines.stands(&hand.record.machine).await
+        let machine = &hand.record.machine;
+        let was_there = match hand.record.away.machine() {
+            Machine::NotHeld => return Ok(Stands::Gone),
+            Machine::Theirs => true,
+            Machine::Held => machine.made,
+        };
+        let stands = self.machines.stands(&machine.id).await?;
+        Ok(stands.unwrap_or(if was_there {
+            Stands::Gone
+        } else {
+            Stands::Rests
+        }))
     }
 
     pub(super) async fn reach(&self, hand: &mut Hand) -> Result<Arc<dyn FarMachine>, AwayError> {

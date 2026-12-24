@@ -1,4 +1,4 @@
-use crate::domain::{AwayError, AwayMachine, AwayRecord, KnownMachine};
+use crate::domain::{AwayError, AwayRecord, KnownMachine};
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away_core::{Stands, Work};
@@ -13,7 +13,7 @@ use workspace_sdk::moving::IFolder;
 pub trait Machines: Send + Sync {
     async fn known(&self) -> Result<Vec<KnownMachine>, AwayError>;
     async fn can_make(&self) -> Result<(), AwayError>;
-    async fn stands(&self, machine: &AwayMachine) -> Result<Stands, AwayError>;
+    async fn stands(&self, id: &str) -> Result<Option<Stands>, AwayError>;
     async fn make(&self, id: &str, name: &str, who: &str) -> Result<(), AwayError>;
     async fn reach(&self, id: &str, who: &str) -> Result<Arc<dyn FarMachine>, AwayError>;
     async fn stop(&self, id: &str, who: &str) -> Result<bool, AwayError>;

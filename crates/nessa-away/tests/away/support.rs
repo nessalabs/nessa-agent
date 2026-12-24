@@ -6,7 +6,7 @@ use nessa_away::{
         Ask, AwayAudit, AwayEvent, AwayRecords, AwaySettings, Aways, FarMachine, Files, Machines,
         MoveFailure, Opened, Place, ThreadStands, Threads, Told, Turn, Worktrees,
     },
-    domain::{AwayError, AwayMachine, AwayRecord, KnownMachine},
+    domain::{AwayError, AwayRecord, KnownMachine},
     infrastructure::{Carrier, FileAwayRecords, GitWorktrees},
 };
 use nessa_away_core::{Stands, Work};
@@ -211,16 +211,11 @@ impl Machines for CloudPort {
     async fn can_make(&self) -> Result<(), AwayError> {
         self.0.refuses.lock().unwrap().clone().map_or(Ok(()), Err)
     }
-    async fn stands(&self, machine: &AwayMachine) -> Result<Stands, AwayError> {
+    async fn stands(&self, id: &str) -> Result<Option<Stands>, AwayError> {
         if *self.0.unseen.lock().unwrap() {
             return Err(AwayError::Lost("no answer".into()));
         }
-        let boxes = self.0.boxes.lock().unwrap();
-        Ok(match boxes.get(&machine.id) {
-            Some(stands) => *stands,
-            None if machine.made => Stands::Gone,
-            None => Stands::Rests,
-        })
+        Ok(self.0.boxes.lock().unwrap().get(id).copied())
     }
     async fn make(&self, id: &str, _: &str, _: &str) -> Result<(), AwayError> {
         self.0.say("make");

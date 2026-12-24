@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use nessa_away::{
     application::{FarMachine, Machines},
-    domain::{AwayError, AwayMachine, KnownMachine},
+    domain::{AwayError, KnownMachine},
 };
 use nessa_away_core::Stands;
 use nessa_gateway_machines::workspaces::{
@@ -87,16 +87,15 @@ impl Machines for BoxMachines {
         self.boxes.connected().await.map(|_| ()).map_err(no_cloud)
     }
 
-    async fn stands(&self, asked: &AwayMachine) -> Result<Stands, AwayError> {
-        let id = named(&asked.id)?;
+    async fn stands(&self, id: &str) -> Result<Option<Stands>, AwayError> {
+        let id = named(id)?;
         let listed = self.boxes.list().await.map_err(machine)?;
-        Ok(match listed.boxes.iter().find(|one| one.box_id == id) {
-            None if asked.made => Stands::Gone,
-            None => Stands::Rests,
-            Some(one) if one.refused_for == Some(RefusedFor::Gone) => Stands::Gone,
-            Some(one) if one.may_run => Stands::MayRun,
-            Some(_) => Stands::Rests,
-        })
+        let asked = listed.boxes.iter().find(|one| one.box_id == id);
+        Ok(asked.map(|one| match one.refused_for {
+            Some(RefusedFor::Gone) => Stands::Gone,
+            _ if one.may_run => Stands::MayRun,
+            _ => Stands::Rests,
+        }))
     }
 
     async fn make(&self, id: &str, name: &str, who: &str) -> Result<(), AwayError> {

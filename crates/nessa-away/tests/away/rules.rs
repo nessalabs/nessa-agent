@@ -980,3 +980,40 @@ async fn spec_away_012_many_secrets_made_there_are_told_in_short() {
     assert!(told.contains("more"), "{told}");
     assert!(told.len() < 4000, "{}", told.len());
 }
+
+#[tokio::test]
+async fn spec_away_003_a_persons_own_machine_they_deleted_holds_no_files() {
+    let world = World::without_moves();
+    world.aways.admit(world.ask(THREAD, their())).await.unwrap();
+    let mut record = world.record();
+    let trips = record.away.trips() + 1;
+    record.away = Away::restored(Work::There, Machine::Theirs, trips).unwrap();
+    world.records().save(&record).unwrap();
+    world.cloud.boxes.lock().unwrap().clear();
+    world.aways.look().await;
+    let record = world.record();
+    assert_eq!(record.away.work(), Work::Home);
+    assert!(record.notices[0].contains("The other machine is gone"));
+    let (ended, _) = world.turn("two").await;
+    assert_eq!(ended, Err(AwayError::MachineGone));
+}
+
+#[tokio::test]
+async fn spec_away_012_commits_on_no_branch_keep_their_folder() {
+    let world = placed(World::without_moves()).await;
+    let home = world.home();
+    git(&home, &["add", "-A"]);
+    git(&home, &["checkout", "-q", "--detach"]);
+    git(&home, &["commit", "-qm", "On no branch", "--allow-empty"]);
+    *world.threads.0.lock().unwrap() = ThreadStands::Deleted;
+    let mut record = world.record();
+    record.made_at_ms = 0;
+    world.records().save(&record).unwrap();
+    world.aways.look().await;
+    assert!(home.exists());
+
+    git(&home, &["checkout", "-qB", "kept"]);
+    world.records().save(&record).unwrap();
+    world.aways.look().await;
+    assert!(!home.exists());
+}
