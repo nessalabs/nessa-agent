@@ -6633,7 +6633,8 @@
     "DocErrorCode": {
       "not_available_yet": "not_supported",
       "live_full": "live_limit_reached",
-      "version_cap": "version_limit_reached"
+      "version_cap": "version_limit_reached",
+      "too_large": "doc_too_large"
     },
     "PageErrorCode": {
       "not_available_yet": "not_supported",
@@ -6641,7 +6642,8 @@
       "nessa_cloud_not_connected": "cloud_not_connected",
       "nessa_cloud_upstream_unavailable": "cloud_unreachable",
       "version_cap": "version_limit_reached",
-      "stale_change": "revision_moved",
+      "stale_change": "page_changed",
+      "not_allowed": "page_role_too_low",
       "request_conflict": "request_reused",
       "page_storage_unavailable": "unavailable",
       "page_audit_unavailable": "audit_unavailable"

@@ -895,18 +895,31 @@ rustPieces.limit(`pub const MAX_APP_TRANSFER_BYTES: u64 = ${appTransfer.maxBytes
 rustPieces.limit(
   `pub const MAX_APP_TRANSFER_PART_BYTES: usize = ${appTransfer.partBytes};\n`,
 )
-const appRequests = (names) =>
+const appRequestIdBytes = (asked) =>
   agreeing(
     "app request id bytes",
-    names.map(
-      (name) => schema.$defs[`Apps${name}Params`].properties.requestId["x-utf8MaxBytes"],
-    ),
+    asked.map(({ properties }) => properties.requestId["x-utf8MaxBytes"]),
   )
+const appRequests = {
+  changes: appRequestIdBytes([
+    schema.$defs.AppsUntrustParams,
+    schema.$defs.AppsInstallParams,
+    schema.$defs.AppsSetMountedParams,
+    schema.$defs.AppsSetPermissionParams,
+    schema.$defs.AppsUpdateParams,
+    schema.$defs.AppsApproveVersionParams,
+    schema.$defs.AppsBlockSourceParams,
+    schema.$defs.AppsUninstallParams,
+  ]),
+  credentials: appRequestIdBytes([
+    schema.$defs.AppsIssueCredentialParams,
+    schema.$defs.AppsRevokeCredentialsParams,
+    schema.$defs.AppsStopParams,
+  ]),
+}
+rustPieces.limit(`pub const MAX_APP_REQUEST_ID_BYTES: usize = ${appRequests.changes};\n`)
 rustPieces.limit(
-  `pub const MAX_APP_REQUEST_ID_BYTES: usize = ${appRequests(["Untrust", "Install", "SetMounted", "SetPermission", "Update", "ApproveVersion", "BlockSource", "Uninstall"])};\n`,
-)
-rustPieces.limit(
-  `pub const MAX_APP_CREDENTIAL_REQUEST_ID_BYTES: usize = ${appRequests(["IssueCredential", "RevokeCredentials", "Stop"])};\n`,
+  `pub const MAX_APP_CREDENTIAL_REQUEST_ID_BYTES: usize = ${appRequests.credentials};\n`,
 )
 // The gateway refuses a principal id over this many UTF-8 bytes; a caller that
 // builds one (an outside app's key) clips to it.
