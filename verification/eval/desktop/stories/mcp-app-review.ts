@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
+import { tellView } from "../pages/view-follow.ts"
 
 const CONVERSATION_ID = "0b9a3c1e-5d2f-4a7b-8c6d-1e2f3a4b5c6d"
 const SERVER_NAME = "mcptest"
@@ -192,6 +193,7 @@ export default story(
       })
     }
 
+    let followId: unknown
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
       methods: [
@@ -199,9 +201,9 @@ export default story(
         "auth.session",
         "workspace.publish",
         "conversation.followList",
-        "conversation.unsubscribe",
+        "follows.stop",
         "conversation.read",
-        "conversation.subscribe",
+        "conversation.followView",
         "conversation.permissionReview",
         "conversation.answer",
         "channel.list",
@@ -231,16 +233,10 @@ export default story(
         if (method === "conversation.read") {
           return { ok: true, payload: currentView() }
         }
-        if (method === "conversation.subscribe") {
-          const subscriptionId = "100"
-          queueMicrotask(() => {
-            emitEvent("conversation.view", {
-              subscriptionId,
-              cursor: { incarnation: "inc-1", position: String(revision) },
-              view: currentView(),
-            })
-          })
-          return { ok: true, payload: { subscriptionId } }
+        if (method === "conversation.followView") {
+          followId = params.followId
+          queueMicrotask(() => tellView(emitEvent, followId, currentView(), revision))
+          return { ok: true, payload: {} }
         }
         if (method === "conversation.permissionReview") {
           const key = String(params.review ?? "")
@@ -268,11 +264,7 @@ export default story(
           revision += 1
           const next = currentView()
           queueMicrotask(() => {
-            emitEvent("conversation.view", {
-              subscriptionId: "100",
-              cursor: { incarnation: "inc-1", position: String(revision) },
-              view: next,
-            })
+            tellView(emitEvent, followId, next, revision)
           })
           return {
             ok: true,

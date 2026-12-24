@@ -1,6 +1,6 @@
 use super::admission::{Admitted, Authorized, Request};
 use super::event_sequence::EventSequence;
-use super::following::{LiveReads, NoRoom};
+use super::following::{ConnectionFollows, NoRoom};
 use super::passive_read::deadlines::PASSIVE_READ_TIMEOUT;
 use super::provider_board::Delivers;
 use super::provider_connection::ProviderConnection;
@@ -208,8 +208,6 @@ async fn serve_authenticated<S>(
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
 {
     let (sink, mut incoming) = socket.split();
-    // The socket's one event numbering, continued by its subscription frames
-    // and its review notices in the order the writer sends them.
     let sequence = Arc::new(EventSequence::default());
     let connection_id = state.connection_work.next();
     let focus = state.conversation.service.as_ref().map(|conversations| {
@@ -219,7 +217,7 @@ async fn serve_authenticated<S>(
             connection_id.number(),
         )
     });
-    let mut live = LiveReads::new(state.follow_name.clone(), sequence.clone(), focus);
+    let mut follows = ConnectionFollows::new(state.follow_name.clone(), sequence.clone(), focus);
     let limits = state.limits;
     let (control_send, control_receive) = mpsc::channel(limits.control_lane());
     let (close_send, close_receive) = oneshot::channel();
@@ -238,7 +236,7 @@ async fn serve_authenticated<S>(
         record_receive,
         state.settings.write_timeout(),
         sequence,
-        live.deliveries(),
+        follows.deliveries(),
     ));
     let control_slots = Arc::new(Semaphore::new(limits.control_slots()));
     let ordinary_slots = Arc::new(Semaphore::new(limits.ordinary_slots()));
@@ -580,8 +578,8 @@ async fn serve_authenticated<S>(
         let Some((frame, received_at)) = admitted else {
             continue;
         };
-        if LiveReads::follows(&frame.method) {
-            if let Err(NoRoom) = live.follow(&state, &session, &frame) {
+        if ConnectionFollows::method(&frame.method) {
+            if let Err(NoRoom) = follows.answer(&state, &session, &frame) {
                 break;
             }
             continue;
@@ -651,23 +649,6 @@ async fn serve_authenticated<S>(
             continue;
         };
         let slot = Arc::new(slot);
-        if LiveReads::subscribes(&request.frame().method) {
-            let reply = live
-                .subscribe(&state, &session, request.into_frame(), &slot, received_at)
-                .await;
-            if let Some(reply) = reply {
-                let queued = QueuedResponse {
-                    message: WireResponse::ordinary(reply),
-                    _slot: slot,
-                    _record_work: None,
-                    _mount: None,
-                };
-                if rejected_lane("socket.ordinary_lane", ordinary_send.try_send(queued)) {
-                    break;
-                }
-            }
-            continue;
-        }
         // The lane is the manifest's; its pool is `Admission`'s. The app-call
         // lane takes no gateway permit (`Admission`).
         let admitted = match state.admission.admit(request) {
@@ -791,7 +772,7 @@ async fn serve_authenticated<S>(
     for call in app_calls {
         call.abort();
     }
-    drop(live);
+    drop(follows);
     drop(control_send);
     drop(refusal_send);
     if let Some(task) = notice_task {
@@ -942,15 +923,14 @@ fn dispatch_authorized(authorized: Authorized) -> OutgoingMessage {
         | ProductMethod::ConversationRecordsPage
         | ProductMethod::ConversationCatalogueHead
         | ProductMethod::ConversationCatalogueManifest
-        | ProductMethod::ConversationCatalogueResolve
-        | ProductMethod::ConversationSubscribe
-        | ProductMethod::ConversationSubscribeEvents
-        | ProductMethod::ConversationUnsubscribe => failure(&frame.id, "unknown_method"),
+        | ProductMethod::ConversationCatalogueResolve => failure(&frame.id, "unknown_method"),
         ProductMethod::TabOpen => nothing_done(&frame.id, "forbidden"),
         ProductMethod::SessionAuthenticate
         | ProductMethod::AuthSession
         | ProductMethod::SessionRefresh
         | ProductMethod::AgentsFollow
+        | ProductMethod::ConversationFollowEvents
+        | ProductMethod::ConversationFollowView
         | ProductMethod::ConversationFollowList
         | ProductMethod::FollowsStop
         | ProductMethod::GrantsFollow
@@ -1046,9 +1026,9 @@ mod tests {
     use crate::conversation::application::ReviewBoard;
     use crate::conversation::application::ReviewNoticeAuditFailure;
     use crate::conversation::domain::Creation;
+    use crate::product::following::Deliveries;
     use crate::product::method_list::{action_for_method, PRODUCT_READY_METHODS};
     use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
-    use crate::product::subscription::SubscriptionDeliveries;
     use futures_util::SinkExt;
     use nessa_auth::application::credential_admin::{
         CredentialAdminError, IssueCredentialOutcome, IssueCredentialRequest,
@@ -1299,6 +1279,9 @@ mod tests {
         include!("../../tests/product/socket/session_journal.rs");
     }
 
+    mod away_key_tests {
+        include!("../../tests/product/socket/away_keys.rs");
+    }
     mod compute_tests {
         include!("../../tests/product/socket/compute.rs");
     }
@@ -4634,7 +4617,7 @@ mod tests {
             ))
             .await
             .unwrap();
-        let subscriptions = Arc::new(SubscriptionDeliveries::new(Default::default()));
+        let follows = Arc::new(Deliveries::new(Default::default()));
         let writer = tokio::spawn(write_authenticated(
             sink,
             controls,
@@ -4644,7 +4627,7 @@ mod tests {
             records,
             Duration::from_secs(1),
             Arc::default(),
-            subscriptions.clone(),
+            follows.clone(),
         ));
         peer.writing.recv().await.unwrap();
         assert_eq!(slots.available_permits(), 2, "in-flight send owns its slot");
@@ -4671,7 +4654,7 @@ mod tests {
             assert_eq!(value["id"], expected);
         }
         // Close the same delivery interest as the production connection owner.
-        subscriptions.close();
+        follows.close();
         drop(controls_send);
         drop(ordinary_send);
         drop(refusals_send);
@@ -4723,7 +4706,7 @@ mod tests {
         let slots = Arc::new(Semaphore::new(1));
         let control_slots = Arc::new(Semaphore::new(1));
         let record_capacity = Arc::new(Semaphore::new(1));
-        let subscriptions = Arc::new(SubscriptionDeliveries::new(Default::default()));
+        let follows = Arc::new(Deliveries::new(Default::default()));
         let writer = tokio::spawn(write_authenticated(
             sink,
             controls,
@@ -4733,7 +4716,7 @@ mod tests {
             records,
             Duration::from_secs(1),
             Arc::default(),
-            subscriptions.clone(),
+            follows.clone(),
         ));
         record_send
             .send(QueuedRecordResponse::new(QueuedResponse {
@@ -4794,7 +4777,7 @@ mod tests {
         };
         assert_eq!(third.as_str(), "{}");
         // Close the same delivery interest as the production connection owner.
-        subscriptions.close();
+        follows.close();
         drop(control_send);
         drop(refusal_send);
         drop(ordinary_send);
@@ -5036,7 +5019,7 @@ mod tests {
             records,
             Duration::from_secs(5),
             Arc::default(),
-            Arc::new(SubscriptionDeliveries::new(Default::default())),
+            Arc::new(Deliveries::new(Default::default())),
         ));
         record_send
             .send(QueuedRecordResponse::new(QueuedResponse {

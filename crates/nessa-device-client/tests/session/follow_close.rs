@@ -1,5 +1,3 @@
-//! A settled view followed by a revoked unsubscribe still asks status, and the
-//! socket is gone before `take_settled` returns.
 use super::*;
 use crate::infrastructure::{Monotonic, Wall};
 use nessa_auth::adapters::pairing::{NativeIdentity, NativeTransport, OsEntropy};
@@ -277,30 +275,32 @@ fn peer(
 }
 
 #[test]
-fn a_revoked_unsubscribe_after_a_settled_view_still_asks_status() {
+fn a_refused_stop_after_a_whole_view_still_asks_status() {
     let (address, pin, device, gateway) = peer(|socket| {
         let opened = request(socket);
         assert_eq!(
             opened.method,
-            nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE
+            nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_VIEW
         );
         let conversation = opened.params["conversationId"].as_str().unwrap().to_owned();
         send(
             socket,
             OutgoingMessage::Response(
-                ResponseFrame::success(&opened.id, &serde_json::json!({"subscriptionId": "1"}))
-                    .unwrap(),
+                ResponseFrame::success(&opened.id, &serde_json::json!({})).unwrap(),
             ),
         );
         send(
             socket,
             OutgoingMessage::Event(
                 EventFrame::push(
-                    nessa_contract_sessions::events::CONVERSATION_VIEW,
+                    nessa_contract_desk::events::FOLLOWS_CHANGED,
                     &serde_json::json!({
-                        "subscriptionId": "1",
-                        "cursor": {"incarnation": "inc", "position": "4"},
-                        "view": settled_view(&conversation),
+                        "followId": "view",
+                        "whole": true,
+                        "change": {
+                            "cursor": {"incarnation": "inc", "position": "4"},
+                            "view": settled_view(&conversation),
+                        },
                     }),
                     1,
                     0,
@@ -311,13 +311,13 @@ fn a_revoked_unsubscribe_after_a_settled_view_still_asks_status() {
         let closing = request(socket);
         assert_eq!(
             closing.method,
-            nessa_contract_sessions::methods::names::CONVERSATION_UNSUBSCRIBE
+            nessa_contract_desk::methods::names::FOLLOWS_STOP
         );
         send(
             socket,
             OutgoingMessage::Response(ResponseFrame::failure(&closing.id, "forbidden", "revoked")),
         );
-        assert!(socket.client_shut(), "unsubscribe refusal drops the socket");
+        assert!(socket.client_shut(), "a refused stop drops the socket");
     });
     let root = tempfile::tempdir().unwrap();
     let private = root.path().join("cache");
@@ -331,7 +331,7 @@ fn a_revoked_unsubscribe_after_a_settled_view_still_asks_status() {
     let conversation = ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap();
     let stop = ReadStop::new();
     let mut feed = cache
-        .subscribe(
+        .follow(
             ReaderAccess {
                 role: ReaderRole::GrantedPeer,
                 address: Some(address),
@@ -348,7 +348,7 @@ fn a_revoked_unsubscribe_after_a_settled_view_still_asks_status() {
             &stop,
             Duration::from_secs(2),
         )
-        .unwrap_or_else(|error| panic!("subscribe failed: {error:?}"));
+        .unwrap_or_else(|error| panic!("follow failed: {error:?}"));
     let (followed, authority) = super::take_settled(&mut feed);
     assert!(authority);
     assert!(followed

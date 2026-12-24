@@ -1201,6 +1201,7 @@ fn access_above_caller() -> String {
 }
 
 fn place_refused(why: &PlaceRefused) -> String {
+    let why = why.0.trim_end_matches('.');
     format!("{PLACE_REFUSED}: {why}; nothing was made")
 }
 
@@ -2560,7 +2561,7 @@ async fn follow(
     // current access; final authorization has a separate bounded attempt.
     match control
         .step_until(
-            service.authorize_events(&target, &caller),
+            service.authorize_read(&target, &caller),
             clock::now() + SUBSCRIPTION_SETUP_TIMEOUT,
         )
         .await
@@ -2603,7 +2604,7 @@ async fn observe(
         Err(ended) => return control.finish(target, ended),
     };
     loop {
-        match control.step(service.authorize_events(target, caller)).await {
+        match control.step(service.authorize_read(target, caller)).await {
             Ok(result) => result.map_err(code)?,
             Err(ended) => return control.finish(target, ended),
         }

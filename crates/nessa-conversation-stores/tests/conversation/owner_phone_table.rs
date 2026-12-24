@@ -83,7 +83,7 @@ fn published(scenario: &'static str, name: &'static str) -> Ask {
     method(scenario, name, action_for_method(name))
 }
 
-const CHAT_METHODS: [&str; 31] = [
+const CHAT_METHODS: [&str; 30] = [
     "conversation.create",
     "conversation.read",
     "conversation.list",
@@ -106,12 +106,11 @@ const CHAT_METHODS: [&str; 31] = [
     "conversation.delete",
     "conversation.rename",
     "conversation.reorder",
-    "conversation.subscribe",
+    "conversation.followView",
     "conversation.followList",
-    "conversation.subscribeEvents",
+    "conversation.followEvents",
     "conversation.peek",
     "conversation.readEarlier",
-    "conversation.unsubscribe",
     "attachment.begin",
     "attachment.write",
     "channel.list",

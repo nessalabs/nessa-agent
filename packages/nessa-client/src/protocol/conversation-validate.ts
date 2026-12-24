@@ -1,6 +1,7 @@
 import type {
   ConversationPeekResult,
   ConversationListFollowed,
+  ConversationViewFollowed,
   ConversationListResult,
   ConversationPlanProgress,
   ConversationMessageReceipt,
@@ -2177,6 +2178,17 @@ export function conversationList(
     sharedConversationIds,
     serverNowMs,
   }
+}
+
+export function conversationViewFollowed(
+  value: unknown,
+  conversationId: string,
+): ConversationViewFollowed {
+  const { cursor, view } = checkedChange(
+    "conversation.followView",
+    value,
+  ) as ConversationViewFollowed
+  return { cursor, view: conversationView(view, conversationId) }
 }
 
 export function conversationListFollowed(

@@ -25,6 +25,10 @@ impl GatewayName {
         (plain && !name.is_empty()).then_some(Self(name))
     }
 
+    pub fn mark_history(&self, incarnation: &str) -> String {
+        format!("{}{}{incarnation}", self.0, Self::BETWEEN)
+    }
+
     pub(crate) fn mark(&self, place: &Place) -> Option<Place> {
         let marked = format!("{}{}{}", self.0, Self::BETWEEN, place.0);
         (marked.len() <= Place::MOST_BYTES).then_some(Place(marked))
@@ -57,6 +61,7 @@ mod tests {
             None
         );
         assert_eq!(name.mark(&Place::new("x".repeat(Place::MOST_BYTES))), None);
+        assert_eq!(name.mark_history("7"), "a1.7");
         assert_eq!(GatewayName::new(""), None);
         assert_eq!(GatewayName::new("a.b"), None);
     }

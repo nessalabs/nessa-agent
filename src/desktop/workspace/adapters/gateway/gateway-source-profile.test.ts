@@ -128,7 +128,9 @@ describe("team chat profiles", () => {
     expect(bound).toEqual(["bound", "sent"])
     await source.send({ ...first, profileId: "pf_two" })
     expect(
-      gateway.calls.map((call) => call.method).filter((method) => method !== "subscribe"),
+      gateway.calls
+        .map((call) => call.method)
+        .filter((method) => method !== "followView"),
     ).toEqual(["create", "setProfile", "send", "create", "setProfile", "send"])
     expect(gateway.calls.find((call) => call.method === "setProfile")?.args).toEqual([
       chat,

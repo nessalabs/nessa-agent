@@ -53,6 +53,7 @@ impl OtherMachines for AwayThreads {
                     thread: ask.thread.to_string(),
                     place,
                     folder: ask.folder,
+                    agent: ask.agent,
                     who: ask.initiator,
                 })
                 .await

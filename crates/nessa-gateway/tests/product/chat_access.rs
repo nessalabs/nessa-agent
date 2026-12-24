@@ -23,9 +23,9 @@ use nessa_gateway_sessions::{
     Opened, PhoneDoor, ReplyTimes, SessionsArea, Shut, Unread, UploadDoor, WebhookPlaces,
 };
 use nessa_gateway_work::mcp_apps::{AppCalls, McpAppsArea, ServiceAppCalls};
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::shapes::ConversationMutationResult;
 use nessa_product_values::Method;
-use nessa_product_values::UnlistedCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::view::ConversationEarlier;
@@ -293,7 +293,7 @@ pub(crate) async fn delete_chat(
     session: &AuthenticatedSession,
     chat: &str,
     request_id: &str,
-) -> Result<ConversationMutationResult, Refused<UnlistedCode>> {
+) -> Result<ConversationMutationResult, Refused<ConversationErrorCode>> {
     let params = ConversationDeleteParams {
         conversation_id: chat.to_owned(),
         request_id: request_id.to_owned(),

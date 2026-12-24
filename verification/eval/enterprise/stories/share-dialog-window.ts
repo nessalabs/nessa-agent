@@ -105,7 +105,6 @@ const SESSION_READY = {
     "agents.follow",
     "follows.stop",
     "conversation.followList",
-    "conversation.unsubscribe",
     "conversation.shares",
     "conversation.share",
     "conversation.unshare",
@@ -317,9 +316,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
       case "follows.stop":
       case "conversation.followList":
         return { ok: true, payload: {} }
-      case "conversation.unsubscribe":
-        return { ok: true, payload: {} }
-      case "conversation.subscribe":
+      case "conversation.followView":
         return {
           ok: false,
           error: { code: "temporarily_unavailable", message: "not read" },

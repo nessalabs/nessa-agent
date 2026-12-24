@@ -3293,7 +3293,7 @@ mod admission {
                 BoxFuture, BoxHomes, BoxSetup, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore,
                 CloudBoxes, GatewayProbe, SetUp,
             },
-            domain::{CloudBoxError, CloudBoxId, CloudBoxUrl},
+            domain::{CloudBoxError, CloudBoxId, CloudBoxUrl, MadeFor},
         };
         use std::sync::{Arc, Mutex};
         use workspace_sdk::ports::IConnection;
@@ -3324,7 +3324,7 @@ mod admission {
             async fn check(&self) -> Result<(), CloudBoxError> {
                 Ok(())
             }
-            async fn install(&self, _: &dyn IConnection) -> Result<(), CloudBoxError> {
+            async fn install(&self, _: &dyn IConnection, _: MadeFor) -> Result<(), CloudBoxError> {
                 Err(CloudBoxError::NotActive)
             }
             async fn enroll(&self, _: &dyn IConnection) -> Result<SetUp, CloudBoxError> {

@@ -12,7 +12,6 @@ use nessa_gateway_sessions::stand_ins::{Asked, BookFault, Came, KeptDecisionBook
 use nessa_gateway_sessions::{DecisionsArea, NoConversations, Shut};
 use nessa_product_values::shapes::ConversationErrorCode as Code;
 use nessa_product_values::SharedRefusal;
-use nessa_product_values::UnlistedCode;
 use nessa_session_view::domain::ConversationId;
 use serde_json::{json, Value};
 
@@ -212,7 +211,7 @@ async fn spec_sessarea_024_a_shut_door() {
         (Shut::NotAllowed, Refused::Shared(SharedRefusal::NotAllowed)),
         (
             Shut::Because("conversation_not_found"),
-            Refused::Because(UnlistedCode("conversation_not_found")),
+            Refused::Because(Code::ConversationNotFound),
         ),
     ] {
         let setup = setup(StandInDoor::shut(why));

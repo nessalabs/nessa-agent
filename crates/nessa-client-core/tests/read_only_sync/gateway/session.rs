@@ -1102,7 +1102,7 @@ fn retained_refresh_and_follow_preserve_authentication_outcomes() {
                 let conversation =
                     ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap();
                 let error = cache
-                    .subscribe(
+                    .follow(
                         access,
                         &conversation,
                         None,
@@ -1110,7 +1110,7 @@ fn retained_refresh_and_follow_preserve_authentication_outcomes() {
                         Duration::from_secs(2),
                     )
                     .err()
-                    .expect("authentication refused before subscription");
+                    .expect("authentication refused before the follow");
                 assert_eq!(error.failure(), expected, "follow {code}");
                 assert_eq!(error.asks_status(), status, "follow {code}");
             } else {
@@ -1691,12 +1691,12 @@ fn an_unknown_send_refusal_closes_the_session() {
     peer.join().unwrap();
 }
 
+#[path = "session/follow_view.rs"]
+pub(crate) mod follow_view;
 #[path = "session/held_files.rs"]
 mod held_files;
 #[path = "session/random_reads.rs"]
 mod random_reads;
-#[path = "session/subscribe.rs"]
-mod subscribe;
 
 #[test]
 fn canonical_tls_observer_keeps_original_socket_failure_for_retained_caller() {
@@ -1890,9 +1890,7 @@ fn spec_follow_029_a_refused_follow_of_grants_is_the_callers_to_see() {
     let forbidden = |error| {
         matches!(
             error,
-            GatewayError::Subscription(
-                crate::read_only_sync::application::SubscriptionRefusal::Forbidden
-            )
+            GatewayError::Follow(crate::read_only_sync::application::FollowRefusal::Forbidden)
         )
     };
     let opened = connection.follow_grants(Some("a:log:7".to_owned()));

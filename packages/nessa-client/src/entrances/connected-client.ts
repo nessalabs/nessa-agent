@@ -7,15 +7,6 @@ import type { EventHandler, NessaClientEvents } from "../application/events.js"
 import { createAppRelayApi, type AppRelayApi } from "../presentation/app-relay-api.js"
 import { clientFollows, type ClientFollows } from "../presentation/client-follows.js"
 import { clientGroups, type ClientGroups } from "../presentation/client-groups.js"
-import {
-  createSubscriptionApi,
-  type SubscriptionApi,
-} from "../presentation/subscription-api.js"
-import {
-  openThreadSubscription,
-  type ThreadSubscribeOptions,
-  type ThreadSubscription,
-} from "../presentation/thread-subscription.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
 import { systemClock } from "../transport/system-clock.js"
 import { establishManagedSession } from "./session.js"
@@ -29,17 +20,12 @@ export type ConnectedClient = ClientGroups &
     readonly connectionState: ConnectionState
     onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
     onClose(handler: (error: Error) => void): () => void
-    subscribe(
-      sessionId: string,
-      options?: ThreadSubscribeOptions,
-    ): Promise<ThreadSubscription>
     close(): void
   }
 
 export type WindowClient = ConnectedClient & {
   readonly productSession: ProductSessionReady
   readonly sessionUrl: string | undefined
-  readonly subscriptions: SubscriptionApi
   readonly docs: DocEvents
   readonly appRelay: AppRelayApi
   on<K extends keyof NessaClientEvents>(event: K, handler: EventHandler<K>): () => void
@@ -68,25 +54,19 @@ function parts({
   resources,
   requestTimeoutMs,
 }: Established) {
-  const subscriptions = createSubscriptionApi(managed)
   return {
-    subscriptions,
-    shared: {
-      ...together(clientGroups(requester), clientFollows(follower)),
-      chat: clientChat(requester, requestTimeoutMs),
-      files: clientFiles({
-        upload,
-        resources,
-        readRange: (range, options) => requester.request("artifact.read", range, options),
-        clock: systemClock,
-      }),
-      onConnectionStateChange: (handler: (state: ConnectionState) => void) =>
-        managed.onState(handler),
-      onClose: (handler: (error: Error) => void) => managed.onClose(handler),
-      subscribe: (sessionId: string, options?: ThreadSubscribeOptions) =>
-        openThreadSubscription(subscriptions, sessionId, options),
-      close: () => managed.close(),
-    },
+    ...together(clientGroups(requester), clientFollows(follower)),
+    chat: clientChat(requester, requestTimeoutMs),
+    files: clientFiles({
+      upload,
+      resources,
+      readRange: (range, options) => requester.request("artifact.read", range, options),
+      clock: systemClock,
+    }),
+    onConnectionStateChange: (handler: (state: ConnectionState) => void) =>
+      managed.onState(handler),
+    onClose: (handler: (error: Error) => void) => managed.onClose(handler),
+    close: () => managed.close(),
   }
 }
 
@@ -101,7 +81,7 @@ export async function connectClient(
 ): Promise<ConnectedClient> {
   const established = await establishManagedSession(options)
   return Object.freeze({
-    ...parts(established).shared,
+    ...parts(established),
     get connectionState() {
       return established.managed.state
     },
@@ -113,10 +93,9 @@ export async function connectWindow(
 ): Promise<WindowClient> {
   const established = await establishManagedSession(options)
   const { managed } = established
-  const { shared, subscriptions } = parts(established)
+  const shared = parts(established)
   return Object.freeze({
     ...shared,
-    subscriptions,
     docs: docEvents(managed),
     appRelay: createAppRelayApi(managed),
     on: <K extends keyof NessaClientEvents>(event: K, handler: EventHandler<K>) =>

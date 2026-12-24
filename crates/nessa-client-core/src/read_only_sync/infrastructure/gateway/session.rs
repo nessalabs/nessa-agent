@@ -6,42 +6,28 @@
 //! `openProduct` envelope, and authenticates with its issued credential id.
 //! Product messages then travel one per length-prefixed frame (design
 //! "Protected reads over the native channel", rows PR1, PR3, PR9).
-//!
-//! A session may hold one `conversation.subscribe` feed. Its view and end
-//! frames are kept whenever they arrive, so an operation waiting for its own
-//! response never counts them as unexpected events. That includes a view that
-//! arrives in the same turn as the subscribe reply, before that reply has
-//! named the subscription.
 use super::grant_follow::{GrantDelivery, GrantFollow, GRANT_FOLLOW_ID};
+use super::view_follow::{ViewDelivery, ViewFollow, VIEW_FOLLOW_ID};
 use crate::protected::{io_cause, Channel, DeadlineStream, Link};
 use crate::read_only_sync::application::{
-    follow::{Ended, SubscriptionEnd, ViewCursor, Wait},
-    held_file::busy,
-    Cancellation, GatewayConnector, GatewayError, GatewayOutcome, GatewayPolicy, GatewayStream,
-    HeldFileRefusal, SubscriptionCode, SubscriptionRefusal,
+    held_file::busy, Cancellation, FollowRefusal, GatewayConnector, GatewayError, GatewayOutcome,
+    GatewayPolicy, GatewayStream, HeldFileRefusal,
 };
 use nessa_auth::adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport};
-use nessa_contract_desk::shapes::{FollowsChanged, FollowsEnded};
+use nessa_contract_desk::shapes::{FollowsChanged, FollowsEnded, FollowsStopParams};
 use nessa_contract_people::shapes::GrantsFollowParams;
-use nessa_contract_sessions::shapes::{CatalogueReadErrorCode, RecordReadErrorCode};
 use nessa_contract_sessions::shapes::{
-    ConversationSubscribeResult, ConversationSubscriptionEndReason, ConversationSubscriptionEnded,
+    CatalogueReadErrorCode, ConversationFollowViewParams, RecordReadErrorCode,
 };
-use nessa_contract_sessions::{
-    limits::TRANSCRIPT_STATES,
-    shapes::{ConversationSubscribeParams, ConversationUnsubscribeParams, ConversationViewed},
-};
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::{ConversationErrorCode, ConversationViewCursor};
 use nessa_product_values::{
     limits::{
-        CONVERSATION_SUBSCRIPTION_ID_PATTERN, MAX_AUTH_CREDENTIAL_CHARACTERS,
-        MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
-        MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS,
-        PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION,
+        MAX_AUTH_CREDENTIAL_CHARACTERS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
+        MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION,
     },
     shapes::{
         wire_shape_product_session_ready, wire_shape_session_authenticate_params,
-        wire_shape_session_challenge, ConversationViewCursor, EmptyResult, ProductClientMetadata,
+        wire_shape_session_challenge, EmptyResult, FollowErrorCode, ProductClientMetadata,
         ProductSessionReady, ProductSurface, ProductSurfaceKind, SessionAuthenticateParams,
         SessionChallenge,
     },
@@ -56,9 +42,7 @@ use nessa_protocol::pairing::{
 use nessa_protocol::product::handshake::{
     accepted_termination, authentication_close_reason, supports_product_version,
 };
-use nessa_protocol::product::passive_read::{
-    conforming_view_cursor, encode_request, view_cursor_behind, ReadEncodeError,
-};
+use nessa_protocol::product::passive_read::{encode_request, ReadEncodeError};
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage, ResponseFrame};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -198,67 +182,13 @@ pub(super) enum RpcKind {
     Record,
     Catalogue,
     HeldFile,
-    Subscribe,
+    Follow,
 }
 
-/// Views kept until the caller takes them. Each one replaces what the caller
-/// shows, so a burst past [`QUEUED_VIEWS`] drops the oldest and keeps the
-/// newest in arrival order.
-const QUEUED_VIEWS: usize = 4;
-struct Parked {
-    views: Vec<ConversationViewed>,
-    ended: Option<ConversationSubscriptionEnded>,
-}
-impl Parked {
-    fn push_view(&mut self, viewed: ConversationViewed) {
-        if self.ended.is_some() {
-            return;
-        }
-        if self.views.len() == QUEUED_VIEWS {
-            self.views.remove(0);
-            tracing::warn!(
-                limit = "client.subscription_views",
-                "product session hit an operational limit"
-            );
-        }
-        self.views.push(viewed);
-    }
-}
-
-/// The one subscription this connection opened. `closed` is set once its end
-/// has been delivered, so a view that arrives after that end is ignored.
-/// `conversation` is the id this connection subscribed to. A view for another
-/// conversation is rejected before it is queued.
-struct SubscriptionInbox {
-    id: String,
-    conversation: String,
-    parked: Parked,
-    closed: bool,
-}
-
-/// One delivery from the subscription feed, in arrival order.
-pub(crate) enum SubscriptionDelivery {
-    View(Box<ConversationViewed>),
-    Ended(ConversationSubscriptionEnded),
-}
-
-/// How events are read for one session: a subscription's views and end go to
-/// its inbox. A view that
-/// arrives before the subscribe reply is parked on `opening` and taken when
-/// that reply names the subscription. Every other event counts toward the
-/// operation's capacity.
 struct Events {
     policy: GatewayPolicy,
     unexpected: usize,
-    subscription: Option<SubscriptionInbox>,
-    /// Set while `conversation.subscribe` is unanswered.
-    opening: Option<Parked>,
-    /// Conversation requested by the subscribe in flight, until the inbox
-    /// takes it. A view for any other conversation is a protocol failure.
-    opening_conversation: Option<String>,
-    /// No kept view in this incarnation may sit behind this cursor. It starts
-    /// as `conversation.subscribe`'s `after` and moves to each view kept.
-    floor: Option<ConversationViewCursor>,
+    view: Option<ViewFollow>,
     grants: Option<GrantFollow>,
 }
 impl Events {
@@ -266,10 +196,7 @@ impl Events {
         Self {
             policy,
             unexpected: 0,
-            subscription: None,
-            opening: None,
-            opening_conversation: None,
-            floor: None,
+            view: None,
             grants: None,
         }
     }
@@ -284,147 +211,28 @@ impl Events {
                     None => Err(GatewayError::Protocol),
                 }
             }
-            nessa_contract_sessions::events::CONVERSATION_VIEW => self.observe_view(event.payload),
-            nessa_contract_sessions::events::CONVERSATION_SUBSCRIPTION_ENDED => {
-                self.observe_subscription_end(event.payload)
-            }
             nessa_contract_desk::events::FOLLOWS_CHANGED => self.observe_change(event.payload),
             nessa_contract_desk::events::FOLLOWS_ENDED => self.observe_end(event.payload),
             _ => self.count_unexpected(),
         }
     }
-    /// A view outside the generated shape, including a cursor this client
-    /// could not pass back to `follow` or a `transcriptState` outside the
-    /// published set, is skipped. One behind the resume floor in the same
-    /// incarnation is skipped. One for another subscription than the one this
-    /// connection opened, or for a different conversation than the one it
-    /// subscribed to, is a protocol failure.
-    fn observe_view(&mut self, payload: serde_json::Value) -> Result<(), GatewayError> {
-        let viewed = match strict_decode::<ConversationViewed>(payload) {
-            Ok(viewed)
-                if conforming_subscription_id(&viewed.subscription_id)
-                    && conforming_view_cursor(&viewed.cursor)
-                    && published_transcript_state(&viewed.view.transcript_state) =>
-            {
-                viewed
-            }
-            _ => {
-                tracing::warn!(
-                    limit = "client.subscription_view",
-                    "skipped a conversation view outside the generated shape"
-                );
-                return Ok(());
-            }
-        };
-        let expected = self
-            .subscription
-            .as_ref()
-            .map(|inbox| inbox.conversation.as_str())
-            .or(self.opening_conversation.as_deref());
-        if expected.is_some_and(|conversation| viewed.view.conversation_id != conversation) {
-            return Err(GatewayError::Protocol);
-        }
-        if let Some(live) = &self.subscription {
-            if viewed.subscription_id != live.id {
-                return Err(GatewayError::Protocol);
-            }
-            if live.closed {
-                return Ok(());
-            }
-        }
-        if (self.subscription.is_some() || self.opening.is_some()) && !self.keep_at_floor(&viewed) {
-            return Ok(());
-        }
-        if let Some(live) = &mut self.subscription {
-            live.parked.push_view(viewed);
-            return Ok(());
-        }
-        if let Some(opening) = &mut self.opening {
-            opening.push_view(viewed);
-            return Ok(());
-        }
-        self.count_unexpected()
-    }
-    /// A view behind the floor in the same incarnation is not queued, and
-    /// does not move the floor. An equal position and another incarnation are
-    /// kept, and the floor becomes the cursor just kept.
-    fn keep_at_floor(&mut self, viewed: &ConversationViewed) -> bool {
-        if self
-            .floor
-            .as_ref()
-            .is_some_and(|floor| view_cursor_behind(&viewed.cursor, floor))
-        {
-            tracing::warn!(
-                limit = "client.subscription_view",
-                "skipped a conversation view behind the resume cursor"
-            );
-            return false;
-        }
-        self.floor = Some(owned_cursor(&viewed.cursor));
-        true
-    }
-    fn observe_subscription_end(&mut self, payload: serde_json::Value) -> Result<(), GatewayError> {
-        let mut ended = match strict_decode::<ConversationSubscriptionEnded>(payload) {
-            Ok(ended) if conforming_subscription_id(&ended.subscription_id) => ended,
-            _ => {
-                tracing::warn!(
-                    limit = "client.subscription_end",
-                    "skipped a subscription end outside the generated shape"
-                );
-                return Ok(());
-            }
-        };
-        // A resume cursor follow would reject is not offered. The end still
-        // arrives, so the caller subscribes again without it.
-        if ended
-            .last_delivered
-            .as_ref()
-            .is_some_and(|cursor| !conforming_view_cursor(cursor))
-        {
-            tracing::warn!(
-                limit = "client.subscription_end",
-                "dropped a resume cursor outside the published view cursor"
-            );
-            ended.last_delivered = None;
-        }
-        let parked = if let Some(live) = &mut self.subscription {
-            if ended.subscription_id != live.id {
-                return Err(GatewayError::Protocol);
-            }
-            if live.closed {
-                return Ok(());
-            }
-            &mut live.parked
-        } else if let Some(opening) = &mut self.opening {
-            opening
-        } else {
-            return self.count_unexpected();
-        };
-        parked.ended.get_or_insert(ended);
-        Ok(())
-    }
     fn observe_change(&mut self, payload: Value) -> Result<(), GatewayError> {
         let told = strict_decode::<FollowsChanged>(payload)?;
-        match self.followed(&told.follow_id)? {
-            Some(grants) => grants.changed(told),
-            None => self.count_unexpected(),
-        }
+        let changed = match told.follow_id.as_str() {
+            GRANT_FOLLOW_ID => self.grants.as_mut().map(|grants| grants.changed(told)),
+            VIEW_FOLLOW_ID => self.view.as_mut().map(|view| view.changed(told)),
+            _ => return Err(GatewayError::Protocol),
+        };
+        changed.unwrap_or_else(|| self.count_unexpected())
     }
     fn observe_end(&mut self, payload: Value) -> Result<(), GatewayError> {
         let ended = strict_decode::<FollowsEnded>(payload)?;
-        match self.followed(&ended.follow_id)? {
-            Some(grants) => {
-                grants.ended(ended);
-                Ok(())
-            }
-            None => self.count_unexpected(),
-        }
-    }
-    fn followed(&mut self, id: &str) -> Result<Option<&mut GrantFollow>, GatewayError> {
-        if id != GRANT_FOLLOW_ID {
-            return Err(GatewayError::Protocol);
-        }
-        Ok(self.grants.as_mut())
+        let known = match ended.follow_id.as_str() {
+            GRANT_FOLLOW_ID => self.grants.as_mut().map(|grants| grants.ended(ended)),
+            VIEW_FOLLOW_ID => self.view.as_mut().map(|view| view.ended(ended)),
+            _ => return Err(GatewayError::Protocol),
+        };
+        known.map_or_else(|| self.count_unexpected(), Ok)
     }
     fn count_unexpected(&mut self) -> Result<(), GatewayError> {
         if self.unexpected >= self.policy.unexpected_events() {
@@ -710,9 +518,6 @@ impl Session {
         }
         retained
     }
-    /// Drop the socket. A typed unsubscribe refusal keeps the connection so a
-    /// later operation can ask again; a feed that will not ask again drops it
-    /// here, and the server ends the subscription with the connection.
     pub(crate) fn disconnect(&mut self) {
         self.socket.take();
     }
@@ -729,70 +534,28 @@ impl Session {
         let result = self.rpc_inner(method, params, kind);
         result.map_err(|error| self.fail(error))
     }
-    /// Open this connection's conversation subscription. A view that arrived
-    /// with the reply is kept and comes out of [`Self::next_delivery`] first.
-    pub(crate) fn subscribe(
+    fn open_follow<T: Serialize>(&mut self, method: &str, params: &T) -> Result<(), GatewayError> {
+        let answer = self.rpc(method, params, RpcKind::Follow)?;
+        strict_decode::<EmptyResult>(answer)
+            .map(|_| ())
+            .map_err(|error| self.fail(error))
+    }
+    pub(crate) fn follow_view(
         &mut self,
-        params: &ConversationSubscribeParams,
-    ) -> Result<String, GatewayError> {
-        // One inbox per connection. A second subscribe would drop the first
-        // id, and this client could no longer unsubscribe it.
-        if self.events.subscription.is_some() {
+        conversation: String,
+        shown: Option<ConversationViewCursor>,
+    ) -> Result<(), GatewayError> {
+        if self.events.view.is_some() {
             return Err(self.fail(GatewayError::Busy));
         }
-        self.events.opening_conversation = Some(params.conversation_id.clone());
-        self.events.floor = params.after.as_ref().map(owned_cursor);
-        self.events.opening = Some(Parked {
-            views: Vec::new(),
-            ended: None,
-        });
-        let value = match self.rpc(
-            nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE,
-            params,
-            RpcKind::Subscribe,
-        ) {
-            Ok(value) => value,
-            Err(error) => {
-                self.events.opening = None;
-                self.events.opening_conversation = None;
-                self.events.floor = None;
-                return Err(error);
-            }
+        self.events.view = Some(ViewFollow::new(conversation.clone(), shown));
+        let params = ConversationFollowViewParams {
+            follow_id: VIEW_FOLLOW_ID.to_owned(),
+            conversation_id: conversation,
         };
-        let result = match strict_decode::<ConversationSubscribeResult>(value) {
-            Ok(result) if conforming_subscription_id(&result.subscription_id) => result,
-            _ => {
-                self.events.opening = None;
-                self.events.opening_conversation = None;
-                self.events.floor = None;
-                return Err(self.fail(GatewayError::Protocol));
-            }
-        };
-        let parked = self.events.opening.take().unwrap_or(Parked {
-            views: Vec::new(),
-            ended: None,
-        });
-        let Some(conversation) = self.events.opening_conversation.take() else {
-            return Err(self.fail(GatewayError::Protocol));
-        };
-        let foreign = parked
-            .views
-            .iter()
-            .any(|view| view.subscription_id != result.subscription_id)
-            || parked
-                .ended
-                .as_ref()
-                .is_some_and(|ended| ended.subscription_id != result.subscription_id);
-        if foreign {
-            return Err(self.fail(GatewayError::Protocol));
-        }
-        self.events.subscription = Some(SubscriptionInbox {
-            id: result.subscription_id.clone(),
-            conversation,
-            parked,
-            closed: false,
-        });
-        Ok(result.subscription_id)
+        let method = nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_VIEW;
+        self.open_follow(method, &params)
+            .inspect_err(|_| self.events.view = None)
     }
     pub(crate) fn follow_grants(&mut self, after: Option<String>) -> Result<(), GatewayError> {
         if self.events.grants.is_some() {
@@ -803,19 +566,9 @@ impl Session {
             follow_id: GRANT_FOLLOW_ID.to_owned(),
             after,
         };
-        let opened = self
-            .rpc(
-                nessa_contract_people::methods::names::GRANTS_FOLLOW,
-                &params,
-                RpcKind::Subscribe,
-            )
-            .and_then(|answer| {
-                strict_decode::<EmptyResult>(answer).map_err(|error| self.fail(error))
-            });
-        if opened.is_err() {
-            self.events.grants = None;
-        }
-        opened.map(|_| ())
+        let method = nessa_contract_people::methods::names::GRANTS_FOLLOW;
+        self.open_follow(method, &params)
+            .inspect_err(|_| self.events.grants = None)
     }
     pub(crate) fn poll_grant(
         &mut self,
@@ -837,57 +590,29 @@ impl Session {
             }
         }
     }
-    /// The next view already queued, or one frame of socket progress. An idle
-    /// tick is `Ok(None)` and leaves the socket up.
-    pub(crate) fn poll_view(&mut self, wait_ms: u64) -> Result<Option<Wait>, GatewayError> {
+    pub(crate) fn poll_view(&mut self, wait_ms: u64) -> Result<Option<ViewDelivery>, GatewayError> {
         if let Some(error) = self.active.as_ref().and_then(|active| active.failure) {
             return Err(error);
         }
         loop {
-            if let Some(wait) = self.take_view()? {
-                return Ok(Some(wait));
+            if let Some(delivery) = self.take_view()? {
+                return Ok(Some(delivery));
             }
             if !self.poll_socket(wait_ms)? {
                 return Ok(None);
             }
         }
     }
-    fn take_view(&mut self) -> Result<Option<Wait>, GatewayError> {
-        let inbox = self
-            .events
-            .subscription
-            .as_mut()
-            .ok_or(GatewayError::Busy)?;
-        if inbox.closed {
-            return Err(GatewayError::Closed(None));
+    fn take_view(&mut self) -> Result<Option<ViewDelivery>, GatewayError> {
+        let view = self.events.view.as_mut().ok_or(GatewayError::Busy)?;
+        let delivery = view.take();
+        if matches!(
+            delivery,
+            Some(ViewDelivery::Again | ViewDelivery::Refused(_))
+        ) {
+            self.events.view = None;
         }
-        if let Some(ended) = inbox.parked.ended.take() {
-            inbox.closed = true;
-            inbox.parked.views.clear();
-            let reason = match ended.reason {
-                ConversationSubscriptionEndReason::Lagging => SubscriptionEnd::Lagging,
-                ConversationSubscriptionEndReason::Refused => SubscriptionEnd::Refused,
-                ConversationSubscriptionEndReason::SourceClosed => SubscriptionEnd::SourceClosed,
-                ConversationSubscriptionEndReason::TooLarge => SubscriptionEnd::TooLarge,
-            };
-            let cause = (reason == SubscriptionEnd::Refused).then(|| {
-                ended
-                    .code
-                    .map_or(GatewayError::Protocol, subscription_refusal)
-            });
-            return Ok(Some(Wait::Ended(Ended { reason, cause })));
-        }
-        if let Some(viewed) = inbox.parked.views.pop() {
-            inbox.parked.views.clear();
-            return Ok(Some(Wait::View {
-                cursor: ViewCursor {
-                    incarnation: viewed.cursor.incarnation,
-                    position: viewed.cursor.position,
-                },
-                during_pass: true,
-            }));
-        }
-        Ok(None)
+        Ok(delivery)
     }
     /// Read one product frame without treating an idle tick as a failed
     /// operation. `true` when a frame was observed.
@@ -919,34 +644,17 @@ impl Session {
             }
         }
     }
-    /// The next kept view, or the subscription's end once every kept view
-    /// has been taken. Waits under the current operation's deadline.
-    pub(crate) fn next_delivery(&mut self) -> Result<SubscriptionDelivery, GatewayError> {
+    pub(crate) fn wait_view(&mut self) -> Result<ViewDelivery, GatewayError> {
         let active = self.active.as_ref().ok_or(GatewayError::Busy)?;
         if let Some(error) = active.failure {
             return Err(error);
         }
-        let result = self.delivery_inner();
-        result.map_err(|error| self.fail(error))
+        self.wait_view_inner().map_err(|error| self.fail(error))
     }
-    fn delivery_inner(&mut self) -> Result<SubscriptionDelivery, GatewayError> {
+    fn wait_view_inner(&mut self) -> Result<ViewDelivery, GatewayError> {
         loop {
-            let inbox = self
-                .events
-                .subscription
-                .as_mut()
-                .ok_or(GatewayError::Busy)?;
-            if inbox.closed {
-                return Err(GatewayError::Closed(None));
-            }
-            if !inbox.parked.views.is_empty() {
-                return Ok(SubscriptionDelivery::View(Box::new(
-                    inbox.parked.views.remove(0),
-                )));
-            }
-            if let Some(ended) = inbox.parked.ended.take() {
-                inbox.closed = true;
-                return Ok(SubscriptionDelivery::Ended(ended));
+            if let Some(delivery) = self.take_view()? {
+                return Ok(delivery);
             }
             let socket = self.socket.as_mut().ok_or(GatewayError::Transport)?;
             match read_frame(socket)? {
@@ -955,91 +663,15 @@ impl Session {
             }
         }
     }
-    /// Wait, inside the current operation and under its deadline, for the
-    /// subscription's newest view or its end. A view kept from an earlier
-    /// operation returns at once with `during_pass`; the older kept views are
-    /// dropped, because each view replaces the one before it. The end comes
-    /// before a view, as the subscription delivers nothing after it.
-    pub(crate) fn wait_view(&mut self) -> Result<Wait, GatewayError> {
-        let active = self.active.as_ref().ok_or(GatewayError::Busy)?;
-        if let Some(error) = active.failure {
-            return Err(error);
-        }
-        let result = self.wait_view_inner();
-        result.map_err(|error| self.fail(error))
+    pub(crate) fn view_waits(&self) -> bool {
+        self.events.view.as_ref().is_some_and(ViewFollow::waits)
     }
-    fn wait_view_inner(&mut self) -> Result<Wait, GatewayError> {
-        let mut during_pass = true;
-        loop {
-            let inbox = self
-                .events
-                .subscription
-                .as_mut()
-                .ok_or(GatewayError::Busy)?;
-            if inbox.closed {
-                return Err(GatewayError::Closed(None));
-            }
-            if let Some(ended) = inbox.parked.ended.take() {
-                inbox.closed = true;
-                inbox.parked.views.clear();
-                let reason = match ended.reason {
-                    ConversationSubscriptionEndReason::Lagging => SubscriptionEnd::Lagging,
-                    ConversationSubscriptionEndReason::Refused => SubscriptionEnd::Refused,
-                    ConversationSubscriptionEndReason::SourceClosed => {
-                        SubscriptionEnd::SourceClosed
-                    }
-                    ConversationSubscriptionEndReason::TooLarge => SubscriptionEnd::TooLarge,
-                };
-                let cause = (reason == SubscriptionEnd::Refused).then(|| {
-                    ended
-                        .code
-                        .map_or(GatewayError::Protocol, subscription_refusal)
-                });
-                return Ok(Wait::Ended(Ended { reason, cause }));
-            }
-            if let Some(viewed) = inbox.parked.views.pop() {
-                inbox.parked.views.clear();
-                return Ok(Wait::View {
-                    cursor: ViewCursor {
-                        incarnation: viewed.cursor.incarnation,
-                        position: viewed.cursor.position,
-                    },
-                    during_pass,
-                });
-            }
-            during_pass = false;
-            let socket = self.socket.as_mut().ok_or(GatewayError::Transport)?;
-            match read_frame(socket)? {
-                // Nothing is pending while waiting.
-                OutgoingMessage::Response(_) => return Err(GatewayError::Correlation),
-                OutgoingMessage::Event(event) => self.events.observe(event)?,
-            }
-        }
-    }
-    /// Stop the subscription this connection opened. A frame already queued
-    /// is dropped with it: the caller asked to stop.
-    pub(crate) fn unsubscribe(&mut self) -> Result<(), GatewayError> {
-        let id = self
-            .events
-            .subscription
-            .as_ref()
-            .map(|inbox| inbox.id.clone())
-            .ok_or(GatewayError::Busy)?;
-        let value = self.rpc(
-            nessa_contract_sessions::methods::names::CONVERSATION_UNSUBSCRIBE,
-            &ConversationUnsubscribeParams {
-                subscription_id: id.clone(),
-            },
-            RpcKind::Subscribe,
-        )?;
-        let result = strict_decode::<ConversationSubscribeResult>(value)
-            .map_err(|error| self.fail(error))?;
-        if result.subscription_id != id {
-            return Err(self.fail(GatewayError::Protocol));
-        }
-        self.events.subscription = None;
-        self.events.opening_conversation = None;
-        Ok(())
+    pub(crate) fn stop_view(&mut self) -> Result<(), GatewayError> {
+        self.events.view = None;
+        let params = FollowsStopParams {
+            follow_id: VIEW_FOLLOW_ID.to_owned(),
+        };
+        self.open_follow(nessa_contract_desk::methods::names::FOLLOWS_STOP, &params)
     }
     /// One `conversation.send` or `conversation.receipt` inside the current
     /// operation. A typed refusal leaves the connection up. A transport or
@@ -1117,7 +749,7 @@ fn keeps_connection(error: GatewayError) -> bool {
         error,
         GatewayError::Record(
             RecordReadErrorCode::SourcePreparing | RecordReadErrorCode::WrongOwner
-        ) | GatewayError::Subscription(_)
+        ) | GatewayError::Follow(_)
     ) || busy(error)
 }
 fn shape_decode<T: DeserializeOwned>(
@@ -1130,7 +762,7 @@ fn shape_decode<T: DeserializeOwned>(
     serde_json::from_value(value).map_err(|_| GatewayError::Protocol)
 }
 /// The generated DTOs refuse unknown fields; no other shape check exists.
-fn strict_decode<T: DeserializeOwned>(value: Value) -> Result<T, GatewayError> {
+pub(super) fn strict_decode<T: DeserializeOwned>(value: Value) -> Result<T, GatewayError> {
     serde_json::from_value(value).map_err(|_| GatewayError::Protocol)
 }
 fn send_request<T: Serialize>(
@@ -1197,27 +829,24 @@ fn response_payload(response: ResponseFrame, kind: RpcKind) -> Result<Value, Gat
                 .map_or_else(|_| Err(GatewayError::Protocol), Err)
         }
         RpcKind::HeldFile => Err(held_file_refusal(error.code)),
-        RpcKind::Subscribe => Err(subscription_refusal(error.code)),
+        RpcKind::Follow => Err(follow_refusal(error.code)),
         RpcKind::Authentication => Err(GatewayError::Authentication(authentication_close_reason(
             &error.code,
         ))),
     }
 }
-pub(crate) fn subscription_refusal(code: String) -> GatewayError {
+pub(super) fn follow_refusal(code: String) -> GatewayError {
     let refusal = match code.as_str() {
-        "forbidden" => SubscriptionRefusal::Forbidden,
-        "unauthorized" => SubscriptionRefusal::Unauthorized,
-        "subscription_capacity" => SubscriptionRefusal::Subscription(SubscriptionCode::Capacity),
-        "subscription_duplicate" => SubscriptionRefusal::Subscription(SubscriptionCode::Duplicate),
-        "unknown_subscription" => SubscriptionRefusal::Subscription(SubscriptionCode::Unknown),
-        "cursor_ahead" => SubscriptionRefusal::Subscription(SubscriptionCode::CursorAhead),
-        _ => match serde_json::from_value::<ConversationErrorCode>(serde_json::Value::String(code))
-        {
-            Ok(code) => SubscriptionRefusal::Conversation(code),
+        "forbidden" => FollowRefusal::Forbidden,
+        "unauthorized" => FollowRefusal::Unauthorized,
+        "response_too_large" => FollowRefusal::TooLarge,
+        code if code == FollowErrorCode::FollowLimitReached.as_str() => FollowRefusal::LimitReached,
+        _ => match serde_json::from_value::<ConversationErrorCode>(Value::String(code)) {
+            Ok(code) => FollowRefusal::Conversation(code),
             Err(_) => return GatewayError::Protocol,
         },
     };
-    GatewayError::Subscription(refusal)
+    GatewayError::Follow(refusal)
 }
 /// An `artifact.read` refusal: a conversation code, or the socket's access
 /// refusals. A code this client was not taught is a protocol failure, never
@@ -1235,31 +864,4 @@ fn held_file_refusal(code: String) -> GatewayError {
         },
     };
     GatewayError::HeldFile(refusal)
-}
-
-/// Whether `state` is one of the published `transcriptState` values.
-fn published_transcript_state(state: &str) -> bool {
-    TRANSCRIPT_STATES.contains(&state)
-}
-
-fn owned_cursor(cursor: &ConversationViewCursor) -> ConversationViewCursor {
-    ConversationViewCursor {
-        incarnation: cursor.incarnation.clone(),
-        position: cursor.position.clone(),
-    }
-}
-
-/// Whether `id` is within the published subscription identity: its character
-/// bound and [`CONVERSATION_SUBSCRIPTION_ID_PATTERN`].
-fn conforming_subscription_id(id: &str) -> bool {
-    static PATTERN: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    let length = id.chars().count();
-    (MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS..=MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS)
-        .contains(&length)
-        && PATTERN
-            .get_or_init(|| {
-                regex::Regex::new(CONVERSATION_SUBSCRIPTION_ID_PATTERN)
-                    .expect("generated pattern compiles")
-            })
-            .is_match(id)
 }

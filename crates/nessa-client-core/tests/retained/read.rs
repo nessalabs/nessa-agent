@@ -1487,10 +1487,10 @@ fn focusing_live_with_backfill_trims_two_views_and_counts_the_pending_open() {
         chats.views.last_mut().unwrap().pending = false;
         peers.push(gateway);
     }
-    let (started, subscribed) = std::sync::mpsc::channel();
+    let (started, followed) = std::sync::mpsc::channel();
     let (opening, opening_peer) = peer(move |socket| {
         let asked = request(socket);
-        assert_eq!(asked.method, "conversation.subscribe");
+        assert_eq!(asked.method, "conversation.followView");
         started.send(()).unwrap();
         while socket.read_text().is_some() {}
     });
@@ -1513,7 +1513,7 @@ fn focusing_live_with_backfill_trims_two_views_and_counts_the_pending_open() {
             chats.views.len() + 1,
             native_follow_chat_slots(false, false)
         );
-        subscribed.recv_timeout(Duration::from_secs(3)).unwrap();
+        followed.recv_timeout(Duration::from_secs(3)).unwrap();
         let slots = native_follow_chat_slots(true, true);
         chats.trim_to_slots(slots, Some(focused));
         assert_eq!(chats.views.len() + 1, slots);

@@ -27,9 +27,6 @@ pub enum ReadWireError {
     ResponseTooLarge,
 }
 
-/// A view cursor a later follow can send. The incarnation is the published
-/// character bound. The position is [`decimal_u64`], which is what the
-/// gateway's `Cursor::decode` parses before it answers `invalid_request`.
 pub fn conforming_view_cursor(cursor: &ConversationViewCursor) -> bool {
     let length = cursor.incarnation.chars().count();
     (MIN_VIEW_CURSOR_INCARNATION_CHARACTERS..=MAX_VIEW_CURSOR_INCARNATION_CHARACTERS)
@@ -37,9 +34,6 @@ pub fn conforming_view_cursor(cursor: &ConversationViewCursor) -> bool {
         && decimal_u64(&cursor.position).is_ok()
 }
 
-/// Whether `cursor` is behind `floor` in the same incarnation. Another
-/// incarnation is a replacement, and an equal position is not behind. Positions
-/// compare as [`decimal_u64`], which is how the gateway decides row S5.
 pub fn view_cursor_behind(cursor: &ConversationViewCursor, floor: &ConversationViewCursor) -> bool {
     if cursor.incarnation != floor.incarnation {
         return false;

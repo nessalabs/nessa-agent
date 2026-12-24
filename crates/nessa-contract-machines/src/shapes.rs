@@ -532,6 +532,64 @@ impl nessa_product_values::ErrorCode for AgentAccountErrorCode {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwayKey {
+    pub agent: String,
+    pub saved: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwayKeys {
+    pub keys: Vec<AwayKey>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwayKeySaveParams {
+    pub request_id: String,
+    pub agent: String,
+    pub key: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwayKeyForgetParams {
+    pub request_id: String,
+    pub agent: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwayKeyLendParams {
+    pub request_id: String,
+    pub agent: String,
+    pub key: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AwayKeyErrorCode {
+    #[serde(rename = "away_key_not_taken")]
+    AwayKeyNotTaken,
+    #[serde(rename = "away_key_storage_unavailable")]
+    AwayKeyStorageUnavailable,
+    #[serde(rename = "away_key_audit_unavailable")]
+    AwayKeyAuditUnavailable,
+    #[serde(rename = "vault_locked")]
+    VaultLocked,
+}
+impl AwayKeyErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AwayKeyNotTaken => "away_key_not_taken",
+            Self::AwayKeyStorageUnavailable => "away_key_storage_unavailable",
+            Self::AwayKeyAuditUnavailable => "away_key_audit_unavailable",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for AwayKeyErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentAccountListResult {
     pub accounts: Vec<AgentAccount>,
 }

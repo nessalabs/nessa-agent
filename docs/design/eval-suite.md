@@ -720,6 +720,8 @@ clock against a warped instant. So the time scanner counts, besides the calls
 it already counts, every use of `tokio::time::{Sleep, Interval, Timeout}`,
 `tokio::time::error::Elapsed` and `.elapsed()` on a clock instant, and a crate
 is clean only when none is left. T0 turns the same list into clippy entries.
+A crate that is neither marked nor explained fails `pnpm architecture:check`,
+which every push that touches a crate runs.
 
 **Slow store.** With `slowStore` set, every statement a `nessa_sql`
 transaction runs first waits (on `clock::os`; callers run transactions on

@@ -202,7 +202,8 @@ The fields a plugin's package has them in, `requestedCapabilities` and
 Nine reasons mean the same for every call: `invalid_request`, `not_allowed`,
 `not_signed_in`, `too_large`, `busy`, `unavailable`, `not_supported`,
 `revision_moved`, `request_reused`. A call adds its own only when it can say
-something more exact, such as `session_not_found`. Today those nine have
+something more exact, such as `session_not_found`, or `page_changed`, which
+brings the page as it is now. Today those nine have
 83 other spellings. When Nessa can't write down what it is asked to do, the
 answer is `audit_unavailable`, because then the caller must look what happened.
 

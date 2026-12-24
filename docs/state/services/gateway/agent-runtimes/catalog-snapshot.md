@@ -21,7 +21,7 @@ sources:
   - crates/nessa-catalog/src/infrastructure/baseline.rs
   - crates/nessa-catalog/src/infrastructure/files.rs
   - crates/nessa-gateway-machines/src/agents/application/gateway_catalog.rs
-  - crates/nessa-gateway/src/product/subscription/target.rs
+  - crates/nessa-gateway/src/product/following/view.rs
   - crates/nessa-server/src/composition/agent.rs
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-gateway/src/product/state.rs

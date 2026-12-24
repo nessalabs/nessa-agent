@@ -547,18 +547,6 @@ impl ConversationService {
         })
     }
 
-    pub async fn artifact_index(
-        &self,
-        id: &ConversationId,
-    ) -> Result<Vec<ArtifactIndexEntry>, ConversationError> {
-        Ok(self
-            .linked(id)
-            .await?
-            .into_iter()
-            .map(|linked| linked.artifact.into())
-            .collect())
-    }
-
     pub async fn artifacts_changed(&self, artifact: ArtifactId) {
         let Some(store) = self.artifact_store() else {
             return;

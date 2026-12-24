@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 import { chatRow } from "../pages/rows.ts"
+import { tellView } from "../pages/view-follow.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const CARD = `${FOCUSED_PANE} .agent-mark-card`
@@ -113,7 +114,6 @@ export default story(
       approvalModes: [{ id: "ask", name: "Ask", description: "Ask before tools." }],
       model: "gpt-5-codex",
     })
-    let subscriptions = 0
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
       conversations: [
@@ -132,9 +132,9 @@ export default story(
         "auth.session",
         "workspace.publish",
         "conversation.followList",
-        "conversation.unsubscribe",
+        "follows.stop",
         "conversation.read",
-        "conversation.subscribe",
+        "conversation.followView",
         "conversation.send",
         "conversation.startFresh",
         "channel.list",
@@ -151,18 +151,11 @@ export default story(
       ],
       handle: (method, params, _socket, emitEvent) => {
         if (method === "conversation.read") return { ok: true, payload: view() }
-        if (method === "conversation.subscribe") {
-          subscriptions += 1
-          const subscriptionId = String(subscriptions)
-          const emit = () =>
-            emitEvent("conversation.view", {
-              subscriptionId,
-              cursor: { incarnation: "eval", position: refused ? "1" : "2" },
-              view: view(),
-            })
+        if (method === "conversation.followView") {
+          const emit = () => tellView(emitEvent, params.followId, view(), refused ? 1 : 2)
           emitters.push(emit)
           queueMicrotask(emit)
-          return { ok: true, payload: { subscriptionId } }
+          return { ok: true, payload: {} }
         }
         if (method === "conversation.startFresh") {
           calls.push(method)

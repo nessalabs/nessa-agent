@@ -181,6 +181,7 @@ import { probes as cellRouting } from "./probes/cell-routing.mjs"
 import { probes as tenancyRow } from "./probes/tenancy-row.mjs"
 import { probes as deploymentHost } from "./probes/deployment-host.mjs"
 import { probes as followList } from "./probes/follow-list.mjs"
+import { probes as followView } from "./probes/follow-view.mjs"
 import { probes as saveTakeover } from "./probes/save-takeover.mjs"
 import { probes as enterpriseOrgSet } from "./probes/org-set.mjs"
 import { probes as enterpriseView } from "./probes/view.mjs"
@@ -211,6 +212,7 @@ import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.
 import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
 import { probes as desktopFailureToasts } from "./probes/desktop-failure-toasts.mjs"
 import { probes as menuBarPanelApp } from "./probes/menu-bar-panel-app.mjs"
+import { probes as threadKey } from "./probes/thread-key.mjs"
 
 const probes = [
   ...desktop,
@@ -297,6 +299,7 @@ const probes = [
   ...cloudBoxMachine,
   ...awayPlace,
   ...awayThread,
+  ...threadKey,
   ...browserTabPreview,
   ...browserPageCover,
   ...projectTabPlaces,
@@ -388,6 +391,7 @@ const probes = [
   ...tenancyRow,
   ...deploymentHost,
   ...followList,
+  ...followView,
   ...saveTakeover,
   ...personNames,
   ...membershipSources,

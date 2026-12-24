@@ -266,12 +266,11 @@ async fn someone_shared_with_from_elsewhere_needs_no_right_over_this_window() {
 }
 
 #[tokio::test]
-async fn spec_artstore_029_a_guest_follows_nothing() {
+async fn spec_artstore_029_a_guest_follows_nothing_without_a_chat() {
     let guest_id = format!("{GUEST_CREDENTIAL_PREFIX}slot-1");
     let guest = snapshot_for(&guest_id, IssuanceCause::Bootstrap, &[]);
     let guest = authenticate(&guest_id, guest).await;
     let state = route_state(HashMap::new());
     let own = super::artifacts::own_session(&state, &guest).await;
     assert_eq!(own, Err("invalid_request"));
-    assert!(!ProductMethod::ArtifactFollow.guest());
 }

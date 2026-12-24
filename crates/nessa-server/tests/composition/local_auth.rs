@@ -1497,17 +1497,18 @@ async fn waiting_in_a_composed_server(settings: Option<&str>) -> Vec<&'static st
 }
 
 #[tokio::test]
-async fn spec_gwcall_013_nothing_waits_in_a_composed_server_that_pairs() {
+async fn spec_gwcall_013_only_a_lent_key_waits_in_a_composed_server_that_pairs() {
     let pairs = r#"{"native":{"listenAddress":"127.0.0.1:0"}}"#;
     let waiting = waiting_in_a_composed_server(Some(pairs)).await;
-    assert_eq!(waiting, Vec::<&str>::new());
+    assert_eq!(waiting, ["awayKey.lend"]);
 }
 
 #[tokio::test]
-async fn spec_gwcall_013_only_the_organization_statements_wait_without_pairing() {
+async fn spec_gwcall_013_a_lent_key_and_the_organization_statements_wait_without_pairing() {
     assert_eq!(
         waiting_in_a_composed_server(None).await,
         [
+            "awayKey.lend",
             "org.attestGateway",
             "org.attestSession",
             "org.keys",

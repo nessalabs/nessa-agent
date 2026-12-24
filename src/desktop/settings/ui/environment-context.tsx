@@ -138,7 +138,10 @@ function ScopedTo({
                 >
                   <Agent37Provider gateway={gateways.agent37}>
                     <GithubProvider gateway={gateways.github} avatar={avatar}>
-                      <RentedMachinesProvider gateway={gateways.rentedMachines}>
+                      <RentedMachinesProvider
+                        gateway={gateways.rentedMachines}
+                        awayKeys={gateways.awayKeys}
+                      >
                         <CloudSourcesOf sources={gateways.cloud}>
                           {children}
                         </CloudSourcesOf>

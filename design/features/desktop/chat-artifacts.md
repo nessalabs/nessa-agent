@@ -31,13 +31,12 @@ Sources, each quoted where a rule below rests on it:
   by there; the artifact store owns them. Markdown is a document, HTML is a
   page, anything else is a plain output; the rules for documents and pages
   apply whenever the name's newest version is markdown or HTML.
-- One stream follows a chat's artifacts: `artifact.changed` rides the
-  conversation subscription, which the desktop's gateway source owns and
-  feeds into the workspace store; `ArtifactSource` only asks and writes.
+- A chat's artifacts come with its followed view, and an open one is followed
+  with `artifact.follow` (ARTIFACT-023); `ArtifactSource` only asks and writes.
   The chat view's artifact rows carry no change number: a row says only which
   version it is, versions are dense and only grow, and a removal is final, so
   the higher version wins. The change number on `artifact.get`,
-  `artifact.versions`, comment answers and `artifact.changed` orders what the
+  `artifact.versions`, comment answers and `artifact.follow` orders what the
   view does not carry: comment changes and the removal.
 - Checks run on a local world with mock agents; window checks run in Chromium.
   Each story names the capability of the phase that ships it and reports "not
@@ -88,8 +87,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: rail-closes-before-the-view, unsent-comment-keeps-trace-closed
 - **ARTIFACT-022**: A single line break inside a document's paragraph or list item is a Markdown soft break and shows as a space, so text an agent wrapped flows to the page width; hard breaks (two trailing spaces or a backslash), code blocks and inline code keep their line breaks. Opening, editing nothing and pressing Done leaves the stored bytes as they were, with no new version.
   Required scenarios: soft-breaks-flow-to-the-page-width
-- **ARTIFACT-023**: An open artifact follows what other windows and agents do to it, also when it is in no chat or its chat is not shown. Whatever kind of change it hears of, it reads again what it shows from before that change. It is followed once however many places show it, and let go with the last. After a lost connection it is followed again ([FOLLOW-011](../gateway/following.md)), and read again when it changed meanwhile. A window that was refused, or whose connection was closed, asks again, waiting longer each time up to a minute, so that it hears again after signing in or once the gateway allows it. Once it is gone it is not followed again. A guest may not follow an artifact; they hear of its changes through the shared chat. What changed while their connection was lost they see at the next change, or when they open it again.
-  Required scenarios: one-follow-for-all-who-look, made-in-a-chat, followed-again, refused-and-asked-again, left-while-it-connects, gone, heard-through-its-chat, renamed, renamed-while-open
+- **ARTIFACT-023**: An open artifact follows what other windows and agents do to it, also when it is in no chat or its chat is not shown. Whatever kind of change it hears of, it reads again what it shows from before that change. It is followed once however many places show it, and let go with the last. After a lost connection it is followed again ([FOLLOW-011](../gateway/following.md)), and read again when it changed meanwhile. A window that was refused, or whose connection was closed, asks again, waiting longer each time up to a minute, so that it hears again after signing in or once the gateway allows it. Once it is gone it is not followed again. One opened in a chat is followed through that chat, by whoever may read the chat, a guest too; when the chat no longer has it, it is followed by itself.
+  Required scenarios: one-follow-for-all-who-look, made-in-a-chat, followed-again, refused-and-asked-again, left-while-it-connects, gone, heard-through-its-chat, taken-out-of-its-chat, renamed-while-open
 - **ARTIFACT-024**: An artifact with as many versions as one can have opens, however long its names and titles are. Its versions are read a page at a time, and each page fits in one message. The check of ARTIFACT-007 reads all 200 back, with a long name and title.
   Required scenarios: reads-every-page
 

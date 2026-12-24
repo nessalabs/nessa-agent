@@ -33,7 +33,7 @@ export default story(
         "auth.session",
         "workspace.publish",
         "conversation.followList",
-        "conversation.unsubscribe",
+        "follows.stop",
         "channel.list",
         "mcpServers.list",
         "terminal.list",

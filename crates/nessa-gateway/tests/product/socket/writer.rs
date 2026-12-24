@@ -150,7 +150,7 @@ async fn continuously_ready_lane_releases_all_record_leases(
             records,
             Duration::from_secs(60),
             Arc::default(),
-            Arc::new(SubscriptionDeliveries::new(Default::default())),
+            Arc::new(Deliveries::new(Default::default())),
         )));
         ready.notified().await;
         assert!(writes.load(Ordering::SeqCst) >= 64);
@@ -246,7 +246,7 @@ async fn arriving_record_interrupts_stalled_priority(close: bool, refusal: Optio
         records,
         Duration::from_secs(60),
         Arc::default(),
-        Arc::new(SubscriptionDeliveries::new(Default::default())),
+        Arc::new(Deliveries::new(Default::default())),
     ));
     peer.writing.recv().await.unwrap();
     record_send
@@ -335,9 +335,9 @@ async fn nonexpired_pending_record_preserves_physical_priority_and_releases_leas
         }))
         .await
         .unwrap();
-    let subscriptions = Arc::new(SubscriptionDeliveries::new(Default::default()));
+    let follows = Arc::new(Deliveries::new(Default::default()));
     // Close the same delivery interest as the production connection owner.
-    subscriptions.close();
+    follows.close();
     drop((control_send, refusal_send, ordinary_send, record_send));
     let writer = tokio::spawn(write_authenticated(
         sink,
@@ -348,7 +348,7 @@ async fn nonexpired_pending_record_preserves_physical_priority_and_releases_leas
         records,
         Duration::from_secs(5),
         Arc::default(),
-        subscriptions.clone(),
+        follows.clone(),
     ));
     for expected in ["control", "refusal", "ordinary", "record"] {
         let Message::Text(text) = peer.message().await else {
@@ -1353,7 +1353,7 @@ async fn slotless_record_refusal_expires_under_continuously_ready_controls() {
         records,
         Duration::from_secs(60),
         Arc::default(),
-        Arc::new(SubscriptionDeliveries::new(Default::default())),
+        Arc::new(Deliveries::new(Default::default())),
     ));
     ready.notified().await;
     assert!(writes.load(Ordering::SeqCst) >= 64);
@@ -1374,35 +1374,29 @@ async fn slotless_record_refusal_expires_under_continuously_ready_controls() {
     assert_eq!(records_written.load(Ordering::SeqCst), 0);
 }
 
-/// A subscription's last frame, offered with its deadline `after` from now
-/// on a socket whose deliveries continue a fresh event numbering.
 fn offered_last_frame(
     after: Duration,
 ) -> (
-    Arc<SubscriptionDeliveries>,
+    Arc<Deliveries>,
     Instant,
     tokio::sync::oneshot::Receiver<()>,
 ) {
-    let deliveries = Arc::new(SubscriptionDeliveries::new(Default::default()));
-    assert!(deliveries.reserve("subscription"));
+    let deliveries = Arc::new(Deliveries::new(Default::default()));
+    assert!(deliveries.reserve("follow"));
     let deadline = Instant::now() + after;
     let written = deliveries.offer(
-        "subscription",
-        crate::product::subscription::Outgoing::Event {
-            name: nessa_contract_sessions::events::CONVERSATION_SUBSCRIPTION_ENDED,
+        "follow",
+        crate::product::following::Outgoing::Event {
+            name: nessa_contract_desk::events::FOLLOWS_ENDED,
             payload: json!({}),
         },
-        crate::product::subscription::Deadline::Last(deadline),
-        None,
+        crate::product::following::Deadline::Last(deadline),
     );
     (deliveries, deadline, written)
 }
 
-/// A subscription frame's deadline passes while the writer is inside
-/// another frame's physical send: the writer abandons the socket, and the
-/// frame is never written.
 #[tokio::test(start_paused = true)]
-async fn a_pending_subscription_deadline_expires_during_another_physical_frame() {
+async fn a_pending_follow_deadline_expires_during_another_physical_frame() {
     let (captured, _guard) = limit_log();
     let (deliveries, deadline, _written) = offered_last_frame(RECORD_SEND_TIMEOUT);
     tokio::time::advance(Duration::from_secs(20)).await;
@@ -1443,11 +1437,11 @@ async fn a_pending_subscription_deadline_expires_during_another_physical_frame()
         .unwrap()
         .unwrap();
     assert!(peer.output.try_recv().is_err()); // Abandoned frame never physically flushed.
-    assert!(peer.writing.try_recv().is_err()); // No subscription frame or later send.
+    assert!(peer.writing.try_recv().is_err());
     assert_eq!(slots.available_permits(), 1);
     let logged = limit_text(&captured);
     assert!(
-        logged.contains("socket.subscription_delivery_deadline"),
+        logged.contains("socket.follow_write_deadline"),
         "{logged}"
     );
     assert!(
@@ -1457,21 +1451,18 @@ async fn a_pending_subscription_deadline_expires_during_another_physical_frame()
     deliveries.close();
 }
 
-/// Neither continuously ready controls nor continuously ready ordinary
-/// responses can starve a subscription frame's deadline: the writer takes a
-/// subscription frame last, so only the deadline ends it.
 #[tokio::test(start_paused = true)]
-async fn pending_subscription_deadline_cannot_be_starved_by_continuously_ready_controls() {
-    pending_subscription_deadline_survives_a_continuously_ready_lane(false).await;
+async fn pending_follow_deadline_cannot_be_starved_by_continuously_ready_controls() {
+    pending_follow_deadline_survives_a_continuously_ready_lane(false).await;
 }
 
 #[tokio::test(start_paused = true)]
-async fn pending_subscription_deadline_cannot_be_starved_by_continuously_ready_ordinary_responses()
+async fn pending_follow_deadline_cannot_be_starved_by_continuously_ready_ordinary_responses()
 {
-    pending_subscription_deadline_survives_a_continuously_ready_lane(true).await;
+    pending_follow_deadline_survives_a_continuously_ready_lane(true).await;
 }
 
-async fn pending_subscription_deadline_survives_a_continuously_ready_lane(ordinary_lane: bool) {
+async fn pending_follow_deadline_survives_a_continuously_ready_lane(ordinary_lane: bool) {
     let (captured, _guard) = limit_log();
     let (deliveries, _, _written) = offered_last_frame(RECORD_SEND_TIMEOUT);
     let (control_send, controls) = mpsc::channel(4);
@@ -1521,12 +1512,12 @@ async fn pending_subscription_deadline_survives_a_continuously_ready_lane(ordina
     let _ = writer.await;
     assert!(
         completed,
-        "a continuously ready lane must not starve the subscription frame's deadline"
+        "a continuously ready lane must not starve the follow frame's deadline"
     );
     assert_eq!(records_written.load(Ordering::SeqCst), 0);
     let logged = limit_text(&captured);
     assert!(
-        logged.contains("socket.subscription_delivery_deadline"),
+        logged.contains("socket.follow_write_deadline"),
         "{logged}"
     );
     deliveries.close();

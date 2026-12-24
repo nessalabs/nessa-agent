@@ -1239,6 +1239,40 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "agent_unavailable",
     ],
   },
+  "awayKey.list": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["away_key_storage_unavailable", "vault_locked"],
+  },
+  "awayKey.save": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: [
+      "away_key_audit_unavailable",
+      "away_key_not_taken",
+      "away_key_storage_unavailable",
+      "vault_locked",
+    ],
+  },
+  "awayKey.forget": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: [
+      "away_key_audit_unavailable",
+      "away_key_not_taken",
+      "away_key_storage_unavailable",
+      "vault_locked",
+    ],
+  },
+  "awayKey.lend": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: ["away_key_audit_unavailable", "away_key_not_taken"],
+  },
   "agents.list": {
     changes: false,
     repeat: "safe",
@@ -2325,11 +2359,11 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     requestId: false,
     errors: ["follow_limit_reached"],
   },
-  "conversation.subscribe": {
+  "conversation.followView": {
     changes: false,
     repeat: "safe",
     requestId: false,
-    answeredWithin: { ms: 40000 },
+    errors: ["follow_limit_reached"],
   },
   "conversation.followList": {
     changes: false,
@@ -2337,7 +2371,6 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     requestId: false,
     errors: ["follow_limit_reached"],
   },
-  "conversation.unsubscribe": { changes: false, repeat: "safe", requestId: false },
   "conversation.share": {
     changes: true,
     repeat: "remembered",
@@ -2568,11 +2601,17 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     answeredWithin: { ms: 120000 },
   },
   "replyStyle.read": { changes: false, repeat: "safe", requestId: false },
-  "conversation.subscribeEvents": {
+  "conversation.followEvents": {
     changes: false,
     repeat: "safe",
     requestId: false,
-    answeredWithin: { ms: 40000 },
+    errors: [
+      "follow_limit_reached",
+      "events_unsupported",
+      "event_history_pruned",
+      "event_history_gap",
+      "event_too_large",
+    ],
   },
   "conversation.readEarlier": {
     changes: false,

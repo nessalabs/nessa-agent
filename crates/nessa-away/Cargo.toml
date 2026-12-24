@@ -27,9 +27,11 @@ tempfile = "3"
 tokio = { version = "1", features = ["io-std", "macros", "process", "rt", "sync"] }
 tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
+zeroize = "=1.9.0"
 workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "4750690924067c6509b23cd696c2ebc0ef46cd84", features = ["portability"] }
 
 [target.'cfg(unix)'.dev-dependencies]
+nessa-contract-machines = { path = "../nessa-contract-machines" }
 nessa-agent-ports = { path = "../nessa-agent-ports", features = ["test-support"] }
 nessa-types = { path = "../nessa-types" }
 tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }

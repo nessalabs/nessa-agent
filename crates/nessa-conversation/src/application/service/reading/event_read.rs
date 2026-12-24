@@ -133,7 +133,7 @@ pub struct ThreadEvent {
 
 impl ConversationService {
     /// Check current owner access without opening an Agent or writer.
-    pub async fn authorize_events(
+    pub async fn authorize_read(
         &self,
         id: &ConversationId,
         caller: &ConversationCaller,
@@ -153,7 +153,7 @@ impl ConversationService {
             .admit()
             .await
             .map_err(|error| ConversationEventError::Conversation(error.into()))?;
-        self.authorize_events(&id, &caller)
+        self.authorize_read(&id, &caller)
             .await
             .map_err(ConversationEventError::Conversation)?;
         self.prepare_restored_history(&id)

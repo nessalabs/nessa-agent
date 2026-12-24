@@ -1,6 +1,7 @@
 use super::{
     steps::{Hand, Steps},
-    AwayAudit, AwayEvent, AwayRecords, Files, Machines, Threads, Told, Worktrees,
+    AskForSignIn, AsksFor, AwayAudit, AwayEvent, AwayRecords, Files, Machines, SignIns, Threads,
+    Told, Worktrees,
 };
 use crate::domain::{branch_of, AwayError, AwayMachine, AwayRecord, KnownMachine, Placed};
 use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
@@ -50,6 +51,7 @@ pub struct Ask {
     pub thread: String,
     pub place: Place,
     pub folder: Option<PathBuf>,
+    pub agent: String,
     pub who: String,
 }
 
@@ -65,6 +67,7 @@ pub struct Turn {
 
 pub struct Aways {
     pub(super) machines: Arc<dyn Machines>,
+    pub(super) sign_ins: Arc<dyn SignIns>,
     pub(super) files: Arc<dyn Files>,
     pub(super) worktrees: Arc<dyn Worktrees>,
     pub(super) records: Arc<dyn AwayRecords>,
@@ -89,6 +92,7 @@ pub(super) fn now_ms() -> u64 {
 impl Aways {
     pub fn new(
         machines: Arc<dyn Machines>,
+        sign_ins: Arc<dyn SignIns>,
         files: Arc<dyn Files>,
         worktrees: Arc<dyn Worktrees>,
         records: Arc<dyn AwayRecords>,
@@ -97,6 +101,7 @@ impl Aways {
     ) -> Self {
         Self {
             machines,
+            sign_ins,
             files,
             worktrees,
             records,
@@ -173,6 +178,16 @@ impl Aways {
                 (Away::on_their_machine(), id.clone())
             }
         };
+        self.sign_ins
+            .is_there(&AskForSignIn {
+                asks_for: AsksFor::Place,
+                thread: ask.thread.clone(),
+                machine: (ask.place != Place::New).then(|| id.clone()),
+                made_for_it: ask.place == Place::New,
+                agent: ask.agent.clone(),
+                who: ask.who.clone(),
+            })
+            .await?;
         let folder = ask.folder.as_deref().ok_or(AwayError::NoProject)?;
         let project = self.worktrees.project(folder).await?;
         let _slot = self.slot().await;
@@ -197,6 +212,7 @@ impl Aways {
             arrived: 0,
             notices: Vec::new(),
             running: None,
+            spoken_in: None,
             trouble: None,
             failures: 0,
             waits_until_ms: 0,
@@ -333,7 +349,8 @@ impl Aways {
         let who = record.made_by.clone();
         let mut hand = Hand::new(record, &who);
         let mut steps = Steps::new(told, &turn.execution);
-        let mut ended: Option<Result<ExecutionOutcome, AwayError>> = None;
+        let asked = self.sign_ins.is_there(&hand.asks_for(&turn.agent)).await;
+        let mut ended = asked.err().map(Err);
         let mut tries = 0;
         loop {
             let seen = Seen {

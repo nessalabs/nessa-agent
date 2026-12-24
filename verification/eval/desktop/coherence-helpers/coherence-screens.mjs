@@ -2180,6 +2180,28 @@ export const screens = [
     ],
   },
   {
+    name: "settings-accounts-connect-away-key",
+    page: "/settings-preview.html?view=accounts",
+    ready: '[data-away-key="missing"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-away-key-action="add"]').click()
+      await page.locator("[data-away-key-dialog]").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/away-key-rows.tsx"],
+  },
+  {
+    name: "settings-accounts-connect-away-key-narrow",
+    page: "/settings-preview.html?view=accounts",
+    ready: '[data-away-key="missing"]',
+    size: { width: 480, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-away-key-action="add"]').click()
+      await page.locator("[data-away-key-dialog]").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/away-key-rows.tsx"],
+  },
+  {
     name: "settings-accounts-connect-lambda",
     page: "/settings-preview.html?view=accounts",
     ready: '[data-setting="lambda"][data-compute-state="disconnected"]',

@@ -4,17 +4,14 @@ export { mcpServersRefusal } from "../application/mcp-servers-error.js"
 export { guestReaches } from "./guest-reach.js"
 export { connectWindow, type WindowClient } from "./connected-client.js"
 export {
-  createSubscriptionGate,
   type AppRelayApi,
   type ClientFollows,
   type IssueSlotRead,
   type IssuesFollowed,
-  type Subscription,
-  type SubscriptionApi,
-  type SubscriptionEnd,
-  type ViewFrame,
-  type ViewSubscriptionHandlers,
+  type SessionEventsOptions,
+  type SessionViewOptions,
 } from "../presentation/index.js"
+export { clientFollows } from "../presentation/client-follows.js"
 export * from "../application/refusals.js"
 export * from "../presentation/bounds.js"
 export { fromBase64, toBase64 } from "../application/base64.js"
@@ -130,11 +127,6 @@ export type {
   ClientChat,
 } from "../application/client-chat.js"
 export { reviewSelection } from "../application/review-selection.js"
-export {
-  type ThreadEventBatch,
-  type ThreadSubscribeOptions,
-  type ThreadSubscription,
-} from "../presentation/thread-subscription.js"
 export { following } from "../application/following.js"
 export type {
   AgentAccountSignInCommandResult,

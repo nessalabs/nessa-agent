@@ -14,6 +14,10 @@ pub mod names {
     pub const AGENT_ACCOUNT_SET_KEY: &str = "agentAccount.setKey";
     pub const AGENT_ACCOUNT_REMOVE: &str = "agentAccount.remove";
     pub const AGENT_ACCOUNT_SIGN_IN_COMMAND: &str = "agentAccount.signInCommand";
+    pub const AWAY_KEY_LIST: &str = "awayKey.list";
+    pub const AWAY_KEY_SAVE: &str = "awayKey.save";
+    pub const AWAY_KEY_FORGET: &str = "awayKey.forget";
+    pub const AWAY_KEY_LEND: &str = "awayKey.lend";
     pub const AGENTS_LIST: &str = "agents.list";
     pub const AGENTS_DESCRIBE: &str = "agents.describe";
     pub const AGENTS_APPLY_LAUNCH_SOURCES: &str = "agents.applyLaunchSources";
@@ -112,6 +116,10 @@ pub mod names {
         AGENT_ACCOUNT_SET_KEY,
         AGENT_ACCOUNT_REMOVE,
         AGENT_ACCOUNT_SIGN_IN_COMMAND,
+        AWAY_KEY_LIST,
+        AWAY_KEY_SAVE,
+        AWAY_KEY_FORGET,
+        AWAY_KEY_LEND,
         AGENTS_LIST,
         AGENTS_DESCRIBE,
         AGENTS_APPLY_LAUNCH_SOURCES,
@@ -318,6 +326,70 @@ impl ErrorCode for AgentAccountSignInCommandError {
             Self::AgentNotInstalled => "agent_not_installed",
             Self::AgentSignsInWithItsProvider => "agent_signs_in_with_its_provider",
             Self::AgentUnavailable => "agent_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AwayKeyListError {
+    AwayKeyStorageUnavailable,
+    VaultLocked,
+}
+impl ErrorCode for AwayKeyListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwayKeyStorageUnavailable => "away_key_storage_unavailable",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AwayKeySaveError {
+    AwayKeyAuditUnavailable,
+    AwayKeyNotTaken,
+    AwayKeyStorageUnavailable,
+    VaultLocked,
+}
+impl ErrorCode for AwayKeySaveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwayKeyAuditUnavailable => "away_key_audit_unavailable",
+            Self::AwayKeyNotTaken => "away_key_not_taken",
+            Self::AwayKeyStorageUnavailable => "away_key_storage_unavailable",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AwayKeyForgetError {
+    AwayKeyAuditUnavailable,
+    AwayKeyNotTaken,
+    AwayKeyStorageUnavailable,
+    VaultLocked,
+}
+impl ErrorCode for AwayKeyForgetError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwayKeyAuditUnavailable => "away_key_audit_unavailable",
+            Self::AwayKeyNotTaken => "away_key_not_taken",
+            Self::AwayKeyStorageUnavailable => "away_key_storage_unavailable",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AwayKeyLendError {
+    AwayKeyAuditUnavailable,
+    AwayKeyNotTaken,
+}
+impl ErrorCode for AwayKeyLendError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwayKeyAuditUnavailable => "away_key_audit_unavailable",
+            Self::AwayKeyNotTaken => "away_key_not_taken",
         }
     }
 }
@@ -2540,6 +2612,50 @@ impl Method for AgentAccountSignInCommand {
     type Params = shapes::AgentAccountSignInCommandParams;
     type Answer = shapes::AgentAccountSignInCommandResult;
     type Error = AgentAccountSignInCommandError;
+}
+pub struct AwayKeyList;
+impl Method for AwayKeyList {
+    const NAME: &'static str = names::AWAY_KEY_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::AwayKeys;
+    type Error = AwayKeyListError;
+}
+pub struct AwayKeySave;
+impl Method for AwayKeySave {
+    const NAME: &'static str = names::AWAY_KEY_SAVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AwayKeySaveParams;
+    type Answer = shapes::AwayKeys;
+    type Error = AwayKeySaveError;
+}
+pub struct AwayKeyForget;
+impl Method for AwayKeyForget {
+    const NAME: &'static str = names::AWAY_KEY_FORGET;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AwayKeyForgetParams;
+    type Answer = shapes::AwayKeys;
+    type Error = AwayKeyForgetError;
+}
+pub struct AwayKeyLend;
+impl Method for AwayKeyLend {
+    const NAME: &'static str = names::AWAY_KEY_LEND;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AwayKeyLendParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = AwayKeyLendError;
 }
 pub struct AgentsList;
 impl Method for AgentsList {

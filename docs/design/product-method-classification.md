@@ -79,7 +79,7 @@ Current source owners (reviewed at `9812c3c`):
 [generator](../../scripts/generate-product-protocol.mjs),
 [socket](../../crates/nessa-gateway/src/product/socket.rs),
 [paired access](../../crates/nessa-gateway/src/product/read_access.rs),
-[subscriptions](../../crates/nessa-gateway/src/product/subscription/mod.rs), and
+[follows](../../crates/nessa-gateway/src/product/following/mod.rs), and
 [writer tests](../../crates/nessa-gateway/tests/product/socket/writer.rs),
 [artifact reader](../../crates/nessa-gateway/src/product/file_access.rs),
 [record admission](../../crates/nessa-gateway/src/product/record_read/dispatch.rs), and
@@ -105,9 +105,8 @@ admission, not downstream application policies inside a successful handler.
 | ManifestThenArtifactRead | Request owner admits generated grant, then attachment reader calls `admit_conversation` before artifact effects |
 | PassiveRecord / PassiveCatalogue | Record/catalogue read facade constructs `AdmitPassiveRead`: generated passive grant, current identity/binding, metadata/grant and policy checks before source work |
 | ManifestThenShare(Share / Unshare / Shares) | Request owner admits generated grant, then `ChatGrantsArea` asks paired-share admission with the typed action before effects; transactional share checks remain in application/storage |
-| FollowConversation | Subscription owner calls `authorize_batch` before registration and before each batch; it retains pairing-grant substitution |
+| FollowConversation | The follow engine asks before and after each read: `admit_now`, then `admit_conversation`, which retains pairing-grant substitution |
 | FollowList / FollowAgents | The follow engine asks before and after each read; the list's read calls `admit_list`, and agents follow asks its manifest grant |
-| UnsubscribeConversation / UnsubscribeAgents | Socket calls `admit_now` inline before connection-owned stop; conversation unsubscribe retains paired-follow grant substitution and token ownership |
 
 The other fields select a handler entry point, response lane and execution
 capacity. Capacity values name the existing Controls, RecordReads, Deletions,
@@ -226,9 +225,9 @@ as described above; unknown names are absent and retain Requests/Ordinary refusa
 | `cloud.boxes.ensure` | `cloud_boxes` | Ordinary | Requests | Manifest |
 | `grants.follow` | `following` | Ordinary | ConnectionOwned | FollowGrants |
 | `cloud.boxes.remove` | `cloud_boxes` | Ordinary | Requests | Manifest |
-| `conversation.subscribe` | `subscription` | Ordinary | ConnectionOwned | FollowConversation |
+| `conversation.followView` | `following` | Ordinary | ConnectionOwned | FollowConversation |
+| `conversation.followEvents` | `following` | Ordinary | ConnectionOwned | FollowConversation |
 | `conversation.followList` | `following` | Ordinary | ConnectionOwned | FollowList |
-| `conversation.unsubscribe` | `subscription` | Ordinary | ConnectionOwned | UnsubscribeConversation |
 | `conversation.share` | `nessa_gateway_people::ChatGrantsArea` | Ordinary | Requests | ManifestThenShare(Share) |
 | `conversation.unshare` | `nessa_gateway_people::ChatGrantsArea` | Ordinary | Requests | ManifestThenShare(Unshare) |
 | `conversation.shares` | `nessa_gateway_people::ChatGrantsArea` | Ordinary | Requests | ManifestThenShare(Shares) |

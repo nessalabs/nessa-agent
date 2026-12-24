@@ -14,7 +14,7 @@ async fn without_folders() -> SubscriptionFixture {
 }
 
 impl SubscriptionFixture {
-    fn with_folders(mut self) -> Self {
+    pub(super) fn with_folders(mut self) -> Self {
         self.state = with_library_areas(self.state.clone());
         self
     }
@@ -35,44 +35,6 @@ impl SubscriptionFixture {
         let ask = json!({"requestId": "delete", "artifactId": artifact});
         self.carried_out("artifact.delete", ask).await;
     }
-}
-
-async fn renamed(fixture: &SubscriptionFixture, artifact: &str, from: &str, to: &str) {
-    let ask = json!({"requestId": to, "artifactId": artifact, "expectedName": from, "name": to});
-    fixture.carried_out("artifact.rename", ask).await;
-}
-
-async fn heard(client: &mut Client) -> Value {
-    loop {
-        let frame = client.next().await;
-        if frame["event"] == "artifact.changed" {
-            return frame["payload"].clone();
-        }
-    }
-}
-
-#[tokio::test]
-async fn spec_artstore_028_a_chats_follower_hears_a_rename_and_a_move() {
-    let fixture = library().await;
-    let folder = json!({"requestId": "folder", "name": "Trips", "place": {}});
-    let folder = fixture.carried_out("folder.create", folder).await["folder"]["folderId"].clone();
-    let artifact = fixture.note("plan.md").await;
-    let link = json!({"requestId": "link", "artifactId": artifact, "conversationId": fixture.id.to_string()});
-    fixture.carried_out("artifact.link", link).await;
-    let mut client = fixture.connect();
-    client.subscribe("chat", &fixture.id).await;
-    assert_eq!(client.next().await["event"], "conversation.view");
-    renamed(&fixture, &artifact, "plan.md", "trip.md").await;
-    let change = heard(&mut client).await;
-    assert_eq!(change["kind"], "renamed", "{change}");
-    assert_eq!(change["conversationId"], fixture.id.to_string());
-    let move_in = json!({"requestId": "move", "artifactId": artifact, "place": {"folderId": folder}});
-    fixture.carried_out("artifact.move", move_in).await;
-    assert_eq!(heard(&mut client).await["kind"], "moved");
-    let emptied = json!({"requestId": "empty", "folderId": folder});
-    fixture.carried_out("folder.delete", emptied).await;
-    assert_eq!(heard(&mut client).await["kind"], "moved");
-    client.close().await;
 }
 
 fn folder_asks(folder: &Value) -> [(&'static str, Value); 5] {

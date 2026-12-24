@@ -363,9 +363,8 @@ function gatewayWithApp() {
     called,
     messaged,
     contexted,
-    subscribes: () => gateway.count("subscribe"),
-    /** The gateway ends the conversation's subscription for good: the window lets it go. */
-    letGo: () => gateway.end(conversation, { reason: "too_large" }),
+    subscribes: () => gateway.count("followView"),
+    letGo: () => gateway.endView(conversation, { again: false, code: "invalid_request" }),
     connects: () => connects,
     connect: () => {
       connects++

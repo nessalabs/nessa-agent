@@ -203,11 +203,11 @@ export default story(
               return
             }
             if (
-              frame.event === "conversation.view" &&
-              frame.payload.view.conversationId === conversationId
+              frame.event === "follows.changed" &&
+              frame.payload.change?.view?.conversationId === conversationId
             ) {
               frames++
-              frame.payload.view.handoffs = handoffs
+              frame.payload.change.view.handoffs = handoffs
               socket.send(JSON.stringify(frame))
             } else socket.send(raw)
           })

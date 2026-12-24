@@ -1,4 +1,4 @@
-import { answeringClient, refusing } from "@nessa/client/testing"
+import { answeringClient, refusing, type Answers } from "@nessa/client/testing"
 import { executionTargets } from "@nessa/client/internal"
 import { permissionTargets } from "@nessa/client/internal"
 import { ConversationErrorCode } from "@nessa/client/internal"
@@ -126,19 +126,26 @@ it("keeps the client's sentence where the outcome really is open", async () => {
   }
 })
 
+function withoutAView(answers: Answers) {
+  const { client } = answeringClient(answers)
+  const followView = () => {
+    throw new Error("no conversation")
+  }
+  return {
+    ...client,
+    sessions: { ...client.sessions, followView },
+  } as unknown as ChatConnection
+}
+
 it("carries a refused creation's reason through the control that asked for it", async () => {
   // A control opens the conversation first, so a cold agent stops it here, with
   // nothing sent and no failed turn. The whole path runs, through the real
   // adapter: the gateway's code, the client's error, the translation, the notice.
-  const client = {
-    ...answeringClient({
-      "conversation.create": () => {
-        throw refusing(ConversationErrorCode.AgentStartupDeadline)
-      },
-    }).client,
-    // The read the control runs before reporting has nothing to read.
-    subscriptions: { view: () => Promise.reject(new Error("no conversation")) },
-  } as unknown as ChatConnection
+  const client = withoutAView({
+    "conversation.create": () => {
+      throw refusing(ConversationErrorCode.AgentStartupDeadline)
+    },
+  })
   const store = makeStore(
     createDependencies({
       conversation: gatewayEffects(
@@ -174,15 +181,12 @@ it.each([
   async (code, reason) => {
     // The whole path: the gateway's answer, the client's typed error with its
     // selection state, the adapter's translation, the store, and the notice.
-    const client = {
-      ...answeringClient({
-        "conversation.create": ({ conversationId }) => ({ conversationId }),
-        "conversation.answer": () => {
-          throw refusing(code, { details: { selectionState: "pending" } })
-        },
-      }).client,
-      subscriptions: { view: () => Promise.reject(new Error("no conversation")) },
-    } as unknown as ChatConnection
+    const client = withoutAView({
+      "conversation.create": ({ conversationId }) => ({ conversationId }),
+      "conversation.answer": () => {
+        throw refusing(code, { details: { selectionState: "pending" } })
+      },
+    })
     const store = makeStore(
       createDependencies({
         conversation: gatewayEffects(

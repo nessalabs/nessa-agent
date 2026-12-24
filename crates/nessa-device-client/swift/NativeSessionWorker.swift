@@ -194,22 +194,20 @@ public final class NativeSessionWorker: @unchecked Sendable {
         }
     }
     public func follow(
-        conversation: String, afterIncarnation: String?, afterPosition: String?
+        conversation: String, shown: ViewPlace?
     ) async throws -> NativeFollow {
         try await follow(
-            conversation: conversation, afterIncarnation: afterIncarnation,
-            afterPosition: afterPosition, capture: { $0 })
+            conversation: conversation, shown: shown, capture: { $0 })
     }
     /// Capture a bounded passive value off UI before releasing admission.
     public func follow<Value: Sendable>(
-        conversation: String, afterIncarnation: String?, afterPosition: String?,
+        conversation: String, shown: ViewPlace?,
         capture: @escaping @Sendable (NativeFollow) throws -> Value
     ) async throws -> Value {
         try await perform { session, stop in
             try capture(
                 try session.follow(
-                    conversation: conversation, afterIncarnation: afterIncarnation,
-                    afterPosition: afterPosition, stop: stop))
+                    conversation: conversation, shown: shown, stop: stop))
         }
     }
     public func refresh() async throws -> NativeRefresh {

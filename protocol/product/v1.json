@@ -32,14 +32,11 @@
     "windowMs": 60000,
     "remembered": 64
   },
-  "x-subscriptionLimits": {
-    "conversationTargets": 8,
-    "deliveryTimeoutMs": 10000
-  },
   "x-followLimits": {
     "follows": 64,
     "readsAtOnce": 4,
-    "askAgainMs": 60000
+    "askAgainMs": 60000,
+    "writeMs": 10000
   },
   "x-channelRules": {
     "maxChannels": 1000,
@@ -4317,43 +4314,6 @@
       },
       "required": ["requestId", "comment", "change"]
     },
-    "ArtifactChangeKind": {
-      "type": "string",
-      "enum": ["version", "comments", "renamed", "moved", "unpublished"],
-      "description": "version: a new version was recorded. comments: a comment thread changed. renamed: it has another name. moved: it is in another folder or project. unpublished: this chat no longer shows the artifact. It was deleted, or only taken out of this chat; read the artifact to know which."
-    },
-    "ArtifactChanged": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "One change to an artifact of a conversation the session follows, with the artifact's change number. Several changes made close together may come as one event of each kind.",
-      "properties": {
-        "conversationId": {
-          "type": "string",
-          "minLength": 36,
-          "maxLength": 36,
-          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "The followed conversation that holds the artifact, as a canonical lowercase hyphenated UUID."
-        },
-        "artifactId": {
-          "$ref": "#/$defs/ArtifactId",
-          "description": "The artifact."
-        },
-        "kind": {
-          "$ref": "#/$defs/ArtifactChangeKind",
-          "description": "What changed."
-        },
-        "version": {
-          "$ref": "#/$defs/ArtifactVersion",
-          "description": "The newest version after the change; absent for unpublished."
-        },
-        "change": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
-        }
-      },
-      "required": ["conversationId", "artifactId", "kind", "change"]
-    },
     "ConversationArtifactReference": {
       "type": "object",
       "additionalProperties": false,
@@ -6773,7 +6733,7 @@
         },
         "sandbox": {
           "$ref": "#/$defs/ConversationSandbox",
-          "description": "The org sandbox this conversation runs in, carried by the existing conversation.view event. Absent for a conversation that does not run in an org sandbox."
+          "description": "The org sandbox this conversation runs in, carried by its view. Absent for a conversation that does not run in an org sandbox."
         }
       },
       "required": [
@@ -15373,6 +15333,136 @@
         "agent_signs_in_with_its_provider"
       ]
     },
+    "AwayKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Whether a key is saved for an agent's threads on machines of their own. The key is never returned.",
+      "properties": {
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent the key is for."
+        },
+        "saved": {
+          "type": "boolean",
+          "description": "Whether a key is saved."
+        }
+      },
+      "required": ["agent", "saved"]
+    },
+    "AwayKeys": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Every agent that can run on a key on a machine made for its thread, and whether one is saved (awayKey.list, awayKey.save, awayKey.forget).",
+      "properties": {
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AwayKey"
+          },
+          "maxItems": 16,
+          "description": "One entry for each agent that takes a key."
+        },
+        "complete": {
+          "type": "boolean",
+          "const": true,
+          "description": "Every agent that takes a key is included."
+        }
+      },
+      "required": ["keys", "complete"]
+    },
+    "AwayKeySaveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Keep a key in this gateway's vault for an agent's threads on machines of their own, in place of the one before (awayKey.save).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent the key is for."
+        },
+        "key": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 512,
+          "pattern": "^[!-~]+$",
+          "description": "The provider's API key: printable ASCII with no spaces."
+        }
+      },
+      "required": ["requestId", "agent", "key"]
+    },
+    "AwayKeyForgetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Delete the key of an agent's threads on machines of their own (awayKey.forget). A message that runs already goes on with it.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent whose key goes."
+        }
+      },
+      "required": ["requestId", "agent"]
+    },
+    "AwayKeyLendParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Let this gateway start an agent on a key until the gateway stops (awayKey.lend). It is kept in memory only. Only a gateway on a machine that was made for a thread takes one (not_supported elsewhere): the Nessa that made the machine calls this before each message.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent the key is for."
+        },
+        "key": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 512,
+          "pattern": "^[!-~]+$",
+          "description": "The provider's API key: printable ASCII with no spaces."
+        }
+      },
+      "required": ["requestId", "agent", "key"]
+    },
+    "AwayKeyErrorCode": {
+      "type": "string",
+      "enum": [
+        "away_key_not_taken",
+        "away_key_storage_unavailable",
+        "away_key_audit_unavailable",
+        "vault_locked"
+      ],
+      "description": "Why a key for threads on machines of their own was refused. away_key_not_taken: this agent can't run on a key. away_key_storage_unavailable: the vault could not be read or written. away_key_audit_unavailable: it could not be recorded. Nothing was done, unless the answer says that the outcome is unknown: then list the keys. vault_locked: unlock the vault first."
+    },
     "AgentAccountListResult": {
       "type": "object",
       "additionalProperties": false,
@@ -15707,8 +15797,16 @@
     },
     "FollowErrorCode": {
       "type": "string",
-      "enum": ["follow_limit_reached", "artifact_not_found", "issue_not_permitted"],
-      "description": "What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. issue_not_permitted: these issues are not, or no longer, the caller's to read."
+      "enum": [
+        "follow_limit_reached",
+        "artifact_not_found",
+        "issue_not_permitted",
+        "events_unsupported",
+        "event_history_pruned",
+        "event_history_gap",
+        "event_too_large"
+      ],
+      "description": "What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. issue_not_permitted: these issues are not, or no longer, the caller's to read. events_unsupported: this gateway keeps no events of the conversation. event_history_pruned: the first events are gone, so from: first can't be told. event_history_gap: a part of the history can't be read. event_too_large: the next event is larger than one read."
     },
     "ConversationSetApprovalModeParams": {
       "type": "object",
@@ -18593,13 +18691,6 @@
       ],
       "description": "Why the gateway refused a peer method it dispatched. peer_not_configured: native pairing is off in this gateway's configuration, so it has no key to enroll with. peer_not_found: no peer with that key. peer_exists: a record for that peer is already kept; forget it first. peer_capacity: this gateway keeps as many peers as it may. peer_busy: another enrollment or forget is running; retry once it ends. A read of a peer makes a command busy only if a stopped read does not give back its turn within peer.preempt: the command stops the read and takes its turn once the read gives it back, and the read carries on later. peer_unreachable: nothing answered at the address, the connection failed, or what answered is not a gateway enrolling peers; an open port is not told from a closed one. peer_invitation_refused: the peer refused the code: no open invitation, or an expired, used or wrong code; it does not say which. peer_wrong_invitation: the code is for a device, not a gateway. peer_own_gateway: the address is this gateway's own. peer_unavailable: storage, the key or a worker failed, or the gateway is stopping and refused the command before any effect; retry later. peer_audit_unavailable: the command's audit record could not be kept; if that was before its effect nothing changed, and if after, the effect stands and peer.list shows it."
     },
-    "ConversationSubscriptionId": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 20,
-      "pattern": "^[1-9][0-9]{0,19}$",
-      "description": "Opaque identity of one subscription on this connection. It grants nothing and is discarded with the connection."
-    },
     "ConversationViewCursor": {
       "type": "object",
       "additionalProperties": false,
@@ -18620,24 +18711,23 @@
       "required": ["incarnation", "position"],
       "description": "Where in the committed history a view was read. Compare positions only within one incarnation."
     },
-    "ConversationSubscribeParams": {
+    "ConversationFollowViewParams": {
       "type": "object",
       "additionalProperties": false,
+      "required": ["followId", "conversationId"],
       "properties": {
+        "followId": {
+          "$ref": "#/$defs/FollowId"
+        },
         "conversationId": {
           "type": "string",
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
-        },
-        "after": {
-          "$ref": "#/$defs/ConversationViewCursor",
-          "description": "The cursor of the last view this client applied. No frame behind it in the same incarnation is sent; at least one frame at or past it is."
         }
       },
-      "required": ["conversationId"],
-      "description": "Follow one conversation's view: the reply comes after the first read, then a conversation.view frame whenever what the view shows changes, until conversation.subscriptionEnded or conversation.unsubscribe."
+      "description": "Follow one conversation's view, without opening its agent. It is told whole at once and again each time what it shows changes. While a long history is still being read, what was read so far is told with more: true. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended."
     },
     "ConversationFollowListParams": {
       "type": "object",
@@ -18658,35 +18748,10 @@
       },
       "description": "Follow the caller's list of conversations. A fresh start has every row, last changed first; then each row that changes or leaves. What runs and what other gateways share is told beside the rows, whole on every open and again where it differs. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended."
     },
-    "ConversationSubscribeResult": {
+    "ConversationViewFollowed": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "subscriptionId": {
-          "$ref": "#/$defs/ConversationSubscriptionId"
-        }
-      },
-      "required": ["subscriptionId"],
-      "description": "The subscription is live. Its first frame follows this reply."
-    },
-    "ConversationUnsubscribeParams": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "subscriptionId": {
-          "$ref": "#/$defs/ConversationSubscriptionId"
-        }
-      },
-      "required": ["subscriptionId"],
-      "description": "Stop one subscription of this connection: conversation.unsubscribe stops one made by conversation.subscribe and answers unknown_subscription for another kind's. A frame already being written may arrive before the reply; none arrives after it."
-    },
-    "ConversationViewed": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "subscriptionId": {
-          "$ref": "#/$defs/ConversationSubscriptionId"
-        },
         "cursor": {
           "$ref": "#/$defs/ConversationViewCursor"
         },
@@ -18695,7 +18760,7 @@
           "description": "The same bounded replacement conversation.read returns."
         }
       },
-      "required": ["subscriptionId", "cursor", "view"],
+      "required": ["cursor", "view"],
       "description": "The conversation's current view, read after a committed or live change. Replace what was held with it."
     },
     "ConversationRow": {
@@ -18892,39 +18957,6 @@
       },
       "description": "One change of the conversation list: rows, one that left, or a part of what is live or shared."
     },
-    "ConversationSubscriptionEndReason": {
-      "type": "string",
-      "enum": ["lagging", "refused", "source_closed", "too_large"],
-      "description": "Why a subscription ended. lagging: a frame waited longer than x-subscriptionLimits.deliveryTimeoutMs to be written; subscribe again from lastDelivered. refused: a read or its access check was refused, with code. source_closed: the change source closed; subscribe again. too_large: a frame would not fit the frame bound."
-    },
-    "ConversationSubscriptionEnded": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "subscriptionId": {
-          "$ref": "#/$defs/ConversationSubscriptionId"
-        },
-        "reason": {
-          "$ref": "#/$defs/ConversationSubscriptionEndReason"
-        },
-        "code": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "description": "For refused: the conversation error code, or unauthorized or forbidden when access was refused."
-        },
-        "lastEventCursor": {
-          "$ref": "#/$defs/ConversationEventCursor",
-          "description": "Last semantic event cursor written, or the supplied after cursor if no batch was written. A written cursor records socket delivery, not application processing. Resume from your application's own last-applied batch cursor."
-        },
-        "lastDelivered": {
-          "$ref": "#/$defs/ConversationViewCursor",
-          "description": "Where a view subscription resumes from: the cursor of the last view frame written or, when none was, the after it was opened with. Absent for a view subscription opened without after that wrote no frame."
-        }
-      },
-      "required": ["subscriptionId", "reason"],
-      "description": "The subscription's one terminal frame. Nothing of it follows."
-    },
     "GrantsFollowParams": {
       "type": "object",
       "additionalProperties": false,
@@ -18976,16 +19008,6 @@
         }
       },
       "description": "One session whose grant to this gateway was given, changed or taken away."
-    },
-    "ConversationSubscriptionErrorCode": {
-      "type": "string",
-      "enum": [
-        "subscription_capacity",
-        "subscription_duplicate",
-        "unknown_subscription",
-        "cursor_ahead"
-      ],
-      "description": "Refusals of subscribe and unsubscribe beside the conversation error codes a refused first read carries. subscription_capacity: the connection's published limit is full. subscription_duplicate: this connection already follows that target. unknown_subscription: no such live subscription on this connection. cursor_ahead: after names a position past the stored history."
     },
     "ConversationMessageDelivery": {
       "type": "string",
@@ -19659,23 +19681,15 @@
       ],
       "description": "Committed semantic facts. A scheduling start is distinct from queued input; tool state is provider observation, not proof of physical effects; turn end is local settlement."
     },
-    "ConversationEventCursor": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 4096,
-      "description": "Opaque SDK cursor bound to one conversation and stream incarnation. Save only after applying the batch. Reuse unchanged to resume; socket sequence numbers are not cursors."
-    },
     "ConversationEvent": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "id": {
-          "$ref": "#/$defs/ConversationEventCursor",
-          "description": "Stable semantic event identity, identical on replay."
-        },
-        "cursor": {
-          "$ref": "#/$defs/ConversationEventCursor",
-          "description": "Opaque checkpoint after applying this event or batch."
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "The event's own identity, the same each time it is told."
         },
         "kind": {
           "$ref": "#/$defs/ConversationEventKind",
@@ -19720,8 +19734,8 @@
           ]
         }
       },
-      "required": ["id", "cursor", "kind"],
-      "description": "Metadata projected from one complete committed semantic fact. No prompt, thinking, tool arguments or results are included.",
+      "required": ["id", "kind"],
+      "description": "One saved fact of a conversation: what happened, without prompts, thinking, or a tool's arguments and results.",
       "allOf": [
         {
           "if": {
@@ -19925,10 +19939,14 @@
         }
       ]
     },
-    "ConversationSubscribeEventsParams": {
+    "ConversationFollowEventsParams": {
       "type": "object",
       "additionalProperties": false,
+      "required": ["followId", "conversationId"],
       "properties": {
+        "followId": {
+          "$ref": "#/$defs/FollowId"
+        },
         "conversationId": {
           "type": "string",
           "minLength": 36,
@@ -19937,12 +19955,13 @@
           "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
         },
         "after": {
-          "$ref": "#/$defs/ConversationEventCursor",
-          "description": "Resume strictly after the last applied semantic cursor."
+          "$ref": "#/$defs/FollowPlace",
+          "description": "The place of the last event taken. Without it, or when it no longer counts, the follow begins with a fresh start."
         },
-        "replay": {
-          "type": "boolean",
-          "description": "Start at the beginning when true. Omitted starts at the captured committed head. Mutually exclusive with after."
+        "from": {
+          "type": "string",
+          "enum": ["first"],
+          "description": "Where a fresh start begins. first: at the conversation's first event. Without it, after the last event saved now."
         },
         "kinds": {
           "type": "array",
@@ -19952,38 +19971,10 @@
           "minItems": 1,
           "maxItems": 5,
           "uniqueItems": true,
-          "description": "Event kinds to deliver; omitted delivers all supported kinds. Filtered batches still advance their cursor."
+          "description": "The kinds of events to be told. Without it, every kind."
         }
       },
-      "required": ["conversationId"],
-      "not": {
-        "required": ["after", "replay"]
-      },
-      "description": "Follow committed semantic events without opening an Agent. Replay uses complete saved facts and explicit gap refusals; default is future events. Stop with conversation.unsubscribe."
-    },
-    "ConversationEvents": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "subscriptionId": {
-          "$ref": "#/$defs/ConversationSubscriptionId",
-          "description": "The connection-local subscription this batch belongs to."
-        },
-        "cursor": {
-          "$ref": "#/$defs/ConversationEventCursor",
-          "description": "Opaque checkpoint after applying this event or batch."
-        },
-        "events": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ConversationEvent"
-          },
-          "maxItems": 64,
-          "description": "Committed semantic events in source order; empty advances filtered progress."
-        }
-      },
-      "required": ["subscriptionId", "cursor", "events"],
-      "description": "An ordered bounded semantic event batch. An empty batch advances the checkpoint past filtered facts. Application checkpoints belong to the consumer."
+      "description": "Follow what happens in one conversation, without opening its agent: each saved event once and in order. A history with a part that can't be read ends the follow for good. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended."
     },
     "ConversationSetModelParams": {
       "type": "object",
@@ -28954,14 +28945,13 @@
           "description": "The organization's profiles revision this list was read at. The next change names it."
         },
         "profiles": {
-          "description": "The agent profiles the caller may see.",
+          "description": "The profiles the caller may see, or, with a conversation or channel named, the ones it may run on.",
           "x-whole": "crates/nessa-conversation/src/application/agent_profiles.rs#MAX_PROFILES",
           "type": "array",
           "maxItems": 256,
           "items": {
             "$ref": "#/$defs/AgentProfile"
-          },
-          "description": "The profiles the caller may see, or, with a conversation or channel named, the ones it may run on."
+          }
         },
         "conversationProfileId": {
           "type": "string",
@@ -30359,10 +30349,17 @@
     "ArtifactFollowParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Follow one artifact, without following a chat. Where it stands is told at once and each time it changed. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended.",
+      "description": "Follow one artifact, without following a chat's messages. Where it stands is told at once and each time it changed. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended.",
       "properties": {
         "followId": {
           "$ref": "#/$defs/FollowId"
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat it is followed through, by whoever may read that chat. Absent, the gateway uses any way the caller may reach the artifact. Only a session signed in as a person on their own gateway may leave it out."
         },
         "artifactId": {
           "$ref": "#/$defs/ArtifactId",

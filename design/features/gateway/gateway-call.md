@@ -44,8 +44,8 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
   Required scenarios: refused, answered, late, caller-left, app-call-stopped, the-gateway-writes-one-line-for-each-end, work-past-its-deadline-writes-a-late-line
 - **GWCALL-012**: An answer that doesn't fit the wire is refused as too large. For a method that changed something, it is unknown.
   Required scenarios: read-too-large, change-too-large
-- **GWCALL-013**: Every method the manifest declares is answered in exactly one place: by an area through the way in, or by the older function. A server that starts has set up every method it leaves to an area, or does not name that method when a session opens.
-  Required scenarios: every-method, nothing-waits-in-a-composed-server
+- **GWCALL-013**: Every method the manifest declares is answered in exactly one place: by an area through the way in, or by the older function. A server that starts has set up every method it leaves to an area, or does not name that method when a session opens. `awayKey.lend` is such a method: only a machine made for a thread sets it up.
+  Required scenarios: every-method, only-a-lent-key-waits-in-a-composed-server
 - **GWCALL-014**: An installed app and a visitor come in the same way as a person, each past its own checks: the app's rights, or the visitor's share. The handler is told which app and for whom, or that a share admitted the call. An app whose access ended or can't be read is disconnected instead of answered, once its call has a place in its lane. An app refused for lack of a right is in the session journal once, with what it asked for.
   Required scenarios: an-app-comes-in-with-its-right, an-app-without-the-right, what-a-handler-refuses-an-app-is-journaled-once, a-blocked-app-ends-before-the-handler, a-handler-that-breaks-leaves-the-app-connected, a-full-lane-refuses-an-app, an-app-whose-access-cannot-be-read, a-visitor-by-the-share
 

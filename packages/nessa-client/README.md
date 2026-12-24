@@ -78,42 +78,38 @@ client.close()
 - The parameters and answers still have the gateway's names of today, such as
   `conversationId`.
 
-- `client.agents.follow`, `client.artifacts.follow`, `client.issues.follow` and
-  `client.sessions.followList` follow what changes. Each is a loop: a turn gives
-  `{ start, changes }`. The loop comes back by itself after a lost connection, throws
-  only a refusal, and ends when it is left or its `signal` aborts. `onState` says when
-  it is live.
+- `client.sessions.follow`, `followView` and `followList`, `client.agents.follow`,
+  `client.artifacts.follow` and `client.issues.follow` follow what changes. Each is a
+  loop: a turn gives `{ start, changes }`. The loop comes back by itself after a lost
+  connection, throws only a refusal, and ends when it is left or its `signal` aborts.
+  `onState` says when it is live.
 
 The full rules are in [The client's groups](../../design/features/client/groups.md)
 and [Calls through the client](../../design/features/client/calls.md).
 
 ## Follow one session's events
 
-`client.subscribe` follows the events of one session. Authority comes from the
+`client.sessions.follow` follows the events of one session. Authority comes from the
 authenticated session; the gateway checks ownership and grants for each action.
 
 ```ts
 const conversationId = crypto.randomUUID()
 const executionId = crypto.randomUUID()
 await client.sessions.create({ conversationId })
-const events = await client.subscribe(conversationId)
-try {
-  await client.sessions.send({
-    conversationId,
-    executionId,
-    text: "Check the build",
-    attachments: [],
-    files: [],
-  })
-  for await (const batch of events) {
-    for (const event of batch.events) console.log(event.kind, event.executionId)
-    // Save batch.cursor only after applying the whole batch.
-    if (batch.events.some(event =>
-      event.kind === "turn.ended" && event.executionId === executionId
-    )) break
-  }
-} finally {
-  await events.close()
+await client.sessions.send({
+  conversationId,
+  executionId,
+  text: "Check the build",
+  attachments: [],
+  files: [],
+})
+const events = client.sessions.follow(conversationId, { from: "first" })
+for await (const { start, changes } of events) {
+  if (start) console.log("from the beginning")
+  for (const event of changes) console.log(event.kind, event.executionId)
+  if (changes.some(event =>
+    event.kind === "turn.ended" && event.executionId === executionId
+  )) break
 }
 ```
 
@@ -126,42 +122,22 @@ try {
   `sessions.stopTurn` stops the turn it is given. A newer turn never takes its place,
   and the agent stays open.
 
-`subscribe` follows ordered committed event batches from the captured head.
-Use `{ replay: true }` to start at the beginning or `{ after: savedCursor }` to
-resume, and optionally `kinds` to filter. An empty batch can advance the cursor
-past filtered facts. Cursors are opaque and belong to this conversation and stream
-incarnation; preserve them unchanged. A subscription opens no agent. Each iterator
-retains at most 16 batches while waiting for its single async consumer. All unanswered
-opens on a connection share a separate 16-batch buffer and an identity bound derived
-from the published limits of conversation, list, issue and artifact targets.
-Early semantic frames are validated before retention. An invalid early frame or
-buffer overflow ends every affected open explicitly and closes each actual handle
-when its reply arrives; an unanswered open cannot yet attribute unknown identities.
-Overflow
-closes it and iteration throws `NessaThreadSubscriptionError` with reason `lagging`;
-events are not silently coalesced. Gateway termination and disconnection also
-throw that typed error after already buffered batches. Reopen after recovery from
-the last cursor your application applied. A server `lastEventCursor` says what
-reached the socket, not what your application processed. A `for await` break,
-`close()`, or abort signal releases the subscription. Save checkpoints outside
-this client if they must survive process exit.
+`sessions.follow` tells each saved event once and in order, for as long as
+the loop runs, and opens no agent. It begins with the events saved from now on, or
+with the session's first one with `from: "first"`. `kinds` tells only those kinds. A lost
+connection, a restarted gateway and a slow loop are handled below the loop: it goes on after
+the last event it took. `start` says that the events begin afresh, which happens once at
+first and again only when the gateway no longer has that place. Each step has the
+`place` after it: keep it once the step is handled, and give it as `after` to go on in
+another process. A `break`, or an aborted
+`signal`, stops the follow. What cannot be followed is thrown as a `Refusal` with a
+`code`, such as `conversation_not_found` or `events_unsupported`. A turn that was cut
+off by the gateway going down gets no `turn.ended`: it is told as `state.changed` with the
+status `cancelled`, and what goes on after it is a turn with an id of its own. `onState` tells
+`opening`, `live`, `catching up` or `waiting`.
 
-### Event ordering contracts
-
-These are event-batch contracts, separate from replacement-view subscriptions.
-The linked tests force each ordering using controlled callbacks or requests.
-
-| Ordering | Observable result | Regression evidence |
-| --- | --- | --- |
-| Event batches arrive before open reply | Preserve batch order, including empty filtered checkpoints | [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “follows semantic batches in order”; [thread-subscription.test.ts](src/presentation/thread-subscription.test.ts), “retains early batches in order” |
-| Batches precede a terminal frame | Drain retained batches, then throw the typed terminal error | [thread-subscription.test.ts](src/presentation/thread-subscription.test.ts), “drains delivered batches before exposing remote termination evidence” |
-| Slow consumer or early batch overflow | End lagging and release the subscription; never coalesce semantic events | [thread-subscription.test.ts](src/presentation/thread-subscription.test.ts), “fails and closes” and “handles termination or overflow before open resolves”; [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “bounds total early batches” |
-| Many unknown early identities or malformed early payload | Bounded retention; every affected open ends lagging or invalid_frame and releases its actual reply identity | [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “bounds unknown subscription identities” and “validates unknown early event payloads” |
-| Abort before open answers; follow same target again | Close the first actual handle before admitting the next open | [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “closes an open given up on its way once answered”; [subscription-gate.ts](src/presentation/subscription-gate.ts) |
-| Abort during next, repeated close, or for-await break | Complete the wait and release once | [thread-subscription.test.ts](src/presentation/thread-subscription.test.ts), “abort completes”, “retains early batches”, and “for-await break” |
-| Connection lost or server supplies lastEventCursor | End the stream; application resumes from its last applied batch cursor, independent of wire delivery evidence | [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “ends every subscription when its connection is lost”; [thread-subscription.test.ts](src/presentation/thread-subscription.test.ts), “drains delivered batches before exposing remote termination evidence” |
-| Terminal cursor contradicts subscription kind before or after open reply | End invalid_frame and release once before handing cursor evidence to callbacks | [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “rejects terminal cursor evidence” |
-| Invalid event subscribe options | Reject the returned Promise with TypeError before RPC admission | [subscription-api.test.ts](src/presentation/subscription-api.test.ts), “rejects malformed replay options before sending” |
+The rules, and the tests that hold each ordering, are in
+[Following changes](../../design/features/gateway/following.md).
 
 ## Connect
 
@@ -516,6 +492,13 @@ whose effect the types do not say.
   stored MCP servers. Variable values go out on a save and are never listed.
 - `client.sessions.get` returns a bounded replacement view of live output, waiting
   input, tools and permissions.
+- `client.sessions.followView(id, { signal, shown, onState })` follows that view. The
+  last change of a turn has the newest whole `view` and its `cursor`. With `more`, the
+  gateway is still reading a long history in. Pass the `cursor` of the last whole view on
+  the screen as `shown`, and only whole views come. One behind it in the same history is
+  not given: a turn without `changes` says that what is shown is still the newest the
+  gateway can tell. Following never starts the session's agent. See
+  [what a chat's view shows](../../docs/design/record-subscriptions.md).
 - `client.sessions.list({ archived? })` lists the caller's sessions, closed ones
   included, newest first. Archived ones are listed only when asked for. It opens no
   provider. `client.sessions.followList({ archived? })` follows the same list. A change

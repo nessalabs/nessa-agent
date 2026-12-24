@@ -70,7 +70,11 @@ class Loop<Change, Refusal> {
   private started = false
   private settling = false
   private showing = false
-  private told: { readonly state?: FollowState; readonly code?: string } = {}
+  private told: {
+    readonly state?: FollowState
+    readonly code?: string
+    readonly connected?: boolean
+  } = {}
   private failure: { readonly error: unknown } | undefined
   private unwatch: (() => void) | undefined
   private endPause: (() => void) | undefined
@@ -194,9 +198,14 @@ class Loop<Change, Refusal> {
   private tell(): boolean {
     const now = stateOf(this.follow)
     if (!now || !this.started) return false
-    if (now.state === this.told.state && now.code === this.told.code) return false
+    const { connected } = this.follow
+    const lost = now.state === "waiting" && this.told.connected === true && !connected
+    if (now.state === this.told.state && now.code === this.told.code && !lost) {
+      this.told = { ...now, connected }
+      return false
+    }
     if (now.state === "live" && this.showing) return false
-    this.told = now
+    this.told = { ...now, connected }
     this.attempt(() => this.options.onState?.(now.state, now.code))
     return true
   }

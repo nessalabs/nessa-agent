@@ -12,8 +12,8 @@ The phone uses the retained session from
 `ReadStop`, and a budget, on the pinned product session
 (`RetainedCache::read`). `conversation.send` and `conversation.receipt` are
 requests on that session. The assistant reply arrives later as a
-`conversation.view` on `conversation.subscribe`
-(`RetainedCache::subscribe`). Cedar admits the session.
+view of `conversation.followView`
+(`RetainedCache::follow`). Cedar admits the session.
 
 ## Request
 
@@ -53,7 +53,7 @@ That lookup is the command receipt on main
 | --- | --- |
 | `accepted` | `disposition` is `queued`, or lookup `stage` is `accepted`. |
 | `running` | `disposition` is `injected`. |
-| `done` | `disposition` is `settled`, or lookup `stage` is `settled` and `outcome` is `dispatched`. The assistant text is the later `conversation.view` for `executionId`. |
+| `done` | `disposition` is `settled`, or lookup `stage` is `settled` and `outcome` is `dispatched`. The assistant text is the later view for `executionId`. |
 | `failed` | The send returns a `ConversationErrorCode`, or lookup `stage` is `settled` and `outcome` is `no_effect`, `refused_after_save`, or `unavailable_after_save`. |
 | `unknown` | The send answer was lost and lookup `found` is false; the lookup itself failed; lookup `stage` is `attempted`; or the send returned `submission_unresolved`. |
 

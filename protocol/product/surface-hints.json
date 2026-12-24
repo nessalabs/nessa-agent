@@ -511,6 +511,22 @@
     "readOnly": true,
     "destructive": false
   },
+  "awayKey.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "awayKey.save": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "awayKey.forget": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "awayKey.lend": {
+    "readOnly": false,
+    "destructive": false
+  },
   "agents.list": {
     "readOnly": true,
     "destructive": false
@@ -768,10 +784,6 @@
     "destructive": false
   },
   "peer.follow": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "conversation.unsubscribe": {
     "readOnly": false,
     "destructive": false
   },

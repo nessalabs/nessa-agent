@@ -446,11 +446,13 @@ pub(super) async fn product_state(
         };
         (workspaces, cloud_boxes, cloud_aws, boat_account)
     };
+    let away_keys = super::away_keys::compose(namespace, &vault.vault)?;
     #[cfg(unix)]
     let aways = match config.hosted_identity() {
         None => Some(super::away::compose(
             namespace,
             cloud_boxes_service.clone(),
+            away_keys.keys.clone(),
             settings.subagents.limits(),
         )?),
         Some(_) => None,
@@ -580,13 +582,15 @@ pub(super) async fn product_state(
         config.instance().map(str::to_owned),
     )
     .map_err(setup_error)?;
-    // Every launch reads its credential through this one source, which keeps
-    // what each running agent started with: a share's use is asked about that.
-    let launched_credentials = Arc::new(
-        crate::agents::infrastructure::LaunchedAgentCredentials::new(Arc::new(
+    let lent_keys = Arc::new(
+        nessa_gateway_machines::away_keys::infrastructure::LentAgentCredentials::new(Arc::new(
             LocalAgentCredentials::from_environment(credential_namespace.clone()),
         )),
     );
+    // Every launch reads its credential through this one source, which keeps
+    // what each running agent started with: a share's use is asked about that.
+    let launched_credentials =
+        Arc::new(crate::agents::infrastructure::LaunchedAgentCredentials::new(lent_keys.clone()));
     let agent_credentials: Arc<dyn AgentCredentialSource> = launched_credentials.clone();
     // Built here, before the launch files below, because building it is how
     // this server finds out which configured agents cannot be started at all,
@@ -1097,6 +1101,13 @@ pub(super) async fn product_state(
         product = product.with_github(github.connections);
     }
     product = product.with_areas(super::machines_area::rented_machines(compute.clone()));
+    let away_key_routes = super::away_keys::routes(
+        away_keys,
+        lent_keys,
+        agents.readiness.clone(),
+        config.thread_machine(),
+    );
+    product = product.with_areas(away_key_routes);
     let publishing = nessa_cloud
         .as_ref()
         .map(|cloud| (cloud.accounts.clone(), cloud.pages_url.clone()));

@@ -286,17 +286,6 @@ export const probes = [
       ),
   },
   {
-    document: "client-subscriptions",
-    name: "Admit the next abandoned-target subscription before cleanup",
-    expectedRules: ["AbortedOpenClosedBeforeNext"],
-    mutate: (spec) =>
-      replaceExactlyOnce(
-        spec,
-        'NextOpen == phase = "Closed" /\\ closeDone /\\ nextSent\' = TRUE /\\ UNCHANGED <<phase, aborted, answered, closeDone, buffer, done>>',
-        "NextOpen == TRUE /\\ nextSent' = TRUE /\\ UNCHANGED <<phase, aborted, answered, closeDone, buffer, done>>",
-      ),
-  },
-  {
     document: "client-event-registration",
     name: "Let an old unsubscribe remove a replacement registration",
     expectedRules: ["ReplacementSurvivesOldHandle"],

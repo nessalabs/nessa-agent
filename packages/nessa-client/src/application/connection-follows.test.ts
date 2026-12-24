@@ -133,12 +133,22 @@ it("[FOLLOW-024|test|on-from-the-last-place] follows across a lost connection fr
   const loop = follows.follow(call)
   const first = loop.next()
   tell({ change: 7, place: "p7", whole: true })
-  expect((await first).value).toEqual({ start: true, changes: [7], more: false })
+  expect((await first).value).toEqual({
+    start: true,
+    changes: [7],
+    more: false,
+    place: "p7",
+  })
   connection.drop()
   connection.become(home)
   const second = loop.next()
   tell({ change: 8, place: "p8" })
-  expect((await second).value).toEqual({ start: false, changes: [8], more: false })
+  expect((await second).value).toEqual({
+    start: false,
+    changes: [8],
+    more: false,
+    place: "p8",
+  })
   await loop.return()
   expect(opens().map(({ params }) => params)).toEqual([
     { of: "all", followId: idOf(opens()[0]) },

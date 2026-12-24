@@ -76,6 +76,7 @@ describe("connectWindow", () => {
             text?: string
             executionId?: string
             conversationId?: string
+            followId?: string
             requestId?: string
             surface?: { kind?: string; instance?: string }
           }
@@ -304,30 +305,19 @@ describe("connectWindow", () => {
           )
           return
         }
-        if (connected && frame.method === "conversation.subscribeEvents") {
+        if (connected && frame.method === "conversation.followEvents") {
           socket.send(
-            JSON.stringify({
-              type: "res",
-              id: frame.id,
-              ok: true,
-              payload: { subscriptionId: "1" },
-            }),
+            JSON.stringify({ type: "res", id: frame.id, ok: true, payload: {} }),
           )
           socket.send(
             JSON.stringify({
               type: "event",
-              event: "conversation.events",
+              event: "follows.changed",
               payload: {
-                subscriptionId: "1",
-                cursor: "cursor-1",
-                events: [
-                  {
-                    id: "cursor-1",
-                    cursor: "cursor-1",
-                    kind: "state.changed",
-                    status: "opened",
-                  },
-                ],
+                followId: frame.params?.followId,
+                whole: true,
+                place: "p1",
+                change: { id: "one", kind: "state.changed", status: "opened" },
               },
               seq: ++seq,
               stateVersion: 0,
@@ -335,7 +325,7 @@ describe("connectWindow", () => {
           )
           return
         }
-        if (connected && frame.method === "conversation.unsubscribe") {
+        if (connected && frame.method === "follows.stop") {
           socket.send(
             JSON.stringify({ type: "res", id: frame.id, ok: true, payload: {} }),
           )
@@ -467,7 +457,6 @@ describe("connectWindow", () => {
           "onConnectionStateChange",
           "onClose",
           "close",
-          "subscribe",
           "files",
           "chat",
         ].sort(),
@@ -565,7 +554,7 @@ describe("connectWindow", () => {
       const { conversationId } = await client.sessions.create({
         conversationId: CONVERSATION_ID,
       })
-      const stream = await client.subscribe(conversationId)
+      const events = client.sessions.follow(conversationId)
       try {
         const receipt = await client.chat.send(
           prepareSubmission({
@@ -577,10 +566,9 @@ describe("connectWindow", () => {
           }),
         )
         expect(receipt.executionId).toBe("one-message")
-        const iterator = stream[Symbol.asyncIterator]()
-        expect((await iterator.next()).value).toMatchObject({
-          cursor: "cursor-1",
-          events: [{ kind: "state.changed", status: "opened" }],
+        expect((await events.next()).value).toMatchObject({
+          start: true,
+          changes: [{ kind: "state.changed", status: "opened" }],
         })
         expect(
           await client.sessions.stopTurn({
@@ -589,7 +577,7 @@ describe("connectWindow", () => {
           }),
         ).toMatchObject({ outcome: "already_final" })
       } finally {
-        await stream.close()
+        await events.return()
       }
     } finally {
       client.close()

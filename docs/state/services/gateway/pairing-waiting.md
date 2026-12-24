@@ -65,8 +65,8 @@ stateDiagram-v2
 
 A failed read can pass or it stops the stream, and each half has one owner.
 The read's admission answers a code, and the forwarder retries only
-`temporarily_unavailable`, the code every subscription retries
-(`subscription::target`, `subscription::events`); admission answers it when the
+`temporarily_unavailable`, the code every follow asks again
+for (`following::access`); admission answers it when the
 owner-phone check could not verify the phone, and when the session store or
 Cedar could not answer. Every other admission
 code (`unauthorized`, `forbidden`) stops the stream. The read itself is

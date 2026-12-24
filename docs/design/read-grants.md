@@ -122,7 +122,7 @@ Every read path asks it:
 |---|---|
 | A device's `conversation.recordsHead` and `recordsPage` | `AdmitPassiveRead::execute` → `conversation.read` |
 | A device's catalogue head, manifest and resolve | the store's head, page and resolve, narrowed in SQL (the head over granted rows and the reader's own grant changes); each entry admitted by `catalogue.entry` |
-| `conversation.read` and every view subscription batch (`subscription::authorize_batch`) | `product::read_access::admit_conversation` → `PairedAccess::admit(conversation.read)` |
+| `conversation.read` and every read of a followed view (`following::view`) | `product::read_access::admit_conversation` → `PairedAccess::admit(conversation.read)` |
 | `conversation.list`, `conversation.observe`, every read of `conversation.followList` | `product::read_access::admit_list`: owner surfaces or a paired device admitted by `grant.list`, with the device's catalogue narrowed to its grants; peer gateways are refused |
 
 The catalogue is narrowed in SQL rather than filtered after the read, because
@@ -156,7 +156,7 @@ sequenceDiagram
 
 A device learns that its catalogue changed by reading its catalogue head,
 which moves only with its granted rows and its own grant changes, or by following
-`conversation.followList`. A view subscription still follows one conversation.
+`conversation.followList`. `conversation.followView` follows one conversation.
 
 ## Revisions
 
@@ -997,14 +997,14 @@ otherwise.
 | G8 | Share on a conversation not the caller's, a deleted one, or naming a credential that is not an active paired device or peer gateway of the owner holding `sessions.history` (an environment's credential never does, [peer gateways](auth/peer-gateways.md) row I1); ownership and deletion are checked in the transaction that writes the grant | `conversation_not_found`, `conversation_deleted`, `share_target_not_paired`; nothing written | `a_party_the_owner_cannot_share_with_is_refused` |
 | G9 | Share twice; unshare what is not granted | `applied: false`; no revision; journaled with before equal to after, so a retry replays it | `a_repeated_share_or_unshare_changes_nothing` |
 | G10 | A grant and a revoke that change something | One journal row each: before, after, initiator, surface, request, revision | `every_grant_change_is_journaled_with_its_initiator` |
-| G11 | The owner's own surface (no receiver binding), or a gateway that pairs nothing | Reads, lists and subscribes as before; a receiver lookup that cannot be verified is retried as a read slot is, so it does not end a subscription | the existing subscription and conversation suites, which compose no receiver binding; `an_owner_surface_reads_everything_it_owns`; `an_owner_subscription_outlasts_one_failed_receiver_lookup` |
-| G12 | A socket session with a receiver binding | `conversation.read` and a view subscribe of an ungranted id answer `conversation_not_found`, a granted one is read; a device's lists are grant-scoped and the share commands remain `forbidden`; a peer's lists remain refused | `a_paired_device_on_the_socket_sees_only_what_it_was_granted`; L6–L9 in [record subscriptions](record-subscriptions.md) |
-| G13 | A device's view subscription; the grant is revoked between batches | Ended `refused` with `conversation_not_found` before the next read | `a_revoke_ends_a_device_subscription_before_its_next_batch` |
+| G11 | The owner's own surface (no receiver binding), or a gateway that pairs nothing | Reads, lists and subscribes as before; a receiver lookup that cannot be verified is retried as a read slot is, so it does not end a follow | the existing follow and conversation suites, which compose no receiver binding; `an_owner_surface_reads_everything_it_owns` |
+| G12 | A socket session with a receiver binding | `conversation.read` and a follow of an ungranted id answer `conversation_not_found`, a granted one is read; a device's lists are grant-scoped and the share commands remain `forbidden`; a peer's lists remain refused | `a_paired_device_on_the_socket_sees_only_what_it_was_granted`; L6–L9 in [record subscriptions](record-subscriptions.md) |
+| G13 | A device follows a view; the grant is revoked between reads | Refused `conversation_not_found` at the next read, within a minute at most | `spec_follow_033_a_quiet_view_ends_within_a_minute_of_its_share` |
 | G14 | A device unpaired (its binding inactive), whatever it was granted | Socket reads refused `unauthorized`; passive reads as before | `an_unpaired_device_reads_nothing_whatever_it_was_granted` |
-| G15 | Removed with the records watch (#257); a device follows a conversation through a view subscription, which row G13 covers | | |
+| G15 | Removed with the records watch (#257); a device follows a conversation through `conversation.followView`, which row G13 covers | | |
 | G16 | A share or unshare retried with the same request id, after a later change | Answers what it answered the first time and changes nothing; the same request naming another device or the other change is refused `InvalidInput`. This holds for a request that changed nothing, which replays `applied: false`. A retried share is admitted like a new one first, so after a delete or an unpairing it is refused and changes nothing | `a_retried_share_replays_its_answer_and_never_undoes_a_later_unshare`, `a_retried_share_that_changed_nothing_never_undoes_a_later_unshare` |
 | G17 | A share past `MAX_SHARE_GRANTS_PER_CONVERSATION` (64) grants on one conversation | Refused `InvalidInput`, nothing written. The conversation holds at most 64 grants; one page of `conversation.shares` is what fits one frame | `a_conversation_holds_a_bounded_number_of_grants` |
-| J1 | A device holding a Comment or a Drive grant reads: record head and page, its catalogue, `conversation.read` and a view subscription | Exactly as a Read grant: admitted, the same rows and head; refused once revoked | `a_comment_or_drive_grant_reads_records_as_read_does`; `a_comment_or_drive_grant_pages_and_resolves_as_read_does`; `a_comment_or_drive_grant_reads_on_the_socket_as_read_does` |
+| J1 | A device holding a Comment or a Drive grant reads: record head and page, its catalogue, `conversation.read` and a followed view | Exactly as a Read grant: admitted, the same rows and head; refused once revoked | `a_comment_or_drive_grant_reads_records_as_read_does`; `a_comment_or_drive_grant_pages_and_resolves_as_read_does`; `a_comment_or_drive_grant_reads_on_the_socket_as_read_does` |
 | J3 | Share a set that includes drive without a policy, a set that does not with one, a policy past its bounds or of no known shape, or a capability set that is not one of the three | Refused `InvalidInput`; nothing written or journaled | `drive_needs_a_policy_and_read_and_comment_take_none`, `a_capability_set_is_read_or_read_and_comment_or_all_three`, `tool_rules_are_bounded_and_plain` (`tests/conversation/share_access.rs`); `capabilities_and_a_policy_that_do_not_fit_are_refused` |
 | J4 | Share again with another capability set (read to drive, drive to read) or other constraints | Applied; journaled with capabilities and constraints before and after; the grant epoch moves to that journal row; the catalogue revision and the device's head do not move | `a_change_of_role_or_policy_is_applied_journaled_and_moves_the_policy_revision` |
 | J5 | Share again with the capabilities and constraints already held | `applied: false`; journaled with before equal to after; the grant epoch kept | `an_identical_share_changes_nothing_and_keeps_the_policy_revision` |

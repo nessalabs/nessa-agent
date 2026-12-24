@@ -188,7 +188,7 @@ async fn spec_follow_030_a_rename_reaches_the_list_and_the_view() {
     let mut list = listing.follow_list(json!({})).await;
     assert_ne!(list.row(&fixture.id)["title"], "Lisbon in May");
     let mut viewing = fixture.connect();
-    let view = viewing.subscribe("view", &fixture.id).await;
+    let follow = viewing.follow_view("view", &fixture.id).await;
     let params = json!({
         "conversationId": fixture.id.to_string(),
         "requestId": "rename",
@@ -198,8 +198,8 @@ async fn spec_follow_030_a_rename_reaches_the_list_and_the_view() {
     assert_eq!(renamed["payload"]["applied"], true, "{renamed}");
     let named = |list: &HeldList| list.row(&fixture.id)["title"] == "Lisbon in May";
     listing.list_until(&mut list, named).await;
-    let named = |frame: &Value| frame["payload"]["view"]["title"] == "Lisbon in May";
-    viewing.until(&view, named).await;
+    let named = |frame: &Value| view(frame)["title"] == "Lisbon in May";
+    viewing.until(&follow, named).await;
     listing.close().await;
     viewing.close().await;
 }

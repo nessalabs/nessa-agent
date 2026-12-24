@@ -11,6 +11,7 @@ pub mod key {
     pub const HOST: &str = "NESSA_HOST";
     pub const PUBLIC_ORIGIN: &str = "NESSA_PUBLIC_ORIGIN";
     pub const PORT: &str = "NESSA_PORT";
+    pub use nessa_contract_machines::THREAD_MACHINE;
     pub const SOCKET_DIR: &str = "NESSA_SOCKET_DIR";
     /// The launchd service generation the desktop host registered a managed
     /// gateway under. Set only in that plist, so its presence is what tells a

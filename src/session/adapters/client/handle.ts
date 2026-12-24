@@ -3,9 +3,7 @@ import type { WindowClient } from "@nessa/client/internal"
 export type PanelSession = Pick<
   WindowClient,
   "agents" | "sessions" | "connection" | "chat" | "files" | "connectionState" | "close"
-> & {
-  readonly subscriptions: Pick<WindowClient["subscriptions"], "view">
-}
+>
 
 /** One live transport per application instance, never a process-global service. */
 export function createSessionHandle() {

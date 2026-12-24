@@ -4,3 +4,5 @@ pub mod events;
 pub mod limits;
 pub mod methods;
 pub mod shapes;
+
+pub const THREAD_MACHINE: &str = "NESSA_THREAD_MACHINE";

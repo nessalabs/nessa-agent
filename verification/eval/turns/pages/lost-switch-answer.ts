@@ -30,8 +30,8 @@ export async function loseFirstSwitchAnswer(
       const frame = JSON.parse(String(raw))
       if (
         reconnect &&
-        frame.event === "conversation.view" &&
-        frame.payload.view.conversationId === conversationId
+        frame.event === "follows.changed" &&
+        frame.payload.change?.view?.conversationId === conversationId
       )
         reconnected = true
       if (frame.type === "res" && pending.delete(frame.id)) {

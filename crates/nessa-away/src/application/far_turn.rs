@@ -2,7 +2,7 @@ use super::{
     aways::{Aways, Turn},
     heard::{Heard, Message, Page, View},
     steps::Hand,
-    FarMachine, Told,
+    SignIn, Told,
 };
 use crate::domain::{AwayError, FarSession};
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -56,6 +56,12 @@ fn read<T: DeserializeOwned>(value: Value) -> Result<T, AwayError> {
     serde_json::from_value(value).map_err(|error| AwayError::Unreadable(error.to_string()))
 }
 
+async fn asked_to_stop(stop: &mut watch::Receiver<bool>) {
+    if stop.wait_for(|stop| *stop).await.is_err() {
+        std::future::pending::<()>().await;
+    }
+}
+
 fn read_params(conversation: &str) -> Value {
     json!({ "conversationId": conversation })
 }
@@ -74,6 +80,28 @@ fn ended(message: &Message) -> Option<Result<ExecutionOutcome, AwayError>> {
     }
 }
 
+impl SignIn {
+    fn id(&self) -> Option<String> {
+        match self {
+            Self::ItsOwn => None,
+            Self::Lent { id, .. } => Some(id.clone()),
+        }
+    }
+
+    fn hide_in(&self, answer: Result<Value, AwayError>) -> Result<Value, AwayError> {
+        let Self::Lent { key, .. } = self else {
+            return answer;
+        };
+        match answer {
+            Ok(mut answer) => {
+                key.hide_in(&mut answer);
+                Ok(answer)
+            }
+            Err(error) => Err(error.with_words(|words| key.hidden(words))),
+        }
+    }
+}
+
 impl Aways {
     async fn ask(&self, hand: &mut Hand, method: &str, params: Value) -> Result<Value, AwayError> {
         let mut calls = 0;
@@ -82,6 +110,7 @@ impl Aways {
                 Ok(far) => far.call(method, params.clone()).await,
                 Err(error) => Err(error),
             };
+            let answer = hand.sign_in.hide_in(answer);
             match answer {
                 Err(AwayError::Lost(why)) if calls < CALLS => {
                     calls += 1;
@@ -99,14 +128,41 @@ impl Aways {
         }
     }
 
+    async fn lend(&self, hand: &mut Hand, agent: &str) -> Result<(), AwayError> {
+        let ask = hand.asks_for(agent);
+        hand.sign_in = self.sign_ins.take(&ask).await?;
+        let SignIn::Lent { key, .. } = &hand.sign_in else {
+            return Ok(());
+        };
+        let lent = json!({
+            "requestId": uuid::Uuid::new_v4().to_string(),
+            "agent": agent,
+            "key": key.expose(),
+        });
+        let ended = self.ask(hand, "awayKey.lend", lent).await;
+        let word = ended.as_ref().map(|_| ()).map_err(AwayError::word);
+        let kept = self.sign_ins.lent(&ask, word).await;
+        ended.and(kept)
+    }
+
     async fn session_there(
         &self,
         hand: &mut Hand,
         turn: &Turn,
     ) -> Result<(String, bool), AwayError> {
+        let key = hand.sign_in.id();
+        let other_key = |hand: &Hand| hand.record.far.as_ref().is_some_and(|far| far.key != key);
+        let earlier = hand.record.running.as_ref();
+        if earlier.is_some_and(|earlier| *earlier != turn.execution) || other_key(hand) {
+            self.settled_there(hand).await?;
+        }
+        if other_key(hand) {
+            hand.record.far = None;
+        }
         if let Some(far) = hand.record.far.clone().filter(|far| far.open) {
             self.set_as_here(hand, turn, &far).await?;
-            return Ok((far.conversation, false));
+            let starts_over = hand.record.starts_over(&far.conversation);
+            return Ok((far.conversation, starts_over));
         }
         let conversation = match &hand.record.far {
             Some(far) if far.mode == turn.mode && far.model == turn.model => {
@@ -119,6 +175,7 @@ impl Aways {
             open: false,
             model: turn.model.clone(),
             mode: turn.mode.clone(),
+            key: key.clone(),
         });
         self.records.save(&hand.record)?;
         let home = self.reach(hand).await?.home().await?;
@@ -161,9 +218,11 @@ impl Aways {
             open: true,
             model: turn.model.clone(),
             mode: turn.mode.clone(),
+            key,
         });
         self.records.save(&hand.record)?;
-        Ok((conversation, hand.record.away.trips() > 1))
+        let starts_over = hand.record.starts_over(&conversation);
+        Ok((conversation, starts_over))
     }
 
     async fn set_as_here(
@@ -220,7 +279,12 @@ impl Aways {
         told: &dyn Told,
         stop: &mut watch::Receiver<bool>,
     ) -> Result<ExecutionOutcome, AwayError> {
-        let (conversation, starts_over) = self.session_there(hand, turn).await?;
+        self.lend(hand, &turn.agent).await?;
+        let (conversation, starts_over) = tokio::select! {
+            biased;
+            () = asked_to_stop(stop) => return Ok(ExecutionOutcome::Cancelled),
+            session = self.session_there(hand, turn) => session?,
+        };
         let text = if starts_over {
             format!(
                 "(You go on with a thread in a new session. Its earlier messages aren't here, but its files are, on the branch {}.)\n\n{}",
@@ -244,6 +308,8 @@ impl Aways {
             }),
         )
         .await?;
+        hand.record.spoken_in = Some(conversation.clone());
+        self.records.save(&hand.record)?;
         let mut heard = Heard::default();
         let mut declined = HashSet::new();
         let mut stopping = false;
@@ -338,11 +404,7 @@ impl Aways {
         .map(|_| ())
     }
 
-    pub(super) async fn settled_there(
-        &self,
-        hand: &mut Hand,
-        far: &dyn FarMachine,
-    ) -> Result<(), AwayError> {
+    pub(super) async fn settled_there(&self, hand: &mut Hand) -> Result<(), AwayError> {
         let (Some(execution), Some(session)) =
             (hand.record.running.clone(), hand.record.far.clone())
         else {
@@ -350,16 +412,20 @@ impl Aways {
         };
         let mut asked = false;
         for _ in 0..SETTLE_READS {
-            let answer = far
-                .call("conversation.read", read_params(&session.conversation))
+            let answer = self
+                .ask(
+                    hand,
+                    "conversation.read",
+                    read_params(&session.conversation),
+                )
                 .await;
             let running = match answer {
-                Err(AwayError::NoSession) => {
-                    hand.record.far = None;
-                    false
-                }
+                Err(AwayError::NoSession) => false,
                 answer => {
                     let view: View = read(answer?)?;
+                    if view.message(&execution).is_some() {
+                        hand.record.spoken_in = Some(session.conversation.clone());
+                    }
                     view.message(&execution)
                         .is_some_and(|message| ended(message).is_none())
                         || view.is_waiting(&execution)
@@ -370,9 +436,13 @@ impl Aways {
                 return self.records.save(&hand.record);
             }
             if !asked {
-                self.stop_there(hand, &session.conversation, &execution)
-                    .await?;
-                asked = true;
+                match self
+                    .stop_there(hand, &session.conversation, &execution)
+                    .await
+                {
+                    Ok(()) | Err(AwayError::NoSession) => asked = true,
+                    Err(error) => return Err(error),
+                }
             }
             clock::sleep(self.settings.read_every).await;
         }
@@ -409,6 +479,9 @@ impl Aways {
             let empty = part.is_empty();
             bytes.extend(part);
             if empty || bytes.len() as u64 >= range.total_bytes {
+                if let SignIn::Lent { key, .. } = &hand.sign_in {
+                    key.hide(&mut bytes);
+                }
                 return Ok(bytes);
             }
         }

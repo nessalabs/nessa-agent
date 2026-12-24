@@ -426,6 +426,10 @@ answered_by_areas! {
     AgentAccountSetKey
     AgentAccountRemove
     AgentAccountSignInCommand
+    AwayKeyList
+    AwayKeySave
+    AwayKeyForget
+    AwayKeyLend
     NessaCloudStatus
     NessaCloudSignIn
     NessaCloudCancelSignIn

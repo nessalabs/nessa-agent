@@ -1,4 +1,5 @@
 import {
+  AwayKeyErrorCode,
   BudgetErrorCode,
   ChannelErrorCode,
   ComputeErrorCode,
@@ -23,6 +24,13 @@ const AnyMethodRefusalCode = {
   InvalidRequest: "invalid_request",
   TemporarilyUnavailable: "temporarily_unavailable",
 } as const
+
+export const AwayKeyRefusalCode = {
+  ...AwayKeyErrorCode,
+  ...AnyMethodRefusalCode,
+} as const
+export type AwayKeyRefusalCode =
+  (typeof AwayKeyRefusalCode)[keyof typeof AwayKeyRefusalCode]
 
 export const ComputeRefusalCode = {
   ...ComputeErrorCode,

@@ -48,8 +48,8 @@ stateDiagram-v2
     Reading --> Showing: an answer with a newer change number
     Showing --> Showing: a newer version or comment list applies
     Showing --> Showing: an older or equal change number is dropped
-    Showing --> Reading: artifact.changed names a newer change / read again
-    Showing --> Reading: artifact.changed says it left a chat / read again
+    Showing --> Reading: its follow tells a newer change / read again
+    Showing --> Reading: it left its chat / followed by itself, read again
     Showing --> Gone: artifact_not_found
     Reading --> Gone: artifact_not_found
     Gone --> [*]: close
@@ -65,13 +65,12 @@ stateDiagram-v2
   newest version and the change number are those of the last page. That is safe
   because a recorded version never changes and new ones only come at the end;
   the name and title on earlier pages can be older, and the view does not use
-  them. The `artifact.changed`
-  stream event says that something changed and is only a reason to read again.
+  them. What `artifact.follow`
+  tells is that something changed, and is only a reason to read again.
   One change number counts every version, comment, name and place of an
-  artifact. Whatever kind the event names, each part whose number is lower is
-  read again, so a name changed and changed back is not missed. The answer to
-  following the artifact carries the number too, after a lost connection as
-  well. After a person's commit the draft owner's answer
+  artifact. Whatever kind it names, each part whose number is lower is
+  read again, so a name changed and changed back is not missed. The first
+  thing a follow tells is the number, after a lost connection as well. After a person's commit the draft owner's answer
   causes the same read.
 - **Newer only, per part.** The view keeps one change number for the
   version it shows and another for the comment list it shows. An answer
@@ -86,7 +85,7 @@ stateDiagram-v2
   answers the view; when any page carries a change number other than the
   first page's, the threads moved between pages and it starts again from the
   first page. After a few attempts that all see the threads move it answers
-  unavailable, and the next `artifact.changed` reads again. So the view only
+  unavailable, and the next change reads again. So the view only
   ever applies a whole list read at one change number.
 - **A comment write only acknowledges.** The answer to `artifact.comment`,
   `artifact.reply` or `artifact.resolve` is never merged into the list. When
@@ -97,9 +96,9 @@ stateDiagram-v2
   refused, whose reason shows under the composer. The rail trims the text
   and refuses blank text, text holding NUL, and text over the protocol's
   byte limit before it sends.
-- **Leaving a chat is not removal.** The event `unpublished` says that a chat
-  no longer shows the artifact: it was deleted, or only taken out of that chat.
-  The view reads again to know which.
+- **Leaving a chat is not removal.** When a chat no longer has the artifact, the
+  follow through that chat ends: the artifact was deleted, or only taken out of
+  that chat. The view follows the artifact by itself, which tells which.
 - **Removal is final, for both parts.** Once the artifact is gone (a version
   read is refused `artifact_not_found` with and without the chat), nothing else applies to either part, and the view reads nothing more, until
   it closes.

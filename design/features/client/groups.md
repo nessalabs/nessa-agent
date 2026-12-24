@@ -25,10 +25,10 @@ Sources:
 - Groups and actions have their new names now. Parameters, answers and error
   codes keep the contract's names of today, because translating them at run time
   would be a second contract. The rename changes those for everyone at once.
-- `connect(options)` answers with the groups, `chat`, `files`, `subscribe` and the
+- `connect(options)` answers with the groups, `chat`, `files` and the
   connection's own state, and nothing else.
 - `connectWindow` of `@nessa/client/internal` answers with the same client and what
-  only our own windows use besides: the session, view subscriptions, events, and what
+  only our own windows use besides: the session, events, and what
   carries a plugin's page. Nothing in it makes a call in a second way.
 - What the schema cannot say about an answer is one table by method,
   `protocol/answer-rules.ts`: fields that must agree, and fields that must be the
@@ -38,13 +38,13 @@ Sources:
   that table. It belongs to the caller that asks for the parts.
 - Signing the connection in is in no group, because the entrance does it. Following a
   thing has its own form ([following](../gateway/following.md)) and stands in the group
-  of what it follows, such as `sessions.followList`.
+  of what it follows, such as `sessions.followView`.
 - A plugin's page has the groups at `nessa.client`, the name in
   [the names](../gateway/product-names.md), made from the table of the methods a
   plugin may ask for. The page has no other client.
 - How long a method may take comes from the contract's table
   ([CONTRACT-022](../gateway/method-contract.md)), read in
-  `domain/method-waits.ts`. The groups read it, and so does opening a subscription.
+  `domain/method-waits.ts`. The groups read it.
 - Whether `conversation.send` has to start a workspace first is not in its
   parameters, so its wait is always the long one. A caller who knows that no
   workspace has to start can pass a shorter `timeoutMs`.

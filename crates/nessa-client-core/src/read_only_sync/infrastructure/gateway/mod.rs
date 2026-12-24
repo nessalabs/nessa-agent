@@ -14,14 +14,13 @@ mod phone;
 mod session;
 #[cfg(feature = "joined-record-pilot")]
 pub(crate) use session::select_native;
-pub(crate) use session::{
-    subscription_refusal, CommandExchange, DeviceEvidence, LocalConnector, Session,
-    SubscriptionDelivery,
-};
+pub(crate) use session::{CommandExchange, DeviceEvidence, LocalConnector, Session};
 mod sources;
+mod view_follow;
 pub(crate) use sources::{
     CatalogueReader, GatewayAuthorizer, GatewayConnection, RecordGatewaySource,
 };
+pub(crate) use view_follow::ViewDelivery;
 
 // The native peer harness is also what composition's `fetch` tests dial.
 #[cfg(test)]
