@@ -39,8 +39,8 @@ use nessa_agent_ports::agent_execution::executions::{
     PermissionAuthoritySource,
 };
 use nessa_agent_ports::agent_execution::permissions::{
-    CancellationOrigin, PermissionAnswer, PermissionCancellation, PermissionCancellationRequest,
-    PermissionResolution, PermissionSelectionState, QuestionAnswer,
+    PermissionAnswer, PermissionCancellation, PermissionCancellationRequest, PermissionResolution,
+    PermissionSelectionState, QuestionAnswer,
 };
 use nessa_agent_ports::agent_execution::providers::{
     AgentProvider, ApprovalMode, CleanupFuture, CleanupReport, CloseOutcome, ExecutionEventStream,
@@ -3327,17 +3327,12 @@ impl ProviderSessionBackend for Backend {
     ) -> ProviderOperationFuture<'_, PermissionCancellation> {
         Box::pin(async move {
             let settles = self.factory.answer_succeeds.load(Ordering::SeqCst);
-            let cancelled = settles.then(|| {
-                self.controller.lock().unwrap().cancel_permission(
-                    &request.execution_id,
-                    &request.id,
-                    request.reason,
-                    CancellationOrigin::Client(request.actor),
-                )
-            });
+            let cancelled = if settles {
+                self.controller.lock().unwrap().cancel_review(request)
+            } else {
+                Err(AgentError::StalePermission)
+            };
             cancelled
-                .transpose()
-                .and_then(|record| record.flatten().ok_or(AgentError::StalePermission))
                 .map_err(|error| ProviderOperationFailure::new(error, ProviderSessionState::Usable))
         })
     }
